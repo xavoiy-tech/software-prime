@@ -1,0 +1,49 @@
+# 06. Executores internos e externos (fornecedores)
+
+## Cadastro único de pessoas
+Todas as pessoas, internas e externas, ficam em `config/equipe.pessoas[]`. Campos principais:
+- `id`, `nome`, `num` (nº de cadastro, ex.: "001"), `tipo` (`INT` ou `EXT`), `funcao` (Coordenação, Comercial, Financeiro, Preparador, Tradutor/Revisor, Tradutor externo…), `uid` (vínculo com o login).
+- Externos: `cats` (simples, jur, int), `jur` (é juramentado), `pares` (ex.: `"Inglês>Português"`), `variante` (ex.: "espanhol da Espanha"), `regras` (como cobra), `pag` (quando recebe), `formaPag`, `dadosPag` (Pix, banco, agência, conta, CPF/CNPJ), `email`, `tel`, `obs`.
+
+## Quem pode fazer cada etapa (internos)
+| Pessoa | Etapas |
+|---|---|
+| Fernanda | Todas (única que faz CERT). |
+| Ranieri, Vitor | PR SIM, PR JUR, DGR, EDT, TRN, MM, LEG. |
+| André | TRD, REV, TRN, REV ORG, FIN. |
+| Bruna | TRD, REV, TRN, CONF EDT, REV ORG, FIN. |
+| Kaylane | TRD, REV, TRN, LEG, CONF EDT, REV ORG, FIN. |
+| Albert | REV, CONF EDT, REV ORG, FIN. |
+
+Regras da lista de executores:
+- **PR JUR**: prioridade Ranieri e Vitor; depois Fernanda, Kaylane e Bruna.
+- **ASS**: mais comuns Vivian Azem, Jeferson Dias La Roca, Júnia Botelho e Bianca dos Santos Gasperazzo; depois os outros juramentados, sempre **do par de idiomas** do item.
+- **TRD** em par raro: internos não aparecem, exceto a Fernanda. Entram os externos cadastrados no par.
+- Comercial e Financeiro nunca aparecem como executores.
+
+## Juramentados externos: particularidades
+- Vivian e Jeferson **só assinam**. A tradução é feita pela equipe ou por tradutor externo não juramentado (ex.: Márcio Pinheiro, Juliana Rala, de inglês).
+- Júnia: às vezes só assina (R$ 10 por lauda), às vezes traduz e assina (R$ 18 por lauda). Se a mesma pessoa fez a TRD, a ASS não é cobrada à parte.
+- Bianca: a equipe faz a PR JUR; ela traduz; a equipe revisa; ela devolve assinado.
+- Idioma raro na juramentada: o tradutor externo faz preparação e tradução. A equipe revisa. Havendo erro, volta para ele corrigir, e depois vem a liberação.
+
+## Regras de cobrança do fornecedor (`regras[]`)
+Cada regra tem: `cod` (etapa, ou `*` para qualquer), `dir` (`trad` = estrangeiro → PT, `ver` = PT → estrangeiro, vazio = ambos), `u` (unidade), `v` (valor), `n` (palavras por lauda, normalmente 180) e `f` / `ff` (faixas por página, digital e físico).
+- `lauda`: palavras ÷ n × v. `palavra`: palavras × v. `fixo`: v. `manual`: informado pelo tradutor.
+- `pagina` com faixas, por documento. Exemplo de faixas: `"1:12 | 3:15 | +3 até 10 | +2"` significa: até 1 página, R$ 12; até 3 páginas, R$ 15; da 4ª à 10ª, +R$ 3 por página; acima disso, +R$ 2 por página. O cálculo é por documento, somando os documentos (campo `docs`/páginas). A tabela de referência está em `referencias/planilhas/Calculo_de_Juramentadas_2026.xlsx`.
+- Custo manual no job (`custoMan`) tem prioridade sobre a regra.
+
+## Quando o fornecedor recebe (`pag.modo`)
+- `aprov`: mediante aprovação. `mes20`: dia 20 do mês seguinte (Vivian, Jeferson). `dias`: X dias após a entrega (ex.: 30). `antecipado`. `combinado`: caso a caso.
+- O vencimento é calculado a partir de `feitoEm` da etapa.
+
+## Aba Externos
+- Lista de externos com nº, nome, pares, como cobra e forma de pagamento.
+- **Importar ficha**: lê a "Ficha de Cadastro de Executores" em Word (.docx) ou foto e preenche nome, contato, pares, serviços, dados bancários e áreas. Se a pessoa não preencheu as áreas de experiência, nada é preenchido (não colocar "Áreas: Áreas de experiência"). Exemplos em `referencias/fichas-executores/`.
+- Nomes digitados numa cotação que não estejam cadastrados devem ser cadastrados depois.
+
+## Equipe interna e administrativa (aba Equipe)
+- "Cadastro da equipe interna", com nº, nome, função e processos abertos.
+- "Equipe administrativa" em card separado (Leonardo 003, Vieira 002): não fazem parte da execução.
+- Botão "Sou eu" para vincular o login à pessoa.
+- Card "Exportar dados", só para a coordenação.

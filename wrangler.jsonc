@@ -1,0 +1,11 @@
+{
+  // Hospedagem na Cloudflare: Worker que só serve os arquivos estáticos do build (dist/).
+  // Toda a lógica de dados fica no Supabase (banco, login, permissões via RLS).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "prime-sistema",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

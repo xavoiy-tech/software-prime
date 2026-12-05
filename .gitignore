@@ -1,0 +1,29 @@
+# Dados reais de clientes e fornecedores: nunca no Git
+dados/
+referencias/fichas-executores/
+referencias/planilhas/
+
+# Dependências e build
+node_modules/
+dist/
+.wrangler/
+*.tsbuildinfo
+
+# Segredos
+.env
+.env.*
+!.env.example
+
+# Supabase CLI
+supabase/.temp/
+supabase/.branches/
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+
+# Configurações pessoais do Claude Code
+.claude/settings.local.json

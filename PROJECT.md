@@ -1,0 +1,48 @@
+# PROJECT.md — Sistema de gestão da Prime Translations
+
+## Objetivo
+Substituir as planilhas (Numeração, Controle de Jobs, Executores Internos, Controle de Custos, Cálculo de Juramentadas) por um sistema web único, com login individual e níveis de acesso, mantendo a lógica validada no protótipo. Detalhes em `docs/01-visao-geral.md`.
+
+## Pessoas
+| Papel | Quem |
+|---|---|
+| Desenvolvedor responsável | dono das contas de GitHub, Supabase e Cloudflare durante o desenvolvimento |
+| Dona do produto (cliente) | Fernanda, coordenação / gerente de projetos da Prime. Não é programadora: comunicação em português simples, mostrando o resultado |
+| Usuários | coordenação, comercial (Leonardo), financeiro (Vieira), executores internos |
+
+## Decisões de infraestrutura (05/12/2026)
+| Tema | Decisão |
+|---|---|
+| Front-end | React + Vite (SPA) |
+| Banco, login, permissões | Supabase (Postgres + Auth + RLS + Realtime + Storage) |
+| Login | **usuário + senha**. Por baixo, e-mail interno sintético `<usuario>@VITE_LOGIN_DOMAIN`. Sem cadastro aberto: a coordenação cria as contas. Sem recuperação de senha por e-mail; a coordenação redefine |
+| Hospedagem | Cloudflare Workers (static assets), endereço provisório `*.workers.dev`; domínio próprio depois |
+| Código | GitHub, repositório privado |
+| Contas | em nome do desenvolvedor; transferir à Prime na entrega |
+| Banco local | não usado (sem Docker); desenvolvimento contra o projeto Supabase na nuvem |
+
+## Ambientes
+| Ambiente | Endereço | Observação |
+|---|---|---|
+| Local | http://localhost:5173 | `npm run dev` com `.env.local` |
+| Produção (provisório) | _a definir no primeiro deploy_ | `npm run deploy` |
+| Supabase | _a definir_ | região São Paulo (sa-east-1) |
+
+## Fases (de `docs/10`, a refinar no PRD)
+0. **Infra** — repositório, Supabase, login, deploy. ← em andamento
+1. Fundação — pessoas (equipe e externos), clientes, perfis, importação desses cadastros.
+2. Orçamentos.
+3. Jobs e alocação.
+4. Executores (filas, avisos).
+5. Liberação e financeiro.
+6. Painel, calendário, arquivo, histórico.
+7. Migração final e desligamento do protótipo.
+
+## Próximos documentos
+- Briefing do projeto.
+- **PRD oficial de desenvolvimento** — incorpora `docs/01–12` e os ajustes de escopo que ainda serão definidos.
+
+## Pendências
+- Responder as contradições de `docs/12`, seção 3 (com a Fernanda).
+- Receber `dados/prime-dados-AAAA-MM-DD.json` (exportação do protótipo).
+- Decidir domínio próprio.

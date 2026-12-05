@@ -1,0 +1,51 @@
+Tradução / Versão Simples
+
+1 - Arquivo em Word, sem formatação → TRD, REV, FIN
+2 - PDF/imagem com Diagramação → DGR, TRD, REV, FIN
+3 - Imagens diagramadas → DGR, TRD, REV, FIN
+4 - Imagens em texto corrido → PR SIM, TRD, REV, FIN
+5 - Texto corrido → PR SIM, TRD, REV, FIN
+6 - Bicolunado → PR SIM, TRD, REV --> EXCLUIR, POIS TODO TEXTO CORRIDO É FEITO BICOLUNADO
+7 - Editoração (InDesign, editoração dentro do PDF etc.) → PR SIM, TRD, REV, EDT, CONF EDT, FIN (aqui, se há erro na editoração que é detectado na CONF EDT, ele volta para EDT e CONF EDT novamente até que a EDT saia correta. o sistema precisa prever isso
+8 - Áudio/vídeo traduzido em texto, sem legenda → hoje não existe fora de "Tradução de Vídeo" ---> Pensei em também ter como inserir áudio e vídeo em "tradução simples". porque pode acontecer de um cliente enviar alguns words para tradução e também enviar um vídeo. 
+os processos pelos quais tradução de áudio/vídeo passa é: TRN, TRD, REV, FIN
+se tiver legendagem: TRN, TRD, REV, LEG, FIN (mas a legendagem também pode acontecer depois da TRN), o sistema precisa prever essa possibilidade de mudança na ordem dos processos: TRN, LEG, TRD, REV, FIN
+9 - Idioma raro com tradutor externo (Maria Laura, Pierre…) → TRD (externo), REV - Maria Laura e Pierre não são tradutores de idiomas raros. idiomas raros são quaisquer idiomas que não sejam português, inglês, espanhol, francês e italiano. se tiver preparação simples, diagramação ou editoração, precisa passar por essas etapas normalmente. só não passa se o primeiro idioma  for chinês, coreano, japonês etc... mas se estiver "saindo" do português, fazemos a preparação para enviar para o tradutor do idioma raro.
+10 - Versão dupla (ex.: espanhol → inglês, passando pelo português) → etapa 1: TRD, REV · etapa 2: TRD, REV
+
+Tradução / Versão Juramentada
+11. PDF/imagem → PR JUR, TRD, REV, FIN, ASS 
+12. Arquivo já em Word → PR JUR, TRD, REV, FIN, ASS
+13. Áudio/vídeo → TRN, TRD, REV, FIN, ASS
+14. Feita por tradutor juramentado externo (Vivian, Jeferson, Júnia, Bianca)
+Vivian e Jeferson apenas assinam (por isso as traduções que eles assinam se enquadram no item 11, 12 e 13). Júnia às vezes só assina, mas também às vezes traduz (se ela só assina o valor da lauda dela é R$10,00, se ela assina e traduz, o valor da lauda dela é R$18,00). Para a Bianca, nós sempre fazemos a preparação juramentada e depois enviamos para ela traduzir. Depois ela devolve a tradução, nós revisamos, e devolvemos para ela até ela devolver assinado
+Juramentada de idiomas raros - qualquer idioma que não seja inglês, espanhol, italiano e francês, a preparação e tradução é feita diretamente pelo tradutor. depois só volta para que os revisores façam a revisão e, se tiver algum erro, volta para o tradutor para que ele corrija, depois ele devolve novamente, nós verificamos se está tudo certo e liberamos se estiver ok. então esse processo é: TRD, REV, FIN, ASS (tem alguns tradutores que enviam em word e fazemos as alterações diretamente no word), outros enviam em PDF e fazemos os apontamentos no PDF. Se estiver ok, é liberado, se não tiver, pedimos alteração.
+15. Juramentada com apostilamento → PR JUR, TRD, REV, FIN, ASS (o apostilamento entra como etapa?) - Sim, deveria entrar. Assim como se tiver CDT ou reconhecimento de firma também deveria entrar.
+
+Tradução Certificada
+16. Sem formatação → TRD, REV, CERT
+17. Com diagramação → DGR, TRD, REV, CERT
+18. Com texto corrido (formatação estilo PR JUR) → PR SIM, TRD, REV, CERT 
+19. Áudio/vídeo → TRN, TRD, REV, CERT
+
+Revisão
+O serviço só de "revisão" não é etapa de serviço que acontece em todos os processos de tradução. É quando o cliente pede apenas revisão de um texto específico. Ele pode pedir de várias formas: 1) enviar o original como material de apoio e uma tradução para revisão. 2) Ele pode enviar só um texto em um idioma específico para revisar ou 3) ele pode pedir (é o caso de um cliente que temos, que é uma revista de artigos médicos), eles pedem a revisão do original e depois a tradução daquele mesmo artigo.
+
+Nas três opção acontece REV e FIN. Mas no caso 3) essa revisão sempre estará junto com a tradução simples. Nesse caso: acontece: REV ORG, TRD, REV TRD, FIN
+
+Tradução de Vídeo → talvez deveria virar "Áudio/Vídeo"
+23. Com legendagem → TRN, TRD, REV, LEG, FIN (mas a legendagem também pode acontecer depois da TRN), o sistema precisa prever essa possibilidade de mudança na ordem dos processos: TRN, LEG, TRD, REV, FIN - quero que entre em tradução simples, como te expliquei acima
+24. Sem legenda (só o roteiro traduzido) → TRN, TRD, REV, FIN
+25. Só transcrição, no mesmo idioma → TRN, REV, FIN
+
+Outros
+26. Interpretação → nenhuma etapa interna
+27. Apostilamento avulso → nenhuma etapa
+
+
+Sobre suas dúvidas:
+FIN (finalização): entra em todos. às vezes o próprio revisor já revisa e finaliza. às vezes alguém revisa e uma segunda pessoa finaliza. talvez prever um botão que mostra para o revisor que ele mesmo tem finalizar aquele job?
+MM (montagem): em quais serviços ela entra, e em que ponto da sequência? Montagem é algo bem específico. ele entra em casos em que temos modelos de tradução. não dá pra prever em um tipo de serviço específico. por exemplo: tem um job da braskem que só mudam algumas informações no meio do texto. então nós fazemos a alteração dentro do próprio traduzido do job anterior. então não tem etapa de tradução. ou, se tem, são apenas de trechos. então ficaria: MM, TRD (conforme necessidade), REV, FIN, ASS (porque montagens geralmente acontecem em juramentadas) - também acontece muito em casos de certidão de antecedentes criminais, CNH... alguns tipos de documentos que são "padrão"
+PR JUR em arquivo Word (item 12): a preparação juramentada continua necessária quando o cliente já manda um arquivo editável? - Sim, porque precisamos inseri-lo no template do tradutor juramentado.
+
+Na assinatura do Leonardo, deve estar "Sales Manager" em vez de "Consultor Comercial"

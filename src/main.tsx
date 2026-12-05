@@ -1,0 +1,54 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Route, Routes } from 'react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthProvider, useAuth } from '@/lib/auth'
+import { Login } from '@/app/Login'
+import { EmConstrucao, Shell } from '@/app/Shell'
+import './styles.css'
+
+const queryClient = new QueryClient()
+
+function Rotas() {
+  const { carregando, session, pessoa } = useAuth()
+  if (carregando) return null
+  if (!session) return <Login />
+  if (!pessoa) {
+    return (
+      <main className="login">
+        <section className="card login-card">
+          <p>Seu usuário ainda não está ligado a uma pessoa da equipe. Fale com a coordenação.</p>
+        </section>
+      </main>
+    )
+  }
+
+  return (
+    <Routes>
+      <Route element={<Shell />}>
+        <Route index element={<EmConstrucao titulo="Visão Geral" />} />
+        <Route path="orcamentos" element={<EmConstrucao titulo="Orçamentos" />} />
+        <Route path="jobs" element={<EmConstrucao titulo="Jobs" />} />
+        <Route path="calendario" element={<EmConstrucao titulo="Calendário" />} />
+        <Route path="executores" element={<EmConstrucao titulo="Executores" />} />
+        <Route path="externos" element={<EmConstrucao titulo="Externos" />} />
+        <Route path="financeiro" element={<EmConstrucao titulo="Financeiro" />} />
+        <Route path="clientes" element={<EmConstrucao titulo="Clientes" />} />
+        <Route path="arquivo" element={<EmConstrucao titulo="Arquivo" />} />
+        <Route path="*" element={<EmConstrucao titulo="Página não encontrada" />} />
+      </Route>
+    </Routes>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Rotas />
+        </BrowserRouter>
+      </AuthProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+)

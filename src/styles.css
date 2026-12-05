@@ -1,0 +1,106 @@
+/* Identidade visual herdada do protótipo (docs/09). Tokens claros e escuros. */
+:root {
+  --brand: #2f2a86;
+  --late: #d6402a;
+  --bg: #ffffff;
+  --body: #fafaff;
+  --ink: #1b1a33;
+  --mut: #55536f;
+  --line: #dedbee;
+  --soft: #f3f2fb;
+  --brand2: #2f2a86;
+  --ok: #1f7a6c;
+  --warn: #a86400;
+  --foco: #8c84ff;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #100f1f;
+    --body: #0b0a18;
+    --ink: #ecebf7;
+    --mut: #a9a7c4;
+    --line: #2a2845;
+    --soft: #18172e;
+    --brand2: #a9a2ff;
+    --ok: #5fd0bd;
+    --warn: #f0b35a;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--body);
+  color: var(--ink);
+  font: 400 16px/1.5 Manrope, system-ui, sans-serif;
+}
+
+h1, h2, h3 { font-family: Fraunces, Georgia, serif; font-weight: 600; margin: 0 0 12px; }
+
+.card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 24px;
+}
+
+.btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn.primario { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn:disabled { opacity: 0.6; cursor: default; }
+.btn:focus-visible, input:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+
+input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+label { display: grid; gap: 6px; font-weight: 600; color: var(--mut); }
+
+.erro { color: var(--late); margin: 0; }
+
+/* Login */
+.login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.login-card { width: min(380px, 100%); display: grid; gap: 16px; }
+.login-logo { height: 56px; justify-self: center; }
+
+/* Estrutura */
+.topo {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 24px;
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.topo-logo { height: 36px; }
+.abas { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+.abas a {
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: var(--mut);
+  text-decoration: none;
+  font-weight: 600;
+}
+.abas a.active { background: var(--bg); color: var(--brand2); }
+.quem { display: flex; align-items: center; gap: 12px; }
+.conteudo { max-width: 1440px; margin: 0 auto; padding: 24px; }

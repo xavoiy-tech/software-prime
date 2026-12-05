@@ -1,0 +1,86 @@
+# 05. Jobs, processos e alocação
+
+## Do orçamento ao job
+Quando o orçamento é aprovado, ele vira job: recebe número de job e uma lista de **processos** (etapas), gerada automaticamente por item a partir do serviço, da formatação e da entrega. O job começa em **ALC** (a alocar).
+
+## Etapas padrão por tipo de serviço
+Regra do protótipo (`modeloIt` no código):
+- **Revisão**: REV, FIN.
+- **Transcrição** (mesmo idioma): TRN, REV, FIN.
+- **Interpretação** e **Apostilamento**: sem etapas de produção.
+- Demais serviços, montados nesta ordem:
+  1. TRN, se houver áudio/vídeo;
+  2. preparação, se o idioma de origem **não** for raro e o item não for só áudio/vídeo:
+     - juramentada → PR JUR;
+     - Diagramação / Imagens diagramadas → DGR;
+     - Texto corrido / Imagens em texto corrido / Editoração → PR SIM;
+  3. LEG, se a legendagem vier **antes** da tradução;
+  4. TRD, REV;
+  5. EDT e CONF EDT, se a formatação for Editoração (não juramentada);
+  6. LEG, se a legendagem vier **depois**;
+  7. FIN;
+  8. CERT, se for certificada;
+  9. ASS, se for juramentada; depois RF, APOST e/ou CDT conforme a entrega.
+- **Idioma raro na juramentada**: qualquer origem fora de português, inglês, espanhol, francês e italiano. O tradutor externo faz preparação e tradução; a equipe só revisa. Etapas: TRD, REV, FIN, ASS.
+- **Idioma raro na simples**: chinês, japonês, coreano, árabe, russo e outros sem alfabeto latino. Não há preparação. Se a origem é o português, a preparação é feita normalmente antes de enviar ao tradutor.
+- **Versão dupla**: duas cadeias (etapa 1: estrangeiro → PT; etapa 2: PT → estrangeiro), cada uma com TRD, REV…
+- **CONF EDT com erro**: volta para EDT e depois CONF EDT, até sair correta. O sistema precisa prever esse ciclo.
+
+O detalhamento original da Fernanda está em `referencias/fluxos_de_processos_por_servico_respostas_da_Fernanda.txt`.
+
+## Processo (etapa)
+Campos principais: `cod`, `it` (índice do item a que pertence), `exec` (executor), `prazo` e `hora`, `feito`, `feitoEm`, `feitoTs`, `iniciado`, `pausado`, `pal` (palavras), `custoMan` (custo manual do fornecedor), `pago` e `pagoEm`, `par` (revisão em paralelo com a tradução), `revFin` (o revisor também finaliza) e `lg` (idioma de destino, quando o item tem vários).
+- **Partes**: uma etapa pode ser dividida por arquivo/documento (`partes[]`, cada parte com `arqs`, `exec`, `prazo`, `feito`, `pal`, `iniciado`, `pausado`). Opções: "um por arquivo" ou "em duas metades". Também é possível desfazer a divisão.
+- **Parciais (PC1, PC2…)**: entregas parciais por intervalo de páginas.
+- **Palavras obrigatórias**: ao concluir PR JUR, PR SIM, DGR ou TRN, o executor informa as palavras de cada arquivo. Isso alimenta a contagem do job e as etapas seguintes. Etapas já concluídas antes da regra não são cobradas.
+
+## Avanço das etapas ("pipeline")
+- A **etapa atual** é a primeira etapa não concluída de cada cadeia de itens.
+- A próxima etapa fica disponível quando a anterior tem ao menos uma parte concluída: o trabalho flui por documento (o Doc. 01 pode estar na REV enquanto o Doc. 02 ainda está na TRD).
+- REV marcada "em paralelo" anda junto com a TRD (status TRD/REV).
+- Itens "mesmo arquivo" e as duas etapas de uma versão dupla formam uma única cadeia.
+- Quando uma etapa fica disponível, o executor da próxima recebe um **aviso** ("disp").
+- A coordenação pode **pausar** a parte de alguém e mandar **aviso de prioridade** ("passe na frente do que estiver fazendo").
+
+## Status do job
+Calculado, não editável: o status não é clicável e muda sozinho conforme as etapas são concluídas.
+- LIB se entregue; STBY se em stand by; ALC se ainda não começou e não está alocado; PRONTO se todas as etapas foram concluídas; senão, as siglas da etapa atual (ex.: `TRD/REV`).
+- **ALC some** assim que qualquer etapa começa ou termina.
+- Cores por etapa: as mesmas das planilhas (ver `STC` em `docs/09`).
+
+## Stand by
+- Caixa "Deixar job em stand by" com **motivo obrigatório**. Grava `stbyDesde`.
+- Enquanto está em stand by, **o prazo congela**: o job não aparece como atrasado, e o prazo é exibido como "02/12 · stand by" (motivo no tooltip).
+- Ao sair do stand by, o sistema conta os **dias úteis parados** e empurra nesse número de dias o prazo de entrega, o prazo do cliente e o prazo de cada etapa ou parte ainda aberta. Fica registro em `stbyHist` e no histórico de prazo ("Prazo alterado de 02/12 para 08/12 · stand by de 4 dias úteis").
+
+## Liberação ao cliente
+1. Todas as etapas concluídas → a coordenação clica em **Disponível para liberar**. O botão aparece na própria lista de Jobs, na coluna do executor, como etiqueta verde do tamanho das outras, e também no fim da janela do job. O comercial recebe o aviso "pode ser entregue ao cliente".
+2. O comercial (ou a coordenação) clica em **Marcar como liberado** na aba Orçamentos. O job vai para "Liberados" e registra `entregueEm`.
+3. PJ que não estava faturado → aviso ao comercial: "Liberado ao cliente: emitir nota fiscal" (cliente mensal: "entra na nota do mês").
+4. Job de **orçamento prévio** só pode ser liberado depois do "Documento final recebido".
+
+## TJ (termo da juramentada)
+- Obrigatório para juramentadas de inglês, espanhol e francês. Campos: TJ de, até e livro, por item (ex.: `0609 Liv B-2026`).
+- Na lista de Jobs: mostra "pendente" quando já deveria estar preenchido, ou "na assinatura" quando ainda não é a hora. No espanhol, o TJ só é exigido na assinatura.
+
+## Aba Jobs (coordenação)
+Filtros: A alocar · Em andamento · Stand by · Liberados · Todos. Ordenar por: prazo de entrega, prazo da etapa atual, nº do job ou cliente.
+
+Colunas: Job · Cliente · Serviço · Idiomas · palavras · TJ · Processos (siglas coloridas, ✓ nas concluídas, contorno na atual) · **Executor · prazo exec.** · Prazo de entrega (F = fatal, I = ideal).
+- Coluna do executor: "Nome (em andamento)" em verde, "(pausado)" em marrom, "(na fila)" em amarelo e negrito, **alocar** em vermelho e negrito quando não tem executor, **concluído** em verde e negrito, e o botão "Disponível para liberar" quando tudo está feito.
+- Job com vários itens: uma linha por item. O botão aparece só na primeira linha, e as de baixo ficam vazias quando tudo está concluído.
+- No filtro **Liberados**, a coluna vira **Liberado** e mostra "liberado em DD/MM" em verde. Sem etiqueta "liberado" embaixo dos processos.
+- Atrasado: prazo em vermelho, "Xd atraso". Em stand by, nunca atrasado.
+
+## Janela do job (alocação)
+- Cabeçalho com o nome da pasta e o status. Dados: serviço, idiomas, palavras, formatação, entrega, laudas, arquivos.
+- Status (chips só informativos) e a caixa de stand by.
+- **Alocação**: abas por item/destino; para cada etapa, executor (lista filtrada por capacidade, ver `docs/06`), prazo, hora, dividir em partes, revisão em paralelo, revisor finaliza.
+- Alterar prazo (com regra de autorização do consultor e histórico).
+- No fim: o botão **Disponível para liberar** e, depois, os botões **Fechar** e **Salvar**.
+- Só a coordenação edita. Os outros perfis veem um resumo.
+
+## Aba Executores (internos)
+- "Meus serviços": cada executor vê as suas etapas e partes disponíveis, com Iniciar, Pausar e Concluir (com palavras, quando obrigatório) e o prazo.
+- Resumo da equipe interna (carga por pessoa), lista de serviços e "Processos sem executor".
+- Histórico por executor: o que concluiu e quando (`feitoTs`).

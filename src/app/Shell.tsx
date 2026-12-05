@@ -1,0 +1,58 @@
+import { NavLink, Outlet } from 'react-router'
+import { useAuth, type Perfil } from '@/lib/auth'
+
+interface Aba {
+  rota: string
+  nome: string
+  perfis: Perfil[]
+}
+
+// Abas do protótipo. Cada perfil vê só o que interessa a ele (docs/03 e docs/09).
+const ABAS: Aba[] = [
+  { rota: '/', nome: 'Visão Geral', perfis: ['coordenacao', 'comercial', 'financeiro'] },
+  { rota: '/orcamentos', nome: 'Orçamentos', perfis: ['coordenacao', 'comercial', 'financeiro'] },
+  { rota: '/jobs', nome: 'Jobs', perfis: ['coordenacao'] },
+  { rota: '/calendario', nome: 'Calendário', perfis: ['coordenacao', 'comercial'] },
+  { rota: '/executores', nome: 'Executores', perfis: ['coordenacao', 'executor'] },
+  { rota: '/externos', nome: 'Externos', perfis: ['coordenacao', 'financeiro'] },
+  { rota: '/financeiro', nome: 'Financeiro', perfis: ['coordenacao', 'financeiro'] },
+  { rota: '/clientes', nome: 'Clientes', perfis: ['coordenacao', 'comercial', 'financeiro'] },
+  { rota: '/arquivo', nome: 'Arquivo', perfis: ['coordenacao', 'comercial', 'financeiro'] },
+]
+
+export function Shell() {
+  const { pessoa, sair } = useAuth()
+  const abas = ABAS.filter((a) => pessoa && a.perfis.includes(pessoa.perfil))
+
+  return (
+    <>
+      <header className="topo">
+        <img src="/logo.png" alt="Prime Translations" className="topo-logo" />
+        <nav className="abas">
+          {abas.map((a) => (
+            <NavLink key={a.rota} to={a.rota} end={a.rota === '/'}>
+              {a.nome}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="quem">
+          <span>{pessoa?.nome}</span>
+          <button className="btn" onClick={sair}>
+            Sair
+          </button>
+        </div>
+      </header>
+      <main className="conteudo">
+        <Outlet />
+      </main>
+    </>
+  )
+}
+
+export function EmConstrucao({ titulo }: { titulo: string }) {
+  return (
+    <section className="card">
+      <h1>{titulo}</h1>
+    </section>
+  )
+}

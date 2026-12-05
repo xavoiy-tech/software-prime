@@ -1,0 +1,86 @@
+# 04. Orçamentos
+
+## Numeração
+- Cada orçamento recebe um número sequencial quando é **criado/salvo pela primeira vez**. O job recebe o seu número quando o orçamento é **aprovado**.
+- Contador guardado em `config/contador`: `{ orc: último nº de orçamento, job: último nº de job, livres_orc: [], livres_job: [] }`. Números "livres" (de orçamentos excluídos) são reaproveitados antes de seguir a sequência.
+- Card "Numeração de orçamentos e jobs" (na aba Orçamentos, só coordenação/comercial) permite ajustar o último número usado.
+- Último número em 05/12/2026: orçamento 34395, job 21465.
+
+## Estrutura de um orçamento
+Cabeçalho: cliente (cadastrado ou digitado), tipo de cliente, solicitante (contato, para PJ), consultor (Leonardo ou Fernanda), canal, "Criado em", moeda (R$ ou US$), condição e forma de pagamento, observações, observações para faturamento.
+
+**Itens** (um por serviço/arquivo/par). Cada item tem:
+- serviço: Tradução Simples, Juramentada, Certificada, Revisão, Tradução de Vídeo (áudio/vídeo), Interpretação, Apostilamento;
+- **De** (idioma de origem; pode ter "+ idioma" para arquivos com partes em mais de um idioma, todos indo para o mesmo destino) e **Para** (um ou mais destinos);
+- arquivos (com nº de páginas, se é digitalizado, nº de imagens, duração para áudio/vídeo; × para remover um arquivo da lista);
+- palavras (contagem automática de .docx incluindo caixas de texto, notas de rodapé e de fim; ou digitada);
+- formatação: Não aplicável, Diagramação, Imagens diagramadas, Imagens em texto corrido (pede **Qtd. de imagens**), Texto corrido, Editoração;
+- unidade e preço: palavra, lauda, página, documento, minuto, hora;
+- entrega (juramentada): Digital, Físico, +CDT, +Apostilamento, +Reconhecimento de firma, envio pelos Correios;
+- legendagem (SRT ou queimada) para vídeo;
+- "mesmo arquivo do bloco anterior": só quando, no mesmo arquivo, traduzem trechos e revisam outros já no idioma de destino. **Nunca em juramentada.**
+
+## Cálculo de valores
+- `laudas = palavras × 1,15 / 160` (2 casas).
+- Subtotal do item = quantidade × preço (por destino, se houver mais de um) + formatação (preço por página × páginas) + legendagem + taxa por arquivo (juramentada) + extras de entrega (CDT, apostilamento, reconhecimento de firma, taxa, envio).
+- **Taxa mínima por arquivo** na juramentada (padrão: Inglês R$ 12, Espanhol R$ 15). Pode ser removida por arquivo (×) e recolocada.
+- Valores padrão de cartório editáveis e salvos como padrão (`config/precos`): apostila R$ 164,14 e reconhecimento de firma R$ 8,94 (no protótipo).
+- **Urgência**: % sobre o total (não se aplica a Interpretação e Apostilamento).
+- **Desconto**: em % ou em R$ (mostra o equivalente no outro formato).
+- **Valor mínimo do cliente**: se o total ficar abaixo do mínimo cadastrado no cliente, cobra o mínimo (pode ser dispensado no orçamento).
+- **BV** (bonificação ao intermediário): % ou valor; mostra o líquido para a empresa.
+- Total manual: o consultor pode digitar o total final (ex.: arredondar).
+- **Opções**: um orçamento pode ter opções alternativas (Opção 1, 2…); o cliente escolhe uma ao aprovar.
+- Preço sugerido vem do cadastro do cliente (preço por serviço/par) ou das tabelas padrão.
+
+## Idiomas e cotação de fornecedor
+- A empresa orça na hora apenas português, inglês, espanhol e francês (valores pré-definidos). Qualquer outro idioma exige consultar um tradutor externo, que passa **valor e prazo**.
+- Para cada destino de idioma raro há uma **cotação**: fornecedor, valor dele, prazo dele (em dias úteis) e o % de acréscimo para o cliente (dobro, triplo, +40% etc.). Pode ser marcada como **estimada** (o e-mail avisa que será confirmada).
+- O campo Fornecedor lista **só os tradutores cadastrados para aquele par** (aparece ao clicar). Se não houver nenhum, avisa "não cadastrado" e permite digitar um nome novo (para cadastrar depois).
+- Enquanto faltar cotação, o orçamento fica "Aguardando informação do fornecedor".
+- Contagem de palavras só quando a origem é português, inglês, espanhol, francês, italiano ou alemão. CJK e similares: o tradutor cota.
+- **Versão dupla** (par sem português): o sistema divide automaticamente em duas etapas via português (estrangeiro → português; português → estrangeiro). O cliente recebe as duas traduções. Espanhol ↔ inglês costuma ser feito direto pela Fernanda (sem dividir). Às vezes o tradutor da 2ª etapa só cota com o português em mãos: usa-se estimativa.
+- Áudio/vídeo: estimar **160 palavras por minuto**.
+
+## Prazo
+- Sempre em **dias úteis** (sem fins de semana e feriados nacionais). Ao cliente, o prazo é comunicado em dias úteis **após a aprovação**, nunca como data, exceto quando o tipo é "data".
+- Tipos: **Ideal** (interno; cliente recebe ideal + 1 dia útil, ex.: "2-3 dias úteis após a aprovação"), **Fatal** (data limite), **Data** (o cliente pediu uma data).
+- **Sugestão automática de prazo**: laudas ÷ 20 por dia (mín. 1) + páginas de formatação ÷ 30 por dia + minutos de vídeo ÷ 5 por dia + dias extras de CDT, apostilamento, reconhecimento de firma e Correios. Se houver fornecedor externo, o prazo é o do fornecedor + 3 dias úteis de folga.
+- As seções de prazo e valores só aparecem quando já há arquivos/itens suficientes. Se os arquivos forem removidos, somem de novo.
+
+## Orçamento prévio
+Quando o cliente manda uma versão preliminar do documento:
+- caixa discreta "Orçamento prévio" com páginas previstas e descrição;
+- o e-mail, o Word e o PDF trazem o texto: "Orçamento prévio: elaborado com base em versão preliminar do documento, considerando N páginas previstas (…). O valor será confirmado após o recebimento do documento final.";
+- após aprovado, o job mostra "aguardando documento final" e o botão "Documento final recebido" (que permite rever o valor). A liberação ao cliente só aparece depois disso.
+
+## Fluxo e botões
+1. **Novo orçamento** → preencher → salvar (gera número). Incompleto = "A completar".
+2. Completo → "Pronto para envio" → botão **Enviado** (registra a data de envio; status "Aguardando aprovação").
+3. Botões **Aprovado** (vira job) e **Arquivar** (recusado/sem resposta). Após 30 dias sem resposta, aparece "sem resposta há X dias" em vermelho.
+4. Ao aprovar: o sistema mostra a janela "Job criado" com o nome da pasta (`job_orç - Cliente`, com botão Copiar) e perguntas de checagem ("Arquivos renomeados?", "Pasta transferida para Jobs em andamento?"). Há **Cancelar aprovação** para o caso de clique por engano. Os arquivos do cliente passam a se chamar `ORG_01_job_nome original` (numerados em sequência).
+5. Ao aprovar, o financeiro recebe aviso com o valor.
+
+## Saídas do orçamento
+### E-mail (texto para copiar)
+- Começa com "Segue o orçamento nº X para o serviço solicitado:" (ou "…com as opções solicitadas:").
+- **Sem saudação e sem assinatura**. Termina com "Atenciosamente,".
+- Lista os serviços; os arquivos aparecem depois do último item de um grupo "mesmo arquivo".
+- Não informa a quantidade de laudas. Mostra só o **valor total** (valor por arquivo apenas se o cliente pediu).
+- Não tem linha de "Condição".
+- Linhas de valor: "Valor total: …" (com "inclui taxa de urgência de X%" se houver); com desconto, "Valor total" e "Valor total com desconto".
+- "Prazo de entrega: N dias úteis após a aprovação" (ou "até DD/MM").
+- PF ou à vista: chave Pix e texto pedindo o comprovante. Demais: "Aguardo sua aprovação para iniciarmos o serviço e, desde já, te agradeço."
+- Cotação estimada: "Os valores marcados como estimados serão confirmados após o recebimento da tradução intermediária."
+
+### Word e PDF
+- Gerados a partir dos modelos em `prototipo/orcamento_padrao.json` e `orcamento_fernanda.json` (são os .docx de `referencias/modelos-word/` convertidos em JSON: cada chave é um arquivo interno do .docx). O modelo da Fernanda é usado nos orçamentos em que ela é a consultora.
+- Nome do arquivo: **`número - cliente`**, ex.: `34398 - David do Nascimento.docx`.
+- O orçamento só é gerado se estiver completo; se faltar algo, o sistema indica o campo.
+
+## Listas da aba Orçamentos
+Abas: Pendentes · Aguardando aprovação · Aprovados · Disponível para liberar · Liberados · A faturar (com contadores).
+- Colunas: Nº (com "prévia" embaixo, se for o caso), Cliente (consultor embaixo), Serviço, Data/Aprovado em, Entrega (vermelha se atrasado), Valor, Status, ações.
+- Na coluna Status de jobs aprovados, só: Em andamento (amarelo), Disponível para liberar (verde, com botão "Marcar como liberado" para comercial/coordenação), Stand by (cinza, motivo no tooltip), Liberado (verde-azulado).
+- Ao marcar como liberado, a tela vai para a aba **Liberados**.
+- Não mostrar "enviado em" embaixo de "Aguardando aprovação".
