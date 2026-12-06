@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatarDocumento, soDigitos, validarCnpj, validarCpf, validarCpfOuCnpj } from './documentos'
+import { avisoDocumento, formatarDocumento, soDigitos, validarCnpj, validarCpf, validarCpfOuCnpj } from './documentos'
 
 // Números de teste conhecidos, de ninguém.
 const CPF = '529.982.247-25'
@@ -62,5 +62,22 @@ describe('formatarDocumento', () => {
     expect(formatarDocumento('52998224725')).toBe(CPF)
     expect(formatarDocumento('11222333000181')).toBe(CNPJ)
     expect(formatarDocumento('123')).toBe('123')
+  })
+})
+
+describe('avisoDocumento', () => {
+  it('PF confere CPF; PJ confere CNPJ; agência aceita os dois', () => {
+    expect(avisoDocumento('pf', CPF)).toBeNull()
+    expect(avisoDocumento('pf', CNPJ)).toBe('CPF inválido')
+    expect(avisoDocumento('pj', CNPJ)).toBeNull()
+    expect(avisoDocumento('pj', CPF)).toBe('CNPJ inválido')
+    expect(avisoDocumento('agencia', CPF)).toBeNull()
+    expect(avisoDocumento('agencia', CNPJ)).toBeNull()
+    expect(avisoDocumento('agencia', '123')).toBe('CPF ou CNPJ inválido')
+  })
+  it('empresa estrangeira (Tax ID) é texto livre e vazio não avisa', () => {
+    expect(avisoDocumento('estrangeira', 'EIN 12-3456789')).toBeNull()
+    expect(avisoDocumento('pf', '')).toBeNull()
+    expect(avisoDocumento('pj', '   ')).toBeNull()
   })
 })

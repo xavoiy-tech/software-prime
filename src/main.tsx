@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router'
+import { Clientes } from '@/app/clientes/Clientes'
 import { Configuracoes } from '@/app/configuracoes/Configuracoes'
 import { Executores } from '@/app/executores/Executores'
 import { Externos } from '@/app/externos/Externos'
@@ -39,7 +40,8 @@ function Rotas() {
         {/* A própria tela devolve quem não é coordenação nem financeiro para o início */}
         <Route path="externos" element={<Externos />} />
         <Route path="financeiro" element={<EmConstrucao titulo="Financeiro" />} />
-        <Route path="clientes" element={<EmConstrucao titulo="Clientes" />} />
+        {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
+        <Route path="clientes" element={<Clientes />} />
         <Route path="arquivo" element={<EmConstrucao titulo="Arquivo" />} />
         {/* A própria tela devolve quem não é coordenação para o início */}
         <Route path="configuracoes" element={<Configuracoes />} />
