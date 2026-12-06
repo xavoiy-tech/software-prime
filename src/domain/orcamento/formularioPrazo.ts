@@ -110,6 +110,8 @@ export interface LinhaDoFornecedor {
   idiomaDestino: string | null
   texto: string
   aviso: string | null
+  /** O fornecedor informou o prazo (a frase fala do idioma); senão a frase vale para todos os fornecedores. */
+  comPrazo: boolean
 }
 
 export interface SituacaoDoPrazo {
@@ -147,7 +149,13 @@ function linhasDosFornecedores(orc: OrcamentoGravavel, ctx: ContextoDoPrazo, com
       if (!info && jaDisseManual) return
       if (!info) jaDisseManual = true
       const { texto, aviso } = textoInfoFornecedor(info)
-      linhas.push({ idiomaOrigem: it.idiomaOrigem, idiomaDestino: alvos[k]?.idioma ?? null, texto, aviso })
+      linhas.push({
+        idiomaOrigem: it.idiomaOrigem,
+        idiomaDestino: alvos[k]?.idioma ?? null,
+        texto,
+        aviso,
+        comPrazo: info !== null,
+      })
     })
   }
   return linhas

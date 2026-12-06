@@ -514,7 +514,7 @@ describe('fornecedor externo (R8, R13)', () => {
       'Fornecedor entrega em 5 dias úteis (se aprovado hoje, 14/12/2026). Defina o prazo ao cliente com folga para revisão e possíveis atrasos.',
     )
     expect(linha.aviso).toBe('O prazo do orçamento (14/12/2026) não é posterior à entrega do fornecedor.')
-    expect(linha).toMatchObject({ idiomaOrigem: 'ja', idiomaDestino: 'pt' })
+    expect(linha).toMatchObject({ idiomaOrigem: 'ja', idiomaDestino: 'pt', comPrazo: true })
     const depois = digitarDataDoPrazo(base, '2026-12-15', ctx).estado
     expect(situacaoDoPrazo(depois.orc, ctx).fornecedores[0].aviso).toBeNull()
   })
@@ -533,6 +533,7 @@ describe('fornecedor externo (R8, R13)', () => {
     const e = estado([dois, japones('b', null)])
     const { fornecedores } = situacaoDoPrazo(e.orc, ctx)
     expect(fornecedores).toHaveLength(1)
+    expect(fornecedores[0].comPrazo).toBe(false)
     expect(fornecedores[0].texto).toBe(
       'O prazo ao cliente é definido manualmente, a partir do prazo que o fornecedor informar.',
     )
