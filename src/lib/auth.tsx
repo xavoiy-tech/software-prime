@@ -43,12 +43,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear()
       return
     }
-    supabase
-      .from('pessoas')
-      .select('id, nome, perfil')
-      .eq('user_id', session.user.id)
-      .maybeSingle()
-      .then(({ data }) => setPessoa((data as PessoaLogada | null) ?? null))
+    const ler = (primeiraVez: boolean) =>
+      supabase
+        .from('pessoas')
+        .select('id, nome, perfil')
+        .eq('user_id', session.user.id)
+        .maybeSingle()
+        .then(({ data, error }) => {
+          // Na volta à janela, erro de rede não derruba a tela; só a resposta do banco conta.
+          if (error && !primeiraVez) return
+          const nova = (data as PessoaLogada | null) ?? null
+          // Mesmo conteúdo: mantém o objeto, para não redesenhar o sistema a cada volta à janela.
+          setPessoa((atual) =>
+            atual && nova && atual.id === nova.id && atual.nome === nova.nome && atual.perfil === nova.perfil
+              ? atual
+              : nova,
+          )
+        })
+    ler(true)
+    // Acesso desativado (ou perfil retirado) com a janela aberta: ao voltar à janela, a RLS já não
+    // devolve a pessoa e aparece "Seu acesso não está ativo" (T-19).
+    const aoVoltar = () => {
+      if (document.visibilityState === 'visible') ler(false)
+    }
+    window.addEventListener('focus', aoVoltar)
+    document.addEventListener('visibilitychange', aoVoltar)
+    return () => {
+      window.removeEventListener('focus', aoVoltar)
+      document.removeEventListener('visibilitychange', aoVoltar)
+    }
   }, [session, queryClient])
 
   async function entrar(usuario: string, senha: string): Promise<string | null> {
