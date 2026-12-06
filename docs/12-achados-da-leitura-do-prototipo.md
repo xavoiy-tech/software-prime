@@ -132,6 +132,9 @@ Leitura feita em 05/12/2026 sobre `prototipo/index.html` (1930 linhas, lido por 
 16. CNPJ, chave Pix, cargos e nomes fixos no código. → tabela de configuração.
 17. Lista de idiomas com "Chinês" e "Mandarim" duplicados.
 18. Gerador de PDF e conversor DOCX→PDF próprios. → motor de template no servidor.
+19. Janela "Dar baixa" sugere a forma "Pix", que não existe na lista de formas do cliente (`baixaForm`, `FORMAS`). → padrão "Transferência/Pix" em R$ e "Wire/Swift" em US$.
+20. Job de valor zero não tem situação financeira (`finSt`), por isso nunca vai para o Arquivo e fica para sempre em "Liberados" (`arqJob`, filtro `libd`). → decisão da Fernanda (T-29, pergunta 7); até lá, sem situação.
+21. PJ com pagamento antecipado recebe o aviso "emitir nota" na liberação (`savePed`), mas nunca aparece em "A faturar" (`finSt` devolve "Aguardando pagamento"). → decisão da Fernanda (T-29, pergunta 6).
 
 ## 6. Pendências de dados
 

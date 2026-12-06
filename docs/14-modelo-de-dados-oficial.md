@@ -40,7 +40,7 @@ Mapa único das tabelas do sistema (fases 1 a 7). Substitui `docs/08` como refer
 
 ### 1.4 Datas, horas e fuso (D5)
 - Datas de negócio (prazos, emissão, vencimento, cliente desde, follow-up, início e fim de stand by): `date`.
-- Hora do prazo: `time` separada, usada só no prazo **Fatal** (padrão 18:00, `docs/12` §2 Prazo).
+- Hora do prazo: `time` separada, usada só no prazo do tipo **data** do orçamento (o antigo "Fatal" do protótipo, que na prática era fatal ou data; padrão 18:00 = `hora_padrao_fatal`, `docs/12` §2 Prazo). "Sem horário definido" = sem hora.
 - Eventos (criado, enviado, aprovado, iniciado, concluído, liberado, pago, lido): `timestamptz`.
 - "Hoje" e dias úteis são calculados em `src/domain` no fuso `America/Sao_Paulo` (T-13: `hoje()`, `dataDeInstante()`). O banco **não** calcula dias úteis; guarda só os feriados extras (§4.14).
 - Prazo gravado é dado: um feriado cadastrado depois não recalcula prazos já gravados (T-13).
@@ -144,7 +144,7 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `importacoes` | 7 | Registro de cada execução de importação | `id` | pessoas | L C; G só script | N | nunca |
 | `importacao_ocorrencias` | 7 | Registros não importados ou ajustados, com motivo | `id` | importacoes | L C; G só script | N | nunca |
 
-Visões (sem tabela): painel de indicadores, calendário, fila do executor (`minhas_tarefas()`), lista de jobs com status calculado (Fase 6, D30).
+Visões (sem tabela): painel de indicadores, calendário, fila do executor (`minhas_tarefas()`), consulta de dados brutos dos jobs (Fase 6, D30); o status do job, do orçamento, a situação financeira e "parte disponível" são calculados só em `src/domain` (consolidação T-32, D-06), nunca em visão do banco.
 
 ### 2.2 Diagrama ER (entidades centrais)
 
@@ -759,7 +759,7 @@ Liberação usa os marcos de `jobs` (`pronto_em`, `liberado_em`) e funções (`m
 
 **`pendencias_faturamento`**: `job_id`, `tipo pendencia_faturamento` (`pc`, `dados`, `aprov`, `outro`), `texto`, `aberta_em`, `aberta_por`, `resolvida_em`, `resolvida_por`. Pendência aberta bloqueia "Registrar emissão".
 
-**`custos`** (D29): `parte_id` (`unique`), `fornecedor_id`, `regra_id`, `valor_calculado numeric(14,2)`, `valor_manual numeric(14,2)` (prioridade, ex-`custoMan`), `valor_final numeric(14,2) not null`, `moeda`, `vencimento date`, `verificado boolean`, `verificado_por`, `pagamento_id`, `calculado_em`. Gravado quando a parte é concluída; **congela** quando `pagamento_id` é preenchido (gatilho recusa alteração). Correção ao tradutor = parte nova com custo 0 (valor zero é válido: `check (valor_final >= 0)`).
+**`custos`** (D29): `parte_id` (`unique`), `fornecedor_id`, `regra_id`, `valor_calculado numeric(14,2)`, `valor_manual numeric(14,2)` (prioridade, ex-`custoMan`), `valor_final numeric(14,2) not null`, `moeda`, `vencimento date`, `verificado boolean`, `verificado_por`, `pagamento_id`, `calculado_em`. Gravado só quando coordenação ou financeiro informa o custo à mão ou quando o pagamento é registrado (o custo calculado vive em `src/domain`, T-32 D-07); **congela** quando `pagamento_id` é preenchido (gatilho recusa alteração). Correção ao tradutor = parte nova com custo 0 (valor zero é válido: `check (valor_final >= 0)`).
 
 **`pagamentos_fornecedores`**: `fornecedor_id`, `valor`, `moeda`, `data`, `forma_pagamento`, `comprovante_path`, `registrado_por`, `estornado_em`.
 
@@ -840,6 +840,7 @@ Os nomes dos enums da T-17 (`direcao_servico`, `unidade_cobranca`, `modo_pagamen
 - Ajuste manual do último número: coordenação e comercial (`update` em `contadores`, política com `tem_perfil('{coordenacao,comercial}')`, auditado). O banco recusa ajuste para baixo de um número já usado (`check` na função/gatilho).
 - Números são `integer` com `unique`; orçamentos antigos com prefixo "U" guardam o texto em `numero_legado`. Valores iniciais (`docs/04`): orçamento 34395, job 21465, conferidos na T-23 contra a exportação.
 - Substitui a trava de 6 s do protótipo (`docs/12` §1).
+- **Consolidação (T-32, D-02):** a numeração nasce adiantada, numa tarefa própria (N-10), porque a N-19 (número no primeiro salvamento) e a N-31 (número do job) precisam dela. A T-23 só confere os valores iniciais contra a exportação e, se preciso, corrige pelo ajuste auditado.
 
 Esboço (não executar):
 
@@ -1285,7 +1286,14 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 | T-17 | enums `moeda` (se não existir), `categoria_externo`, `direcao`, `unidade_regra`, `pagamento_fornecedor_modo`; `idiomas`, `taxas_arquivo`, `formas_pagamento` (estrutura da T-18, formas do fornecedor); `externos`, `pessoa_pares`, `regras_cobranca`, `pessoas_dados_sensiveis`; `faixas_validas()`, `salvar_pessoa_externa()` | depende de `tipos_etapa`, `pessoa_capacidades` (T-16) |
 | T-18 | enums `tipo_cliente`, `documento_fiscal`, `tipo_valor`, `servico_preco`, `unidade`, `modo_cobranca`; `condicoes_pagamento`; formas do cliente em `formas_pagamento` (`on conflict`); `clientes`, `cliente_solicitantes`, `cliente_precos` (FK para `idiomas` direto), `cliente_dados_fiscais`; `salvar_cliente()` | reaproveita `moeda`, `direcao`, `origem_registro`, `idiomas`, `formas_pagamento` |
 | T-19 | `pessoas.login_desativado_em`; gatilho `pessoas_protege_login`; `perfil_atual()` redefinida; funções `login_*` | nenhuma tabela nova |
-| T-23 | enum `tipo_contador`; `contadores`, `numeros_livres`, `proximo_numero()`, `liberar_numero()`; usa `id_legado`/`origem`; opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
+| T-23 (numeração passou para a N-10, T-32 D-02; a T-23 fica só com a importação dos cadastros) | usa `id_legado`/`origem`; a numeração (enum `tipo_contador`; `contadores`, `numeros_livres`, `proximo_numero()`, `liberar_numero()`, ajuste auditado) nasce na N-10; opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
+
+### 18.1.1 Decisões da consolidação das Fases 2 a 6 (T-32)
+
+- **D-01 `jobs` é da Fase 3.** A Fase 3 cria `jobs`, as tabelas do job, `aprovar_orcamento` e `desfazer_aprovacao`; a Fase 2 só faz o botão Aprovar e o bloqueio por pendência. Não existe `jobs` "mínima" na Fase 2.
+- **D-05 `avisos` vem cedo:** a tabela nasce logo depois do banco do job e antes de qualquer função que gere aviso; cada tarefa cria o próprio aviso dentro da sua função.
+- **D-07 Custo do fornecedor:** calculado em `src/domain` pela regra vigente na data de conclusão. A linha em `custos` só é gravada quando coordenação ou financeiro informa o custo à mão ou quando o pagamento é registrado (aí congela). Prioridade: custo manual, depois valor da cotação (executor da parte é o fornecedor cotado), depois regra de cobrança. Reescreve a D29 de §8.
+- **D-06 e D-18:** status e situações só em `src/domain`; telas leem pelas tabelas (RLS) e calculam; visão no banco só se o volume exigir, sempre `security_invoker`.
 
 ### 18.2 Ajustes às specs (o gerente decide se atualiza a spec ou este documento)
 - **T-14**: o corpo da spec (critério de aceite e Plano, passo 2) ainda põe `nome_assinatura` em `assinaturas_consultores`, contra o próprio Registro; este documento põe em `pessoas` (T-16).
