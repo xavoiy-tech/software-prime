@@ -41,25 +41,25 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-30 | Planejar Fase 6 (Painel, calendário, arquivo e histórico): quebrar em tarefas | doc | 6 | muito-complexa | concluida | [spec](tarefas/T-30.md) |  | 2026-12-05 |
 | T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada |  |  | 2026-12-05 |
 | T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-32.md) |  | 2026-12-05 |
-| T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | em-andamento |  |  | 2026-12-06 |
+| T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | concluida |  | #18 | 2026-12-06 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
 | T-35 | N-03: Perguntas à Fernanda das Fases 1 a 6 (rodada única) | decisao | 2 |  | backlog |  |  | 2026-12-06 |
-| T-36 | N-04: Regras do item, validação e status do orçamento | feat | 2 | dificil | em-revisao | [spec](tarefas/T-36.md) | #17 | 2026-12-05 |
+| T-36 | N-04: Regras do item, validação e status do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-36.md) | #17 | 2026-12-06 |
 | T-37 | N-05: Prazo do orçamento (regra) | feat | 2 | dificil | concluida | [spec](tarefas/T-37.md) | #16 | 2026-12-06 |
 | T-38 | N-06: Leitura dos arquivos do cliente (páginas, palavras, duração) | feat | 2 | dificil | concluida | [spec](tarefas/T-38.md) | #14 | 2026-12-06 |
 | T-39 | N-07: Geração das etapas do job (regra) | feat | 3 | dificil | concluida | [spec](tarefas/T-39.md) | #13 | 2026-12-05 |
 | T-40 | N-08: Regras do calendário | feat | 6 | dificil | concluida | [spec](tarefas/T-40.md) | #11 | 2026-12-05 |
 | T-41 | N-09: Janela que não perde o que foi digitado ao fechar | feat | 6 | media | concluida |  | #10 | 2026-12-05 |
 | T-42 | N-10: Numeração de orçamentos e jobs no banco | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-42.md) |  | 2026-12-05 |
-| T-43 | N-11: Subtotais de cada item do orçamento | feat | 2 | dificil | backlog | [spec](tarefas/T-43.md) |  | 2026-12-05 |
+| T-43 | N-11: Subtotais de cada item do orçamento | feat | 2 | dificil | em-revisao | [spec](tarefas/T-43.md) | #21 | 2026-12-06 |
 | T-44 | N-12: Total do orçamento, opções e valor por arquivo | feat | 2 | dificil | backlog | [spec](tarefas/T-44.md) |  | 2026-12-05 |
-| T-45 | N-13: Andamento e status do job | feat | 3 | dificil | backlog | [spec](tarefas/T-45.md) |  | 2026-12-05 |
+| T-45 | N-13: Andamento e status do job | feat | 3 | dificil | concluida | [spec](tarefas/T-45.md) | #19 | 2026-12-06 |
 | T-46 | N-14: Partes e parciais (regra) | feat | 3 | dificil | backlog | [spec](tarefas/T-46.md) |  | 2026-12-05 |
 | T-47 | N-15: Lista de executores por etapa | feat | 3 | dificil | backlog | [spec](tarefas/T-47.md) |  | 2026-12-05 |
 | T-48 | N-16: Regras da fila e da carga do executor | feat | 4 | dificil | backlog | [spec](tarefas/T-48.md) |  | 2026-12-05 |
-| T-49 | N-17: Regras do financeiro do cliente (situação, saldo, vencimento, Arquivo) | feat | 5 | dificil | backlog | [spec](tarefas/T-49.md) |  | 2026-12-05 |
+| T-49 | N-17: Regras do financeiro do cliente (situação, saldo, vencimento, Arquivo) | feat | 5 | dificil | concluida | [spec](tarefas/T-49.md) | #20 | 2026-12-06 |
 | T-50 | N-18: Texto do e-mail do orçamento | feat | 2 | dificil | backlog | [spec](tarefas/T-50.md) |  | 2026-12-05 |
-| T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-51.md) |  | 2026-12-05 |
+| T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-51.md) |  | 2026-12-06 |
 | T-52 | N-20: Funções do orçamento: reservar número, enviar, arquivar, reabrir, descartar, cadastros pendentes, padrão do cartório | feat | 2 | dificil | backlog | [spec](tarefas/T-52.md) |  | 2026-12-05 |
 | T-53 | N-21: Tela: lista de Orçamentos e numeração | feat | 2 | media | backlog |  |  | 2026-12-05 |
 | T-54 | N-22: Tela: formulário do orçamento (cabeçalho, serviços e itens) | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-54.md) |  | 2026-12-05 |
@@ -84,7 +84,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-73 | N-41: Stand by | feat | 3 | dificil | backlog | [spec](tarefas/T-73.md) |  | 2026-12-05 |
 | T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | backlog | [spec](tarefas/T-74.md) |  | 2026-12-05 |
 | T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | backlog | [spec](tarefas/T-75.md) |  | 2026-12-05 |
-| T-76 | N-44: Correções: pedir ao tradutor, devolver para EDT, desfazer | feat | 3 | dificil | backlog | [spec](tarefas/T-76.md) |  | 2026-12-05 |
+| T-76 | N-44: Correções: pedir ao tradutor, devolver para EDT, desfazer | feat | 3 | dificil | backlog | [spec](tarefas/T-76.md) |  | 2026-12-06 |
 | T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | backlog | [spec](tarefas/T-77.md) |  | 2026-12-05 |
 | T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | backlog | [spec](tarefas/T-78.md) |  | 2026-12-05 |
 | T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | backlog | [spec](tarefas/T-79.md) |  | 2026-12-05 |
@@ -95,7 +95,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | backlog | [spec](tarefas/T-84.md) |  | 2026-12-05 |
 | T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | backlog | [spec](tarefas/T-85.md) |  | 2026-12-05 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | backlog | [spec](tarefas/T-86.md) |  | 2026-12-05 |
-| T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | backlog | [spec](tarefas/T-87.md) |  | 2026-12-05 |
+| T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | backlog | [spec](tarefas/T-87.md) |  | 2026-12-06 |
 | T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | backlog | [spec](tarefas/T-88.md) |  | 2026-12-05 |
 | T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | backlog | [spec](tarefas/T-89.md) |  | 2026-12-05 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | backlog | [spec](tarefas/T-90.md) |  | 2026-12-05 |
