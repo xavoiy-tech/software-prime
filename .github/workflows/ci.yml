@@ -1,0 +1,42 @@
+# Portão P2: roda em todo PR e em todo push na main. Custo de tokens: zero.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # guardas comparam com origin/main
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Tarefa no título e na branch
+        if: github.event_name == 'pull_request'
+        env:
+          TITULO: ${{ github.event.pull_request.title }}
+          RAMO: ${{ github.head_ref }}
+        run: |
+          echo "$TITULO" | grep -Eq '^T-[0-9]{2,}: ' || { echo "::error::Título do PR precisa começar com 'T-xx: '"; exit 1; }
+          echo "$RAMO" | grep -Eq '^T-[0-9]{2,}-' || { echo "::error::Branch precisa seguir T-xx-descricao"; exit 1; }
+
+      - name: Verify (guardas, typecheck, lint, testes, build)
+        run: node scripts/verify.mjs --somente-checar

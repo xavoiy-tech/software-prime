@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
-import { useAuth, type Perfil } from '@/lib/auth'
+import { type Perfil, useAuth } from '@/lib/auth'
 
 interface Aba {
   rota: string
@@ -37,7 +37,7 @@ export function Shell() {
         </nav>
         <div className="quem">
           <span>{pessoa?.nome}</span>
-          <button className="btn" onClick={sair}>
+          <button type="button" className="btn" onClick={sair}>
             Sair
           </button>
         </div>

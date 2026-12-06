@@ -1,42 +1,22 @@
 # CLAUDE.md: Sistema de gestão da Prime Translations
 
-Instruções técnicas, fluxo planejador → executor → revisor e **escolha obrigatória de modelo/esforço por complexidade**: @AGENTS.md
-Contexto do projeto, decisões de infra e fases: @PROJECT.md
+Regras técnicas, fluxo de agentes e modelo/esforço por faixa: @AGENTS.md
+Contexto, pessoas, infraestrutura e fases: @PROJECT.md
 
-Quem opera o Claude Code neste repositório é o **desenvolvedor**. A Fernanda é a dona do produto do lado do cliente: textos para ela (o que testar, perguntas de regra) continuam em português simples.
-
-## O projeto
-Sistema web interno da Prime Translations (empresa brasileira de tradução) para substituir as planilhas de controle: numeração de orçamentos e jobs, orçamentos, jobs e alocação de processos, executores internos e externos, custos com fornecedores, financeiro (faturar, receber, pagar), clientes, calendário e histórico.
-
-Existe um **protótipo funcional** em `prototipo/index.html` (um único arquivo HTML+CSS+JS, cerca de 500 KB). Ele foi validado em uso real pela equipe e é a **referência de comportamento**: quando a especificação em `docs/` não for suficiente, consulte o código do protótipo. Não copie a arquitetura dele (tudo num arquivo, estado global, HTML montado por string): reescreva de forma organizada.
+## Como trabalhamos (detalhes em `docs/13-fluxo-de-desenvolvimento.md`)
+- O papel da sessão vem da branch (hook de início): **main = gerente**, o único interlocutor do desenvolvedor (`.claude/agents/gerente.md`); **branch `T-xx-...` = executor** daquela tarefa.
+- Toda demanda vira tarefa `T-xx` no painel `gestao/PAINEL.md`, sempre via `npm run tarefa`.
+- Portões: P0 formatação ao editar (hook) · P1 `npm run verify` (hook de parada e pre-commit) · P2 CI no PR · P3 revisor só com rótulo `precisa-revisao` · P4 Fernanda só com `precisa-fernanda`. A main só recebe código por `npm run pr -- integrar`.
 
 ## Quem decide
-- **Fernanda** (gerente de projetos / coordenação) é a dona do produto. Ela distribui todos os serviços, aprova as regras de negócio e testa as telas.
-- Ela não é programadora: explique em português simples, sem jargão, e mostre o resultado (prints ou passos para testar) em vez de descrever código.
-- Toda a comunicação com ela é em **português do Brasil**. A interface do sistema também é inteiramente em português.
+- Quem opera o Claude Code é o **desenvolvedor**. A **Fernanda** (coordenação da Prime) é a dona do produto: aprova as regras de negócio e testa as telas.
+- Ela não é programadora. Textos para ela (o que testar, perguntas de regra) vão em português do Brasil simples, mostrando o resultado, sem jargão.
+- A interface do sistema é inteiramente em português.
 
-## Documentação (leia antes de implementar cada módulo)
-- `docs/01-visao-geral.md`: empresa, equipe, objetivos, módulos.
-- `docs/02-glossario.md`: siglas e termos (TRD, REV, PR JUR, ALC, STBY, lauda, versão dupla…).
-- `docs/03-perfis-e-permissoes.md`: quem vê e faz o quê.
-- `docs/04-orcamentos.md`: regras de orçamento, preço, prazo, cotação de fornecedor, e-mail, Word/PDF.
-- `docs/05-jobs-processos-alocacao.md`: fluxo de etapas, alocação, status, stand by, liberação.
-- `docs/06-executores-e-fornecedores.md`: equipe interna, externos, capacidades, regras de cobrança.
-- `docs/07-financeiro.md`: faturar, receber, pagar fornecedores, projeção.
-- `docs/08-modelo-de-dados.md`: entidades e campos (baseado no protótipo).
-- `docs/09-interface-e-preferencias.md`: preferências visuais da Fernanda (importantes!).
-- `docs/10-arquitetura-e-plano.md`: stack sugerida e plano por fases.
-- `docs/11-historico-de-decisoes.md`: decisões tomadas durante o protótipo (o que foi pedido, retirado ou mudado).
+## Documentação de negócio (leia só a do módulo da tarefa)
+`docs/01` visão geral · `02` glossário (TRD, REV, PR JUR, ALC, STBY, lauda…) · `03` perfis e permissões · `04` orçamentos · `05` jobs, processos e alocação · `06` executores e fornecedores · `07` financeiro · `08` modelo de dados · `09` interface e preferências da Fernanda (importante) · `10` arquitetura e fases · `11` histórico de decisões · `12` achados do protótipo (contradições §3, bugs §5) · `13` fluxo de desenvolvimento.
 
-## Regras de trabalho
-1. **Siga as regras de negócio documentadas.** Se algo estiver ambíguo ou em conflito, pergunte à Fernanda antes de inventar uma regra.
-2. **Interface limpa.** A Fernanda rejeita telas poluídas: sem etiquetas redundantes, sem textos de exemplo/placeholder nos campos, sem informações que não ajudam a decisão daquela tela. Veja `docs/09`.
-3. **Datas e prazos em dias úteis** (sem sábados, domingos e feriados nacionais). A empresa não trabalha aos fins de semana.
-4. **Dinheiro**: guarde em centavos (inteiro) ou decimal exato; nunca float para valores.
-5. **Nunca apague dados reais** sem confirmação explícita. `dados/` contém dados reais de clientes e dados bancários: não publique, não envie para serviços externos, mantenha fora do Git (`.gitignore`).
-6. Trabalhe em fases pequenas e testáveis (ver `docs/10`). Ao terminar cada fase, diga à Fernanda o que testar.
-7. Escreva testes automatizados para as regras de cálculo (preço, laudas, prazos em dias úteis, sugestão de prazo, status do job, valores a pagar a fornecedores).
+O **protótipo** `prototipo/index.html` (~500 KB, validado em uso real) é a referência de **comportamento**, não de arquitetura. Localize a função em `prototipo/INDICE.md` e leia só aquele trecho.
 
-## Dados para migração
-- `dados/prime-dados-*.json`: exportação completa do protótipo (gerada pela Fernanda pelo botão "Exportar todos os dados" na aba Equipe). Estrutura em `docs/08-modelo-de-dados.md`.
-- `dados/historico_planilhas.json`: histórico de jobs vindo das planilhas antigas (somente leitura, para consulta).
+## Dados reais
+`dados/` (exportação do protótipo e histórico das planilhas), `referencias/planilhas/` e `referencias/fichas-executores/` têm dados de clientes e bancários: ficam fora do Git e não devem ser abertos no contexto. São processados só por script (skill `migracao-prototipo`).

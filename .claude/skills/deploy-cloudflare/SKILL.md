@@ -11,9 +11,9 @@ description: Publicar o sistema Prime na Cloudflare (Workers com static assets) 
 - As variáveis `VITE_*` são **embutidas no build**. Elas vêm do `.env.local` da máquina que roda o build. São públicas por natureza (URL e chave anon do Supabase); nunca coloque `SUPABASE_SERVICE_ROLE_KEY` com prefixo `VITE_`.
 
 ## Publicar
-Só com autorização explícita do usuário:
+Só com autorização explícita do usuário, sempre a partir da main atualizada (código integrado por PR):
 ```powershell
-npm run typecheck; if ($?) { npm test }; if ($?) { npm run deploy }
+git switch main; git pull --ff-only; npm.cmd run verify; if ($?) { npm.cmd run deploy }
 ```
 `npm run deploy` = `vite build` + `wrangler deploy`. O endereço sai no final da saída (`https://prime-sistema.<conta>.workers.dev`).
 
