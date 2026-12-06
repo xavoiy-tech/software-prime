@@ -43,7 +43,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-32.md) |  | 2026-12-05 |
 | T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | backlog |  |  | 2026-12-05 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
-| T-35 | N-03: Perguntas à Fernanda das Fases 1 a 6 (rodada única) | decisao | 2 |  | backlog |  |  | 2026-12-05 |
+| T-35 | N-03: Perguntas à Fernanda das Fases 1 a 6 (rodada única) | decisao | 2 |  | backlog |  |  | 2026-12-06 |
 | T-36 | N-04: Regras do item, validação e status do orçamento | feat | 2 | dificil | em-revisao | [spec](tarefas/T-36.md) | #17 | 2026-12-05 |
 | T-37 | N-05: Prazo do orçamento (regra) | feat | 2 | dificil | em-revisao | [spec](tarefas/T-37.md) | #16 | 2026-12-05 |
 | T-38 | N-06: Leitura dos arquivos do cliente (páginas, palavras, duração) | feat | 2 | dificil | em-revisao | [spec](tarefas/T-38.md) | #14 | 2026-12-05 |
@@ -71,7 +71,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-60 | N-28: Banco do job: jobs, etapas, partes, arquivos da parte, parciais, eventos de trabalho | feat | 3 | muito-complexa | backlog | [spec](tarefas/T-60.md) |  | 2026-12-05 |
 | T-61 | N-29: Avisos no banco: tabela, destinatários, leitura e tempo real | feat | 4 | dificil | backlog | [spec](tarefas/T-61.md) |  | 2026-12-05 |
 | T-62 | N-30: Sino e lista de avisos | feat | 4 | media | backlog |  |  | 2026-12-05 |
-| T-63 | N-31: Aprovação vira job (banco): número, etapas, prazo, cópia congelada, aviso ao financeiro, desfazer | feat | 3 | muito-complexa | backlog | [spec](tarefas/T-63.md) |  | 2026-12-05 |
+| T-63 | N-31: Aprovação vira job (banco): número, etapas, prazo, cópia congelada, aviso ao financeiro, desfazer | feat | 3 | muito-complexa | backlog | [spec](tarefas/T-63.md) |  | 2026-12-06 |
 | T-64 | N-32: Botão Aprovar, escolha da opção e bloqueio por pendência | feat | 2 | media | backlog |  |  | 2026-12-05 |
 | T-65 | N-33: Janela "Job criado" e "Cancelar aprovação" | feat | 3 | media | backlog |  |  | 2026-12-05 |
 | T-66 | N-34: Word do orçamento | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-66.md) |  | 2026-12-05 |
