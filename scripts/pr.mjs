@@ -3,6 +3,7 @@
 //   npm run pr -- abrir            (na branch T-xx-...: verify completo, push, cria/atualiza o PR com rótulos)
 //   npm run pr -- situacao <n>     (o que falta para integrar)
 //   npm run pr -- integrar <n>     (na main: confere tudo, squash merge, painel → concluida)
+//   npm run pr -- deploy [--acompanhar]  (na main limpa e igual a origin/main: dispara o deploy de produção no Actions)
 
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -22,7 +23,14 @@ const falha = (m) => {
 }
 
 // Caminhos que pedem revisão por IA (P3) e aceite da Fernanda (P4)
-const RISCO = [/^src\/domain\//, /^supabase\//, /^src\/lib\/(auth|supabase)/, /^scripts\/migrar/]
+const RISCO = [
+  /^src\/domain\//,
+  /^supabase\//,
+  /^src\/lib\/(auth|supabase)/,
+  /^scripts\/migrar/,
+  /^\.github\/workflows\//,
+  /^wrangler\.jsonc$/,
+]
 const VISIVEL = [/^src\/app\//, /^src\/styles/, /^public\//, /^index\.html$/]
 export const ROTULOS = {
   'precisa-revisao': ['d93f0b', 'Mexe em regra, banco/RLS ou login: exige revisão do agente revisor'],
@@ -177,6 +185,32 @@ if (cmd === 'abrir') {
   for (const [nome, [cor, desc]] of Object.entries(ROTULOS))
     gh('label', 'create', nome, '--color', cor, '--description', desc, '--force')
   console.log(`rótulos criados/atualizados: ${Object.keys(ROTULOS).join(', ')}`)
+} else if (cmd === 'deploy') {
+  // Produção: só da main local limpa e idêntica à origin/main (o workflow publica o que está no GitHub).
+  if (git('branch', '--show-current') !== 'main') falha('o deploy de produção só é disparado a partir da main')
+  if (git('status', '--porcelain')) falha('a main local tem alterações não commitadas')
+  git('fetch', '-q', 'origin', 'main')
+  if (git('rev-parse', 'HEAD') !== git('rev-parse', 'origin/main'))
+    falha('a main local difere da origin/main: rode git pull --ff-only (ou envie o painel) antes')
+  const antes = new Date(Date.now() - 30_000).toISOString() // folga para relógio local adiantado
+  gh('workflow', 'run', 'deploy.yml', '--ref', 'main')
+  let execucao
+  for (let i = 0; i < 10 && !execucao; i++) {
+    await new Promise((r) => setTimeout(r, 3000))
+    const lista = JSON.parse(
+      gh('run', 'list', '--workflow', 'deploy.yml', '--limit', '1', '--json', 'databaseId,url,createdAt'),
+    )
+    if (lista[0] && lista[0].createdAt >= antes.slice(0, 19)) execucao = lista[0]
+  }
+  if (!execucao) falha('deploy disparado, mas a execução não apareceu ainda: veja gh run list --workflow deploy.yml')
+  console.log(`Deploy de produção disparado: ${execucao.url}`)
+  if (arg === '--acompanhar') {
+    const w = spawnSync('gh', ['run', 'watch', String(execucao.databaseId), '--exit-status'], {
+      cwd: RAIZ,
+      stdio: 'inherit',
+    })
+    process.exit(w.status ?? 1)
+  }
 } else {
-  falha('comandos: abrir, situacao <n>, integrar <n>, rotulos')
+  falha('comandos: abrir, situacao <n>, integrar <n>, rotulos, deploy [--acompanhar]')
 }

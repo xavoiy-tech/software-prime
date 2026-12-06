@@ -3,6 +3,7 @@
 //   perfil: coordenacao | comercial | financeiro | executor
 // A senha é pedida no terminal (não fica no histórico do shell).
 // Requer .env.local com VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e VITE_LOGIN_DOMAIN.
+// Homologação: npm run criar-usuario:hml -- ... (lê .env.homologacao).
 
 import { argv, env, exit, stdin, stdout } from 'node:process'
 import { createInterface } from 'node:readline/promises'
@@ -20,7 +21,7 @@ const url = env.VITE_SUPABASE_URL
 const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY
 const dominio = env.VITE_LOGIN_DOMAIN || 'usuarios.prime.interno'
 if (!url || !serviceKey) {
-  console.error('Faltam VITE_SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY em .env.local')
+  console.error('Faltam VITE_SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY no arquivo .env usado')
   exit(1)
 }
 
