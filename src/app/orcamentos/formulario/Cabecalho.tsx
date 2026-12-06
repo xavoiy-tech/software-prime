@@ -4,6 +4,7 @@ import { ROTULO_TIPO_CLIENTE, TIPOS_CLIENTE } from '@/domain/clientes'
 import { formatarData } from '@/domain/formato'
 import {
   clienteDoEstado,
+  confirmarCliente,
   escolherCliente,
   escolherSolicitante,
   escolherTipoDoClienteNovo,
@@ -58,6 +59,7 @@ export function Cabecalho() {
                 ),
               )
             }
+            aoSair={() => alterar((e) => semAcao(confirmarCliente(e, clientes, consultores)))}
           />
         </div>
         <CampoSelecao

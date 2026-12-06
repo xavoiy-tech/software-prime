@@ -111,10 +111,32 @@ export function padroesDoCliente(
   }
 }
 
+/** No orçamento novo, os padrões do cliente e o "Atendido por" dele (se for consultor) entram uma vez por cliente. */
+function aplicarPadroesDoCliente(
+  e: EstadoDoFormulario,
+  clientes: readonly ClienteCadastro[],
+  consultores: readonly Pick<PessoaEquipe, 'id'>[],
+): EstadoDoFormulario {
+  const cliente = clienteDoEstado(e, clientes)
+  if (!cliente || e.orc.id !== null || e.padroesDoClienteAplicados === cliente.id) return e
+  const atendente = cliente.atendenteId && consultores.some((p) => p.id === cliente.atendenteId)
+  return {
+    ...e,
+    padroesDoClienteAplicados: cliente.id,
+    orc: {
+      ...e.orc,
+      ...padroesDoCliente(cliente),
+      ...(atendente ? { consultorId: cliente.atendenteId } : {}),
+    },
+  }
+}
+
 /**
- * R4, R6, R10: troca o cliente pelo texto digitado (ou pelo escolhido na lista). Cliente cadastrado trava o tipo;
- * o solicitante é recalculado para o cliente novo. No orçamento novo, os padrões do cliente e o "Atendido por"
- * dele (se for consultor) entram uma vez por cliente.
+ * R4, R5, R6, R10: troca o cliente pelo texto digitado (ou pelo escolhido na lista). Cliente cadastrado trava o
+ * tipo. Ao passar para outro cliente cadastrado, o solicitante digitado só continua se for do cadastro dele (não
+ * vira solicitante novo do cliente corrigido). Os padrões do cliente entram só quando a pessoa escolhe da lista;
+ * na digitação, só ao sair do campo (`confirmarCliente`): passar por "Acme" ao digitar "Acme do Brasil" não traz
+ * os padrões da Acme (protótipo: evento `change`, l. 1869/1885).
  */
 export function escolherCliente(
   estado: EstadoDoFormulario,
@@ -124,25 +146,28 @@ export function escolherCliente(
   consultores: readonly Pick<PessoaEquipe, 'id'>[] = [],
 ): EstadoDoFormulario {
   const cliente = idEscolhido ? (clientes.find((c) => c.id === idEscolhido) ?? null) : clientePeloTexto(clientes, texto)
+  const outroCliente = cliente !== null && cliente.id !== estado.orc.clienteId
+  const solicitanteFica =
+    !outroCliente ||
+    cliente.solicitantes.some((s) => s.id && chaveDeNome(s.nome) === chaveDeNome(estado.solicitanteTexto))
   let e: EstadoDoFormulario = {
     ...estado,
     clienteTexto: texto,
     clienteTipoNovo: cliente ? null : estado.clienteTipoNovo,
+    solicitanteTexto: solicitanteFica ? estado.solicitanteTexto : '',
     orc: { ...estado.orc, clienteId: cliente?.id ?? null },
   }
-  if (cliente && estado.orc.id === null && e.padroesDoClienteAplicados !== cliente.id) {
-    const atendente = cliente.atendenteId && consultores.some((p) => p.id === cliente.atendenteId)
-    e = {
-      ...e,
-      padroesDoClienteAplicados: cliente.id,
-      orc: {
-        ...e.orc,
-        ...padroesDoCliente(cliente),
-        ...(atendente ? { consultorId: cliente.atendenteId } : {}),
-      },
-    }
-  }
+  if (idEscolhido) e = aplicarPadroesDoCliente(e, clientes, consultores)
   return aplicarSolicitante(e, clientes)
+}
+
+/** Ao sair do campo Cliente: com o nome igual a um cadastrado, os padrões dele entram (R10, uma vez por cliente). */
+export function confirmarCliente(
+  estado: EstadoDoFormulario,
+  clientes: readonly ClienteCadastro[],
+  consultores: readonly Pick<PessoaEquipe, 'id'>[] = [],
+): EstadoDoFormulario {
+  return aplicarPadroesDoCliente(estado, clientes, consultores)
 }
 
 /** Tipo do cliente novo (R4); com cliente cadastrado não muda nada. */

@@ -4,6 +4,7 @@ import type { PessoaEquipe } from '../equipe'
 import type { EstadoDoFormulario } from './formulario'
 import {
   clientePeloTexto,
+  confirmarCliente,
   consultorPadrao,
   coordenadorPadrao,
   escolherCliente,
@@ -104,8 +105,11 @@ describe('cliente pelo texto (R4)', () => {
 describe('padrões do cliente (R6, R10)', () => {
   const consultores = [pessoa('eu'), pessoa('leo')]
 
+  const digitarESair = (e: EstadoDoFormulario, texto: string, cs = consultores, lista = CLIENTES) =>
+    confirmarCliente(escolherCliente(e, texto, null, lista, cs), lista, cs)
+
   it('no orçamento novo trazem moeda, urgência, B.V., condição, documento, forma e o atendente', () => {
-    const e = escolherCliente(novo(), 'Maria Silva', null, CLIENTES, consultores)
+    const e = digitarESair(novo(), 'Maria Silva')
     expect(e.orc).toMatchObject({
       clienteId: 'c1',
       moeda: 'USD',
@@ -123,37 +127,51 @@ describe('padrões do cliente (R6, R10)', () => {
   })
 
   it('entram uma vez: mudar a moeda depois e redigitar o mesmo cliente não volta o padrão', () => {
-    let e = escolherCliente(novo(), 'Maria Silva', null, CLIENTES, consultores)
+    let e = digitarESair(novo(), 'Maria Silva')
     e = { ...e, orc: { ...e.orc, moeda: 'BRL', consultorId: 'eu' } }
     e = escolherCliente(e, 'Maria Silv', null, CLIENTES, consultores)
-    e = escolherCliente(e, 'Maria Silva', null, CLIENTES, consultores)
+    e = digitarESair(e, 'Maria Silva')
     expect(e.orc.moeda).toBe('BRL')
     expect(e.orc.consultorId).toBe('eu')
   })
 
+  it('na digitação não entram: passar por um cliente cadastrado a caminho de um nome novo não traz os padrões dele', () => {
+    const acme = cliente('a1', 'Acme', { moeda: 'USD', bvValor: 1000, atendenteId: 'leo' })
+    const lista = [acme]
+    let e = novo()
+    for (const texto of ['A', 'Ac', 'Acm', 'Acme', 'Acme ', 'Acme d', 'Acme do Brasil'])
+      e = escolherCliente(e, texto, null, lista, consultores)
+    e = confirmarCliente(e, lista, consultores)
+    expect(e.orc).toMatchObject({ clienteId: null, moeda: 'BRL', bvValor: null, consultorId: null })
+    expect(e.padroesDoClienteAplicados).toBeNull()
+    // Parar em "Acme" e sair do campo traz os padrões.
+    e = digitarESair(e, 'Acme', consultores, lista)
+    expect(e.orc).toMatchObject({ clienteId: 'a1', moeda: 'USD', bvValor: 1000, consultorId: 'leo' })
+  })
+
   it('não mudam o orçamento já salvo', () => {
     const salvo = { ...novo(), orc: { ...novoOrcamento(), id: 'o1', numero: 10, clienteId: 'c2' } }
-    const e = escolherCliente(salvo, 'Maria Silva', null, CLIENTES, consultores)
+    const e = digitarESair(salvo, 'Maria Silva')
     expect(e.orc.clienteId).toBe('c1')
     expect(e.orc.moeda).toBe('BRL')
     expect(e.orc.urgenciaPct).toBe(0)
   })
 
   it('atendente que não é consultor não entra', () => {
-    const e = escolherCliente(novo(), 'Maria Silva', null, CLIENTES, [pessoa('eu')])
+    const e = digitarESair(novo(), 'Maria Silva', [pessoa('eu')])
     expect(e.orc.consultorId).toBeNull()
   })
 
   it('B.V. zero do cliente não liga o B.V.', () => {
     const c = cliente('c9', 'Sem BV', { bvTipo: 'valor', bvValor: 0 })
-    const e = escolherCliente(novo(), 'Sem BV', null, [c])
+    const e = digitarESair(novo(), 'Sem BV', [], [c])
     expect(e.orc.bvValor).toBeNull()
     expect(e.orc.bvTipo).toBe('pct')
   })
 
-  it('escolher da lista usa o id', () => {
-    const e = escolherCliente(novo(), 'José Ltda', 'c2', CLIENTES)
-    expect(e.orc.clienteId).toBe('c2')
+  it('escolher da lista usa o id e traz os padrões na hora', () => {
+    const e = escolherCliente(novo(), 'Maria Silva', 'c1', CLIENTES, consultores)
+    expect(e.orc).toMatchObject({ clienteId: 'c1', moeda: 'USD', consultorId: 'leo' })
   })
 })
 
@@ -213,10 +231,28 @@ describe('solicitante (R5)', () => {
     let e = escolherCliente(novo(), 'Maria Silva', null, CLIENTES)
     e = escolherSolicitante(e, 'Ana Souza', CLIENTES)
     expect(e.orc.solicitanteId).toBe('s1')
+    // O cliente certo também tem "Ana Souza" cadastrada: fica, com o id dela.
     e = escolherCliente(e, 'José Ltda', null, CLIENTES)
     expect(e.orc.solicitanteId).toBe('s2')
+    // Cliente novo: o nome digitado continua, como solicitante novo.
     e = escolherCliente(e, 'Outra Empresa', null, CLIENTES)
     expect(e.orc).toMatchObject({ solicitanteId: null, solicitanteNome: 'Ana Souza' })
+  })
+
+  it('corrigir para outro cliente cadastrado que não tem esse solicitante limpa o campo', () => {
+    const errado = cliente('e1', 'Errado SA', { solicitantes: [{ id: 's9', nome: 'Ana Souza', email: '' }] })
+    const certo = cliente('k1', 'Certo SA')
+    const lista = [errado, certo]
+    let e = escolherCliente(novo(), 'Errado SA', 'e1', lista)
+    e = escolherSolicitante(e, 'Ana Souza', lista)
+    e = escolherCliente(e, 'Certo SA', 'k1', lista)
+    expect(e.solicitanteTexto).toBe('')
+    expect(e.orc).toMatchObject({ clienteId: 'k1', solicitanteId: null, solicitanteNome: null })
+    // Redigitando o nome (passa pelo vazio, sem cliente) também limpa ao chegar no cliente certo.
+    e = escolherCliente(e, 'Errado SA', 'e1', lista)
+    e = escolherSolicitante(e, 'Ana Souza', lista)
+    for (const texto of ['', 'Cer', 'Certo SA']) e = escolherCliente(e, texto, null, lista)
+    expect(e.orc).toMatchObject({ clienteId: 'k1', solicitanteNome: null })
   })
 })
 
