@@ -51,7 +51,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-40 | N-08: Regras do calendário | feat | 6 | dificil | concluida | [spec](tarefas/T-40.md) | #11 | 2026-12-05 |
 | T-41 | N-09: Janela que não perde o que foi digitado ao fechar | feat | 6 | media | concluida |  | #10 | 2026-12-05 |
 | T-42 | N-10: Numeração de orçamentos e jobs no banco | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-42.md) |  | 2026-12-05 |
-| T-43 | N-11: Subtotais de cada item do orçamento | feat | 2 | dificil | backlog | [spec](tarefas/T-43.md) |  | 2026-12-05 |
+| T-43 | N-11: Subtotais de cada item do orçamento | feat | 2 | dificil | backlog | [spec](tarefas/T-43.md) |  | 2026-12-06 |
 | T-44 | N-12: Total do orçamento, opções e valor por arquivo | feat | 2 | dificil | backlog | [spec](tarefas/T-44.md) |  | 2026-12-05 |
 | T-45 | N-13: Andamento e status do job | feat | 3 | dificil | backlog | [spec](tarefas/T-45.md) |  | 2026-12-05 |
 | T-46 | N-14: Partes e parciais (regra) | feat | 3 | dificil | backlog | [spec](tarefas/T-46.md) |  | 2026-12-05 |
