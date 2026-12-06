@@ -57,14 +57,18 @@ const ORIGENS = (Deno.env.get('ORIGENS_PERMITIDAS') ?? 'http://localhost:5173')
   .map((o) => o.trim())
   .filter(Boolean)
 
+function escaparRegex(texto: string): string {
+  return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 /** Origem exata, ou com `*` no lugar de um trecho do endereço (ex.: prévias `https://pr-*-...workers.dev`). */
 function origemPermitida(origem: string | null): string | null {
   if (!origem) return null
   for (const o of ORIGENS) {
     if (o === origem) return origem
     if (o.includes('*')) {
-      const padrao = new RegExp(`^${o.split('*').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[a-z0-9-]+')}$`)
-      if (padrao.test(origem)) return origem
+      const trechos: string[] = o.split('*').map(escaparRegex)
+      if (new RegExp(`^${trechos.join('[a-z0-9-]+')}$`).test(origem)) return origem
     }
   }
   return null
