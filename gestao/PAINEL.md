@@ -63,7 +63,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-52 | N-20: Funções do orçamento: reservar número, enviar, arquivar, reabrir, descartar, cadastros pendentes, padrão do cartório | feat | 2 | dificil | backlog | [spec](tarefas/T-52.md) |  | 2026-12-05 |
 | T-53 | N-21: Tela: lista de Orçamentos e numeração | feat | 2 | media | backlog |  |  | 2026-12-05 |
 | T-54 | N-22: Tela: formulário do orçamento (cabeçalho, serviços e itens) | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-54.md) |  | 2026-12-05 |
-| T-55 | N-23: Tela: arquivos de cada item | feat | 2 | dificil | backlog | [spec](tarefas/T-55.md) |  | 2026-12-05 |
+| T-55 | N-23: Tela: arquivos de cada item | feat | 2 | dificil | backlog | [spec](tarefas/T-55.md) |  | 2026-12-06 |
 | T-56 | N-24: Tela: valores e cotação de fornecedor | feat | 2 | dificil | backlog | [spec](tarefas/T-56.md) |  | 2026-12-05 |
 | T-57 | N-25: Tela: prazo do orçamento | feat | 2 | dificil | backlog | [spec](tarefas/T-57.md) |  | 2026-12-05 |
 | T-58 | N-26: Enviar, arquivar e reabrir (botões e motivo) | feat | 2 | media | backlog |  |  | 2026-12-05 |
