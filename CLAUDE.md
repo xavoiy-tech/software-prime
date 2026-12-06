@@ -14,7 +14,7 @@ Contexto, pessoas, infraestrutura e fases: @PROJECT.md
 - A interface do sistema é inteiramente em português.
 
 ## Documentação de negócio (leia só a do módulo da tarefa)
-`docs/01` visão geral · `02` glossário (TRD, REV, PR JUR, ALC, STBY, lauda…) · `03` perfis e permissões · `04` orçamentos · `05` jobs, processos e alocação · `06` executores e fornecedores · `07` financeiro · `08` modelo de dados · `09` interface e preferências da Fernanda (importante) · `10` arquitetura e fases · `11` histórico de decisões · `12` achados do protótipo (contradições §3, bugs §5) · `13` fluxo de desenvolvimento.
+`docs/01` visão geral · `02` glossário (TRD, REV, PR JUR, ALC, STBY, lauda…) · `03` perfis e permissões · `04` orçamentos · `05` jobs, processos e alocação · `06` executores e fornecedores · `07` financeiro · `08` modelo de dados do protótipo · `09` interface e preferências da Fernanda (importante) · `10` arquitetura e fases · `11` histórico de decisões · `12` achados do protótipo (contradições §3, bugs §5) · `13` fluxo de desenvolvimento · `14` modelo de dados oficial (tabelas, colunas, acesso).
 
 O **protótipo** `prototipo/index.html` (~500 KB, validado em uso real) é a referência de **comportamento**, não de arquitetura. Localize a função em `prototipo/INDICE.md` e leia só aquele trecho.
 

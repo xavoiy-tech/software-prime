@@ -42,9 +42,9 @@ dados/           dados reais (fora do Git)
 ## Regras inegociáveis
 1. **Regras de negócio vêm de `docs/`.** Quando faltar algo, consulte o protótipo e `docs/12-achados-da-leitura-do-prototipo.md`. Se houver conflito ou ambiguidade, **pare e pergunte** — não invente regra. A lista de contradições abertas está em `docs/12`, seção 3.
 2. **Regra de cálculo vai para `src/domain/` como função pura com teste.** Nada de cálculo de preço, prazo ou status dentro de componente.
-3. **Dinheiro em centavos (inteiro)** no domínio e `numeric(14,2)` no banco. Nunca `float` para valor. Sempre guardar a moeda junto.
+3. **Dinheiro**: totais, valores a receber e a pagar em `numeric(14,2)`; preço unitário (por palavra, lauda etc.) pode ter 4 casas, `numeric(14,4)`. No domínio, centavos inteiros para totais e decimal exato para unitários. Nunca `float` para valor. Sempre guardar a moeda junto.
 4. **Prazos em dias úteis** (sem sábado, domingo e feriados nacionais), salvo onde `docs/` disser o contrário.
-5. **Permissão é no banco (RLS)**, não só na tela. Toda tabela nova nasce com `enable row level security` e políticas explícitas. Esconder botão é apenas conveniência.
+5. **Permissão é no banco (RLS)**, não só na tela. Toda tabela nova nasce com `enable row level security`, políticas explícitas e **grants explícitos** (`authenticated` só com o que as políticas usam; nada para `anon`; `delete` para ninguém, salvo exceção documentada). Sem grant, a RLS sozinha dá "permission denied" na homologação. Esconder botão é apenas conveniência. Modelo de dados oficial: `docs/14`.
 6. **Nada de dado sensível no Git ou em serviço externo**: `dados/`, `referencias/planilhas/`, `referencias/fichas-executores/`, `.env*`. Dados bancários e CPF ficam em tabela separada, visível só para coordenação e financeiro.
 7. **Nunca apagar dado real**: exclusão lógica (`ativo`, `arquivado_em`) e auditoria de jobs, prazos e valores.
 8. **Interface limpa e em português** — veja a skill `interface-prime`. Sem placeholders, sem etiquetas redundantes, status não clicável.
