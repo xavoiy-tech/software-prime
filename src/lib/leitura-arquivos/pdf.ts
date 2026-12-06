@@ -90,21 +90,27 @@ interface Aberto {
   bytes: Uint8Array | null
   /** Bytes produzidos, mesmo quando o fluxo foi descartado. */
   gasto: number
+  /** true = parou por ter passado do limite (diferente de fluxo corrompido). */
+  estourou: boolean
 }
 
 /** Abre um fluxo zlib em pedaços pequenos; aborta ao passar do limite (descarta o fluxo, mas informa o gasto). */
 function descompactar(dados: Uint8Array, limite: number): Aberto {
   const partes: Uint8Array[] = []
   let gasto = 0
+  let estourou = false
   const z = new Unzlib((parte) => {
     gasto += parte.length
-    if (gasto > limite) throw new Error('limite')
+    if (gasto > limite) {
+      estourou = true
+      throw new Error('limite')
+    }
     partes.push(parte)
   })
   try {
     for (let i = 0; i < dados.length; i += PEDACO) z.push(dados.subarray(i, i + PEDACO), i + PEDACO >= dados.length)
   } catch {
-    return { bytes: null, gasto }
+    return { bytes: null, gasto, estourou }
   }
   const saida = new Uint8Array(gasto)
   let pos = 0
@@ -112,7 +118,7 @@ function descompactar(dados: Uint8Array, limite: number): Aberto {
     saida.set(p, pos)
     pos += p.length
   }
-  return { bytes: saida, gasto }
+  return { bytes: saida, gasto, estourou }
 }
 
 /** Onde termina o fluxo: pelo /Length direto, se logo depois vier endstream; senão, o próximo endstream. */
@@ -125,17 +131,23 @@ function fimDoFluxo(texto: string, inicio: number, dicionario: string): number {
 
 /**
  * Texto (latin1) dos fluxos de objetos (/Type /ObjStm) compactados com FlateDecode, separados por
- * quebra de linha. Fluxo que não abrir é ignorado. Vazio se não houver nenhum, se o PDF for
- * protegido por senha ou se o limite total se esgotar (usa o que já foi lido).
+ * quebra de linha. Fluxo que não abrir é ignorado. Vazio se não houver nenhum ou se o PDF for
+ * protegido por senha. `cortado` = a leitura parou por limite (de um fluxo, do total ou da
+ * quantidade de fluxos): o texto é parcial e NÃO pode servir para afirmar um número de páginas.
  */
-export function abrirObjetosCompactados(bytes: Uint8Array, texto: string = textoDoPdf(bytes)): string {
-  if (CRIPTOGRAFADO.test(texto)) return ''
+export function abrirObjetosCompactadosComAviso(
+  bytes: Uint8Array,
+  texto: string = textoDoPdf(bytes),
+): { texto: string; cortado: boolean } {
+  if (CRIPTOGRAFADO.test(texto)) return { texto: '', cortado: false }
   const decodificador = new TextDecoder('latin1')
   const saida: string[] = []
   const vistos = new Set<number>()
   let restante = LIMITE_TOTAL
   let pos = 0
-  for (let examinados = 0; examinados < MAX_FLUXOS && restante > 0; examinados++) {
+  let cortado = false
+  let examinados = 0
+  for (; examinados < MAX_FLUXOS && restante > 0; examinados++) {
     const i = texto.indexOf('/ObjStm', pos)
     if (i < 0) break
     pos = i + 7
@@ -153,17 +165,26 @@ export function abrirObjetosCompactados(bytes: Uint8Array, texto: string = texto
     if (fim < 0) break // sem endstream daqui para frente: nada mais a abrir
     const r = descompactar(bytes.subarray(inicio, fim), Math.min(LIMITE_POR_FLUXO, restante))
     restante -= r.gasto
+    if (r.estourou) cortado = true
     if (r.bytes) saida.push(decodificador.decode(r.bytes))
     pos = Math.max(pos, fim)
   }
-  return saida.join('\n')
+  // Parou por limite com fluxos ainda por abrir: o que falta pode trazer o total de páginas.
+  if ((restante <= 0 || examinados >= MAX_FLUXOS) && texto.indexOf('/ObjStm', pos) >= 0) cortado = true
+  return { texto: saida.join('\n'), cortado }
 }
+
+/** Só o texto aberto (veja abrirObjetosCompactadosComAviso). */
+export const abrirObjetosCompactados = (bytes: Uint8Array, texto?: string): string =>
+  abrirObjetosCompactadosComAviso(bytes, texto).texto
 
 /** Lê um PDF inteiro: páginas e se parece digitalizado. Nunca lança erro. */
 export function lerPdf(bytes: Uint8Array): { paginas: number | null; digitalizado: boolean | null } {
   try {
     const texto = textoDoPdf(bytes)
-    const aberto = abrirObjetosCompactados(bytes, texto)
+    const { texto: aberto, cortado } = abrirObjetosCompactadosComAviso(bytes, texto)
+    // Leitura cortada por limite: o que foi lido é parcial. Nunca devolve número parcial (alimenta o preço).
+    if (cortado) return { paginas: null, digitalizado: null }
     return {
       paginas: paginasDoPdf(texto, aberto) ?? paginasPelaLinearizacao(texto),
       digitalizado: pdfDigitalizado(texto, aberto),

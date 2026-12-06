@@ -2,9 +2,11 @@ import { strToU8 } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import {
   abrirObjetosCompactados,
+  abrirObjetosCompactadosComAviso,
   LIMITE_POR_FLUXO,
   LIMITE_TOTAL,
   lerPdf,
+  MAX_FLUXOS,
   paginasDoPdf,
   paginasPelaLinearizacao,
   pdfDigitalizado,
@@ -239,14 +241,38 @@ describe('limites contra arquivo malicioso (T-106, R5)', () => {
     expect(lerBytes(pdfCom([grande])).paginas).toBeNull()
   })
 
-  it('o limite total corta os fluxos seguintes, mas usa o que já foi lido', () => {
-    const cheio = (n: number) =>
-      objStm(`${n === 0 ? arvore(11) : ''}\n${'x'.repeat(LIMITE_POR_FLUXO - 100)}`, { numero: 20 + n })
+  it('limite total esgotado antes do bloco com o total: páginas desconhecidas, nunca número parcial', () => {
+    // Os primeiros blocos trazem só páginas soltas (/Type /Page); o total (12) vem num bloco que nunca é aberto.
+    const paginasSoltas = '<< /Type /Page >> '.repeat(Math.floor((LIMITE_POR_FLUXO - 100) / 18))
+    const cheio = (n: number) => objStm(`2 0\n${paginasSoltas}`, { numero: 20 + n })
     const quantos = Math.ceil(LIMITE_TOTAL / (LIMITE_POR_FLUXO - 100)) + 3
     const fluxos = Array.from({ length: quantos }, (_, i) => cheio(i))
-    const depois = objStm(arvore(99), { numero: 90 })
-    const r = lerBytes(pdfCom([...fluxos, depois]))
-    expect(r.paginas).toBe(11)
+    const depois = objStm(arvore(12), { numero: 90 })
+    const cortado = pdfCom([...fluxos, depois])
+    expect(abrirObjetosCompactadosComAviso(cortado).cortado).toBe(true)
+    expect(lerBytes(cortado)).toEqual({ paginas: null, digitalizado: null })
+    // Sem o corte (poucos blocos), as mesmas páginas soltas são contadas normalmente.
+    const inteiro = pdfCom([cheio(0), depois])
+    expect(abrirObjetosCompactadosComAviso(inteiro).cortado).toBe(false)
+    expect(lerBytes(inteiro).paginas).toBe(12)
+  })
+
+  it('bloco que passa do limite por fluxo: desconhecido, mesmo com contagem em claro', () => {
+    const emClaro = '7 0 obj\n<< /Type /Pages /Count 3 >>\nendobj\n'
+    expect(lerBytes(pdfCom([emClaro, objetoComFluxo(bomba())])).paginas).toBeNull()
+    expect(lerBytes(pdfCom([emClaro, objStm(arvore(4))])).paginas).toBe(4)
+  })
+
+  it('mais blocos do que o máximo: desconhecido; dentro do máximo, lido', () => {
+    const bloco = (n: number) => objStm(n === 0 ? arvore(12) : '2 0\n<< /Type /Outlines >>', { numero: 100 + n })
+    const quantos = (n: number) => pdfCom(Array.from({ length: n }, (_, i) => bloco(i)))
+    expect(lerBytes(quantos(MAX_FLUXOS)).paginas).toBe(12)
+    expect(lerBytes(quantos(MAX_FLUXOS + 5))).toEqual({ paginas: null, digitalizado: null })
+  })
+
+  it('bloco corrompido (sem estourar limite) não deixa a leitura desconhecida', () => {
+    const lixo = objetoComFluxo(juntar('isto não é zlib'), { numero: 7 })
+    expect(lerBytes(pdfCom([lixo, objStm(arvore(5))])).paginas).toBe(5)
   })
 
   it('texto aberto enorme com /Type /Pages repetido: busca linear, menos de 1 s', () => {
