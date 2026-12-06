@@ -1,0 +1,152 @@
+/**
+ * Gravação a partir da tela (T-54, R27–R30). Protótipo `salvaPed` l. 1807–1823, `sync0` l. 996 (prazo de só
+ * Interpretação), `reservaNum` l. 1720–1725; T-51 (clique duplo, itens 9–11 da revisão); T-52 (mensagens).
+ *
+ * - Antes de enviar, confere `faltaAoSalvar` (nenhum cadastro é criado com falta) e prepara os ids das opções
+ *   novas UMA vez: o estado com esses ids é guardado pela tela e o reenvio (clique duplo) leva os mesmos, que é
+ *   o que a proteção do banco espera.
+ * - O envio nunca gera id.
+ * - Erro de uma segunda gravação depois do sucesso não aparece (a tela guarda o primeiro sucesso).
+ */
+
+import { prazoSoInterpretacao } from '../prazo-orcamento'
+import type { CalculoDoOrcamento } from './calculo'
+import type { EstadoDoFormulario } from './formulario'
+import { type DadosSalvarOrcamento, paraEnvio } from './gravacao'
+import { opcoesAtivas } from './item'
+import { mensagemDeErroFuncaoOrcamento } from './transicoes'
+import { type CampoDaFalta, type Falta, soInterpretacao } from './validacao'
+
+export const FRASE_JA_SALVO = 'Este orçamento já foi salvo (clique duplo ou outra aba). Feche e abra de novo.'
+
+/** Quantas opções o envio terá: uma por item com opções ativas, senão uma. */
+export function quantidadeDeOpcoes(orc: EstadoDoFormulario['orc']): number {
+  return opcoesAtivas(orc.comOpcoes, orc.itens) ? orc.itens.length : 1
+}
+
+/**
+ * R27, R28: confere a falta; aplica o prazo de "só Interpretação" (primeiro dia do evento, tipo fatal, hora de
+ * início, como o `sync0` do protótipo); completa os ids das opções com `novoId` (só os que faltam).
+ */
+export function prepararParaSalvar(
+  estado: EstadoDoFormulario,
+  calculo: Pick<CalculoDoOrcamento, 'faltaAoSalvar' | 'itens'>,
+  ctx: { novoId: () => string },
+): { estado: EstadoDoFormulario; falta: Falta | null } {
+  if (calculo.faltaAoSalvar) return { estado, falta: calculo.faltaAoSalvar }
+  let orc = estado.orc
+  if (soInterpretacao(calculo.itens)) {
+    const p = prazoSoInterpretacao(orc.itens.flatMap((it) => it.eventos))
+    orc = { ...orc, prazoTipo: p ? 'fatal' : null, prazo: p?.prazo ?? null, prazoHora: p?.prazoHora ?? null }
+  }
+  const faltam = quantidadeDeOpcoes(orc) - orc.idsDasOpcoes.length
+  if (faltam > 0) orc = { ...orc, idsDasOpcoes: [...orc.idsDasOpcoes, ...Array.from({ length: faltam }, ctx.novoId)] }
+  return { estado: orc === estado.orc ? estado : { ...estado, orc }, falta: null }
+}
+
+/** O envio de `salvar_orcamento`, com o total calculado de cada opção. Os ids das opções já vêm preparados. */
+export function envioDoFormulario(
+  estado: EstadoDoFormulario,
+  calculo: Pick<CalculoDoOrcamento, 'totaisPorOpcao'>,
+): DadosSalvarOrcamento {
+  return paraEnvio(estado.orc, calculo.totaisPorOpcao, () => {
+    throw new Error('id de opção não preparado')
+  })
+}
+
+/** Cliente novo virou cliente pendente (R27): o orçamento passa a apontar para ele. */
+export function comClienteCadastrado(estado: EstadoDoFormulario, clienteId: string): EstadoDoFormulario {
+  return {
+    ...estado,
+    clienteTipoNovo: null,
+    padroesDoClienteAplicados: estado.padroesDoClienteAplicados ?? clienteId,
+    orc: { ...estado.orc, clienteId },
+  }
+}
+
+/** Solicitante novo acrescentado ao cliente (R27). */
+export function comSolicitanteCadastrado(estado: EstadoDoFormulario, solicitanteId: string): EstadoDoFormulario {
+  return { ...estado, orc: { ...estado.orc, solicitanteId, solicitanteNome: null } }
+}
+
+/** Depois de salvar: id, número, `atualizado_em` e os ids das opções gravadas. */
+export function aplicarGravacao(
+  estado: EstadoDoFormulario,
+  gravado: { id: string; numero: number | null; atualizadoEm: string },
+  dados: Pick<DadosSalvarOrcamento, 'opcoes'>,
+): EstadoDoFormulario {
+  return {
+    ...estado,
+    orc: {
+      ...estado.orc,
+      id: gravado.id,
+      numero: gravado.numero,
+      atualizadoEm: gravado.atualizadoEm,
+      idsDasOpcoes: dados.opcoes.map((o) => o.id),
+    },
+  }
+}
+
+/** R30: o número reservado entra no orçamento (cliente pendente criado lá dentro, solicitante já cadastrado). */
+export function aplicarReserva(
+  estado: EstadoDoFormulario,
+  r: {
+    id: string
+    numero: number
+    clienteId: string
+    clienteNome: string
+    solicitanteId: string | null
+    atualizadoEm: string
+  },
+): EstadoDoFormulario {
+  const comSolicitante = r.solicitanteId ? { solicitanteId: r.solicitanteId, solicitanteNome: null } : {}
+  return {
+    ...estado,
+    clienteTexto: r.clienteNome,
+    clienteTipoNovo: null,
+    padroesDoClienteAplicados: estado.padroesDoClienteAplicados ?? r.clienteId,
+    orc: {
+      ...estado.orc,
+      id: r.id,
+      numero: r.numero,
+      atualizadoEm: r.atualizadoEm,
+      clienteId: r.clienteId,
+      ...comSolicitante,
+    },
+  }
+}
+
+export interface ErroTraduzido {
+  /** Nulo = não mostrar (segunda gravação de um clique duplo que já deu certo). */
+  mensagem: string | null
+  alteradoPorOutraPessoa: boolean
+}
+
+/**
+ * R28, R29: texto do erro da gravação. Aceita o erro do banco (`code`) e o `ErroDoOrcamento` (`codigo`).
+ * `jaGravado`: a tela já tem o sucesso desta gravação; qualquer erro que chegue depois é do clique duplo.
+ */
+export function traduzirErroDaGravacao(erro: unknown, jaGravado: boolean): ErroTraduzido {
+  if (jaGravado) return { mensagem: null, alteradoPorOutraPessoa: false }
+  const e = erro as { code?: string | null; codigo?: string | null; message?: string } | null
+  const code = e?.code ?? e?.codigo ?? null
+  const mensagem = e?.message ?? ''
+  if (mensagem.includes('parte de outro orçamento') || mensagem.includes('já foi salvo'))
+    return { mensagem: FRASE_JA_SALVO, alteradoPorOutraPessoa: false }
+  if (code === 'PT409') return { mensagem: mensagemDeErroFuncaoOrcamento(e), alteradoPorOutraPessoa: true }
+  // `ErroDoOrcamento` já vem traduzido; o erro cru do banco passa pela tradução da T-52.
+  if (e?.codigo !== undefined && e?.code === undefined)
+    return { mensagem: mensagem || mensagemDeErroFuncaoOrcamento(null), alteradoPorOutraPessoa: false }
+  return {
+    mensagem: mensagemDeErroFuncaoOrcamento({ code: code ?? undefined, message: mensagem }),
+    alteradoPorOutraPessoa: false,
+  }
+}
+
+/** Chave estável do campo de uma falta ("item:2:destino:1"), para a tela levar o foco. */
+export function chaveDoCampo(campo: CampoDaFalta): string {
+  const partes: (string | number)[] = campo.item !== undefined ? ['item', campo.item, campo.nome] : [campo.nome]
+  if (campo.alvo !== undefined) partes.push(campo.alvo)
+  if (campo.posicao !== undefined) partes.push('pos', campo.posicao)
+  return partes.join(':')
+}

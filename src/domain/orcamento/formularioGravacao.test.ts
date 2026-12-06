@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest'
+import type { EstadoDoFormulario } from './formulario'
+import {
+  aplicarGravacao,
+  aplicarReserva,
+  chaveDoCampo,
+  comClienteCadastrado,
+  comSolicitanteCadastrado,
+  envioDoFormulario,
+  FRASE_JA_SALVO,
+  prepararParaSalvar,
+  traduzirErroDaGravacao,
+} from './formularioGravacao'
+import { type ItemGravavel, itemDoDominio, novoItemGravavel, novoOrcamento } from './gravacao'
+import type { Servico } from './item'
+import type { Falta } from './validacao'
+
+function contador() {
+  let n = 0
+  const chamadas = { total: 0 }
+  return {
+    chamadas,
+    novoId: () => {
+      chamadas.total++
+      return `op-${++n}`
+    },
+  }
+}
+
+const bloco = (id: string, servico: Servico, extra: Partial<ItemGravavel> = {}): ItemGravavel => ({
+  ...novoItemGravavel(id, servico, `${id}-d`),
+  ...extra,
+})
+
+function estado(itens: ItemGravavel[], comOpcoes = false): EstadoDoFormulario {
+  return {
+    orc: { ...novoOrcamento(), comOpcoes, itens },
+    clienteTexto: 'Maria',
+    clienteTipoNovo: null,
+    solicitanteTexto: '',
+    padroesDoClienteAplicados: null,
+  }
+}
+
+const semFalta = (e: EstadoDoFormulario) => ({ faltaAoSalvar: null, itens: e.orc.itens.map(itemDoDominio) })
+
+describe('preparar para salvar (R27, R28)', () => {
+  it('completa os ids das opções uma vez; o segundo preparo devolve os mesmos', () => {
+    const c = contador()
+    const e = estado([bloco('a', 'simples'), bloco('b', 'certificada'), bloco('c', 'revisao')], true)
+    const p1 = prepararParaSalvar(e, semFalta(e), c)
+    expect(p1.estado.orc.idsDasOpcoes).toEqual(['op-1', 'op-2', 'op-3'])
+    const p2 = prepararParaSalvar(p1.estado, semFalta(p1.estado), c)
+    expect(p2.estado.orc.idsDasOpcoes).toEqual(['op-1', 'op-2', 'op-3'])
+    expect(c.chamadas.total).toBe(3)
+  })
+
+  it('de 3 para 2 opções o envio leva só 2 ids, sem gerar nenhum', () => {
+    const c = contador()
+    const e = estado([bloco('a', 'simples'), bloco('b', 'certificada'), bloco('c', 'revisao')], true)
+    const p = prepararParaSalvar(e, semFalta(e), c).estado
+    const doisBlocos = { ...p, orc: { ...p.orc, itens: p.orc.itens.slice(0, 2) } }
+    const p2 = prepararParaSalvar(doisBlocos, semFalta(doisBlocos), c).estado
+    const envio = envioDoFormulario(p2, { totaisPorOpcao: [100, 200] })
+    expect(envio.opcoes.map((o) => o.id)).toEqual(['op-1', 'op-2'])
+    expect(envio.opcoes.map((o) => o.total_sistema)).toEqual(['1.00', '2.00'])
+    expect(c.chamadas.total).toBe(3)
+  })
+
+  it('sem opções: um id só', () => {
+    const c = contador()
+    const e = estado([bloco('a', 'simples'), bloco('b', 'certificada')])
+    expect(prepararParaSalvar(e, semFalta(e), c).estado.orc.idsDasOpcoes).toEqual(['op-1'])
+  })
+
+  it('o envio nunca gera id: sem preparo, recusa', () => {
+    const e = estado([bloco('a', 'simples')])
+    expect(() => envioDoFormulario(e, { totaisPorOpcao: [0] })).toThrow('id de opção não preparado')
+  })
+
+  it('com falta, nada é preparado', () => {
+    const c = contador()
+    const e = estado([bloco('a', 'simples')])
+    const falta: Falta = { mensagem: 'Informe o consultor', campo: { nome: 'consultor' } }
+    const p = prepararParaSalvar(e, { faltaAoSalvar: falta, itens: [] }, c)
+    expect(p.falta).toBe(falta)
+    expect(p.estado).toBe(e)
+    expect(c.chamadas.total).toBe(0)
+  })
+
+  it('só Interpretação: o primeiro dia do evento vira prazo fatal com a hora de início', () => {
+    const c = contador()
+    const it = bloco('a', 'interpretacao', {
+      eventos: [
+        { id: 'e2', data: '2026-12-22', inicio: '08:00', fim: '10:00' },
+        { id: 'e1', data: '2026-12-21', inicio: '14:00', fim: '18:00' },
+      ],
+    })
+    const e = estado([it])
+    const p = prepararParaSalvar(e, semFalta(e), c).estado.orc
+    expect(p).toMatchObject({ prazoTipo: 'fatal', prazo: '2026-12-21', prazoHora: '14:00' })
+  })
+})
+
+describe('depois de gravar ou reservar', () => {
+  it('guarda id, número, atualizado_em e os ids das opções gravadas', () => {
+    const e = estado([bloco('a', 'simples')])
+    const g = aplicarGravacao(e, { id: 'o1', numero: 34400, atualizadoEm: 't1' }, { opcoes: [{ id: 'x' }] as never })
+    expect(g.orc).toMatchObject({ id: 'o1', numero: 34400, atualizadoEm: 't1', idsDasOpcoes: ['x'] })
+  })
+
+  it('reserva: número, cliente pendente e solicitante', () => {
+    const e = { ...estado([]), clienteTexto: 'empresa nova', clienteTipoNovo: 'pj' as const }
+    const r = aplicarReserva(e, {
+      id: 'o1',
+      numero: 34401,
+      clienteId: 'c9',
+      clienteNome: 'Empresa Nova',
+      solicitanteId: 's9',
+      atualizadoEm: 't1',
+    })
+    expect(r.clienteTexto).toBe('Empresa Nova')
+    expect(r.clienteTipoNovo).toBeNull()
+    expect(r.orc).toMatchObject({
+      id: 'o1',
+      numero: 34401,
+      clienteId: 'c9',
+      solicitanteId: 's9',
+      solicitanteNome: null,
+    })
+  })
+
+  it('cliente e solicitante cadastrados antes de salvar', () => {
+    const e = { ...estado([]), clienteTipoNovo: 'pj' as const }
+    const c = comSolicitanteCadastrado(comClienteCadastrado(e, 'c1'), 's1')
+    expect(c.orc).toMatchObject({ clienteId: 'c1', solicitanteId: 's1', solicitanteNome: null })
+    expect(c.clienteTipoNovo).toBeNull()
+  })
+})
+
+describe('erros da gravação (R28, R29)', () => {
+  it('"parte de outro orçamento" vira "já foi salvo"', () => {
+    const r = traduzirErroDaGravacao({ code: 'P0001', message: 'Dados inválidos (parte de outro orçamento).' }, false)
+    expect(r).toEqual({ mensagem: FRASE_JA_SALVO, alteradoPorOutraPessoa: false })
+  })
+
+  it('"já foi salvo" (PT409) não é "outra pessoa"', () => {
+    const r = traduzirErroDaGravacao({ code: 'PT409', message: FRASE_JA_SALVO }, false)
+    expect(r).toEqual({ mensagem: FRASE_JA_SALVO, alteradoPorOutraPessoa: false })
+  })
+
+  it('erro que chega depois do sucesso não aparece', () => {
+    expect(traduzirErroDaGravacao({ code: 'PT409', message: FRASE_JA_SALVO }, true).mensagem).toBeNull()
+  })
+
+  it('outra pessoa salvou antes', () => {
+    const msg = 'Este orçamento foi alterado por outra pessoa. Feche e abra de novo.'
+    expect(traduzirErroDaGravacao({ code: 'PT409', message: msg }, false)).toEqual({
+      mensagem: msg,
+      alteradoPorOutraPessoa: true,
+    })
+  })
+
+  it('numeração ocupada: a mensagem do banco', () => {
+    const msg = 'A numeração está ocupada por outra gravação. Tente de novo.'
+    expect(traduzirErroDaGravacao({ code: '55P03', message: msg }, false).mensagem).toBe(msg)
+  })
+
+  it('permissão em inglês vira a frase padrão', () => {
+    const r = traduzirErroDaGravacao(
+      { code: '42501', message: 'permission denied for function salvar_orcamento' },
+      false,
+    )
+    expect(r.mensagem).toBe('Você não tem permissão para esta ação.')
+  })
+
+  it('erro já traduzido (das funções do orçamento) passa como está', () => {
+    const r = traduzirErroDaGravacao({ codigo: 'P0001', message: 'Cliente sem nome.' }, false)
+    expect(r.mensagem).toBe('Cliente sem nome.')
+  })
+
+  it('erro desconhecido: frase genérica', () => {
+    expect(traduzirErroDaGravacao(new TypeError('Failed to fetch'), false).mensagem).toBe(
+      'Não foi possível concluir. Tente de novo.',
+    )
+  })
+})
+
+describe('chave do campo', () => {
+  it('estável e legível', () => {
+    expect(chaveDoCampo({ nome: 'destino', item: 2, alvo: 1 })).toBe('item:2:destino:1')
+    expect(chaveDoCampo({ nome: 'consultor' })).toBe('consultor')
+    expect(chaveDoCampo({ nome: 'eventoData', item: 0, posicao: 3 })).toBe('item:0:eventoData:pos:3')
+  })
+})
