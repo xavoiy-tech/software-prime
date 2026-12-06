@@ -3,11 +3,11 @@
  * docs/04 "Cálculo de valores"; docs/12 §2; docs/14 §4.17 (`cliente_precos`) e §17.1;
  * protótipo `precoCli` l. 273, `defaultsCli` l. 275, `fmtTipo` l. 312.
  *
- * Valores na escala do banco (`cliente_precos.valor numeric(14,4)` → inteiro de 4 casas,
- * `dinheiro.ts` da T-34). Aqui não há conta: o valor da linha passa adiante como está.
+ * Preço unitário em `Dezmilesimos` (`cliente_precos.valor numeric(14,4)`, `dinheiro.ts`).
+ * Aqui não há conta: o valor da linha passa adiante como está.
  */
 
-import type { Moeda } from '../formato'
+import type { Dezmilesimos, Moeda } from '../dinheiro'
 import { alvosDoItem, cobrancaDaFormatacao, type ItemOrcamento, type Servico, tipoDeTraducao } from './item'
 
 /** Enum `servico_preco` (docs/14 §11). */
@@ -24,13 +24,13 @@ export interface PrecoDoCliente {
   idiomaDestino: string | null
   unidade: Unidade
   /** Nulo = sem preço; zero é preço válido. */
-  valor: number | null
+  valor: Dezmilesimos | null
   moeda: Moeda
   ativo: boolean
 }
 
 export interface Sugestao {
-  valor: number
+  valor: Dezmilesimos
   unidade: Unidade
 }
 
@@ -137,10 +137,10 @@ export function precoSugeridoFormatacao(
  * última sugestão (o consultor não mexeu). Devolve o preço a usar e a sugestão a guardar.
  */
 export function aplicarSugestao(
-  precoAtual: number | null,
-  sugestaoAnterior: number | null,
-  sugestaoNova: number | null,
-): { preco: number | null; sugestao: number | null } {
+  precoAtual: Dezmilesimos | null,
+  sugestaoAnterior: Dezmilesimos | null,
+  sugestaoNova: Dezmilesimos | null,
+): { preco: Dezmilesimos | null; sugestao: Dezmilesimos | null } {
   if (sugestaoNova === null) return { preco: precoAtual, sugestao: sugestaoAnterior }
   const intocado = precoAtual === null || (sugestaoAnterior !== null && precoAtual === sugestaoAnterior)
   return intocado ? { preco: sugestaoNova, sugestao: sugestaoNova } : { preco: precoAtual, sugestao: sugestaoAnterior }

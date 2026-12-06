@@ -12,6 +12,7 @@
  */
 
 import type { DataISO } from '../diasUteis'
+import type { Centavos } from '../dinheiro'
 import {
   alvosDoItem,
   aplicarHeranca,
@@ -118,26 +119,26 @@ export interface OrcamentoParaValidar {
   formaPagamento: string | null
   /** "Valor por arquivo": o total não pode ser arredondado à mão. */
   valorPorArquivo: boolean
-  /** Total digitado à mão (centavos); nulo = vale o calculado. */
-  totalManual: number | null
+  /** Total digitado à mão; nulo = vale o calculado. */
+  totalManual: Centavos | null
   enviadoEm: DataISO | null
   arquivadoEm: DataISO | null
   temJob: boolean
 }
 
-/** Padrões do cartório (`configuracao_empresa`, T-14), na escala do banco. */
+/** Padrões do cartório (`configuracao_empresa`, T-14, `numeric(14,2)`). */
 export interface PadroesDoCartorio {
-  apostila: number | null
-  reconhecimento: number | null
+  apostila: Centavos | null
+  reconhecimento: Centavos | null
 }
 
-/** Valores já calculados pela T-43/T-44 (centavos), por posição do item. */
+/** Valores já calculados pela T-43/T-44, por posição do item. */
 export interface ValoresCalculados {
-  subtotalDoItem(indice: number): number
+  subtotalDoItem(indice: number): Centavos
   /** Nulo = falta o valor ao cliente (inclui fornecedor em moeda diferente). */
-  valorAoClienteDaCotacao(indice: number, alvo: number): number | null
-  total: number
-  totalCalculado: number
+  valorAoClienteDaCotacao(indice: number, alvo: number): Centavos | null
+  total: Centavos
+  totalCalculado: Centavos
 }
 
 export interface ContextoDasRegras {

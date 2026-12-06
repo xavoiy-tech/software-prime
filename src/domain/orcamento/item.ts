@@ -8,12 +8,13 @@
  * Nenhuma lista fixa de idiomas: cotação externa e palavras opcionais leem o catálogo
  * (`idiomas.orca_interno` e `idiomas.conta_palavras`). Só o português é constante.
  *
- * Valores (preço, cotação, extras) são inteiros ou nulos: centavos para totais e a escala de
- * 4 casas para preço unitário (docs/14 §1; `dinheiro.ts` da T-34). Aqui só se compara com zero
- * e com nulo; nenhuma soma.
+ * Valores (tipos de `dinheiro.ts`, T-34) são inteiros ou nulos: `Centavos` para totais, cotações,
+ * extras e taxas; `Dezmilesimos` para preço unitário (`numeric(14,4)`). Aqui só se compara com
+ * zero e com nulo; nenhuma soma.
  */
 
 import type { DataISO } from '../diasUteis'
+import type { Centavos, Dezmilesimos } from '../dinheiro'
 
 // ---------------------------------------------------------------------------
 // Serviços (R1, R2)
@@ -157,7 +158,7 @@ export function cobrancaDaFormatacao(item: Pick<ItemOrcamento, 'servico' | 'form
 /** Cotação com o fornecedor de um alvo que vai para cotação externa. */
 export interface Cotacao {
   /** Valor informado pelo fornecedor; nulo = ainda não respondeu. */
-  fornecedorValor: number | null
+  fornecedorValor: Centavos | null
   /** Marcada pelo consultor como "valor estimado". */
   estimada: boolean
 }
@@ -169,12 +170,12 @@ export interface Cotacao {
  */
 export interface DestinoItem {
   idioma: string | null
-  /** Preço unitário do serviço (escala de 4 casas). */
-  preco: number | null
+  /** Preço unitário do serviço. */
+  preco: Dezmilesimos | null
   /** Preço da tradução do vídeo. */
-  precoVideo: number | null
+  precoVideo: Dezmilesimos | null
   /** Preço por minuto da legendagem. */
-  precoLegendaMinuto: number | null
+  precoLegendaMinuto: Dezmilesimos | null
   cotacao: Cotacao | null
 }
 
@@ -188,16 +189,16 @@ export const DESTINO_VAZIO: DestinoItem = {
 
 /** Extras da juramentada (enum `extra_tipo`). Objeto presente = marcado. */
 export interface ExtrasJuramentada {
-  cdt: { valorTotal: number | null } | null
+  cdt: { valorTotal: Centavos | null } | null
   /** Valor por arquivo; nulo = usa o padrão do cartório (`configuracao_empresa.preco_apostila`). */
-  apostila: { valorUnitario: number | null } | null
+  apostila: { valorUnitario: Centavos | null } | null
   /** Valor por arquivo; nulo = usa o padrão (`configuracao_empresa.preco_reconhecimento_firma`). */
-  reconhecimento: { valorUnitario: number | null } | null
+  reconhecimento: { valorUnitario: Centavos | null } | null
   etiqueta: boolean
   /** Taxa de serviço (deslocamento ao cartório/CDT); zero é válido, nulo falta. */
-  taxaServico: number | null
+  taxaServico: Centavos | null
   /** Envio ao cliente: meio escolhido e valor (do fornecedor de envio). */
-  envio: { meio: 'correios' | 'motoboy' | null; valor: number | null } | null
+  envio: { meio: 'correios' | 'motoboy' | null; valor: Centavos | null } | null
 }
 
 export const EXTRAS_VAZIOS: ExtrasJuramentada = {
@@ -245,7 +246,8 @@ export interface ItemOrcamento {
   formatacaoQtdArquivos: number | null
   paginas: number | null
   imagens: number | null
-  precoFormatacao: number | null
+  /** Preço unitário da formatação (por página ou por imagem). */
+  precoFormatacao: Dezmilesimos | null
   /** Só juramentada. */
   entrega: 'digital' | 'fisico' | null
   extras: ExtrasJuramentada
@@ -257,7 +259,7 @@ export interface ItemOrcamento {
   videos: { duracaoSeg: number | null }[]
   eventos: DiaDoEvento[]
   /** Apostilamento avulso. `valorCartorio` nulo = usa o padrão do cartório. */
-  apostilamento: { quantidade: number | null; valorCartorio: number | null; taxaServico: number | null } | null
+  apostilamento: { quantidade: number | null; valorCartorio: Centavos | null; taxaServico: Centavos | null } | null
 }
 
 /** Item vazio de um serviço (base para a tela e para os testes). */
