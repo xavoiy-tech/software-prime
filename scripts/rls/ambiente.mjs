@@ -19,7 +19,7 @@ export function conferirAmbiente(env) {
   }
 
   // 1. Produção nunca, em nenhum valor (a senha também é conferida).
-  const alvo = validarAlvo({ ...valores, SUPABASE_SERVICE_ROLE_KEY: undefined }, { servico: false })
+  const alvo = validarAlvo(valores, { servico: false })
   if (!alvo.ok) return { ok: false, motivo: `RECUSADO: ${alvo.motivo} Nenhuma conexão foi aberta.` }
 
   // 2. A senha dos logins de teste (valores já conferidos acima: endereço e chave existem).
