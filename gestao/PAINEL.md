@@ -60,7 +60,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-49 | N-17: Regras do financeiro do cliente (situação, saldo, vencimento, Arquivo) | feat | 5 | dificil | concluida | [spec](tarefas/T-49.md) | #20 | 2026-12-06 |
 | T-50 | N-18: Texto do e-mail do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-50.md) | #30 | 2026-12-06 |
 | T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | concluida | [spec](tarefas/T-51.md) | #41 | 2026-12-06 |
-| T-52 | N-20: Funções do orçamento: reservar número, enviar, arquivar, reabrir, descartar, cadastros pendentes, padrão do cartório | feat | 2 | dificil | em-andamento | [spec](tarefas/T-52.md) |  | 2026-12-06 |
+| T-52 | N-20: Funções do orçamento: reservar número, enviar, arquivar, reabrir, descartar, cadastros pendentes, padrão do cartório | feat | 2 | dificil | em-revisao | [spec](tarefas/T-52.md) |  | 2026-12-06 |
 | T-53 | N-21: Tela: lista de Orçamentos e numeração | feat | 2 | media | backlog |  |  | 2026-12-05 |
 | T-54 | N-22: Tela: formulário do orçamento (cabeçalho, serviços e itens) | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-54.md) |  | 2026-12-05 |
 | T-55 | N-23: Tela: arquivos de cada item | feat | 2 | dificil | backlog | [spec](tarefas/T-55.md) |  | 2026-12-06 |
@@ -68,8 +68,8 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-57 | N-25: Tela: prazo do orçamento | feat | 2 | dificil | backlog | [spec](tarefas/T-57.md) |  | 2026-12-05 |
 | T-58 | N-26: Enviar, arquivar e reabrir (botões e motivo) | feat | 2 | media | backlog |  |  | 2026-12-06 |
 | T-59 | N-27: Orçamento prévio e "Recebi o documento final" | feat | 2 | dificil | backlog | [spec](tarefas/T-59.md) |  | 2026-12-05 |
-| T-60 | N-28: Banco do job: jobs, etapas, partes, arquivos da parte, parciais, eventos de trabalho | feat | 3 | muito-complexa | backlog | [spec](tarefas/T-60.md) |  | 2026-12-06 |
-| T-61 | N-29: Avisos no banco: tabela, destinatários, leitura e tempo real | feat | 4 | dificil | backlog | [spec](tarefas/T-61.md) |  | 2026-12-05 |
+| T-60 | N-28: Banco do job: jobs, etapas, partes, arquivos da parte, parciais, eventos de trabalho | feat | 3 | muito-complexa | em-andamento | [spec](tarefas/T-60.md) |  | 2026-12-06 |
+| T-61 | N-29: Avisos no banco: tabela, destinatários, leitura e tempo real | feat | 4 | dificil | em-andamento | [spec](tarefas/T-61.md) |  | 2026-12-06 |
 | T-62 | N-30: Sino e lista de avisos | feat | 4 | media | backlog |  |  | 2026-12-05 |
 | T-63 | N-31: Aprovação vira job (banco): número, etapas, prazo, cópia congelada, aviso ao financeiro, desfazer | feat | 3 | muito-complexa | backlog | [spec](tarefas/T-63.md) |  | 2026-12-06 |
 | T-64 | N-32: Botão Aprovar, escolha da opção e bloqueio por pendência | feat | 2 | media | backlog |  |  | 2026-12-05 |
