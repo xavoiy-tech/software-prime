@@ -106,6 +106,15 @@ export const FUNCOES = [
     executam: NINGUEM,
     semSucesso: true,
   },
+  // T-42: só a chave de serviço (importação, T-23). Dado inválido (número 0, motivo vazio) para nunca gravar.
+  // proximo_numero e as funções internas da numeração não têm grant para ninguém (só funções do banco chamam).
+  {
+    funcao: 'liberar_numero',
+    migracao: '20261206180000_numeracao.sql',
+    args: { p_tipo: 'job', p_numero: 0, p_motivo: '' },
+    executam: NINGUEM,
+    semSucesso: true,
+  },
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',
