@@ -48,6 +48,28 @@ export function validarCpfOuCnpj(texto: string): boolean {
   return soDigitos(texto).length === 11 ? validarCpf(texto) : validarCnpj(texto)
 }
 
+/** Tipos de cliente que mudam a conferência do documento (T-18). */
+export type TipoClienteDocumento = 'pf' | 'pj' | 'agencia' | 'estrangeira'
+
+/**
+ * Aviso (nunca bloqueio) sobre o documento do cliente: o protótipo aceita qualquer texto e dados
+ * importados podem estar fora do padrão. PF confere CPF; PJ, CNPJ; Agência, um dos dois;
+ * Empresa estrangeira (Tax ID) é texto livre. Vazio não avisa.
+ */
+export function avisoDocumento(tipo: TipoClienteDocumento, documento: string): string | null {
+  if (documento.trim() === '') return null
+  switch (tipo) {
+    case 'pf':
+      return validarCpf(documento) ? null : 'CPF inválido'
+    case 'pj':
+      return validarCnpj(documento) ? null : 'CNPJ inválido'
+    case 'agencia':
+      return validarCpf(documento) || validarCnpj(documento) ? null : 'CPF ou CNPJ inválido'
+    case 'estrangeira':
+      return null
+  }
+}
+
 /** "11222333000181" → "11.222.333/0001-81"; "12345678909" → "123.456.789-09"; outro tamanho volta como veio. */
 export function formatarDocumento(texto: string): string {
   const d = soDigitos(texto)
