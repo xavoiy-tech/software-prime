@@ -126,6 +126,312 @@ export type Database = {
           },
         ]
       }
+      cliente_dados_fiscais: {
+        Row: {
+          atualizado_em: string
+          cliente_id: string
+          criado_em: string
+          documento: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          cliente_id: string
+          criado_em?: string
+          documento?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          cliente_id?: string
+          criado_em?: string
+          documento?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cliente_dados_fiscais_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: true
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cliente_precos: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          cliente_id: string
+          criado_em: string
+          direcao: Database["public"]["Enums"]["direcao"] | null
+          id: string
+          idioma_destino: string | null
+          idioma_origem: string | null
+          moeda: Database["public"]["Enums"]["moeda"]
+          servico: Database["public"]["Enums"]["servico_preco"]
+          unidade: Database["public"]["Enums"]["unidade"]
+          valor: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          cliente_id: string
+          criado_em?: string
+          direcao?: Database["public"]["Enums"]["direcao"] | null
+          id?: string
+          idioma_destino?: string | null
+          idioma_origem?: string | null
+          moeda: Database["public"]["Enums"]["moeda"]
+          servico: Database["public"]["Enums"]["servico_preco"]
+          unidade: Database["public"]["Enums"]["unidade"]
+          valor?: number | null
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          cliente_id?: string
+          criado_em?: string
+          direcao?: Database["public"]["Enums"]["direcao"] | null
+          id?: string
+          idioma_destino?: string | null
+          idioma_origem?: string | null
+          moeda?: Database["public"]["Enums"]["moeda"]
+          servico?: Database["public"]["Enums"]["servico_preco"]
+          unidade?: Database["public"]["Enums"]["unidade"]
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cliente_precos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cliente_precos_idioma_destino_fkey"
+            columns: ["idioma_destino"]
+            isOneToOne: false
+            referencedRelation: "idiomas"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "cliente_precos_idioma_origem_fkey"
+            columns: ["idioma_origem"]
+            isOneToOne: false
+            referencedRelation: "idiomas"
+            referencedColumns: ["codigo"]
+          },
+        ]
+      }
+      cliente_solicitantes: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          cliente_id: string
+          criado_em: string
+          email: string | null
+          id: string
+          nome: string
+          telefone: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          cliente_id: string
+          criado_em?: string
+          email?: string | null
+          id?: string
+          nome: string
+          telefone?: string | null
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          cliente_id?: string
+          criado_em?: string
+          email?: string | null
+          id?: string
+          nome?: string
+          telefone?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cliente_solicitantes_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clientes: {
+        Row: {
+          atendente_id: string | null
+          ativo: boolean
+          atualizado_em: string
+          bv_tipo: Database["public"]["Enums"]["tipo_valor"]
+          bv_valor: number | null
+          cliente_desde: string | null
+          condicao_dias: number | null
+          condicao_pagamento: string | null
+          condicao_texto: string | null
+          criado_em: string
+          criado_por: string | null
+          desativado_em: string | null
+          documento_fiscal: Database["public"]["Enums"]["documento_fiscal"]
+          email: string | null
+          follow_up_dias: number
+          follow_up_ultimo: string | null
+          forma_pagamento: string | null
+          id: string
+          id_legado: string | null
+          moeda: Database["public"]["Enums"]["moeda"]
+          nome: string
+          obs: string | null
+          origem: Database["public"]["Enums"]["origem_registro"]
+          particularidades_financeiro: string | null
+          particularidades_trabalho: string | null
+          pendente: boolean
+          telefone: string | null
+          tipo: Database["public"]["Enums"]["tipo_cliente"]
+          urgencia_pct: number
+          valor_minimo: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          atendente_id?: string | null
+          ativo?: boolean
+          atualizado_em?: string
+          bv_tipo?: Database["public"]["Enums"]["tipo_valor"]
+          bv_valor?: number | null
+          cliente_desde?: string | null
+          condicao_dias?: number | null
+          condicao_pagamento?: string | null
+          condicao_texto?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          documento_fiscal?: Database["public"]["Enums"]["documento_fiscal"]
+          email?: string | null
+          follow_up_dias?: number
+          follow_up_ultimo?: string | null
+          forma_pagamento?: string | null
+          id?: string
+          id_legado?: string | null
+          moeda?: Database["public"]["Enums"]["moeda"]
+          nome: string
+          obs?: string | null
+          origem?: Database["public"]["Enums"]["origem_registro"]
+          particularidades_financeiro?: string | null
+          particularidades_trabalho?: string | null
+          pendente?: boolean
+          telefone?: string | null
+          tipo?: Database["public"]["Enums"]["tipo_cliente"]
+          urgencia_pct?: number
+          valor_minimo?: number | null
+        }
+        Update: {
+          atendente_id?: string | null
+          ativo?: boolean
+          atualizado_em?: string
+          bv_tipo?: Database["public"]["Enums"]["tipo_valor"]
+          bv_valor?: number | null
+          cliente_desde?: string | null
+          condicao_dias?: number | null
+          condicao_pagamento?: string | null
+          condicao_texto?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          documento_fiscal?: Database["public"]["Enums"]["documento_fiscal"]
+          email?: string | null
+          follow_up_dias?: number
+          follow_up_ultimo?: string | null
+          forma_pagamento?: string | null
+          id?: string
+          id_legado?: string | null
+          moeda?: Database["public"]["Enums"]["moeda"]
+          nome?: string
+          obs?: string | null
+          origem?: Database["public"]["Enums"]["origem_registro"]
+          particularidades_financeiro?: string | null
+          particularidades_trabalho?: string | null
+          pendente?: boolean
+          telefone?: string | null
+          tipo?: Database["public"]["Enums"]["tipo_cliente"]
+          urgencia_pct?: number
+          valor_minimo?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clientes_atendente_id_fkey"
+            columns: ["atendente_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clientes_condicao_pagamento_fkey"
+            columns: ["condicao_pagamento"]
+            isOneToOne: false
+            referencedRelation: "condicoes_pagamento"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "clientes_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clientes_forma_pagamento_fkey"
+            columns: ["forma_pagamento"]
+            isOneToOne: false
+            referencedRelation: "formas_pagamento"
+            referencedColumns: ["codigo"]
+          },
+        ]
+      }
+      condicoes_pagamento: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          codigo: string
+          criado_em: string
+          dias: number | null
+          fora_o_mes: boolean
+          modo: Database["public"]["Enums"]["modo_cobranca"]
+          nome: string
+          ordem: number
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          codigo: string
+          criado_em?: string
+          dias?: number | null
+          fora_o_mes?: boolean
+          modo: Database["public"]["Enums"]["modo_cobranca"]
+          nome: string
+          ordem?: number
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          codigo?: string
+          criado_em?: string
+          dias?: number | null
+          fora_o_mes?: boolean
+          modo?: Database["public"]["Enums"]["modo_cobranca"]
+          nome?: string
+          ordem?: number
+        }
+        Relationships: []
+      }
       configuracao_empresa: {
         Row: {
           atualizado_em: string
@@ -816,6 +1122,10 @@ export type Database = {
         Returns: Database["public"]["Enums"]["perfil"]
       }
       pessoa_atual_id: { Args: Record<PropertyKey, never>; Returns: string }
+      salvar_cliente: {
+        Args: { atualizado_em_esperado?: string; dados: Json }
+        Returns: string
+      }
       salvar_pessoa_externa: {
         Args: {
           p_dados_sensiveis?: Json
@@ -840,6 +1150,8 @@ export type Database = {
       acao_auditoria: "insert" | "update" | "delete"
       categoria_externo: "simples" | "juramentada" | "interpretacao"
       direcao: "traducao" | "versao"
+      documento_fiscal: "nf" | "invoice" | "sem"
+      modo_cobranca: "antecipado" | "nota" | "mensal"
       moeda: "BRL" | "USD"
       origem_registro: "sistema" | "prototipo" | "planilha"
       pagamento_fornecedor_modo:
@@ -851,7 +1163,23 @@ export type Database = {
         | "combinado"
       perfil: "coordenacao" | "comercial" | "financeiro" | "executor"
       regra_executor: "capacidade" | "qualquer_executor" | "juramentado_do_par"
+      servico_preco:
+        | "simples"
+        | "juramentada"
+        | "revisao"
+        | "diagramacao_pagina"
+        | "imagem"
+      tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_pessoa: "INT" | "EXT"
+      tipo_valor: "pct" | "valor"
+      unidade:
+        | "palavra"
+        | "lauda"
+        | "pagina"
+        | "documento"
+        | "imagem"
+        | "minuto"
+        | "hora"
       unidade_regra: "lauda" | "palavra" | "pagina" | "fixo" | "manual"
     }
     CompositeTypes: {
@@ -986,6 +1314,8 @@ export const Constants = {
       acao_auditoria: ["insert", "update", "delete"],
       categoria_externo: ["simples", "juramentada", "interpretacao"],
       direcao: ["traducao", "versao"],
+      documento_fiscal: ["nf", "invoice", "sem"],
+      modo_cobranca: ["antecipado", "nota", "mensal"],
       moeda: ["BRL", "USD"],
       origem_registro: ["sistema", "prototipo", "planilha"],
       pagamento_fornecedor_modo: [
@@ -998,7 +1328,25 @@ export const Constants = {
       ],
       perfil: ["coordenacao", "comercial", "financeiro", "executor"],
       regra_executor: ["capacidade", "qualquer_executor", "juramentado_do_par"],
+      servico_preco: [
+        "simples",
+        "juramentada",
+        "revisao",
+        "diagramacao_pagina",
+        "imagem",
+      ],
+      tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
       tipo_pessoa: ["INT", "EXT"],
+      tipo_valor: ["pct", "valor"],
+      unidade: [
+        "palavra",
+        "lauda",
+        "pagina",
+        "documento",
+        "imagem",
+        "minuto",
+        "hora",
+      ],
       unidade_regra: ["lauda", "palavra", "pagina", "fixo", "manual"],
     },
   },
