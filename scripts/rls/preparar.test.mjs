@@ -7,7 +7,9 @@ import {
   ALFABETO_SENHA,
   aplicarSenhaNoTexto,
   gerarSenha,
+  linhaAvisoRls,
   linhaPessoaRls,
+  PERFIS_COM_AVISO,
   senhaServe,
   TAMANHO_SENHA,
 } from './preparar-nucleo.mjs'
@@ -90,6 +92,25 @@ describe('pessoas de teste de permissão', () => {
       expect(l.email).toBeUndefined()
       expect(l.telefone).toBeUndefined()
     }
+  })
+})
+
+describe('linhaAvisoRls (T-61)', () => {
+  it('um aviso por login ativo, sem valor, sem job e sem dado real', () => {
+    expect(PERFIS_COM_AVISO).toEqual(['coordenacao', 'comercial', 'financeiro', 'executor'])
+    for (const perfil of PERFIS_COM_AVISO) {
+      const l = linhaAvisoRls(perfil, 'pessoa-x')
+      expect(l.id_legado).toBe(`rls:aviso:${perfil}`)
+      expect(l.pessoa_id).toBe('pessoa-x')
+      expect(l.valor).toBeUndefined()
+      expect(l.job_id).toBeUndefined()
+      expect(l.lido_em).toBeTruthy()
+    }
+  })
+
+  it('o login desativado e perfil desconhecido não têm aviso', () => {
+    expect(() => linhaAvisoRls('inativo', 'x')).toThrow()
+    expect(() => linhaAvisoRls('chefe', 'x')).toThrow()
   })
 })
 

@@ -10,7 +10,11 @@ import { fileURLToPath } from 'node:url'
 import { REF_HOMOLOGACAO } from '../dados-teste/trava.mjs'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const ARQUIVOS = ['scripts/testes-banco/orcamento-funcoes.sql', 'scripts/testes-banco/jobs.sql']
+const ARQUIVOS = [
+  'scripts/testes-banco/orcamento-funcoes.sql',
+  'scripts/testes-banco/jobs.sql',
+  'scripts/testes-banco/avisos.sql',
+]
 
 /** O arquivo precisa abrir uma transação e terminar em rollback, sem commit: senão o teste gravaria dados. */
 export function desfazTudo(sql) {

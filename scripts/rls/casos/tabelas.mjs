@@ -12,6 +12,7 @@
 //   insercao      (alvo) => linha enviada na inserção; padrão {} (falha no "não nulo", depois da política)
 //   leitura, permiteInserir, permiteAlterar: perfis com permissão (coordenacao, comercial, financeiro, executor)
 //   colunasProtegidas  { coluna: valor } que ninguém grava direto (só função); insercaoProtegida: colunas obrigatórias da inserção
+//   soDono        perfil dono da linha-alvo: só ele a lê; os outros logins (e o visitante) veem 0 (T-61, avisos)
 //   provisorio    perfis cuja célula depende de T-20 #10 (docs/14 §3.1): se a Fernanda mudar a resposta, muda a matriz
 //
 // Nada aqui é gravado: as escritas sempre falham numa restrição da tabela (ver resultado.mjs).
@@ -269,6 +270,18 @@ export const TABELAS = [
       provisorio: ['financeiro'], // T-20 #10: o financeiro vê a produção dos jobs? (provisório: vê, como o protótipo)
     }),
   ),
+  // T-61: avisos. Cada login lê só os SEUS (o rls:preparar cria um aviso para cada um dos 4 logins ativos); ninguém
+  // insere nem altera pela API (sem grant: 42501). `soDono`: o aviso lido como testemunha é o da coordenação; os
+  // outros perfis, o desativado e o visitante não podem vê-lo.
+  base('20261206220000_avisos.sql', {
+    tabela: 'avisos',
+    colunaNula: 'tipo',
+    alvoFiltro: { id_legado: 'rls:aviso:coordenacao' },
+    leitura: TODOS,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
+    soDono: 'coordenacao',
+  }),
 ]
 
 /** Tabelas que não precisam de caso, com o motivo (vazio hoje). */

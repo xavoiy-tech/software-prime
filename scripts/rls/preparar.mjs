@@ -21,7 +21,14 @@ import { perguntar } from '../dados-teste/terminal.mjs'
 import { URL_HOMOLOGACAO, validarAlvo } from '../dados-teste/trava.mjs'
 import { SENHA_MINIMA } from './ambiente.mjs'
 import { emailDe, PESSOAS_RLS } from './perfis.mjs'
-import { aplicarSenhaNoTexto, gerarSenha, linhaPessoaRls, senhaServe } from './preparar-nucleo.mjs'
+import {
+  aplicarSenhaNoTexto,
+  gerarSenha,
+  linhaAvisoRls,
+  linhaPessoaRls,
+  PERFIS_COM_AVISO,
+  senhaServe,
+} from './preparar-nucleo.mjs'
 
 const falhar = (texto) => {
   console.error(texto)
@@ -88,6 +95,7 @@ if (!limpo.ok) falhar(`RECUSADO: ${limpo.motivo}`)
 
 // 6. Logins e pessoas ----------------------------------------------------------------------------
 const contas = { criadas: 0, atualizadas: 0, semMudanca: 0 }
+const idsPessoas = {}
 for (const p of PESSOAS_RLS) {
   const userId = await ctx.garantirLogin(p.usuario)
   const linha = linhaPessoaRls(p.chave, userId)
@@ -100,11 +108,13 @@ for (const p of PESSOAS_RLS) {
   if (error) lancar(error, `Ler a pessoa ${p.usuario}`)
 
   if (!atual) {
-    const { error: e } = await ctx.admin.from('pessoas').insert(linha)
+    const { data: criada, error: e } = await ctx.admin.from('pessoas').insert(linha).select('id').single()
     if (e) lancar(e, `Criar a pessoa ${p.usuario}`)
+    idsPessoas[p.chave] = criada.id
     contas.criadas++
     continue
   }
+  idsPessoas[p.chave] = atual.id
   const mudancas = Object.fromEntries(Object.entries(linha).filter(([k, v]) => !igual(atual[k], v)))
   // O nº só entra na criação: se alguém renumerou, não brigamos com a coordenação por isso.
   delete mudancas.num
@@ -116,6 +126,20 @@ for (const p of PESSOAS_RLS) {
   if (e) lancar(e, `Atualizar a pessoa ${p.usuario}`)
   contas.atualizadas++
 }
+
+// 6b. Um aviso de teste por login ativo (T-61): o teste de permissões prova que cada um lê só o seu. Criado pela
+// chave de serviço (sem passar por `avisar`); repetível (só cria o que falta). Já nasce lido: não suja nenhum contador.
+let avisosCriados = 0
+for (const chave of PERFIS_COM_AVISO) {
+  const linha = linhaAvisoRls(chave, idsPessoas[chave])
+  const { data: existe, error } = await ctx.admin.from('avisos').select('id').eq('id_legado', linha.id_legado).limit(1)
+  if (error) lancar(error, `Ler o aviso de teste ${chave}`)
+  if (existe.length) continue
+  const { error: e } = await ctx.admin.from('avisos').insert(linha)
+  if (e) lancar(e, `Criar o aviso de teste ${chave}`)
+  avisosCriados++
+}
+console.log(`Avisos de teste: ${avisosCriados} criados, ${PERFIS_COM_AVISO.length - avisosCriados} já existiam.`)
 
 // 7. Confere que cada login entra com a senha (só diz "ok" ou o motivo; nunca mostra a senha) ------
 const dominio = valores.VITE_LOGIN_DOMAIN?.trim() || 'usuarios.prime.interno'

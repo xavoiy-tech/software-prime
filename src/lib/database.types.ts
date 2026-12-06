@@ -126,6 +126,87 @@ export type Database = {
           },
         ]
       }
+      avisos: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          dados: NonNullable<Json>
+          id: string
+          id_legado: string | null
+          job_id: string | null
+          lido_em: string | null
+          moeda: Database["public"]["Enums"]["moeda"] | null
+          origem: Database["public"]["Enums"]["origem_registro"]
+          parte_id: string | null
+          pessoa_id: string
+          texto: string | null
+          tipo: Database["public"]["Enums"]["tipo_aviso"]
+          valor: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          dados?: NonNullable<Json>
+          id?: string
+          id_legado?: string | null
+          job_id?: string | null
+          lido_em?: string | null
+          moeda?: Database["public"]["Enums"]["moeda"] | null
+          origem?: Database["public"]["Enums"]["origem_registro"]
+          parte_id?: string | null
+          pessoa_id: string
+          texto?: string | null
+          tipo: Database["public"]["Enums"]["tipo_aviso"]
+          valor?: number | null
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          dados?: NonNullable<Json>
+          id?: string
+          id_legado?: string | null
+          job_id?: string | null
+          lido_em?: string | null
+          moeda?: Database["public"]["Enums"]["moeda"] | null
+          origem?: Database["public"]["Enums"]["origem_registro"]
+          parte_id?: string | null
+          pessoa_id?: string
+          texto?: string | null
+          tipo?: Database["public"]["Enums"]["tipo_aviso"]
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avisos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "avisos_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "avisos_parte_id_fkey"
+            columns: ["parte_id"]
+            isOneToOne: false
+            referencedRelation: "job_etapa_partes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "avisos_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cliente_dados_fiscais: {
         Row: {
           atualizado_em: string
@@ -2549,6 +2630,21 @@ export type Database = {
         Args: { p_chave?: string; p_sem_valores?: boolean; p_tabela: unknown }
         Returns: undefined
       }
+      avisar: {
+        Args: {
+          p_dados?: Json
+          p_job_id?: string
+          p_moeda?: Database["public"]["Enums"]["moeda"]
+          p_parte_id?: string
+          p_perfis?: Database["public"]["Enums"]["perfil"][]
+          p_pessoas?: string[]
+          p_sem_pessoa?: string
+          p_texto?: string
+          p_tipo: Database["public"]["Enums"]["tipo_aviso"]
+          p_valor?: number
+        }
+        Returns: number
+      }
       chave_de_nome: { Args: { p_texto: string }; Returns: string }
       criar_cliente_pendente: {
         Args: {
@@ -2644,9 +2740,31 @@ export type Database = {
         }
         Returns: undefined
       }
+      marcar_avisos_lidos: { Args: { p_ids?: string[] }; Returns: number }
       marcar_enviado: {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
+      }
+      meus_avisos: {
+        Args: { p_limite?: number; p_pessoa_id?: string }
+        Returns: {
+          cliente_nome: string
+          criado_em: string
+          criado_por: string
+          criado_por_nome: string
+          dados: Json
+          etapa_cod: string
+          id: string
+          job_id: string
+          job_numero: number
+          lido_em: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          orcamento_numero: number
+          parte_id: string
+          texto: string
+          tipo: Database["public"]["Enums"]["tipo_aviso"]
+          valor: number
+        }[]
       }
       numeracao_tabela: {
         Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
@@ -2736,6 +2854,10 @@ export type Database = {
         Returns: Database["public"]["Enums"]["perfil"]
       }
       pessoa_atual_id: { Args: Record<PropertyKey, never>; Returns: string }
+      pessoas_por_perfil: {
+        Args: { p_perfis: Database["public"]["Enums"]["perfil"][] }
+        Returns: string[]
+      }
       proximo_numero: {
         Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
         Returns: number
@@ -2830,6 +2952,17 @@ export type Database = {
         | "revisao"
         | "diagramacao_pagina"
         | "imagem"
+      tipo_aviso:
+        | "disp"
+        | "prio"
+        | "pausa"
+        | "pronto"
+        | "faturar"
+        | "aprovado"
+        | "prazo_pedido"
+        | "prazo_resposta"
+        | "concluido"
+        | "nota"
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_contador: "orcamento" | "job"
       tipo_pessoa: "INT" | "EXT"
@@ -3029,6 +3162,18 @@ export const Constants = {
         "revisao",
         "diagramacao_pagina",
         "imagem",
+      ],
+      tipo_aviso: [
+        "disp",
+        "prio",
+        "pausa",
+        "pronto",
+        "faturar",
+        "aprovado",
+        "prazo_pedido",
+        "prazo_resposta",
+        "concluido",
+        "nota",
       ],
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
       tipo_contador: ["orcamento", "job"],
