@@ -51,7 +51,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-40 | N-08: Regras do calendário | feat | 6 | dificil | concluida | [spec](tarefas/T-40.md) | #11 | 2026-12-05 |
 | T-41 | N-09: Janela que não perde o que foi digitado ao fechar | feat | 6 | media | concluida |  | #10 | 2026-12-05 |
 | T-42 | N-10: Numeração de orçamentos e jobs no banco | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-42.md) |  | 2026-12-05 |
-| T-43 | N-11: Subtotais de cada item do orçamento | feat | 2 | dificil | em-andamento | [spec](tarefas/T-43.md) |  | 2026-12-06 |
+| T-43 | N-11: Subtotais de cada item do orçamento | feat | 2 | dificil | em-revisao | [spec](tarefas/T-43.md) | #21 | 2026-12-06 |
 | T-44 | N-12: Total do orçamento, opções e valor por arquivo | feat | 2 | dificil | backlog | [spec](tarefas/T-44.md) |  | 2026-12-05 |
 | T-45 | N-13: Andamento e status do job | feat | 3 | dificil | concluida | [spec](tarefas/T-45.md) | #19 | 2026-12-06 |
 | T-46 | N-14: Partes e parciais (regra) | feat | 3 | dificil | backlog | [spec](tarefas/T-46.md) |  | 2026-12-05 |
@@ -95,7 +95,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | backlog | [spec](tarefas/T-84.md) |  | 2026-12-05 |
 | T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | backlog | [spec](tarefas/T-85.md) |  | 2026-12-05 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | backlog | [spec](tarefas/T-86.md) |  | 2026-12-05 |
-| T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | backlog | [spec](tarefas/T-87.md) |  | 2026-12-05 |
+| T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | backlog | [spec](tarefas/T-87.md) |  | 2026-12-06 |
 | T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | backlog | [spec](tarefas/T-88.md) |  | 2026-12-05 |
 | T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | backlog | [spec](tarefas/T-89.md) |  | 2026-12-05 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | backlog | [spec](tarefas/T-90.md) |  | 2026-12-05 |
