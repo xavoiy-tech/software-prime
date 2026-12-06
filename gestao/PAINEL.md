@@ -16,8 +16,20 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-05 | Responder com a Fernanda as contradições de docs/12 seção 3 | decisao |  |  | backlog |  |  | 2026-12-05 |
 | T-06 | Receber a exportação do protótipo (dados/prime-dados-*.json) | decisao |  |  | backlog |  |  | 2026-12-05 |
 | T-07 | Decidir domínio próprio | decisao |  |  | backlog |  |  | 2026-12-05 |
-| T-08 | Briefing e PRD oficial de desenvolvimento | doc |  |  | backlog |  |  | 2026-12-05 |
+| T-08 | Briefing e PRD oficial de desenvolvimento | doc |  |  | cancelada |  |  | 2026-12-05 |
 | T-09 | Playwright nos fluxos principais (rodando só no CI) | infra | 2 | media | backlog |  |  | 2026-12-05 |
 | T-10 | Antes da produção: backup do banco e registro de erros do front-end | infra | 7 | dificil | backlog | [spec](tarefas/T-10.md) |  | 2026-12-05 |
 | T-11 | Correções da auditoria do fluxo (gitignore, pr integrar, scripts do Supabase, PROJECT.md, hook de parada) | fix | 0 | facil | em-andamento |  |  | 2026-12-05 |
+| T-12 | Modelo de dados geral: esboço de todas as entidades do sistema | doc | 1 | muito-complexa | backlog | [spec](tarefas/T-12.md) |  | 2026-12-05 |
+| T-13 | Dias úteis e feriados (regra de domínio e tabela de feriados) | feat | 1 | dificil | backlog | [spec](tarefas/T-13.md) |  | 2026-12-05 |
+| T-14 | Configurações da empresa (CNPJ, Pix, assinaturas e cargos, preços de cartório, imposto padrão) | feat | 1 | media | backlog | [spec](tarefas/T-14.md) |  | 2026-12-05 |
+| T-15 | Auditoria de alterações (histórico de quem mudou o quê) | infra | 1 | dificil | backlog | [spec](tarefas/T-15.md) |  | 2026-12-05 |
+| T-16 | Equipe interna: cadastro, perfis e capacidades por etapa | feat | 1 | dificil | backlog | [spec](tarefas/T-16.md) |  | 2026-12-05 |
+| T-17 | Executores externos: pares, regras de cobrança, pagamento e dados bancários restritos | feat | 1 | dificil | backlog | [spec](tarefas/T-17.md) |  | 2026-12-05 |
+| T-18 | Clientes: cadastro, solicitantes, condições comerciais e tabela de preço | feat | 1 | dificil | backlog | [spec](tarefas/T-18.md) |  | 2026-12-05 |
+| T-19 | Gestão de logins pela coordenação (criar, redefinir senha, desativar) | feat | 1 | dificil | backlog | [spec](tarefas/T-19.md) |  | 2026-12-05 |
+| T-20 | Perguntas da Fase 1 para a Fernanda (contradições 1, 2, 10 e 15 de docs/12) | decisao | 1 |  | backlog | [spec](tarefas/T-20.md) |  | 2026-12-05 |
+| T-21 | Ajustes de escopo do desenvolvedor (lista antes do planejamento de cada fase) | decisao |  |  | backlog |  |  | 2026-12-05 |
+| T-22 | Componentes base de interface (tabela densa, etiquetas, botões, formulários, tema) | feat | 1 | media | backlog | [spec](tarefas/T-22.md) |  | 2026-12-05 |
+| T-23 | Importação dos cadastros do protótipo (equipe, externos, clientes, contador, preços) | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-23.md) |  | 2026-12-05 |
 <!-- tabela:fim -->
