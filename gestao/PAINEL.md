@@ -58,7 +58,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-47 | N-15: Lista de executores por etapa | feat | 3 | dificil | concluida | [spec](tarefas/T-47.md) | #29 | 2026-12-06 |
 | T-48 | N-16: Regras da fila e da carga do executor | feat | 4 | dificil | em-andamento | [spec](tarefas/T-48.md) |  | 2026-12-06 |
 | T-49 | N-17: Regras do financeiro do cliente (situação, saldo, vencimento, Arquivo) | feat | 5 | dificil | concluida | [spec](tarefas/T-49.md) | #20 | 2026-12-06 |
-| T-50 | N-18: Texto do e-mail do orçamento | feat | 2 | dificil | em-revisao | [spec](tarefas/T-50.md) |  | 2026-12-06 |
+| T-50 | N-18: Texto do e-mail do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-50.md) | #30 | 2026-12-06 |
 | T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | em-andamento | [spec](tarefas/T-51.md) |  | 2026-12-06 |
 | T-52 | N-20: Funções do orçamento: reservar número, enviar, arquivar, reabrir, descartar, cadastros pendentes, padrão do cartório | feat | 2 | dificil | em-andamento | [spec](tarefas/T-52.md) |  | 2026-12-06 |
 | T-53 | N-21: Tela: lista de Orçamentos e numeração | feat | 2 | media | backlog |  |  | 2026-12-05 |
