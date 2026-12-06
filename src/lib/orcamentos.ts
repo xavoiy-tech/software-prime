@@ -65,7 +65,9 @@ export function useSalvarOrcamento() {
 /** Mensagem para a tela: as do banco já vêm em português (raise exception). */
 export function mensagemDeErroOrcamento(erro: unknown): string {
   const e = erro as { code?: string; message?: string } | null
-  if ((e?.code === 'P0001' || e?.code === 'PT409' || e?.code === '42501') && e.message) return e.message
+  // 55P03: a numeração está ocupada por outra gravação (ex.: clique duplo demorado); a mensagem do banco pede
+  // para tentar de novo.
+  if (['P0001', 'PT409', '42501', '55P03'].includes(e?.code ?? '') && e?.message) return e.message
   if (e?.code === '42501') return 'Você não tem permissão para alterar orçamentos.'
   return 'Não foi possível salvar. Tente de novo.'
 }
