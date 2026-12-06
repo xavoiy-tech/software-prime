@@ -1,13 +1,16 @@
-import { strToU8, zlibSync } from 'fflate'
+import { strToU8 } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import {
-  LIMITE_DESCOMPACTADO,
-  objetosCompactados,
+  abrirObjetosCompactados,
+  LIMITE_POR_FLUXO,
+  LIMITE_TOTAL,
+  lerPdf,
   paginasDoPdf,
+  paginasPelaLinearizacao,
   pdfDigitalizado,
   textoDoPdf,
-  textoExpandidoDoPdf,
 } from './pdf'
+import { arvore, bomba, compactar, juntar, objetoComFluxo, objStm, pdfCom } from './pdfFicticio'
 
 const pdf = (...objetos: string[]) =>
   `%PDF-1.7\n${objetos.map((o, i) => `${i + 1} 0 obj\n${o}\nendobj`).join('\n')}\ntrailer\n<< /Root 1 0 R >>\n%%EOF`
@@ -65,80 +68,213 @@ describe('textoDoPdf', () => {
   })
 })
 
-/** PDF fictício, montado em memória, com um fluxo de objetos (/ObjStm) cujos bytes são `interno`. */
-function pdfComObjStm(
-  interno: Uint8Array,
-  dicionario = '/Type /ObjStm /N 2 /First 10 /Filter /FlateDecode',
-  eol = '\n',
-) {
-  const cabeca = strToU8('%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n')
-  const ini = strToU8(`5 0 obj\n<< ${dicionario} /Length ${interno.length} >>\nstream${eol}`)
-  const fim = strToU8('\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF')
-  const saida = new Uint8Array(cabeca.length + ini.length + interno.length + fim.length)
-  saida.set(cabeca, 0)
-  saida.set(ini, cabeca.length)
-  saida.set(interno, cabeca.length + ini.length)
-  saida.set(fim, cabeca.length + ini.length + interno.length)
-  return saida
+const IMAGEM = '6 0 obj\n<< /Type /XObject /Subtype /Image /Width 10 >>\nendobj\n'
+const lerBytes = (b: Uint8Array) => lerPdf(b)
+/** Roda a função e devolve o tempo gasto em milissegundos. */
+const tempo = (f: () => unknown) => {
+  const t = performance.now()
+  f()
+  return performance.now() - t
 }
 
-const compactar = (t: string) => zlibSync(strToU8(t))
-const ARVORE_COMPACTADA = '2 0 3 0\n<< /Type /Pages /Kids [3 0 R] /Count 12 >> << /Type /Page /Parent 2 0 R >>'
-
 describe('PDF com a árvore de páginas compactada (T-106)', () => {
-  it('lê as páginas de dentro do fluxo de objetos', () => {
-    const bytes = pdfComObjStm(compactar(ARVORE_COMPACTADA))
-    expect(paginasDoPdf(textoDoPdf(bytes))).toBeNull()
-    expect(paginasDoPdf(textoExpandidoDoPdf(bytes))).toBe(12)
+  it('o PDF fictício reproduz o defeito: sem /Count em claro', () => {
+    const bytes = pdfCom([objStm(arvore(12))])
+    const texto = textoDoPdf(bytes)
+    expect(texto).toContain('%PDF-1.7')
+    expect(texto).toContain('/Type /ObjStm')
+    expect(texto).not.toContain('/Count')
+    expect(paginasDoPdf(texto)).toBeNull()
+    expect(lerBytes(bytes).paginas).toBe(12)
   })
 
-  it('aceita fim de linha CRLF depois de "stream"', () => {
-    const bytes = pdfComObjStm(compactar(ARVORE_COMPACTADA), undefined, '\r\n')
-    expect(paginasDoPdf(textoExpandidoDoPdf(bytes))).toBe(12)
+  it('/Count antes de /Type e dicionário em outra ordem', () => {
+    const fluxo = objStm('2 0\n<< /Count 4 /Kids [] /Type /Pages >>', {
+      dicionario: '/Filter /FlateDecode /First 4 /N 1 /Type /ObjStm',
+    })
+    expect(lerBytes(pdfCom([fluxo])).paginas).toBe(4)
   })
 
-  it('aceita /Count antes de /Type e o dicionário em outra ordem', () => {
-    const interno = compactar('2 0\n<< /Count 4 /Kids [] /Type /Pages >>')
-    const bytes = pdfComObjStm(interno, '/Filter /FlateDecode /First 4 /N 1 /Type /ObjStm')
-    expect(paginasDoPdf(textoExpandidoDoPdf(bytes))).toBe(4)
+  it('dois nós Pages no mesmo fluxo: o maior', () => {
+    const fluxo = objStm('2 0 3 0\n<< /Type /Pages /Count 3 /Parent 2 0 R >> << /Type /Pages /Count 10 >>')
+    expect(lerBytes(pdfCom([fluxo])).paginas).toBe(10)
   })
 
-  it('fonte dentro do fluxo: não é tratado como digitalizado', () => {
-    const interno = compactar('4 0\n<< /Type /Page /Resources << /Font << /F1 9 0 R >> >> >>')
-    const bytes = pdfComObjStm(interno)
-    expect(pdfDigitalizado(textoExpandidoDoPdf(bytes))).toBeNull()
+  it('sem /Count, conta os /Type /Page de dentro do fluxo', () => {
+    const fluxo = objStm('2 0 3 0 4 0\n<< /Type /Page >> << /Type /Page >> << /Type/Page >>')
+    expect(lerBytes(pdfCom([fluxo])).paginas).toBe(3)
   })
 
-  it('fluxo corrompido ou cortado: ignora e deixa desconhecido', () => {
-    const bom = compactar(ARVORE_COMPACTADA)
-    expect(paginasDoPdf(textoExpandidoDoPdf(pdfComObjStm(bom.subarray(0, 6))))).toBeNull()
-    expect(paginasDoPdf(textoExpandidoDoPdf(pdfComObjStm(strToU8('isto não é zlib'))))).toBeNull()
-    expect(paginasDoPdf(textoExpandidoDoPdf(pdfComObjStm(new Uint8Array(0))))).toBeNull()
+  it('dois fluxos: um com /Pages, outro sem', () => {
+    const outro = objStm('7 0\n<< /Type /Outlines /Count 40 >>', { numero: 6 })
+    expect(lerBytes(pdfCom([outro, objStm(arvore(5))])).paginas).toBe(5)
   })
 
-  it('só abre /ObjStm com FlateDecode', () => {
-    const outroFiltro = pdfComObjStm(compactar(ARVORE_COMPACTADA), '/Type /ObjStm /N 2 /First 10 /Filter /LZWDecode')
-    expect(objetosCompactados(outroFiltro)).toBe('')
-    const outroTipo = pdfComObjStm(compactar(ARVORE_COMPACTADA), '/Type /XObject /Filter /FlateDecode')
-    expect(objetosCompactados(outroTipo)).toBe('')
+  it('/Length direto, indireto e errado: o fim é achado por endstream', () => {
+    for (const length of ['direto', 'indireto', 3, 99999] as const)
+      expect(lerBytes(pdfCom([objStm(arvore(6), { length })])).paginas, String(length)).toBe(6)
   })
 
-  it('sem fluxo de objetos: texto igual ao original', () => {
-    const bytes = strToU8(pdf('<< /Type /Pages /Count 3 >>'))
-    expect(textoExpandidoDoPdf(bytes)).toBe(textoDoPdf(bytes))
+  it('fim de linha CRLF ou CR depois de stream', () => {
+    for (const eol of ['\r\n', '\n', '\r']) expect(lerBytes(pdfCom([objStm(arvore(8), { eol })])).paginas).toBe(8)
   })
 
-  it('descompactado acima do limite: ignora o fluxo', () => {
-    const grande = zlibSync(new Uint8Array(LIMITE_DESCOMPACTADO + 1))
-    expect(objetosCompactados(pdfComObjStm(grande))).toBe('')
+  it('PDF misto: contagem em claro e compactada, vale a maior', () => {
+    const emClaro = '7 0 obj\n<< /Type /Pages /Count 3 >>\nendobj\n'
+    expect(lerBytes(pdfCom([emClaro, objStm(arvore(9))])).paginas).toBe(9)
+    expect(lerBytes(pdfCom([objStm(arvore(2)), emClaro])).paginas).toBe(3)
   })
 
-  it('vários fluxos: junta todos', () => {
-    const a = pdfComObjStm(compactar('2 0\n<< /Type /Pages /Count 2 >>'))
-    const b = pdfComObjStm(compactar('3 0\n<< /Type /Pages /Count 9 >>'))
-    const dois = new Uint8Array(a.length + b.length)
-    dois.set(a, 0)
-    dois.set(b, a.length)
-    expect(paginasDoPdf(textoExpandidoDoPdf(dois))).toBe(9)
+  it('fluxo corrompido: ignora, sem erro, e o fluxo bom ao lado continua lido', () => {
+    const lixo = objetoComFluxo(juntar('isto não é zlib'), { numero: 7 })
+    const cortado = objetoComFluxo(compactar(arvore(50)).subarray(0, 8), { numero: 8 })
+    const vazio = objetoComFluxo(new Uint8Array(0), { numero: 9 })
+    expect(lerBytes(pdfCom([lixo, cortado, vazio])).paginas).toBeNull()
+    expect(lerBytes(pdfCom([lixo, cortado, vazio, objStm(arvore(5))])).paginas).toBe(5)
+  })
+
+  it('filtro diferente de Flate é ignorado', () => {
+    for (const filtro of ['/ASCII85Decode', '/LZWDecode', '/DCTDecode']) {
+      const f = objStm(arvore(5), { dicionario: `/Type /ObjStm /N 2 /First 10 /Filter ${filtro}` })
+      expect(abrirObjetosCompactados(pdfCom([f]))).toBe('')
+    }
+    const outroTipo = objStm(arvore(5), { dicionario: '/Type /XObject /Filter /FlateDecode' })
+    expect(abrirObjetosCompactados(pdfCom([outroTipo]))).toBe('')
+  })
+
+  it('PDF protegido por senha: não abre nada e fica desconhecido', () => {
+    for (const trailer of ['<< /Root 1 0 R /Encrypt 12 0 R >>', '<< /Root 1 0 R /Encrypt << /Filter /Standard >> >>']) {
+      const r = lerBytes(pdfCom([objStm(arvore(5))], trailer))
+      expect(r.paginas).toBeNull()
+    }
+  })
+
+  it('sem fluxo de objetos: nada a abrir', () => {
+    expect(abrirObjetosCompactados(pdfEm())).toBe('')
+  })
+})
+
+const pdfEm = () => strToU8('%PDF-1.4\n1 0 obj\n<< /Type /Pages /Count 3 >>\nendobj\n%%EOF')
+
+describe('PDF linearizado (T-106, R6)', () => {
+  const lin = (n: string) =>
+    `%PDF-1.7\n1 0 obj\n<< /Linearized 1 /L 1000 /H [ 488 100 ] /O 5 /E 900 ${n} /T 800 >>\nendobj\n`
+
+  it('usa /N quando nada mais é achado', () => {
+    expect(paginasPelaLinearizacao(lin('/N 5'))).toBe(5)
+    expect(lerBytes(juntar(lin('/N 5'), objStm('2 0\n<< /Type /Outlines >>'))).paginas).toBe(5)
+  })
+
+  it('a contagem em claro ou compactada tem prioridade', () => {
+    expect(lerBytes(juntar(lin('/N 5'), objStm(arvore(7)))).paginas).toBe(7)
+  })
+
+  it('/N zero, negativo, ausente ou sem /Linearized: desconhecido', () => {
+    expect(paginasPelaLinearizacao(lin('/N 0'))).toBeNull()
+    expect(paginasPelaLinearizacao(lin('/N -3'))).toBeNull()
+    expect(paginasPelaLinearizacao(lin(''))).toBeNull()
+    expect(paginasPelaLinearizacao('%PDF-1.7\n<< /N 5 >>')).toBeNull()
+  })
+
+  it('/N de outro dicionário não vale', () => {
+    expect(paginasPelaLinearizacao('%PDF-1.7\n<< /Linearized 1 /L 10 >> << /N 5 >>')).toBeNull()
+  })
+})
+
+describe('digitalizado com fluxos compactados (T-106, R7)', () => {
+  it('fonte dentro do fluxo + imagem: não informado', () => {
+    const f = objStm('4 0\n<< /Type /Page /Resources << /Font << /F1 9 0 R >> >> >>')
+    expect(lerBytes(pdfCom([f, IMAGEM])).digitalizado).toBeNull()
+  })
+
+  it('fluxo sem fonte + imagem: provavelmente digitalizado', () => {
+    expect(lerBytes(pdfCom([objStm(arvore(3)), IMAGEM])).digitalizado).toBe(true)
+  })
+
+  it('sem fluxo compactado e sem fonte: provavelmente digitalizado; com fonte em claro: não informado', () => {
+    expect(lerBytes(juntar(pdfEm())).digitalizado).toBe(true)
+    expect(lerBytes(juntar('%PDF-1.4\n<< /Font << /F1 1 0 R >> >>')).digitalizado).toBeNull()
+  })
+
+  it('PDF protegido por senha com logotipo: nunca afirma que é digitalizado', () => {
+    const r = lerBytes(pdfCom([objStm(arvore(3)), IMAGEM], '<< /Root 1 0 R /Encrypt 12 0 R >>'))
+    expect(r.digitalizado).toBeNull()
+    expect(pdfDigitalizado('%PDF-1.7 /Encrypt 5 0 R /Subtype /Image')).toBeNull()
+  })
+})
+
+describe('limites contra arquivo malicioso (T-106, R5)', () => {
+  it('bomba de ~256 MB: aborta cedo, devolve desconhecido e em tempo curto', () => {
+    const bytes = pdfCom([objetoComFluxo(bomba())])
+    expect(bomba().length).toBeLessThan(1024 * 1024)
+    let r: ReturnType<typeof lerPdf> | undefined
+    const ms = tempo(() => {
+      r = lerBytes(bytes)
+    })
+    expect(r?.paginas).toBeNull()
+    expect(ms).toBeLessThan(1500)
+  })
+
+  it('muitas bombas no mesmo arquivo: o limite total vale, tempo curto', () => {
+    const partes = Array.from({ length: 300 }, (_, i) => objetoComFluxo(bomba(), { numero: 10 + i }))
+    const bytes = pdfCom([...partes, objStm(arvore(5), { numero: 5 })])
+    let r: ReturnType<typeof lerPdf> | undefined
+    const ms = tempo(() => {
+      r = lerBytes(bytes)
+    })
+    expect(r?.paginas).toBeNull()
+    expect(ms).toBeLessThan(2500)
+  })
+
+  it('o que a bomba gastou conta no limite total: para de abrir fluxos', () => {
+    const partes = Array.from({ length: 10 }, (_, i) => objetoComFluxo(bomba(), { numero: 10 + i }))
+    expect(abrirObjetosCompactados(pdfCom([...partes, objStm(arvore(5))]))).toBe('')
+  })
+
+  it('fluxo grande, mas dentro do limite, é lido; acima do limite do fluxo, descartado', () => {
+    const margem = 'x'.repeat(LIMITE_POR_FLUXO - 200)
+    const bom = objStm(`${arvore(7)}\n${margem}`)
+    expect(lerBytes(pdfCom([bom])).paginas).toBe(7)
+    const grande = objStm(`${arvore(7)}\n${'x'.repeat(LIMITE_POR_FLUXO + 10)}`)
+    expect(lerBytes(pdfCom([grande])).paginas).toBeNull()
+  })
+
+  it('o limite total corta os fluxos seguintes, mas usa o que já foi lido', () => {
+    const cheio = (n: number) =>
+      objStm(`${n === 0 ? arvore(11) : ''}\n${'x'.repeat(LIMITE_POR_FLUXO - 100)}`, { numero: 20 + n })
+    const quantos = Math.ceil(LIMITE_TOTAL / (LIMITE_POR_FLUXO - 100)) + 3
+    const fluxos = Array.from({ length: quantos }, (_, i) => cheio(i))
+    const depois = objStm(arvore(99), { numero: 90 })
+    const r = lerBytes(pdfCom([...fluxos, depois]))
+    expect(r.paginas).toBe(11)
+  })
+
+  it('texto aberto enorme com /Type /Pages repetido: busca linear, menos de 1 s', () => {
+    const texto = '/Type /Pages '.repeat(Math.ceil((4 * 1024 * 1024) / 13))
+    expect(tempo(() => paginasDoPdf(texto))).toBeLessThan(1000)
+    expect(paginasDoPdf(texto)).toBeNull()
+  })
+
+  it('outros textos patológicos de 4 MB: menos de 1 s', () => {
+    const quatroMb = 4 * 1024 * 1024
+    const casos = [
+      '/Count '.repeat(quatroMb / 7),
+      '/Type /Pages /Count 1 '.repeat(quatroMb / 22),
+      '>'.repeat(quatroMb),
+      '/Type   '.repeat(quatroMb / 8),
+      ' '.repeat(quatroMb),
+    ]
+    for (const t of casos) expect(tempo(() => paginasDoPdf(t))).toBeLessThan(1000)
+  })
+
+  it('muitos "stream" e /ObjStm falsos: tempo curto', () => {
+    const lixo = juntar('/ObjStm stream\n'.repeat(60000))
+    expect(tempo(() => lerBytes(lixo))).toBeLessThan(1000)
+    const semObj = juntar('stream\n'.repeat(200000))
+    expect(tempo(() => lerBytes(semObj))).toBeLessThan(1000)
+  })
+
+  it('limites coerentes', () => {
+    expect(LIMITE_POR_FLUXO).toBeLessThan(LIMITE_TOTAL)
   })
 })

@@ -1,6 +1,7 @@
-import { strToU8, zipSync, zlibSync } from 'fflate'
+import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { lerArquivo, lerArquivos } from './index'
+import { arvore, objStm, pdfCom } from './pdfFicticio'
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 const docx = (nome: string) =>
@@ -25,10 +26,7 @@ describe('lerArquivo', () => {
   })
 
   it('PDF com a árvore de páginas compactada: lê as páginas (T-106)', async () => {
-    const interno = zlibSync(strToU8('2 0\n<< /Type /Pages /Kids [] /Count 8 >>'))
-    const cabeca = strToU8('%PDF-1.7\n5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>\nstream\n')
-    const fim = strToU8('\nendstream\nendobj\n%%EOF')
-    const arquivo = new File([cabeca, interno, fim], 'moderno.pdf')
+    const arquivo = new File([pdfCom([objStm(arvore(8))])], 'moderno.pdf')
     expect(await lerArquivo(arquivo, { soDuracao: false })).toMatchObject({ paginas: 8 })
   })
 
@@ -91,6 +89,20 @@ describe('lerArquivos', () => {
       ['b.docx', 3, 2],
       ['foto.png', 1, null],
       ['antigo.doc', null, null],
+    ])
+  })
+
+  it('PDF compactado, PDF corrompido e arquivo vazio: os demais continuam lidos, na mesma ordem', async () => {
+    const bom = (nome: string, n: number) => new File([pdfCom([objStm(arvore(n))])], nome)
+    const corrompido = new File([pdfCom([objStm('xx', { length: 3 }).slice(0, 30)])], 'quebrado.pdf')
+    const r = await lerArquivos([bom('a.pdf', 4), corrompido, new File([], 'vazio.pdf'), bom('b.pdf', 9)], {
+      soDuracao: false,
+    })
+    expect(r.map((x) => [x.nome, x.paginas])).toEqual([
+      ['a.pdf', 4],
+      ['quebrado.pdf', null],
+      ['vazio.pdf', null],
+      ['b.pdf', 9],
     ])
   })
 
