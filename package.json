@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:homologacao": "vite --mode homologacao",
+    "dados-teste": "node scripts/dados-teste.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc",

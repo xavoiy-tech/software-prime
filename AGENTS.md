@@ -17,6 +17,8 @@ Sistema web interno da **Prime Translations** que substitui as planilhas de orç
 | Formatar e corrigir lint | `npm run format` |
 | Painel de tarefas | `npm run tarefa -- nova\|status\|editar\|lista\|ver\|checar\|publicar` |
 | PR: abrir / situação / integrar | `npm run pr -- abrir` · `npm run pr -- situacao <n>` · `npm run pr -- integrar <n>` |
+| Dados de teste inventados **só na homologação** (lê só `.env.homologacao`; recusa produção antes de conectar) | `npm run dados-teste` · `-- limpar` (desativa, nunca apaga) · `-- status` · `--so equipe,externos` · `--yes` |
+| Abrir o sistema apontando para a homologação | `npm run dev:homologacao` |
 | Índice do protótipo | `npm run indice-prototipo` |
 | Publicar | `npm run deploy` |
 | Aplicar migrações no Supabase (produção; só com autorização) | `npm run db:push` (pede confirmação no terminal; o Claude, autorizado, usa `npm run db:push -- --yes`) |
