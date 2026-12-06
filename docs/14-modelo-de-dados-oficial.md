@@ -228,7 +228,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
   - `salvar_pessoa_interna(jsonb, jsonb)` (`security invoker`): grava pessoa e capacidades numa transação.
 - T-17: `salvar_pessoa_externa(...)` (`security invoker`), `faixas_validas(jsonb)` (`immutable`).
 - T-18: `salvar_cliente(jsonb, timestamptz)` (`security invoker`).
-- T-19: redefine `perfil_atual()` para exigir também `login_desativado_em is null` (todas as políticas herdam); funções `login_*` executáveis só pela `service_role` (Edge Function).
+- T-19: redefine `perfil_atual()` e `pessoa_atual_id()` para exigir também `login_desativado_em is null` (todas as políticas herdam); funções `login_*` executáveis só pela `service_role` (Edge Function `logins`), detalhe em §4.1.
 - Fases seguintes: `eh_executor_da_parte(parte_id)`, `eh_consultor_do_job(job_id)`, e as funções de transição (`aprovar_orcamento`, `desfazer_aprovacao`, `marcar_disponivel`, `liberar_job`, `entrar_standby`, `sair_standby`, `pedir_alteracao_prazo`, `responder_alteracao_prazo`, `iniciar_parte`, `pausar_parte`, `concluir_parte`).
 
 ### 3.3 Padrão de acesso do executor (D31)
@@ -267,11 +267,13 @@ Também na T-16:
 - Gatilhos `pessoas_marca_desativacao` (grava/limpa `desativado_em`) e `pessoas_protege_coordenacao` (ninguém tira o próprio acesso de coordenação; sempre resta uma coordenação ativa com login).
 - "Equipe administrativa não aparece como executor" (`docs/03`) = `funcoes.administrativa` (não há capacidade para função administrativa).
 
-Acréscimos da **T-19**:
-- `login_desativado_em timestamptz` (nulo = acesso ativo).
-- Redefinição de `perfil_atual()` com `and login_desativado_em is null`.
-- Gatilho `pessoas_protege_login`: `user_id`, `usuario` e `login_desativado_em` só mudam pela `service_role` (Edge Function `logins`) ou por migração.
-- Funções `login_*` (`service_role`), que gravam o autor em `set_config('prime.autor', …)` para a auditoria (§14).
+Acréscimos da **T-19** (`20261206170000_logins.sql`):
+- `login_desativado_em timestamptz` (nulo = acesso ativo). Desativar o acesso é separado de desativar a pessoa (`ativo`): o login continua ligado e pode ser reativado com o mesmo usuário, perfil e senha.
+- Redefinição de `perfil_atual()` e de `pessoa_atual_id()` com `and login_desativado_em is null`: uma sessão ainda aberta perde o acesso na próxima consulta (todas as políticas herdam).
+- `pessoas_protege_coordenacao` redefinida: conta só coordenação com acesso ativo (`login_desativado_em is null`).
+- Gatilho `pessoas_protege_login` (`proteger_colunas_login()`, `before insert or update`): `user_id`, `usuario` e `login_desativado_em` só mudam pela `service_role` (Edge Function `logins`, scripts), pelo dono (`postgres`, migrações e funções `security definer`) ou pelo Auth; pelo app (`authenticated`), nem a coordenação as grava ("Login só pode ser alterado pela tela de Acessos.").
+- Funções `login_vincular(autor, pessoa, user_id, usuario, perfil)` e `login_definir_desativado(autor, pessoa, desativado)` (`security definer`; `execute` só para `service_role`), com `login_autor_valido(autor)`: conferem de novo que o autor é coordenação com acesso ativo, a pessoa (interna, ativa, sem login; usuário livre e válido), o próprio acesso e a última coordenação com acesso ativo. Gravam o autor em `set_config('prime.autor', …)` para a auditoria (§14).
+- **Edge Function `logins`** (`supabase/functions/logins/`): única peça com a chave de serviço. Confere o token de quem chama no Auth e `eh_coordenacao()` antes de agir (401/403 sem efeito); ações `criar` (cria no Auth e liga; se a ligação falhar, apaga o usuário recém-criado no Auth), `redefinir_senha`, `desativar` (grava `login_desativado_em` e bane no Auth; se o banimento falhar, desfaz) e `reativar`. A senha vai só para o Auth: nunca para o banco, a auditoria, o log ou a resposta. Segredos: `LOGIN_DOMAIN` (igual a `VITE_LOGIN_DOMAIN`) e `ORIGENS_PERMITIDAS` (lista separada por vírgula; aceita `*` num trecho, ex.: `https://pr-*-prime-sistema.prime-sistema.workers.dev`).
 
 Grants de `pessoas` (§1.8): feitos na migração da T-16 (`20261206120000_equipe_interna.sql`): `select`, `insert`, `update` para `authenticated` e `service_role` (scripts `criar-usuario` e importação da T-23; a `service_role` perdeu os demais privilégios em `20261206120100_equipe_interna_permissoes.sql`); nada para `anon`; `delete` e `truncate` para ninguém, nem para a `service_role`.
 
@@ -680,7 +682,7 @@ Desenho da T-15:
 - T-16: `pessoa_atual_id()`, `tem_perfil(perfil[])`, `salvar_pessoa_interna(jsonb, jsonb)`.
 - T-17: `faixas_validas(jsonb)`, `salvar_pessoa_externa(...)`.
 - T-18: `salvar_cliente(jsonb, timestamptz)`.
-- T-19: `perfil_atual()` redefinida, `proteger_colunas_login()`, `login_*`.
+- T-19: `perfil_atual()`, `pessoa_atual_id()` e `pessoas_protege_coordenacao()` redefinidas, `proteger_colunas_login()`, `login_autor_valido(uuid)`, `login_vincular(...)`, `login_definir_desativado(...)`.
 - T-23: `proximo_numero(tipo_contador)`, `liberar_numero(tipo_contador, integer, text)` (§12).
 
 ---
@@ -890,7 +892,7 @@ Desenho da T-15:
 - **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico`, `trabalho_eventos`, `avisos`); `orcamento_documentos`; tabelas de importação e `historico_planilhas`.
 - **O que se grava**: em `update`, só as colunas que mudaram (em `antes` e `depois`) e a lista `campos_alterados`; `update` que só muda `atualizado_em` não gera linha. Em `insert`, as colunas não nulas.
 - **Tabelas sensíveis** (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`): `sem_valores = true`; grava só `campos_alterados`, com `antes` e `depois` nulos. A auditoria **não** copia CPF, CNPJ, conta, chave Pix.
-- **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); sem login (`auth.uid()` nulo), `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`; ignorado quando há login, para ninguém se passar por outra pessoa); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).
+- **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); sem login (`auth.uid()` nulo), `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`, com o id da coordenação que agiu pela tela Acessos; ignorado quando há login, para ninguém se passar por outra pessoa); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).
 - Leitura: só coordenação (provisório). Sem `insert`/`update`/`delete`/`truncate` pelo app nem pela `service_role` (só `select`); os gatilhos `auditoria_imutavel` e `auditoria_sem_truncate` recusam alterar, apagar e esvaziar até para o dono do banco.
 - **Históricos de negócio** que o usuário vê (`prazo_historico`, `standby_periodos`, `trabalho_eventos`) são tabelas próprias e não substituem a auditoria; a auditoria é a prova técnica de quem mudou o quê.
 

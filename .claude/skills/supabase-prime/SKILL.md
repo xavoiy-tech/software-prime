@@ -53,5 +53,9 @@ alter table public.exemplos enable row level security;
 
 ## Login por usuário
 - O app converte `usuario` em `usuario@VITE_LOGIN_DOMAIN` (`src/lib/supabase.ts`).
-- Cadastro aberto desligado (`enable_signup: false`). Contas: `npm run criar-usuario -- <usuario> "<Nome>" <perfil> [num]` (pede a senha no terminal). Mais tarde, uma tela/Edge Function só para a coordenação.
-- Redefinição de senha: pela coordenação (mesmo script), não por e-mail.
+- Cadastro aberto desligado (`enable_signup: false`).
+- **No dia a dia (T-19)**: a coordenação usa a tela **Acessos** (link no topo, só coordenação), que chama a Edge Function `logins` (`supabase/functions/logins/`): criar login de pessoa interna ativa, redefinir senha, desativar e reativar o acesso. Regras de usuário e senha em `src/domain/logins.ts` (a função importa o mesmo módulo, que por isso não tem imports).
+- Desativar = `pessoas.login_desativado_em` (corta a RLS via `perfil_atual()`) + banimento no Auth (`ban_duration`). Nunca apagar o usuário do Auth.
+- `user_id`, `usuario` e `login_desativado_em` são protegidos pelo gatilho `pessoas_protege_login`: pelo app ninguém os altera; só a chave de serviço (Edge Function, scripts) e o dono do banco.
+- O script `npm run criar-usuario -- <usuario> "<Nome>" <perfil> [num]` (pede a senha no terminal) fica para o primeiro login de coordenação (sem coordenação não há quem use a tela) e para emergências. Redefinição de senha: pela coordenação, nunca por e-mail.
+- Publicar a função: `npm run fn:deploy:hml` (homologação) e `npm run fn:deploy` (produção, só com autorização). Segredos da função (uma vez por projeto, com autorização): `npx supabase secrets set LOGIN_DOMAIN=<o mesmo de VITE_LOGIN_DOMAIN> ORIGENS_PERMITIDAS=<endereços separados por vírgula> --remote=<ref>`. `SUPABASE_URL` e as chaves já vêm do Supabase.
