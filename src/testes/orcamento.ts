@@ -7,6 +7,7 @@ import {
   novoItem,
   type Servico,
 } from '@/domain/orcamento/item'
+import type { ContextoDoOrcamento, OrcamentoParaValidar, ValoresCalculados } from '@/domain/orcamento/validacao'
 
 const linha = (nome: string, orcaInterno: boolean, contaPalavras: boolean): IdiomaInfo => ({
   nome,
@@ -47,8 +48,13 @@ export function item(
   }
 }
 
-/** Item "completo" que passa por todas as faltas do item e dos valores (preço 100 em cada alvo). */
-export function itemCompleto(servico: Servico, de: string, para: string[], resto: Partial<ItemOrcamento> = {}) {
+/** Item que passa por todas as faltas do item e dos valores (preço 100 em cada alvo sem preço). */
+export function itemCompleto(
+  servico: Servico,
+  de: string | null,
+  para: string[],
+  resto: Partial<ItemOrcamento> = {},
+): ItemOrcamento {
   const it = item(servico, de, para, {
     palavras: 1000,
     quantidadeArquivos: 1,
@@ -58,4 +64,45 @@ export function itemCompleto(servico: Servico, de: string, para: string[], resto
     ...resto,
   })
   return { ...it, destinos: it.destinos.map((d) => ({ ...d, preco: d.preco ?? 100 })) }
+}
+
+/** Orçamento sem faltas (com os itens dados): cliente PJ com solicitante, prazo e condição. */
+export function orcamento(itens: ItemOrcamento[], resto: Partial<OrcamentoParaValidar> = {}): OrcamentoParaValidar {
+  return {
+    cliente: { id: 'c1', nome: 'Acme Ltda', tipo: 'pj' },
+    solicitante: 'Ana',
+    consultorId: 'p1',
+    itens,
+    comOpcoes: false,
+    prazo: { tipo: 'ideal', data: '2026-12-10', dataCliente: '2026-12-11' },
+    condicaoPagamento: '50% na aprovação',
+    formaPagamento: 'Pix',
+    valorPorArquivo: false,
+    totalManual: null,
+    enviadoEm: null,
+    arquivadoEm: null,
+    temJob: false,
+    ...resto,
+  }
+}
+
+type AjusteDeValores = Partial<ValoresCalculados> & { subtotais?: number[] }
+
+/** Valores fixos no lugar da T-43/T-44: subtotal 10000 por item; cotação ao cliente = valor do fornecedor. */
+export function valoresFixos(orc: OrcamentoParaValidar, ajuste: AjusteDeValores = {}): ValoresCalculados {
+  const { subtotais = orc.itens.map(() => 10000), ...resto } = ajuste
+  const total = subtotais.reduce((a, b) => a + b, 0)
+  return {
+    subtotalDoItem: (i) => subtotais[i] ?? 0,
+    valorAoClienteDaCotacao: (i, k) => orc.itens[i]?.destinos[k]?.cotacao?.fornecedorValor ?? null,
+    total,
+    totalCalculado: total,
+    ...resto,
+  }
+}
+
+export const PADROES_CARTORIO = { apostila: 4500, reconhecimento: 1200 }
+
+export function contexto(orc: OrcamentoParaValidar, ajuste: AjusteDeValores = {}): ContextoDoOrcamento {
+  return { catalogo: catalogoDeTeste(), padroesCartorio: PADROES_CARTORIO, valores: valoresFixos(orc, ajuste) }
 }
