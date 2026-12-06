@@ -4,8 +4,10 @@
 // Idempotente: os ids dos filhos são fixos (UUID v5); se o orçamento já existe e está igual, nada é gravado;
 // se mudou, regrava com o atualizado_em lido. Limpar = arquivar com motivo "descartado" (orçamento não se apaga
 // nem tem `ativo`); semear de novo desarquiva.
+// Também grava os orçamentos dos jobs de exemplo (T-60, ORCAMENTOS_DE_JOBS). Esses não se arquivam na limpeza: o
+// job deles (cancelado pela limpeza do bloco jobs) continua ligado, e orçamento aprovado arquivado não existe.
 
-import { ORCAMENTOS } from '../fixtures/orcamentos.mjs'
+import { ORCAMENTOS, ORCAMENTOS_DE_JOBS } from '../fixtures/orcamentos.mjs'
 import { idsDasPessoas, marcador, PREFIXO_MARCADOR } from '../pessoas.mjs'
 import { lancar } from '../sincronia.mjs'
 import { uuidV5 } from '../uuid.mjs'
@@ -16,11 +18,14 @@ export const SELECAO_ARVORE =
   '*, orcamento_opcoes(*, orcamento_itens(*, orcamento_item_destinos(*, orcamento_destino_profissionais(*)), ' +
   'orcamento_item_arquivos(*), orcamento_item_extras(*), orcamento_item_eventos(*), orcamento_item_paginas_previstas(*)))'
 
+const TODOS = [...ORCAMENTOS, ...ORCAMENTOS_DE_JOBS]
+const DE_JOBS = new Set(ORCAMENTOS_DE_JOBS.map((f) => marcador(f.chave)))
+
 const IDS_LOCAIS = new Set(['id', 'item_origem_de_id', 'dupla_grupo'])
 const ORDEM_EXTRAS = ['cdt', 'apostila', 'reconhecimento_firma', 'etiqueta', 'taxa_servico', 'envio']
 
 /** Chaves das pessoas citadas nas fixtures ('pessoa:<chave>'). */
-export function pessoasCitadas(fixtures = ORCAMENTOS) {
+export function pessoasCitadas(fixtures = TODOS) {
   const chaves = new Set()
   for (const m of JSON.stringify(fixtures).matchAll(/"pessoa:([\w-]+)"/g)) chaves.add(m[1])
   return [...chaves]
@@ -178,12 +183,12 @@ export default {
       .select(SELECAO_ARVORE)
       .in(
         'id_legado',
-        ORCAMENTOS.map((f) => marcador(f.chave)),
+        TODOS.map((f) => marcador(f.chave)),
       )
     if (error) lancar(error, 'Ler os orçamentos de teste')
 
     const total = { criados: 0, atualizados: 0, semMudanca: 0 }
-    for (const f of ORCAMENTOS) {
+    for (const f of TODOS) {
       const dados = resolverOrcamento(f, pessoas)
       const atual = existentes.find((e) => e.id_legado === marcador(f.chave))
       if (!atual) {
@@ -225,12 +230,12 @@ export default {
   async limpar(ctx) {
     const { data, error } = await ctx.admin
       .from('orcamentos')
-      .select('id, arquivado_em')
+      .select('id, id_legado, arquivado_em')
       .like('id_legado', `${PREFIXO_MARCADOR}%`)
     if (error) lancar(error, 'Ler os orçamentos de teste')
     const total = { criados: 0, atualizados: 0, semMudanca: 0 }
     for (const o of data) {
-      if (o.arquivado_em) {
+      if (o.arquivado_em || DE_JOBS.has(o.id_legado)) {
         total.semMudanca++
         continue
       }
