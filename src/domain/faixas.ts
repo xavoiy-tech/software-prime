@@ -133,7 +133,8 @@ export function valorPorFaixas(f: Faixas, paginas: number): Centavos {
 }
 
 /** Formato gravado no banco (`faixas_digital`/`faixas_fisico`): chaves em snake_case, valores em centavos. */
-export interface FaixasJson {
+// `type` (não interface) para caber em `Json` do Supabase.
+export type FaixasJson = {
   patamares: { ate: number; valor_centavos: number }[]
   acrescimos: { por_pagina_centavos: number; ate: number | null }[]
 }

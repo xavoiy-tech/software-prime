@@ -7,11 +7,13 @@ import {
   type Centavos,
   type Dezmilesimos,
   dividirArredondando,
+  formatarDecimalBR,
   formatarValorUnitario,
   type Moeda,
   multiplicarPreco,
 } from './dinheiro'
-import { type Faixas, faixasParaTexto, valorPorFaixas } from './faixas'
+import { type Faixas, faixasParaTexto, lerFaixas, valorPorFaixas } from './faixas'
+import { lerCampoPrecoUnitario } from './formato'
 
 /** Direção do par: tradução = estrangeiro → português; versão = português → estrangeiro. */
 export type Direcao = 'traducao' | 'versao'
@@ -241,4 +243,123 @@ export function textoValores(
   const comValor = regras.filter((r) => r.ativo && r.unidade !== 'manual')
   if (comValor.length === 0) return [TEXTO_SEM_VALORES]
   return comValor.map((r) => `${rotuloServico(r, nomesEtapas).replace(/ \(.*\)/, '')}: ${textoRegra(r)}`)
+}
+
+// -- Linha do formulário ↔ regra -------------------------------------------------------------------------------
+
+/** O que a pessoa vê e digita numa linha de "Valores que cobra" (tudo em texto, como nos campos). */
+export interface LinhaRegra {
+  id?: string
+  etapa: string | null
+  direcao: Direcao | null
+  unidade: UnidadeRegra
+  /** Preço unitário digitado ("18", "0,085"). */
+  valor: string
+  /** Faixas digitais digitadas ("1:12 | +2"). */
+  faixas: string
+  faixasFisico: string
+  // Não aparecem na tela; voltam como vieram para a regra não mudar ao salvar (bug 14 do protótipo).
+  moeda: Moeda
+  palavrasPorLauda: number
+  vigenteDesde: DataISO | null
+  vigenteAte: DataISO | null
+}
+
+/** Linha em branco para "+ Valor": tradução ou versão, por lauda. */
+export function novaLinhaRegra(): LinhaRegra {
+  return {
+    etapa: 'TRD',
+    direcao: null,
+    unidade: 'lauda',
+    valor: '',
+    faixas: '',
+    faixasFisico: '',
+    moeda: 'BRL',
+    palavrasPorLauda: PALAVRAS_POR_LAUDA_PADRAO,
+    vigenteDesde: null,
+    vigenteAte: null,
+  }
+}
+
+export function regraParaLinha(regra: RegraCobranca): LinhaRegra {
+  return {
+    id: regra.id,
+    etapa: regra.etapa,
+    direcao: regra.direcao,
+    unidade: regra.unidade,
+    valor: regra.valor === null ? '' : formatarDecimalBR(regra.valor, 4, { minimoCasas: 2 }),
+    faixas: regra.faixasDigital ? faixasParaTexto(regra.faixasDigital) : '',
+    faixasFisico: regra.faixasFisico ? faixasParaTexto(regra.faixasFisico) : '',
+    moeda: regra.moeda,
+    palavrasPorLauda: regra.palavrasPorLauda,
+    vigenteDesde: regra.vigenteDesde,
+    vigenteAte: regra.vigenteAte,
+  }
+}
+
+export type ResultadoLinha = { regra: RegraCobranca } | { erros: string[] }
+
+/**
+ * Lê a linha digitada. A unidade escolhida é preservada exatamente; valor e faixas só entram quando a
+ * unidade os usa ("manual" não tem valor; faixas só em "por página").
+ */
+export function linhaParaRegra(linha: LinhaRegra, nomesEtapas: Readonly<Record<string, string>> = {}): ResultadoLinha {
+  const servico = rotuloServico(linha, nomesEtapas)
+  const erros: string[] = []
+
+  let valor: Dezmilesimos | null = null
+  if (linha.unidade !== 'manual' && linha.valor.trim() !== '') {
+    const lido = lerCampoPrecoUnitario(linha.valor)
+    if (!lido.valido) erros.push(`${servico}: ${lido.erro ?? 'valor inválido'}`)
+    else valor = lido.dezmilesimos
+  }
+
+  let faixasDigital: Faixas | null = null
+  let faixasFisico: Faixas | null = null
+  if (linha.unidade === 'pagina') {
+    if (linha.faixas.trim() !== '') {
+      const r = lerFaixas(linha.faixas)
+      if ('erro' in r) erros.push(`${servico}: ${r.erro}`)
+      else faixasDigital = r.faixas
+    }
+    if (linha.faixasFisico.trim() !== '') {
+      const r = lerFaixas(linha.faixasFisico)
+      if ('erro' in r) erros.push(`${servico} (físico): ${r.erro}`)
+      else faixasFisico = r.faixas
+    }
+  }
+  if (erros.length) return { erros }
+
+  const regra: RegraCobranca = {
+    id: linha.id,
+    etapa: linha.etapa,
+    direcao: linha.direcao,
+    unidade: linha.unidade,
+    valor,
+    moeda: linha.moeda,
+    palavrasPorLauda: linha.palavrasPorLauda,
+    faixasDigital,
+    faixasFisico,
+    vigenteDesde: linha.vigenteDesde,
+    vigenteAte: linha.vigenteAte,
+    ativo: true,
+  }
+  const invalidas = validarRegra(regra, nomesEtapas)
+  return invalidas.length ? { erros: invalidas } : { regra }
+}
+
+/** Todas as linhas: regras prontas para gravar ou todas as mensagens (inclusive serviço repetido). */
+export function linhasParaRegras(
+  linhas: readonly LinhaRegra[],
+  nomesEtapas: Readonly<Record<string, string>> = {},
+): { regras: RegraCobranca[] } | { erros: string[] } {
+  const regras: RegraCobranca[] = []
+  const erros: string[] = []
+  for (const l of linhas) {
+    const r = linhaParaRegra(l, nomesEtapas)
+    if ('erros' in r) erros.push(...r.erros)
+    else regras.push(r.regra)
+  }
+  if (erros.length === 0) erros.push(...validarRegras(regras, nomesEtapas))
+  return erros.length ? { erros } : { regras }
 }

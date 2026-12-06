@@ -48,6 +48,12 @@ describe('validarExterno', () => {
       'Informe qual é a variante',
     ])
   })
+  it('o nº, se digitado, tem só números', () => {
+    const base = { nome: 'Fulano', categorias: ['simples'] as const, temVariante: false, variante: '' }
+    expect(validarExterno({ ...base, num: '12a' })).toEqual(['O nº deve ter só números'])
+    expect(validarExterno({ ...base, num: ' 119 ' })).toEqual([])
+    expect(validarExterno({ ...base, num: '' })).toEqual([])
+  })
   it('variante só é exigida se a caixa estiver marcada', () => {
     expect(validarExterno({ nome: 'Fulano', categorias: ['simples'], temVariante: false, variante: '' })).toEqual([])
     expect(validarExterno({ nome: 'Fulano', categorias: ['simples'], temVariante: true, variante: 'x' })).toEqual([])

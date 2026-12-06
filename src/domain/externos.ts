@@ -41,6 +41,8 @@ export function prioridadesValidas(categorias: readonly CategoriaExterno[], p: P
 }
 
 export interface FormExterno {
+  /** Nº de cadastro digitado (opcional; só dígitos). */
+  num?: string
   nome: string
   categorias: readonly CategoriaExterno[]
   /** "Traduz uma variante específica" marcada. */
@@ -52,6 +54,7 @@ export interface FormExterno {
 export function validarExterno(form: FormExterno): string[] {
   const erros: string[] = []
   if (!form.nome.trim()) erros.push('Informe o nome')
+  if (form.num?.trim() && !/^[0-9]+$/.test(form.num.trim())) erros.push('O nº deve ter só números')
   if (form.categorias.length === 0) erros.push('Marque pelo menos uma categoria')
   if (form.temVariante && !form.variante.trim()) erros.push('Informe qual é a variante')
   return erros
