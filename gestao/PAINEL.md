@@ -11,7 +11,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 |---|---|---|---|---|---|---|---|---|
 | T-01 | Fluxo de trabalho: portões, painel de tarefas e agente gerente | infra | 0 | dificil | concluida | [spec](tarefas/T-01.md) | #1 | 2026-12-05 |
 | T-02 | Homologação: reaproveitar o projeto Supabase antigo (xavoiy-tech prime) | infra | 0 | media | concluida |  | #3 | 2026-12-05 |
-| T-03 | Prévia por PR na Cloudflare e deploy pelo GitHub Actions | infra | 0 | dificil | backlog | [spec](tarefas/T-03.md) |  | 2026-12-05 |
+| T-03 | Prévia por PR na Cloudflare e deploy pelo GitHub Actions | infra | 0 | dificil | planejada | [spec](tarefas/T-03.md) |  | 2026-12-05 |
 | T-04 | Testes de RLS por perfil contra a homologação, no CI | infra | 1 | dificil | backlog | [spec](tarefas/T-04.md) |  | 2026-12-05 |
 | T-05 | Responder com a Fernanda as contradições de docs/12 seção 3 | decisao |  |  | backlog |  |  | 2026-12-05 |
 | T-06 | Receber a exportação do protótipo (dados/prime-dados-*.json) | decisao |  |  | backlog |  |  | 2026-12-05 |
@@ -20,16 +20,17 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-09 | Playwright nos fluxos principais (rodando só no CI) | infra | 2 | media | backlog |  |  | 2026-12-05 |
 | T-10 | Antes da produção: backup do banco e registro de erros do front-end | infra | 7 | dificil | backlog | [spec](tarefas/T-10.md) |  | 2026-12-05 |
 | T-11 | Correções da auditoria do fluxo (gitignore, pr integrar, scripts do Supabase, PROJECT.md, hook de parada) | fix | 0 | facil | concluida |  | #2 | 2026-12-05 |
-| T-12 | Modelo de dados geral: esboço de todas as entidades do sistema | doc | 1 | muito-complexa | em-andamento | [spec](tarefas/T-12.md) |  | 2026-12-05 |
-| T-13 | Dias úteis e feriados (regra de domínio e tabela de feriados) | feat | 1 | dificil | em-andamento | [spec](tarefas/T-13.md) |  | 2026-12-05 |
+| T-12 | Modelo de dados geral: esboço de todas as entidades do sistema | doc | 1 | muito-complexa | em-revisao | [spec](tarefas/T-12.md) | #6 | 2026-12-05 |
+| T-13 | Dias úteis e feriados (regra de domínio e tabela de feriados) | feat | 1 | dificil | concluida | [spec](tarefas/T-13.md) | #4 | 2026-12-05 |
 | T-14 | Configurações da empresa (CNPJ, Pix, assinaturas e cargos, preços de cartório, imposto padrão) | feat | 1 | media | planejada | [spec](tarefas/T-14.md) |  | 2026-12-05 |
-| T-15 | Auditoria de alterações (histórico de quem mudou o quê) | infra | 1 | dificil | backlog | [spec](tarefas/T-15.md) |  | 2026-12-05 |
-| T-16 | Equipe interna: cadastro, perfis e capacidades por etapa | feat | 1 | dificil | backlog | [spec](tarefas/T-16.md) |  | 2026-12-05 |
-| T-17 | Executores externos: pares, regras de cobrança, pagamento e dados bancários restritos | feat | 1 | dificil | backlog | [spec](tarefas/T-17.md) |  | 2026-12-05 |
-| T-18 | Clientes: cadastro, solicitantes, condições comerciais e tabela de preço | feat | 1 | dificil | backlog | [spec](tarefas/T-18.md) |  | 2026-12-05 |
-| T-19 | Gestão de logins pela coordenação (criar, redefinir senha, desativar) | feat | 1 | dificil | backlog | [spec](tarefas/T-19.md) |  | 2026-12-05 |
+| T-15 | Auditoria de alterações (histórico de quem mudou o quê) | infra | 1 | dificil | planejada | [spec](tarefas/T-15.md) |  | 2026-12-05 |
+| T-16 | Equipe interna: cadastro, perfis e capacidades por etapa | feat | 1 | dificil | planejada | [spec](tarefas/T-16.md) |  | 2026-12-05 |
+| T-17 | Executores externos: pares, regras de cobrança, pagamento e dados bancários restritos | feat | 1 | dificil | planejada | [spec](tarefas/T-17.md) |  | 2026-12-05 |
+| T-18 | Clientes: cadastro, solicitantes, condições comerciais e tabela de preço | feat | 1 | dificil | planejada | [spec](tarefas/T-18.md) |  | 2026-12-05 |
+| T-19 | Gestão de logins pela coordenação (criar, redefinir senha, desativar) | feat | 1 | muito-complexa | planejada | [spec](tarefas/T-19.md) |  | 2026-12-05 |
 | T-20 | Perguntas da Fase 1 para a Fernanda (contradições 1, 2, 10 e 15 de docs/12) | decisao | 1 |  | backlog | [spec](tarefas/T-20.md) |  | 2026-12-05 |
 | T-21 | Ajustes de escopo do desenvolvedor (lista antes do planejamento de cada fase) | decisao |  |  | backlog |  |  | 2026-12-05 |
-| T-22 | Componentes base de interface (tabela densa, etiquetas, botões, formulários, tema) | feat | 1 | media | backlog | [spec](tarefas/T-22.md) |  | 2026-12-05 |
+| T-22 | Componentes base de interface (tabela densa, etiquetas, botões, formulários, tema) | feat | 1 | media | aguardando-fernanda | [spec](tarefas/T-22.md) | #5 | 2026-12-05 |
 | T-23 | Importação dos cadastros do protótipo (equipe, externos, clientes, contador, preços) | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-23.md) |  | 2026-12-05 |
+| T-24 | Importar ficha do executor (leitura de foto/PDF com dados sensíveis) | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-24.md) |  | 2026-12-05 |
 <!-- tabela:fim -->
