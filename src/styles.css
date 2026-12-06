@@ -683,3 +683,20 @@ textarea[aria-invalid="true"] {
 .aviso-texto {
   color: var(--warn);
 }
+
+/* Clientes: grade da tabela de preço (serviço, versão, tradução, cobrança) */
+.grade-precos {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  align-items: center;
+}
+.grade-precos .cab {
+  font-size: 13px;
+  color: var(--mut);
+}
+@media (max-width: 520px) {
+  .grade-precos {
+    gap: 6px 8px;
+  }
+}
