@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { deNumericBanco } from '@/domain/dinheiro'
+import type { ParametrosDeCalculo } from '@/domain/orcamento/calculo'
 import type { DadosSalvarOrcamento, LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas } from '@/domain/orcamento/gravacao'
+import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
+import type { ParametrosPrazo } from '@/domain/prazo-orcamento'
 import type { Json } from './database.types'
 import { supabase } from './supabase'
 
@@ -62,12 +66,103 @@ export function useSalvarOrcamento() {
   })
 }
 
-/** Mensagem para a tela: as do banco já vêm em português (raise exception). */
+/**
+ * Mensagem para a tela: as do banco já vêm em português (raise exception); "permission denied" em inglês vira a
+ * frase padrão (T-52). O formulário usa `traduzirErroDaGravacao`, que também trata o clique duplo.
+ */
 export function mensagemDeErroOrcamento(erro: unknown): string {
-  const e = erro as { code?: string; message?: string } | null
-  // 55P03: a numeração está ocupada por outra gravação (ex.: clique duplo demorado); a mensagem do banco pede
-  // para tentar de novo.
-  if (['P0001', 'PT409', '42501', '55P03'].includes(e?.code ?? '') && e?.message) return e.message
-  if (e?.code === '42501') return 'Você não tem permissão para alterar orçamentos.'
-  return 'Não foi possível salvar. Tente de novo.'
+  return mensagemDeErroFuncaoOrcamento(erro)
+}
+
+// ---------------------------------------------------------------------------
+// O que o formulário do orçamento lê além do orçamento (T-54)
+
+/** Idioma para as listas De/Para do formulário. */
+export interface IdiomaDaLista {
+  codigo: string
+  nome: string
+  ordem: number
+  maisComum: boolean
+  ativo: boolean
+}
+
+/** Idiomas em ordem (inclusive os desativados, para mostrar o valor atual de um orçamento antigo). */
+export function useIdiomasDoFormulario() {
+  return useQuery({
+    queryKey: ['idiomas', 'formulario'],
+    staleTime: 60 * 60 * 1000,
+    queryFn: async (): Promise<IdiomaDaLista[]> => {
+      const { data, error } = await supabase
+        .from('idiomas')
+        .select('codigo, nome, ordem, mais_comum, ativo')
+        .order('ordem')
+        .order('nome')
+      if (error) throw error
+      return data.map((i) => ({
+        codigo: i.codigo,
+        nome: i.nome,
+        ordem: i.ordem,
+        maisComum: i.mais_comum,
+        ativo: i.ativo,
+      }))
+    },
+  })
+}
+
+export interface ParametrosDoOrcamento {
+  calculo: ParametrosDeCalculo
+  prazo: ParametrosPrazo
+}
+
+/** `configuracao_empresa` (cartório, acréscimos, prazo) e as taxas por arquivo ativas. */
+export function useParametrosDoOrcamento() {
+  return useQuery({
+    queryKey: ['configuracao_empresa', 'orcamento'],
+    queryFn: async (): Promise<ParametrosDoOrcamento> => {
+      const [config, taxas] = await Promise.all([
+        supabase
+          .from('configuracao_empresa')
+          .select(
+            'preco_apostila, preco_reconhecimento_firma, acrescimo_cartorio_pct, acrescimo_cotacao_pct, laudas_por_dia, paginas_por_dia, minutos_por_dia, folga_prazo_cliente_du, hora_padrao_fatal',
+          )
+          .single(),
+        supabase.from('taxas_arquivo').select('idioma_codigo, moeda, valor').eq('ativo', true),
+      ])
+      if (config.error) throw config.error
+      if (taxas.error) throw taxas.error
+      const c = config.data
+      return {
+        calculo: {
+          padraoApostila: deNumericBanco(c.preco_apostila, 2),
+          padraoReconhecimento: deNumericBanco(c.preco_reconhecimento_firma, 2),
+          acrescimoCartorioPct: deNumericBanco(c.acrescimo_cartorio_pct, 2) ?? 0,
+          acrescimoCotacaoPct: deNumericBanco(c.acrescimo_cotacao_pct, 2) ?? 0,
+          taxasArquivo: taxas.data.flatMap((t) => {
+            const valor = deNumericBanco(t.valor, 2)
+            return valor === null ? [] : [{ idioma: t.idioma_codigo, moeda: t.moeda, valor }]
+          }),
+        },
+        prazo: {
+          laudasPorDia: c.laudas_por_dia,
+          paginasPorDia: c.paginas_por_dia,
+          minutosPorDia: c.minutos_por_dia,
+          folgaPrazoClienteDu: c.folga_prazo_cliente_du,
+          horaPadrao: c.hora_padrao_fatal.slice(0, 5),
+        },
+      }
+    },
+  })
+}
+
+/** O orçamento já virou job (só leitura sem "Editar"). Orçamento novo: falso sem consultar. */
+export function useTemJob(id: string | null) {
+  return useQuery({
+    queryKey: [...CHAVE_ORCAMENTOS, id, 'tem-job'],
+    enabled: id !== null,
+    queryFn: async (): Promise<boolean> => {
+      const { data, error } = await supabase.rpc('orcamento_tem_job', { p_orcamento_id: id ?? '' })
+      if (error) throw error
+      return data
+    },
+  })
 }
