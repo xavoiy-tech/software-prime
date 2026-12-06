@@ -6,6 +6,8 @@
 //   semSucesso a chamada nunca pode terminar com sucesso (se terminar, a função gravou: o teste para)
 // Sem login e todos os não listados em `executam` precisam ser recusados (42501).
 
+import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
+
 const C = ['coordenacao']
 const CCF = ['coordenacao', 'comercial', 'financeiro']
 const COM_LOGIN = ['coordenacao', 'comercial', 'financeiro', 'executor', 'inativo']
@@ -131,6 +133,80 @@ export const FUNCOES = [
     args: { p_orcamento_id: ZERO },
     executam: COM_LOGIN,
     verifica: (_perfil, v) => (v === false ? null : `devolveu ${v}`),
+  },
+  // T-52: funções do orçamento. Quem pode vem da matriz do domínio (src/domain/orcamento/transicoes.ts,
+  // PERFIS_POR_FUNCAO): mudar uma sem a outra quebra o teste. Dado inválido de propósito: a autorização passa
+  // (coordenação e comercial) e a função recusa antes de gravar qualquer coisa (P0001); os demais recebem 42501.
+  {
+    funcao: 'reservar_numero_orcamento',
+    migracao: '20261206200000_orcamento_funcoes.sql',
+    args: { p_dados: {} }, // "Informe o cliente para reservar o número."
+    executam: PERFIS_POR_FUNCAO.reservar_numero_orcamento,
+    semSucesso: true,
+  },
+  {
+    funcao: 'criar_cliente_pendente',
+    migracao: '20261206200000_orcamento_funcoes.sql',
+    args: { p_nome: '' },
+    executam: PERFIS_POR_FUNCAO.criar_cliente_pendente,
+    semSucesso: true,
+  },
+  {
+    funcao: 'acrescentar_solicitante',
+    migracao: '20261206200000_orcamento_funcoes.sql',
+    args: { p_cliente_id: ZERO, p_nome: '' },
+    executam: PERFIS_POR_FUNCAO.acrescentar_solicitante,
+    semSucesso: true,
+  },
+  {
+    funcao: 'criar_externo_pendente',
+    migracao: '20261206200000_orcamento_funcoes.sql',
+    args: { p_nome: '', p_categoria: 'simples' },
+    executam: PERFIS_POR_FUNCAO.criar_externo_pendente,
+    semSucesso: true,
+  },
+  {
+    funcao: 'marcar_enviado',
+    migracao: '20261206200000_orcamento_funcoes.sql',
+    args: { p_orcamento_id: ZERO }, // "Orçamento não encontrado."
+    executam: PERFIS_POR_FUNCAO.marcar_enviado,
+    semSucesso: true,
+  },
+  {
+    funcao: 'arquivar_orcamento',
+    migracao: '20261206200000_orcamento_funcoes.sql',
+    args: { p_orcamento_id: ZERO, p_motivo: 'recusado' },
+    executam: PERFIS_POR_FUNCAO.arquivar_orcamento,
+    semSucesso: true,
+  },
+  {
+    funcao: 'reabrir_orcamento',
+    migracao: '20261206200000_orcamento_funcoes.sql',
+    args: { p_orcamento_id: ZERO },
+    executam: PERFIS_POR_FUNCAO.reabrir_orcamento,
+    semSucesso: true,
+  },
+  {
+    funcao: 'descartar_orcamento',
+    migracao: '20261206200000_orcamento_funcoes.sql',
+    args: { p_orcamento_id: ZERO },
+    executam: PERFIS_POR_FUNCAO.descartar_orcamento,
+    semSucesso: true,
+  },
+  {
+    funcao: 'salvar_padrao_cartorio',
+    migracao: '20261206200000_orcamento_funcoes.sql',
+    args: { p_apostila: 0 }, // "O valor precisa ser maior que zero."
+    executam: PERFIS_POR_FUNCAO.salvar_padrao_cartorio,
+    semSucesso: true,
+  },
+  // Só calcula a chave de um nome (sem tocar em tabela): qualquer login executa. Mesmos casos do domínio.
+  {
+    funcao: 'chave_de_nome',
+    migracao: '20261206200000_orcamento_funcoes.sql',
+    args: { p_texto: ' Maria  da Silva ' },
+    executam: COM_LOGIN,
+    verifica: (_perfil, v) => (v === 'maria da silva' ? null : `devolveu ${JSON.stringify(v)}`),
   },
   {
     funcao: 'login_registrar_senha',

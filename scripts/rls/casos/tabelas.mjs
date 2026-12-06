@@ -11,6 +11,7 @@
 //   alvoFiltro    como achar a linha-alvo da alteração (padrão: a primeira linha que a coordenação lê)
 //   insercao      (alvo) => linha enviada na inserção; padrão {} (falha no "não nulo", depois da política)
 //   leitura, permiteInserir, permiteAlterar: perfis com permissão (coordenacao, comercial, financeiro, executor)
+//   colunasProtegidas  { coluna: valor } que ninguém grava direto (só função); insercaoProtegida: colunas obrigatórias da inserção
 //   provisorio    perfis cuja célula depende de T-20 #10 (docs/14 §3.1): se a Fernanda mudar a resposta, muda a matriz
 //
 // Nada aqui é gravado: as escritas sempre falham numa restrição da tabela (ver resultado.mjs).
@@ -217,6 +218,15 @@ export const TABELAS = [
     leitura: CCF,
     permiteInserir: CC,
     permiteAlterar: CC,
+    // T-52: os marcos só mudam pelas funções (reservar, enviar, arquivar, reabrir, descartar). Nem a coordenação
+    // grava direto: sem grant de coluna, o banco recusa com 42501 antes de olhar a linha.
+    insercaoProtegida: { cliente_id: '00000000-0000-0000-0000-000000000000' },
+    colunasProtegidas: {
+      enviado_em: '2000-01-01T00:00:00Z',
+      arquivado_em: '2000-01-01T00:00:00Z',
+      motivo_arquivamento: 'recusado',
+      numero: 1,
+    },
   }),
   // As 8 tabelas filhas só se gravam por salvar_orcamento: sem grant de insert/update para ninguém (42501).
   ...[
