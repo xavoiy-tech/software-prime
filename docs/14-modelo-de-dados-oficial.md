@@ -220,6 +220,8 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `metas_mensais` | L G | a decidir (Fase 5) | L | — |
 | `historico_planilhas` | L | L | L | — |
 
+**G** quer dizer "grava", mas só no que a política da tabela permite: `funcoes` e `tipos_etapa` têm só alteração (criar função ou etapa é por migração, §4; em `tipos_etapa` a coordenação altera nome, cor e ativo), e `configuracao_empresa` é linha única já inserida na migração (só alteração, §4.13). O teste de permissões (T-04) segue a política real.
+
 ### 3.2 Funções auxiliares
 - Existentes (fundação): `perfil_atual()`, `eh_coordenacao()`, `tocar_atualizado_em()`.
 - Novas na T-16, no mesmo padrão (`stable security definer set search_path = public`, `execute` só para `authenticated`):

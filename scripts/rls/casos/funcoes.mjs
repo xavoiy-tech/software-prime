@@ -73,6 +73,7 @@ export const FUNCOES = [
     migracao: '20261206150100_externos.sql',
     args: { p_pessoa: {}, p_externo: {} },
     executam: C,
+    provisorio: ['financeiro'], // T-20 #10: o financeiro grava externos?
     semSucesso: true,
   },
   {

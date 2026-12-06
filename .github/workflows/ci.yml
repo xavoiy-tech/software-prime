@@ -140,6 +140,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # compara com a branch de destino do PR
+          persist-credentials: false # o código do PR roda neste job: o token não fica no .git/config
 
       - name: Escopo (o PR mexe em banco ou no teste de permissões?)
         id: escopo

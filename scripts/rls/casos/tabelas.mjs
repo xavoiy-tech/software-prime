@@ -74,6 +74,7 @@ export const TABELAS = [
     inexistente: false,
     colunaNula: 'moeda_precos',
     leitura: CCF,
+    insercaoSegura: 'linha única (id = true) já existe: a inserção vazia repete a chave e o banco barra (23505)',
     permiteInserir: NINGUEM, // a linha única já existe; ninguém insere
     permiteAlterar: C,
   }),

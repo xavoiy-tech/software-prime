@@ -29,7 +29,7 @@ function linhaProblema({ onde, perfil, operacao, esperado, obtido, detalhe, prov
 
 /** Lê a linha-alvo da alteração como a coordenação (a "testemunha"). */
 async function lerAlvo(coordenacao, caso) {
-  let consulta = coordenacao.from(caso.tabela).select('*')
+  let consulta = coordenacao.from(caso.tabela).select(caso.chave)
   if (caso.alvoFiltro) consulta = consulta.match(caso.alvoFiltro)
   return consulta.limit(1)
 }

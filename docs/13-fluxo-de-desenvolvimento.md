@@ -48,7 +48,7 @@ Tarefas independentes podem rodar em paralelo, cada uma numa sessão ou worktree
 
 Tarefa que cria tabela acrescenta o bloco de dados de teste da homologação (`scripts/dados-teste/blocos/_modelo.mjs`: um arquivo de bloco, as fixtures inventadas e uma linha em `blocos/index.mjs`), para as telas novas já aparecerem preenchidas com `npm run dados-teste`.
 
-Tarefa que cria tabela, política ou função executável por `authenticated` acrescenta também o **caso de permissão** (`scripts/rls/casos/`, T-04): a matriz de quem lê, insere e altera cada tabela por perfil (conferida com `docs/14` §3.1). O `npm run verify` falha se faltar caso para uma tabela ou função das migrações. Quem aplica a migração na homologação continua sendo o executor da tarefa, com autorização, **antes** de abrir o PR; o CI não aplica nada e o teste avisa se a migração foi esquecida.
+Tarefa que cria tabela, política ou função executável por `authenticated` acrescenta também o **caso de permissão** (`scripts/rls/casos/`, T-04): a matriz de quem lê, insere e altera cada tabela por perfil (conferida com `docs/14` §3.1). O `npm run verify` falha se faltar caso para uma tabela ou função das migrações. Quem aplica a migração na homologação continua sendo o executor da tarefa, com autorização, **antes** de abrir o PR; o CI não aplica nada. O teste só enxerga o que já está na homologação: se a migração cria tabela ou função nova e foi esquecida, ele avisa; **se ela só muda política ou permissão de tabela que já existe (por exemplo, afrouxa uma política ou abre `delete`), o teste não percebe** e o job fica verde sem testar a mudança. Por isso, em todo PR que mexe em `supabase/migrations/`, o executor aplica a migração na homologação antes do PR e registra no corpo do PR "Migração aplicada na homologação em <data>" (o `npm run pr -- abrir` deixa a linha para preencher); o revisor confere essa linha.
 
 ## 4. Portões
 
@@ -98,6 +98,6 @@ Nova regra objetiva que se repete nas revisões? Vira guarda (script), não inst
 Registrado como tarefa no painel:
 - **T-02** concluída: homologação no projeto `xavoiy-tech prime` (ver PROJECT.md, Ambientes).
 - **T-03** concluída: prévia por PR e deploy pelo GitHub Actions (skill `deploy-cloudflare`).
-- **T-04** concluída: testes de permissão (RLS) por perfil contra a homologação, no CI (`npm run teste:rls`, job `rls`).
+- **T-04**: testes de permissão (RLS) por perfil contra a homologação, no CI (`npm run teste:rls`, job `rls`; PR #37).
 - **T-09** Playwright.
 - **T-10** backup e registro de erros antes da produção.

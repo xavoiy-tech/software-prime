@@ -4,7 +4,16 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { FUNCOES, FUNCOES_ISENTAS, TABELAS, TABELAS_ISENTAS } from './casos/index.mjs'
-import { conferirCobertura, funcoesExecutaveis, tabelasDasMigracoes, tabelasRemovidas } from './cobertura.mjs'
+import {
+  colunasDaTabela,
+  conferirCobertura,
+  conferirEscritasSeguras,
+  conferirFuncoesSemDecisao,
+  funcoesCriadas,
+  funcoesExecutaveis,
+  tabelasDasMigracoes,
+  tabelasRemovidas,
+} from './cobertura.mjs'
 import { PERFIS } from './perfis.mjs'
 
 const RAIZ = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..')
@@ -89,6 +98,94 @@ describe('cobertura das migrações do repositório', () => {
       isentasTabelas: { x: ' ' },
     })
     expect(p.some((t) => /sem motivo/.test(t))).toBe(true)
+  })
+})
+
+describe('funções sem decisão de permissão', () => {
+  it('funcoesCriadas ignora gatilho e pega create or replace com argumentos em várias linhas', () => {
+    const sql = `
+      create function public.g() returns trigger language plpgsql as $ begin return new; end $;
+      create or replace function public.f1(a int,
+        b text default 'x') returns boolean language sql as $ select true $;`
+    expect(funcoesCriadas(sql)).toEqual(['f1'])
+  })
+
+  it('função sem nenhum revoke/grant é um problema (nasce executável por anon e authenticated)', () => {
+    const p = conferirFuncoesSemDecisao('create function public.nova() returns int language sql as $ select 1 $;')
+    expect(p).toHaveLength(1)
+    expect(p[0]).toMatch(/nova/)
+  })
+
+  it('revoke de public e anon sozinho não basta: authenticated continua executando', () => {
+    const sql = `create function public.f() returns int language sql as $ select 1 $;
+      revoke execute on function public.f() from public, anon;`
+    expect(conferirFuncoesSemDecisao(sql)).toHaveLength(1)
+  })
+
+  it('revoke de anon e authenticated deixa a função só do banco: ok', () => {
+    const sql = `create function public.f() returns int language sql as $ select 1 $;
+      revoke all on function public.f() from public, anon, authenticated;`
+    expect(conferirFuncoesSemDecisao(sql)).toEqual([])
+  })
+
+  it('grant para authenticated sem revoke de anon é um problema; com revoke, ok', () => {
+    const base = 'create function public.f() returns int language sql as $ select 1 $;'
+    expect(conferirFuncoesSemDecisao(`${base} grant execute on function public.f() to authenticated;`)).toHaveLength(1)
+    expect(
+      conferirFuncoesSemDecisao(
+        `${base} revoke execute on function public.f() from public, anon; grant execute on function public.f() to authenticated;`,
+      ),
+    ).toEqual([])
+  })
+
+  it('as migrações do repositório não têm função sem decisão de permissão', () => {
+    const p = conferirFuncoesSemDecisao(sqlTodo)
+    expect(p, `\n${p.join('\n')}\n`).toEqual([])
+  })
+})
+
+describe('escritas de teste nunca gravam', () => {
+  const sql = `create table public.t (
+    id uuid primary key default gen_random_uuid(),
+    nome text not null,
+    opcional text,
+    gerada boolean generated always as (nome <> '') stored,
+    criado_em timestamptz not null default now(),
+    constraint c check (nome <> '')
+  );
+  create table public.so_padrao (id uuid primary key default gen_random_uuid(), nota text);`
+
+  it('lê as colunas do create table (obrigatória, padrão, gerada), ignorando constraints', () => {
+    const c = colunasDaTabela(sql, 't')
+    expect([...c.keys()]).toEqual(['id', 'nome', 'opcional', 'gerada', 'criado_em'])
+    expect(c.get('nome')).toEqual({ naoNula: true, padrao: false, gerada: false })
+    expect(c.get('opcional').naoNula).toBe(false)
+    expect(c.get('gerada').gerada).toBe(true)
+    expect(c.get('criado_em').padrao).toBe(true)
+  })
+
+  it('aceita coluna obrigatória; recusa coluna que aceita nulo, gerada ou inexistente', () => {
+    expect(conferirEscritasSeguras(sql, { tabela: 't', colunaNula: 'nome' })).toEqual([])
+    expect(conferirEscritasSeguras(sql, { tabela: 't', colunaNula: 'opcional' })[0]).toMatch(/GRAVARIA/)
+    expect(conferirEscritasSeguras(sql, { tabela: 't', colunaNula: 'gerada' })[0]).toMatch(/gerada/)
+    expect(conferirEscritasSeguras(sql, { tabela: 't', colunaNula: 'zzz' })[0]).toMatch(/não existe/)
+  })
+
+  it('recusa inserção vazia numa tabela sem coluna obrigatória sem padrão, salvo insercao ou insercaoSegura', () => {
+    const caso = { tabela: 'so_padrao', colunaNula: 'id' }
+    expect(conferirEscritasSeguras(sql, caso).join(' ')).toMatch(/inserção vazia/)
+    expect(conferirEscritasSeguras(sql, { ...caso, insercao: () => ({ id: 'x' }) })).toEqual([])
+    expect(conferirEscritasSeguras(sql, { ...caso, insercaoSegura: 'chave repetida barra' })).toEqual([])
+    expect(conferirEscritasSeguras(sql, { ...caso, insercaoSegura: ' ' }).join(' ')).toMatch(/inserção vazia/)
+  })
+
+  it('tabela que não está nas migrações é problema', () => {
+    expect(conferirEscritasSeguras(sql, { tabela: 'fantasma', colunaNula: 'x' })[0]).toMatch(/não achei/)
+  })
+
+  it('todos os casos de tabela do repositório escrevem só em colunas obrigatórias', () => {
+    const problemas = TABELAS.flatMap((c) => conferirEscritasSeguras(sqlTodo, c))
+    expect(problemas, `\n${problemas.join('\n')}\n`).toEqual([])
   })
 })
 
