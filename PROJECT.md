@@ -32,7 +32,7 @@ Substituir as planilhas (Numeração, Controle de Jobs, Executores Internos, Con
 Segurança verificada em 05/12/2026: sem login não se lê nem grava em `pessoas` (RLS) e o cadastro aberto está bloqueado. MFA (TOTP) do Supabase segue habilitado.
 
 ## Fases (de `docs/10`, a refinar no PRD)
-0. **Infra** — repositório, Supabase, login, deploy. ✓ concluída em 05/12/2026 (login `fernanda` testado em produção)
+0. **Infra** — repositório, Supabase, login, deploy. No ar desde 05/12/2026 (login `fernanda` testado em produção). Falta: homologação (T-02) e prévia/deploy pelo CI (T-03).
 1. Fundação — pessoas (equipe e externos), clientes, perfis, importação desses cadastros.
 2. Orçamentos.
 3. Jobs e alocação.
