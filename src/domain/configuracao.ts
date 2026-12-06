@@ -2,6 +2,10 @@
 // Regras puras, sem tela. Dinheiro em centavos e percentual na escala 2 (15,5% = 1550), como em dinheiro.ts.
 
 import { type Centavos, lerDecimalBR, ValorInvalido } from './dinheiro'
+import { soDigitos, validarCnpj } from './documentos'
+
+// CNPJ e dígitos vivem em documentos.ts (T-17); reexportados para quem já importava daqui.
+export { soDigitos, validarCnpj }
 
 /** Tipos de chave Pix aceitos (coluna `configuracao_empresa.tipo_chave_pix`). */
 export const TIPOS_CHAVE_PIX = ['cnpj', 'email', 'telefone', 'aleatoria'] as const
@@ -29,35 +33,6 @@ export function ehModeloWord(x: unknown): x is ModeloWord {
 
 export function ehTipoChavePix(x: unknown): x is TipoChavePix {
   return typeof x === 'string' && (TIPOS_CHAVE_PIX as readonly string[]).includes(x)
-}
-
-/** Só os dígitos do texto: "11.222.333/0001-81" → "11222333000181". */
-export function soDigitos(texto: string): string {
-  return texto.replace(/\D/g, '')
-}
-
-const PESOS_DV1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-const PESOS_DV2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-
-function digitoVerificador(digitos: string, pesos: number[]): number {
-  let soma = 0
-  for (let i = 0; i < pesos.length; i++) soma += Number(digitos[i]) * pesos[i]
-  const resto = soma % 11
-  return resto < 2 ? 0 : 11 - resto
-}
-
-/**
- * CNPJ com 14 dígitos e dígitos verificadores corretos. Aceita com ou sem máscara
- * (pontos, barra, traço e espaços); qualquer outro caractere, 14 dígitos iguais e texto vazio são inválidos.
- * Campo opcional é tratado por quem chama: `texto.trim() === ''` não passa aqui.
- */
-export function validarCnpj(texto: string): boolean {
-  if (/[^\d./\-\s]/.test(texto)) return false
-  const d = soDigitos(texto)
-  if (d.length !== 14 || /^(\d)\1{13}$/.test(d)) return false
-  const dv1 = digitoVerificador(d, PESOS_DV1)
-  const dv2 = digitoVerificador(d.slice(0, 12) + dv1, PESOS_DV2)
-  return d.endsWith(`${dv1}${dv2}`)
 }
 
 /** "11222333000181" → "11.222.333/0001-81"; texto que não tem 14 dígitos volta como veio. */
