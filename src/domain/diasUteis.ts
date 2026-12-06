@@ -72,6 +72,16 @@ export function somarDias(d: DataISO, n: number): DataISO {
   return deUTC(new Date(Date.UTC(ano, mes - 1, dia + n)))
 }
 
+/**
+ * Dias corridos de `de` até `ate` (inteiro; negativo se `ate` vem antes). Usado onde docs/
+ * pede dias corridos, ex.: "sem resposta há X dias" do orçamento (T-36, R33).
+ */
+export function diasCorridosEntre(de: DataISO, ate: DataISO): number {
+  const [a1, m1, d1] = partes(de)
+  const [a2, m2, d2] = partes(ate)
+  return Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 86_400_000)
+}
+
 /** Dia da semana: 0 = domingo … 6 = sábado. */
 export function diaDaSemana(d: DataISO): number {
   const [ano, mes, dia] = partes(d)

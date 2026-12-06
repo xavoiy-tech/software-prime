@@ -5,6 +5,7 @@ import {
   dataDeInstante,
   dataEhValida,
   diaDaSemana,
+  diasCorridosEntre,
   diasUteisEntre,
   ehDiaUtil,
   feriadosNacionais,
@@ -266,5 +267,24 @@ describe('feriadosNoPeriodo', () => {
   it('fim antes ou igual ao início devolve vazio', () => {
     expect(feriadosNoPeriodo('2026-04-30', '2026-04-01', cal)).toEqual([])
     expect(feriadosNoPeriodo('2026-04-03', '2026-04-03', cal)).toEqual([])
+  })
+})
+
+describe('diasCorridosEntre', () => {
+  it('mesmo dia = 0', () => {
+    expect(diasCorridosEntre('2026-12-05', '2026-12-05')).toBe(0)
+  })
+  it('conta sábado, domingo e feriado', () => {
+    expect(diasCorridosEntre('2026-12-04', '2026-12-07')).toBe(3)
+    expect(diasCorridosEntre('2026-12-24', '2026-12-28')).toBe(4)
+  })
+  it('virada de ano', () => {
+    expect(diasCorridosEntre('2026-12-30', '2027-01-02')).toBe(3)
+  })
+  it('ordem inversa é negativa', () => {
+    expect(diasCorridosEntre('2026-12-07', '2026-12-04')).toBe(-3)
+  })
+  it('data inválida lança erro', () => {
+    expect(() => diasCorridosEntre('2026-02-30', '2026-03-01')).toThrow(RangeError)
   })
 })
