@@ -37,7 +37,8 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-26 | Planejar Fase 2 (Orçamentos): quebrar em tarefas | doc | 2 | muito-complexa | em-revisao | [spec](tarefas/T-26.md) |  | 2026-12-05 |
 | T-27 | Planejar Fase 3 (Jobs e alocação): quebrar em tarefas | doc | 3 | muito-complexa | em-revisao | [spec](tarefas/T-27.md) |  | 2026-12-05 |
 | T-28 | Planejar Fase 4 (Executores: Meus serviços, avisos, filas): quebrar em tarefas | doc | 4 | muito-complexa | em-revisao | [spec](tarefas/T-28.md) |  | 2026-12-05 |
-| T-29 | Planejar Fase 5 (Liberação e financeiro): quebrar em tarefas | doc | 5 | muito-complexa | backlog | [spec](tarefas/T-29.md) |  | 2026-12-05 |
+| T-29 | Planejar Fase 5 (Liberação e financeiro): quebrar em tarefas | doc | 5 | muito-complexa | em-revisao | [spec](tarefas/T-29.md) |  | 2026-12-05 |
 | T-30 | Planejar Fase 6 (Painel, calendário, arquivo e histórico): quebrar em tarefas | doc | 6 | muito-complexa | em-revisao | [spec](tarefas/T-30.md) |  | 2026-12-05 |
 | T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada |  |  | 2026-12-05 |
+| T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | backlog | [spec](tarefas/T-32.md) |  | 2026-12-05 |
 <!-- tabela:fim -->
