@@ -521,7 +521,7 @@ function Formulario({
           />
           <CampoSelecao
             rotulo="Moeda"
-            opcoes={MOEDAS.map((m) => ({ valor: m, rotulo: m === 'USD' ? 'Dólar (US$)' : 'Real (R$)' }))}
+            opcoes={MOEDAS.map((m) => ({ valor: m, rotulo: `${m === 'USD' ? 'Dólar' : 'Real'} (${simboloMoeda(m)})` }))}
             value={moeda}
             onChange={(e) => setMoeda(e.target.value as Moeda)}
           />
