@@ -53,7 +53,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-42 | N-10: Numeração de orçamentos e jobs no banco | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-42.md) |  | 2026-12-05 |
 | T-43 | N-11: Subtotais de cada item do orçamento | feat | 2 | dificil | em-andamento | [spec](tarefas/T-43.md) |  | 2026-12-06 |
 | T-44 | N-12: Total do orçamento, opções e valor por arquivo | feat | 2 | dificil | backlog | [spec](tarefas/T-44.md) |  | 2026-12-05 |
-| T-45 | N-13: Andamento e status do job | feat | 3 | dificil | em-andamento | [spec](tarefas/T-45.md) |  | 2026-12-06 |
+| T-45 | N-13: Andamento e status do job | feat | 3 | dificil | em-revisao | [spec](tarefas/T-45.md) | #19 | 2026-12-06 |
 | T-46 | N-14: Partes e parciais (regra) | feat | 3 | dificil | backlog | [spec](tarefas/T-46.md) |  | 2026-12-05 |
 | T-47 | N-15: Lista de executores por etapa | feat | 3 | dificil | backlog | [spec](tarefas/T-47.md) |  | 2026-12-05 |
 | T-48 | N-16: Regras da fila e da carga do executor | feat | 4 | dificil | backlog | [spec](tarefas/T-48.md) |  | 2026-12-05 |
@@ -84,7 +84,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-73 | N-41: Stand by | feat | 3 | dificil | backlog | [spec](tarefas/T-73.md) |  | 2026-12-05 |
 | T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | backlog | [spec](tarefas/T-74.md) |  | 2026-12-05 |
 | T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | backlog | [spec](tarefas/T-75.md) |  | 2026-12-05 |
-| T-76 | N-44: Correções: pedir ao tradutor, devolver para EDT, desfazer | feat | 3 | dificil | backlog | [spec](tarefas/T-76.md) |  | 2026-12-05 |
+| T-76 | N-44: Correções: pedir ao tradutor, devolver para EDT, desfazer | feat | 3 | dificil | backlog | [spec](tarefas/T-76.md) |  | 2026-12-06 |
 | T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | backlog | [spec](tarefas/T-77.md) |  | 2026-12-05 |
 | T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | backlog | [spec](tarefas/T-78.md) |  | 2026-12-05 |
 | T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | backlog | [spec](tarefas/T-79.md) |  | 2026-12-05 |
