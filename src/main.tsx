@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { Login } from '@/app/Login'
 import { EmConstrucao, Shell } from '@/app/Shell'
+import { AvisoProvider } from '@/app/ui'
+import { Vitrine } from '@/app/Vitrine'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import './styles.css'
 
@@ -35,6 +37,7 @@ function Rotas() {
         <Route path="financeiro" element={<EmConstrucao titulo="Financeiro" />} />
         <Route path="clientes" element={<EmConstrucao titulo="Clientes" />} />
         <Route path="arquivo" element={<EmConstrucao titulo="Arquivo" />} />
+        {pessoa.perfil === 'coordenacao' && <Route path="vitrine" element={<Vitrine />} />}
         <Route path="*" element={<EmConstrucao titulo="Página não encontrada" />} />
       </Route>
     </Routes>
@@ -45,9 +48,11 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
-          <Rotas />
-        </BrowserRouter>
+        <AvisoProvider>
+          <BrowserRouter>
+            <Rotas />
+          </BrowserRouter>
+        </AvisoProvider>
       </AuthProvider>
     </QueryClientProvider>
   </StrictMode>,

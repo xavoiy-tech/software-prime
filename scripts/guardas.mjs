@@ -104,11 +104,25 @@ for (const f of arquivos.filter((f) => /^src\/domain\/.+\.ts$/.test(f) && !f.end
     p(`regra sem teste: ${f} (falta ${basename(f, '.ts')}.test.ts)`)
 }
 
-// 6. Interface: sem placeholder (docs/09, skill interface-prime)
-for (const f of arquivos.filter((f) => /^src\/.+\.tsx$/.test(f))) {
+// 6. Interface (docs/09, skill interface-prime)
+//  a) sem placeholder em src/. Em src/app/ui/ a palavra aparece só para proibi-la no tipo
+//     (`placeholder?: never`, `Omit<..., 'placeholder'>`), então lá só o uso como atributo conta.
+//  b) cor hex só em src/styles.css, src/domain/cores.ts e src/app/ui/: telas usam a constante.
+const UI = /^src\/app\/ui\//
+// Cor = texto inteiro "#rgb"/"#rrggbb"/"#rrggbbaa" entre aspas, ou depois de propriedade de cor.
+// Assim "Pedido #1234" ou "#12" em texto não contam.
+const HEX = '#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})'
+const COR_HEX = new RegExp(
+  `(['"\`])${HEX}\\1|(?:color|background|border|fill|stroke|outline|shadow)[\\w-]*['"]?\\s*[:=]\\s*[^;\\n]*?${HEX}\\b`,
+  'i',
+)
+for (const f of arquivos.filter((f) => /^src\/.+\.(ts|tsx|css)$/.test(f) && !/\.test\.ts$/.test(f))) {
   const linhas = ler(f).split('\n')
+  const usoPlaceholder = UI.test(f) ? /\bplaceholder\s*[=:]\s*["'`{]|::placeholder/ : /placeholder/i
   linhas.forEach((l, i) => {
-    if (/\bplaceholder\s*=/.test(l)) p(`placeholder em ${f}:${i + 1} (a Fernanda não quer texto de exemplo nos campos)`)
+    if (usoPlaceholder.test(l)) p(`placeholder em ${f}:${i + 1} (a Fernanda não quer texto de exemplo nos campos)`)
+    if (/^src\/app\/.+\.tsx$/.test(f) && !UI.test(f) && COR_HEX.test(l))
+      p(`cor hex em ${f}:${i + 1} (use os tokens de src/styles.css ou a constante de src/domain/cores.ts)`)
   })
 }
 
