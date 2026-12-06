@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { BLOCOS } from './blocos/index.mjs'
+import { CLIENTES } from './fixtures/clientes.mjs'
 import { CONFIGURACAO_TESTE } from './fixtures/configuracoes.mjs'
 import { PESSOAS_EQUIPE } from './fixtures/equipe.mjs'
 import { EXTERNOS } from './fixtures/externos.mjs'
@@ -114,6 +115,10 @@ describe('fluxo completo com banco falso', () => {
     expect(depois1.regras_cobranca).toBe(EXTERNOS.reduce((n, e) => n + e.regras.length, 0))
     expect(depois1.pessoas_dados_sensiveis).toBe(EXTERNOS.filter((e) => e.sensiveis).length)
     expect(depois1.assinaturas_consultores).toBe(PESSOAS_EQUIPE.filter((p) => p.assinatura).length)
+    expect(depois1.clientes).toBe(CLIENTES.length)
+    expect(depois1.cliente_solicitantes).toBe(CLIENTES.reduce((n, c) => n + c.solicitantes.length, 0))
+    expect(depois1.cliente_precos).toBe(CLIENTES.reduce((n, c) => n + c.precos.length, 0))
+    expect(depois1.cliente_dados_fiscais).toBe(CLIENTES.filter((c) => c.documento).length)
     // feriados: 2 do dev + os 3 de teste, menos o de teste que cai no dia do desenvolvedor
     expect(depois1.feriados_extras).toBe(2 + FERIADOS_TESTE.length - 1)
     expect(relatorio.pegar('feriados').avisos.join(' ')).toMatch(/2026-12-16/)
@@ -153,7 +158,9 @@ describe('fluxo completo com banco falso', () => {
     expect(banco.dados.feriados_extras.find((f) => f.id === 'f-dev')?.ativo).toBe(true)
     expect(banco.dados.feriados_extras.find((f) => f.id === 'f-dev-2')?.ativo).toBe(true)
     expect(banco.dados.feriados_extras.filter((f) => f.nome.startsWith('[TESTE] ')).some((f) => f.ativo)).toBe(false)
-    for (const t of ['pessoa_capacidades', 'pessoa_pares', 'regras_cobranca']) expect(ativos(banco, t)).toEqual([])
+    for (const t of ['pessoa_capacidades', 'pessoa_pares', 'regras_cobranca', 'clientes', 'cliente_solicitantes'])
+      expect(ativos(banco, t)).toEqual([])
+    expect(ativos(banco, 'cliente_precos')).toEqual([])
     // Configuração: só voltou a vazio o que ainda era o valor de teste.
     expect(banco.dados.configuracao_empresa[0].razao_social).toBe('Razão do desenvolvedor')
     expect(banco.dados.configuracao_empresa[0].cnpj).toBeNull()

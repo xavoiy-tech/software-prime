@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { RAIZ } from './ambiente.mjs'
+import { linhasClientes } from './blocos/clientes.mjs'
 import { linhasCapacidades } from './blocos/equipe.mjs'
 import { linhasExternos } from './blocos/externos.mjs'
+import { CLIENTES } from './fixtures/clientes.mjs'
 import { CONFIGURACAO_TESTE } from './fixtures/configuracoes.mjs'
 import { PESSOAS_EQUIPE } from './fixtures/equipe.mjs'
 import { EXTERNOS } from './fixtures/externos.mjs'
@@ -277,5 +279,105 @@ describe('casos de borda presentes', () => {
     expect(FERIADOS_TESTE.some((f) => [2, 3, 4].includes(dia(f)))).toBe(true)
     expect(FERIADOS_TESTE.some((f) => dia(f) === 5)).toBe(true)
     expect(FERIADOS_TESTE.some((f) => f.data < hoje)).toBe(true)
+  })
+})
+
+describe('clientes de teste (T-109)', () => {
+  const sqlClientes = migracao('20261206160000_clientes.sql')
+  const CONDICOES = new Map(
+    [...sqlClientes.matchAll(/\('(\w+)',\s*'[^']+',\s*'(\w+)',\s*(\d+|null),\s*(?:true|false),\s*\d+\)/g)].map((m) => [
+      m[1],
+      { modo: m[2], dias: m[3] === 'null' ? null : Number(m[3]) },
+    ]),
+  )
+  const FORMAS_CLIENTE = new Set(
+    [...sqlClientes.matchAll(/\('(\w+)',\s*'[^']+',\s*true,\s*(?:true|false),\s*\d+\)/g)].map((m) => m[1]),
+  )
+  const textos = JSON.stringify(CLIENTES)
+
+  it('leu as condições de pagamento da migração', () => {
+    expect(CONDICOES.size).toBe(11)
+    expect(FORMAS_CLIENTE.has('wire_swift')).toBe(true)
+  })
+
+  it('nenhum dado real: documento só zeros, e-mail .invalid, telefone zerado, nome "Exemplo"', () => {
+    for (const c of CLIENTES) {
+      if (c.documento) expect(c.documento, c.chave).toMatch(/^0{9,14}$/)
+      expect(c.nome, c.chave).toMatch(/Exemplo/)
+      if (c.telefone) expect(c.telefone).toBe('(00) 00000-0000')
+    }
+    expect(textos).not.toContain('00000000000191')
+    const emails = textos.match(/[\w.+-]+@[\w.-]+/g) ?? []
+    expect(emails.length).toBeGreaterThan(10)
+    for (const e of emails) expect(e, e).toMatch(/@exemplo\.invalid$/)
+  })
+
+  it('chaves únicas e cobrem os casos de borda pedidos', () => {
+    expect(new Set(CLIENTES.map((c) => c.chave)).size).toBe(CLIENTES.length)
+    expect(CLIENTES.length).toBeGreaterThanOrEqual(8)
+    expect(CLIENTES.map((c) => c.tipo)).toEqual(expect.arrayContaining(['pj', 'pf', 'agencia', 'estrangeira']))
+    expect(CLIENTES.some((c) => !c.ativo)).toBe(true)
+    expect(CLIENTES.some((c) => c.pendente)).toBe(true)
+    const exterior = CLIENTES.find((c) => c.moeda === 'USD')
+    expect(exterior.precos.find((p) => p.unidade === 'palavra' && p.servico === 'simples').valor).toBe(0.085)
+    expect(CLIENTES.flatMap((c) => c.precos).some((p) => p.valor === 0)).toBe(true)
+    expect(CLIENTES.flatMap((c) => c.precos).some((p) => p.valor === null)).toBe(true)
+  })
+
+  it('condição e forma de pagamento existem; dias coerentes; texto só em "outro"', () => {
+    for (const c of CLIENTES) {
+      if (c.condicao_pagamento) {
+        const cond = CONDICOES.get(c.condicao_pagamento)
+        expect(cond, c.condicao_pagamento).toBeTruthy()
+        if (cond.dias !== null) expect(c.condicao_dias, c.chave).toBe(cond.dias)
+      }
+      if (c.forma_pagamento) expect(FORMAS_CLIENTE.has(c.forma_pagamento), c.forma_pagamento).toBe(true)
+      if (c.condicao_texto) expect(c.condicao_pagamento).toBe('outro')
+      if (c.condicao_pagamento === 'outro') expect((c.condicao_texto ?? '').trim()).not.toBe('')
+      expect(c.follow_up_dias).toBeGreaterThanOrEqual(1)
+      if (c.bv_tipo === 'pct' && c.bv_valor != null) expect(c.bv_valor).toBeLessThanOrEqual(100)
+      expect(c.urgencia_pct).toBeGreaterThanOrEqual(0)
+      expect(['nf', 'invoice', 'sem']).toContain(c.documento_fiscal)
+    }
+  })
+
+  it('preços seguem a regra da tabela: unidade por serviço, direção só em tradução, até 4 casas, sem repetir', () => {
+    const esperada = { revisao: ['lauda', 'palavra'], diagramacao_pagina: ['pagina'], imagem: ['imagem'] }
+    for (const c of CLIENTES) {
+      const vistos = new Set()
+      for (const p of c.precos) {
+        const chave = `${p.servico}|${p.direcao}`
+        expect(vistos.has(chave), `${c.chave} ${chave}`).toBe(false)
+        vistos.add(chave)
+        if (['simples', 'juramentada'].includes(p.servico)) {
+          expect(['traducao', 'versao']).toContain(p.direcao)
+          expect(['lauda', 'palavra']).toContain(p.unidade)
+        } else {
+          expect(p.direcao).toBeNull()
+          expect(esperada[p.servico]).toContain(p.unidade)
+        }
+        if (p.valor !== null) {
+          expect(p.valor).toBeGreaterThanOrEqual(0)
+          expect(Math.round(p.valor * 10000) / 10000).toBe(p.valor)
+        }
+      }
+    }
+  })
+
+  it('as linhas têm ids fixos e distintos, o marcador de teste e a moeda do cliente nos preços', () => {
+    const a = linhasClientes('atendente-1')
+    expect(linhasClientes('atendente-1')).toEqual(a)
+    for (const tabela of ['clientes', 'solicitantes', 'precos']) {
+      expect(new Set(a[tabela].map((l) => l.id)).size, tabela).toBe(a[tabela].length)
+    }
+    for (const l of a.clientes) {
+      expect(l.id_legado).toMatch(/^teste:cli-\d+$/)
+      expect(l.origem).toBe('sistema')
+    }
+    for (const p of a.precos) {
+      const dono = a.clientes.find((c) => c.id === p.cliente_id)
+      expect(p.moeda).toBe(dono.moeda)
+    }
+    expect(a.fiscais.length).toBe(CLIENTES.filter((c) => c.documento).length)
   })
 })
