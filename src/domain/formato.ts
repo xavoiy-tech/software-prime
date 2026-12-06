@@ -1,0 +1,48 @@
+// Formatação de dinheiro e datas para a tela (docs/09, AGENTS.md regra 3).
+// Dinheiro anda sempre em centavos inteiros, junto com a moeda.
+
+export type Moeda = 'BRL' | 'USD'
+
+const formatadores: Record<Moeda, Intl.NumberFormat> = {
+  BRL: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }),
+  USD: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' }),
+}
+
+/** 123456 centavos em BRL → "R$ 1.234,56" (com o espaço inseparável do Intl). */
+export function formatarDinheiro(centavos: number, moeda: Moeda): string {
+  if (!Number.isSafeInteger(centavos)) throw new Error(`valor em centavos precisa ser inteiro: ${centavos}`)
+  return formatadores[moeda].format(centavos / 100)
+}
+
+const VALOR = /^(-)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/
+
+/**
+ * Lê um valor digitado no formato brasileiro e devolve centavos.
+ * Aceita "1.234,56", "1234,5", "1234", "R$ 10,00". Ponto só vale como separador de milhar.
+ * Devolve null para texto vazio ou inválido (inclusive mais de 2 casas decimais).
+ * Trabalha sobre o texto: reais e centavos são lidos separadamente, sem número quebrado.
+ */
+export function lerValor(texto: string): number | null {
+  const limpo = texto.replace(/US\$|R\$/gi, '').replace(/[\s ]/g, '')
+  const m = VALOR.exec(limpo)
+  if (!m) return null
+  const inteiro = Number(m[2].replace(/\./g, ''))
+  const casas = Number((m[3] ?? '').padEnd(2, '0'))
+  const centavos = inteiro * 100 + casas
+  if (!Number.isSafeInteger(centavos)) return null
+  return m[1] && centavos !== 0 ? -centavos : centavos
+}
+
+const DATA_ISO = /^(\d{4})-(\d{2})-(\d{2})/
+
+/** "2026-12-05" (ou com hora) → "05/12/2026"; vazio ou inválido → "—". */
+export function formatarData(iso: string | null | undefined): string {
+  const m = DATA_ISO.exec(iso ?? '')
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '—'
+}
+
+/** "2026-12-05" → "05/12"; vazio ou inválido → "—". */
+export function formatarDataCurta(iso: string | null | undefined): string {
+  const m = DATA_ISO.exec(iso ?? '')
+  return m ? `${m[3]}/${m[2]}` : '—'
+}
