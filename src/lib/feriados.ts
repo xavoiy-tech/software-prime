@@ -8,7 +8,7 @@ export const CHAVE_FERIADOS_EXTRAS = ['feriados_extras'] as const
 async function carregarFeriadosExtras(): Promise<FeriadoExtra[]> {
   const { data, error } = await supabase.from('feriados_extras').select('data, nome').eq('ativo', true)
   if (error) throw error
-  return (data ?? []) as FeriadoExtra[]
+  return data ?? []
 }
 
 // Função estável: o TanStack Query só recalcula o calendário quando os extras mudam.
