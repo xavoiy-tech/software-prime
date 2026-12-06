@@ -103,6 +103,11 @@ describe('lerArquivos', () => {
     expect(r.every((x) => x.duracaoSegundos === 60)).toBe(true)
   })
 
+  it('arquivo com ";" no nome é lido com o nome inteiro', async () => {
+    const r = await lerArquivos([pdf('Certidão; João.pdf')], { soDuracao: false })
+    expect(r.map((x) => [x.nome, x.paginas])).toEqual([['Certidão; João.pdf', 5]])
+  })
+
   it('lista vazia', async () => {
     expect(await lerArquivos([], { soDuracao: false })).toEqual([])
   })

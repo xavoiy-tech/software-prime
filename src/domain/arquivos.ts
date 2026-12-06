@@ -39,6 +39,7 @@ export interface PalavrasDoArquivo {
 // ---------------------------------------------------------------- nomes (R4–R6)
 
 const IGNORADOS = /^(desktop\.ini|thumbs\.db|\.ds_store)$/i
+const aceito = (x: string) => !!x && !IGNORADOS.test(x) && !x.startsWith('~$')
 
 function limparNome(bruto: string): string {
   const semAspas = bruto.trim().replace(/^"+|"+$/g, '')
@@ -46,18 +47,32 @@ function limparNome(bruto: string): string {
   return (partes[partes.length - 1] ?? '').trim()
 }
 
-/** Lista de nomes a partir de texto (colado, digitado ou nomes de arquivos), sem repetidos. */
+/**
+ * Lista de nomes a partir de TEXTO colado ou digitado (separado por linha ou ";"), sem repetidos.
+ * Para nomes de arquivos selecionados ou arrastados use `nomeDeArquivoValido`: um nome real
+ * pode conter ";" (ex.: "Certidão; João.pdf"). A lista do item é guardada como lista, nunca
+ * como texto juntado com "; ".
+ */
 export function nomesDeArquivos(texto: string): string[] {
   const nomes = String(texto ?? '')
     .split(/\r?\n|;/)
     .map(limparNome)
-    .filter((x) => x && !IGNORADOS.test(x) && !x.startsWith('~$'))
+    .filter(aceito)
   return [...new Set(nomes)]
 }
 
-/** Colar acrescenta ao fim da lista atual, sem repetir. */
+/**
+ * Nome de um arquivo selecionado ou arrastado (vindo do navegador): só tira os espaços das pontas.
+ * `null` = arquivo de sistema ou temporário do Office, que é ignorado.
+ */
+export function nomeDeArquivoValido(nome: string): string | null {
+  const x = String(nome ?? '').trim()
+  return aceito(x) ? x : null
+}
+
+/** Colar acrescenta ao fim da lista atual, sem repetir (os nomes já na lista ficam como estão). */
 export function colarNomes(atual: readonly string[], colado: string): string[] {
-  return nomesDeArquivos([...atual, colado].join('\n'))
+  return [...new Set([...atual, ...nomesDeArquivos(colado)])]
 }
 
 // ---------------------------------------------------------------- tipo (R7)
@@ -210,7 +225,7 @@ export interface ItemParaLeitura {
   formatacao: string | null
   /** Palavras do item; null ou 0 = vazio. */
   palavras: number | null
-  /** Páginas da formatação; null = vazio. */
+  /** Páginas da formatação; null ou 0 = vazio. */
   paginasFormatacao: number | null
   arquivos: ArquivoDoItem[]
   palavrasPorArquivo: PalavrasDoArquivo[]
@@ -239,7 +254,13 @@ export function aplicarLeitura(
   item: ItemParaLeitura,
   leituras: readonly LeituraArquivo[],
 ): { item: ItemParaLeitura; resumo: ResumoLeitura } {
-  const nomes = nomesDeArquivos(leituras.map((l) => l.nome).join('\n'))
+  // Nomes vindos de arquivos: inteiros, mesmo com ";" (não passam pela divisão do texto colado).
+  const lido = new Map<string, LeituraArquivo>()
+  for (const l of leituras) {
+    const nome = nomeDeArquivoValido(l.nome)
+    if (nome) lido.set(nome, l)
+  }
+  const nomes = [...lido.keys()]
   const vazio: ResumoLeitura = {
     nomes: item.arquivos.map((a) => a.nome),
     palavrasWord: null,
@@ -248,8 +269,6 @@ export function aplicarLeitura(
   }
   if (!nomes.length) return { item, resumo: vazio }
 
-  const lido = new Map<string, LeituraArquivo>()
-  for (const l of leituras) lido.set(l.nome, l)
   const anterior = (nome: string) => item.arquivos.find((a) => a.nome === nome)
   const resumo: ResumoLeitura = { nomes, palavrasWord: null, estimativaAudioVideo: null, videos: null }
 
@@ -330,7 +349,7 @@ export function aplicarLeitura(
   let paginasFormatacao = item.paginasFormatacao
   const consideradas = paginasConsideradas(arquivos, nomes)
   const f = formatacaoNormalizada(item.formatacao)
-  if (consideradas > 0 && (f.startsWith('Diagramação') || f === 'Editoração') && paginasFormatacao == null)
+  if (consideradas > 0 && (f.startsWith('Diagramação') || f === 'Editoração') && !paginasFormatacao)
     paginasFormatacao = consideradas
 
   return {

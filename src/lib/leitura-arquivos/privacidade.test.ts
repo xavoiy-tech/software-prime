@@ -2,7 +2,7 @@
 // Nenhum destes arquivos pode enviar dados para fora nem registrar nomes de arquivo no console.
 import { describe, expect, it } from 'vitest'
 
-const leitura = import.meta.glob(['./*.ts', '!./privacidade.test.ts'], {
+const leitura = import.meta.glob(['./**/*.ts', '!./privacidade.test.ts'], {
   query: '?raw',
   import: 'default',
   eager: true,

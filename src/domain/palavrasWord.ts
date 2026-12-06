@@ -36,11 +36,15 @@ const ATRIB_TYPE = /\s(?:[\w.-]+:)?type\s*=\s*(?:"([^"]*)"|'([^']*)')/
 const contar = (texto: string) => (texto.match(/\S+/g) ?? []).length
 
 /** Conta as palavras de uma parte. `notas` = só dentro de w:footnote/w:endnote que não sejam separadores. */
-function contarParte(xml: string | null | undefined, notas: 'footnote' | 'endnote' | null): number {
-  if (!xml) return 0
+function contarParte(
+  xml: string | null | undefined,
+  notas: 'footnote' | 'endnote' | null,
+): { palavras: number; paragrafos: number } {
+  if (!xml) return { palavras: 0, paragrafos: 0 }
   const prefixos: Record<string, string> = { ...PREFIXOS_PADRAO }
   const ns = (prefixo: string) => prefixos[prefixo]
   let total = 0
+  let reconhecidos = 0 // parágrafos do Word encontrados
   let ignorando = 0 // profundidade dentro de mc:Fallback
   let emTexto = 0 // dentro de w:t
   const paragrafos: { texto: string; conta: boolean }[] = []
@@ -73,11 +77,14 @@ function contarParte(xml: string | null | undefined, notas: 'footnote' | 'endnot
     if (ignorando || espaco !== NS_W) continue
 
     if (local === 'p') {
+      if (!fecha) reconhecidos++
       if (vazia) continue
       if (!fecha) paragrafos.push({ texto: '', conta: contaAqui() })
       else {
         const p = paragrafos.pop()
         if (p?.conta) total += contar(p.texto)
+        // Fim de uma caixa de texto: separa o texto do parágrafo-âncora antes e depois dela.
+        acrescentar(' ')
       }
     } else if (local === 't') {
       if (vazia) continue
@@ -95,7 +102,7 @@ function contarParte(xml: string | null | undefined, notas: 'footnote' | 'endnot
   }
   // XML truncado: conta o que ficou aberto
   for (const p of paragrafos) if (p.conta) total += contar(p.texto)
-  return total
+  return { palavras: total, paragrafos: reconhecidos }
 }
 
 export function contarPalavrasWord({
@@ -107,5 +114,27 @@ export function contarPalavrasWord({
   notasRodape?: string | null
   notasFim?: string | null
 }): number {
-  return contarParte(documento, null) + contarParte(notasRodape, 'footnote') + contarParte(notasFim, 'endnote')
+  return (
+    contarParte(documento, null).palavras +
+    contarParte(notasRodape, 'footnote').palavras +
+    contarParte(notasFim, 'endnote').palavras
+  )
+}
+
+/**
+ * Como contarPalavrasWord, mas devolve null quando o corpo não tem nenhum parágrafo reconhecido
+ * (ex.: formato Strict Open XML, com outro namespace): a tela mostra "?" em vez de "0 palavras".
+ */
+export function palavrasDoWord({
+  documento,
+  notasRodape,
+  notasFim,
+}: {
+  documento: string | null
+  notasRodape?: string | null
+  notasFim?: string | null
+}): number | null {
+  const corpo = contarParte(documento, null)
+  if (corpo.paragrafos === 0) return null
+  return corpo.palavras + contarParte(notasRodape, 'footnote').palavras + contarParte(notasFim, 'endnote').palavras
 }

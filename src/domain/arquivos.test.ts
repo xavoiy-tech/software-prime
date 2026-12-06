@@ -7,6 +7,7 @@ import {
   type ItemParaLeitura,
   type LeituraArquivo,
   naoEditavel,
+  nomeDeArquivoValido,
   nomesDeArquivos,
   paginasConsideradas,
   paginasSelecionadas,
@@ -45,7 +46,24 @@ describe('nomesDeArquivos', () => {
   })
 })
 
+describe('nomeDeArquivoValido', () => {
+  it('mantém o nome inteiro, mesmo com ";" (nome real de arquivo)', () => {
+    expect(nomeDeArquivoValido('Certidão; João Silva.pdf')).toBe('Certidão; João Silva.pdf')
+    expect(nomeDeArquivoValido('  a;b.pdf ')).toBe('a;b.pdf')
+  })
+
+  it('descarta arquivos de sistema e temporários', () => {
+    expect(nomeDeArquivoValido('Thumbs.db')).toBeNull()
+    expect(nomeDeArquivoValido('~$contrato.docx')).toBeNull()
+    expect(nomeDeArquivoValido('  ')).toBeNull()
+  })
+})
+
 describe('colarNomes', () => {
+  it('não divide nomes que já estão na lista', () => {
+    expect(colarNomes(['Certidão; João.pdf'], 'b.pdf')).toEqual(['Certidão; João.pdf', 'b.pdf'])
+  })
+
   it('acrescenta ao fim sem repetir o que já existe', () => {
     expect(colarNomes(['a.pdf', 'b.pdf'], 'C:\\x\\b.pdf\nc.pdf')).toEqual(['a.pdf', 'b.pdf', 'c.pdf'])
     expect(colarNomes([], 'c.pdf')).toEqual(['c.pdf'])
@@ -363,6 +381,20 @@ describe('aplicarLeitura', () => {
   it('Tradução de Vídeo: linha sem nome na mesma posição é aproveitada', () => {
     const r = aplicarLeitura(item({ servico: 'video', videos: [{ nome: '', min: 1, seg: 0 }] }), [lido('a.mp4')])
     expect(r.item.videos).toEqual([{ nome: 'a.mp4', min: 1, seg: 0 }])
+  })
+
+  it('arquivo com ";" no nome continua um arquivo só, com o que foi lido', () => {
+    const r = aplicarLeitura(item({ formatacao: 'Não aplicável' }), [
+      lido('Certidão; João Silva.pdf', { paginas: 3 }),
+      lido('desktop.ini'),
+    ])
+    expect(r.item.arquivos).toEqual([doItem('Certidão; João Silva.pdf', { paginas: 3 })])
+    expect(r.resumo.nomes).toEqual(['Certidão; João Silva.pdf'])
+  })
+
+  it('páginas da formatação com 0 contam como vazias', () => {
+    const r = aplicarLeitura(item({ formatacao: 'Diagramação', paginasFormatacao: 0 }), [lido('a.pdf', { paginas: 4 })])
+    expect(r.item.paginasFormatacao).toBe(4)
   })
 
   it('nenhum arquivo válido: item fica como estava', () => {

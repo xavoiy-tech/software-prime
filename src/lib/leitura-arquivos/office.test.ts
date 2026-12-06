@@ -66,6 +66,37 @@ describe('lerOffice', () => {
     expect(lerOffice(new Uint8Array(), 'a.pptx')).toEqual({ paginas: null, imagens: null, palavrasWord: null })
   })
 
+  it('parte corrompida: só o que depende dela fica desconhecido', () => {
+    const bytes = zip({
+      'docProps/app.xml': app('<Pages>4</Pages>'),
+      'word/document.xml': documento('texto '.repeat(200)),
+      'word/media/image1.png': new Uint8Array([1]),
+    })
+    // Estraga o início dos dados comprimidos de word/document.xml (bloco deflate de tipo inválido).
+    const nome = strToU8('word/document.xml')
+    let i = 0
+    while (
+      i < bytes.length &&
+      !(
+        bytes[i] === 0x50 &&
+        bytes[i + 1] === 0x4b &&
+        bytes[i + 2] === 3 &&
+        bytes[i + 3] === 4 &&
+        nome.every((c, k) => bytes[i + 30 + k] === c)
+      )
+    )
+      i++
+    const extra = bytes[i + 28] | (bytes[i + 29] << 8)
+    bytes[i + 30 + nome.length + extra] = 0x07
+    expect(lerOffice(bytes, 'a.docx')).toEqual({ paginas: 4, imagens: 1, palavrasWord: null })
+  })
+
+  it('.docx em Strict Open XML (outro namespace): palavras desconhecidas, não 0', () => {
+    const strict =
+      '<w:document xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main"><w:body><w:p><w:r><w:t>texto</w:t></w:r></w:p></w:body></w:document>'
+    expect(lerOffice(zip({ 'word/document.xml': strict }), 'a.docx').palavrasWord).toBeNull()
+  })
+
   it('extensão que não é docx/pptx/xlsx: nada é lido', () => {
     expect(lerOffice(zip({ 'docProps/app.xml': app('<Pages>2</Pages>') }), 'a.doc')).toEqual({
       paginas: null,

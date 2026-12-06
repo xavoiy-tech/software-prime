@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contarPalavrasWord, decodificarEntidades } from './palavrasWord'
+import { contarPalavrasWord, decodificarEntidades, palavrasDoWord } from './palavrasWord'
 
 const NS =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
@@ -81,10 +81,28 @@ describe('contarPalavrasWord', () => {
     expect(contarPalavrasWord({ documento: null, notasRodape: notas('footnote'), notasFim: null })).toBe(4)
   })
 
+  it('texto do parágrafo-âncora antes e depois da caixa não se junta', () => {
+    expect(contarDoc(p(r('Nome:'), caixa('campo'), r('João')))).toBe(3)
+  })
+
   it('reconhece o namespace mesmo com outro prefixo', () => {
     const xml =
       '<x:document xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><x:body><x:p><x:r><x:t>duas palavras</x:t></x:r></x:p></x:body></x:document>'
     expect(contarPalavrasWord({ documento: xml })).toBe(2)
+  })
+})
+
+describe('palavrasDoWord', () => {
+  it('conta como contarPalavrasWord quando há parágrafos', () => {
+    expect(palavrasDoWord({ documento: doc(p(r('duas palavras'))) })).toBe(2)
+    expect(palavrasDoWord({ documento: doc('<w:p/>') })).toBe(0)
+  })
+
+  it('sem nenhum parágrafo reconhecido (ex.: Strict Open XML) devolve desconhecido', () => {
+    const strict =
+      '<w:document xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main"><w:body><w:p><w:r><w:t>texto</w:t></w:r></w:p></w:body></w:document>'
+    expect(palavrasDoWord({ documento: strict })).toBeNull()
+    expect(palavrasDoWord({ documento: '' })).toBeNull()
   })
 })
 

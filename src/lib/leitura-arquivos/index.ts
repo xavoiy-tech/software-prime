@@ -3,7 +3,7 @@
  * Nenhum conteúdo, nome ou trecho de arquivo sai daqui: só o nome e os números lidos
  * voltam para a tela, que decide o que gravar.
  */
-import { type LeituraArquivo, nomesDeArquivos, tipoDeArquivo } from '@/domain/arquivos'
+import { type LeituraArquivo, nomeDeArquivoValido, tipoDeArquivo } from '@/domain/arquivos'
 import { duracaoDe } from './midia'
 import { lerOffice } from './office'
 import { paginasDoPdf, pdfDigitalizado, textoDoPdf } from './pdf'
@@ -67,7 +67,7 @@ export async function lerArquivo(arquivo: File, opcoes: OpcoesLeitura): Promise<
  * Ignora arquivos de sistema e temporários (desktop.ini, thumbs.db, ~$...).
  */
 export async function lerArquivos(arquivos: readonly File[], opcoes: OpcoesLeitura): Promise<LeituraArquivo[]> {
-  const validos = arquivos.filter((f) => nomesDeArquivos(f.name).length > 0)
+  const validos = arquivos.filter((f) => nomeDeArquivoValido(f.name) !== null)
   const resultado: LeituraArquivo[] = new Array(validos.length)
   let proximo = 0
   const trabalhador = async () => {
