@@ -11,7 +11,7 @@ Contexto, pessoas, infraestrutura e fases: @PROJECT.md
 ## Quem decide
 - Quem opera o Claude Code é o **desenvolvedor**. A **Fernanda** (coordenação da Prime) é a dona do produto: aprova as regras de negócio e testa as telas.
 - Ela não é programadora. Textos para ela (o que testar, perguntas de regra) vão em português do Brasil simples, mostrando o resultado, sem jargão.
-- O desenvolvedor também **não é programador**. Tudo que for dito a ele vai em português simples e de negócio, sem jargão técnico (nada de "commit", "RLS", "migração" sem explicar): diga o que muda para quem usa o sistema e separe claramente **"O que você precisa fazer"** de **"O que o Claude faz"**.
+- O desenvolvedor também **não é programador**. Tudo que for dito a ele vai em português simples e de negócio, sem jargão técnico (nada de "commit", "RLS", "migração" sem explicar): diga o que muda para quem usa o sistema. **Seja curto**: só o que tem impacto no negócio ou exige ação dele; não relate revisões, correções, testes, PRs, agentes nem código, e não narre cada passo. Quando houver ação dele, separe **"O que você precisa fazer"** de **"O que o Claude faz"**; sem ação, não escreva essas seções. Cite o T-xx ao falar de tarefa.
 - A interface do sistema é inteiramente em português.
 
 ## Documentação de negócio (leia só a do módulo da tarefa)

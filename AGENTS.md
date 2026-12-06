@@ -55,6 +55,8 @@ dados/           dados reais (fora do Git)
 10. Configuração (CNPJ, chave Pix, cargos, assinaturas, capacidades por pessoa) vai para o **banco**, nunca fixa no código nem ligada ao primeiro nome de alguém.
 
 ## Fluxo de trabalho com agentes
+O gerente responde ao desenvolvedor de forma **curta**: só o que afeta o negócio ou exige ação dele, sem relatar o processo interno (revisões, testes, PRs, agentes, código).
+
 Detalhes em `docs/13-fluxo-de-desenvolvimento.md`. Agentes em `.claude/agents/`:
 1. **gerente**: papel da sessão principal na main. Registra a tarefa `T-xx`, escolhe a faixa, despacha os demais, confere os portões e integra.
 2. **planejador** (faixas difícil e muito complexa, ou média com regra de negócio): grava o plano na spec `gestao/tarefas/T-xx.md`. Não escreve código.

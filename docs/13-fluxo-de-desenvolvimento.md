@@ -15,6 +15,8 @@ Definido em 05/12/2026 (T-01). Objetivo: qualidade com o menor custo de tokens. 
 
 O papel é definido pela branch, no início de cada sessão, pelo hook `scripts/hooks/claude-inicio.mjs`: na `main` ele injeta o playbook do gerente e as tarefas abertas; numa branch `T-xx-...`, injeta o procedimento do executor e a spec. Abra o Claude Code na pasta `prime-sistema` (é onde ficam `.claude/settings.json` e os hooks).
 
+Comunicação com o desenvolvedor: respostas curtas, só com o que tem impacto no negócio ou exige ação dele. Sem relatar revisões, correções, testes, PRs, agentes ou código, e sem narrar cada passo.
+
 ## 2. Painel de tarefas (`gestao/PAINEL.md`)
 - Toda demanda vira uma tarefa `T-xx` **antes** de qualquer trabalho. Numeração sequencial, nunca reaproveitada.
 - Só se altera por script, o que garante numeração única e formato válido:

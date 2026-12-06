@@ -20,7 +20,7 @@ description: Publicar o sistema Prime na Cloudflare (Workers com static assets),
 - **Risco aceito:** o job roda com `CLOUDFLARE_API_TOKEN` em todo PR do próprio repositório, antes da revisão; um PR que altere o workflow poderia usar o token. Mitigações: token só com "Edit Cloudflare Workers"; PR que mexe em `.github/workflows/` recebe `precisa-revisao` e o revisor confere o workflow; repositório privado, sem PR de fora (forks não recebem segredos). Detalhes em `docs/13` §5.
 
 ## Publicar pelo GitHub Actions (caminho principal)
-Só com autorização explícita do desenvolvedor, na main limpa e igual à `origin/main`. Ao pedir a autorização ou relatar o resultado, use português simples (o desenvolvedor não é programador): o que passa a valer para quem usa o sistema, **o que você precisa fazer** e **o que o Claude faz**.
+Só com autorização explícita do desenvolvedor, na main limpa e igual à `origin/main`. Ao pedir a autorização ou relatar o resultado, seja curto e use português simples (o desenvolvedor não é programador): o que passa a valer para quem usa o sistema, **o que você precisa fazer** e **o que o Claude faz**.
 ```powershell
 git switch main; git pull --ff-only; npm.cmd run pr -- deploy --acompanhar
 ```
