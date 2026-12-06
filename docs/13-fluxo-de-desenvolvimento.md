@@ -84,7 +84,7 @@ Nova regra objetiva que se repete nas revisões? Vira guarda (script), não inst
 
 ## 7. Ainda não implantado
 Registrado como tarefa no painel:
-- **T-02** Supabase de homologação: hoje só existe o banco de produção.
+- **T-02** concluída: homologação no projeto `xavoiy-tech prime` (ver PROJECT.md, Ambientes).
 - **T-03** prévia por PR e deploy pelo GitHub Actions.
 - **T-04** testes de RLS por perfil no CI.
 - **T-09** Playwright.
