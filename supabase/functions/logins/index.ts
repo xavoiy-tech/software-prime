@@ -1,0 +1,319 @@
+// Edge Function `logins` (T-19): a coordenação cria o login de uma pessoa da equipe, redefine a
+// senha e desativa ou reativa o acesso. É o único lugar com a chave de serviço (API admin do Auth).
+// Regras: gestao/tarefas/T-19.md, PROJECT.md (login por usuário + senha), AGENTS.md regras 5 a 7.
+//
+// Segurança:
+// - Quem chama manda o próprio token; a função confirma no Auth e no banco que é coordenação com
+//   acesso ativo (eh_coordenacao) antes de qualquer ação. Sem isso: 401 ou 403, sem efeito.
+// - A senha só vai daqui para o Auth: nunca para o banco, para a auditoria, para o log ou para a
+//   resposta. Nada do corpo da requisição é registrado em log.
+// - Desativar nunca apaga: grava pessoas.login_desativado_em (corta a RLS na hora) e bane no Auth
+//   (impede novo login e a renovação da sessão).
+//
+// Corpo: { acao: 'criar' | 'redefinir_senha' | 'desativar' | 'reativar', ... }.
+// Resposta: { ok: true } ou { erro: '<mensagem em português>' } com 400/401/403/404/405/409/500.
+
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import {
+  ehPerfilLogin,
+  normalizarUsuario,
+  podeDesativarLogin,
+  validarSenha,
+  validarUsuario,
+} from '../../../src/domain/logins.ts'
+
+const BANIDO = '876000h' // ~100 anos: o Auth não tem "banido sem prazo"
+const MSG_SEM_CONFIGURACAO = 'O servidor não está configurado. Fale com o desenvolvedor.'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+class Recusa extends Error {
+  constructor(
+    readonly status: number,
+    mensagem: string,
+  ) {
+    super(mensagem)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Configuração
+
+function primeiraChave(json: string | undefined): string | undefined {
+  if (!json) return undefined
+  try {
+    const obj = JSON.parse(json) as Record<string, string>
+    return obj.default ?? Object.values(obj)[0]
+  } catch {
+    return undefined
+  }
+}
+
+const URL_SUPABASE = Deno.env.get('SUPABASE_URL') ?? ''
+const CHAVE_PUBLICA = Deno.env.get('SUPABASE_ANON_KEY') || primeiraChave(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS')) || ''
+const CHAVE_SERVICO = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || primeiraChave(Deno.env.get('SUPABASE_SECRET_KEYS')) || ''
+const DOMINIO_LOGIN = (Deno.env.get('LOGIN_DOMAIN') ?? '').trim()
+const ORIGENS = (Deno.env.get('ORIGENS_PERMITIDAS') ?? 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean)
+
+/** Origem exata, ou com `*` no lugar de um trecho do endereço (ex.: prévias `https://pr-*-...workers.dev`). */
+function origemPermitida(origem: string | null): string | null {
+  if (!origem) return null
+  for (const o of ORIGENS) {
+    if (o === origem) return origem
+    if (o.includes('*')) {
+      const padrao = new RegExp(`^${o.split('*').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[a-z0-9-]+')}$`)
+      if (padrao.test(origem)) return origem
+    }
+  }
+  return null
+}
+
+function cabecalhos(req: Request): Record<string, string> {
+  const h: Record<string, string> = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    Vary: 'Origin',
+  }
+  const origem = origemPermitida(req.headers.get('Origin'))
+  if (origem) {
+    h['Access-Control-Allow-Origin'] = origem
+    h['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
+    h['Access-Control-Allow-Headers'] = 'authorization, x-client-info, apikey, content-type'
+    h['Access-Control-Max-Age'] = '600'
+  }
+  return h
+}
+
+function responder(req: Request, status: number, corpo: unknown): Response {
+  return new Response(JSON.stringify(corpo), { status, headers: cabecalhos(req) })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pessoa e erros do banco
+
+interface Pessoa {
+  id: string
+  nome: string
+  tipo: 'INT' | 'EXT'
+  perfil: 'coordenacao' | 'comercial' | 'financeiro' | 'executor' | null
+  ativo: boolean
+  usuario: string | null
+  user_id: string | null
+  login_desativado_em: string | null
+}
+
+async function buscarPessoa(admin: SupabaseClient, id: unknown): Promise<Pessoa> {
+  if (typeof id !== 'string' || !UUID.test(id)) throw new Recusa(400, 'Pessoa inválida.')
+  const { data, error } = await admin
+    .from('pessoas')
+    .select('id, nome, tipo, perfil, ativo, usuario, user_id, login_desativado_em')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new Recusa(404, 'Pessoa não encontrada.')
+  return data as Pessoa
+}
+
+/** Erro de regra do banco (raise exception, código P0001) vira 409 com a mensagem em português. */
+function erroDoBanco(error: { code?: string; message?: string } | null): Error {
+  if (error?.code === 'P0001' && error.message) return new Recusa(409, error.message)
+  return new Error(`banco: ${error?.code ?? 'desconhecido'}`)
+}
+
+function texto(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ações
+
+async function criar(admin: SupabaseClient, autorId: string, corpo: Record<string, unknown>) {
+  if (!DOMINIO_LOGIN) {
+    console.error('logins: falta o segredo LOGIN_DOMAIN')
+    throw new Recusa(500, MSG_SEM_CONFIGURACAO)
+  }
+  const usuario = normalizarUsuario(texto(corpo.usuario))
+  const senha = texto(corpo.senha)
+  const erroUsuario = validarUsuario(usuario)
+  if (erroUsuario) throw new Recusa(400, erroUsuario)
+  const erroSenha = validarSenha(senha)
+  if (erroSenha) throw new Recusa(400, erroSenha)
+  if (!ehPerfilLogin(corpo.perfil)) throw new Recusa(400, 'Escolha o perfil.')
+  const perfil = corpo.perfil
+
+  const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
+  if (pessoa.tipo !== 'INT') throw new Recusa(409, 'Executor externo não tem acesso ao sistema.')
+  if (!pessoa.ativo) throw new Recusa(409, 'Esta pessoa está desativada.')
+  if (pessoa.user_id) throw new Recusa(409, 'Esta pessoa já tem login.')
+
+  const { data: repetido, error: erroRepetido } = await admin
+    .from('pessoas')
+    .select('id')
+    .eq('usuario', usuario)
+    .neq('id', pessoa.id)
+    .limit(1)
+  if (erroRepetido) throw erroRepetido
+  if (repetido.length) throw new Recusa(409, 'Este usuário já existe.')
+
+  const { data: criado, error: erroCriar } = await admin.auth.admin.createUser({
+    email: `${usuario}@${DOMINIO_LOGIN}`,
+    password: senha,
+    email_confirm: true,
+  })
+  if (erroCriar || !criado.user) {
+    const codigo = (erroCriar as { code?: string } | null)?.code
+    if (codigo === 'email_exists' || codigo === 'user_already_exists') throw new Recusa(409, 'Este usuário já existe.')
+    if (codigo === 'weak_password') throw new Recusa(400, 'Senha fraca demais. Escolha outra.')
+    throw new Error(`auth: ${codigo ?? 'erro ao criar'}`)
+  }
+
+  const { error: erroVinculo } = await admin.rpc('login_vincular', {
+    p_autor: autorId,
+    p_pessoa: pessoa.id,
+    p_user_id: criado.user.id,
+    p_usuario: usuario,
+    p_perfil: perfil,
+  })
+  if (erroVinculo) {
+    // Não deixa login órfão no Auth: o usuário acabou de ser criado e não está ligado a ninguém.
+    const { error: erroRemover } = await admin.auth.admin.deleteUser(criado.user.id)
+    if (erroRemover) console.error('logins: falha ao remover login órfão', criado.user.id)
+    throw erroDoBanco(erroVinculo)
+  }
+}
+
+async function redefinirSenha(admin: SupabaseClient, corpo: Record<string, unknown>) {
+  const senha = texto(corpo.senha)
+  const erroSenha = validarSenha(senha)
+  if (erroSenha) throw new Recusa(400, erroSenha)
+  const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
+  if (pessoa.tipo !== 'INT' || !pessoa.user_id) throw new Recusa(409, 'Esta pessoa ainda não tem login.')
+  const { error } = await admin.auth.admin.updateUserById(pessoa.user_id, { password: senha })
+  if (error) {
+    const codigo = (error as { code?: string }).code
+    if (codigo === 'weak_password') throw new Recusa(400, 'Senha fraca demais. Escolha outra.')
+    if (codigo === 'same_password') throw new Recusa(400, 'A nova senha é igual à atual.')
+    throw new Error(`auth: ${codigo ?? 'erro ao redefinir'}`)
+  }
+}
+
+async function desativar(admin: SupabaseClient, autorId: string, corpo: Record<string, unknown>) {
+  const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
+  const { count, error: erroContagem } = await admin
+    .from('pessoas')
+    .select('id', { count: 'exact', head: true })
+    .eq('tipo', 'INT')
+    .eq('ativo', true)
+    .eq('perfil', 'coordenacao')
+    .not('user_id', 'is', null)
+    .is('login_desativado_em', null)
+  if (erroContagem) throw erroContagem
+  const recusa = podeDesativarLogin({ autorId, alvo: pessoa, coordenacoesComLoginAtivo: count ?? 0 })
+  if (recusa) throw new Recusa(409, recusa)
+
+  // 1º o banco (corta a RLS na hora e confere de novo, com trava), depois o Auth.
+  const { error: erroBanco } = await admin.rpc('login_definir_desativado', {
+    p_autor: autorId,
+    p_pessoa: pessoa.id,
+    p_desativado: true,
+  })
+  if (erroBanco) throw erroDoBanco(erroBanco)
+
+  const { error: erroBanir } = await admin.auth.admin.updateUserById(pessoa.user_id!, { ban_duration: BANIDO })
+  if (erroBanir) {
+    const { error: erroDesfazer } = await admin.rpc('login_definir_desativado', {
+      p_autor: autorId,
+      p_pessoa: pessoa.id,
+      p_desativado: false,
+    })
+    if (erroDesfazer) console.error('logins: falha ao desfazer a desativação', pessoa.id)
+    throw new Error('auth: erro ao banir')
+  }
+}
+
+async function reativar(admin: SupabaseClient, autorId: string, corpo: Record<string, unknown>) {
+  const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
+  if (pessoa.tipo !== 'INT' || !pessoa.user_id) throw new Recusa(409, 'Esta pessoa ainda não tem login.')
+  const { error: erroAuth } = await admin.auth.admin.updateUserById(pessoa.user_id, { ban_duration: 'none' })
+  if (erroAuth) throw new Error('auth: erro ao reativar')
+  const { error: erroBanco } = await admin.rpc('login_definir_desativado', {
+    p_autor: autorId,
+    p_pessoa: pessoa.id,
+    p_desativado: false,
+  })
+  if (erroBanco) throw erroDoBanco(erroBanco)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Entrada
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cabecalhos(req) })
+  if (req.method !== 'POST') return responder(req, 405, { erro: 'Método não permitido.' })
+
+  let acao = '-'
+  try {
+    if (!URL_SUPABASE || !CHAVE_PUBLICA || !CHAVE_SERVICO) {
+      console.error('logins: configuração incompleta (URL ou chaves)')
+      return responder(req, 500, { erro: MSG_SEM_CONFIGURACAO })
+    }
+
+    // 1. Quem chama: token válido no Auth.
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
+    if (!token) return responder(req, 401, { erro: 'Entre de novo no sistema.' })
+    const comoQuemChama = createClient(URL_SUPABASE, CHAVE_PUBLICA, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    })
+    const { data: usuarioAuth, error: erroToken } = await comoQuemChama.auth.getUser(token)
+    if (erroToken || !usuarioAuth.user) return responder(req, 401, { erro: 'Entre de novo no sistema.' })
+
+    // 2. É coordenação com acesso ativo (mesma regra das políticas RLS)?
+    const { data: coordenacao, error: erroPerfil } = await comoQuemChama.rpc('eh_coordenacao')
+    if (erroPerfil) throw erroPerfil
+    if (coordenacao !== true) return responder(req, 403, { erro: 'Só a coordenação gerencia os acessos.' })
+    const { data: autorId, error: erroAutor } = await comoQuemChama.rpc('pessoa_atual_id')
+    if (erroAutor) throw erroAutor
+    if (typeof autorId !== 'string') return responder(req, 403, { erro: 'Só a coordenação gerencia os acessos.' })
+
+    // 3. Corpo (nunca vai para o log: tem senha).
+    let corpo: Record<string, unknown>
+    try {
+      const lido = await req.json()
+      if (!lido || typeof lido !== 'object' || Array.isArray(lido)) throw new Error()
+      corpo = lido as Record<string, unknown>
+    } catch {
+      return responder(req, 400, { erro: 'Pedido inválido.' })
+    }
+    acao = texto(corpo.acao)
+
+    // 4. Daqui em diante, a chave de serviço.
+    const admin = createClient(URL_SUPABASE, CHAVE_SERVICO, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    switch (acao) {
+      case 'criar':
+        await criar(admin, autorId, corpo)
+        break
+      case 'redefinir_senha':
+        await redefinirSenha(admin, corpo)
+        break
+      case 'desativar':
+        await desativar(admin, autorId, corpo)
+        break
+      case 'reativar':
+        await reativar(admin, autorId, corpo)
+        break
+      default:
+        return responder(req, 400, { erro: 'Ação desconhecida.' })
+    }
+    return responder(req, 200, { ok: true })
+  } catch (e) {
+    if (e instanceof Recusa) return responder(req, e.status, { erro: e.message })
+    // Só a ação e o tipo do erro; nunca o corpo nem a senha.
+    console.error('logins: erro inesperado', acao, e instanceof Error ? e.message : 'desconhecido')
+    return responder(req, 500, { erro: 'Não foi possível concluir. Tente de novo.' })
+  }
+})

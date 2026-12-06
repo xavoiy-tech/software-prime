@@ -466,6 +466,15 @@
     // },
   },
 
+  // Edge Functions. `logins` (T-19): o portão do Supabase não confere o token (verify_jwt false)
+  // porque a própria função confere no Auth (getUser) e no banco (eh_coordenacao) antes de agir;
+  // assim funciona com qualquer tipo de chave do projeto. Segredos: LOGIN_DOMAIN e ORIGENS_PERMITIDAS.
+  "functions": {
+    "logins": {
+      "verify_jwt": false
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,
