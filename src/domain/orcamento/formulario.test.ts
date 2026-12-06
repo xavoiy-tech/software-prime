@@ -14,6 +14,7 @@ import {
   definirQuantidadeDeVideos,
   type EstadoDoFormulario,
   fazerDiretoNoFormulario,
+  formatacoesDoServico,
   idiomasIndisponiveis,
   igualarAOpcao1,
   ligarOpcoes,
@@ -29,9 +30,12 @@ import {
   mudarOrigem,
   normalizar,
   opcoesComMesmosArquivos,
+  podeAdicionarOrigem,
+  podeAdicionarParte,
   type ResultadoDaAcao,
   removerBloco,
   responderMesmoServico,
+  textoDaDuracao,
   textoDoEspelho,
   trocarTipoDoVideo,
 } from './formulario'
@@ -443,5 +447,33 @@ describe('campos do bloco (R18–R24)', () => {
     const it2 = definirNomesDosArquivos(lido, ['a.pdf', 'b.pdf'], novoId)
     expect(it2.arquivos[0]).toEqual(lido.arquivos[0])
     expect(it2.arquivos[1].id).toBe('n2')
+  })
+})
+
+describe('o que a tela mostra no bloco', () => {
+  it('formatações: Certificada sem "Imagens em texto corrido", mas o valor atual fica', () => {
+    expect(formatacoesDoServico('simples')).toHaveLength(6)
+    expect(formatacoesDoServico('certificada')).not.toContain('imagens_texto_corrido')
+    expect(formatacoesDoServico('certificada', 'imagens_texto_corrido')).toContain('imagens_texto_corrido')
+  })
+  it('"+ outra parte" só no "Não", nunca em Apostilamento nem em Vídeo', () => {
+    const itens = [bloco('a', 'simples'), bloco('b', 'video'), bloco('c', 'apostilamento')]
+    expect(podeAdicionarParte({ mesmoServicoEPar: false, itens }, 0)).toBe(true)
+    expect(podeAdicionarParte({ mesmoServicoEPar: true, itens }, 0)).toBe(false)
+    expect(podeAdicionarParte({ mesmoServicoEPar: false, itens }, 1)).toBe(false)
+    expect(podeAdicionarParte({ mesmoServicoEPar: false, itens }, 2)).toBe(false)
+  })
+  it('"+ idioma" em De: fora de opções, Revisão e Vídeo', () => {
+    const itens = [bloco('a', 'simples'), bloco('b', 'revisao'), bloco('c', 'video')]
+    expect(podeAdicionarOrigem({ comOpcoes: false, itens }, 0)).toBe(true)
+    expect(podeAdicionarOrigem({ comOpcoes: false, itens }, 1)).toBe(false)
+    expect(podeAdicionarOrigem({ comOpcoes: false, itens }, 2)).toBe(false)
+    expect(podeAdicionarOrigem({ comOpcoes: true, itens }, 0)).toBe(false)
+  })
+  it('duração dos vídeos com as palavras estimadas', () => {
+    expect(textoDaDuracao({ videos: [] })).toBe('Total: —')
+    expect(textoDaDuracao({ videos: [{ duracaoSeg: 90 }, { duracaoSeg: 90 }] })).toBe(
+      'Total: 3 min 0 s · ≈ 480 palavras (estimativa de 160 palavras por minuto)',
+    )
   })
 })

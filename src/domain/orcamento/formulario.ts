@@ -14,6 +14,7 @@
 
 import { nomeDeArquivoValido, nomesDeArquivos, palavrasEstimadas } from '../arquivos'
 import { somarDias } from '../diasUteis'
+import { PALAVRAS_POR_MINUTO } from '../laudas'
 import {
   type ArquivoGravavel,
   type DestinoGravavel,
@@ -925,4 +926,48 @@ export function normalizar(
   itens = espelharOpcoes(estado.orc, itens, ctx.novoId)
   itens = limparCampos(itens)
   return resultado(comItens(estado, itens), dupla.dividiu ? AVISO_VERSAO_DUPLA : null)
+}
+
+// ---------------------------------------------------------------------------
+// O que a tela mostra em cada bloco (R14–R16, R19, R22)
+
+/** R19 (`fmtOpts` l. 165): as 6 formatações; Certificada sem "Imagens em texto corrido". O valor atual fica. */
+export function formatacoesDoServico(servico: Servico, atual: Formatacao | null = null): Formatacao[] {
+  const todas: Formatacao[] = [
+    'nao_aplicavel',
+    'texto_corrido',
+    'diagramacao',
+    'editoracao',
+    'imagens_diagramadas',
+    'imagens_texto_corrido',
+  ]
+  const lista = servico === 'certificada' ? todas.filter((f) => f !== 'imagens_texto_corrido') : todas
+  return atual && !lista.includes(atual) ? [...lista, atual] : lista
+}
+
+/** R15: "+ outra parte" só na resposta "Não" e nunca em Apostilamento ou Vídeo. */
+export function podeAdicionarParte(orc: Pick<OrcamentoGravavel, 'mesmoServicoEPar' | 'itens'>, n: number): boolean {
+  const it = orc.itens[n]
+  return (
+    orc.mesmoServicoEPar === false &&
+    !!it &&
+    !(n > 0 && it.origemExtraDe) &&
+    it.servico !== 'apostilamento' &&
+    it.servico !== 'video'
+  )
+}
+
+/** R16: "+ idioma" embaixo de De, fora de opções, Revisão, Transcrição, Vídeo e Apostilamento. */
+export function podeAdicionarOrigem(orc: Pick<OrcamentoGravavel, 'comOpcoes' | 'itens'>, n: number): boolean {
+  const it = orc.itens[n]
+  if (!it || (n > 0 && it.origemExtraDe) || opcoesAtivas(orc.comOpcoes, orc.itens)) return false
+  return temPar(it.servico) && it.servico !== 'video'
+}
+
+/** R22 (`durTxt` l. 184): "Total: 3 min 0 s · ≈ 480 palavras (estimativa de 160 palavras por minuto)". */
+export function textoDaDuracao(item: Pick<ItemGravavel, 'videos'>): string {
+  const t = item.videos.reduce((soma, v) => soma + (v.duracaoSeg ?? 0), 0)
+  if (!t) return 'Total: —'
+  const palavras = palavrasEstimadas(t).toLocaleString('pt-BR')
+  return `Total: ${Math.floor(t / 60)} min ${t % 60} s · ≈ ${palavras} palavras (estimativa de ${PALAVRAS_POR_MINUTO} palavras por minuto)`
 }
