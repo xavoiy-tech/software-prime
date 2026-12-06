@@ -24,6 +24,8 @@
     "test:watch": "vitest",
     "deploy": "npm run build && wrangler deploy",
     "db:push": "supabase db push --remote",
+    "fn:deploy": "supabase functions deploy logins --use-api",
+    "fn:deploy:hml": "supabase functions deploy logins --use-api --remote=bmxhkptivwrtmfisieyi",
     "db:types": "supabase gen types --lang=typescript --remote > src/lib/database.types.ts"
   },
   "dependencies": {

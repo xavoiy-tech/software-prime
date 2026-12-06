@@ -24,7 +24,8 @@ Sistema web interno da **Prime Translations** que substitui as planilhas de orç
 | Login de teste na homologação | `npm run criar-usuario:hml -- <usuario> "<Nome>" <perfil>` (lê `.env.homologacao`) |
 | Aplicar migrações no Supabase (produção; só com autorização) | `npm run db:push` (pede confirmação no terminal; o Claude, autorizado, usa `npm run db:push -- --yes`) |
 | Gerar tipos do banco | `npm run db:types` |
-| Criar login | `npm run criar-usuario -- <usuario> "<Nome>" <perfil> [num]` |
+| Criar login (só o primeiro de coordenação e emergências; no dia a dia, tela **Acessos**) | `npm run criar-usuario -- <usuario> "<Nome>" <perfil> [num]` |
+| Publicar a Edge Function `logins` | homologação: `npm run fn:deploy:hml` · produção (só com autorização): `npm run fn:deploy`. Uma vez por projeto, com autorização: `npx supabase secrets set LOGIN_DOMAIN=<igual a VITE_LOGIN_DOMAIN> ORIGENS_PERMITIDAS=<endereços> --remote=<ref>` |
 
 No Windows PowerShell a política de execução bloqueia `npm.ps1`/`npx.ps1`: use `npm.cmd` / `npx.cmd` (ou `& "C:\Program Files\nodejs\npm.cmd" ...`). Rode sempre a partir da pasta do projeto. Se `node`/`npx` não forem encontrados num shell novo, recarregue o PATH: `$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`.
 

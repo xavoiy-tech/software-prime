@@ -53,5 +53,14 @@ alter table public.exemplos enable row level security;
 
 ## Login por usuário
 - O app converte `usuario` em `usuario@VITE_LOGIN_DOMAIN` (`src/lib/supabase.ts`).
-- Cadastro aberto desligado (`enable_signup: false`). Contas: `npm run criar-usuario -- <usuario> "<Nome>" <perfil> [num]` (pede a senha no terminal). Mais tarde, uma tela/Edge Function só para a coordenação.
-- Redefinição de senha: pela coordenação (mesmo script), não por e-mail.
+- Cadastro aberto desligado (`enable_signup: false`).
+- **No dia a dia (T-19)**: a coordenação usa a tela **Acessos** (link no topo, só coordenação), que chama a Edge Function `logins` (`supabase/functions/logins/`): criar login de pessoa interna ativa, redefinir senha, desativar e reativar o acesso. Regras de usuário e senha em `src/domain/logins.ts` (a função importa o mesmo módulo, que por isso não tem imports).
+- Desativar = `pessoas.login_desativado_em` (corta a RLS via `perfil_atual()`) + banimento no Auth (`ban_duration`). Nunca apagar o usuário do Auth.
+- `user_id`, `usuario` e `login_desativado_em` são protegidos pelo gatilho `pessoas_protege_login`: pelo app ninguém os altera; só a chave de serviço (Edge Function, scripts) e o dono do banco.
+- O script `npm run criar-usuario -- <usuario> "<Nome>" <perfil> [num]` (pede a senha no terminal) fica para o primeiro login de coordenação (sem coordenação não há quem use a tela) e para emergências. Redefinição de senha: pela coordenação, nunca por e-mail.
+- Publicar a função: `npm run fn:deploy:hml` (homologação) e `npm run fn:deploy` (produção, só com autorização). Checklist de publicação em cada projeto (uma vez, com autorização), **os dois segredos**:
+  - `LOGIN_DOMAIN` = o mesmo valor de `VITE_LOGIN_DOMAIN` (sem ele, "Criar login" responde "O servidor não está configurado").
+  - `ORIGENS_PERMITIDAS` = endereços do sistema separados por vírgula; aceita `*` num trecho. Homologação: `http://localhost:5173,https://pr-*-prime-sistema.prime-sistema.workers.dev`. Produção: `https://prime-sistema.prime-sistema.workers.dev` (mais o domínio próprio, quando houver). Sem ele, só `localhost:5173` chama a função e a tela mostra "Não foi possível falar com o servidor." (o log da função avisa que o segredo falta).
+  - Comando: `npx supabase secrets set LOGIN_DOMAIN=<valor> ORIGENS_PERMITIDAS=<lista> --remote=<ref>`; conferir os nomes com `npx supabase secrets list --remote=<ref>`. `SUPABASE_URL` e as chaves já vêm do Supabase.
+- Redefinir senha grava `pessoas.senha_redefinida_em` (função `login_registrar_senha`), para a auditoria mostrar quem redefiniu e de quem; a senha nunca vai para o banco. O log da função registra só ação, id do autor e id da pessoa.
+- **Emergência, login sem dono**: se a função cair entre criar o usuário no Auth e ligá-lo à pessoa, sobra um usuário no Auth sem pessoa, e "Criar login" com aquele usuário passa a responder "Este usuário já existe.". Conferir no painel do Supabase (Authentication → Users) que o e-mail `<usuario>@<domínio>` não está em nenhuma `pessoas.user_id` e apagar esse usuário lá (único caso em que se apaga um usuário do Auth).

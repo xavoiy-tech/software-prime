@@ -824,6 +824,7 @@ export type Database = {
           funcao: string | null
           id: string
           id_legado: string | null
+          login_desativado_em: string | null
           nome: string
           nome_assinatura: string | null
           num: string | null
@@ -831,6 +832,7 @@ export type Database = {
           origem: Database["public"]["Enums"]["origem_registro"]
           pendente: boolean
           perfil: Database["public"]["Enums"]["perfil"] | null
+          senha_redefinida_em: string | null
           telefone: string | null
           tipo: Database["public"]["Enums"]["tipo_pessoa"]
           user_id: string | null
@@ -847,6 +849,7 @@ export type Database = {
           funcao?: string | null
           id?: string
           id_legado?: string | null
+          login_desativado_em?: string | null
           nome: string
           nome_assinatura?: string | null
           num?: string | null
@@ -854,6 +857,7 @@ export type Database = {
           origem?: Database["public"]["Enums"]["origem_registro"]
           pendente?: boolean
           perfil?: Database["public"]["Enums"]["perfil"] | null
+          senha_redefinida_em?: string | null
           telefone?: string | null
           tipo?: Database["public"]["Enums"]["tipo_pessoa"]
           user_id?: string | null
@@ -869,6 +873,7 @@ export type Database = {
           funcao?: string | null
           id?: string
           id_legado?: string | null
+          login_desativado_em?: string | null
           nome?: string
           nome_assinatura?: string | null
           num?: string | null
@@ -876,6 +881,7 @@ export type Database = {
           origem?: Database["public"]["Enums"]["origem_registro"]
           pendente?: boolean
           perfil?: Database["public"]["Enums"]["perfil"] | null
+          senha_redefinida_em?: string | null
           telefone?: string | null
           tipo?: Database["public"]["Enums"]["tipo_pessoa"]
           user_id?: string | null
@@ -1117,6 +1123,25 @@ export type Database = {
       }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }
       faixas_validas: { Args: { f: Json }; Returns: boolean }
+      login_autor_valido: { Args: { p_autor: string }; Returns: boolean }
+      login_definir_desativado: {
+        Args: { p_autor: string; p_desativado: boolean; p_pessoa: string }
+        Returns: undefined
+      }
+      login_registrar_senha: {
+        Args: { p_autor: string; p_pessoa: string }
+        Returns: undefined
+      }
+      login_vincular: {
+        Args: {
+          p_autor: string
+          p_perfil: Database["public"]["Enums"]["perfil"]
+          p_pessoa: string
+          p_user_id: string
+          p_usuario: string
+        }
+        Returns: undefined
+      }
       perfil_atual: {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["perfil"]
