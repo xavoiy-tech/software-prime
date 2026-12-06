@@ -26,7 +26,8 @@ Substituir as planilhas (Numeração, Controle de Jobs, Executores Internos, Con
 |---|---|---|
 | Local | http://localhost:5173 | `npm run dev` com `.env.local` |
 | Produção (provisório) | https://prime-sistema.prime-sistema.workers.dev | `npm run deploy` (Worker `prime-sistema`) |
-| Supabase | projeto `prime-sistema`, ref `vuufhfsmxezfysqrhbiw` | região São Paulo (sa-east-1), org `xavoiy-tech` |
+| Supabase (produção) | projeto `prime-sistema`, ref `vuufhfsmxezfysqrhbiw` | região São Paulo (sa-east-1), org `xavoiy-tech`. Ligado ao repositório (`supabase/.temp`) |
+| Supabase (homologação) | projeto `xavoiy-tech prime`, ref `bmxhkptivwrtmfisieyi` | EUA (us-west-2), mesma org. Para testes, CI e prévias; nunca recebe dados reais. Comandos com `--remote=bmxhkptivwrtmfisieyi` (não relinkar o repositório) |
 | GitHub | https://github.com/xavoiy-tech/software-prime | privado, branch `main` |
 
 Segurança verificada em 05/12/2026: sem login não se lê nem grava em `pessoas` (RLS) e o cadastro aberto está bloqueado. MFA (TOTP) do Supabase segue habilitado.
