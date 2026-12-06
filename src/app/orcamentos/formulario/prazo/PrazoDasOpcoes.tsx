@@ -1,6 +1,6 @@
 import { type ContextoDoPrazo, digitarDiasDaOpcao, type SituacaoDoPrazo } from '@/domain/orcamento/formularioPrazo'
-import { CampoNumero } from '../CamposDoBloco'
 import { useFormularioOrcamento } from '../ProvedorDoFormulario'
+import { CampoDias } from './CampoDias'
 import { FRASE_CONFERIR_FORNECEDOR } from './DiasDoPrazo'
 
 /** Prazo ideal ou fatal de cada opção: uma linha por opção; o prazo geral é a maior data (R11). */
@@ -13,9 +13,9 @@ export function PrazoDasOpcoes({ ctx, situacao }: { ctx: ContextoDoPrazo; situac
       {situacao.porOpcao.map((o) => (
         <div
           key={o.indice}
-          className={`orc-prazo-linha${situacao.confirmarComFornecedor && !o.manual && o.dias !== null ? ' orc-prazo-confirmar' : ''}`}
+          className={`orc-prazo-linha${situacao.confirmarComFornecedor && o.sugestao.tipo === 'manual_fornecedor' && !o.manual && o.dias !== null ? ' orc-prazo-confirmar' : ''}`}
         >
-          <CampoNumero
+          <CampoDias
             rotulo={`${o.rotulo} *`}
             valor={o.dias}
             aoMudar={(dias) => alterar((e) => digitarDiasDaOpcao(e, o.indice, dias, ctx))}

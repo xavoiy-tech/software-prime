@@ -224,8 +224,14 @@ export function situacaoDoPrazo(orc: OrcamentoGravavel, ctx: ContextoDoPrazo): S
 
   const sugeridaOuPrazo = orc.prazo ?? dataSugerida
   const fornecedores = soInterpretacao ? [] : linhasDosFornecedores(orc, ctx, comOpcoes)
+  // Com opções, só conta a opção cuja própria sugestão é "tradutor externo".
   const stale = comOpcoes
-    ? orc.itens.some((it) => !it.prazoDaOpcao.manual && it.prazoDaOpcao.dias !== null)
+    ? orc.itens.some(
+        (it) =>
+          !it.prazoDaOpcao.manual &&
+          it.prazoDaOpcao.dias !== null &&
+          sugerirComSeguranca([itemParaPrazo(it, ctx.catalogo)], ctx).tipo === 'manual_fornecedor',
+      )
     : !orc.prazoManual && orc.prazoDias !== null
 
   return {
@@ -534,4 +540,12 @@ export function acompanharDataDaSugestao(
     ultimaAutomatica: a.ultimoAutomatico,
     aviso: a.mensagem,
   }
+}
+
+/**
+ * Texto do campo de dias úteis: enquanto a pessoa edita, o que ela digitou (inclusive vazio, sem voltar na hora
+ * para a sugestão); fora da edição, o valor guardado (R6).
+ */
+export function textoDoCampoDeDias(editando: string | null, valor: number | null): string {
+  return editando ?? (valor === null ? '' : String(valor))
 }

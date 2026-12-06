@@ -49,8 +49,10 @@ export function SecaoPrazo() {
   const situacao = useMemo(() => {
     try {
       return situacaoDoPrazo(orc, ctx)
-    } catch {
-      return null
+    } catch (erro) {
+      // Só a configuração do prazo inválida vira a frase na tela; erro de programação continua aparecendo.
+      if (erro instanceof RangeError) return null
+      throw erro
     }
   }, [orc, ctx])
 

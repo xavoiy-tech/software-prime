@@ -25,7 +25,7 @@ export function SugestaoDoPrazo({ situacao, aoUsar }: { situacao: SituacaoDoPraz
 
 /** Fornecedor externo, feriado e prazo menor que a sugestão (R13, R14, R15). */
 export function AvisosDoPrazo({ situacao }: { situacao: SituacaoDoPrazo }) {
-  const { cadastros } = useFormularioOrcamento()
+  const { cadastros, somenteLeitura } = useFormularioOrcamento()
   const nome = (codigo: string | null) => (codigo ? nomeDoIdioma(cadastros.catalogo, codigo) : null)
   return (
     <>
@@ -42,7 +42,10 @@ export function AvisosDoPrazo({ situacao }: { situacao: SituacaoDoPrazo }) {
         )
       })}
       {situacao.avisoFeriado && <p className="orc-prazo-aviso">{situacao.avisoFeriado}</p>}
-      {situacao.alertaAntesDaSugestao && <p className="orc-prazo-alerta">{situacao.alertaAntesDaSugestao}</p>}
+      {/* Só leitura mostra o que está gravado: a sugestão de hoje não vale para um prazo antigo (R17). */}
+      {situacao.alertaAntesDaSugestao && !somenteLeitura && (
+        <p className="orc-prazo-alerta">{situacao.alertaAntesDaSugestao}</p>
+      )}
     </>
   )
 }

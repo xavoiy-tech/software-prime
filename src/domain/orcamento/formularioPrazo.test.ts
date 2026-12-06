@@ -15,6 +15,7 @@ import {
   itensParaPrazo,
   sincronizarPrazo,
   situacaoDoPrazo,
+  textoDoCampoDeDias,
   usarSugestaoDoPrazo,
 } from './formularioPrazo'
 import { type CotacaoGravavel, type ItemGravavel, novoItemGravavel, novoOrcamento } from './gravacao'
@@ -136,9 +137,10 @@ describe('base e feriado (R6, R14)', () => {
   })
 
   it('feriado em fim de semana não aparece', () => {
-    const ctx = contexto('2026-09-01')
-    // 07/09/2026 é segunda; 12/10/2026 também. Nenhum feriado em fim de semana entre 04/09 e 06/09.
-    const e = estado([traducao('a')], { prazoTipo: 'data', prazo: '2026-09-06', prazoCliente: '2026-09-06' })
+    const ctx = contexto('2026-11-13')
+    // 15/11/2026 (Proclamação da República) é domingo: não conta nem aparece.
+    expect(ctx.calendario.nomeDoFeriado('2026-11-15')).toBeDefined()
+    const e = estado([traducao('a')], { prazoTipo: 'data', prazo: '2026-11-16', prazoCliente: '2026-11-16' })
     expect(situacaoDoPrazo(e.orc, ctx).avisoFeriado).toBeNull()
   })
 })
@@ -192,6 +194,24 @@ describe('acompanhar a sugestão (R2, R6)', () => {
   it('só digitar dias no ideal ou no fatal sem opções vale', () => {
     const e = comTipo([traducao('a')], 'data')
     expect(digitarDiasDoPrazo(e, 5, ctx).estado).toBe(e)
+  })
+})
+
+describe('campo de dias enquanto se edita (R6)', () => {
+  const ctx = contexto()
+
+  it('apagado, o campo fica vazio na edição e o prazo já segue a sugestão; ao sair mostra a sugestão', () => {
+    const digitado = digitarDiasDoPrazo(comTipo([traducao('a')], 'ideal'), 5, ctx).estado
+    expect(textoDoCampoDeDias('5', digitado.orc.prazoDias)).toBe('5')
+    const apagado = digitarDiasDoPrazo(digitado, null, ctx).estado
+    expect(apagado.orc).toMatchObject({ prazoDias: 2, prazoManual: false })
+    expect(textoDoCampoDeDias('', apagado.orc.prazoDias)).toBe('')
+    // depois de apagar, digitar 7 vale 7 (e não 27)
+    const sete = digitarDiasDoPrazo(apagado, 7, ctx).estado
+    expect(textoDoCampoDeDias('7', sete.orc.prazoDias)).toBe('7')
+    expect(sete.orc.prazoDias).toBe(7)
+    expect(textoDoCampoDeDias(null, apagado.orc.prazoDias)).toBe('2')
+    expect(textoDoCampoDeDias(null, null)).toBe('')
   })
 })
 
@@ -551,6 +571,30 @@ describe('fornecedor externo (R8, R13)', () => {
     expect(situacaoDoPrazo(sincronizado.orc, ctx).confirmarComFornecedor).toBe(true)
     const digitado = digitarDiasDoPrazo(sincronizado, 3, ctx).estado
     expect(situacaoDoPrazo(digitado.orc, ctx).confirmarComFornecedor).toBe(false)
+  })
+
+  it('com opções, só a opção com tradutor externo pede conferência', () => {
+    const e = estado([traducao('a'), japones('b', null)], {
+      comOpcoes: true,
+      prazoTipo: 'ideal',
+    })
+    const base = sincronizarPrazo(e, ctx)
+    const comDias = {
+      ...base,
+      orc: {
+        ...base.orc,
+        itens: base.orc.itens.map((it) => ({
+          ...it,
+          prazoDaOpcao: { dias: 3, data: '2026-12-10', clienteDias: 4, manual: false },
+        })),
+      },
+    }
+    const s = situacaoDoPrazo(comDias.orc, ctx)
+    expect(s.confirmarComFornecedor).toBe(true)
+    expect(s.porOpcao.map((o) => o.sugestao.tipo)).toEqual(['calculada', 'manual_fornecedor'])
+    // só a opção 1 (normal) com dias antigos, sem tradutor externo: nada a conferir
+    const soNormal = { ...comDias.orc, itens: [comDias.orc.itens[0], { ...comDias.orc.itens[0], id: 'c' }] }
+    expect(situacaoDoPrazo(soNormal, ctx).confirmarComFornecedor).toBe(false)
   })
 
   it('sem sugestão manual não pede conferência', () => {

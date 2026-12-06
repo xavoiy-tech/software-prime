@@ -1,7 +1,7 @@
 import { formatarData } from '@/domain/formato'
 import { type ContextoDoPrazo, digitarDiasDoPrazo, type SituacaoDoPrazo } from '@/domain/orcamento/formularioPrazo'
-import { CampoNumero } from '../CamposDoBloco'
 import { useFormularioOrcamento } from '../ProvedorDoFormulario'
+import { CampoDias } from './CampoDias'
 
 export const FRASE_CONFERIR_FORNECEDOR = 'Há tradutor externo: confira o prazo com o fornecedor.'
 
@@ -9,7 +9,7 @@ export const FRASE_CONFERIR_FORNECEDOR = 'Há tradutor externo: confira o prazo 
 export function ParaOCliente({ situacao }: { situacao: SituacaoDoPrazo }) {
   const { estado } = useFormularioOrcamento()
   const { orc } = estado
-  const pronto = orc.prazoTipo === 'data' ? orc.prazo !== null : orc.prazoDias !== null
+  const pronto = orc.prazoTipo === 'data' ? orc.prazo !== null : orc.prazoDias !== null || orc.prazoCliente !== null
   if (!situacao.textoCliente || !pronto) return null
   return (
     <p className="orc-prazo-cliente">
@@ -26,7 +26,7 @@ export function DiasDoPrazo({ ctx, situacao }: { ctx: ContextoDoPrazo; situacao:
   return (
     <div className="orc-prazo-bloco" {...registrarCampo({ nome: 'prazoCliente' })}>
       <div className={`orc-prazo-linha${situacao.confirmarComFornecedor ? ' orc-prazo-confirmar' : ''}`}>
-        <CampoNumero
+        <CampoDias
           rotulo={`${orc.prazoTipo === 'fatal' ? 'Prazo fatal' : 'Prazo ideal'} *`}
           valor={orc.prazoDias}
           aoMudar={(dias) => alterar((e) => digitarDiasDoPrazo(e, dias, ctx))}
