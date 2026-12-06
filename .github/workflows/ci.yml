@@ -226,7 +226,7 @@ jobs:
             exit 0
           fi
           mudados=$(git diff --name-only "origin/$BASE"...HEAD)
-          if echo "$mudados" | grep -Eq '^(src/|e2e/|package\.json$|package-lock\.json$|playwright\.config\.mjs$)'; then
+          if echo "$mudados" | grep -Eq '^(src/|e2e/|\.github/workflows/|package\.json$|package-lock\.json$|playwright\.config\.mjs$)'; then
             echo "rodar=sim" >> "$GITHUB_OUTPUT"
           else
             echo "rodar=nao" >> "$GITHUB_OUTPUT"
@@ -270,12 +270,3 @@ jobs:
           [ "$faltam" = 0 ] || exit 1
           npx vite build
           npm run teste:e2e
-
-      - name: Guardar o relatório de falha
-        if: failure()
-        uses: actions/upload-artifact@v5
-        with:
-          name: e2e-falhas
-          path: test-results/
-          if-no-files-found: ignore
-          retention-days: 7

@@ -9,7 +9,8 @@ export default defineConfig({
   retries: 1,
   workers: 1,
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure' },
+  // Sem trace, captura de tela nem vídeo: eles guardariam a senha digitada. Só o relatório em texto (list).
+  use: { baseURL: 'http://localhost:4173', trace: 'off', screenshot: 'off', video: 'off' },
   webServer: {
     command: 'npx vite preview --port 4173 --strictPort',
     url: 'http://localhost:4173',
