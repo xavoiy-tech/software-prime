@@ -11,7 +11,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 |---|---|---|---|---|---|---|---|---|
 | T-01 | Fluxo de trabalho: portões, painel de tarefas e agente gerente | infra | 0 | dificil | concluida | [spec](tarefas/T-01.md) | #1 | 2026-12-05 |
 | T-02 | Homologação: reaproveitar o projeto Supabase antigo (xavoiy-tech prime) | infra | 0 | media | concluida |  | #3 | 2026-12-05 |
-| T-03 | Prévia por PR na Cloudflare e deploy pelo GitHub Actions | infra | 0 | dificil | planejada | [spec](tarefas/T-03.md) |  | 2026-12-05 |
+| T-03 | Prévia por PR na Cloudflare e deploy pelo GitHub Actions | infra | 0 | dificil | em-andamento | [spec](tarefas/T-03.md) |  | 2026-12-05 |
 | T-04 | Testes de RLS por perfil contra a homologação, no CI | infra | 1 | dificil | backlog | [spec](tarefas/T-04.md) |  | 2026-12-05 |
 | T-05 | Responder com a Fernanda as contradições de docs/12 seção 3 | decisao |  |  | backlog |  |  | 2026-12-05 |
 | T-06 | Receber a exportação do protótipo (dados/prime-dados-*.json) | decisao |  |  | backlog |  |  | 2026-12-05 |
@@ -24,7 +24,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-13 | Dias úteis e feriados (regra de domínio e tabela de feriados) | feat | 1 | dificil | concluida | [spec](tarefas/T-13.md) | #4 | 2026-12-05 |
 | T-14 | Configurações da empresa (CNPJ, Pix, assinaturas e cargos, preços de cartório, imposto padrão) | feat | 1 | media | planejada | [spec](tarefas/T-14.md) |  | 2026-12-05 |
 | T-15 | Auditoria de alterações (histórico de quem mudou o quê) | infra | 1 | dificil | planejada | [spec](tarefas/T-15.md) |  | 2026-12-05 |
-| T-16 | Equipe interna: cadastro, perfis e capacidades por etapa | feat | 1 | dificil | planejada | [spec](tarefas/T-16.md) |  | 2026-12-05 |
+| T-16 | Equipe interna: cadastro, perfis e capacidades por etapa | feat | 1 | dificil | em-andamento | [spec](tarefas/T-16.md) |  | 2026-12-05 |
 | T-17 | Executores externos: pares, regras de cobrança, pagamento e dados bancários restritos | feat | 1 | dificil | planejada | [spec](tarefas/T-17.md) |  | 2026-12-05 |
 | T-18 | Clientes: cadastro, solicitantes, condições comerciais e tabela de preço | feat | 1 | dificil | planejada | [spec](tarefas/T-18.md) |  | 2026-12-05 |
 | T-19 | Gestão de logins pela coordenação (criar, redefinir senha, desativar) | feat | 1 | muito-complexa | planejada | [spec](tarefas/T-19.md) |  | 2026-12-05 |
