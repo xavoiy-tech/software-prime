@@ -72,8 +72,9 @@ Nova regra objetiva que se repete nas revisões? Vira guarda (script), não inst
 - Hooks de git em `.githooks/` (ativados por `npm install` via `prepare`): `pre-commit` roda o verify, `commit-msg` exige `T-xx: `, e `pre-push` bloqueia código direto na main e branch fora do padrão.
 - `.claude/settings.json`:
   - **pede confirmação** para deploy (`npm run deploy`, `npm run pr -- deploy`, `gh workflow run`), `db push`, `config push` e merge de PR;
-- O workflow de produção só roda por disparo manual e recusa qualquer ref diferente de `main`.
   - **bloqueia** leitura de `dados/`, planilhas, fichas e `.env.local`, além de `--force` e `--no-verify`.
+- O workflow de produção só roda por disparo manual e recusa qualquer ref diferente de `main`.
+- **Risco aceito (prévia por PR):** o job `previa` roda com o segredo `CLOUDFLARE_API_TOKEN` em todo PR do próprio repositório, **antes** da revisão. Um PR que altere o workflow poderia usar o token. Mitigações: o token só tem a permissão "Edit Cloudflare Workers"; todo PR que mexe em `.github/workflows/` recebe `precisa-revisao` e o revisor confere o workflow; o repositório é privado e PRs de fora (forks) não recebem segredos nem rodam o job.
 - Com GitHub Pro (ou repositório na organização da Prime com plano pago), dá para tornar o check do CI obrigatório também no servidor.
 
 ## 6. Economia de tokens: regras práticas

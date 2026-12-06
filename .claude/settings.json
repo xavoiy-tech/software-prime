@@ -50,6 +50,7 @@
       "PowerShell(gh pr merge *)",
       "PowerShell(npm.cmd run pr -- deploy)",
       "PowerShell(npm.cmd run pr -- deploy *)",
+      "PowerShell(npm run pr -- deploy)",
       "PowerShell(npm run pr -- deploy *)",
       "PowerShell(gh workflow run *)"
     ],
