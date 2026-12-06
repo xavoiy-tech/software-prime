@@ -12,7 +12,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-01 | Fluxo de trabalho: portões, painel de tarefas e agente gerente | infra | 0 | dificil | concluida | [spec](tarefas/T-01.md) | #1 | 2026-12-05 |
 | T-02 | Homologação: reaproveitar o projeto Supabase antigo (xavoiy-tech prime) | infra | 0 | media | concluida |  | #3 | 2026-12-05 |
 | T-03 | Prévia por PR na Cloudflare e deploy pelo GitHub Actions | infra | 0 | dificil | concluida | [spec](tarefas/T-03.md) | #7 | 2026-12-06 |
-| T-04 | Testes de RLS por perfil contra a homologação, no CI | infra | 1 | dificil | planejada | [spec](tarefas/T-04.md) |  | 2026-12-06 |
+| T-04 | Testes de RLS por perfil contra a homologação, no CI | infra | 1 | dificil | em-andamento | [spec](tarefas/T-04.md) |  | 2026-12-06 |
 | T-05 | Responder com a Fernanda as contradições de docs/12 seção 3 | decisao |  |  | backlog |  |  | 2026-12-05 |
 | T-06 | Receber a exportação do protótipo (dados/prime-dados-*.json) | decisao |  |  | cancelada |  |  | 2026-12-06 |
 | T-07 | Decidir domínio próprio | decisao |  |  | backlog |  |  | 2026-12-05 |
@@ -50,7 +50,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-39 | N-07: Geração das etapas do job (regra) | feat | 3 | dificil | concluida | [spec](tarefas/T-39.md) | #13 | 2026-12-05 |
 | T-40 | N-08: Regras do calendário | feat | 6 | dificil | concluida | [spec](tarefas/T-40.md) | #11 | 2026-12-05 |
 | T-41 | N-09: Janela que não perde o que foi digitado ao fechar | feat | 6 | media | concluida |  | #10 | 2026-12-05 |
-| T-42 | N-10: Numeração de orçamentos e jobs no banco | feat | 1 | muito-complexa | planejada | [spec](tarefas/T-42.md) |  | 2026-12-06 |
+| T-42 | N-10: Numeração de orçamentos e jobs no banco | feat | 1 | muito-complexa | em-andamento | [spec](tarefas/T-42.md) |  | 2026-12-06 |
 | T-43 | N-11: Subtotais de cada item do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-43.md) | #21 | 2026-12-06 |
 | T-44 | N-12: Total do orçamento, opções e valor por arquivo | feat | 2 | dificil | concluida | [spec](tarefas/T-44.md) | #31 | 2026-12-06 |
 | T-45 | N-13: Andamento e status do job | feat | 3 | dificil | concluida | [spec](tarefas/T-45.md) | #19 | 2026-12-06 |
