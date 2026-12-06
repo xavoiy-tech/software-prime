@@ -1,0 +1,192 @@
+// Casos por tabela do teste de permissões (T-04). A matriz de quem lê, insere e altera vem de docs/14 §3.1 conferida
+// com as políticas das migrações. Se uma política real divergir daqui, PARE e pergunte: não ajuste o esperado só
+// para o teste passar. Exclusão: ninguém, em nenhuma tabela (AGENTS.md regra 7); isso é conferido em todas.
+//
+// Campos de cada caso:
+//   tabela        nome em public
+//   migracao      arquivo que cria a tabela (aparece na mensagem "aplique a migração")
+//   chave         coluna que identifica a linha (padrão 'id')
+//   inexistente   valor de `chave` que nunca existe (padrão: uuid zerado), para a exclusão
+//   colunaNula    coluna OBRIGATÓRIA e sem proteção de gatilho, posta em nulo na alteração (nunca grava: 23502)
+//   alvoFiltro    como achar a linha-alvo da alteração (padrão: a primeira linha que a coordenação lê)
+//   insercao      (alvo) => linha enviada na inserção; padrão {} (falha no "não nulo", depois da política)
+//   leitura, permiteInserir, permiteAlterar: perfis com permissão (coordenacao, comercial, financeiro, executor)
+//   provisorio    perfis cuja célula depende de T-20 #10 (docs/14 §3.1): se a Fernanda mudar a resposta, muda a matriz
+//
+// Nada aqui é gravado: as escritas sempre falham numa restrição da tabela (ver resultado.mjs).
+
+const C = ['coordenacao']
+const CCF = ['coordenacao', 'comercial', 'financeiro']
+const CF = ['coordenacao', 'financeiro']
+const TODOS = ['coordenacao', 'comercial', 'financeiro', 'executor']
+const NINGUEM = []
+
+const base = (migracao, extra) => ({ migracao, chave: 'id', colunaNula: 'nome', ...extra })
+
+export const TABELAS = [
+  base('20261205000000_fundacao.sql', {
+    tabela: 'pessoas',
+    alvoFiltro: { id_legado: 'rls:executor' },
+    leitura: TODOS,
+    permiteInserir: C,
+    permiteAlterar: C,
+  }),
+  base('20261206120000_equipe_interna.sql', {
+    tabela: 'funcoes',
+    chave: 'nome',
+    inexistente: '__sem_registro__',
+    colunaNula: 'ordem',
+    leitura: TODOS,
+    permiteInserir: NINGUEM, // criar função só por migração (comentário da migração; docs/14 §4)
+    permiteAlterar: C,
+  }),
+  base('20261206120000_equipe_interna.sql', {
+    tabela: 'tipos_etapa',
+    chave: 'codigo',
+    inexistente: '__sem_registro__',
+    leitura: TODOS,
+    permiteInserir: NINGUEM, // criar etapa só por migração; a coordenação altera nome, cor e ativo
+    permiteAlterar: C,
+  }),
+  base('20261206120000_equipe_interna.sql', {
+    tabela: 'pessoa_capacidades',
+    colunaNula: 'prioridade',
+    leitura: C,
+    permiteInserir: C,
+    permiteAlterar: C,
+  }),
+  base('20261205130000_feriados_extras.sql', {
+    tabela: 'feriados_extras',
+    leitura: TODOS,
+    permiteInserir: C,
+    permiteAlterar: C,
+  }),
+  base('20261206130000_auditoria.sql', {
+    tabela: 'auditoria',
+    inexistente: -1,
+    colunaNula: 'tabela',
+    leitura: C,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
+  }),
+  base('20261206140000_configuracoes_empresa.sql', {
+    tabela: 'configuracao_empresa',
+    inexistente: false,
+    colunaNula: 'moeda_precos',
+    leitura: CCF,
+    insercaoSegura: 'linha única (id = true) já existe: a inserção vazia repete a chave e o banco barra (23505)',
+    permiteInserir: NINGUEM, // a linha única já existe; ninguém insere
+    permiteAlterar: C,
+  }),
+  base('20261206140000_configuracoes_empresa.sql', {
+    tabela: 'assinaturas_consultores',
+    chave: 'pessoa_id',
+    colunaNula: 'modelo_word',
+    insercao: (alvo) => ({ pessoa_id: alvo.pessoa_id }), // repete a chave: a política passa e a chave repetida barra
+    leitura: CCF,
+    permiteInserir: C,
+    permiteAlterar: C,
+  }),
+  base('20261206150000_idiomas_formas_pagamento.sql', {
+    tabela: 'idiomas',
+    chave: 'codigo',
+    inexistente: '__sem_registro__',
+    leitura: TODOS,
+    permiteInserir: C,
+    permiteAlterar: C,
+  }),
+  base('20261206150000_idiomas_formas_pagamento.sql', {
+    tabela: 'taxas_arquivo',
+    chave: 'idioma_codigo',
+    inexistente: '__sem_registro__',
+    colunaNula: 'valor',
+    leitura: TODOS,
+    permiteInserir: C,
+    permiteAlterar: C,
+  }),
+  base('20261206150000_idiomas_formas_pagamento.sql', {
+    tabela: 'formas_pagamento',
+    chave: 'codigo',
+    inexistente: '__sem_registro__',
+    leitura: TODOS,
+    permiteInserir: C,
+    permiteAlterar: C,
+  }),
+  base('20261206150100_externos.sql', {
+    tabela: 'externos',
+    chave: 'pessoa_id',
+    colunaNula: 'categorias',
+    insercao: (alvo) => ({ pessoa_id: alvo.pessoa_id }), // o gatilho exige externo existente; "categorias" obrigatória barra
+    leitura: CCF,
+    permiteInserir: C,
+    permiteAlterar: C,
+    provisorio: ['financeiro'], // T-20 #10: financeiro lê e (por ora) não grava cadastro de externos
+  }),
+  base('20261206150100_externos.sql', {
+    tabela: 'pessoa_pares',
+    colunaNula: 'idioma_origem',
+    leitura: CCF,
+    permiteInserir: C,
+    permiteAlterar: C,
+    provisorio: ['financeiro'],
+  }),
+  base('20261206150100_externos.sql', {
+    tabela: 'regras_cobranca',
+    colunaNula: 'unidade',
+    leitura: CF,
+    permiteInserir: C,
+    permiteAlterar: C,
+    provisorio: ['financeiro'], // T-20 #10: o financeiro grava?
+  }),
+  base('20261206150100_externos.sql', {
+    tabela: 'pessoas_dados_sensiveis',
+    chave: 'pessoa_id',
+    colunaNula: 'contas',
+    leitura: CF,
+    permiteInserir: C,
+    permiteAlterar: C,
+    provisorio: ['financeiro'],
+  }),
+  base('20261206160000_clientes.sql', {
+    tabela: 'condicoes_pagamento',
+    chave: 'codigo',
+    inexistente: '__sem_registro__',
+    leitura: TODOS,
+    permiteInserir: C,
+    permiteAlterar: C,
+  }),
+  base('20261206160000_clientes.sql', {
+    tabela: 'clientes',
+    leitura: CCF,
+    permiteInserir: CCF,
+    permiteAlterar: CCF,
+    provisorio: ['financeiro'], // T-20 #10
+  }),
+  base('20261206160000_clientes.sql', {
+    tabela: 'cliente_solicitantes',
+    leitura: CCF,
+    permiteInserir: CCF,
+    permiteAlterar: CCF,
+    provisorio: ['financeiro'],
+  }),
+  base('20261206160000_clientes.sql', {
+    tabela: 'cliente_precos',
+    colunaNula: 'servico',
+    leitura: CCF,
+    permiteInserir: CCF,
+    permiteAlterar: CCF,
+    provisorio: ['financeiro'],
+  }),
+  base('20261206160000_clientes.sql', {
+    tabela: 'cliente_dados_fiscais',
+    chave: 'cliente_id',
+    colunaNula: 'criado_em', // atualizado_em não serve: o gatilho a reescreve e a alteração gravaria
+    leitura: CCF,
+    permiteInserir: CCF,
+    permiteAlterar: CCF,
+    provisorio: ['financeiro'],
+  }),
+]
+
+/** Tabelas que não precisam de caso, com o motivo (vazio hoje). */
+export const TABELAS_ISENTAS = {}

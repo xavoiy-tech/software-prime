@@ -47,6 +47,7 @@ Settings → Secrets and variables → Actions. Cadastro manual pelo desenvolved
 | `PROD_SUPABASE_URL` | variável | `https://vuufhfsmxezfysqrhbiw.supabase.co` |
 | `PROD_SUPABASE_ANON_KEY` | variável | chave anon/publishable da produção |
 | `LOGIN_DOMAIN` | variável | domínio interno do login (o mesmo `VITE_LOGIN_DOMAIN` do `.env.local`) |
+| `HML_SENHA_TESTE_RLS` | **segredo** | senha dos 5 logins de teste `rls.*` da **homologação** (T-04). Gerada por `npm run rls:preparar`, que a grava em `.env.homologacao` como `RLS_SENHA_TESTE`; cadastre o mesmo valor aqui (`npm run rls:preparar -- --enviar-github` ou à mão). Usada só pelo job `rls`. **Nunca** cadastrar chave de serviço, token da conta Supabase, senha do banco nem nada da produção. |
 
 Em Settings → Actions → General, "Workflow permissions" não pode bloquear o `GITHUB_TOKEN` de comentar em PR (o job pede `pull-requests: write`).
 

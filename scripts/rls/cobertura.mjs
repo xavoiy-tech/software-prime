@@ -1,0 +1,206 @@
+// Cobertura do teste de permissões (T-04): o que as migrações criam precisa ter caso em scripts/rls/casos/.
+// Funções puras (recebem o texto SQL). O `cobertura.test.mjs` aplica a regra às migrações reais, no `npm run verify`.
+
+/** Tira comentários de linha (-- ...) e de bloco. */
+export function semComentarios(sql) {
+  return sql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '')
+}
+
+/** Nomes das tabelas criadas no schema public (`create table public.x`, `create table x`, com `if not exists`). */
+export function tabelasDasMigracoes(texto) {
+  const sql = semComentarios(texto)
+  const nomes = new Set()
+  for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?(?:"?([a-z0-9_]+)"?\.)?"?([a-z0-9_]+)"?/gi)) {
+    const schema = (m[1] ?? 'public').toLowerCase()
+    if (schema === 'public') nomes.add(m[2].toLowerCase())
+  }
+  return [...nomes].sort()
+}
+
+/** Tabelas criadas e depois removidas (`drop table`) não precisam de caso. */
+function tabelasRemovidas(texto) {
+  const sql = semComentarios(texto)
+  return new Set(
+    [...sql.matchAll(/drop\s+table\s+(?:if\s+exists\s+)?(?:public\.)?"?([a-z0-9_]+)"?/gi)].map((m) =>
+      m[1].toLowerCase(),
+    ),
+  )
+}
+
+/**
+ * Funções com `grant execute ... to authenticated` e/ou `service_role` (executáveis por alguém de fora do banco).
+ * Funções só revogadas (gatilhos) não aparecem. @returns {string[]} nomes ordenados
+ */
+export function funcoesExecutaveis(texto) {
+  const sql = semComentarios(texto)
+  const nomes = new Set()
+  for (const m of sql.matchAll(
+    /grant\s+execute\s+on\s+function\s+(?:public\.)?"?([a-z0-9_]+)"?\s*\([^)]*\)\s+to\s+([^;]+);/gi,
+  )) {
+    if (/\b(authenticated|service_role)\b/i.test(m[2])) nomes.add(m[1].toLowerCase())
+  }
+  return [...nomes].sort()
+}
+
+/**
+ * Confere a cobertura. @returns {string[]} problemas (vazio = tudo coberto)
+ */
+export function conferirCobertura({
+  tabelas,
+  funcoes,
+  casosTabelas,
+  casosFuncoes,
+  isentasTabelas = {},
+  isentasFuncoes = {},
+}) {
+  const problemas = []
+  const comCaso = new Set(casosTabelas)
+  const comCasoFuncao = new Set(casosFuncoes)
+  for (const t of tabelas) {
+    if (!comCaso.has(t) && !isentasTabelas[t]) {
+      problemas.push(
+        `tabela "${t}" criada em supabase/migrations/ sem caso de permissão em scripts/rls/casos/tabelas.mjs (ou isenção com motivo)`,
+      )
+    }
+  }
+  for (const f of funcoes) {
+    if (!comCasoFuncao.has(f) && !isentasFuncoes[f]) {
+      problemas.push(
+        `função "${f}" executável por authenticated/service_role sem caso em scripts/rls/casos/funcoes.mjs (ou isenção com motivo)`,
+      )
+    }
+  }
+  for (const t of casosTabelas)
+    if (!tabelas.includes(t)) problemas.push(`caso de tabela "${t}" não existe nas migrações`)
+  for (const f of casosFuncoes)
+    if (!funcoes.includes(f)) problemas.push(`caso de função "${f}" não existe nas migrações`)
+  for (const [nome, motivo] of [...Object.entries(isentasTabelas), ...Object.entries(isentasFuncoes)]) {
+    if (!String(motivo).trim()) problemas.push(`isenção de "${nome}" sem motivo escrito`)
+  }
+  return problemas
+}
+
+/** Funções criadas em public que NÃO são gatilho (`returns trigger` não é chamável pela API). Nomes ordenados. */
+export function funcoesCriadas(texto) {
+  const sql = semComentarios(texto)
+  const nomes = new Set()
+  for (const m of sql.matchAll(
+    /create\s+(?:or\s+replace\s+)?function\s+(?:public\.)?"?([a-z0-9_]+)"?\s*\(([\s\S]*?)\)\s*returns\s+([a-z_.]+)/gi,
+  )) {
+    if (m[3].toLowerCase() !== 'trigger') nomes.add(m[1].toLowerCase())
+  }
+  return [...nomes].sort()
+}
+
+/** Funções com `revoke ... on function public.x(...) from ...`: devolve { anon, todos } (nomes). */
+function revogacoes(texto) {
+  const sql = semComentarios(texto)
+  const anon = new Set()
+  const todos = new Set()
+  for (const m of sql.matchAll(
+    /revoke\s+(?:all|execute)\s+on\s+function\s+(?:public\.)?"?([a-z0-9_]+)"?\s*\([^)]*\)\s+from\s+([^;]+);/gi,
+  )) {
+    const nome = m[1].toLowerCase()
+    const alvos = m[2]
+    if (/\banon\b/i.test(alvos)) anon.add(nome)
+    if (/\banon\b/i.test(alvos) && /\bauthenticated\b/i.test(alvos)) todos.add(nome)
+  }
+  return { anon, todos }
+}
+
+/**
+ * Função nova sem decisão explícita de permissão. Na Supabase, função criada em public nasce executável por anon e
+ * authenticated; só vale o que a migração escreve. Para toda função que não é gatilho exige:
+ *   - revoke execute ... from ... anon, authenticated (fica só do banco); OU
+ *   - grant execute para quem pode (aí precisa de caso de função) E revoke que inclua anon (o visitante nunca executa).
+ * @returns {string[]} problemas
+ */
+export function conferirFuncoesSemDecisao(texto) {
+  const { anon, todos } = revogacoes(texto)
+  const comGrant = new Set(funcoesExecutaveis(texto))
+  const problemas = []
+  for (const f of funcoesCriadas(texto)) {
+    if (comGrant.has(f)) {
+      if (!anon.has(f)) {
+        problemas.push(
+          `função "${f}" tem grant mas não tem "revoke execute ... from public, anon": o visitante a executaria`,
+        )
+      }
+    } else if (!todos.has(f)) {
+      problemas.push(
+        `função "${f}" sem decisão de permissão: acrescente "revoke execute on function ... from public, anon, authenticated" (ou grant para quem pode, com caso em scripts/rls/casos/funcoes.mjs)`,
+      )
+    }
+  }
+  return problemas
+}
+
+/** Colunas de uma tabela, lidas do create table. @returns {Map<string, {naoNula: boolean, padrao: boolean, gerada: boolean}> | null} */
+export function colunasDaTabela(texto, tabela) {
+  const sql = semComentarios(texto)
+  const re = new RegExp(`create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?(?:public\\.)?"?${tabela}"?\\s*\\(`, 'i')
+  const m = re.exec(sql)
+  if (!m) return null
+  const partes = []
+  let atual = ''
+  let nivel = 1
+  for (let i = m.index + m[0].length; i < sql.length; i++) {
+    const c = sql[i]
+    if (c === '(') nivel++
+    if (c === ')') {
+      nivel--
+      if (nivel === 0) break
+    }
+    if (c === ',' && nivel === 1) {
+      partes.push(atual)
+      atual = ''
+    } else {
+      atual += c
+    }
+  }
+  partes.push(atual)
+
+  const colunas = new Map()
+  for (const bruto of partes) {
+    const parte = bruto.trim()
+    if (!parte || /^(constraint|primary|unique|check|foreign|exclude)\b/i.test(parte)) continue
+    const nome = /^"?([a-z0-9_]+)"?/i.exec(parte)?.[1]?.toLowerCase()
+    if (!nome) continue
+    colunas.set(nome, {
+      naoNula: /\bnot\s+null\b/i.test(parte) || /\bprimary\s+key\b/i.test(parte),
+      padrao: /\bdefault\b/i.test(parte) || /generated\s+(always|by\s+default)\s+as\s+identity/i.test(parte),
+      gerada: /generated\s+always\s+as\s*\(/i.test(parte),
+    })
+  }
+  return colunas
+}
+
+/**
+ * Garante que as escritas do caso NUNCA gravam (a homologação não desfaz escritas):
+ *   - `colunaNula` existe, é obrigatória (not null) e não é gerada: pôr nulo falha em vez de gravar;
+ *   - a inserção padrão ({}) precisa cair num "não nulo": existe coluna not null sem padrão; senão o caso precisa de
+ *     `insercao` explícita (repetindo uma chave existente) ou de `insercaoSegura` com o motivo escrito.
+ * @returns {string[]} problemas
+ */
+export function conferirEscritasSeguras(texto, caso) {
+  const colunas = colunasDaTabela(texto, caso.tabela)
+  if (!colunas) return [`${caso.tabela}: não achei o create table nas migrações para conferir a coluna de teste`]
+  const problemas = []
+  const alvo = colunas.get(caso.colunaNula)
+  if (!alvo) problemas.push(`${caso.tabela}: colunaNula "${caso.colunaNula}" não existe no create table`)
+  else if (!alvo.naoNula) {
+    problemas.push(`${caso.tabela}: colunaNula "${caso.colunaNula}" aceita nulo; a alteração de teste GRAVARIA`)
+  } else if (alvo.gerada) problemas.push(`${caso.tabela}: colunaNula "${caso.colunaNula}" é gerada`)
+
+  if (!caso.insercao && !String(caso.insercaoSegura ?? '').trim()) {
+    const temBarreira = [...colunas.values()].some((c) => c.naoNula && !c.padrao && !c.gerada)
+    if (!temBarreira) {
+      problemas.push(
+        `${caso.tabela}: a inserção vazia de teste GRAVARIA (nenhuma coluna obrigatória sem padrão); defina insercao() repetindo uma chave existente ou insercaoSegura com o motivo`,
+      )
+    }
+  }
+  return problemas
+}
+
+export { tabelasRemovidas }
