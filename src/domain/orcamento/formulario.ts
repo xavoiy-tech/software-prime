@@ -15,6 +15,7 @@
 import { nomeDeArquivoValido, nomesDeArquivos, palavrasEstimadas } from '../arquivos'
 import { somarDias } from '../diasUteis'
 import { PALAVRAS_POR_MINUTO } from '../laudas'
+import { normalizarValores } from './formularioValores'
 import {
   type ArquivoGravavel,
   type DestinoGravavel,
@@ -929,7 +930,9 @@ function limparCampos(itens: ItemGravavel[], novoId: () => string): ItemGravavel
  * (2) versão dupla (divide os blocos cujos idiomas mudaram em relação a `anterior`, ou todos sem `anterior`, com o
  * aviso de R17, e desfaz com `corrigirVersaoDupla`); (3) espelho das opções; (4) "mesmo arquivo" só onde pode;
  * (5) quantidade de arquivos = número de nomes (vídeo: de vídeos) e palavras do vídeo = estimativa; (6) legenda só
- * onde é possível; (7) entrega, extras e envio só na juramentada, formatação só em Simples e Certificada.
+ * onde é possível; (7) entrega, extras e envio só na juramentada, formatação só em Simples e Certificada;
+ * (8) valores (T-56): cotação só onde o destino vai para cotação externa, taxa de serviço só com extra de cartório
+ * e valor final digitado só sem opções e sem valor por arquivo.
  */
 export function normalizar(
   estado: EstadoDoFormulario,
@@ -941,7 +944,8 @@ export function normalizar(
   itens = herdarOrigens(dupla.itens, ctx.novoId)
   itens = espelharOpcoes(estado.orc, itens, ctx.novoId)
   itens = limparCampos(itens, ctx.novoId)
-  return resultado(comItens(estado, itens), dupla.dividiu ? AVISO_VERSAO_DUPLA : null)
+  const limpo = normalizarValores(comItens(estado, itens), ctx.catalogo)
+  return resultado(limpo, dupla.dividiu ? AVISO_VERSAO_DUPLA : null)
 }
 
 // ---------------------------------------------------------------------------
