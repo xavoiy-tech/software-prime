@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { catalogoDeTeste, contexto, itemCompleto, orcamento } from '@/testes/orcamento'
-import { EXTRAS_VAZIOS, type ItemOrcamento } from './item'
+import { catalogoDeTeste, contexto, item, itemCompleto, orcamento } from '@/testes/orcamento'
+import { aplicarHeranca, EXTRAS_VAZIOS, type ItemOrcamento } from './item'
 import {
   acoesDaLista,
   aguardaFornecedor,
@@ -10,7 +10,7 @@ import {
   statusDoOrcamento,
   temCotacaoEstimada,
 } from './status'
-import type { OrcamentoParaValidar } from './validacao'
+import { faltaAoSalvar, faltaDeValores, faltaParaEnvio, type OrcamentoParaValidar } from './validacao'
 
 const cat = catalogoDeTeste()
 const status = (o: OrcamentoParaValidar, ajuste: Parameters<typeof contexto>[1] = {}) =>
@@ -83,7 +83,10 @@ describe('status (R29–R32)', () => {
     for (const o of casos) {
       const s = status(o)
       expect(s).not.toBe('Aguardando informação do cliente')
-      if (s === 'Pronto para envio') expect(podeMarcarEnviado(o, contexto(o))).toBe(true)
+      if (s === 'Pronto para envio') {
+        expect(podeMarcarEnviado(o, contexto(o))).toBe(true)
+        expect(faltaAoSalvar(o, contexto(o))).toBeNull()
+      }
     }
   })
 })
@@ -136,5 +139,72 @@ describe('valor estimado (R35)', () => {
   it('alguma cotação marcada como estimada', () => {
     expect(temCotacaoEstimada([comCotacao(500, true)])).toBe(true)
     expect(temCotacaoEstimada([comCotacao(500), itemCompleto('simples', 'en', ['pt'])])).toBe(false)
+  })
+})
+
+describe('Pronto e "Enviado" exigem tudo o que o salvar exige (revisão, bloqueio 1)', () => {
+  const casos: [string, OrcamentoParaValidar][] = [
+    [
+      'Diagramação sem páginas',
+      orcamento([itemCompleto('simples', 'en', ['pt'], { formatacao: 'diagramacao', precoFormatacao: 1500 })]),
+    ],
+    ['De igual ao Para', orcamento([itemCompleto('simples', 'en', ['en'])])],
+    ['empresa sem solicitante', { ...pronto(), solicitante: null }],
+    ['agência sem solicitante', { ...pronto(), solicitante: ' ', cliente: { id: 'c', nome: 'Ag', tipo: 'agencia' } }],
+    ['cliente novo sem tipo', { ...pronto(), cliente: { id: null, nome: 'Novo', tipo: null } }],
+    ['sem consultor', { ...pronto(), consultorId: null }],
+    ['sem prazo', { ...pronto(), prazo: { tipo: 'ideal', data: null, dataCliente: null } }],
+    ['sem tipo de prazo', { ...pronto(), prazo: { tipo: null, data: '2026-12-10', dataCliente: null } }],
+    ['sem prazo ao cliente', { ...pronto(), prazo: { tipo: 'fatal', data: '2026-12-10', dataCliente: null } }],
+    [
+      'imagens diagramadas sem "quantos arquivos"',
+      orcamento([
+        itemCompleto('simples', 'en', ['pt'], {
+          formatacao: 'imagens_diagramadas',
+          imagens: 3,
+          precoFormatacao: 800,
+          formatacaoTodosArquivos: false,
+        }),
+      ]),
+    ],
+  ]
+  for (const [nome, o] of casos)
+    it(`${nome}: A completar e sem "Enviado"`, () => {
+      const ctx = contexto(o)
+      expect(faltaAoSalvar(o, ctx)).not.toBeNull()
+      expect(faltaParaEnvio(o, ctx)).not.toBeNull()
+      expect(statusDoOrcamento(o, ctx)).toBe('A completar')
+      expect(podeMarcarEnviado(o, ctx)).toBe(false)
+    })
+  it('a mensagem do "Enviado" é a primeira falta', () => {
+    const o = { ...pronto(), solicitante: null }
+    expect(faltaParaEnvio(o, contexto(o))?.campo.nome).toBe('solicitante')
+  })
+})
+
+describe('juramentada com duas origens no mesmo documento (revisão, importante 1)', () => {
+  const principal = itemCompleto('juramentada', 'en', ['pt'], {
+    entrega: 'fisico',
+    extras: {
+      ...EXTRAS_VAZIOS,
+      cdt: { valorTotal: 9000 },
+      taxaServico: 2000,
+      envio: { meio: 'correios', valor: 3500 },
+    },
+  })
+  const filho = item('juramentada', 'fr', ['pt'], { origemExtraDe: principal.id, palavras: 300 })
+  filho.destinos[0].preco = 400
+  const o = orcamento([principal, filho])
+  it('a linha do francês não pede CDT, taxa nem envio', () => {
+    expect(faltaDeValores(aplicarHeranca([principal, filho]), 1, contexto(o))).toBeNull()
+    expect(aguardaFornecedor(o.itens, cat)).toBe(false)
+    expect(statusDoOrcamento(o, contexto(o))).toBe('Pronto para envio')
+  })
+  it('sem o envio do principal continua aguardando o fornecedor', () => {
+    const semEnvio = {
+      ...principal,
+      extras: { ...principal.extras, envio: { meio: 'correios' as const, valor: null } },
+    }
+    expect(aguardaFornecedor([semEnvio, filho], cat)).toBe(true)
   })
 })

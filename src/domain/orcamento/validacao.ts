@@ -272,7 +272,9 @@ export function faltaDeValores(itens: readonly ItemOrcamento[], n: number, ctx: 
     mensagem,
     campo: alvo === undefined ? { nome, item: n } : { nome, item: n, alvo },
   })
-  if (it.servico === 'juramentada') {
+  // O "+ idioma" de origem é o mesmo documento: CDT, apostila, reconhecimento, taxa e envio são
+  // os do principal e não se pedem (nem se cobram, T-43) de novo na linha do outro idioma.
+  if (it.servico === 'juramentada' && !ehOrigemExtra(itens, n)) {
     const f = faltaDosExtras(it, n, ctx.padroesCartorio)
     if (f) return f
   }
@@ -443,6 +445,19 @@ export function bloqueioDoOrcamento(
   if (exigeFormaPagamento && orc.cliente.tipo !== 'pf' && vazio(orc.formaPagamento))
     return { mensagem: 'Valores: selecione a forma de pagamento deste cliente', campo: { nome: 'formaPagamento' } }
   return null
+}
+
+/**
+ * Primeira falta que impede o envio: tudo o que impede salvar (R26) e depois o bloqueio (R27).
+ * "Pronto para envio" e o botão "Enviado" só valem sem nenhuma delas (docs/11: orçamento
+ * incompleto nunca aparece como pronto). Serve também para a mensagem do botão "Enviado".
+ */
+export function faltaParaEnvio(
+  orc: OrcamentoParaValidar,
+  ctx: ContextoDoOrcamento,
+  opcoes: { exigeFormaPagamento?: boolean } = {},
+): Falta | null {
+  return faltaAoSalvar(orc, ctx) ?? bloqueioDoOrcamento(orc, ctx, opcoes)
 }
 
 /** R28 (`orcCompl` l. 587): cliente, consultor e prazo (dispensado só com Interpretação). */

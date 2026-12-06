@@ -15,46 +15,44 @@ import {
   aplicarHeranca,
   type CatalogoIdiomas,
   destinoDoAlvo,
+  ehOrigemExtra,
   type ItemOrcamento,
   precisaEnvio,
   vaiParaCotacao,
 } from './item'
-import {
-  bloqueioDoOrcamento,
-  type ContextoDoOrcamento,
-  type OrcamentoParaValidar,
-  orcamentoCompleto,
-} from './validacao'
+import { type ContextoDoOrcamento, faltaParaEnvio, type OrcamentoParaValidar, orcamentoCompleto } from './validacao'
 
 /** Status calculado. "Aprovado" vira job; a lista mostra o status do consultor (T-45). */
 export type StatusCalculado = Exclude<StatusOrcamento, 'Aguardando informação do cliente'> | 'Aprovado'
 
 /**
  * R10: algum alvo com cotação externa sem o valor do fornecedor, ou juramentada que precisa de
- * envio sem o valor do envio.
+ * envio sem o valor do envio. O envio do item "+ idioma" de origem é o do principal (mesmo
+ * documento): não é pedido de novo.
  */
 export function aguardaFornecedor(itens: readonly ItemOrcamento[], catalogo: CatalogoIdiomas): boolean {
   return aplicarHeranca(itens).some(
-    (it) =>
+    (it, n) =>
       alvosDoItem(it).some(
         ({ indice }) =>
           vaiParaCotacao(it, indice, catalogo) && (destinoDoAlvo(it, indice).cotacao?.fornecedorValor ?? null) === null,
       ) ||
-      (precisaEnvio(it) && (it.extras.envio?.valor ?? null) === null),
+      (!ehOrigemExtra(itens, n) && precisaEnvio(it) && (it.extras.envio?.valor ?? null) === null),
   )
 }
 
 /**
  * R29–R32: arquivado → Arquivado; com job → Aprovado; enviado → Aguardando aprovação;
- * fornecedor pendente → Aguardando informação do fornecedor; completo e sem bloqueio →
- * Pronto para envio; senão A completar (inclui o "Em preparação" do protótipo).
+ * fornecedor pendente → Aguardando informação do fornecedor; completo, sem nenhuma falta de
+ * salvar e sem bloqueio (`faltaParaEnvio`) → Pronto para envio; senão A completar (inclui o
+ * "Em preparação" do protótipo).
  */
 export function statusDoOrcamento(orc: OrcamentoParaValidar, ctx: ContextoDoOrcamento): StatusCalculado {
   if (orc.arquivadoEm) return 'Arquivado'
   if (orc.temJob) return 'Aprovado'
   if (orc.enviadoEm) return 'Aguardando aprovação'
   if (aguardaFornecedor(orc.itens, ctx.catalogo)) return 'Aguardando informação do fornecedor'
-  if (orcamentoCompleto(orc) && !bloqueioDoOrcamento(orc, ctx)) return 'Pronto para envio'
+  if (orcamentoCompleto(orc) && !faltaParaEnvio(orc, ctx)) return 'Pronto para envio'
   return 'A completar'
 }
 
@@ -90,12 +88,11 @@ export function acoesDaLista(status: StatusCalculado): AcaoDaLista[] {
 }
 
 /**
- * R34 (ação `enviado` l. 1714): o orçamento pode ser marcado como enviado: ainda não enviado,
- * arquivado nem aprovado, sem bloqueio e sem fornecedor pendente.
+ * R34 (ação `enviado` l. 1714): só um orçamento "Pronto para envio" pode ser marcado como
+ * enviado (sem falta, sem bloqueio, sem fornecedor pendente, ainda não enviado nem arquivado).
  */
 export function podeMarcarEnviado(orc: OrcamentoParaValidar, ctx: ContextoDoOrcamento): boolean {
-  if (orc.enviadoEm || orc.arquivadoEm || orc.temJob) return false
-  return !bloqueioDoOrcamento(orc, ctx) && !aguardaFornecedor(orc.itens, ctx.catalogo)
+  return statusDoOrcamento(orc, ctx) === 'Pronto para envio'
 }
 
 /** R35: alguma cotação marcada como valor estimado. */
