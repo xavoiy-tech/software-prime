@@ -273,7 +273,7 @@ Acréscimos da **T-19**:
 - Gatilho `pessoas_protege_login`: `user_id`, `usuario` e `login_desativado_em` só mudam pela `service_role` (Edge Function `logins`) ou por migração.
 - Funções `login_*` (`service_role`), que gravam o autor em `set_config('prime.autor', …)` para a auditoria (§14).
 
-Pendente: os **grants** de `pessoas` na homologação (§1.8).
+Grants de `pessoas` (§1.8): feitos na migração da T-16 (`20261206120000_equipe_interna.sql`): `select`, `insert`, `update` para `authenticated` e `service_role` (scripts `criar-usuario` e importação da T-23); nada para `anon`; `delete` para ninguém.
 
 ### 4.2 `funcoes` (T-16)
 
@@ -306,6 +306,7 @@ Desenho da T-16 (passo 7):
 - `unique (pessoa_id, etapa_cod)`; índice em `etapa_cod`.
 - **Internos**: a linha diz que a pessoa faz a etapa (só etapas com `tipos_etapa.regra_executor = 'capacidade'`; função administrativa não tem capacidade; regra na função `salvar_pessoa_interna`). Exemplos: "só a Fernanda faz CERT" = só ela tem linha CERT; "PR JUR: Ranieri e Vitor primeiro" = prioridade `> 0` para eles e `0` para os demais; "TRD em par raro só a Fernanda" = `par_raro` na TRD dela.
 - **Externos** (T-17 R20): só a marca "mais comuns": linha ASS (juramentado) ou TRD com `prioridade = 1`. A elegibilidade do externo vem de `externos.categorias` e `pessoa_pares`, não desta tabela.
+- Gatilho `pessoa_capacidades_valida` (T-16): linha **ativa** de interno só em etapa com `regra_executor = 'capacidade'` e nunca para função administrativa (vale também para gravação direta, não só pela função `salvar_pessoa_interna`). Linhas de externos não passam por essa checagem (T-17).
 - Acesso: só a coordenação lê e grava (a alocação é só dela).
 
 ### 4.4 `externos` (T-17, D10)
@@ -1288,7 +1289,7 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 
 ### 18.2 Ajustes às specs (o gerente decide se atualiza a spec ou este documento)
 - **T-14**: o corpo da spec (critério de aceite e Plano, passo 2) ainda põe `nome_assinatura` em `assinaturas_consultores`, contra o próprio Registro; este documento põe em `pessoas` (T-16).
-- **T-16**: incluir os grants de `pessoas` na migração (§1.8). As colunas `recebe_palavras` e `preparacao` de `tipos_etapa` ficam para a Fase 3.
+- **T-16**: grants de `pessoas` incluídos na migração (§1.8). As colunas `recebe_palavras` e `preparacao` de `tipos_etapa` ficam para a Fase 3.
 - **T-17**: taxa por arquivo em `taxas_arquivo` (com moeda), não em `idiomas.taxa_arquivo_juramentada`; criar também `taxas_arquivo`; `idiomas.alfabeto_latino` semeado conforme §4.8 (lista `NLAT`), não nulo para todos; nomes dos enums de §11 (`direcao`, `unidade_regra`, `pagamento_fornecedor_modo`).
 - **T-18**: `condicoes_pagamento.modo` como enum `modo_cobranca` (não `text` com check); `cliente_precos.ativo` (regra 7); `cliente_precos.idioma_*` com FK direta para `idiomas` (já existe pela T-17).
 - **D9/D10/D11/D12/D15/D18/D20 da spec da T-12** cedem aos planos das tarefas: `nome_assinatura` em `pessoas` (como a D9); `externos.juramentado` gerada; `pessoa_capacidades` com `id`, `prioridade >= 0` (maior primeiro), `par_raro`, `ativo`; `idiomas` com `mais_comum` e `sigla` nula; `servico_preco.diagramacao_pagina`; `feriados_extras` no lugar de `feriados`; `auditoria` com `usuario_auth`, `papel`, `contexto` e chave em `text`; `parte_arquivo_palavras` unida a `parte_arquivos` (§6).
