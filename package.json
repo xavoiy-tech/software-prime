@@ -28,7 +28,8 @@
     "db:push": "supabase db push --remote",
     "fn:deploy": "supabase functions deploy logins --use-api",
     "fn:deploy:hml": "supabase functions deploy logins --use-api --remote=bmxhkptivwrtmfisieyi",
-    "db:types": "supabase gen types --lang=typescript --remote > src/lib/database.types.ts"
+    "db:types": "supabase gen types --lang=typescript --remote > src/lib/database.types.ts",
+    "teste:e2e": "playwright test"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -40,6 +41,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

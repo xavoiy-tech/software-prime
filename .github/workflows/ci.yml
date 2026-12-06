@@ -196,3 +196,86 @@ jobs:
           esac
           [ "$faltam" = 0 ] || exit 1
           npm run teste:rls
+
+  # Testes de tela (Playwright, T-09) contra a HOMOLOGAÇÃO: login, tela Acessos e acesso sem login.
+  # Só leitura e navegação; nenhum teste grava dado. Não roda no verify local. Em PR roda só quando o PR
+  # mexe em src/, e2e/ ou package.json; na main, sempre.
+  e2e:
+    needs: verify
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Escopo (o PR mexe em src/, e2e/ ou package.json?)
+        id: escopo
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENTO" = "push" ]; then
+            echo "rodar=sim" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mudados=$(git diff --name-only "origin/$BASE"...HEAD)
+          if echo "$mudados" | grep -Eq '^(src/|e2e/|package\.json$|package-lock\.json$|playwright\.config\.mjs$)'; then
+            echo "rodar=sim" >> "$GITHUB_OUTPUT"
+          else
+            echo "rodar=nao" >> "$GITHUB_OUTPUT"
+            echo "Testes de tela pulados: este PR não mexe em telas." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/setup-node@v5
+        if: steps.escopo.outputs.rodar == 'sim'
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Instalar dependências e navegador
+        if: steps.escopo.outputs.rodar == 'sim'
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Construir com o Supabase de homologação e testar as telas
+        if: steps.escopo.outputs.rodar == 'sim'
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
+        run: |
+          faltam=0
+          checar() { # $1 = nome no GitHub, $2 = variável deste passo
+            if [ -z "${!2}" ]; then
+              echo "::error::Falta configurar $1 em Settings → Secrets and variables → Actions (ver skill deploy-cloudflare)"
+              faltam=1
+            fi
+          }
+          checar HML_SENHA_TESTE_RLS RLS_SENHA_TESTE
+          checar HML_SUPABASE_URL VITE_SUPABASE_URL
+          checar HML_SUPABASE_ANON_KEY VITE_SUPABASE_ANON_KEY
+          checar LOGIN_DOMAIN VITE_LOGIN_DOMAIN
+          case "$VITE_SUPABASE_URL" in
+            *vuufhfsmxezfysqrhbiw*) echo "::error::HML_SUPABASE_URL aponta para a produção; os testes de tela usam só a homologação"; faltam=1 ;;
+          esac
+          [ "$faltam" = 0 ] || exit 1
+          npx vite build
+          npm run teste:e2e
+
+      - name: Guardar o relatório de falha
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-falhas
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

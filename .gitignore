@@ -30,3 +30,5 @@ desktop.ini
 
 # Worktrees criadas pelo Claude Code (executores)
 .claude/worktrees/
+test-results/
+playwright-report/
