@@ -68,12 +68,22 @@ export function conferirAjusteDoUltimo(
 }
 
 /**
+ * Quando o ajuste de dois números grava o primeiro e falha no segundo: diz em português o que ficou salvo e o
+ * que não ficou, seguido do motivo da falha.
+ */
+export function mensagemDeSalvoEmParte(salvo: TipoDeNumero, falhou: TipoDeNumero, motivo: string): string {
+  const nome = (t: TipoDeNumero) => (t === 'orcamento' ? 'orçamento' : 'job')
+  return `O último número de ${nome(salvo)} foi salvo; o de ${nome(falhou)} não foi. ${motivo} Tente de novo.`
+}
+
+/**
  * Texto para a tela a partir do erro do ajuste da numeração. A mensagem do banco que já vem em português
  * (`raise exception`, `P0001`) passa como está; permissão e qualquer outra falha viram frase padrão.
  */
 export function mensagemDeErroNumeracao(erro: unknown): string {
   const e = erro as { code?: string; message?: string } | null
   const mensagem = e?.message ?? ''
+  if (e?.code === 'SALVO_EM_PARTE' && mensagem) return mensagem
   if (e?.code === 'P0001' && mensagem) return mensagem
   if (e?.code === '42501') return 'Você não tem permissão para ajustar a numeração.'
   if (e?.code === '23502') return 'Informe o último número usado.'

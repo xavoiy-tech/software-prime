@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type Centavos, deNumericBanco } from '@/domain/dinheiro'
-import type { TipoDeNumero } from '@/domain/numeracao'
+import { mensagemDeErroNumeracao, mensagemDeSalvoEmParte, type TipoDeNumero } from '@/domain/numeracao'
 import type { LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas } from '@/domain/orcamento/gravacao'
 import type { CatalogoIdiomas } from '@/domain/orcamento/item'
@@ -148,15 +148,26 @@ export function useAjustarNumeracao() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (pedidos: PedidoAjusteDaNumeracao[]) => {
+      const salvos: TipoDeNumero[] = []
       for (const p of pedidos) {
-        const { data, error } = await supabase
-          .from('contadores')
-          .update({ ultimo: p.ultimo })
-          .eq('tipo', p.tipo)
-          .select('tipo')
-        if (error) throw error
-        // A RLS não dá erro a quem não pode: só devolve zero linhas.
-        if (data.length === 0) throw { code: '42501', message: 'sem permissão' }
+        try {
+          const { data, error } = await supabase
+            .from('contadores')
+            .update({ ultimo: p.ultimo })
+            .eq('tipo', p.tipo)
+            .select('tipo')
+          if (error) throw error
+          // A RLS não dá erro a quem não pode: só devolve zero linhas.
+          if (data.length === 0) throw { code: '42501', message: 'sem permissão' }
+          salvos.push(p.tipo)
+        } catch (erro) {
+          if (salvos.length === 0) throw erro
+          // O primeiro já gravou: avisa o que ficou salvo e o que não ficou.
+          throw {
+            code: 'SALVO_EM_PARTE',
+            message: mensagemDeSalvoEmParte(salvos[salvos.length - 1], p.tipo, mensagemDeErroNumeracao(erro)),
+          }
+        }
       }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: CHAVE_NUMERACAO }),

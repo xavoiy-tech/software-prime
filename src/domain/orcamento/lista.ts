@@ -38,7 +38,7 @@ export interface EntradaDaLista {
   validar: OrcamentoParaValidar
   consultorNome: string | null
   moeda: Moeda
-  recebidoEm: DataISO
+  recebidoEm: DataISO | null
   /** Instante ISO de `enviado_em`. */
   enviadoEm: string | null
   /** Entrega: o prazo ao cliente, ou o prazo interno na falta dele. */
@@ -68,7 +68,7 @@ export interface LinhaDaLista {
   servico: string
   /** "Português → Inglês", ou vazio. */
   idiomas: string
-  recebidoEm: DataISO
+  recebidoEm: DataISO | null
   entrega: EntradaDaLista['entrega']
   moeda: Moeda
   valores: ValorDaLista[]

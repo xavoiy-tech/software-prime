@@ -70,7 +70,7 @@ export function Orcamentos() {
         }),
         consultorNome: o.consultorId ? (consultor.get(o.consultorId) ?? null) : null,
         moeda: o.moeda,
-        recebidoEm: o.recebidoEm ?? diaDeHoje,
+        recebidoEm: o.recebidoEm,
         enviadoEm: o.marcos.enviadoEm,
         entrega: entregaDoOrcamento(o),
         totaisPorOpcao,

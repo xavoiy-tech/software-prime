@@ -4,6 +4,7 @@ import {
   identificacaoPedido,
   lerUltimoNumero,
   mensagemDeErroNumeracao,
+  mensagemDeSalvoEmParte,
   proximoNumeroPrevisto,
   ULTIMO_NUMERO_MAXIMO,
 } from './numeracao'
@@ -29,6 +30,16 @@ describe('conferirAjusteDoUltimo', () => {
       ok: false,
       erro: 'O número não pode ser negativo.',
     })
+  })
+})
+
+describe('mensagemDeSalvoEmParte', () => {
+  it('diz o que foi salvo e o que não foi', () => {
+    const m = mensagemDeSalvoEmParte('orcamento', 'job', 'Você não tem permissão para ajustar a numeração.')
+    expect(m).toBe(
+      'O último número de orçamento foi salvo; o de job não foi. Você não tem permissão para ajustar a numeração. Tente de novo.',
+    )
+    expect(mensagemDeErroNumeracao({ code: 'SALVO_EM_PARTE', message: m })).toBe(m)
   })
 })
 
