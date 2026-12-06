@@ -1,5 +1,54 @@
 import { describe, expect, it } from 'vitest'
-import { identificacaoPedido, lerUltimoNumero, proximoNumeroPrevisto, ULTIMO_NUMERO_MAXIMO } from './numeracao'
+import {
+  conferirAjusteDoUltimo,
+  identificacaoPedido,
+  lerUltimoNumero,
+  mensagemDeErroNumeracao,
+  proximoNumeroPrevisto,
+  ULTIMO_NUMERO_MAXIMO,
+} from './numeracao'
+
+describe('conferirAjusteDoUltimo', () => {
+  it('aceita número igual ou acima do maior em uso', () => {
+    expect(conferirAjusteDoUltimo('34.395', 'orcamento', 34395)).toEqual({ ok: true, valor: 34395 })
+    expect(conferirAjusteDoUltimo('34400', 'orcamento', 34395)).toEqual({ ok: true, valor: 34400 })
+    expect(conferirAjusteDoUltimo('0', 'job', null)).toEqual({ ok: true, valor: 0 })
+  })
+
+  it('recusa voltar abaixo do maior número em uso, em português', () => {
+    expect(conferirAjusteDoUltimo('34000', 'orcamento', 34395)).toEqual({
+      ok: false,
+      erro: 'Não dá para voltar o último número de orçamento para 34000: o número 34395 já está em uso.',
+    })
+    expect(conferirAjusteDoUltimo('5', 'job', 21465).ok).toBe(false)
+  })
+
+  it('devolve o erro de leitura do texto', () => {
+    expect(conferirAjusteDoUltimo('', 'job', null)).toEqual({ ok: false, erro: 'Informe o último número usado.' })
+    expect(conferirAjusteDoUltimo('-3', 'orcamento', null)).toEqual({
+      ok: false,
+      erro: 'O número não pode ser negativo.',
+    })
+  })
+})
+
+describe('mensagemDeErroNumeracao', () => {
+  it('usa a mensagem do banco quando é regra, e frases padrão nos outros casos', () => {
+    expect(mensagemDeErroNumeracao({ code: 'P0001', message: 'Não dá para voltar o último número.' })).toBe(
+      'Não dá para voltar o último número.',
+    )
+    expect(mensagemDeErroNumeracao({ code: '42501', message: 'permission denied for table contadores' })).toBe(
+      'Você não tem permissão para ajustar a numeração.',
+    )
+    expect(mensagemDeErroNumeracao({ code: '23502', message: 'null value in column "ultimo"' })).toBe(
+      'Informe o último número usado.',
+    )
+    expect(mensagemDeErroNumeracao({ message: 'fetch failed' })).toBe(
+      'Não foi possível salvar a numeração. Tente de novo.',
+    )
+    expect(mensagemDeErroNumeracao(null)).toBe('Não foi possível salvar a numeração. Tente de novo.')
+  })
+})
 
 describe('proximoNumeroPrevisto', () => {
   it('sem livres, segue a sequência', () => {
