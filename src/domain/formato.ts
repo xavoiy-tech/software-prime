@@ -1,7 +1,15 @@
 // Formatação de dinheiro e datas para a tela (docs/09, AGENTS.md regra 3).
 // Dinheiro anda sempre em centavos inteiros, junto com a moeda; as regras ficam em dinheiro.ts.
 
-import { type Casas, formatarDecimalBR, lerDecimalBR, type Moeda, simboloMoeda, ValorInvalido } from './dinheiro'
+import {
+  type Centavos,
+  type Dezmilesimos,
+  formatarDecimalBR,
+  lerDecimalBR,
+  type Moeda,
+  simboloMoeda,
+  ValorInvalido,
+} from './dinheiro'
 
 export type { Moeda } from './dinheiro'
 
@@ -34,25 +42,34 @@ export function lerValor(texto: string, opcoes?: { permitirNegativo?: boolean })
 }
 
 export interface LeituraCampoValor {
-  /** Valor lido na escala do campo (centavos, ou escala 4 com `casas: 4`); null quando vazio ou inválido (a tela nunca recebe o valor anterior). */
-  centavos: number | null
+  /** Centavos lidos; null quando vazio ou inválido (a tela nunca recebe o valor anterior). */
+  centavos: Centavos | null
   /** Falso quando há texto que não é um valor: a tela não deve salvar. */
   valido: boolean
 }
 
-/**
- * O que o campo de valor informa à tela a cada digitação. Vazio é válido (campo opcional).
- * `casas: 4` é para preço unitário (por palavra, lauda, página); padrão 2.
- */
-export function lerCampoValor(
-  texto: string,
-  { casas = 2, ...opcoes }: { permitirNegativo?: boolean; casas?: Casas } = {},
-): LeituraCampoValor {
+/** O que o campo de valor (2 casas) informa à tela a cada digitação. Vazio é válido (campo opcional). */
+export function lerCampoValor(texto: string, opcoes?: { permitirNegativo?: boolean }): LeituraCampoValor {
   if (texto.trim() === '') return { centavos: null, valido: true }
+  const centavos = lerValor(texto, opcoes)
+  return { centavos, valido: centavos !== null }
+}
+
+export interface LeituraCampoPreco {
+  /** Preço unitário em dezmilésimos (escala 4: R$ 0,085 = 850), NÃO centavos; null quando vazio ou inválido. */
+  dezmilesimos: Dezmilesimos | null
+  /** Falso quando há texto que não é um valor: a tela não deve salvar. */
+  valido: boolean
+  /** Aviso para a tela quando inválido (ex.: "Use no máximo 4 casas decimais"). */
+  erro: string | null
+}
+
+/** Campo de preço unitário (por palavra, lauda, página), com até 4 casas. Vazio é válido. */
+export function lerCampoPrecoUnitario(texto: string): LeituraCampoPreco {
   try {
-    return { centavos: lerDecimalBR(texto, casas, opcoes), valido: true }
+    return { dezmilesimos: lerDecimalBR(texto, 4), valido: true, erro: null }
   } catch (e) {
-    if (e instanceof ValorInvalido) return { centavos: null, valido: false }
+    if (e instanceof ValorInvalido) return { dezmilesimos: null, valido: false, erro: e.message }
     throw e
   }
 }

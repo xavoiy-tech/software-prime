@@ -74,7 +74,7 @@ describe('lerDecimalBR, 4 casas', () => {
 
 describe('lerDecimalBR, recusas', () => {
   it('formato', () => {
-    for (const t of ['abc', '1,2,3', ',50', '10.5', '1.23', 'R$'])
+    for (const t of ['abc', '1,2,3', ',50', '10.5', '1.23', 'R$', '1R$2', '10 R$'])
       expect(
         motivo(() => lerDecimalBR(t, 2)),
         t,
@@ -96,6 +96,9 @@ describe('lerDecimalBR, recusas', () => {
 
   it('negativo só com permitirNegativo', () => {
     expect(motivo(() => lerDecimalBR('-10,50', 2))).toBe('negativo')
+    expect(motivo(() => lerDecimalBR('-1,234', 2))).toBe('negativo')
+    expect(lerDecimalBR('-R$ 10', 2, { permitirNegativo: true })).toBe(-1000)
+    expect(lerDecimalBR('R$ -10', 2, { permitirNegativo: true })).toBe(-1000)
     expect(lerDecimalBR('-10,50', 2, { permitirNegativo: true })).toBe(-1050)
     const r = lerDecimalBR('-0', 2, { permitirNegativo: true })
     expect(r).toBe(0)
@@ -242,8 +245,9 @@ describe('multiplicarPreco', () => {
     expect(Object.is(multiplicarPreco(-0, 850), -0)).toBe(false)
   })
 
-  it('recusa quantidade quebrada e produto fora do limite', () => {
+  it('recusa quantidade quebrada ou negativa e produto fora do limite', () => {
     expect(() => multiplicarPreco(1.5, 850)).toThrow()
+    expect(() => multiplicarPreco(-1, 850)).toThrow()
     expect(() => multiplicarPreco(Number.MAX_SAFE_INTEGER, 2)).toThrow()
   })
 })
@@ -255,6 +259,11 @@ describe('aplicarPercentual', () => {
     expect(aplicarPercentual(10000, 30000)).toBe(30000)
     expect(aplicarPercentual(333, 5000)).toBe(167)
     expect(aplicarPercentual(0, 5000)).toBe(0)
+  })
+
+  it('percentual até 999,99% (numeric(6,2))', () => {
+    expect(aplicarPercentual(10000, 99999)).toBe(99999)
+    expect(() => aplicarPercentual(10000, 100000)).toThrow()
   })
 })
 

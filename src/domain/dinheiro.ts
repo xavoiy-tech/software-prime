@@ -1,9 +1,12 @@
 // Dinheiro: o único lugar que lê, formata, converte e arredonda valores (AGENTS.md regra 3, docs/14 §1.2).
+// Quem lida com valor (T-17, T-18, T-43, T-44, T-49 e as seguintes) importa daqui; não crie outro.
 //
-// Escalas (sempre inteiros, nunca float):
-// - escala 2 = centavos: totais, valores a receber e a pagar (banco: numeric(14,2)). R$ 1.234,56 = 123456.
-// - escala 4 = preço unitário por palavra, lauda, página (banco: numeric(14,4)). R$ 0,0850 = 850; R$ 35,10 = 351000.
-// - percentual na escala 2 (banco: numeric(6,2)): 15,5% = 1550; 100% = 10000.
+// DUAS escalas, ambas inteiras e NÃO intercambiáveis:
+// - `Centavos` (escala 2): totais, valores a receber e a pagar (banco: numeric(14,2)). R$ 1.234,56 = 123456.
+// - `Dezmilesimos` (escala 4): preço unitário por palavra, lauda, página (banco: numeric(14,4)).
+//   R$ 0,0850 = 850; R$ 35,10 = 351000. É 100× maior que centavos: nunca trate como centavos.
+//   Para virar total use `multiplicarPreco`; para exibir, `formatarValorUnitario` ou `escala4ParaCentavos`.
+// Percentual usa a escala 2 (banco: numeric(6,2), até 999,99%): 15,5% = 1550; 100% = 10000.
 //
 // Por que não há float: 0,1 + 0,2 não dá 0,3 em float, e o protótipo lia "1.234,56" como 1,234
 // (docs/12 §5 bug 1). Aqui o texto é lido em partes (inteira e fração) e as contas são entre inteiros
@@ -24,8 +27,14 @@ export function ehMoeda(x: unknown): x is Moeda {
 /** Casas decimais suportadas: 2 (centavos) ou 4 (preço unitário). */
 export type Casas = 2 | 4
 
+/** Inteiro na escala 2: R$ 1,00 = 100. */
+export type Centavos = number
+
+/** Inteiro na escala 4 (preço unitário): R$ 1,00 = 10000; R$ 0,085 = 850. Não é centavos. */
+export type Dezmilesimos = number
+
 export interface Valor {
-  centavos: number
+  centavos: Centavos
   moeda: Moeda
 }
 
@@ -61,6 +70,9 @@ const FATOR: Record<Casas, number> = { 2: 100, 4: 10000 }
 /** numeric(14,x) guarda no máximo 14 dígitos: na escala, o valor absoluto fica abaixo de 10^14. */
 const LIMITE_COLUNA = 100_000_000_000_000
 
+/** numeric(6,2): no máximo 999,99% (99999 na escala 2). */
+const LIMITE_PERCENTUAL = 99_999
+
 function exigirInteiro(x: number, nome = 'valor'): void {
   if (!Number.isSafeInteger(x)) throw new Error(`${nome} precisa ser inteiro: ${x}`)
 }
@@ -92,12 +104,13 @@ function montar(negativo: boolean, digitosInteiros: string, fracao: string, casa
 const DECIMAL_BR = /^(-)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/
 
 function analisar(texto: string, casas: Casas, permitirNegativo: boolean): Analise {
-  const limpo = texto.replace(/US\$|R\$/gi, '').replace(/[\s ]/g, '')
+  // Símbolo só no começo (depois do sinal, se houver): "R$ 10", "-R$ 10", "R$ -10"; "1R$2" é inválido.
+  const limpo = texto.replace(/[\s ]/g, '').replace(/^(-?)(?:US\$|R\$)/i, '$1')
   const m = DECIMAL_BR.exec(limpo)
   if (!m) return { ok: false, motivo: 'formato' }
-  const r = montar(Boolean(m[1]), m[2].replace(/\./g, ''), m[3] ?? '', casas)
-  if (r.ok && m[1] && !permitirNegativo) return { ok: false, motivo: 'negativo' }
-  return r
+  // Sinal antes das casas: "-1,234" sem permitirNegativo avisa do negativo primeiro.
+  if (m[1] && !permitirNegativo) return { ok: false, motivo: 'negativo' }
+  return montar(Boolean(m[1]), m[2].replace(/\./g, ''), m[3] ?? '', casas)
 }
 
 /**
@@ -163,10 +176,10 @@ const ESPACO = ' '
  * Preço unitário (escala 4) com símbolo, mostrando as casas extras só quando existem:
  * (850, 'BRL') → "R$ 0,085"; (355000, 'USD') → "US$ 35,50"; negativo "-R$ …".
  */
-export function formatarValorUnitario(valor4: number, moeda: Moeda): string {
-  exigirInteiro(valor4)
-  const sinal = valor4 < 0 ? '-' : ''
-  return `${sinal}${simboloMoeda(moeda)}${ESPACO}${formatarDecimalBR(Math.abs(valor4), 4, { minimoCasas: 2 })}`
+export function formatarValorUnitario(dezmilesimos: Dezmilesimos, moeda: Moeda): string {
+  exigirInteiro(dezmilesimos)
+  const sinal = dezmilesimos < 0 ? '-' : ''
+  return `${sinal}${simboloMoeda(moeda)}${ESPACO}${formatarDecimalBR(Math.abs(dezmilesimos), 4, { minimoCasas: 2 })}`
 }
 
 const DECIMAL_BANCO = /^(-)?(\d+)(?:\.(\d+))?$/
@@ -216,30 +229,35 @@ export function dividirArredondando(numerador: number, divisor: number): number 
 }
 
 /** Centavos → escala 4 (exato): 1234 → 123400. */
-export function centavosParaEscala4(centavos: number): number {
+export function centavosParaEscala4(centavos: Centavos): Dezmilesimos {
   exigirInteiro(centavos, 'centavos')
   return exigirResultadoSeguro(centavos * 100)
 }
 
 /** Escala 4 → centavos, com meio para cima: 850 (R$ 0,085) → 9 (R$ 0,09). */
-export function escala4ParaCentavos(valor4: number): number {
-  return dividirArredondando(valor4, 100)
+export function escala4ParaCentavos(dezmilesimos: Dezmilesimos): Centavos {
+  return dividirArredondando(dezmilesimos, 100)
 }
 
 /**
  * Quantidade inteira (palavras, páginas, minutos) × preço unitário (escala 4) → centavos,
- * arredondando só no total: 1.234 × 850 (R$ 0,0850) → 10489 (R$ 104,89).
+ * arredondando só no total: 1.234 × 850 (R$ 0,0850) → 10489 (R$ 104,89). Quantidade negativa é erro.
  */
-export function multiplicarPreco(quantidade: number, precoEscala4: number): number {
+export function multiplicarPreco(quantidade: number, preco: Dezmilesimos): Centavos {
   exigirInteiro(quantidade, 'quantidade')
-  exigirInteiro(precoEscala4, 'preço')
-  return dividirArredondando(exigirResultadoSeguro(quantidade * precoEscala4), 100)
+  exigirInteiro(preco, 'preço')
+  if (quantidade < 0) throw new Error(`quantidade não pode ser negativa: ${quantidade}`)
+  return dividirArredondando(exigirResultadoSeguro(quantidade * preco), 100)
 }
 
-/** Centavos × percentual (escala 2) → centavos: (10000, 1550) → 1550 (15,5% de R$ 100,00). */
-export function aplicarPercentual(centavos: number, pctEscala2: number): number {
+/**
+ * Centavos × percentual (escala 2) → centavos: (10000, 1550) → 1550 (15,5% de R$ 100,00).
+ * Percentual limitado a ±999,99% (coluna numeric(6,2)).
+ */
+export function aplicarPercentual(centavos: Centavos, pctEscala2: number): Centavos {
   exigirInteiro(centavos, 'centavos')
   exigirInteiro(pctEscala2, 'percentual')
+  if (Math.abs(pctEscala2) > LIMITE_PERCENTUAL) throw new Error(`percentual acima de 999,99%: ${pctEscala2}`)
   return dividirArredondando(exigirResultadoSeguro(centavos * pctEscala2), 10000)
 }
 
