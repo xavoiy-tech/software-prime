@@ -39,6 +39,39 @@ export type Database = {
   }
   public: {
     Tables: {
+      assinaturas_consultores: {
+        Row: {
+          atualizado_em: string
+          cargo: string | null
+          criado_em: string
+          modelo_word: string
+          pessoa_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          cargo?: string | null
+          criado_em?: string
+          modelo_word?: string
+          pessoa_id: string
+        }
+        Update: {
+          atualizado_em?: string
+          cargo?: string | null
+          criado_em?: string
+          modelo_word?: string
+          pessoa_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assinaturas_consultores_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: true
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       auditoria: {
         Row: {
           acao: Database["public"]["Enums"]["acao_auditoria"]
@@ -92,6 +125,52 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      configuracao_empresa: {
+        Row: {
+          atualizado_em: string
+          chave_pix: string | null
+          cnpj: string | null
+          criado_em: string
+          id: boolean
+          imposto_padrao_pct: number | null
+          moeda_precos: string
+          preco_apostila: number | null
+          preco_reconhecimento_firma: number | null
+          razao_social: string | null
+          tipo_chave_pix: string | null
+          titular_pix: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          chave_pix?: string | null
+          cnpj?: string | null
+          criado_em?: string
+          id?: boolean
+          imposto_padrao_pct?: number | null
+          moeda_precos?: string
+          preco_apostila?: number | null
+          preco_reconhecimento_firma?: number | null
+          razao_social?: string | null
+          tipo_chave_pix?: string | null
+          titular_pix?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          chave_pix?: string | null
+          cnpj?: string | null
+          criado_em?: string
+          id?: boolean
+          imposto_padrao_pct?: number | null
+          moeda_precos?: string
+          preco_apostila?: number | null
+          preco_reconhecimento_firma?: number | null
+          razao_social?: string | null
+          tipo_chave_pix?: string | null
+          titular_pix?: string | null
+        }
+        Relationships: []
       }
       feriados_extras: {
         Row: {

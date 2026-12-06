@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router'
+import { Configuracoes } from '@/app/configuracoes/Configuracoes'
 import { Executores } from '@/app/executores/Executores'
 import { Login } from '@/app/Login'
 import { EmConstrucao, Shell } from '@/app/Shell'
@@ -38,6 +39,8 @@ function Rotas() {
         <Route path="financeiro" element={<EmConstrucao titulo="Financeiro" />} />
         <Route path="clientes" element={<EmConstrucao titulo="Clientes" />} />
         <Route path="arquivo" element={<EmConstrucao titulo="Arquivo" />} />
+        {/* A própria tela devolve quem não é coordenação para o início */}
+        <Route path="configuracoes" element={<Configuracoes />} />
         {pessoa.perfil === 'coordenacao' && <Route path="vitrine" element={<Vitrine />} />}
         <Route path="*" element={<EmConstrucao titulo="Página não encontrada" />} />
       </Route>

@@ -19,6 +19,7 @@ const ABAS: Aba[] = [
   { rota: '/financeiro', nome: 'Financeiro', perfis: ['coordenacao', 'financeiro'] },
   { rota: '/clientes', nome: 'Clientes', perfis: ['coordenacao', 'comercial', 'financeiro'] },
   { rota: '/arquivo', nome: 'Arquivo', perfis: ['coordenacao', 'comercial', 'financeiro'] },
+  { rota: '/configuracoes', nome: 'Configurações', perfis: ['coordenacao'] },
 ]
 
 export function Shell() {

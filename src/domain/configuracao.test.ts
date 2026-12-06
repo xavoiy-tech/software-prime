@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest'
+import {
+  type DadosConfiguracao,
+  ehModeloWord,
+  ehTipoChavePix,
+  formatarCnpj,
+  lerImposto,
+  soDigitos,
+  validarCnpj,
+  validarConfiguracao,
+  validarImposto,
+} from './configuracao'
+
+// CNPJ de teste conhecido (número de exemplo para validação, não é de empresa real).
+const CNPJ = '11222333000181'
+
+const base: DadosConfiguracao = {
+  cnpj: '',
+  chavePix: '',
+  tipoChavePix: null,
+  precoApostila: null,
+  precoReconhecimentoFirma: null,
+  impostoPct: null,
+}
+
+describe('validarCnpj', () => {
+  it('aceita com e sem máscara', () => {
+    expect(validarCnpj(CNPJ)).toBe(true)
+    expect(validarCnpj('11.222.333/0001-81')).toBe(true)
+    expect(validarCnpj(' 11.222.333/0001-81 ')).toBe(true)
+  })
+  it('recusa dígito verificador errado', () => {
+    expect(validarCnpj('11222333000182')).toBe(false)
+    expect(validarCnpj('11222333000171')).toBe(false)
+  })
+  it('recusa 14 dígitos iguais', () => {
+    expect(validarCnpj('00000000000000')).toBe(false)
+    expect(validarCnpj('11111111111111')).toBe(false)
+  })
+  it('recusa tamanho errado, vazio e letras', () => {
+    expect(validarCnpj('')).toBe(false)
+    expect(validarCnpj('1122233300018')).toBe(false)
+    expect(validarCnpj('112223330001811')).toBe(false)
+    expect(validarCnpj('1122233300018A')).toBe(false)
+    expect(validarCnpj('abc')).toBe(false)
+  })
+})
+
+describe('soDigitos e formatarCnpj', () => {
+  it('tira a máscara', () => {
+    expect(soDigitos('11.222.333/0001-81')).toBe(CNPJ)
+  })
+  it('põe a máscara em 14 dígitos e deixa o resto como veio', () => {
+    expect(formatarCnpj(CNPJ)).toBe('11.222.333/0001-81')
+    expect(formatarCnpj('11.222.333/0001-81')).toBe('11.222.333/0001-81')
+    expect(formatarCnpj('1122')).toBe('1122')
+    expect(formatarCnpj('')).toBe('')
+  })
+})
+
+describe('imposto', () => {
+  it('aceita de 0 a 100', () => {
+    expect(validarImposto(0)).toBe(true)
+    expect(validarImposto(10000)).toBe(true)
+    expect(validarImposto(550)).toBe(true)
+  })
+  it('recusa -1 e 100,01', () => {
+    expect(validarImposto(-1)).toBe(false)
+    expect(validarImposto(10001)).toBe(false)
+    expect(validarImposto(1.5)).toBe(false)
+  })
+  it('lê vírgula decimal e porcentagem', () => {
+    expect(lerImposto('5,5')).toEqual({ ok: true, pct: 550 })
+    expect(lerImposto('0')).toEqual({ ok: true, pct: 0 })
+    expect(lerImposto('100')).toEqual({ ok: true, pct: 10000 })
+    expect(lerImposto('13,5 %')).toEqual({ ok: true, pct: 1350 })
+  })
+  it('vazio é permitido e dá null', () => {
+    expect(lerImposto('')).toEqual({ ok: true, pct: null })
+    expect(lerImposto('  ')).toEqual({ ok: true, pct: null })
+  })
+  it('recusa fora da faixa, negativo, casas demais e texto, em português', () => {
+    expect(lerImposto('100,01')).toEqual({ ok: false, mensagem: 'O imposto vai de 0 a 100' })
+    expect(lerImposto('-1')).toEqual({ ok: false, mensagem: 'O imposto não pode ser negativo' })
+    expect(lerImposto('5,555')).toEqual({ ok: false, mensagem: 'Use no máximo 2 casas decimais' })
+    expect(lerImposto('abc')).toEqual({ ok: false, mensagem: 'Imposto inválido' })
+  })
+})
+
+describe('validarConfiguracao', () => {
+  it('tudo vazio é válido (campos opcionais até preencher)', () => {
+    expect(validarConfiguracao(base)).toEqual([])
+  })
+  it('aceita valores zero e imposto nas pontas', () => {
+    expect(validarConfiguracao({ ...base, precoApostila: 0, precoReconhecimentoFirma: 0, impostoPct: 0 })).toEqual([])
+    expect(validarConfiguracao({ ...base, impostoPct: 10000 })).toEqual([])
+  })
+  it('recusa CNPJ errado', () => {
+    expect(validarConfiguracao({ ...base, cnpj: '123' })).toEqual([{ campo: 'cnpj', mensagem: 'CNPJ inválido' }])
+  })
+  it('recusa preço negativo e imposto fora da faixa', () => {
+    const erros = validarConfiguracao({ ...base, precoApostila: -1, precoReconhecimentoFirma: -100, impostoPct: 10001 })
+    expect(erros.map((e) => e.campo)).toEqual(['precoApostila', 'precoReconhecimentoFirma', 'impostoPct'])
+  })
+  it('chave Pix e tipo andam juntos', () => {
+    expect(validarConfiguracao({ ...base, chavePix: 'abc' })).toEqual([
+      { campo: 'tipoChavePix', mensagem: 'Escolha o tipo da chave Pix' },
+    ])
+    expect(validarConfiguracao({ ...base, tipoChavePix: 'aleatoria' })).toEqual([
+      { campo: 'chavePix', mensagem: 'Informe a chave Pix ou limpe o tipo' },
+    ])
+    expect(validarConfiguracao({ ...base, chavePix: 'abc-123', tipoChavePix: 'aleatoria' })).toEqual([])
+  })
+  it('confere a chave Pix de tipo CNPJ ou e-mail', () => {
+    expect(validarConfiguracao({ ...base, chavePix: CNPJ, tipoChavePix: 'cnpj' })).toEqual([])
+    expect(validarConfiguracao({ ...base, chavePix: '123', tipoChavePix: 'cnpj' })[0].campo).toBe('chavePix')
+    expect(validarConfiguracao({ ...base, chavePix: 'a@b.com', tipoChavePix: 'email' })).toEqual([])
+    expect(validarConfiguracao({ ...base, chavePix: 'a@b', tipoChavePix: 'email' })[0].campo).toBe('chavePix')
+  })
+})
+
+describe('listas fechadas', () => {
+  it('modelo de Word', () => {
+    expect(ehModeloWord('padrao')).toBe(true)
+    expect(ehModeloWord('coordenacao')).toBe(true)
+    expect(ehModeloWord('outro')).toBe(false)
+    expect(ehModeloWord(null)).toBe(false)
+  })
+  it('tipo de chave Pix', () => {
+    expect(ehTipoChavePix('email')).toBe(true)
+    expect(ehTipoChavePix('cpf')).toBe(false)
+  })
+})
