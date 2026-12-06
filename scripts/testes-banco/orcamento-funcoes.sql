@@ -366,6 +366,25 @@ begin
   perform public._t_erra(format('select public.criar_externo_pendente(''T52 X'', ''simples'', %L, ''zzz'')', v_idioma1), 'Idioma não encontrado');
   perform public._t_erra(format('select public.criar_externo_pendente(''T52 X'', ''simples'', %L, null)', v_idioma1), 'dois idiomas');
 
+  -- 11b. Homônimo desativado não volta como utilizável; consultor desativado não reserva número -------------------------
+  perform public._t_igual('devolve o tipo', v_ext2 ->> 'tipo', 'EXT');
+  perform public._t_igual('devolve ativo', v_ext2 ->> 'ativo', 'true');
+  reset role;
+  update public.pessoas set ativo = false where id = v_pessoa;
+  perform public._t_como('comercial');
+  perform public._t_erra('select public.criar_externo_pendente(''t52 tradutor novo'', ''simples'')', 'cadastro desativado');
+  reset role;
+  update public.pessoas set ativo = true where id = v_pessoa;
+  update public.pessoas set ativo = false where id = v_consultor;
+  perform public._t_como('comercial');
+  select ultimo into v_antes from public.contadores where tipo = 'orcamento';
+  perform public._t_erra('select public.reservar_numero_orcamento(jsonb_build_object(''cliente_id'', ''' || v_cli || ''', ''consultor_id'', ''' || v_consultor || '''))', 'consultor está desativado');
+  select ultimo into v_ultimo from public.contadores where tipo = 'orcamento';
+  perform public._t_igual('número voltou (consultor desativado)', v_ultimo::text, v_antes::text);
+  reset role;
+  update public.pessoas set ativo = true where id = v_consultor;
+  perform public._t_como('comercial');
+
   -- 12. Padrão do cartório ----------------------------------------------------------------------------------------------------------
   perform public._t_como('comercial');
   perform public._t_erra('select public.salvar_padrao_cartorio(0)', 'maior que zero');

@@ -163,3 +163,22 @@ export function nomeDaPasta(p: {
   const prefixo = p.numeroJob !== null && p.numeroJob !== undefined && p.numeroJob !== '' ? `${p.numeroJob}_` : ''
   return `${prefixo}${p.numero} - ${p.clienteNome ?? ''}`.trim()
 }
+
+// ---------------------------------------------------------------------------
+// Mensagem de erro das funções do banco
+
+/**
+ * Texto para a tela a partir do erro de uma função do orçamento. As mensagens do banco já vêm em português
+ * (`raise exception`): usadas como estão em `P0001` (regra), `PT409` (outra pessoa alterou) e `55P03`
+ * (numeração ocupada). Permissão (`42501`) só usa o texto do banco se for o dele ("Você não tem permissão ...");
+ * um "permission denied ..." do Postgres (em inglês) vira a frase padrão. Qualquer outro erro vira frase genérica.
+ */
+export function mensagemDeErroFuncaoOrcamento(erro: unknown): string {
+  const e = erro as { code?: string; message?: string } | null
+  const mensagem = e?.message ?? ''
+  if (e?.code === '42501') {
+    return mensagem.startsWith('Você não tem permissão') ? mensagem : 'Você não tem permissão para esta ação.'
+  }
+  if (['P0001', 'PT409', '55P03'].includes(e?.code ?? '') && mensagem) return mensagem
+  return 'Não foi possível concluir. Tente de novo.'
+}

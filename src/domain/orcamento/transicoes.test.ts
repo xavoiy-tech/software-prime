@@ -7,6 +7,7 @@ import {
   deveOferecerSalvarPadrao,
   FUNCOES_DO_ORCAMENTO,
   MOTIVOS_AO_ARQUIVAR,
+  mensagemDeErroFuncaoOrcamento,
   nomeDaPasta,
   PERFIS_POR_FUNCAO,
   perfilPode,
@@ -165,5 +166,36 @@ describe('nomeDaPasta', () => {
 
   it('número do job nulo não entra', () => {
     expect(nomeDaPasta({ numero: 34396, clienteNome: 'Maria', numeroJob: null })).toBe('34396 - Maria')
+  })
+})
+
+describe('mensagemDeErroFuncaoOrcamento', () => {
+  it('usa a mensagem em português do banco para regra, conflito e numeração ocupada', () => {
+    expect(mensagemDeErroFuncaoOrcamento({ code: 'P0001', message: 'Este orçamento já foi enviado.' })).toBe(
+      'Este orçamento já foi enviado.',
+    )
+    expect(
+      mensagemDeErroFuncaoOrcamento({ code: 'PT409', message: 'Este orçamento foi alterado por outra pessoa.' }),
+    ).toBe('Este orçamento foi alterado por outra pessoa.')
+    expect(mensagemDeErroFuncaoOrcamento({ code: '55P03', message: 'A numeração está ocupada.' })).toBe(
+      'A numeração está ocupada.',
+    )
+  })
+
+  it('permissão: usa o texto do banco só se for o dele; "permission denied" vira português', () => {
+    expect(
+      mensagemDeErroFuncaoOrcamento({ code: '42501', message: 'Você não tem permissão para arquivar o orçamento.' }),
+    ).toBe('Você não tem permissão para arquivar o orçamento.')
+    expect(mensagemDeErroFuncaoOrcamento({ code: '42501', message: 'permission denied for table orcamentos' })).toBe(
+      'Você não tem permissão para esta ação.',
+    )
+    expect(mensagemDeErroFuncaoOrcamento({ code: '42501' })).toBe('Você não tem permissão para esta ação.')
+  })
+
+  it('qualquer outro erro vira a frase genérica', () => {
+    expect(mensagemDeErroFuncaoOrcamento({ code: '23503', message: 'violates foreign key' })).toBe(
+      'Não foi possível concluir. Tente de novo.',
+    )
+    expect(mensagemDeErroFuncaoOrcamento(null)).toBe('Não foi possível concluir. Tente de novo.')
   })
 })

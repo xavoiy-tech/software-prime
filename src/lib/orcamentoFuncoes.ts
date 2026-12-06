@@ -1,6 +1,6 @@
 import type { Centavos } from '@/domain/dinheiro'
 import { paraNumericBanco } from '@/domain/dinheiro'
-import type { MotivoArquivamento } from '@/domain/orcamento/transicoes'
+import { type MotivoArquivamento, mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
 import type { Database } from './database.types'
 import { supabase } from './supabase'
 
@@ -25,17 +25,6 @@ export class ErroDoOrcamento extends Error {
   get alteradoPorOutraPessoa(): boolean {
     return this.codigo === 'PT409'
   }
-}
-
-/**
- * As mensagens do banco já vêm em português (`raise exception`). Permissão (42501) e conflito (PT409) também
- * trazem texto próprio; qualquer outro erro vira uma frase genérica.
- */
-export function mensagemDeErroFuncaoOrcamento(erro: unknown): string {
-  const e = erro as { code?: string; message?: string } | null
-  if (['P0001', 'PT409', '42501', '55P03'].includes(e?.code ?? '') && e?.message) return e.message
-  if (e?.code === '42501') return 'Você não tem permissão para esta ação.'
-  return 'Não foi possível concluir. Tente de novo.'
 }
 
 function falha(erro: { code?: string; message?: string }): never {
@@ -225,6 +214,8 @@ export async function salvarPadraoCartorio(valores: {
   reconhecimentoFirma?: Centavos
 }): Promise<boolean> {
   const { data, error } = await supabase.rpc('salvar_padrao_cartorio', {
+    // O tipo gerado exige `number`; o valor tem no máximo 2 casas e menos de 1e12, e o JSON leva o decimal exato
+    // ("164.14"), sem conta em ponto flutuante. A função do banco recusa mais de 2 casas.
     ...(valores.apostila !== undefined ? { p_apostila: Number(paraNumericBanco(valores.apostila, 2)) } : {}),
     ...(valores.reconhecimentoFirma !== undefined
       ? { p_reconhecimento_firma: Number(paraNumericBanco(valores.reconhecimentoFirma, 2)) }
