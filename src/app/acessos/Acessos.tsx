@@ -1,0 +1,113 @@
+import { useState } from 'react'
+import { ROTULO_PERFIL, SEM_ACESSO } from '@/app/equipe/rotulos'
+import { Botao, type Coluna, Etiqueta, Tabela, useAviso } from '@/app/ui'
+import { type SituacaoLogin, situacaoLogin } from '@/domain/logins'
+import { useAuth } from '@/lib/auth'
+import { type PessoaAcesso, useAcaoLogin, useAcessos } from '@/lib/logins'
+import { FormLogin, type ModoFormLogin } from './FormLogin'
+
+const ROTULO_SITUACAO: Record<SituacaoLogin, string> = {
+  ativo: 'Ativo',
+  desativado: 'Desativado',
+  sem_acesso: SEM_ACESSO,
+}
+
+/**
+ * Acessos (só coordenação; a rota nem existe para os outros perfis): criar o login de uma
+ * pessoa da equipe, redefinir a senha e desativar ou reativar o acesso. A garantia é no servidor
+ * (Edge Function `logins` e banco); esconder a tela é só conveniência.
+ */
+export function Acessos() {
+  const { pessoa: eu } = useAuth()
+  const { avisar } = useAviso()
+  const pessoas = useAcessos()
+  const acao = useAcaoLogin()
+  const [aberto, setAberto] = useState<{ modo: ModoFormLogin; pessoa: PessoaAcesso } | null>(null)
+  const [reativando, setReativando] = useState<string | null>(null)
+
+  if (pessoas.isError) return <p className="erro">Não foi possível carregar a equipe.</p>
+  if (!pessoas.data || !eu) return null
+
+  async function reativar(p: PessoaAcesso) {
+    setReativando(p.id)
+    const falha = await acao({ acao: 'reativar', pessoa_id: p.id })
+    setReativando(null)
+    avisar(falha ?? 'Acesso reativado')
+  }
+
+  const colunas: Coluna<PessoaAcesso>[] = [
+    { id: 'num', titulo: 'Nº', largura: '60px', celula: (p) => p.num ?? '—' },
+    {
+      id: 'nome',
+      titulo: 'Nome',
+      celula: (p) => (
+        <>
+          <b>{p.nome}</b>
+          {p.id === eu.id && (
+            <>
+              {' '}
+              <Etiqueta tom="ok">você</Etiqueta>
+            </>
+          )}
+        </>
+      ),
+    },
+    { id: 'usuario', titulo: 'Usuário', celula: (p) => (p.user_id ? (p.usuario ?? '—') : '—') },
+    {
+      id: 'perfil',
+      titulo: 'Perfil',
+      celula: (p) => (p.user_id && p.perfil ? ROTULO_PERFIL[p.perfil] : '—'),
+    },
+    {
+      id: 'situacao',
+      titulo: 'Situação',
+      celula: (p) => {
+        const s = situacaoLogin(p)
+        return s ? ROTULO_SITUACAO[s] : ''
+      },
+    },
+    {
+      id: 'acoes',
+      titulo: '',
+      largura: '1%',
+      celula: (p) => {
+        const s = situacaoLogin(p)
+        if (s === 'sem_acesso')
+          return (
+            <Botao tamanho="linha" onClick={() => setAberto({ modo: 'criar', pessoa: p })}>
+              Criar login
+            </Botao>
+          )
+        return (
+          <span className="acoes-linha">
+            <Botao tamanho="linha" onClick={() => setAberto({ modo: 'senha', pessoa: p })}>
+              Redefinir senha
+            </Botao>
+            {s === 'ativo' && p.id !== eu.id && (
+              <Botao tamanho="linha" onClick={() => setAberto({ modo: 'desativar', pessoa: p })}>
+                Desativar
+              </Botao>
+            )}
+            {s === 'desativado' && (
+              <Botao tamanho="linha" disabled={reativando === p.id} onClick={() => reativar(p)}>
+                Reativar
+              </Botao>
+            )}
+          </span>
+        )
+      },
+    },
+  ]
+
+  return (
+    <>
+      <div className="cabecalho-tela">
+        <h1>Acessos</h1>
+      </div>
+      <section className="card bloco">
+        <Tabela colunas={colunas} linhas={pessoas.data} chave={(p) => p.id} vazio="Ninguém cadastrado." />
+      </section>
+      {aberto && <FormLogin modo={aberto.modo} pessoa={aberto.pessoa} aoFechar={() => setAberto(null)} />}
+    </>
+  )
+}

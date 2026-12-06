@@ -506,6 +506,21 @@ textarea[aria-invalid="true"] {
   gap: 12px;
   flex-wrap: wrap;
 }
+.quem a {
+  color: var(--mut);
+  text-decoration: none;
+  font-weight: 600;
+}
+.quem a:hover,
+.quem a.active {
+  color: var(--brand2);
+}
+/* Mais de um botão na mesma célula (ex.: Acessos) */
+.acoes-linha {
+  display: inline-flex;
+  gap: 6px;
+  white-space: nowrap;
+}
 .conteudo {
   max-width: 1440px;
   margin: 0 auto;

@@ -39,6 +39,8 @@ export function Shell() {
         </nav>
         <div className="quem">
           <SeletorTema />
+          {/* Gestão de logins: só coordenação; não é aba (T-19) */}
+          {pessoa?.perfil === 'coordenacao' && <NavLink to="/acessos">Acessos</NavLink>}
           <span>{pessoa?.nome}</span>
           <Botao tamanho="pequeno" onClick={sair}>
             Sair

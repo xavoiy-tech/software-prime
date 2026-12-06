@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router'
+import { Acessos } from '@/app/acessos/Acessos'
 import { Clientes } from '@/app/clientes/Clientes'
 import { Configuracoes } from '@/app/configuracoes/Configuracoes'
 import { Executores } from '@/app/executores/Executores'
@@ -23,7 +24,8 @@ function Rotas() {
     return (
       <main className="login">
         <section className="card login-card">
-          <p>Seu usuário ainda não está ligado a uma pessoa da equipe. Fale com a coordenação.</p>
+          {/* Sem pessoa visível: login sem vínculo, pessoa desativada ou acesso desativado (RLS) */}
+          <p>Seu acesso não está ativo. Fale com a coordenação.</p>
         </section>
       </main>
     )
@@ -46,6 +48,8 @@ function Rotas() {
         {/* A própria tela devolve quem não é coordenação para o início */}
         <Route path="configuracoes" element={<Configuracoes />} />
         {pessoa.perfil === 'coordenacao' && <Route path="vitrine" element={<Vitrine />} />}
+        {/* Só coordenação; para os demais cai em "Página não encontrada" */}
+        {pessoa.perfil === 'coordenacao' && <Route path="acessos" element={<Acessos />} />}
         <Route path="*" element={<EmConstrucao titulo="Página não encontrada" />} />
       </Route>
     </Routes>
