@@ -116,4 +116,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-105 | N-73: Ler a lista de arquivos de um print (IA) | feat | 2 | muito-complexa | bloqueada | [spec](tarefas/T-105.md) |  | 2026-12-05 |
 | T-106 | Melhorar a leitura de PDFs que hoje aparecem com '?' nas páginas | feat | 2 | dificil | backlog | [spec](tarefas/T-106.md) |  | 2026-12-05 |
 | T-107 | Dados de teste inventados na homologação (equipe, externos, clientes, orçamentos e jobs fictícios) | infra | 1 | dificil | concluida | [spec](tarefas/T-107.md) | #25 | 2026-12-06 |
+| T-108 | Guarda do painel dá falso positivo em merge com conflito (pre-commit recusa) | fix | 0 | media | backlog |  |  | 2026-12-06 |
 <!-- tabela:fim -->
