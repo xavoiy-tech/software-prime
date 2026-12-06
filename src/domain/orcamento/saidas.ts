@@ -27,7 +27,10 @@ import {
   usaArquivosDoAnterior,
   usaSoOrigem,
 } from './item'
+import type { TotalDoOrcamento } from './opcoes'
+import type { TotalDoBloco } from './total'
 import { soInterpretacao } from './validacao'
+import type { ResultadoPorArquivo } from './valorPorArquivo'
 
 // ---------------------------------------------------------------------------
 // Entrada
@@ -61,8 +64,13 @@ export interface EntradaDoModelo {
   urgente: boolean
   /** Percentual da taxa de urgência, escala 2 (2000 = 20%); nulo = não informado. */
   urgenciaPct: number | null
-  /** Soma dos itens com a urgência, antes do desconto. */
+  /** Soma dos itens com a urgência (e o mínimo do cliente, se entrou), antes do desconto. */
   bruto: Centavos
+  /**
+   * Valor da taxa de urgência já calculado (`TotalDoBloco.urgencia`, T-44). Quando vem, é o que o
+   * e-mail mostra; sem ele cai em "bruto − soma dos itens", que erra com o mínimo do cliente.
+   */
+  urgenciaValor?: Centavos
   /** Total final (já com desconto; ou o total digitado à mão). */
   total: Centavos
   /**
@@ -138,6 +146,52 @@ export interface ModeloDasSaidas {
   /** Alguma linha tem cotação estimada. */
   estimado: boolean
   opcoes: OpcaoDasSaidas[]
+}
+
+// ---------------------------------------------------------------------------
+// Adaptadores dos resultados da T-44 (puros)
+
+/** Bloco que vale como "o orçamento": o único, ou a opção de menor total (a primeira no empate). */
+function blocoPrincipal(t: TotalDoOrcamento): TotalDoBloco {
+  return t.blocos.reduce((a, b) => (b.calculado < a.calculado ? b : a))
+}
+
+/**
+ * Campos de valor da entrada a partir de `totalDoOrcamento` (T-44): bruto, total, desconto,
+ * urgência pronta e "digitado à mão" (diferença do digitado para o calculado de 1 centavo ou mais).
+ */
+export function valoresDaEntradaPeloTotal(
+  t: TotalDoOrcamento,
+): Pick<EntradaDoModelo, 'moeda' | 'bruto' | 'total' | 'desconto' | 'urgenciaValor' | 'totalManual'> {
+  const bloco = blocoPrincipal(t)
+  return {
+    moeda: t.moeda,
+    bruto: bloco.bruto,
+    total: t.total,
+    desconto: bloco.desconto,
+    urgenciaValor: bloco.urgencia,
+    totalManual: !!t.ajusteManual && t.ajusteManual.diferenca !== 0,
+  }
+}
+
+/** Uma opção da entrada por bloco de opção (T-44), com o prazo de cada uma. */
+export function opcoesDaEntradaPelosBlocos(
+  t: TotalDoOrcamento,
+  prazos: readonly EntradaTextoPrazoCliente[],
+): OpcaoDaEntrada[] {
+  return t.blocos.map((b, n) => ({ bruto: b.bruto, total: b.calculado, prazo: prazos[n] }))
+}
+
+/** Arquivos com valor (T-44) para a entrada; recusa moeda diferente da do orçamento. */
+export function arquivosComValorDoResultado(
+  r: ResultadoPorArquivo | null,
+  moeda: Moeda,
+): ArquivoComValor[] | undefined {
+  if (!r) return undefined
+  return r.arquivos.map((a) => {
+    if (a.moeda !== moeda) throw new Error(`arquivo "${a.nome}" em ${a.moeda}, orçamento em ${moeda}`)
+    return { nome: a.nome, valor: a.total }
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -280,7 +334,7 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
   const soma = itens.reduce((acc, _, n) => acc + subtotal(n), 0)
   // Urgência e desconto aparecem a partir de 1 centavo (o protótipo usa "> 0,004" sobre valor já
   // arredondado a 2 casas, que é o mesmo que 1 centavo em inteiros).
-  const diferenca = entrada.bruto - soma
+  const diferenca = entrada.urgenciaValor ?? entrada.bruto - soma
   const urgenciaValor = entrada.urgente && diferenca > 0 ? diferenca : 0
   const descontoValor = !entrada.totalManual && entrada.desconto > 0 ? entrada.desconto : 0
   const textoDoPrazo = (p: EntradaTextoPrazoCliente) =>

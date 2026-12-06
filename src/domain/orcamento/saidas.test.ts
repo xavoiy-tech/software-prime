@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { item } from '@/testes/orcamento'
 import { entradaDoModelo } from '@/testes/saidas'
-import { montarModeloDasSaidas, numeroComMilhar } from './saidas'
+import { itemComLinhas } from '@/testes/subtotal'
+import { type ParametrosDoTotal, totalDoOrcamento } from './opcoes'
+import {
+  arquivosComValorDoResultado,
+  montarModeloDasSaidas,
+  numeroComMilhar,
+  opcoesDaEntradaPelosBlocos,
+  valoresDaEntradaPeloTotal,
+} from './saidas'
+import type { ItemComSubtotal } from './total'
+import type { ResultadoPorArquivo } from './valorPorArquivo'
 
 const modelo = (resto: Parameters<typeof entradaDoModelo>[0]) => montarModeloDasSaidas(entradaDoModelo(resto))
 
@@ -349,5 +359,80 @@ describe('opções (R1)', () => {
       opcoes: [{ bruto: 10000, total: 9000, prazo }],
     })
     expect(m.opcoes[0].desconto).toBe(0)
+  })
+})
+
+describe('alinhamento com os resultados da T-44', () => {
+  const trad = (centavos: number): ItemComSubtotal => itemComLinhas('simples', [['servico', centavos]])
+  const params = (p: Partial<ParametrosDoTotal>): ParametrosDoTotal => ({
+    moeda: 'BRL',
+    urgencia: { ativa: true, pct: 1000 },
+    minimo: null,
+    dispensarMinimo: false,
+    desconto: null,
+    bv: null,
+    totalManual: null,
+    comOpcoes: false,
+    valorPorArquivo: false,
+    ...p,
+  })
+
+  it('com o mínimo do cliente, a urgência é a da T-44 (8,00) e não "bruto − itens" (20,00)', () => {
+    const itens = [item('simples', 'en', ['pt'])]
+    const t = totalDoOrcamento([trad(8_000)], params({ minimo: { valor: 10_000, moeda: 'BRL' } }))
+    expect(t.blocos[0].urgencia).toBe(800)
+    const campos = valoresDaEntradaPeloTotal(t)
+    expect(campos.bruto).toBe(10_000)
+    const m = modelo({ itens, subtotais: [8_000], urgente: true, urgenciaPct: 1000, ...campos })
+    expect(m.urgenciaValor).toBe(800)
+    expect(m.total).toBe(10_000)
+    // sem o valor pronto, o cálculo antigo erraria
+    expect(modelo({ itens, subtotais: [8_000], urgente: true, bruto: 10_000, total: 10_000 }).urgenciaValor).toBe(2_000)
+  })
+
+  it('dólar: moeda e valores do total chegam ao modelo', () => {
+    const t = totalDoOrcamento(
+      [itemComLinhas('simples', [['servico', 8_000]], 'USD')],
+      params({ moeda: 'USD', minimo: { valor: 10_000, moeda: 'USD' } }),
+    )
+    const campos = valoresDaEntradaPeloTotal(t)
+    expect(campos.moeda).toBe('USD')
+    const m = modelo({ itens: [item('simples', 'en', ['pt'])], subtotais: [8_000], urgente: true, ...campos })
+    expect(m.moeda).toBe('USD')
+    expect(m.urgenciaValor).toBe(800)
+  })
+
+  it('total digitado só é "à mão" se difere do calculado', () => {
+    const itens = [trad(10_000)]
+    const igual = totalDoOrcamento(itens, params({ urgencia: { ativa: false, pct: null }, totalManual: 10_000 }))
+    expect(valoresDaEntradaPeloTotal(igual).totalManual).toBe(false)
+    const outro = totalDoOrcamento(itens, params({ urgencia: { ativa: false, pct: null }, totalManual: 9_000 }))
+    expect(valoresDaEntradaPeloTotal(outro).totalManual).toBe(true)
+  })
+
+  it('opções vêm dos blocos da T-44', () => {
+    const t = totalDoOrcamento(
+      [trad(10_000), trad(15_000)],
+      params({ comOpcoes: true, urgencia: { ativa: false, pct: null }, desconto: { tipo: 'valor', valor: 1_000 } }),
+    )
+    const prazo = { tipo: 'dias' as const, dias: 3 } as unknown as Parameters<typeof opcoesDaEntradaPelosBlocos>[1][0]
+    expect(opcoesDaEntradaPelosBlocos(t, [prazo, prazo]).map((o) => [o.bruto, o.total])).toEqual([
+      [10_000, 9_000],
+      [15_000, 14_000],
+    ])
+    expect(valoresDaEntradaPeloTotal(t).total).toBe(9_000)
+  })
+
+  it('valor por arquivo: usa o total de cada arquivo e recusa outra moeda', () => {
+    const r: ResultadoPorArquivo = {
+      moeda: 'USD',
+      arquivos: [{ nome: 'a.pdf', moeda: 'USD', palavras: 100, traducao: 900, formatacao: 100, total: 1_000 }],
+      totalDoServico: 1_000,
+      diferencaDoServico: 0,
+      ajustado: false,
+    }
+    expect(arquivosComValorDoResultado(r, 'USD')).toEqual([{ nome: 'a.pdf', valor: 1_000 }])
+    expect(() => arquivosComValorDoResultado(r, 'BRL')).toThrow()
+    expect(arquivosComValorDoResultado(null, 'BRL')).toBeUndefined()
   })
 })
