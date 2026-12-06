@@ -1,0 +1,236 @@
+import { useMemo, useState } from 'react'
+import { Navigate } from 'react-router'
+import { Botao, type Coluna, Etiqueta, EtiquetaStatus, Prazo, Tabela } from '@/app/ui'
+import { hoje } from '@/domain/diasUteis'
+import { formatarData, formatarDinheiro } from '@/domain/formato'
+import { paraValidar } from '@/domain/orcamento/gravacao'
+import {
+  ABAS_DO_ORCAMENTO,
+  type AbaDoOrcamento,
+  contarPorAba,
+  type EntradaDaLista,
+  entregaDoOrcamento,
+  type LinhaDaLista,
+  linhaDaLista,
+  ordenarPorNumero,
+} from '@/domain/orcamento/lista'
+import { useAuth } from '@/lib/auth'
+import { useClientes } from '@/lib/clientes'
+import { usePessoas } from '@/lib/equipe'
+import { useCatalogoDeIdiomas, useOrcamentosDaLista, useParametrosDaLista } from '@/lib/listaOrcamentos'
+import { NumeracaoOrcamentos, ProximosNumeros } from './NumeracaoOrcamentos'
+
+const VAZIO_POR_ABA: Record<AbaDoOrcamento, string> = {
+  pendentes: 'Nenhum orçamento pendente.',
+  aguardando: 'Nenhum orçamento aguardando aprovação.',
+  aprovados: 'Nenhum orçamento aprovado.',
+}
+
+/**
+ * Aba Orçamentos (T-53, N-21): lista em abas, com o status calculado, e o card da numeração. Coordenação, comercial
+ * e financeiro leem (a RLS garante no banco); o ajuste da numeração é só da coordenação e do comercial. Os botões
+ * de enviar, arquivar e reabrir são da N-26; o formulário, da N-22; os indicadores do dia, da N-66.
+ */
+export function Orcamentos() {
+  const { pessoa } = useAuth()
+  const perfil = pessoa?.perfil
+  const permitido = perfil === 'coordenacao' || perfil === 'comercial' || perfil === 'financeiro'
+  const orcamentos = useOrcamentosDaLista()
+  const clientes = useClientes()
+  const pessoas = usePessoas()
+  const idiomas = useCatalogoDeIdiomas()
+  const parametros = useParametrosDaLista()
+  const [aba, setAba] = useState<AbaDoOrcamento>('pendentes')
+
+  const diaDeHoje = hoje()
+
+  const linhas = useMemo(() => {
+    if (!orcamentos.data || !clientes.data || !pessoas.data || !idiomas.data || !parametros.data) return null
+    const cliente = new Map(clientes.data.map((c) => [c.id, c]))
+    const consultor = new Map(pessoas.data.map((p) => [p.id, p.nome]))
+    const ctx = {
+      catalogo: idiomas.data,
+      padroesCartorio: parametros.data.padroesCartorio,
+      hoje: diaDeHoje,
+      semRespostaDias: parametros.data.semRespostaDias,
+    }
+    const resultado: LinhaDaLista[] = []
+    for (const { orcamento: o, totaisPorOpcao } of orcamentos.data) {
+      if (o.id === null) continue
+      const c = o.clienteId ? cliente.get(o.clienteId) : undefined
+      const entrada: EntradaDaLista = {
+        id: o.id,
+        numero: o.numero,
+        numeroLegado: o.numeroLegado,
+        // Aprovado só existe com job (N-28/N-31): até lá nenhum orçamento é lido como aprovado.
+        validar: paraValidar(o, {
+          cliente: c ? { nome: c.nome, tipo: c.tipo } : null,
+          nomeDoSolicitante: c?.solicitantes.find((s) => s.id === o.solicitanteId)?.nome ?? null,
+          temJob: false,
+        }),
+        consultorNome: o.consultorId ? (consultor.get(o.consultorId) ?? null) : null,
+        moeda: o.moeda,
+        recebidoEm: o.recebidoEm,
+        enviadoEm: o.marcos.enviadoEm,
+        entrega: entregaDoOrcamento(o),
+        totaisPorOpcao,
+        previa: o.previa,
+        documentoFinalEm: o.marcos.documentoFinalEm,
+        valorRevisto: o.marcos.valorRevisto !== null,
+      }
+      const linha = linhaDaLista(entrada, ctx)
+      if (linha) resultado.push(linha)
+    }
+    return ordenarPorNumero(resultado)
+  }, [orcamentos.data, clientes.data, pessoas.data, idiomas.data, parametros.data, diaDeHoje])
+
+  if (pessoa && !permitido) return <Navigate to="/" replace />
+  if ([orcamentos, clientes, pessoas, idiomas, parametros].some((c) => c.isError))
+    return <p className="erro">Não foi possível carregar os orçamentos.</p>
+  if (!linhas) return null
+
+  const contagem = contarPorAba(linhas)
+  const naAba = linhas.filter((l) => l.aba === aba)
+  const mostraEntrega = aba === 'aprovados'
+
+  const colunas: Coluna<LinhaDaLista>[] = [
+    {
+      id: 'numero',
+      titulo: 'Nº',
+      celula: (l) => (
+        <>
+          <b>{l.numero}</b>
+          {l.previa && l.aba === 'pendentes' && (
+            <span className="nota-celula" title="Orçamento feito com documento ainda não definitivo">
+              <span className="linha-celula">prévia</span>
+            </span>
+          )}
+        </>
+      ),
+    },
+    {
+      id: 'cliente',
+      titulo: 'Cliente',
+      celula: (l) => (
+        <>
+          {l.clienteNome}
+          {l.consultorNome && (
+            <span className="nota-celula">
+              <span className="linha-celula">{l.consultorNome}</span>
+            </span>
+          )}
+        </>
+      ),
+    },
+    {
+      id: 'servico',
+      titulo: 'Serviço',
+      celula: (l) => (
+        <>
+          {l.servico || '—'}
+          {l.idiomas && (
+            <span className="nota-celula">
+              <span className="linha-celula">{l.idiomas}</span>
+            </span>
+          )}
+        </>
+      ),
+    },
+    { id: 'criado', titulo: 'Criado em', celula: (l) => formatarData(l.recebidoEm) },
+    ...(mostraEntrega
+      ? [
+          {
+            id: 'entrega',
+            titulo: 'Entrega',
+            celula: (l: LinhaDaLista) => (
+              <Prazo
+                data={l.entrega.data}
+                hora={l.entrega.hora}
+                tipo={l.entrega.tipo === 'data' ? undefined : (l.entrega.tipo ?? undefined)}
+                hoje={diaDeHoje}
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      id: 'valor',
+      titulo: 'Valor',
+      numerica: true,
+      celula: (l) => (
+        <>
+          {l.valores.map((v) => (
+            <span key={v.opcao ?? 0} className="linha-celula">
+              {v.opcao !== null && <span className="nota">Opção {v.opcao}: </span>}
+              {v.valor === null ? '—' : formatarDinheiro(v.valor, l.moeda)}
+            </span>
+          ))}
+        </>
+      ),
+    },
+    {
+      id: 'status',
+      titulo: 'Status',
+      celula: (l) => (
+        <span className="nota-celula">
+          <span className="linha-celula">
+            <EtiquetaStatus status={l.statusNaLista} />
+            {l.valorEstimado && (
+              <>
+                {' '}
+                <Etiqueta tom="alerta" title="O valor do fornecedor ainda é uma estimativa">
+                  valor estimado
+                </Etiqueta>
+              </>
+            )}
+          </span>
+          {l.valorRevisto && <span className="linha-celula">valor revisto com o documento final</span>}
+          {l.aguardandoDocumentoFinal && (
+            <span className="linha-celula">
+              <Etiqueta>aguardando documento final</Etiqueta>
+            </span>
+          )}
+          {l.semRespostaDias > 0 && (
+            <span className="linha-celula">
+              <Etiqueta tom="atraso">sem resposta há {l.semRespostaDias} dias</Etiqueta>
+            </span>
+          )}
+        </span>
+      ),
+    },
+  ]
+
+  return (
+    <>
+      <div className="cabecalho-tela">
+        <h1>Orçamentos</h1>
+      </div>
+
+      {/* Aqui entram os indicadores do dia (N-66, regra na N-64), sem alterar o resto da tela. */}
+
+      <div className="filtros">
+        <fieldset className="filtros-etiquetas">
+          <legend className="so-leitor">Mostrar</legend>
+          {ABAS_DO_ORCAMENTO.map((a) => (
+            <Botao
+              key={a.aba}
+              tamanho="pequeno"
+              variante={aba === a.aba ? 'primario' : 'neutro'}
+              aria-pressed={aba === a.aba}
+              onClick={() => setAba(a.aba)}
+            >
+              {contagem[a.aba] > 0 ? `${a.rotulo} (${contagem[a.aba]})` : a.rotulo}
+            </Botao>
+          ))}
+        </fieldset>
+        {(perfil === 'coordenacao' || perfil === 'comercial') && <ProximosNumeros />}
+      </div>
+
+      <section className="card bloco">
+        <Tabela colunas={colunas} linhas={naAba} chave={(l) => l.id} vazio={VAZIO_POR_ABA[aba]} />
+      </section>
+
+      {(perfil === 'coordenacao' || perfil === 'comercial') && <NumeracaoOrcamentos />}
+    </>
+  )
+}

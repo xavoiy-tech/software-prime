@@ -1,0 +1,175 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type Centavos, deNumericBanco } from '@/domain/dinheiro'
+import { mensagemDeErroNumeracao, mensagemDeSalvoEmParte, type TipoDeNumero } from '@/domain/numeracao'
+import type { LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
+import { deLinhas } from '@/domain/orcamento/gravacao'
+import type { CatalogoIdiomas } from '@/domain/orcamento/item'
+import type { PadroesDoCartorio } from '@/domain/orcamento/validacao'
+import { SELECAO_ARVORE } from './orcamentos'
+import { supabase } from './supabase'
+
+// Leituras da aba Orçamentos (T-53, N-21): a lista, o que as regras do status precisam dos cadastros e o card de
+// numeração. Só leitura e o ajuste do último número; a permissão é a RLS (financeiro lê os orçamentos, não lê
+// a numeração; executor não lê nada). Nenhuma regra aqui: elas ficam em src/domain.
+
+const CHAVE_ORCAMENTOS = ['orcamentos'] as const
+const CHAVE_NUMERACAO = ['numeracao'] as const
+const TAMANHO_PAGINA = 300
+
+export interface OrcamentoDaConsulta {
+  orcamento: OrcamentoGravavel
+  /** Total de cada opção gravado pelo formulário (`orcamento_opcoes.total_sistema`); nulo = sem total. */
+  totaisPorOpcao: (Centavos | null)[]
+}
+
+/** Orçamentos não arquivados, inteiros (a lista calcula o status de cada um). Lê em páginas: o limite por consulta é 1.000. */
+export function useOrcamentosDaLista() {
+  return useQuery({
+    queryKey: [...CHAVE_ORCAMENTOS, 'lista'],
+    queryFn: async (): Promise<OrcamentoDaConsulta[]> => {
+      const todos: LinhaOrcamento[] = []
+      for (let de = 0; ; de += TAMANHO_PAGINA) {
+        const { data, error } = await supabase
+          .from('orcamentos')
+          .select(SELECAO_ARVORE)
+          .is('arquivado_em', null)
+          .order('id')
+          .range(de, de + TAMANHO_PAGINA - 1)
+        if (error) throw error
+        todos.push(...(data as unknown as LinhaOrcamento[]))
+        if (data.length < TAMANHO_PAGINA) break
+      }
+      return todos.map((l) => ({
+        orcamento: deLinhas(l),
+        // `total_sistema` de cada opção, na ordem das opções (a conversão para o domínio descarta este campo).
+        totaisPorOpcao: [...(l.orcamento_opcoes ?? [])]
+          .sort((a, b) => a.numero - b.numero)
+          .map((o) => deNumericBanco(o.total_sistema, 2)),
+      }))
+    },
+  })
+}
+
+/** Idiomas como as regras do orçamento os leem (interno e conta palavras). */
+export function useCatalogoDeIdiomas() {
+  return useQuery({
+    queryKey: ['idiomas', 'catalogo'],
+    staleTime: 60 * 60 * 1000,
+    queryFn: async (): Promise<CatalogoIdiomas> => {
+      const { data, error } = await supabase.from('idiomas').select('codigo, nome, orca_interno, conta_palavras')
+      if (error) throw error
+      return new Map(
+        data.map((i) => [i.codigo, { nome: i.nome, orcaInterno: i.orca_interno, contaPalavras: i.conta_palavras }]),
+      )
+    },
+  })
+}
+
+export interface ParametrosDaLista {
+  padroesCartorio: PadroesDoCartorio
+  /** Dias para aparecer "sem resposta há X dias". */
+  semRespostaDias: number
+}
+
+/** Padrões do cartório e prazo de "sem resposta" (`configuracao_empresa`). */
+export function useParametrosDaLista() {
+  return useQuery({
+    queryKey: ['configuracao_empresa', 'lista'],
+    queryFn: async (): Promise<ParametrosDaLista> => {
+      const { data, error } = await supabase
+        .from('configuracao_empresa')
+        .select('preco_apostila, preco_reconhecimento_firma, sem_resposta_dias')
+        .single()
+      if (error) throw error
+      return {
+        padroesCartorio: {
+          apostila: deNumericBanco(data.preco_apostila, 2),
+          reconhecimento: deNumericBanco(data.preco_reconhecimento_firma, 2),
+        },
+        semRespostaDias: data.sem_resposta_dias,
+      }
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Numeração
+
+export interface Numeracao {
+  /** Último número usado de cada tipo (`contadores`). */
+  ultimo: Record<TipoDeNumero, number>
+  /** Números liberados ainda não reaproveitados (`numeros_livres`), por tipo. */
+  livres: Record<TipoDeNumero, number[]>
+  /** Maior número de orçamento já gravado (inclusive arquivado); nulo se não há nenhum. */
+  maiorOrcamentoEmUso: number | null
+}
+
+/** Só coordenação e comercial leem a numeração (RLS): quem não é, deixa `habilitada` falso. */
+export function useNumeracao(habilitada: boolean) {
+  return useQuery({
+    enabled: habilitada,
+    queryKey: CHAVE_NUMERACAO,
+    queryFn: async (): Promise<Numeracao> => {
+      const [contadores, livres, maior] = await Promise.all([
+        supabase.from('contadores').select('tipo, ultimo'),
+        supabase.from('numeros_livres').select('tipo, numero').is('usado_em', null),
+        supabase
+          .from('orcamentos')
+          .select('numero')
+          .not('numero', 'is', null)
+          .order('numero', { ascending: false })
+          .limit(1),
+      ])
+      if (contadores.error) throw contadores.error
+      if (livres.error) throw livres.error
+      if (maior.error) throw maior.error
+      const resultado: Numeracao = {
+        ultimo: { orcamento: 0, job: 0 },
+        livres: { orcamento: [], job: [] },
+        maiorOrcamentoEmUso: maior.data[0]?.numero ?? null,
+      }
+      for (const c of contadores.data) resultado.ultimo[c.tipo] = c.ultimo
+      for (const l of livres.data) resultado.livres[l.tipo].push(l.numero)
+      return resultado
+    },
+  })
+}
+
+export interface PedidoAjusteDaNumeracao {
+  tipo: TipoDeNumero
+  ultimo: number
+}
+
+/**
+ * Grava o novo último número. Vale uma mudança por vez, na ordem recebida: quem chama manda o orçamento antes
+ * do job (a ordem de travamento do banco, T-42). O banco recusa voltar abaixo de um número em uso e audita.
+ */
+export function useAjustarNumeracao() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (pedidos: PedidoAjusteDaNumeracao[]) => {
+      const salvos: TipoDeNumero[] = []
+      for (const p of pedidos) {
+        try {
+          const { data, error } = await supabase
+            .from('contadores')
+            .update({ ultimo: p.ultimo })
+            .eq('tipo', p.tipo)
+            .select('tipo')
+          if (error) throw error
+          // A RLS não dá erro a quem não pode: só devolve zero linhas.
+          if (data.length === 0) throw { code: '42501', message: 'sem permissão' }
+          salvos.push(p.tipo)
+        } catch (erro) {
+          if (salvos.length === 0) throw erro
+          // O primeiro já gravou: avisa o que ficou salvo e o que não ficou.
+          throw {
+            code: 'SALVO_EM_PARTE',
+            message: mensagemDeSalvoEmParte(salvos[salvos.length - 1], p.tipo, mensagemDeErroNumeracao(erro)),
+          }
+        }
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: CHAVE_NUMERACAO }),
+  })
+}
