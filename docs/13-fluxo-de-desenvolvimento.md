@@ -1,0 +1,91 @@
+# 13. Fluxo de desenvolvimento: tarefas, portões e aprovação
+
+Definido em 05/12/2026 (T-01). Objetivo: qualidade com o menor custo de tokens. Tudo o que é objetivo é decidido por **script**; o modelo de IA só entra para julgar regra de negócio; a Fernanda só aprova o que consegue ver.
+
+## 1. Papéis
+
+| Quem | Onde | Faz |
+|---|---|---|
+| **Desenvolvedor** | conversa só com o gerente | decide escopo, autoriza integração e deploy, repassa perguntas e aceites da Fernanda |
+| **Gerente** (sessão principal) | checkout principal, branch `main` | registra tarefas, despacha agentes e sessões, confere portões, integra PRs |
+| **Planejador** | main | escreve o plano na spec `gestao/tarefas/T-xx.md` |
+| **Executor** | worktree própria, branch `T-xx-...` | implementa, commita, abre o PR |
+| **Revisor** | main, lendo `gh pr diff` | julga regra de negócio e RLS; grava na spec |
+| **Fernanda** | link do sistema / prévia | testa mudanças visíveis e aprova |
+
+O papel é definido pela branch, no início de cada sessão, pelo hook `scripts/hooks/claude-inicio.mjs`: na `main` ele injeta o playbook do gerente e as tarefas abertas; numa branch `T-xx-...`, injeta o procedimento do executor e a spec. Abra o Claude Code na pasta `prime-sistema` (é onde ficam `.claude/settings.json` e os hooks).
+
+## 2. Painel de tarefas (`gestao/PAINEL.md`)
+- Toda demanda vira uma tarefa `T-xx` **antes** de qualquer trabalho. Numeração sequencial, nunca reaproveitada.
+- Só se altera por script, o que garante numeração única e formato válido:
+  ```
+  npm run tarefa -- nova "Título" --tipo feat --fase 2 --faixa media [--spec]
+  npm run tarefa -- status T-12 em-andamento [--pr 7] [--nota "texto"]
+  npm run tarefa -- editar T-12 --faixa dificil
+  npm run tarefa -- lista [--todas] [--status bloqueada] [--fase 2]
+  npm run tarefa -- ver T-12
+  npm run tarefa -- publicar "mensagem"     # na main: commit + push só de gestao/
+  ```
+- **Status:** `backlog` → `planejada` → `em-andamento` → `em-revisao` → `aguardando-fernanda` → `concluida`, além de `bloqueada` e `cancelada`.
+- **Tipos:** `feat`, `fix`, `infra`, `doc`, `decisao` (pergunta para a Fernanda/desenvolvedor), `pesquisa`.
+- **Spec** (`gestao/tarefas/T-xx.md`, modelo em `_modelo.md`): obrigatória nas faixas `dificil` e `muito-complexa`, criada automaticamente. Guarda objetivo, regras com origem, critérios de aceite, plano, testes, o que a Fernanda testa, perguntas abertas, revisão e o registro de status.
+- `gestao/` **só muda na main**: isso evita conflito entre branches. As guardas recusam um PR que altere `gestao/`.
+
+## 3. Ciclo de uma tarefa
+
+```
+pedido → gerente registra T-xx → (planejador grava a spec) → painel publicado na main
+      → executor em worktree, branch T-xx-... → commits "T-xx: ..." → npm run pr -- abrir
+      → P2 CI → (P3 revisor) → (P4 Fernanda) → npm run pr -- integrar → concluida
+      → deploy: passo separado, só com ordem do desenvolvedor
+```
+
+Tarefas independentes podem rodar em paralelo, cada uma numa sessão ou worktree própria. Duas tarefas que tocam os mesmos arquivos rodam uma de cada vez.
+
+## 4. Portões
+
+| Portão | Quando | Quem roda | Custo de tokens | O que garante |
+|---|---|---|---|---|
+| **P0 edição** | a cada arquivo editado pelo Claude | hook `PostToolUse` → Biome no arquivo | ~0 (só fala se houver erro) | formatação, imports e lint |
+| **P1 verify** | fim de cada turno (hook `Stop`), fim do executor (`SubagentStop`) e todo commit (`pre-commit`) | `npm run verify` | ~0 em sucesso (uma linha); pula se nada mudou desde a última verificação | guardas, typecheck, lint, testes (+ build no completo) |
+| **P2 CI** | todo PR e push na main | GitHub Actions (`.github/workflows/ci.yml`) | 0 | o mesmo verify sem correção automática, mais T-xx no título e na branch |
+| **P3 revisão por IA** | só se o PR tem `precisa-revisao` (mudou `src/domain/`, `supabase/`, `src/lib/auth\|supabase`, `scripts/migrar*`) | agente revisor | médio, só onde importa | regra de negócio, RLS correta por perfil, casos de borda |
+| **P4 Fernanda** | só se o PR tem `precisa-fernanda` (mudou `src/app/`, estilos, `public/`) | Fernanda, guiada pelo "O que a Fernanda testa" | 0 | aceite de negócio |
+
+Os rótulos são postos automaticamente por `npm run pr -- abrir`. `npm run pr -- integrar <n>` só faz o merge se: título `T-xx:`, todos os checks verdes, sem conflito, `revisado` quando há `precisa-revisao`, e `aprovado-fernanda` quando há `precisa-fernanda`.
+
+### Guardas (`scripts/guardas.mjs`)
+Substituem leitura de código pelo revisor:
+- arquivos sensíveis (`dados/`, planilhas, fichas, `.env*`) no Git;
+- segredos (JWT, `sb_secret_`, chave privada, token do GitHub), `service_role` em `src/`, `VITE_*SERVICE*`;
+- migração com nome fora do padrão, tabela sem `enable row level security` ou sem `create policy`;
+- migração já integrada que foi alterada ou apagada;
+- `parseFloat`/`toFixed` em `src/domain/` e arquivo de domínio sem `*.test.ts`;
+- `placeholder=` nas telas;
+- painel inconsistente, e `gestao/` alterado fora da main.
+
+Nova regra objetiva que se repete nas revisões? Vira guarda (script), não instrução para o modelo.
+
+## 5. Proteções locais (o GitHub Free não protege branch de repositório privado)
+- Hooks de git em `.githooks/` (ativados por `npm install` via `prepare`): `pre-commit` roda o verify, `commit-msg` exige `T-xx: `, e `pre-push` bloqueia código direto na main e branch fora do padrão.
+- `.claude/settings.json`:
+  - **pede confirmação** para deploy, `db push`, `config push` e merge de PR;
+  - **bloqueia** leitura de `dados/`, planilhas, fichas e `.env.local`, além de `--force` e `--no-verify`.
+- Com GitHub Pro (ou repositório na organização da Prime com plano pago), dá para tornar o check do CI obrigatório também no servidor.
+
+## 6. Economia de tokens: regras práticas
+1. Saídas de script curtas: o verify imprime uma linha em sucesso e no máximo 40 linhas na falha.
+2. Verificação acontece uma vez por estado do código (cache por impressão digital), não uma vez por agente.
+3. Revisão por IA só em PR de risco, e o revisor não repete o que o CI já checou.
+4. Planejador e revisor gravam o trabalho na spec e devolvem só um resumo; os agentes recebem o caminho da spec, não o conteúdo.
+5. Protótipo pelo índice (`prototipo/INDICE.md`), nunca o arquivo inteiro. Estado do projeto por `npm run tarefa -- lista`.
+6. Uma sessão ou worktree por tarefa e `/clear` entre assuntos.
+7. Modelo e esforço pela faixa (AGENTS.md): Opus só para `muito-complexa`.
+
+## 7. Ainda não implantado
+Registrado como tarefa no painel:
+- **T-02** Supabase de homologação: hoje só existe o banco de produção.
+- **T-03** prévia por PR e deploy pelo GitHub Actions.
+- **T-04** testes de RLS por perfil no CI.
+- **T-09** Playwright.
+- **T-10** backup e registro de erros antes da produção.

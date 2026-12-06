@@ -1,0 +1,121 @@
+// Guardas: verificações objetivas que substituem leitura de código pelo revisor.
+// Uso: node scripts/guardas.mjs   (sai com 1 e lista os problemas; em sucesso, silêncio)
+
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { checar as checarPainel } from './tarefa.mjs'
+
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..')
+const git = (...a) => {
+  try {
+    return execFileSync('git', a, { cwd: RAIZ, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return null
+  }
+}
+const ler = (rel) => readFileSync(join(RAIZ, rel), 'utf8')
+const problemas = []
+const p = (msg) => problemas.push(msg)
+
+// Arquivos rastreados + novos ainda não rastreados (respeitando .gitignore)
+const arquivos = [
+  ...new Set(
+    (git('ls-files', '--cached', '--others', '--exclude-standard') ?? '')
+      .split('\n')
+      .filter(Boolean)
+      .filter((f) => existsSync(join(RAIZ, f))),
+  ),
+]
+
+// 1. Dados sensíveis nunca no Git
+const SENSIVEIS = [
+  /^dados\//,
+  /^referencias\/planilhas\//,
+  /^referencias\/fichas-executores\//,
+  /(^|\/)\.env(\.(?!example$).*)?$/,
+]
+for (const f of arquivos) if (SENSIVEIS.some((r) => r.test(f))) p(`arquivo sensível no Git: ${f}`)
+
+// 2. Segredos e service_role fora do lugar
+const TEXTO = /\.(ts|tsx|js|mjs|cjs|json|jsonc|sql|md|yml|yaml|toml|html|css)$/
+const IGNORAR = /^(package-lock\.json|prototipo\/|docs\/|gestao\/|referencias\/|\.claude\/)/
+const SEGREDOS = [
+  [/eyJhbGciOi[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}/, 'token JWT'],
+  [/sb_secret_[A-Za-z0-9_-]{10,}/, 'chave secreta do Supabase'],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'chave privada'],
+  [/(ghp|gho|github_pat)_[A-Za-z0-9_]{20,}/, 'token do GitHub'],
+]
+for (const f of arquivos) {
+  if (!TEXTO.test(f) || IGNORAR.test(f)) continue
+  const s = ler(f)
+  for (const [r, nome] of SEGREDOS) if (r.test(s)) p(`${nome} em ${f}`)
+  if (f.startsWith('src/') && /service_role|SERVICE_ROLE/.test(s)) p(`service_role referenciada no front-end: ${f}`)
+  if (/VITE_[A-Z_]*SERVICE/.test(s)) p(`variável VITE_* com SERVICE (iria para o navegador): ${f}`)
+}
+
+// 3. Migrações: nome, RLS e políticas
+const PASTA_MIG = 'supabase/migrations'
+const migs = existsSync(join(RAIZ, PASTA_MIG))
+  ? readdirSync(join(RAIZ, PASTA_MIG))
+      .filter((f) => f.endsWith('.sql'))
+      .sort()
+  : []
+const sqlTotal = migs.map((m) => ler(`${PASTA_MIG}/${m}`).toLowerCase()).join('\n')
+for (const m of migs)
+  if (!/^\d{14}_[a-z0-9_]+\.sql$/.test(m)) p(`migração com nome fora do padrão AAAAMMDDHHMMSS_nome.sql: ${m}`)
+const tabelas = [...sqlTotal.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?"?([a-z0-9_]+)"?/g)].map(
+  (x) => x[1],
+)
+for (const t of new Set(tabelas)) {
+  const alvo = `(?:public\\.)?"?${t}"?`
+  if (
+    !new RegExp(`alter\\s+table\\s+(?:if\\s+exists\\s+)?${alvo}\\s+enable\\s+row\\s+level\\s+security`).test(sqlTotal)
+  )
+    p(`tabela ${t} sem "enable row level security"`)
+  if (!new RegExp(`create\\s+policy\\s+(?:"[^"]+"|\\S+)\\s+on\\s+${alvo}\\b`).test(sqlTotal))
+    p(`tabela ${t} sem nenhuma política (create policy)`)
+}
+
+// 4. Migração já na main não pode ser editada nem apagada
+const base = git('merge-base', 'HEAD', 'origin/main')
+const ramo = process.env.GITHUB_HEAD_REF || git('branch', '--show-current') // no CI o checkout é detached
+if (base) {
+  // 4b. gestao/ (painel e specs) só muda na main, pelo gerente: evita conflito entre branches
+  const painelNaBase = git('cat-file', '-e', `${base}:gestao/PAINEL.md`) !== null
+  if (ramo && ramo !== 'main' && painelNaBase) {
+    const gestao = (git('diff', '--name-only', base, '--', 'gestao') ?? '').split('\n').filter(Boolean)
+    if (gestao.length) p(`gestao/ alterado na branch ${ramo} (painel e specs mudam só na main): ${gestao.join(', ')}`)
+  }
+  const alteradas = (git('diff', '--name-status', base, '--', PASTA_MIG) ?? '')
+    .split('\n')
+    .filter((l) => /^[MDR]/.test(l))
+  for (const l of alteradas)
+    p(`migração já integrada foi alterada/apagada (crie uma nova): ${l.split(/\s+/).slice(1).join(' ')}`)
+}
+
+// 5. Domínio: sem float de dinheiro, toda regra com teste
+for (const f of arquivos.filter((f) => /^src\/domain\/.+\.ts$/.test(f) && !f.endsWith('.test.ts'))) {
+  const s = ler(f)
+  if (/\bparseFloat\s*\(|\.toFixed\s*\(/.test(s))
+    p(`parseFloat/toFixed em ${f}: dinheiro em centavos inteiros; formatação fica na tela`)
+  if (!existsSync(join(RAIZ, f.replace(/\.ts$/, '.test.ts'))))
+    p(`regra sem teste: ${f} (falta ${basename(f, '.ts')}.test.ts)`)
+}
+
+// 6. Interface: sem placeholder (docs/09, skill interface-prime)
+for (const f of arquivos.filter((f) => /^src\/.+\.tsx$/.test(f))) {
+  const linhas = ler(f).split('\n')
+  linhas.forEach((l, i) => {
+    if (/\bplaceholder\s*=/.test(l)) p(`placeholder em ${f}:${i + 1} (a Fernanda não quer texto de exemplo nos campos)`)
+  })
+}
+
+// 7. Painel de tarefas consistente
+for (const e of checarPainel()) p(`painel: ${e}`)
+
+if (problemas.length) {
+  console.error(problemas.map((x) => `- ${x}`).join('\n'))
+  process.exit(1)
+}

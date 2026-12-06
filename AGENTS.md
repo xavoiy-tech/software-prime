@@ -13,9 +13,11 @@ Sistema web interno da **Prime Translations** que substitui as planilhas de orç
 | Para | Comando |
 |---|---|
 | Rodar local | `npm run dev` (http://localhost:5173) |
-| Checar tipos | `npm run typecheck` |
-| Testes | `npm test` |
-| Build | `npm run build` |
+| **Verificar tudo** (guardas, tipos, lint, testes, build; só imprime falhas) | `npm run verify` |
+| Formatar e corrigir lint | `npm run format` |
+| Painel de tarefas | `npm run tarefa -- nova\|status\|editar\|lista\|ver\|checar\|publicar` |
+| PR: abrir / situação / integrar | `npm run pr -- abrir` · `npm run pr -- situacao <n>` · `npm run pr -- integrar <n>` |
+| Índice do protótipo | `npm run indice-prototipo` |
 | Publicar | `npm run deploy` |
 | Aplicar migrações no Supabase | `npm run db:push` |
 | Gerar tipos do banco | `npm run db:types` |
@@ -29,9 +31,10 @@ src/domain/      regras puras + testes (*.test.ts): laudas, preço, prazo em dia
 src/app/         telas e componentes (uma pasta por módulo quando crescer: orcamentos/, jobs/, ...)
 src/lib/         cliente Supabase, auth, utilitários de infraestrutura
 supabase/        config.jsonc, migrations/ (SQL versionado), functions/
-scripts/         scripts locais (criar usuário, migrar dados do protótipo)
+scripts/         scripts locais (verify, guardas, tarefa, pr, hooks/, criar usuário, migração)
+gestao/          PAINEL.md (tarefas T-xx) e tarefas/T-xx.md (specs) — só mudam na main
 docs/            especificação de negócio (fonte da verdade, junto com o protótipo)
-prototipo/       protótipo validado — referência de COMPORTAMENTO, não de arquitetura
+prototipo/       protótipo validado — referência de COMPORTAMENTO; INDICE.md = função → linha
 referencias/     planilhas e modelos Word que o sistema substitui
 dados/           dados reais (fora do Git)
 ```
@@ -49,15 +52,14 @@ dados/           dados reais (fora do Git)
 10. Configuração (CNPJ, chave Pix, cargos, assinaturas, capacidades por pessoa) vai para o **banco**, nunca fixa no código nem ligada ao primeiro nome de alguém.
 
 ## Fluxo de trabalho com agentes
-Tarefas não triviais seguem **planejador → executor → revisor** (agentes em `.claude/agents/`):
-1. **planejador** lê `docs/`, o protótipo e o código e devolve um plano com arquivos, passos, testes e perguntas abertas. Não escreve código.
-2. **executor** implementa o plano aprovado, com testes, e roda `typecheck`, `test` e `build`.
-3. **revisor** revisa o diff contra as regras deste arquivo e de `docs/`, procurando bugs, falhas de RLS e violações da interface. Não corrige: reporta.
-
-Tarefa trivial (texto, estilo, um ajuste pontual) pode ir direto ao executor.
+Detalhes em `docs/13-fluxo-de-desenvolvimento.md`. Agentes em `.claude/agents/`:
+1. **gerente**: papel da sessão principal na main. Registra a tarefa `T-xx`, escolhe a faixa, despacha os demais, confere os portões e integra.
+2. **planejador** (faixas difícil e muito complexa, ou média com regra de negócio): grava o plano na spec `gestao/tarefas/T-xx.md`. Não escreve código.
+3. **executor**: numa worktree, branch `T-xx-descricao`, implementa com testes, commita e abre o PR com `npm run pr -- abrir`.
+4. **revisor**: só quando o PR tem `precisa-revisao` (domínio, banco/RLS, login). Julga regra de negócio e permissões; o que é objetivo já foi checado por script.
 
 ### Escolha de modelo e esforço (obrigatório)
-Ao chamar qualquer um dos três agentes, classifique a tarefa e passe `model` e `effort` explicitamente:
+Ao chamar planejador, executor ou revisor, use a faixa da tarefa e passe `model` e `effort` explicitamente:
 
 | Complexidade | Exemplos | model | effort |
 |---|---|---|---|
@@ -71,5 +73,6 @@ Na dúvida entre duas faixas, use a mais alta. O revisor recebe a mesma faixa da
 ## Convenções
 - Nomes de domínio em **português** (`orcamento`, `job`, `etapa`, `prazoCliente`), iguais aos de `docs/02-glossario.md`. Código e commits podem misturar termos técnicos em inglês.
 - Banco: `snake_case`, tabelas no plural, `id uuid`, `criado_em`/`atualizado_em`. Uma migração por mudança, nunca editar migração já aplicada.
-- Commits curtos em português, no imperativo: `adiciona cálculo de prazo em dias úteis`.
-- Antes de dizer que terminou: `npm run typecheck`, `npm test` e `npm run build` passando.
+- Commits curtos em português, no imperativo, com o ID da tarefa: `T-12: adiciona cálculo de prazo em dias úteis` (o hook `commit-msg` exige). Atualização só do painel: `painel: ...`.
+- Branch: `T-12-descricao-curta`. Push direto na main só para `gestao/`; código entra por PR.
+- Antes de dizer que terminou: `npm run verify` passando (o hook de parada também roda).

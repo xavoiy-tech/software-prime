@@ -32,7 +32,7 @@ Substituir as planilhas (Numeração, Controle de Jobs, Executores Internos, Con
 Segurança verificada em 05/12/2026: sem login não se lê nem grava em `pessoas` (RLS) e o cadastro aberto está bloqueado. MFA (TOTP) do Supabase segue habilitado.
 
 ## Fases (de `docs/10`, a refinar no PRD)
-0. **Infra** — repositório, Supabase, login, deploy. ← em andamento
+0. **Infra** — repositório, Supabase, login, deploy. ✓ concluída em 05/12/2026 (login `fernanda` testado em produção)
 1. Fundação — pessoas (equipe e externos), clientes, perfis, importação desses cadastros.
 2. Orçamentos.
 3. Jobs e alocação.
@@ -45,7 +45,5 @@ Segurança verificada em 05/12/2026: sem login não se lê nem grava em `pessoas
 - Briefing do projeto.
 - **PRD oficial de desenvolvimento** — incorpora `docs/01–12` e os ajustes de escopo que ainda serão definidos.
 
-## Pendências
-- Responder as contradições de `docs/12`, seção 3 (com a Fernanda).
-- Receber `dados/prime-dados-AAAA-MM-DD.json` (exportação do protótipo).
-- Decidir domínio próprio.
+## Pendências e tarefas
+Todas no painel `gestao/PAINEL.md` (`npm run tarefa -- lista`). Fluxo de trabalho em `docs/13-fluxo-de-desenvolvimento.md`.

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Portão P1: guardas, typecheck, lint e testes antes de cada commit (sem alterar arquivos).
+exec node scripts/verify.mjs --rapido --somente-checar

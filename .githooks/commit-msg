@@ -1,0 +1,3 @@
+#!/bin/sh
+# Todo commit pertence a uma tarefa do painel: "T-12: adiciona ...". Atualização de painel: "painel: ...".
+exec node scripts/hooks/git-commit-msg.mjs "$1"

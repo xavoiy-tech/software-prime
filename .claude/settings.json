@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npm run verify *)",
+      "Bash(npm run tarefa *)",
+      "Bash(npm run guardas *)",
+      "Bash(npm run lint *)",
+      "Bash(npm run typecheck *)",
+      "Bash(npm test *)",
+      "Bash(npm run pr -- situacao *)",
+      "Bash(node scripts/verify.mjs *)",
+      "Bash(node scripts/tarefa.mjs *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git branch *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh pr list *)",
+      "PowerShell(npm.cmd run verify *)",
+      "PowerShell(npm.cmd run tarefa *)",
+      "PowerShell(npm.cmd test *)",
+      "PowerShell(npm.cmd run pr -- situacao *)",
+      "PowerShell(git status *)",
+      "PowerShell(git diff *)",
+      "PowerShell(git log *)",
+      "PowerShell(gh pr view *)",
+      "PowerShell(gh pr diff *)",
+      "PowerShell(gh pr checks *)"
+    ],
+    "ask": [
+      "Bash(npm run deploy *)",
+      "Bash(npm run db:push *)",
+      "Bash(npx wrangler deploy *)",
+      "Bash(npx supabase db push *)",
+      "Bash(npx supabase config push *)",
+      "Bash(npm run pr -- integrar *)",
+      "Bash(gh pr merge *)",
+      "PowerShell(npm.cmd run deploy *)",
+      "PowerShell(npm.cmd run db:push *)",
+      "PowerShell(npx.cmd wrangler deploy *)",
+      "PowerShell(npx.cmd supabase db push *)",
+      "PowerShell(npx.cmd supabase config push *)",
+      "PowerShell(npm.cmd run pr -- integrar *)",
+      "PowerShell(gh pr merge *)"
+    ],
+    "deny": [
+      "Read(./dados/**)",
+      "Read(./referencias/planilhas/**)",
+      "Read(./referencias/fichas-executores/**)",
+      "Read(./.env.local)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --no-verify *)",
+      "Bash(git commit --no-verify *)",
+      "Bash(git commit -n *)",
+      "PowerShell(git push --force *)",
+      "PowerShell(git push -f *)",
+      "PowerShell(git push --no-verify *)",
+      "PowerShell(git commit --no-verify *)",
+      "PowerShell(git commit -n *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/claude-inicio.mjs\"" }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/claude-pos-edicao.mjs\"" }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/claude-ao-parar.mjs\"",
+            "timeout": 180
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/claude-ao-parar.mjs\"",
+            "timeout": 180
+          }
+        ]
+      }
+    ]
+  }
+}

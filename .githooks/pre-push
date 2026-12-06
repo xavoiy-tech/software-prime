@@ -1,0 +1,3 @@
+#!/bin/sh
+# Código só chega à main por PR (scripts/pr.mjs). Na main, só commits que mexem apenas em gestao/.
+exec node scripts/hooks/git-pre-push.mjs "$@"

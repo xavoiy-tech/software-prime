@@ -4,9 +4,9 @@
 // A senha é pedida no terminal (não fica no histórico do shell).
 // Requer .env.local com VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e VITE_LOGIN_DOMAIN.
 
-import { createClient } from '@supabase/supabase-js'
+import { argv, env, exit, stdin, stdout } from 'node:process'
 import { createInterface } from 'node:readline/promises'
-import { stdin, stdout, argv, env, exit } from 'node:process'
+import { createClient } from '@supabase/supabase-js'
 
 const PERFIS = ['coordenacao', 'comercial', 'financeiro', 'executor']
 const [usuarioBruto, nome, perfil, num] = argv.slice(2)

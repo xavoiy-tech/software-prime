@@ -19,9 +19,5 @@ export function usuarioParaEmail(usuario: string): string {
 }
 
 export function normalizarUsuario(usuario: string): string {
-  return usuario
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+  return usuario.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 }

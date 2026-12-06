@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 import { supabase, usuarioParaEmail } from './supabase'
 
 export type Perfil = 'coordenacao' | 'comercial' | 'financeiro' | 'executor'
@@ -59,11 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut()
   }
 
-  return (
-    <AuthContext.Provider value={{ carregando, session, pessoa, entrar, sair }}>
-      {children}
-    </AuthContext.Provider>
-  )
+  return <AuthContext.Provider value={{ carregando, session, pessoa, entrar, sair }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth(): AuthState {
