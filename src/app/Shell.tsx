@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
+import { Botao, SeletorTema } from '@/app/ui'
 import { type Perfil, useAuth } from '@/lib/auth'
 
 interface Aba {
@@ -18,6 +19,7 @@ const ABAS: Aba[] = [
   { rota: '/financeiro', nome: 'Financeiro', perfis: ['coordenacao', 'financeiro'] },
   { rota: '/clientes', nome: 'Clientes', perfis: ['coordenacao', 'comercial', 'financeiro'] },
   { rota: '/arquivo', nome: 'Arquivo', perfis: ['coordenacao', 'comercial', 'financeiro'] },
+  { rota: '/configuracoes', nome: 'Configurações', perfis: ['coordenacao'] },
 ]
 
 export function Shell() {
@@ -36,10 +38,11 @@ export function Shell() {
           ))}
         </nav>
         <div className="quem">
+          <SeletorTema />
           <span>{pessoa?.nome}</span>
-          <button type="button" className="btn" onClick={sair}>
+          <Botao tamanho="pequeno" onClick={sair}>
             Sair
-          </button>
+          </Botao>
         </div>
       </header>
       <main className="conteudo">

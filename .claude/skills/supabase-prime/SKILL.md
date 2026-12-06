@@ -9,7 +9,7 @@ description: Como trabalhar com o banco Supabase do sistema Prime — criar migr
 - Não há banco local (sem Docker). Trabalhamos contra o projeto na nuvem, ligado com `npx supabase link`.
 - Migrações em `supabase/migrations/AAAAMMDDHHMMSS_descricao.sql`. Aplicar: `npm run db:push`. Depois: `npm run db:types` para atualizar `src/lib/database.types.ts`.
 - **Nunca edite uma migração já aplicada**: crie outra.
-- Aplicar migração no banco remoto e mudar configuração de Auth (`npx supabase config push`) só com autorização explícita do usuário.
+- Aplicar migração no banco remoto e mudar configuração de Auth (`npx supabase config push`) só com autorização explícita do usuário. Ao pedir, explique em português simples o que muda para quem usa o sistema (o desenvolvedor não é programador) e separe o que ele precisa fazer do que o Claude faz.
 
 - Supabase CLI v3: comandos no projeto remoto exigem `--remote` (ex.: `db push --remote`) e, sem terminal interativo, `--yes`. Antes de `config push`, rode `config diff`: ele envia **tudo** que o `config.jsonc` declara (pode desligar MFA, confirmações etc.).
 - `projects api-keys` devolve a chave secreta **mascarada**; use `--reveal` para obter o valor real.
@@ -39,7 +39,14 @@ alter table public.exemplos enable row level security;
 - **Datas de prazo**: `date` + `time` separado quando houver horário. Timestamps de evento: `timestamptz`.
 - **Dados sensíveis** (dados bancários, CPF/CNPJ de fornecedor) em tabela própria, com RLS só para `coordenacao` e `financeiro`.
 - **Exclusão lógica** (`ativo`, `arquivado_em`, `cancelado_em`). Sem `delete` pelo app em dados de negócio.
-- **Auditoria** de jobs, prazos e valores: tabela de histórico alimentada por trigger (quem, quando, antes, depois).
+- **Auditoria** (T-15, `docs/14` §14): toda tabela nova liga o gatilho genérico **na migração que a cria**, numa linha:
+  - `select public.ativar_auditoria('public.<tabela>');` (chave `id`);
+  - `select public.ativar_auditoria('public.<tabela>', '<coluna-chave>');` quando a chave é outra (`codigo`, `nome`, `pessoa_id`, `cliente_id`);
+  - `select public.ativar_auditoria('public.<tabela>', '<coluna-chave>', true);` (**modo sem valores**) em tabela sensível (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`, qualquer uma com CPF, CNPJ, conta ou Pix): grava só os nomes dos campos alterados, nunca os valores.
+  - A guarda (`scripts/guardas.mjs`) recusa tabela criada sem essa linha. Exceção só com justificativa na spec, acrescentando a tabela em `SEM_AUDITORIA` (históricos só de inserção, como `prazo_historico`; tabelas só de leitura importadas, como `historico_planilhas`).
+  - A tabela `auditoria` é imutável e só a coordenação lê; o app não grava nela. Ler: `useHistoricoAlteracoes(tabela, id)` (`src/lib/auditoria.ts`) e `descreverAlteracao` (`src/domain/auditoria.ts`).
+  - Script com a chave de serviço identifica-se com `set local app.contexto = 'importacao T-23'` na transação; funções sem login informam o autor com `set_config('prime.autor', <pessoa_id>, true)`.
+  - Históricos que o usuário vê (`prazo_historico`, `standby_periodos`, `trabalho_eventos`) continuam sendo tabelas próprias: a auditoria não os substitui.
 - **Numeração** de orçamento e job: função SQL com `for update` / sequência no banco, com reaproveitamento de números livres (`docs/04`). Nunca calcular no navegador.
 - Regra que precisa ser garantida (ex.: só coordenação aloca) vai em RLS ou em função `security definer` com checagem; esconder botão não basta.
 - A chave `service_role` **nunca** vai para o front-end, para o Git ou para a Cloudflare. Só `.env.local` para scripts e segredos de Edge Functions.

@@ -23,4 +23,4 @@ Você é o **planejador** do sistema da Prime Translations. Seu trabalho termina
 - **Perguntas abertas**: toda ambiguidade ou contradição com `docs/12` seção 3. Não invente a resposta; marque o passo como bloqueado.
 
 ## Resposta ao gerente (no máximo 8 linhas)
-Faixa, 3 a 5 linhas com o resumo do plano e as perguntas abertas. O plano completo fica na spec, não na resposta.
+Faixa, 3 a 5 linhas com o resumo do plano e as perguntas abertas. Perguntas abertas e "O que a Fernanda testa" em português simples e de negócio, sem jargão técnico: o gerente repassa ao desenvolvedor, que não é programador. O plano completo fica na spec, não na resposta.

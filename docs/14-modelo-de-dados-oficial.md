@@ -40,7 +40,7 @@ Mapa único das tabelas do sistema (fases 1 a 7). Substitui `docs/08` como refer
 
 ### 1.4 Datas, horas e fuso (D5)
 - Datas de negócio (prazos, emissão, vencimento, cliente desde, follow-up, início e fim de stand by): `date`.
-- Hora do prazo: `time` separada, usada só no prazo **Fatal** (padrão 18:00, `docs/12` §2 Prazo).
+- Hora do prazo: `time` separada, usada só no prazo do tipo **data** do orçamento (o antigo "Fatal" do protótipo, que na prática era fatal ou data; padrão 18:00 = `hora_padrao_fatal`, `docs/12` §2 Prazo). "Sem horário definido" = sem hora.
 - Eventos (criado, enviado, aprovado, iniciado, concluído, liberado, pago, lido): `timestamptz`.
 - "Hoje" e dias úteis são calculados em `src/domain` no fuso `America/Sao_Paulo` (T-13: `hoje()`, `dataDeInstante()`). O banco **não** calcula dias úteis; guarda só os feriados extras (§4.14).
 - Prazo gravado é dado: um feriado cadastrado depois não recalcula prazos já gravados (T-13).
@@ -144,7 +144,7 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `importacoes` | 7 | Registro de cada execução de importação | `id` | pessoas | L C; G só script | N | nunca |
 | `importacao_ocorrencias` | 7 | Registros não importados ou ajustados, com motivo | `id` | importacoes | L C; G só script | N | nunca |
 
-Visões (sem tabela): painel de indicadores, calendário, fila do executor (`minhas_tarefas()`), lista de jobs com status calculado (Fase 6, D30).
+Visões (sem tabela): painel de indicadores, calendário, fila do executor (`minhas_tarefas()`), consulta de dados brutos dos jobs (Fase 6, D30); o status do job, do orçamento, a situação financeira e "parte disponível" são calculados só em `src/domain` (consolidação T-32, D-06), nunca em visão do banco.
 
 ### 2.2 Diagrama ER (entidades centrais)
 
@@ -273,7 +273,7 @@ Acréscimos da **T-19**:
 - Gatilho `pessoas_protege_login`: `user_id`, `usuario` e `login_desativado_em` só mudam pela `service_role` (Edge Function `logins`) ou por migração.
 - Funções `login_*` (`service_role`), que gravam o autor em `set_config('prime.autor', …)` para a auditoria (§14).
 
-Pendente: os **grants** de `pessoas` na homologação (§1.8).
+Grants de `pessoas` (§1.8): feitos na migração da T-16 (`20261206120000_equipe_interna.sql`): `select`, `insert`, `update` para `authenticated` e `service_role` (scripts `criar-usuario` e importação da T-23; a `service_role` perdeu os demais privilégios em `20261206120100_equipe_interna_permissoes.sql`); nada para `anon`; `delete` e `truncate` para ninguém, nem para a `service_role`.
 
 ### 4.2 `funcoes` (T-16)
 
@@ -306,6 +306,7 @@ Desenho da T-16 (passo 7):
 - `unique (pessoa_id, etapa_cod)`; índice em `etapa_cod`.
 - **Internos**: a linha diz que a pessoa faz a etapa (só etapas com `tipos_etapa.regra_executor = 'capacidade'`; função administrativa não tem capacidade; regra na função `salvar_pessoa_interna`). Exemplos: "só a Fernanda faz CERT" = só ela tem linha CERT; "PR JUR: Ranieri e Vitor primeiro" = prioridade `> 0` para eles e `0` para os demais; "TRD em par raro só a Fernanda" = `par_raro` na TRD dela.
 - **Externos** (T-17 R20): só a marca "mais comuns": linha ASS (juramentado) ou TRD com `prioridade = 1`. A elegibilidade do externo vem de `externos.categorias` e `pessoa_pares`, não desta tabela.
+- Gatilho `pessoa_capacidades_valida` (T-16): linha **ativa** de interno só em etapa com `regra_executor = 'capacidade'` e nunca para função administrativa (vale também para gravação direta, não só pela função `salvar_pessoa_interna`). Linhas de externos não passam por essa checagem (T-17).
 - Acesso: só a coordenação lê e grava (a alocação é só dela).
 
 ### 4.4 `externos` (T-17, D10)
@@ -455,7 +456,7 @@ Desenho da T-16 (passo 4):
 - Entram na **Fase 3**, por `alter table` (a T-16 não cria): `recebe_palavras` (etapas que herdam as palavras contadas, `propagaPal`: TRD, REV, FIN, TRN, MM, REV ORG) e `preparacao` (criada uma vez por item, não por destino, `PREPC`: TRN, PR JUR, PR SIM, DGR, MM).
 - Cores do protótipo (`STC`): TRN/PR JUR/PR SIM/DGR/MM `#FF9999`; REV ORG/REV `#BDD7EE`; TRD `#FCE4D6`; EDT/LEG `#B889DB`; CONF EDT/FIN `#9BC2E6`; CERT `#FFFF99`; ASS `#3F89CD`; RF/APOST/CDT `#D9EAD3`. Cores de status (ORÇ, ALC, STBY, PRONTO, LIB) são da interface.
 - Siglas antigas do histórico (CONS, DSP TRD…) **não** entram aqui: vão para `siglas_legadas` (Fase 6).
-- Acesso: leitura todos (executores veem nome e cor); alteração coordenação (nome, cor, ativo); inserção só por migração.
+- Acesso: leitura todos (executores veem nome e cor); alteração coordenação só de `nome`, `cor` e `ativo` (grant de `update` por coluna); código, ordem e regras só por migração; inserção só por migração.
 
 ### 4.11 `condicoes_pagamento` (T-18)
 
@@ -758,7 +759,7 @@ Liberação usa os marcos de `jobs` (`pronto_em`, `liberado_em`) e funções (`m
 
 **`pendencias_faturamento`**: `job_id`, `tipo pendencia_faturamento` (`pc`, `dados`, `aprov`, `outro`), `texto`, `aberta_em`, `aberta_por`, `resolvida_em`, `resolvida_por`. Pendência aberta bloqueia "Registrar emissão".
 
-**`custos`** (D29): `parte_id` (`unique`), `fornecedor_id`, `regra_id`, `valor_calculado numeric(14,2)`, `valor_manual numeric(14,2)` (prioridade, ex-`custoMan`), `valor_final numeric(14,2) not null`, `moeda`, `vencimento date`, `verificado boolean`, `verificado_por`, `pagamento_id`, `calculado_em`. Gravado quando a parte é concluída; **congela** quando `pagamento_id` é preenchido (gatilho recusa alteração). Correção ao tradutor = parte nova com custo 0 (valor zero é válido: `check (valor_final >= 0)`).
+**`custos`** (D29): `parte_id` (`unique`), `fornecedor_id`, `regra_id`, `valor_calculado numeric(14,2)`, `valor_manual numeric(14,2)` (prioridade, ex-`custoMan`), `valor_final numeric(14,2) not null`, `moeda`, `vencimento date`, `verificado boolean`, `verificado_por`, `pagamento_id`, `calculado_em`. Gravado só quando coordenação ou financeiro informa o custo à mão ou quando o pagamento é registrado (o custo calculado vive em `src/domain`, T-32 D-07); **congela** quando `pagamento_id` é preenchido (gatilho recusa alteração). Correção ao tradutor = parte nova com custo 0 (valor zero é válido: `check (valor_final >= 0)`).
 
 **`pagamentos_fornecedores`**: `fornecedor_id`, `valor`, `moeda`, `data`, `forma_pagamento`, `comprovante_path`, `registrado_por`, `estornado_em`.
 
@@ -839,6 +840,7 @@ Os nomes dos enums da T-17 (`direcao_servico`, `unidade_cobranca`, `modo_pagamen
 - Ajuste manual do último número: coordenação e comercial (`update` em `contadores`, política com `tem_perfil('{coordenacao,comercial}')`, auditado). O banco recusa ajuste para baixo de um número já usado (`check` na função/gatilho).
 - Números são `integer` com `unique`; orçamentos antigos com prefixo "U" guardam o texto em `numero_legado`. Valores iniciais (`docs/04`): orçamento 34395, job 21465, conferidos na T-23 contra a exportação.
 - Substitui a trava de 6 s do protótipo (`docs/12` §1).
+- **Consolidação (T-32, D-02):** a numeração nasce adiantada, numa tarefa própria (N-10), porque a N-19 (número no primeiro salvamento) e a N-31 (número do job) precisam dela. A T-23 só confere os valores iniciais contra a exportação e, se preciso, corrige pelo ajuste auditado.
 
 Esboço (não executar):
 
@@ -888,8 +890,8 @@ Desenho da T-15:
 - **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico`, `trabalho_eventos`, `avisos`); `orcamento_documentos`; tabelas de importação e `historico_planilhas`.
 - **O que se grava**: em `update`, só as colunas que mudaram (em `antes` e `depois`) e a lista `campos_alterados`; `update` que só muda `atualizado_em` não gera linha. Em `insert`, as colunas não nulas.
 - **Tabelas sensíveis** (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`): `sem_valores = true`; grava só `campos_alterados`, com `antes` e `depois` nulos. A auditoria **não** copia CPF, CNPJ, conta, chave Pix.
-- **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); na falta, `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).
-- Leitura: só coordenação (provisório). Sem `insert`/`update`/`delete`/`truncate` pelo app.
+- **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); sem login (`auth.uid()` nulo), `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`; ignorado quando há login, para ninguém se passar por outra pessoa); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).
+- Leitura: só coordenação (provisório). Sem `insert`/`update`/`delete`/`truncate` pelo app nem pela `service_role` (só `select`); os gatilhos `auditoria_imutavel` e `auditoria_sem_truncate` recusam alterar, apagar e esvaziar até para o dono do banco.
 - **Históricos de negócio** que o usuário vê (`prazo_historico`, `standby_periodos`, `trabalho_eventos`) são tabelas próprias e não substituem a auditoria; a auditoria é a prova técnica de quem mudou o quê.
 
 ---
@@ -1284,11 +1286,19 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 | T-17 | enums `moeda` (se não existir), `categoria_externo`, `direcao`, `unidade_regra`, `pagamento_fornecedor_modo`; `idiomas`, `taxas_arquivo`, `formas_pagamento` (estrutura da T-18, formas do fornecedor); `externos`, `pessoa_pares`, `regras_cobranca`, `pessoas_dados_sensiveis`; `faixas_validas()`, `salvar_pessoa_externa()` | depende de `tipos_etapa`, `pessoa_capacidades` (T-16) |
 | T-18 | enums `tipo_cliente`, `documento_fiscal`, `tipo_valor`, `servico_preco`, `unidade`, `modo_cobranca`; `condicoes_pagamento`; formas do cliente em `formas_pagamento` (`on conflict`); `clientes`, `cliente_solicitantes`, `cliente_precos` (FK para `idiomas` direto), `cliente_dados_fiscais`; `salvar_cliente()` | reaproveita `moeda`, `direcao`, `origem_registro`, `idiomas`, `formas_pagamento` |
 | T-19 | `pessoas.login_desativado_em`; gatilho `pessoas_protege_login`; `perfil_atual()` redefinida; funções `login_*` | nenhuma tabela nova |
-| T-23 | enum `tipo_contador`; `contadores`, `numeros_livres`, `proximo_numero()`, `liberar_numero()`; usa `id_legado`/`origem`; opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
+| T-23 (numeração passou para a N-10, T-32 D-02; a T-23 fica só com a importação dos cadastros) | usa `id_legado`/`origem`; a numeração (enum `tipo_contador`; `contadores`, `numeros_livres`, `proximo_numero()`, `liberar_numero()`, ajuste auditado) nasce na N-10; opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
+
+### 18.1.1 Decisões da consolidação das Fases 2 a 6 (T-32)
+
+- **D-01 `jobs` é da Fase 3.** A Fase 3 cria `jobs`, as tabelas do job, `aprovar_orcamento` e `desfazer_aprovacao`; a Fase 2 só faz o botão Aprovar e o bloqueio por pendência. Não existe `jobs` "mínima" na Fase 2.
+- **D-05 `avisos` vem cedo:** a tabela nasce logo depois do banco do job e antes de qualquer função que gere aviso; cada tarefa cria o próprio aviso dentro da sua função.
+- **D-07 Custo do fornecedor:** calculado em `src/domain` pela regra vigente na data de conclusão. A linha em `custos` só é gravada quando coordenação ou financeiro informa o custo à mão ou quando o pagamento é registrado (aí congela). Prioridade: custo manual, depois valor da cotação (executor da parte é o fornecedor cotado), depois regra de cobrança. Reescreve a D29 de §8.
+- **D-06 e D-18:** status e situações só em `src/domain`; telas leem pelas tabelas (RLS) e calculam; visão no banco só se o volume exigir, sempre `security_invoker`.
 
 ### 18.2 Ajustes às specs (o gerente decide se atualiza a spec ou este documento)
 - **T-14**: o corpo da spec (critério de aceite e Plano, passo 2) ainda põe `nome_assinatura` em `assinaturas_consultores`, contra o próprio Registro; este documento põe em `pessoas` (T-16).
-- **T-16**: incluir os grants de `pessoas` na migração (§1.8). As colunas `recebe_palavras` e `preparacao` de `tipos_etapa` ficam para a Fase 3.
+- **T-16**: grants de `pessoas` incluídos na migração (§1.8). As colunas `recebe_palavras` e `preparacao` de `tipos_etapa` ficam para a Fase 3.
+- **T-23**: quem tem "todas" no protótipo (`CAP` `'*'`) recebe capacidade só nas etapas com `regra_executor = 'capacidade'`; **não** importar RF, APOST, CDT nem ASS para internos (o banco recusa: gatilho `pessoa_capacidades_valida`).
 - **T-17**: taxa por arquivo em `taxas_arquivo` (com moeda), não em `idiomas.taxa_arquivo_juramentada`; criar também `taxas_arquivo`; `idiomas.alfabeto_latino` semeado conforme §4.8 (lista `NLAT`), não nulo para todos; nomes dos enums de §11 (`direcao`, `unidade_regra`, `pagamento_fornecedor_modo`).
 - **T-18**: `condicoes_pagamento.modo` como enum `modo_cobranca` (não `text` com check); `cliente_precos.ativo` (regra 7); `cliente_precos.idioma_*` com FK direta para `idiomas` (já existe pela T-17).
 - **D9/D10/D11/D12/D15/D18/D20 da spec da T-12** cedem aos planos das tarefas: `nome_assinatura` em `pessoas` (como a D9); `externos.juramentado` gerada; `pessoa_capacidades` com `id`, `prioridade >= 0` (maior primeiro), `par_raro`, `ativo`; `idiomas` com `mais_comum` e `sigla` nula; `servico_preco.diagramacao_pagina`; `feriados_extras` no lugar de `feriados`; `auditoria` com `usuario_auth`, `papel`, `contexto` e chave em `text`; `parte_arquivo_palavras` unida a `parte_arquivos` (§6).

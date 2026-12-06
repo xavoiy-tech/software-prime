@@ -24,4 +24,4 @@ O CI e o verify já conferem: typecheck, lint, testes, build, RLS habilitado e p
 
 ## Saída
 - Grave na seção `## Revisão` da spec (Edit; é o único arquivo que você altera), com a data: itens **bloqueia** / **importante** / **detalhe**, cada um com arquivo:linha, o problema, o cenário e a correção sugerida.
-- Resposta ao gerente (no máximo 6 linhas): veredito (`sem bloqueios` ou `N bloqueios`) e uma linha por item que bloqueia.
+- Resposta ao gerente (no máximo 6 linhas): veredito (`sem bloqueios` ou `N bloqueios`) e uma linha por item que bloqueia, dizendo em linguagem de negócio o que daria errado para quem usa o sistema (o desenvolvedor não é programador).
