@@ -25,7 +25,8 @@ Substituir as planilhas (Numeração, Controle de Jobs, Executores Internos, Con
 | Ambiente | Endereço | Observação |
 |---|---|---|
 | Local | http://localhost:5173 | `npm run dev` com `.env.local` |
-| Produção (provisório) | https://prime-sistema.prime-sistema.workers.dev | `npm run deploy` (Worker `prime-sistema`) |
+| Produção (provisório) | https://prime-sistema.prime-sistema.workers.dev | publicado por `npm run pr -- deploy` (GitHub Actions, Worker `prime-sistema`); emergência: `npm run deploy` |
+| Prévia por PR | `https://pr-<n>-prime-sistema.prime-sistema.workers.dev` | versão do mesmo Worker, criada pelo CI em cada PR e ligada ao Supabase de homologação; link comentado no PR |
 | Supabase (produção) | projeto `prime-sistema`, ref `vuufhfsmxezfysqrhbiw` | região São Paulo (sa-east-1), org `xavoiy-tech`. Ligado ao repositório (`supabase/.temp`) |
 | Supabase (homologação) | projeto `xavoiy-tech prime`, ref `bmxhkptivwrtmfisieyi` | EUA (us-west-2), mesma org. Para testes, CI e prévias; nunca recebe dados reais. Comandos com `--remote=bmxhkptivwrtmfisieyi` (não relinkar o repositório) |
 | GitHub | https://github.com/xavoiy-tech/software-prime | privado, branch `main` |
@@ -33,7 +34,7 @@ Substituir as planilhas (Numeração, Controle de Jobs, Executores Internos, Con
 Segurança verificada em 05/12/2026: sem login não se lê nem grava em `pessoas` (RLS) e o cadastro aberto está bloqueado. MFA (TOTP) do Supabase segue habilitado.
 
 ## Fases (de `docs/10`, a refinar no PRD)
-0. **Infra** — repositório, Supabase, login, deploy. No ar desde 05/12/2026 (login `fernanda` testado em produção). Falta: homologação (T-02) e prévia/deploy pelo CI (T-03).
+0. **Infra** — repositório, Supabase, login, deploy. No ar desde 05/12/2026 (login `fernanda` testado em produção). Concluída: homologação (T-02) e prévia por PR/deploy pelo GitHub Actions (T-03).
 1. Fundação — pessoas (equipe e externos), clientes, perfis, importação desses cadastros.
 2. Orçamentos.
 3. Jobs e alocação.

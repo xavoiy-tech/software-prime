@@ -37,8 +37,10 @@ O papel é definido pela branch, no início de cada sessão, pelo hook `scripts/
 pedido → gerente registra T-xx → (planejador grava a spec) → painel publicado na main
       → executor em worktree, branch T-xx-... → commits "T-xx: ..." → npm run pr -- abrir
       → P2 CI → (P3 revisor) → (P4 Fernanda) → npm run pr -- integrar → concluida
-      → deploy: passo separado, só com ordem do desenvolvedor
+      → deploy: passo separado, só com ordem do desenvolvedor (npm run pr -- deploy, na main)
 ```
+
+`npm run pr -- deploy` dispara o workflow de produção (`.github/workflows/deploy.yml`) no GitHub Actions; nenhum push na main publica sozinho. `npm run deploy` na máquina fica como alternativa de emergência (skill `deploy-cloudflare`).
 
 Tarefas independentes podem rodar em paralelo, cada uma numa sessão ou worktree própria. Duas tarefas que tocam os mesmos arquivos rodam uma de cada vez.
 
@@ -48,9 +50,9 @@ Tarefas independentes podem rodar em paralelo, cada uma numa sessão ou worktree
 |---|---|---|---|---|
 | **P0 edição** | a cada arquivo editado pelo Claude | hook `PostToolUse` → Biome no arquivo | ~0 (só fala se houver erro) | formatação, imports e lint |
 | **P1 verify** | fim de cada turno (hook `Stop`), fim do executor (`SubagentStop`) e todo commit (`pre-commit`) | `npm run verify` | ~0 em sucesso (uma linha); pula se nada mudou desde a última verificação | guardas, typecheck, lint, testes (+ build no completo) |
-| **P2 CI** | todo PR e push na main | GitHub Actions (`.github/workflows/ci.yml`) | 0 | o mesmo verify sem correção automática, mais T-xx no título e na branch |
-| **P3 revisão por IA** | só se o PR tem `precisa-revisao` (mudou `src/domain/`, `supabase/`, `src/lib/auth\|supabase`, `scripts/migrar*`) | agente revisor | médio, só onde importa | regra de negócio, RLS correta por perfil, casos de borda |
-| **P4 Fernanda** | só se o PR tem `precisa-fernanda` (mudou `src/app/`, estilos, `public/`) | Fernanda, guiada pelo "O que a Fernanda testa" | 0 | aceite de negócio |
+| **P2 CI** | todo PR e push na main | GitHub Actions (`.github/workflows/ci.yml`) | 0 | o mesmo verify sem correção automática, mais T-xx no título e na branch; em PR, o job `previa` publica um link de teste ligado à homologação (também é check) |
+| **P3 revisão por IA** | só se o PR tem `precisa-revisao` (mudou `src/domain/`, `supabase/`, `src/lib/auth\|supabase`, `scripts/migrar*`, `.github/workflows/`, `wrangler.jsonc`) | agente revisor | médio, só onde importa | regra de negócio, RLS correta por perfil, casos de borda |
+| **P4 Fernanda** | só se o PR tem `precisa-fernanda` (mudou `src/app/`, estilos, `public/`) | Fernanda, na prévia cujo link está no comentário do PR, guiada pelo "O que a Fernanda testa" | 0 | aceite de negócio |
 
 Os rótulos são postos automaticamente por `npm run pr -- abrir`. `npm run pr -- integrar <n>` só faz o merge se: título `T-xx:`, todos os checks verdes, sem conflito, `revisado` quando há `precisa-revisao`, e `aprovado-fernanda` quando há `precisa-fernanda`.
 
@@ -69,7 +71,8 @@ Nova regra objetiva que se repete nas revisões? Vira guarda (script), não inst
 ## 5. Proteções locais (o GitHub Free não protege branch de repositório privado)
 - Hooks de git em `.githooks/` (ativados por `npm install` via `prepare`): `pre-commit` roda o verify, `commit-msg` exige `T-xx: `, e `pre-push` bloqueia código direto na main e branch fora do padrão.
 - `.claude/settings.json`:
-  - **pede confirmação** para deploy, `db push`, `config push` e merge de PR;
+  - **pede confirmação** para deploy (`npm run deploy`, `npm run pr -- deploy`, `gh workflow run`), `db push`, `config push` e merge de PR;
+- O workflow de produção só roda por disparo manual e recusa qualquer ref diferente de `main`.
   - **bloqueia** leitura de `dados/`, planilhas, fichas e `.env.local`, além de `--force` e `--no-verify`.
 - Com GitHub Pro (ou repositório na organização da Prime com plano pago), dá para tornar o check do CI obrigatório também no servidor.
 
@@ -85,7 +88,7 @@ Nova regra objetiva que se repete nas revisões? Vira guarda (script), não inst
 ## 7. Ainda não implantado
 Registrado como tarefa no painel:
 - **T-02** concluída: homologação no projeto `xavoiy-tech prime` (ver PROJECT.md, Ambientes).
-- **T-03** prévia por PR e deploy pelo GitHub Actions.
+- **T-03** concluída: prévia por PR e deploy pelo GitHub Actions (skill `deploy-cloudflare`).
 - **T-04** testes de RLS por perfil no CI.
 - **T-09** Playwright.
 - **T-10** backup e registro de erros antes da produção.
