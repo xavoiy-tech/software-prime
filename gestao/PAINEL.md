@@ -56,7 +56,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-45 | N-13: Andamento e status do job | feat | 3 | dificil | concluida | [spec](tarefas/T-45.md) | #19 | 2026-12-06 |
 | T-46 | N-14: Partes e parciais (regra) | feat | 3 | dificil | concluida | [spec](tarefas/T-46.md) | #23 | 2026-12-06 |
 | T-47 | N-15: Lista de executores por etapa | feat | 3 | dificil | concluida | [spec](tarefas/T-47.md) | #29 | 2026-12-06 |
-| T-48 | N-16: Regras da fila e da carga do executor | feat | 4 | dificil | em-andamento | [spec](tarefas/T-48.md) |  | 2026-12-06 |
+| T-48 | N-16: Regras da fila e da carga do executor | feat | 4 | dificil | em-revisao | [spec](tarefas/T-48.md) |  | 2026-12-06 |
 | T-49 | N-17: Regras do financeiro do cliente (situação, saldo, vencimento, Arquivo) | feat | 5 | dificil | concluida | [spec](tarefas/T-49.md) | #20 | 2026-12-06 |
 | T-50 | N-18: Texto do e-mail do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-50.md) | #30 | 2026-12-06 |
 | T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | em-andamento | [spec](tarefas/T-51.md) |  | 2026-12-06 |
@@ -114,7 +114,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-103 | N-71: Exportar os dados (só se a Fernanda pedir) | feat | 6 | dificil | backlog | [spec](tarefas/T-103.md) |  | 2026-12-05 |
 | T-104 | N-72: Trazer um job do histórico para o sistema (só se a Fernanda pedir) | feat | 6 | muito-complexa | backlog | [spec](tarefas/T-104.md) |  | 2026-12-05 |
 | T-105 | N-73: Ler a lista de arquivos de um print (IA) | feat | 2 | muito-complexa | bloqueada | [spec](tarefas/T-105.md) |  | 2026-12-05 |
-| T-106 | Melhorar a leitura de PDFs que hoje aparecem com '?' nas páginas | feat | 2 | dificil | em-andamento | [spec](tarefas/T-106.md) |  | 2026-12-06 |
+| T-106 | Melhorar a leitura de PDFs que hoje aparecem com '?' nas páginas | feat | 2 | dificil | em-revisao | [spec](tarefas/T-106.md) |  | 2026-12-06 |
 | T-107 | Dados de teste inventados na homologação (equipe, externos, clientes, orçamentos e jobs fictícios) | infra | 1 | dificil | concluida | [spec](tarefas/T-107.md) | #25 | 2026-12-06 |
 | T-108 | Guarda do painel dá falso positivo em merge com conflito (pre-commit recusa) | fix | 0 | media | em-revisao |  |  | 2026-12-06 |
 | T-109 | Dados de teste: clientes fictícios (bloco clientes da T-107) | infra | 1 | media | concluida |  | #28 | 2026-12-06 |
