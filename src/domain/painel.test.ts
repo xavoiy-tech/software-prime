@@ -467,3 +467,41 @@ describe('Dias corridos', () => {
     }
   })
 })
+
+describe('Job com aprovação desfeita', () => {
+  const desfeito = (o: Partial<JobParaPainel> = {}) =>
+    job({ aprovacaoDesfeita: true, numero: null, aprovadoEm: MEIO_DIA, prazo: HOJE, prazoCliente: '2026-12-01', ...o })
+
+  it('fica fora da Visão Geral (aprovados e em andamento)', () => {
+    const r = visao([], [desfeito(), job({ aprovadoEm: MEIO_DIA })])
+    expect(r.jobsAprovados.quantidade).toBe(1)
+    expect(r.jobsAprovados.somas).toEqual({ BRL: 100_00, USD: 0 })
+    expect(r.jobsEmAndamento).toEqual({ quantidade: 1, emStandBy: 0 })
+  })
+
+  it('fica fora de próximos prazos, a liberar, atrasados e aprovados da aba', () => {
+    const j = desfeito({ prazoCliente: HOJE })
+    expect(proximosPrazos([j], HOJE)).toEqual([])
+    const r = aba([], [j, desfeito()])
+    expect(r).toMatchObject({ aprovados: 0, aLiberarHoje: 0, atrasados: 0 })
+  })
+
+  it('fica fora do trabalho por executor', () => {
+    const j = desfeito({
+      etapas: [etapa({ partes: [parte({ executorId: 'ana', prazo: HOJE, palavras: 50 })] })],
+    })
+    const [c] = trabalhoPorExecutor([j], ['ana'], HOJE)
+    expect(c.hoje.palavras).toBe(0)
+    expect(c.abertos).toBe(0)
+  })
+})
+
+describe('Jobs liberados hoje sem número', () => {
+  it('a quantidade conta todos, mas o texto e o "…" seguem só os que têm número', () => {
+    const lib = (numero: number | null) => job({ numero, liberado: true, liberadoEm: MEIO_DIA })
+    const r = visao([], [lib(1), lib(2), lib(null), lib(3), lib(4)]).jobsLiberados
+    expect(r.quantidade).toBe(5)
+    expect(r.numeros).toEqual([1, 2, 3, 4])
+    expect(r.temMais).toBe(false)
+  })
+})

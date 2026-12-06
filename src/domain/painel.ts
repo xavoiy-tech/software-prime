@@ -18,6 +18,10 @@
 // - Os 4 números de "Jobs liberados hoje" saem em ordem pelo número do job (o protótipo usava a ordem da lista).
 // - "Próximos prazos" tem desempate explícito pelo número do job (o protótipo dependia da ordenação estável).
 //   No mesmo dia, o job sem hora vem antes dos que têm hora (como no protótipo; pergunta 5 da T-96).
+// - A Visão Geral conta como "feito hoje" o orçamento ainda "A completar" (o protótipo exigia `p.numero`, isto é,
+//   já numerado); só a aba Orçamentos o deixa de fora (pergunta 1 da T-96).
+// - Job com aprovação desfeita (continua no banco, sem número) fica fora de tudo: aprovados, em andamento,
+//   próximos prazos, a liberar, atrasados e carga por executor. No protótipo o job deixava de existir.
 // - A ordenação de "Trabalho por executor" tem desempate explícito pela ordem recebida.
 // - "Orçamentos feitos hoje" da aba Orçamentos exclui o status "A completar" (o "rascunho" do protótipo; a coluna
 //   foi descartada e o status é calculado, docs/14 §13). "Aprovados hoje" exclui aprovação desfeita e cancelado.
@@ -32,14 +36,14 @@
 // `contaEmTarefas`, que a carga já usa.
 
 import type { StatusJob, StatusParaConsultor } from './andamento'
-import { statusDoJob, statusParaConsultor } from './andamento'
+import { jobAtrasado, statusDoJob, statusParaConsultor } from './andamento'
 import { dataDeInstante } from './diasUteis'
 import type { Centavos, Moeda } from './dinheiro'
 import { type CargaDoExecutor, cargaDaEquipe, type FaixaDeCarga, type JobParaFila } from './fila'
 import { formatarSomas, type SomasPorMoeda, somarPorMoeda } from './financeiro'
 import { numeroComMilhar } from './orcamento/saidas'
 import type { StatusCalculado } from './orcamento/status'
-import { diasAte, type RotuloPrazo, rotuloPrazo } from './prazo-rotulo'
+import { type RotuloPrazo, rotuloPrazo } from './prazo-rotulo'
 
 // ---------------------------------------------------------------------------
 // Tipos de entrada (mínimos; a tela os preenche a partir das consultas)
@@ -90,9 +94,9 @@ function prazoParaLiberar(job: Pick<JobParaPainel, 'prazoCliente' | 'prazo'>): s
   return job.prazoCliente || job.prazo || null
 }
 
-/** Não liberado e não cancelado (inclui stand by). */
-function ehJobAberto(job: Pick<JobParaPainel, 'liberado' | 'cancelado'>): boolean {
-  return !job.liberado && !job.cancelado
+/** Não liberado, não cancelado e com aprovação não desfeita (inclui stand by). O job de aprovação desfeita fica no banco, mas deixou de existir para o painel (no protótipo ele sumia). */
+function ehJobAberto(job: Pick<JobParaPainel, 'liberado' | 'cancelado' | 'aprovacaoDesfeita'>): boolean {
+  return !job.liberado && !job.cancelado && !job.aprovacaoDesfeita
 }
 
 const NUMERO_AUSENTE = Number.POSITIVE_INFINITY
@@ -120,7 +124,7 @@ export function indicadoresDaVisaoGeral(entrada: {
   const { orcamentos, jobs, hoje } = entrada
 
   const feitos = orcamentos.filter((o) => !o.importado && diaDe(o.criadoEm) === hoje)
-  const aprovados = jobs.filter((j) => diaDe(j.aprovadoEm) === hoje)
+  const aprovados = jobs.filter((j) => !j.aprovacaoDesfeita && diaDe(j.aprovadoEm) === hoje)
   const liberados = jobs.filter((j) => j.liberadoEm !== null && diaDe(j.liberadoEm) === hoje)
   const abertos = jobs.filter(ehJobAberto)
 
@@ -141,7 +145,8 @@ export function indicadoresDaVisaoGeral(entrada: {
     jobsLiberados: {
       quantidade: liberados.length,
       numeros: numeros.slice(0, MAXIMO_DE_NUMEROS),
-      temMais: liberados.length > MAXIMO_DE_NUMEROS,
+      // `numeros` só tem job com número (o liberado sempre tem); `temMais` acompanha o texto.
+      temMais: numeros.length > MAXIMO_DE_NUMEROS,
     },
     jobsEmAndamento: {
       quantidade: abertos.length,
@@ -213,11 +218,11 @@ export function proximosPrazos(jobs: readonly JobParaPainel[], hoje: string, lim
 
 /** `vPainel` l.656, 667: carga de cada executor, da maior semana (palavras, depois tarefas) para a menor. */
 export function trabalhoPorExecutor(
-  jobs: readonly JobParaFila[],
+  jobs: readonly JobParaPainel[],
   executorIds: readonly string[],
   hoje: string,
 ): CargaDoExecutor[] {
-  return cargaDaEquipe(jobs, executorIds, hoje)
+  return cargaDaEquipe(jobs.filter(ehJobAberto), executorIds, hoje)
     .map((carga, posicao) => ({ carga, posicao }))
     .sort(
       (a, b) =>
@@ -281,12 +286,15 @@ export function indicadoresDaAbaOrcamentos(entrada: {
   const aprovados = jobs.filter((j) => !j.aprovacaoDesfeita && !j.cancelado && diaDe(j.aprovadoEm) === hoje)
   const abertos = jobs.filter(ehJobAberto)
   const aLiberar = abertos.filter((j) => prazoParaLiberar(j) === hoje)
-  const atrasados = abertos.filter((j) => {
-    const prazo = prazoParaLiberar(j)
-    if (!prazo || j.emStandBy) return false
-    const d = diasAte(prazo, hoje)
-    return d !== null && d < 0
-  })
+  const atrasados = abertos.filter((j) =>
+    jobAtrasado({
+      prazo: prazoParaLiberar(j),
+      hoje,
+      liberado: j.liberado,
+      cancelado: j.cancelado,
+      emStandBy: j.emStandBy,
+    }),
+  )
   const liberados = jobs.filter((j) => j.liberadoEm !== null && diaDe(j.liberadoEm) === hoje)
 
   return {
