@@ -6,6 +6,9 @@ import { lancar, sincronizar } from './sincronia.mjs'
 export const PREFIXO_MARCADOR = 'teste:'
 export const marcador = (chave) => `${PREFIXO_MARCADOR}${chave}`
 
+/** Pessoa que não é real: dos dados de teste (`teste:`, T-107) ou dos logins do teste de permissões (`rls:`, T-04). */
+export const ehMarcadorDeTeste = (idLegado) => /^(teste|rls):/.test(idLegado ?? '')
+
 /** Linha de `pessoas` a partir da fixture. `userId` só para quem tem login de teste. */
 export function linhaPessoa(f, userId) {
   const p = f.pessoa ?? f
