@@ -18,6 +18,7 @@ import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
 import { useCatalogoDeIdiomas, useOrcamentosDaLista, useParametrosDaLista } from '@/lib/listaOrcamentos'
+import { JanelaOrcamento } from './JanelaOrcamento'
 import { NumeracaoOrcamentos, ProximosNumeros } from './NumeracaoOrcamentos'
 
 const VAZIO_POR_ABA: Record<AbaDoOrcamento, string> = {
@@ -41,6 +42,8 @@ export function Orcamentos() {
   const idiomas = useCatalogoDeIdiomas()
   const parametros = useParametrosDaLista()
   const [aba, setAba] = useState<AbaDoOrcamento>('pendentes')
+  /** Formulário aberto: `{ id: null }` = orçamento novo. */
+  const [aberto, setAberto] = useState<{ id: string | null } | null>(null)
 
   const diaDeHoje = hoje()
 
@@ -204,7 +207,13 @@ export function Orcamentos() {
     <>
       <div className="cabecalho-tela">
         <h1>Orçamentos</h1>
+        {(perfil === 'coordenacao' || perfil === 'comercial') && (
+          <Botao variante="primario" onClick={() => setAberto({ id: null })}>
+            + Novo orçamento
+          </Botao>
+        )}
       </div>
+      <JanelaOrcamento orcamentoId={aberto?.id ?? null} aberta={aberto !== null} aoFechar={() => setAberto(null)} />
 
       {/* Aqui entram os indicadores do dia (N-66, regra na N-64), sem alterar o resto da tela. */}
 
@@ -227,7 +236,13 @@ export function Orcamentos() {
       </div>
 
       <section className="card bloco">
-        <Tabela colunas={colunas} linhas={naAba} chave={(l) => l.id} vazio={VAZIO_POR_ABA[aba]} />
+        <Tabela
+          colunas={colunas}
+          linhas={naAba}
+          chave={(l) => l.id}
+          aoClicarLinha={(l) => setAberto({ id: l.id })}
+          vazio={VAZIO_POR_ABA[aba]}
+        />
       </section>
 
       {(perfil === 'coordenacao' || perfil === 'comercial') && <NumeracaoOrcamentos />}
