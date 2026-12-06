@@ -23,7 +23,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-12 | Modelo de dados geral: esboço de todas as entidades do sistema | doc | 1 | muito-complexa | concluida | [spec](tarefas/T-12.md) | #6 | 2026-12-05 |
 | T-13 | Dias úteis e feriados (regra de domínio e tabela de feriados) | feat | 1 | dificil | concluida | [spec](tarefas/T-13.md) | #4 | 2026-12-05 |
 | T-14 | Configurações da empresa (CNPJ, Pix, assinaturas e cargos, preços de cartório, imposto padrão) | feat | 1 | media | planejada | [spec](tarefas/T-14.md) |  | 2026-12-05 |
-| T-15 | Auditoria de alterações (histórico de quem mudou o quê) | infra | 1 | dificil | em-revisao | [spec](tarefas/T-15.md) | #15 | 2026-12-05 |
+| T-15 | Auditoria de alterações (histórico de quem mudou o quê) | infra | 1 | dificil | concluida | [spec](tarefas/T-15.md) | #15 | 2026-12-06 |
 | T-16 | Equipe interna: cadastro, perfis e capacidades por etapa | feat | 1 | dificil | concluida | [spec](tarefas/T-16.md) | #9 | 2026-12-05 |
 | T-17 | Executores externos: pares, regras de cobrança, pagamento e dados bancários restritos | feat | 1 | dificil | planejada | [spec](tarefas/T-17.md) |  | 2026-12-05 |
 | T-18 | Clientes: cadastro, solicitantes, condições comerciais e tabela de preço | feat | 1 | dificil | planejada | [spec](tarefas/T-18.md) |  | 2026-12-05 |
