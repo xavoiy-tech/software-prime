@@ -4,12 +4,13 @@
 //   coord  = login de teste da coordenação + chave pública, exatamente como o app (feriados, configurações...).
 
 import { createClient } from '@supabase/supabase-js'
+import { entrarComoCoordenacao } from './entrada-coordenacao.mjs'
 import { PESSOAS_EQUIPE } from './fixtures/equipe.mjs'
-import { garantirPessoas } from './pessoas.mjs'
+import { garantirPessoas, marcador } from './pessoas.mjs'
 import { lancar, tabelaAusente } from './sincronia.mjs'
 
 const SEM_SESSAO = { auth: { persistSession: false, autoRefreshToken: false } }
-export const SENHA_MINIMA = 8
+export const SENHA_MINIMA = 12
 /** Bloqueio de login equivalente a "para sempre" (100 anos). */
 const BLOQUEIO = '876000h'
 
@@ -90,16 +91,35 @@ export function criarContexto({ valores, senha, modo, relatorio }) {
         await garantirPessoas(raiz.paraBloco('logins de teste'), [fixture])
       }
       const cliente = createClient(url, valores.VITE_SUPABASE_ANON_KEY.trim(), SEM_SESSAO)
-      const { error } = await cliente.auth.signInWithPassword({ email: emailDe(fixture.usuario), password: senha })
-      if (error) {
-        const e = new Error(
-          modo === 'limpar'
-            ? 'o login de teste da coordenação não está disponível (a limpeza já foi feita?)'
-            : `Não consegui entrar com o login de teste da coordenação: ${error.message}`,
-        )
-        e.pular = modo === 'limpar'
+      const email = emailDe(fixture.usuario)
+      const resultado = await entrarComoCoordenacao({
+        modo,
+        entrar: () => cliente.auth.signInWithPassword({ email, password: senha }),
+        pessoaAtiva: async () => {
+          const { data, error } = await admin
+            .from('pessoas')
+            .select('ativo')
+            .eq('id_legado', marcador(fixture.chave))
+            .maybeSingle()
+          if (error) lancar(error, 'Ler a coordenação de teste')
+          return data?.ativo === true
+        },
+        corrigirSenha: async () => {
+          const existente = await acharUsuarioAuth(email)
+          if (!existente) return
+          const { error } = await admin.auth.admin.updateUserById(existente.id, {
+            password: senha,
+            ban_duration: 'none',
+          })
+          if (error) lancar(error, 'Ajustar a senha do login de teste')
+        },
+      })
+      if (resultado.pular) {
+        const e = new Error('a coordenação de teste já foi limpa; nada a fazer nestes blocos')
+        e.pular = true
         throw e
       }
+      if (resultado.erro) throw new Error(resultado.erro)
       coordenacao = cliente
       return cliente
     },

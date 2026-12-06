@@ -42,9 +42,10 @@ function enderecoEhHomologacao(valor) {
 /**
  * Confere se os valores do .env.homologacao apontam só para a homologação.
  * @param {Record<string, string | undefined>} valores
+ * @param {{ servico?: boolean }} opcoes servico: false = não exige a chave de serviço (abrir o sistema, sem gravar dados)
  * @returns {{ ok: true } | { ok: false, motivo: string }}
  */
-export function validarAlvo(valores) {
+export function validarAlvo(valores, { servico: exigeServico = true } = {}) {
   const recusa = (motivo) => ({ ok: false, motivo })
   const v = valores ?? {}
 
@@ -66,7 +67,8 @@ export function validarAlvo(valores) {
   const servico = v.SUPABASE_SERVICE_ROLE_KEY?.trim()
   if (!url) return recusa('Falta VITE_SUPABASE_URL no arquivo .env.homologacao.')
   if (!anon) return recusa('Falta VITE_SUPABASE_ANON_KEY (chave pública) no arquivo .env.homologacao.')
-  if (!servico) return recusa('Falta SUPABASE_SERVICE_ROLE_KEY (chave de serviço) no arquivo .env.homologacao.')
+  if (exigeServico && !servico)
+    return recusa('Falta SUPABASE_SERVICE_ROLE_KEY (chave de serviço) no arquivo .env.homologacao.')
 
   // 3. O endereço é exatamente o da homologação.
   if (!enderecoEhHomologacao(url)) {
@@ -87,8 +89,10 @@ export function validarAlvo(valores) {
   }
   const erroAnon = conferirChave('VITE_SUPABASE_ANON_KEY', anon, 'sb_publishable_', 'anon')
   if (erroAnon) return recusa(erroAnon)
-  const erroServico = conferirChave('SUPABASE_SERVICE_ROLE_KEY', servico, 'sb_secret_', 'service_role')
-  if (erroServico) return recusa(erroServico)
+  if (servico) {
+    const erroServico = conferirChave('SUPABASE_SERVICE_ROLE_KEY', servico, 'sb_secret_', 'service_role')
+    if (erroServico) return recusa(erroServico)
+  }
 
   return { ok: true }
 }

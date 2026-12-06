@@ -6,8 +6,10 @@
 //   opções: --so equipe,externos   (só esses blocos)   --yes   (não pergunta; uso do Claude)
 //
 // Lê SÓ o arquivo .env.homologacao (não olha .env.local nem variáveis do terminal). Veja .env.example.
+// (--ambiente <arquivo> troca esse arquivo e existe para os testes; recusa .env e .env.local; a trava vale igual.)
 // A trava (scripts/dados-teste/trava.mjs) roda antes de qualquer conexão.
 
+import { basename } from 'node:path'
 import { argv, exit, stdin } from 'node:process'
 import { lerAmbiente } from './dados-teste/ambiente.mjs'
 import { BLOCOS } from './dados-teste/blocos/index.mjs'
@@ -25,7 +27,9 @@ const falhar = (texto) => {
 
 // 1. Argumentos ----------------------------------------------------------------------------------
 const args = argv.slice(2)
-const modo = args.find((a) => MODOS.includes(a)) ?? 'semear'
+const modosPedidos = args.filter((a) => MODOS.includes(a))
+if (modosPedidos.length > 1) falhar(`Peça só uma ação por vez (recebi: ${modosPedidos.join(', ')}).`)
+const modo = modosPedidos[0] ?? 'semear'
 const semPerguntar = args.includes('--yes')
 const valorDe = (opcao) => {
   const i = args.indexOf(opcao)
@@ -47,6 +51,12 @@ const nomeErrado = (so ?? []).find((n) => !nomes.includes(n))
 if (nomeErrado) falhar(`Bloco "${nomeErrado}" não existe. Blocos: ${nomes.join(', ')}.`)
 
 // 2. Ambiente e trava, ANTES de qualquer conexão -------------------------------------------------
+// --ambiente existe para os testes: recusa os arquivos de ambiente do dia a dia (que apontam para a produção).
+if (arquivoAmbiente && /^\.env(\.local)?$/.test(basename(arquivoAmbiente))) {
+  falhar(
+    'RECUSADO: --ambiente não aceita os arquivos .env do dia a dia (que apontam para a produção). O arquivo certo é o .env.homologacao.',
+  )
+}
 const ambiente = arquivoAmbiente ? lerAmbiente(arquivoAmbiente) : lerAmbiente()
 if (ambiente.erro) falhar(ambiente.erro)
 const valores = ambiente.valores
@@ -72,7 +82,7 @@ if (modo !== 'status' && !semPerguntar) {
 let senha = valores.DADOS_TESTE_SENHA
 if (modo !== 'status' && (!senha || senha.length < SENHA_MINIMA)) {
   if (senha) console.log(`DADOS_TESTE_SENHA tem menos de ${SENHA_MINIMA} caracteres; vou pedir outra.`)
-  if (!stdin.isTTY) falhar('Defina DADOS_TESTE_SENHA (mínimo 8 caracteres) no .env.homologacao.')
+  if (!stdin.isTTY) falhar('Defina DADOS_TESTE_SENHA (mínimo 12 caracteres) no .env.homologacao.')
   senha = await perguntarOculto(`Senha dos logins de teste (mín. ${SENHA_MINIMA} caracteres; vale só na homologação): `)
   if (senha.length < SENHA_MINIMA) falhar('Senha curta demais.')
 }

@@ -116,6 +116,6 @@ describe('o código dos dados de teste não lê o ambiente do terminal nem o .en
   it('o comando do package.json não usa --env-file', () => {
     const pacote = JSON.parse(readFileSync(join(RAIZ, 'package.json'), 'utf8'))
     expect(pacote.scripts['dados-teste']).toBe('node scripts/dados-teste.mjs')
-    expect(pacote.scripts['dev:homologacao']).toBe('vite --mode homologacao')
+    expect(pacote.scripts['dev:homologacao']).toBe('node scripts/dev-homologacao.mjs')
   })
 })
