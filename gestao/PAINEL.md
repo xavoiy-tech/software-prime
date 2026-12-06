@@ -25,7 +25,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-14 | Configurações da empresa (CNPJ, Pix, assinaturas e cargos, preços de cartório, imposto padrão) | feat | 1 | media | concluida | [spec](tarefas/T-14.md) | #22 | 2026-12-06 |
 | T-15 | Auditoria de alterações (histórico de quem mudou o quê) | infra | 1 | dificil | concluida | [spec](tarefas/T-15.md) | #15 | 2026-12-06 |
 | T-16 | Equipe interna: cadastro, perfis e capacidades por etapa | feat | 1 | dificil | concluida | [spec](tarefas/T-16.md) | #9 | 2026-12-05 |
-| T-17 | Executores externos: pares, regras de cobrança, pagamento e dados bancários restritos | feat | 1 | dificil | planejada | [spec](tarefas/T-17.md) |  | 2026-12-05 |
+| T-17 | Executores externos: pares, regras de cobrança, pagamento e dados bancários restritos | feat | 1 | dificil | em-andamento | [spec](tarefas/T-17.md) |  | 2026-12-06 |
 | T-18 | Clientes: cadastro, solicitantes, condições comerciais e tabela de preço | feat | 1 | dificil | planejada | [spec](tarefas/T-18.md) |  | 2026-12-05 |
 | T-19 | Gestão de logins pela coordenação (criar, redefinir senha, desativar) | feat | 1 | muito-complexa | planejada | [spec](tarefas/T-19.md) |  | 2026-12-05 |
 | T-20 | Perguntas da Fase 1 para a Fernanda (contradições 1, 2, 10 e 15 de docs/12) | decisao | 1 |  | backlog | [spec](tarefas/T-20.md) |  | 2026-12-05 |
