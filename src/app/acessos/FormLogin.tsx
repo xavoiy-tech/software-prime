@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { ROTULO_PERFIL } from '@/app/equipe/rotulos'
 import { Botao, CaixaMarcar, CampoSelecao, CampoTexto, GradeFormulario, Janela, useAviso } from '@/app/ui'
-import { normalizarUsuario, type PerfilLogin, perfilSugerido, validarSenha, validarUsuario } from '@/domain/logins'
+import { normalizarUsuario, type PerfilLogin, perfilInicial, validarSenha, validarUsuario } from '@/domain/logins'
 import { type PessoaAcesso, useAcaoLogin } from '@/lib/logins'
 
 export type ModoFormLogin = 'criar' | 'senha' | 'desativar'
@@ -25,7 +25,7 @@ export function FormLogin({ modo, pessoa, aoFechar }: Props) {
   const { avisar } = useAviso()
   const acao = useAcaoLogin()
   const [usuario, setUsuario] = useState('')
-  const [perfil, setPerfil] = useState<PerfilLogin>(() => perfilSugerido(pessoa.funcao))
+  const [perfil, setPerfil] = useState<PerfilLogin>(() => perfilInicial(pessoa.perfil, pessoa.funcao))
   const [senha, setSenha] = useState('')
   const [mostrar, setMostrar] = useState(false)
   const [erroUsuario, setErroUsuario] = useState<string | null>(null)

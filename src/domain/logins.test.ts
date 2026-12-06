@@ -7,6 +7,7 @@ import {
   MSG_SEM_LOGIN,
   MSG_ULTIMA_COORDENACAO_LOGIN,
   normalizarUsuario,
+  perfilInicial,
   perfilSugerido,
   podeDesativarLogin,
   situacaoLogin,
@@ -99,14 +100,32 @@ describe('ehPerfilLogin', () => {
   })
 })
 
+describe('perfilInicial', () => {
+  it('usa o perfil já gravado na Equipe, mesmo diferente do sugerido pela função', () => {
+    expect(perfilInicial('financeiro', 'Preparador')).toBe('financeiro')
+    expect(perfilInicial('executor', 'Coordenação')).toBe('executor')
+  })
+
+  it('sem perfil gravado, sugere pela função', () => {
+    expect(perfilInicial(null, 'Comercial')).toBe('comercial')
+    expect(perfilInicial(null, null)).toBe('executor')
+  })
+})
+
 describe('situacaoLogin', () => {
+  const base = { tipo: 'INT' as const, perfil: 'comercial' as const, user_id: 'u1', login_desativado_em: null }
+
   it('sem login, ativo, desativado e externo', () => {
-    expect(situacaoLogin({ tipo: 'INT', user_id: null, login_desativado_em: null })).toBe('sem_acesso')
-    expect(situacaoLogin({ tipo: 'INT', user_id: 'u1', login_desativado_em: null })).toBe('ativo')
-    expect(situacaoLogin({ tipo: 'INT', user_id: 'u1', login_desativado_em: '2026-12-06T10:00:00Z' })).toBe(
-      'desativado',
-    )
-    expect(situacaoLogin({ tipo: 'EXT', user_id: null, login_desativado_em: null })).toBeNull()
+    expect(situacaoLogin({ ...base, user_id: null })).toBe('sem_login')
+    expect(situacaoLogin({ ...base, user_id: null, perfil: null })).toBe('sem_login')
+    expect(situacaoLogin(base)).toBe('ativo')
+    expect(situacaoLogin({ ...base, login_desativado_em: '2026-12-06T10:00:00Z' })).toBe('desativado')
+    expect(situacaoLogin({ ...base, tipo: 'EXT', user_id: null, perfil: null })).toBeNull()
+  })
+
+  it('login sem perfil gravado não é ativo (a pessoa não entra em nada)', () => {
+    expect(situacaoLogin({ ...base, perfil: null })).toBe('sem_perfil')
+    expect(situacaoLogin({ ...base, perfil: null, login_desativado_em: '2026-12-06T10:00:00Z' })).toBe('desativado')
   })
 })
 
@@ -134,6 +153,10 @@ describe('podeDesativarLogin', () => {
       MSG_ULTIMA_COORDENACAO_LOGIN,
     )
     expect(podeDesativarLogin({ autorId: 'p1', alvo: coord, coordenacoesComLoginAtivo: 2 })).toBeNull()
+  })
+
+  it('login sem perfil gravado pode ser desativado', () => {
+    expect(podeDesativarLogin({ autorId: 'p1', alvo: alvo({ perfil: null }), coordenacoesComLoginAtivo: 1 })).toBeNull()
   })
 
   it('aceita comercial, financeiro e executor', () => {

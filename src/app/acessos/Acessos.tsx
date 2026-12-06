@@ -6,10 +6,13 @@ import { useAuth } from '@/lib/auth'
 import { type PessoaAcesso, useAcaoLogin, useAcessos } from '@/lib/logins'
 import { FormLogin, type ModoFormLogin } from './FormLogin'
 
+// "Sem acesso" quer dizer uma coisa só, como na Equipe: sem perfil gravado (coluna Perfil).
+// A Situação fala do login.
 const ROTULO_SITUACAO: Record<SituacaoLogin, string> = {
   ativo: 'Ativo',
   desativado: 'Desativado',
-  sem_acesso: SEM_ACESSO,
+  sem_login: 'Sem login',
+  sem_perfil: 'Sem perfil',
 }
 
 /**
@@ -56,7 +59,8 @@ export function Acessos() {
     {
       id: 'perfil',
       titulo: 'Perfil',
-      celula: (p) => (p.user_id && p.perfil ? ROTULO_PERFIL[p.perfil] : '—'),
+      // O mesmo da coluna Acesso da Equipe: o perfil gravado ou "Sem acesso".
+      celula: (p) => (p.perfil ? ROTULO_PERFIL[p.perfil] : SEM_ACESSO),
     },
     {
       id: 'situacao',
@@ -72,7 +76,7 @@ export function Acessos() {
       largura: '1%',
       celula: (p) => {
         const s = situacaoLogin(p)
-        if (s === 'sem_acesso')
+        if (s === 'sem_login')
           return (
             <Botao tamanho="linha" onClick={() => setAberto({ modo: 'criar', pessoa: p })}>
               Criar login
@@ -83,7 +87,7 @@ export function Acessos() {
             <Botao tamanho="linha" onClick={() => setAberto({ modo: 'senha', pessoa: p })}>
               Redefinir senha
             </Botao>
-            {s === 'ativo' && p.id !== eu.id && (
+            {(s === 'ativo' || s === 'sem_perfil') && p.id !== eu.id && (
               <Botao tamanho="linha" onClick={() => setAberto({ modo: 'desativar', pessoa: p })}>
                 Desativar
               </Botao>

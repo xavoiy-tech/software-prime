@@ -5,7 +5,11 @@
 // Módulo puro e SEM imports: a Edge Function `logins` (Deno) usa as mesmas funções.
 
 export type PerfilLogin = 'coordenacao' | 'comercial' | 'financeiro' | 'executor'
-export type SituacaoLogin = 'sem_acesso' | 'ativo' | 'desativado'
+/**
+ * sem_login: ainda sem login; sem_perfil: tem login, mas sem perfil gravado na Equipe ("Sem acesso"
+ * lá), então não entra em nada; ativo; desativado (pela tela Acessos).
+ */
+export type SituacaoLogin = 'sem_login' | 'sem_perfil' | 'ativo' | 'desativado'
 
 export const PERFIS_LOGIN: readonly PerfilLogin[] = ['coordenacao', 'comercial', 'financeiro', 'executor']
 
@@ -59,22 +63,34 @@ export function perfilSugerido(funcao: string | null | undefined): PerfilLogin {
   return PERFIL_POR_FUNCAO[chave] ?? 'executor'
 }
 
+/**
+ * Perfil inicial do "Criar login": o já gravado na Equipe; só sem ele, a sugestão pela função.
+ * Assim nunca se troca sem querer um perfil escolhido antes (ex.: Financeiro por Executor).
+ */
+export function perfilInicial(perfilGravado: PerfilLogin | null, funcao: string | null | undefined): PerfilLogin {
+  return perfilGravado ?? perfilSugerido(funcao)
+}
+
 export interface PessoaLogin {
   tipo: 'INT' | 'EXT'
+  perfil: PerfilLogin | null
   user_id: string | null
   login_desativado_em: string | null
 }
 
-/** Situação do acesso; externo não tem login (null, não aparece na tela). */
+/**
+ * Situação do acesso; externo não tem login (null, não aparece na tela). Login sem perfil não
+ * entra em nada (perfil_atual() nulo): é "sem_perfil", nunca "ativo".
+ */
 export function situacaoLogin(p: PessoaLogin): SituacaoLogin | null {
   if (p.tipo !== 'INT') return null
-  if (!p.user_id) return 'sem_acesso'
-  return p.login_desativado_em ? 'desativado' : 'ativo'
+  if (!p.user_id) return 'sem_login'
+  if (p.login_desativado_em) return 'desativado'
+  return p.perfil ? 'ativo' : 'sem_perfil'
 }
 
 export interface AlvoDesativacao extends PessoaLogin {
   id: string
-  perfil: PerfilLogin | null
   ativo: boolean
 }
 
@@ -93,7 +109,7 @@ export function podeDesativarLogin({
   coordenacoesComLoginAtivo: number
 }): string | null {
   const situacao = situacaoLogin(alvo)
-  if (situacao === null || situacao === 'sem_acesso') return MSG_SEM_LOGIN
+  if (situacao === null || situacao === 'sem_login') return MSG_SEM_LOGIN
   if (situacao === 'desativado') return MSG_JA_DESATIVADO
   if (alvo.id === autorId) return MSG_PROPRIO_LOGIN
   if (alvo.perfil === 'coordenacao' && alvo.ativo && coordenacoesComLoginAtivo <= 1) return MSG_ULTIMA_COORDENACAO_LOGIN
