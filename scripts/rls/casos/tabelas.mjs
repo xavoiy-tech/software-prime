@@ -247,6 +247,27 @@ export const TABELAS = [
       permiteAlterar: NINGUEM,
     }),
   ),
+  // T-60: job. Tudo só se grava pelas funções das próximas tarefas: sem grant de insert/update para ninguém (42501).
+  // Leitura: coordenação, comercial e financeiro (docs/14 §3.1); trabalho_eventos só a coordenação. O executor lê
+  // as próprias partes, os arquivos e as palavras delas e os seus eventos; o login rls.executor não tem parte, então
+  // ver 0 linhas prova o isolamento (a leitura do executor com parte é conferida em scripts/testes-banco/jobs.sql).
+  ...[
+    ['jobs', 'arquivos_renomeados', CCF],
+    ['job_etapas', 'cadeia', CCF],
+    ['job_parciais', 'numero', CCF],
+    ['job_etapa_partes', 'pausada', CCF],
+    ['parte_arquivos', 'parte_id', CCF],
+    ['parte_arquivo_palavras', 'palavras', CCF],
+    ['trabalho_eventos', 'tipo', C],
+  ].map(([tabela, colunaNula, leitura]) =>
+    base('20261206210000_jobs.sql', {
+      tabela,
+      colunaNula,
+      leitura,
+      permiteInserir: NINGUEM,
+      permiteAlterar: NINGUEM,
+    }),
+  ),
 ]
 
 /** Tabelas que não precisam de caso, com o motivo (vazio hoje). */

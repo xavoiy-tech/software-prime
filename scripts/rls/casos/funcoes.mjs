@@ -208,6 +208,22 @@ export const FUNCOES = [
     executam: COM_LOGIN,
     verifica: (_perfil, v) => (v === 'maria da silva' ? null : `devolveu ${JSON.stringify(v)}`),
   },
+  // T-60: só verdadeiro/falso (as políticas das tabelas do job chamam eh_executor_da_parte com o papel de quem
+  // está logado). Com o id zerado, nenhuma parte nem job existe: falso para todos. job_travar não tem grant.
+  {
+    funcao: 'eh_executor_da_parte',
+    migracao: '20261206210000_jobs.sql',
+    args: { p_parte_id: ZERO },
+    executam: COM_LOGIN,
+    verifica: (_perfil, v) => (v === false ? null : `devolveu ${v}`),
+  },
+  {
+    funcao: 'eh_consultor_do_job',
+    migracao: '20261206210100_jobs_funcoes.sql',
+    args: { p_job_id: ZERO },
+    executam: COM_LOGIN,
+    verifica: (_perfil, v) => (v === false ? null : `devolveu ${v}`),
+  },
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',

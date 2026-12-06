@@ -60,7 +60,10 @@ for (const f of arquivos) {
 const PASTA_MIG = 'supabase/migrations'
 // Tabelas sem gatilho de auditoria. Acrescentar aqui só com justificativa na spec (ex.: tabela só
 // de leitura importada, como historico_planilhas, ou tabela de eventos só inserção, decidida na fase).
-const SEM_AUDITORIA = ['auditoria']
+const SEM_AUDITORIA = [
+  'auditoria',
+  'trabalho_eventos', // histórico só de inserção (docs/14 §14; T-60)
+]
 // Tabelas com dados bancários, Pix, CPF/CNPJ: auditoria só no modo sem valores (3º argumento true),
 // para esses dados nunca irem para o histórico (AGENTS.md regra 6, docs/14 §14).
 const SENSIVEL = /sensive|bancari|fiscai|fiscal|pix|cpf|cnpj/
