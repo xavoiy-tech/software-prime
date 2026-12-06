@@ -104,7 +104,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-93 | N-61: Histórico das planilhas: tabelas, siglas antigas e permissões | feat | 6 | dificil | backlog | [spec](tarefas/T-93.md) |  | 2026-12-05 |
 | T-94 | N-62: Importar o histórico das planilhas (script) | feat | 6 | muito-complexa | backlog | [spec](tarefas/T-94.md) |  | 2026-12-05 |
 | T-95 | N-63: Tela Histórico e ficha do registro | feat | 6 | media | backlog |  |  | 2026-12-05 |
-| T-96 | N-64: Regras dos indicadores (Visão Geral e aba Orçamentos) | feat | 6 | dificil | em-revisao | [spec](tarefas/T-96.md) |  | 2026-12-06 |
+| T-96 | N-64: Regras dos indicadores (Visão Geral e aba Orçamentos) | feat | 6 | dificil | concluida | [spec](tarefas/T-96.md) | #40 | 2026-12-06 |
 | T-97 | N-65: Tela Visão Geral | feat | 6 | media | backlog |  |  | 2026-12-05 |
 | T-98 | N-66: Indicadores do dia na aba Orçamentos | feat | 6 | media | backlog |  |  | 2026-12-05 |
 | T-99 | N-67: Tela Calendário (mês e semana) | feat | 6 | dificil | backlog | [spec](tarefas/T-99.md) |  | 2026-12-05 |
