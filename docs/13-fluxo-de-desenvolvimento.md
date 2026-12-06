@@ -42,6 +42,8 @@ pedido → gerente registra T-xx → (planejador grava a spec) → painel public
 
 Tarefas independentes podem rodar em paralelo, cada uma numa sessão ou worktree própria. Duas tarefas que tocam os mesmos arquivos rodam uma de cada vez.
 
+Tarefa que cria tabela acrescenta o bloco de dados de teste da homologação (`scripts/dados-teste/blocos/_modelo.mjs`: um arquivo de bloco, as fixtures inventadas e uma linha em `blocos/index.mjs`), para as telas novas já aparecerem preenchidas com `npm run dados-teste`.
+
 ## 4. Portões
 
 | Portão | Quando | Quem roda | Custo de tokens | O que garante |

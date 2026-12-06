@@ -1,0 +1,11 @@
+// Lista ordenada dos blocos de dados de teste. Uma tarefa que cria tabela acrescenta aqui UMA linha
+// (e um arquivo de bloco, a partir de _modelo.mjs). A ordem é a da semeadura; a limpeza vai ao contrário
+// (os blocos com `limpaPorUltimo` saem por último).
+
+import assinaturas from './assinaturas.mjs'
+import configuracoes from './configuracoes.mjs'
+import equipe from './equipe.mjs'
+import externos from './externos.mjs'
+import feriados from './feriados.mjs'
+
+export const BLOCOS = [feriados, configuracoes, equipe, assinaturas, externos]
