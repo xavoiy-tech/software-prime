@@ -46,7 +46,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-35 | N-03: Perguntas à Fernanda das Fases 1 a 6 (rodada única) | decisao | 2 |  | backlog |  |  | 2026-12-05 |
 | T-36 | N-04: Regras do item, validação e status do orçamento | feat | 2 | dificil | backlog | [spec](tarefas/T-36.md) |  | 2026-12-05 |
 | T-37 | N-05: Prazo do orçamento (regra) | feat | 2 | dificil | backlog | [spec](tarefas/T-37.md) |  | 2026-12-05 |
-| T-38 | N-06: Leitura dos arquivos do cliente (páginas, palavras, duração) | feat | 2 | dificil | backlog | [spec](tarefas/T-38.md) |  | 2026-12-05 |
+| T-38 | N-06: Leitura dos arquivos do cliente (páginas, palavras, duração) | feat | 2 | dificil | em-andamento | [spec](tarefas/T-38.md) |  | 2026-12-05 |
 | T-39 | N-07: Geração das etapas do job (regra) | feat | 3 | dificil | em-andamento | [spec](tarefas/T-39.md) |  | 2026-12-05 |
 | T-40 | N-08: Regras do calendário | feat | 6 | dificil | em-andamento | [spec](tarefas/T-40.md) |  | 2026-12-05 |
 | T-41 | N-09: Janela que não perde o que foi digitado ao fechar | feat | 6 | media | em-revisao |  | #10 | 2026-12-05 |
@@ -114,4 +114,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-103 | N-71: Exportar os dados (só se a Fernanda pedir) | feat | 6 | dificil | backlog | [spec](tarefas/T-103.md) |  | 2026-12-05 |
 | T-104 | N-72: Trazer um job do histórico para o sistema (só se a Fernanda pedir) | feat | 6 | muito-complexa | backlog | [spec](tarefas/T-104.md) |  | 2026-12-05 |
 | T-105 | N-73: Ler a lista de arquivos de um print (IA) | feat | 2 | muito-complexa | bloqueada | [spec](tarefas/T-105.md) |  | 2026-12-05 |
+| T-106 | Melhorar a leitura de PDFs que hoje aparecem com '?' nas páginas | feat | 2 | dificil | backlog | [spec](tarefas/T-106.md) |  | 2026-12-05 |
 <!-- tabela:fim -->
