@@ -847,7 +847,7 @@ Os nomes dos enums da T-17 (`direcao_servico`, `unidade_cobranca`, `modo_pagamen
 
 ## 12. Numeração no banco (D19)
 
-Implementada na T-42 (N-10), migração `20261206180000_numeracao.sql`. Tabelas em §4.19.
+Implementada na T-42 (N-10), migrações `20261206180000_numeracao.sql` e `20261206180100_numeracao_livre_vencido.sql`. Tabelas em §4.19.
 
 - `contadores` guarda o último número por tipo; `numeros_livres` guarda números liberados.
 - **Fila única por tipo.** Toda geração, liberação e ajuste do mesmo tipo trava a linha do contador (`select … for update` ou o próprio `update`) e espera a vez; a trava dura até o fim da transação de quem chamou. Com a fila única, número livre, sequência, liberação e ajuste nunca se cruzam (por isso não se usa `for update skip locked`). O volume é pequeno (dezenas por dia).
@@ -855,9 +855,9 @@ Implementada na T-42 (N-10), migração `20261206180000_numeracao.sql`. Tabelas 
 - `proximo_numero(tipo)` (`security definer`, `set lock_timeout = '5s'` só durante a chamada):
   1. Com login, só coordenação e comercial (`tem_perfil`); sem login (script, chave de serviço), liberado; anônimo, nunca.
   2. Trava a linha do contador.
-  3. Entrega o **menor** livre com `numero <= ultimo` (livres acima do contador não valem, como o protótipo) e marca `usado_em`.
+  3. Entrega o **menor** livre com `numero <= ultimo` (livres acima do contador não valem, como o protótipo) e marca `usado_em`. Livre **vencido** (o número já está em uso, ex.: livres importados antes dos jobs na T-23) é descartado: marca `usado_em`, deixa registro na auditoria com `contexto` "numeração: livre N descartado (já em uso)" e passa ao próximo livre; nunca falha por isso (`20261206180100_numeracao_livre_vencido.sql`, revisão do PR #38).
   4. Sem livre: `ultimo + 1`, e **neutraliza** (marca `usado_em`) um livre igual ao novo número que tenha sobrado acima do contador depois de um ajuste para baixo, para ele nunca sair duas vezes.
-  5. Se o número já está em uso (contador atrasado, ex.: depois de importação), erro: "O número N já está em uso. Ajuste o último número usado na numeração."
+  5. Se o número da sequência já está em uso (contador atrasado, ex.: depois de importação), erro: "O número N já está em uso. Ajuste o último número usado na numeração." O ajuste do último número resolve.
   6. Trava ocupada além de 5 s: erro "A numeração está ocupada por outra gravação. Tente de novo." (código `55P03`, `lock_not_available`; substitui o "busy" do protótipo).
 - Chamada **na mesma transação** que grava. Se a transação falhar, o número volta (nada se perde, ao contrário de `sequence`). Testado na homologação com sessões simultâneas (T-42, C1–C6).
 - `liberar_numero(tipo, numero, motivo)` (mesmo perfil e `lock_timeout`): motivo vazio é erro; trava o contador; número `<= 0` ou acima do último usado é ignorado (`false`, como o protótipo); número ainda em uso é erro ("O número N ainda está em uso e não pode ser liberado."); já livre devolve `false`; reaproveitado antes, a mesma linha é **reaberta** (`usado_em = null`) e devolve `true`. Diferença deliberada do protótipo: liberar exatamente o último número **não** diminui o contador; o número vai para a lista de livres e é o próximo a sair do mesmo jeito.
