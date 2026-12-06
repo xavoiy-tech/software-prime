@@ -21,7 +21,7 @@ export interface Calendario {
   nomeDoFeriado(data: DataISO): string | undefined
 }
 
-const FUSO_PRIME = 'America/Sao_Paulo'
+export const FUSO_PRIME = 'America/Sao_Paulo'
 const FORMATO_DATA = /^(\d{4})-(\d{2})-(\d{2})$/
 
 // ---------------------------------------------------------------------------

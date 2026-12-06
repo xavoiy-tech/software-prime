@@ -15,6 +15,8 @@ export interface AutocompletarProps {
   /** Valor escolhido (ou o texto livre, com `permitirLivre`). */
   valor: string
   aoMudar: (valor: string, opcao: Opcao | null) => void
+  /** Chamado quando o foco sai do campo (depois da escolha automática pelo nome exato, se houver). */
+  aoSair?: () => void
   /** Abre a lista também ao clicar (só Solicitante do cliente e Fornecedor da cotação; docs/09). */
   abrirAoClicar?: boolean
   /** Aceita texto que não está na lista. */
@@ -41,6 +43,7 @@ export function Autocompletar({
   opcoes,
   valor,
   aoMudar,
+  aoSair,
   abrirAoClicar = false,
   permitirLivre = false,
   vazio,
@@ -85,9 +88,7 @@ export function Autocompletar({
     emitir(o.valor, o)
   }
 
-  const sair = () => {
-    setAberto(false)
-    setAtivo(-1)
+  const conferirAoSair = () => {
     if (permitirLivre) return
     const busca = normalizarBusca(texto)
     if (!busca) {
@@ -97,6 +98,13 @@ export function Autocompletar({
     const exata = opcoes.find((o) => normalizarBusca(o.rotulo) === busca)
     if (exata) escolher(exata)
     else setTexto(rotuloDe(opcoes, valor, false))
+  }
+
+  const sair = () => {
+    setAberto(false)
+    setAtivo(-1)
+    conferirAoSair()
+    aoSair?.()
   }
 
   const teclar = (e: KeyboardEvent<HTMLInputElement>) => {

@@ -699,6 +699,140 @@ textarea[aria-invalid="true"] {
   color: var(--warn);
 }
 
+/* Orçamentos: formulário (T-54) */
+.orc-titulo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.orc-pasta {
+  margin: 0;
+  font-size: 14px;
+  color: var(--mut);
+}
+.orc-pasta input {
+  min-width: 260px;
+}
+.orc-faixa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warn) 12%, var(--bg));
+  font-size: 14px;
+}
+.orc-faixa .espaco,
+.orc-bloco-topo .espaco {
+  flex: 1;
+}
+.orc-destaque {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, var(--bg));
+  font-size: 14px;
+}
+.orc-espera {
+  margin: 0;
+}
+.orc-servicos {
+  display: grid;
+  gap: 10px;
+}
+.orc-pergunta,
+.orc-linha-idiomas {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.orc-pergunta legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+  font-size: 14.5px;
+}
+.orc-linha-idiomas legend {
+  padding: 0;
+  margin-bottom: 3px;
+}
+.orc-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.orc-bloco {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.orc-bloco.ligado {
+  border-left: 3px solid var(--brand2);
+}
+.orc-bloco-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.orc-bloco-topo h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.orc-idiomas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.orc-idioma {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.orc-somente {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+.orc-videos {
+  display: grid;
+  gap: 8px;
+}
+.orc-video {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+.orc-video-nome {
+  min-width: 160px;
+  font-size: 14px;
+}
+.orc-dias {
+  width: 5.5em;
+}
+.orc-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 14px;
+}
+.orc-entrega {
+  display: grid;
+  gap: 8px;
+}
+
 /* Clientes: grade da tabela de preço (serviço, versão, tradução, cobrança) */
 .grade-precos {
   display: grid;

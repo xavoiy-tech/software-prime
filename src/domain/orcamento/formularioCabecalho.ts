@@ -1,0 +1,230 @@
+/**
+ * Cabeçalho do formulário do orçamento (T-54, R4–R10, R12, R30).
+ * Protótipo: handler do cliente l. 1885 (`cliPorNome`, `_cliAplic`, `atendDe` l. 406), `defConsultor`/`defCons`
+ * l. 402–403, `defCoord` l. 407, `pedForm` l. 942 (resposta da pergunta no orçamento salvo), `reservaNum` l. 1720.
+ *
+ * Nada ligado a nome de pessoa (regra 10): consultor e coordenador saem do perfil e da ordem da equipe.
+ */
+
+import { atendentePadrao, type ClienteCadastro } from '../clientes'
+import type { DataISO } from '../diasUteis'
+import { ordenarEquipe, type PessoaEquipe } from '../equipe'
+import type { EstadoDoFormulario } from './formulario'
+import { novoOrcamento, type OrcamentoGravavel } from './gravacao'
+import { chaveDeNome } from './transicoes'
+import type { TipoCliente } from './validacao'
+
+export interface CadastrosDoCabecalho {
+  clientes: readonly ClienteCadastro[]
+  /** Consultores (`consultoresDeClientes`: internas, ativas, comercial ou coordenação). */
+  consultores: readonly PessoaEquipe[]
+  /** Id da pessoa logada (nulo sem cadastro). */
+  eu: string | null
+  /** Todas as pessoas (para o coordenador padrão). */
+  pessoas: readonly PessoaEquipe[]
+  hoje: DataISO
+}
+
+/** R6: a própria pessoa, se é consultora; senão a primeira de perfil comercial; nenhuma = nulo. */
+export function consultorPadrao(consultores: readonly PessoaEquipe[], eu: string | null): string | null {
+  if (eu && consultores.some((p) => p.id === eu)) return eu
+  return atendentePadrao(consultores)
+}
+
+/** R7: a primeira pessoa interna ativa de perfil coordenação, em ordem de nº e nome (pergunta G1, provisório). */
+export function coordenadorPadrao(pessoas: readonly PessoaEquipe[]): string | null {
+  return ordenarEquipe(pessoas.filter((p) => p.tipo === 'INT' && p.ativo && p.perfil === 'coordenacao'))[0]?.id ?? null
+}
+
+/** R4: o cliente ativo com o mesmo nome (sem diferença de maiúscula e espaços; acento diferente é outro nome). */
+export function clientePeloTexto(clientes: readonly ClienteCadastro[], texto: string): ClienteCadastro | null {
+  const chave = chaveDeNome(texto)
+  if (!chave) return null
+  return clientes.find((c) => c.ativo && chaveDeNome(c.nome) === chave) ?? null
+}
+
+/** O cliente do orçamento: o cadastrado pelo id (mesmo desativado) ou nulo. */
+export function clienteDoEstado(
+  estado: EstadoDoFormulario,
+  clientes: readonly ClienteCadastro[],
+): ClienteCadastro | null {
+  return estado.orc.clienteId ? (clientes.find((c) => c.id === estado.orc.clienteId) ?? null) : null
+}
+
+/** Tipo do cliente: o do cadastro ou o escolhido para o cliente novo. */
+export function tipoDoCliente(estado: EstadoDoFormulario, clientes: readonly ClienteCadastro[]): TipoCliente | null {
+  return clienteDoEstado(estado, clientes)?.tipo ?? (estado.orc.clienteId ? null : estado.clienteTipoNovo)
+}
+
+/** R5: o solicitante digitado é um do cadastro do cliente, um nome novo ou nenhum (pessoa física ou vazio). */
+export function solicitanteDoTexto(
+  cliente: Pick<ClienteCadastro, 'tipo' | 'solicitantes'> | null,
+  texto: string,
+  tipo: TipoCliente | null = cliente?.tipo ?? null,
+): { id: string } | { novo: string } | null {
+  if (tipo === 'pf') return null
+  const nome = texto.replace(/\s+/g, ' ').trim()
+  if (!nome) return null
+  const achado = cliente?.solicitantes.find((s) => s.id && chaveDeNome(s.nome) === chaveDeNome(nome))
+  return achado?.id ? { id: achado.id } : { novo: nome }
+}
+
+/** Grava no orçamento o solicitante que corresponde ao texto e ao cliente atuais. */
+function aplicarSolicitante(estado: EstadoDoFormulario, clientes: readonly ClienteCadastro[]): EstadoDoFormulario {
+  const s = solicitanteDoTexto(
+    clienteDoEstado(estado, clientes),
+    estado.solicitanteTexto,
+    tipoDoCliente(estado, clientes),
+  )
+  const solicitanteId = s && 'id' in s ? s.id : null
+  const solicitanteNome = s && 'novo' in s ? s.novo : null
+  if (estado.orc.solicitanteId === solicitanteId && estado.orc.solicitanteNome === solicitanteNome) return estado
+  return { ...estado, orc: { ...estado.orc, solicitanteId, solicitanteNome } }
+}
+
+/** R10: o que o cliente traz para o orçamento novo (moeda, urgência, B.V., condição, documento fiscal, forma). */
+export function padroesDoCliente(
+  cliente: ClienteCadastro,
+): Pick<
+  OrcamentoGravavel,
+  | 'moeda'
+  | 'urgenciaPct'
+  | 'bvTipo'
+  | 'bvValor'
+  | 'condicaoPagamento'
+  | 'condicaoDias'
+  | 'condicaoTexto'
+  | 'documentoFiscal'
+  | 'formaPagamento'
+> {
+  const temBv = cliente.bvValor !== null && cliente.bvValor > 0
+  return {
+    moeda: cliente.moeda,
+    urgenciaPct: cliente.urgenciaPct,
+    bvTipo: temBv ? cliente.bvTipo : 'pct',
+    bvValor: temBv ? cliente.bvValor : null,
+    condicaoPagamento: cliente.condicaoPagamento,
+    condicaoDias: cliente.condicaoDias,
+    condicaoTexto: cliente.condicaoTexto,
+    documentoFiscal: cliente.documentoFiscal,
+    formaPagamento: cliente.formaPagamento,
+  }
+}
+
+/** No orçamento novo, os padrões do cliente e o "Atendido por" dele (se for consultor) entram uma vez por cliente. */
+function aplicarPadroesDoCliente(
+  e: EstadoDoFormulario,
+  clientes: readonly ClienteCadastro[],
+  consultores: readonly Pick<PessoaEquipe, 'id'>[],
+): EstadoDoFormulario {
+  const cliente = clienteDoEstado(e, clientes)
+  if (!cliente || e.orc.id !== null || e.padroesDoClienteAplicados === cliente.id) return e
+  const atendente = cliente.atendenteId && consultores.some((p) => p.id === cliente.atendenteId)
+  return {
+    ...e,
+    padroesDoClienteAplicados: cliente.id,
+    orc: {
+      ...e.orc,
+      ...padroesDoCliente(cliente),
+      ...(atendente ? { consultorId: cliente.atendenteId } : {}),
+    },
+  }
+}
+
+/**
+ * R4, R5, R6, R10: troca o cliente pelo texto digitado (ou pelo escolhido na lista). Cliente cadastrado trava o
+ * tipo. Ao passar para outro cliente cadastrado, o solicitante digitado só continua se for do cadastro dele (não
+ * vira solicitante novo do cliente corrigido). Os padrões do cliente entram só quando a pessoa escolhe da lista;
+ * na digitação, só ao sair do campo (`confirmarCliente`): passar por "Acme" ao digitar "Acme do Brasil" não traz
+ * os padrões da Acme (protótipo: evento `change`, l. 1869/1885).
+ */
+export function escolherCliente(
+  estado: EstadoDoFormulario,
+  texto: string,
+  idEscolhido: string | null,
+  clientes: readonly ClienteCadastro[],
+  consultores: readonly Pick<PessoaEquipe, 'id'>[] = [],
+): EstadoDoFormulario {
+  const cliente = idEscolhido ? (clientes.find((c) => c.id === idEscolhido) ?? null) : clientePeloTexto(clientes, texto)
+  const outroCliente = cliente !== null && cliente.id !== estado.orc.clienteId
+  const solicitanteFica =
+    !outroCliente ||
+    cliente.solicitantes.some((s) => s.id && chaveDeNome(s.nome) === chaveDeNome(estado.solicitanteTexto))
+  let e: EstadoDoFormulario = {
+    ...estado,
+    clienteTexto: texto,
+    clienteTipoNovo: cliente ? null : estado.clienteTipoNovo,
+    solicitanteTexto: solicitanteFica ? estado.solicitanteTexto : '',
+    orc: { ...estado.orc, clienteId: cliente?.id ?? null },
+  }
+  if (idEscolhido) e = aplicarPadroesDoCliente(e, clientes, consultores)
+  return aplicarSolicitante(e, clientes)
+}
+
+/** Ao sair do campo Cliente: com o nome igual a um cadastrado, os padrões dele entram (R10, uma vez por cliente). */
+export function confirmarCliente(
+  estado: EstadoDoFormulario,
+  clientes: readonly ClienteCadastro[],
+  consultores: readonly Pick<PessoaEquipe, 'id'>[] = [],
+): EstadoDoFormulario {
+  return aplicarPadroesDoCliente(estado, clientes, consultores)
+}
+
+/** Tipo do cliente novo (R4); com cliente cadastrado não muda nada. */
+export function escolherTipoDoClienteNovo(
+  estado: EstadoDoFormulario,
+  tipo: TipoCliente | null,
+  clientes: readonly ClienteCadastro[],
+): EstadoDoFormulario {
+  if (estado.orc.clienteId) return estado
+  return aplicarSolicitante({ ...estado, clienteTipoNovo: tipo }, clientes)
+}
+
+/** Texto do campo Solicitante (R5). */
+export function escolherSolicitante(
+  estado: EstadoDoFormulario,
+  texto: string,
+  clientes: readonly ClienteCadastro[],
+): EstadoDoFormulario {
+  return aplicarSolicitante({ ...estado, solicitanteTexto: texto }, clientes)
+}
+
+/** R30: o que falta para reservar o número. */
+export function faltaParaReservar(estado: EstadoDoFormulario, clientes: readonly ClienteCadastro[]): string | null {
+  if (!estado.clienteTexto.trim()) return 'Informe o cliente para reservar o número'
+  if (!estado.orc.clienteId && !tipoDoCliente(estado, clientes))
+    return 'Cliente novo: informe se é pessoa física ou jurídica'
+  return null
+}
+
+/**
+ * Estado ao abrir. Novo: orçamento vazio criado hoje, com o consultor e o coordenador padrão. Salvo: os textos
+ * a partir do cadastro; a pergunta nula (orçamento importado) vira "Não" com mais de um bloco, senão "Sim".
+ */
+export function estadoInicial(orc: OrcamentoGravavel | null, cad: CadastrosDoCabecalho): EstadoDoFormulario {
+  if (!orc) {
+    return {
+      orc: {
+        ...novoOrcamento(),
+        recebidoEm: cad.hoje,
+        consultorId: consultorPadrao(cad.consultores, cad.eu),
+        coordenadorId: coordenadorPadrao(cad.pessoas),
+      },
+      clienteTexto: '',
+      clienteTipoNovo: null,
+      solicitanteTexto: '',
+      padroesDoClienteAplicados: null,
+    }
+  }
+  const cliente = orc.clienteId ? (cad.clientes.find((c) => c.id === orc.clienteId) ?? null) : null
+  const solicitante =
+    orc.solicitanteNome ?? cliente?.solicitantes.find((s) => s.id && s.id === orc.solicitanteId)?.nome ?? ''
+  const blocos = orc.itens.filter((it, i) => !(i > 0 && it.origemExtraDe)).length
+  return {
+    orc: { ...orc, mesmoServicoEPar: orc.mesmoServicoEPar ?? blocos <= 1 },
+    clienteTexto: cliente?.nome ?? '',
+    clienteTipoNovo: null,
+    solicitanteTexto: solicitante,
+    padroesDoClienteAplicados: orc.clienteId,
+  }
+}
