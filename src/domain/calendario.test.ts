@@ -258,6 +258,41 @@ describe('itens (R10–R13)', () => {
     expect(itens.map((x) => x.palavras)).toEqual([1500, 0, 0, 0])
   })
 
+  it('palavras em texto com separador de milhar', () => {
+    const itens = montarItens(
+      [],
+      [
+        hist({ palavras: '1.500' }),
+        hist({ palavras: '12.345' }),
+        hist({ palavras: ' 2 000 ' }),
+        hist({ palavras: '' }),
+      ],
+    )
+    expect(itens.map((x) => x.palavras)).toEqual([1500, 12345, 2000, 0])
+  })
+
+  it('hora com segundos ordena pela hora', () => {
+    const tarde = item('2026-12-07', 1, { hora: '17:00:00' })
+    const manha = item('2026-12-07', 1, { hora: '09:00:00' })
+    const semHora = item('2026-12-07', 1, { hora: '' })
+    const meio = item('2026-12-07', 1, { hora: '12:30' })
+    expect(ordenarPorHora([semHora, tarde, meio, manha])).toEqual([manha, meio, tarde, semHora])
+    expect(ordenarPorHora([tarde])[0].hora).toBe('17:00:00')
+  })
+
+  it('job sem nº de job nem de orçamento tem rótulo "sem número"', () => {
+    const [x] = montarItens([job({ jobNumero: null, orcamentoNumero: null })], [])
+    expect(x.rotulo).toBe('sem número')
+  })
+
+  it('situação e tipo de prazo do histórico sem diferença de maiúsculas', () => {
+    const itens = montarItens([], [hist({ situacao: 'lib', tipoPrazo: 'FATAL' }), hist({ situacao: 'Stby ' })])
+    expect(itens.map((x) => [x.liberado, x.standBy, x.tipoPrazo])).toEqual([
+      [true, false, 'fatal'],
+      [false, true, null],
+    ])
+  })
+
   it('ordena pela hora: "9:00" antes de "10:00", sem hora no fim, empate estável', () => {
     const a = item('2026-12-07', 1, { hora: '' })
     const b = item('2026-12-07', 1, { hora: '10:00' })

@@ -15,7 +15,7 @@ import {
   somarDias,
   validarData,
 } from './diasUteis'
-import { formatarData, formatarDataCurta } from './formato'
+import { formatarData, formatarDataCurta, lerValor } from './formato'
 
 /** Mês no formato 'YYYY-MM'. */
 export type MesISO = string
@@ -204,16 +204,21 @@ function dataDoPrazo(prazo: string | null): DataISO | null {
   return dataEhValida(d) ? d : null
 }
 
+/** Palavras: número ≥ 0 arredondado; texto lido no formato brasileiro ("1.500" = 1500); inválido = 0. */
 function lerPalavras(valor: number | string | null): number {
-  const n = typeof valor === 'string' ? (valor.trim() === '' ? 0 : Number(valor.trim())) : valor
+  if (typeof valor === 'string') {
+    const centesimos = lerValor(valor)
+    return centesimos === null ? 0 : Math.round(centesimos / 100)
+  }
+  const n = valor
   if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return 0
   return Math.round(n)
 }
 
 function lerTipoPrazo(tipo: string | null): TipoPrazo {
-  const t = (tipo ?? '').trim()
-  if (t === 'Fatal' || t === 'fatal') return 'fatal'
-  if (t === 'Ideal' || t === 'ideal') return 'ideal'
+  const t = (tipo ?? '').trim().toLowerCase()
+  if (t === 'fatal') return 'fatal'
+  if (t === 'ideal') return 'ideal'
   return null
 }
 
@@ -236,7 +241,11 @@ export function montarItens(
     itens.push({
       chave: job.id,
       origem: 'sistema',
-      rotulo: rotuloItem(job.jobNumero, job.orcamentoNumero, String(job.jobNumero ?? job.orcamentoNumero ?? '')),
+      rotulo: rotuloItem(
+        job.jobNumero,
+        job.orcamentoNumero,
+        String(job.jobNumero ?? job.orcamentoNumero ?? 'sem número'),
+      ),
       cliente: job.cliente,
       palavras: lerPalavras(job.palavras),
       data,
@@ -251,7 +260,7 @@ export function montarItens(
     const data = dataDoPrazo(registro.prazo)
     if (!data) continue
     if (registro.jobNumero && numeros.has(registro.jobNumero)) continue
-    const situacao = (registro.situacao ?? '').trim()
+    const situacao = (registro.situacao ?? '').trim().toUpperCase()
     itens.push({
       chave: registro.id,
       origem: 'historico',
@@ -274,7 +283,8 @@ export function filtrarItens(itens: ReadonlyArray<ItemCalendario>, filtro: Filtr
   return filtro === 'abertos' ? itens.filter((x) => !x.liberado) : [...itens]
 }
 
-const FORMATO_HORA = /^(\d{1,2}):(\d{2})$/
+/** "9:00", "09:00" ou "18:00:00" (o Postgres devolve `time` com segundos). */
+const FORMATO_HORA = /^(\d{1,2}):(\d{2})(?::\d{2})?$/
 
 function chaveDaHora(hora: string): string | null {
   const m = FORMATO_HORA.exec(hora.trim())
