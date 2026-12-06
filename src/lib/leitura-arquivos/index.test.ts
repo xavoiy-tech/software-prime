@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from 'fflate'
+import { strToU8, zipSync, zlibSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { lerArquivo, lerArquivos } from './index'
 
@@ -22,6 +22,14 @@ const semDuracao = async () => null
 describe('lerArquivo', () => {
   it('imagem = 1 página, sem ler o conteúdo', async () => {
     expect((await lerArquivo(qualquer('foto.JPG'), { soDuracao: false })).paginas).toBe(1)
+  })
+
+  it('PDF com a árvore de páginas compactada: lê as páginas (T-106)', async () => {
+    const interno = zlibSync(strToU8('2 0\n<< /Type /Pages /Kids [] /Count 8 >>'))
+    const cabeca = strToU8('%PDF-1.7\n5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>\nstream\n')
+    const fim = strToU8('\nendstream\nendobj\n%%EOF')
+    const arquivo = new File([cabeca, interno, fim], 'moderno.pdf')
+    expect(await lerArquivo(arquivo, { soDuracao: false })).toMatchObject({ paginas: 8 })
   })
 
   it('PDF: páginas e digitalizado', async () => {

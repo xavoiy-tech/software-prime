@@ -6,7 +6,7 @@
 import { type LeituraArquivo, nomeDeArquivoValido, tipoDeArquivo } from '@/domain/arquivos'
 import { duracaoDe } from './midia'
 import { lerOffice } from './office'
-import { paginasDoPdf, pdfDigitalizado, textoDoPdf } from './pdf'
+import { paginasDoPdf, pdfDigitalizado, textoExpandidoDoPdf } from './pdf'
 
 export interface OpcoesLeitura {
   /** Serviço Tradução de Vídeo: lê só a duração. */
@@ -45,7 +45,7 @@ export async function lerArquivo(arquivo: File, opcoes: OpcoesLeitura): Promise<
       return r
     }
     if (tipo.rotulo === 'PDF') {
-      const texto = textoDoPdf(await bytesDe(arquivo))
+      const texto = textoExpandidoDoPdf(await bytesDe(arquivo))
       r.paginas = paginasDoPdf(texto)
       r.digitalizado = pdfDigitalizado(texto)
       return r
