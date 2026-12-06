@@ -54,12 +54,7 @@ export function JanelaCliente({ cliente, aoFechar }: Props) {
   const pessoas = usePessoas()
 
   const falhou = [condicoes, formas, consultores, pessoas].some((c) => c.isError)
-  const titulo = (
-    <>
-      {cliente ? cliente.nome : 'Novo cliente'}
-      {cliente?.pendente && ' · Cadastro pendente'}
-    </>
-  )
+  const titulo = <>{cliente ? cliente.nome : 'Novo cliente'}</>
 
   return (
     <Janela aberta aoFechar={aoFechar} titulo={titulo}>
@@ -157,7 +152,9 @@ function Formulario({
   const [condicao, setCondicao] = useState(
     cliente ? (cliente.condicaoPagamento ?? '') : (padroes.condicaoPagamento ?? ''),
   )
-  const [diasMensal, setDiasMensal] = useState(cliente?.condicaoDias ? String(cliente.condicaoDias) : '')
+  const [diasMensal, setDiasMensal] = useState(
+    cliente?.condicaoPagamento === 'mensal' && cliente.condicaoDias ? String(cliente.condicaoDias) : '',
+  )
   const [textoOutro, setTextoOutro] = useState(
     cliente?.condicaoTexto ??
       (cliente?.condicaoPagamento === 'outro' && cliente.condicaoDias
@@ -353,12 +350,7 @@ function Formulario({
             value={tipo}
             onChange={(e) => mudarTipo(e.target.value as TipoCliente)}
           />
-          <CampoTexto
-            rotulo="CPF / CNPJ / Tax ID"
-            value={documento}
-            erro={aviso}
-            onChange={(e) => setDocumento(e.target.value)}
-          />
+          <CampoTexto rotulo="CPF / CNPJ / Tax ID" value={documento} onChange={(e) => setDocumento(e.target.value)} />
           <CampoTexto rotulo="E-mail" tipo="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           <CampoTexto
             rotulo="Telefone / WhatsApp"
@@ -374,6 +366,7 @@ function Formulario({
             onChange={(e) => setAtendente(e.target.value)}
           />
         </GradeFormulario>
+        {aviso && <p className="nota">{`${aviso}: confira o número (o cadastro pode ser salvo assim).`}</p>}
 
         {regrasComoPJ(tipo) && (
           <>
@@ -414,8 +407,8 @@ function Formulario({
         <h3>Informações de cobrança</h3>
         <div className="grade-precos">
           <span />
-          <b className="cab">Versão</b>
-          <b className="cab">Tradução</b>
+          <b className="cab">Versão ({simbolo})</b>
+          <b className="cab">Tradução ({simbolo})</b>
           <b className="cab">Cobrança</b>
 
           <span>Simples</span>
@@ -472,7 +465,7 @@ function Formulario({
             ))}
           </select>
 
-          <span>Revisão</span>
+          <span>Revisão ({simbolo})</span>
           <input
             className="num"
             inputMode="decimal"

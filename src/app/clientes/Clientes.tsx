@@ -102,7 +102,7 @@ export function Clientes() {
               <Etiqueta tom="alerta">Cadastro pendente</Etiqueta>
             </>
           )}
-          {!c.ativo && (
+          {!c.ativo && visao !== 'desativados' && (
             <>
               {' '}
               <Etiqueta tom="mudo">desativado</Etiqueta>

@@ -24,18 +24,33 @@ const CHAVE_CLIENTES = ['clientes'] as const
 const CHAVE_CONDICOES = ['condicoes_pagamento'] as const
 const CHAVE_FORMAS_CLIENTE = ['formas_pagamento', 'cliente'] as const
 
+const TAMANHO_PAGINA = 1000
+
+async function lerPagina(de: number) {
+  const { data, error } = await supabase
+    .from('clientes')
+    .select(
+      `*, cliente_solicitantes(id, nome, email, ativo, criado_em), cliente_precos(servico, direcao, idioma_origem, idioma_destino, unidade, valor, ativo), cliente_dados_fiscais(documento)`,
+    )
+    .order('id')
+    .range(de, de + TAMANHO_PAGINA - 1)
+  if (error) throw error
+  return data
+}
+
 /** Clientes com solicitantes ativos, preços ativos e documento, numa consulta só. */
 export function useClientes() {
   return useQuery({
     queryKey: CHAVE_CLIENTES,
     queryFn: async (): Promise<ClienteCadastro[]> => {
-      const { data, error } = await supabase
-        .from('clientes')
-        .select(
-          `*, cliente_solicitantes(id, nome, email, ativo, criado_em), cliente_precos(servico, direcao, idioma_origem, idioma_destino, unidade, valor, ativo), cliente_dados_fiscais(documento)`,
-        )
-      if (error) throw error
-      return data.map((c): ClienteCadastro => {
+      // O Supabase corta em 1.000 linhas por consulta: lê em páginas para a lista nunca perder clientes.
+      const todos: Awaited<ReturnType<typeof lerPagina>> = []
+      for (let de = 0; ; de += TAMANHO_PAGINA) {
+        const pagina = await lerPagina(de)
+        todos.push(...pagina)
+        if (pagina.length < TAMANHO_PAGINA) break
+      }
+      return todos.map((c): ClienteCadastro => {
         const fiscal = Array.isArray(c.cliente_dados_fiscais) ? c.cliente_dados_fiscais[0] : c.cliente_dados_fiscais
         return {
           id: c.id,
@@ -225,7 +240,7 @@ export function useSalvarCliente() {
       if (error) throw error
       return data
     },
-    onSuccess: invalidar,
+    onSettled: invalidar,
   })
 }
 
@@ -247,7 +262,7 @@ export function useFollowUpHoje() {
       if (error) throw error
       exigirLinha(data)
     },
-    onSuccess: invalidar,
+    onSettled: invalidar,
   })
 }
 
@@ -260,6 +275,6 @@ export function useAlterarAtivoCliente() {
       if (error) throw error
       exigirLinha(data)
     },
-    onSuccess: invalidar,
+    onSettled: invalidar,
   })
 }
