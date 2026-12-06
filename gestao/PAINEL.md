@@ -9,7 +9,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 <!-- tabela:inicio -->
 | ID | Título | Tipo | Fase | Faixa | Status | Spec | PR | Atualizado |
 |---|---|---|---|---|---|---|---|---|
-| T-01 | Fluxo de trabalho: portões, painel de tarefas e agente gerente | infra | 0 | dificil | em-andamento | [spec](tarefas/T-01.md) |  | 2026-12-05 |
+| T-01 | Fluxo de trabalho: portões, painel de tarefas e agente gerente | infra | 0 | dificil | concluida | [spec](tarefas/T-01.md) | #1 | 2026-12-05 |
 | T-02 | Supabase de homologação (segundo projeto) para testes e prévias | infra | 0 | media | backlog |  |  | 2026-12-05 |
 | T-03 | Prévia por PR na Cloudflare e deploy pelo GitHub Actions | infra | 0 | dificil | backlog | [spec](tarefas/T-03.md) |  | 2026-12-05 |
 | T-04 | Testes de RLS por perfil contra a homologação, no CI | infra | 1 | dificil | backlog | [spec](tarefas/T-04.md) |  | 2026-12-05 |
