@@ -27,14 +27,41 @@ export function normalizarUsuario(texto: string): string {
   return texto.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 }
 
-/** null = válido. De 2 a 30 caracteres: letras, números, ponto, hífen e sublinhado; começa por letra ou número. */
+const USUARIO_MAXIMO = 30
+
+/**
+ * Sugestão de usuário a partir de um nome ou do que foi digitado: minúsculas, sem acento, partes
+ * separadas por ponto ("Chiquinha Madruga" → "chiquinha.madruga"). Nome longo demais fica com o
+ * primeiro e o último nome. Pode sair vazia (ex.: só símbolos); a validação continua valendo.
+ */
+export function sugerirUsuario(texto: string): string {
+  const partes = normalizarUsuario(texto)
+    .split(/[\s.]+/)
+    .map((p) => p.replace(/[^a-z0-9_-]/g, '').replace(/^[_-]+|[_-]+$/g, ''))
+    .filter(Boolean)
+  let u = partes.join('.')
+  if (u.length > USUARIO_MAXIMO && partes.length > 1) u = `${partes[0]}.${partes[partes.length - 1]}`
+  return u.slice(0, USUARIO_MAXIMO).replace(/[._-]+$/, '')
+}
+
+/** Complemento da mensagem com a sugestão corrigida, quando ela for válida. */
+function comSugestao(texto: string, mensagem: string): string {
+  const s = sugerirUsuario(texto)
+  return USUARIO_VALIDO.test(s) ? `${mensagem}: ${s}` : `${mensagem}.`
+}
+
+/**
+ * null = válido. De 2 a 30 caracteres: letras, números, ponto, hífen e sublinhado; começa por letra
+ * ou número. As mensagens trazem a sugestão corrigida ("Sem espaço. Use ponto no lugar: ana.paula").
+ */
 export function validarUsuario(texto: string): string | null {
   const u = normalizarUsuario(texto)
   if (u === '') return 'Informe o usuário.'
-  if (u.length < 2) return 'O usuário precisa ter pelo menos 2 caracteres.'
-  if (u.length > 30) return 'O usuário pode ter no máximo 30 caracteres.'
+  if (/\s/.test(u)) return comSugestao(texto, 'Sem espaço. Use ponto no lugar')
+  if (u.length < 2) return 'O usuário precisa ter pelo menos 2 letras ou números.'
+  if (u.length > USUARIO_MAXIMO) return comSugestao(texto, `No máximo ${USUARIO_MAXIMO} caracteres. Sugestão`)
   if (!USUARIO_VALIDO.test(u))
-    return 'Use só letras, números, ponto, hífen ou sublinhado, começando por letra ou número (sem espaço nem @).'
+    return comSugestao(texto, 'Só letras, números, ponto, hífen ou sublinhado, começando por letra ou número. Sugestão')
   return null
 }
 

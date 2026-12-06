@@ -11,6 +11,7 @@ import {
   perfilSugerido,
   podeDesativarLogin,
   situacaoLogin,
+  sugerirUsuario,
   validarSenha,
   validarUsuario,
 } from './logins'
@@ -37,14 +38,47 @@ describe('validarUsuario', () => {
   it('recusa vazio, curto, longo, espaço, @ e início com ponto ou hífen', () => {
     expect(validarUsuario('')).toMatch(/Informe/)
     expect(validarUsuario('   ')).toMatch(/Informe/)
-    expect(validarUsuario('a')).toMatch(/2 caracteres/)
-    expect(validarUsuario('a'.repeat(31))).toMatch(/30 caracteres/)
-    expect(validarUsuario('ana paula')).toMatch(/sem espaço/)
-    expect(validarUsuario('ana@prime')).toMatch(/sem espaço nem @/)
-    expect(validarUsuario('.ana')).not.toBeNull()
-    expect(validarUsuario('-ana')).not.toBeNull()
+    expect(validarUsuario('a')).toMatch(/2 letras ou números/)
+    expect(validarUsuario('a'.repeat(31))).toBe(`No máximo 30 caracteres. Sugestão: ${'a'.repeat(30)}`)
+    expect(validarUsuario('ana@prime')).toMatch(/^Só letras, números.*Sugestão: anaprime$/)
+    expect(validarUsuario('.ana')).toMatch(/Sugestão: ana$/)
+    expect(validarUsuario('-ana')).toMatch(/Sugestão: ana$/)
     expect(validarUsuario('_ana')).not.toBeNull()
     expect(validarUsuario('ana!')).not.toBeNull()
+  })
+
+  it('com espaço, a mensagem já traz o usuário corrigido', () => {
+    expect(validarUsuario('Chiquinha Madruga')).toBe('Sem espaço. Use ponto no lugar: chiquinha.madruga')
+    expect(validarUsuario('ana paula')).toBe('Sem espaço. Use ponto no lugar: ana.paula')
+    expect(validarUsuario('João  da Silva')).toBe('Sem espaço. Use ponto no lugar: joao.da.silva')
+  })
+})
+
+describe('sugerirUsuario', () => {
+  it('nome em minúsculas, sem acento, partes separadas por ponto', () => {
+    expect(sugerirUsuario('Bruno Exemplo')).toBe('bruno.exemplo')
+    expect(sugerirUsuario('  Chiquinha   Madruga ')).toBe('chiquinha.madruga')
+    expect(sugerirUsuario('José Conceição')).toBe('jose.conceicao')
+    expect(sugerirUsuario('Júnia')).toBe('junia')
+  })
+
+  it('tira o que o usuário não aceita e não deixa ponto sobrando', () => {
+    expect(sugerirUsuario("Ana D'Ávila")).toBe('ana.davila')
+    expect(sugerirUsuario('Ana - Paula')).toBe('ana.paula')
+    expect(sugerirUsuario('ana..paula.')).toBe('ana.paula')
+    expect(sugerirUsuario('.ana')).toBe('ana')
+    expect(sugerirUsuario('!!!')).toBe('')
+    expect(sugerirUsuario('')).toBe('')
+  })
+
+  it('nome longo fica com o primeiro e o último nome, no máximo 30 caracteres', () => {
+    expect(sugerirUsuario('Maria da Conceição Silva Santos')).toBe('maria.santos')
+    expect(sugerirUsuario('a'.repeat(40))).toBe('a'.repeat(30))
+  })
+
+  it('a sugestão de um nome comum passa na validação', () => {
+    for (const nome of ['Bruno Exemplo', 'Chiquinha Madruga', 'Maria da Conceição Silva Santos', 'Júnia'])
+      expect(validarUsuario(sugerirUsuario(nome))).toBeNull()
   })
 })
 

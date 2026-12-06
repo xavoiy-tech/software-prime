@@ -1,7 +1,14 @@
 import { type FormEvent, useState } from 'react'
 import { ROTULO_PERFIL } from '@/app/equipe/rotulos'
 import { Botao, CaixaMarcar, CampoSelecao, CampoTexto, GradeFormulario, Janela, useAviso } from '@/app/ui'
-import { normalizarUsuario, type PerfilLogin, perfilInicial, validarSenha, validarUsuario } from '@/domain/logins'
+import {
+  normalizarUsuario,
+  type PerfilLogin,
+  perfilInicial,
+  sugerirUsuario,
+  validarSenha,
+  validarUsuario,
+} from '@/domain/logins'
 import { type PessoaAcesso, useAcaoLogin } from '@/lib/logins'
 
 export type ModoFormLogin = 'criar' | 'senha' | 'desativar'
@@ -24,7 +31,8 @@ const TITULO: Record<ModoFormLogin, string> = {
 export function FormLogin({ modo, pessoa, aoFechar }: Props) {
   const { avisar } = useAviso()
   const acao = useAcaoLogin()
-  const [usuario, setUsuario] = useState('')
+  // Já vem sugerido pelo nome ("Bruno Exemplo" → "bruno.exemplo"); a coordenação pode trocar.
+  const [usuario, setUsuario] = useState(() => (modo === 'criar' ? sugerirUsuario(pessoa.nome) : ''))
   const [perfil, setPerfil] = useState<PerfilLogin>(() => perfilInicial(pessoa.perfil, pessoa.funcao))
   const [senha, setSenha] = useState('')
   const [mostrar, setMostrar] = useState(false)
@@ -32,6 +40,13 @@ export function FormLogin({ modo, pessoa, aoFechar }: Props) {
   const [erroSenha, setErroSenha] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
+
+  // Espaço digitado: a mensagem com o usuário corrigido aparece na hora. Com mensagem já na tela,
+  // ela acompanha a digitação e some quando o usuário fica válido.
+  function trocarUsuario(valor: string) {
+    setUsuario(valor)
+    setErroUsuario(/\s/.test(valor.trim()) || erroUsuario ? validarUsuario(valor) : null)
+  }
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -70,13 +85,13 @@ export function FormLogin({ modo, pessoa, aoFechar }: Props) {
               <>
                 <CampoTexto
                   rotulo="Usuário"
+                  largura="dupla"
                   value={usuario}
-                  onChange={(e) => setUsuario(e.target.value)}
+                  onChange={(e) => trocarUsuario(e.target.value)}
                   erro={erroUsuario}
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
-                  maxLength={30}
                   required
                   autoFocus
                 />
