@@ -33,4 +33,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-22 | Componentes base de interface (tabela densa, etiquetas, botões, formulários, tema) | feat | 1 | media | concluida | [spec](tarefas/T-22.md) | #5 | 2026-12-05 |
 | T-23 | Importação dos cadastros do protótipo (equipe, externos, clientes, contador, preços) | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-23.md) |  | 2026-12-05 |
 | T-24 | Importar ficha do executor (leitura de foto/PDF com dados sensíveis) | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-24.md) |  | 2026-12-05 |
+| T-25 | Linguagem simples com o desenvolvedor (não é programador): CLAUDE.md, PROJECT.md e agentes | doc | 0 | facil | em-andamento |  |  | 2026-12-05 |
 <!-- tabela:fim -->
