@@ -1,0 +1,172 @@
+import { useState } from 'react'
+import { Botao, type Coluna, Etiqueta, EtiquetaEtapa, Tabela, useAviso } from '@/app/ui'
+import { type Capacidade, separarEquipe, type TipoEtapa } from '@/domain/equipe'
+import { useAuth } from '@/lib/auth'
+import {
+  mensagemDeErro,
+  type PessoaCadastro,
+  useCapacidades,
+  useDefinirAtivo,
+  useFuncoes,
+  usePessoas,
+  useTiposEtapa,
+} from '@/lib/equipe'
+import { PessoaInternaForm } from './PessoaInternaForm'
+import { ROTULO_PERFIL, SEM_ACESSO } from './rotulos'
+
+/** Siglas das etapas da pessoa, na ordem padrão. */
+function etapasDa(pessoaId: string, capacidades: Capacidade[], tiposEtapa: TipoEtapa[]): string[] {
+  const minhas = new Set(capacidades.filter((c) => c.ativo && c.pessoaId === pessoaId).map((c) => c.etapaCod))
+  return tiposEtapa.filter((t) => minhas.has(t.codigo)).map((t) => t.codigo)
+}
+
+/** Executores Internos da coordenação: cadastro da equipe (a RLS garante a permissão no banco). */
+export function CadastroEquipe() {
+  const { pessoa: eu } = useAuth()
+  const { avisar } = useAviso()
+  const pessoas = usePessoas()
+  const funcoes = useFuncoes()
+  const tiposEtapa = useTiposEtapa()
+  const capacidades = useCapacidades(true)
+  const definirAtivo = useDefinirAtivo()
+  // undefined = fechado; null = nova pessoa
+  const [aberta, setAberta] = useState<PessoaCadastro | null | undefined>(undefined)
+
+  const consultas = [pessoas, funcoes, tiposEtapa, capacidades]
+  if (consultas.some((c) => c.isError)) return <p className="erro">Não foi possível carregar a equipe.</p>
+  if (!pessoas.data || !funcoes.data || !tiposEtapa.data || !capacidades.data || !eu) return null
+
+  const listaPessoas = pessoas.data
+  const listaFuncoes = funcoes.data
+  const listaEtapas = tiposEtapa.data
+  const listaCapacidades = capacidades.data
+  const { execucao, administrativa, inativos } = separarEquipe(listaPessoas, listaFuncoes)
+
+  const colNum: Coluna<PessoaCadastro> = {
+    id: 'num',
+    titulo: 'Nº',
+    largura: '60px',
+    celula: (p) => p.num ?? '—',
+  }
+  const colNome: Coluna<PessoaCadastro> = {
+    id: 'nome',
+    titulo: 'Nome',
+    celula: (p) => (
+      <>
+        <b>{p.nome}</b>
+        {p.id === eu.id && (
+          <>
+            {' '}
+            <Etiqueta tom="ok">você</Etiqueta>
+          </>
+        )}
+      </>
+    ),
+  }
+  const colFuncao: Coluna<PessoaCadastro> = { id: 'funcao', titulo: 'Função', celula: (p) => p.funcao ?? '' }
+  const colEtapas: Coluna<PessoaCadastro> = {
+    id: 'etapas',
+    titulo: 'Etapas',
+    celula: (p) => (
+      <span className="lista-etapas">
+        {etapasDa(p.id, listaCapacidades, listaEtapas).map((s) => (
+          <EtiquetaEtapa key={s} sigla={s} />
+        ))}
+      </span>
+    ),
+  }
+  const colAcesso: Coluna<PessoaCadastro> = {
+    id: 'acesso',
+    titulo: 'Acesso',
+    celula: (p) => (p.perfil ? ROTULO_PERFIL[p.perfil] : SEM_ACESSO),
+  }
+  const colEditar: Coluna<PessoaCadastro> = {
+    id: 'editar',
+    titulo: '',
+    largura: '1%',
+    celula: (p) => (
+      <Botao tamanho="linha" onClick={() => setAberta(p)}>
+        Editar
+      </Botao>
+    ),
+  }
+  const colReativar: Coluna<PessoaCadastro> = {
+    id: 'reativar',
+    titulo: '',
+    largura: '1%',
+    celula: (p) => (
+      <Botao tamanho="linha" disabled={definirAtivo.isPending} onClick={() => reativar(p)}>
+        Reativar
+      </Botao>
+    ),
+  }
+
+  async function reativar(p: PessoaCadastro) {
+    try {
+      await definirAtivo.mutateAsync({ id: p.id, ativo: true })
+      avisar('Pessoa reativada')
+    } catch (erro) {
+      avisar(mensagemDeErro(erro))
+    }
+  }
+
+  return (
+    <>
+      <div className="cabecalho-tela">
+        <h1>Executores Internos</h1>
+        <Botao variante="primario" onClick={() => setAberta(null)}>
+          + Novo executor interno
+        </Botao>
+      </div>
+
+      <section className="card bloco">
+        <h3>Cadastro da equipe interna</h3>
+        <Tabela
+          colunas={[colNum, colNome, colFuncao, colEtapas, colAcesso, colEditar]}
+          linhas={execucao}
+          chave={(p) => p.id}
+          vazio="Ninguém cadastrado."
+        />
+      </section>
+
+      {administrativa.length > 0 && (
+        <section className="card bloco">
+          <h3>Equipe administrativa</h3>
+          <p className="nota">Não fazem parte da execução: não recebem processos.</p>
+          <Tabela
+            colunas={[colNum, colNome, colFuncao, colAcesso, colEditar]}
+            linhas={administrativa}
+            chave={(p) => p.id}
+            vazio="Ninguém cadastrado."
+          />
+        </section>
+      )}
+
+      {inativos.length > 0 && (
+        <details className="card bloco recolhido">
+          <summary>
+            <h3>Inativos</h3>
+          </summary>
+          <Tabela
+            colunas={[colNum, colNome, colFuncao, colReativar]}
+            linhas={inativos}
+            chave={(p) => p.id}
+            vazio="Ninguém inativo."
+          />
+        </details>
+      )}
+
+      {aberta !== undefined && (
+        <PessoaInternaForm
+          pessoa={aberta}
+          pessoas={listaPessoas}
+          funcoes={listaFuncoes}
+          tiposEtapa={listaEtapas}
+          capacidades={listaCapacidades}
+          eu={eu.id}
+          aoFechar={() => setAberta(undefined)}
+        />
+      )}
+    </>
+  )
+}
