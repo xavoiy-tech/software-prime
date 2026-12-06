@@ -36,9 +36,13 @@ function exigirCentavos(x: number, nome: string): void {
   if (x < 0) throw new Error(`${nome} não pode ser negativo: ${x}`)
 }
 
-function exigirPercentual(pct: number): void {
+/**
+ * Acréscimo válido: inteiro de escala 2, de 0 a 999,99% (docs/14: `numeric(6,2)`, "de 0 a 999,99").
+ * Desconto (negativo) é recusado até a Fernanda decidir (pergunta 7 da T-43).
+ */
+export function exigirPercentual(pct: number): void {
   if (!Number.isSafeInteger(pct)) throw new Error(`percentual precisa ser inteiro: ${pct}`)
-  if (pct < -10_000) throw new Error(`percentual abaixo de -100%: ${pct}`)
+  if (pct < 0) throw new Error(`percentual não pode ser negativo: ${pct}`)
   if (pct > LIMITE_PERCENTUAL) throw new Error(`percentual acima de 999,99%: ${pct}`)
 }
 
@@ -90,7 +94,7 @@ export function nossoValorEmCima(fornecedor: Centavos | null, aoCliente: Centavo
 /**
  * R15: o cliente digitou o valor final; o acréscimo é recalculado, em percentual de 2 casas:
  * (final − fornecedor) ÷ fornecedor. Fornecedor vazio ou zero = nulo. Acima de 999,99% é recusado.
- * Valor final menor que o do fornecedor dá percentual negativo (desconto), válido até -100%.
+ * Valor final menor que o do fornecedor daria percentual negativo (desconto): recusado.
  * Efeito conhecido: R$ 300,00 e final R$ 1.000,00 viram 233,33%, e o valor recalculado fica
  * R$ 999,99 (o protótipo faz igual; pergunta 3 da T-43).
  */
@@ -99,6 +103,6 @@ export function acrescimoPeloValorFinal(fornecedor: Centavos | null, final: Cent
   if (fornecedor === null || fornecedor === 0) return null
   exigirCentavos(fornecedor, 'valor do fornecedor')
   const pct = dividirArredondando((final - fornecedor) * 10_000, fornecedor)
-  if (pct > LIMITE_PERCENTUAL) throw new Error(`percentual acima de 999,99%: ${pct}`)
+  exigirPercentual(pct)
   return pct
 }

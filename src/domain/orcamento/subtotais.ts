@@ -21,7 +21,7 @@ import {
   multiplicarPreco,
   somarValores,
 } from '../dinheiro'
-import { type CotacaoDeValor, totalDosInterpretes, valorAoCliente } from './cotacao'
+import { type CotacaoDeValor, exigirPercentual, totalDosInterpretes, valorAoCliente } from './cotacao'
 import {
   alvosDoItem,
   aplicarHeranca,
@@ -89,7 +89,10 @@ export interface ComplementoDeValor extends EntradaDeQuantidade {
   semTaxaArquivo: boolean
   /** Duração, em segundos, dos arquivos de áudio/vídeo do item (legendagem da Tradução Simples). */
   segundosAudioVideo: number
-  /** Cotação de cada destino; ausente = sem acréscimo próprio, mesma moeda do orçamento. */
+  /**
+   * Cotação de cada destino em cotação externa, com a moeda do fornecedor. Obrigatória quando há
+   * valor do fornecedor: sem ela o cálculo recusa (não assume a moeda do orçamento, docs/12 §5 bug 2).
+   */
   cotacoes: readonly (CotacaoDeValor | null)[]
   /** Acréscimo da apostila, do reconhecimento e do apostilamento avulso (escala 2); nulo = padrão. */
   acrescimoApostilaPct: number | null
@@ -171,6 +174,7 @@ export function taxaDoPar(
 
 /** Valor digitado do extra por arquivo × arquivos, mais o acréscimo (uma só vez no total). */
 function valorDeCartorio(arquivos: number, unitario: Centavos, pct: number): Centavos {
+  exigirPercentual(pct)
   const base = vezes(arquivos, unitario)
   return base + aplicarPercentual(base, pct)
 }
@@ -197,12 +201,14 @@ function valorDaCotacao(item: ItemOrcamento, k: number, c: ComplementoDeValor, p
     cot?.interpretes?.length && item.servico === 'interpretacao'
       ? totalDosInterpretes(cot.interpretes)
       : (destino.cotacao?.fornecedorValor ?? null)
-  return valorAoCliente(
-    fornecedor,
-    cot ?? { moedaFornecedor: p.moeda, acrescimoPct: null, valorClienteManual: null },
-    p.moeda,
-    p.acrescimoCotacaoPct,
-  )
+  // Sem a cotação do destino não se sabe a moeda do fornecedor: nunca assumir a do orçamento
+  // (docs/12 §5 bug 2). Sem valor do fornecedor, a linha só conta zero.
+  if (!cot) {
+    if (fornecedor !== null)
+      throw new Error(`destino ${k + 1} em cotação com valor do fornecedor, mas sem a moeda do fornecedor`)
+    return null
+  }
+  return valorAoCliente(fornecedor, cot, p.moeda, p.acrescimoCotacaoPct)
 }
 
 /**

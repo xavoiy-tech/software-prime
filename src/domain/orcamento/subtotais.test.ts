@@ -31,6 +31,9 @@ const dest = (idioma: string | null, resto: Partial<DestinoItem> = {}): DestinoI
   ...resto,
 })
 
+/** Cotação do fornecedor em reais, sem acréscimo próprio (a moeda sempre vem junto da cotação). */
+const EM_REAIS: CotacaoDeValor = { moedaFornecedor: 'BRL', acrescimoPct: null, valorClienteManual: null }
+
 const cotacaoDe = (fornecedorValor: number | null) => ({ fornecedorValor, estimada: false })
 
 function calc(
@@ -126,7 +129,7 @@ describe('cotação do fornecedor (R5, R14 a R17)', () => {
     })
 
   it('a linha vale o valor ao cliente, não quantidade × preço', () => {
-    const r = calc(externo(10_000))
+    const r = calc(externo(10_000), { cotacoes: [EM_REAIS] })
     expect(r.linhas).toEqual([{ tipo: 'cotacao', destino: 0, centavos: 20_000 }])
     expect(r.total).toBe(20_000)
   })
@@ -135,7 +138,7 @@ describe('cotação do fornecedor (R5, R14 a R17)', () => {
     expect(calc(externo(30_000), { cotacoes: [cotacao] }).total).toBe(41_199)
   })
   it('acréscimo padrão vem da configuração', () => {
-    expect(calc(externo(10_000), {}, { ...P, acrescimoCotacaoPct: 5000 }).total).toBe(15_000)
+    expect(calc(externo(10_000), { cotacoes: [EM_REAIS] }, { ...P, acrescimoCotacaoPct: 5000 }).total).toBe(15_000)
   })
   it('fornecedor ainda sem valor = zero', () => {
     expect(calc(externo(null)).total).toBe(0)
@@ -153,12 +156,20 @@ describe('cotação do fornecedor (R5, R14 a R17)', () => {
     const c: CotacaoDeValor = { moedaFornecedor: 'USD', acrescimoPct: null, valorClienteManual: null }
     expect(calc(externo(10_000), { cotacoes: [c] }, usd).total).toBe(20_000)
   })
+  it('orçamento em dólar com a cotação do destino ausente: recusa, não assume a moeda do fornecedor', () => {
+    const usd: ParametrosDeValor = { ...P, moeda: 'USD' }
+    expect(() => calc(externo(10_000), {}, usd)).toThrow(/moeda do fornecedor/)
+    expect(() => calc(externo(10_000), { cotacoes: [null] }, usd)).toThrow(/moeda do fornecedor/)
+  })
+  it('cotação ausente sem valor do fornecedor conta zero', () => {
+    expect(calc(externo(null), {}, { ...P, moeda: 'USD' }).total).toBe(0)
+  })
   it('item misto: um destino interno e um externo', () => {
     const it = item('simples', 'en', ['pt', 'it'], {
       palavras: 1234,
       destinos: [dest('pt', { preco: 850 }), dest('it', { cotacao: cotacaoDe(10_000) })],
     })
-    const r = calc(it)
+    const r = calc(it, { cotacoes: [null, EM_REAIS] })
     expect(r.linhas).toEqual([
       { tipo: 'servico', destino: 0, centavos: 10_489 },
       { tipo: 'cotacao', destino: 1, centavos: 20_000 },
@@ -215,7 +226,9 @@ describe('vídeo e legendagem (R7)', () => {
     expect(tipos(calc(video()))).toEqual(['video'])
   })
   it('destino em cotação não cobra a tradução, mas a legendagem continua somada', () => {
-    const r = calc(video({ idiomaOrigem: 'it', legenda: true }, { cotacao: cotacaoDe(10_000) }))
+    const r = calc(video({ idiomaOrigem: 'it', legenda: true }, { cotacao: cotacaoDe(10_000) }), {
+      cotacoes: [EM_REAIS],
+    })
     expect(r.linhas).toEqual([
       { tipo: 'cotacao', destino: 0, centavos: 20_000 },
       { tipo: 'legenda', destino: 0, centavos: 300 },
@@ -352,7 +365,9 @@ describe('taxa por arquivo da juramentada (R11)', () => {
     expect(tipos(calc(jur('pt', ['en']), { semTaxaArquivo: true }))).not.toContain('taxa_arquivo')
   })
   it('destino em cotação não cobra a taxa', () => {
-    const r = calc(jur('pt', ['it'], { destinos: [dest('it', { cotacao: cotacaoDe(10_000) })] }))
+    const r = calc(jur('pt', ['it'], { destinos: [dest('it', { cotacao: cotacaoDe(10_000) })] }), {
+      cotacoes: [EM_REAIS],
+    })
     expect(tipos(r)).toEqual(['cotacao'])
   })
   it('fora da juramentada não há taxa por arquivo', () => {
@@ -460,6 +475,33 @@ describe('extras da juramentada (R12)', () => {
       { tipo: 'taxa_arquivo', destino: 0, centavos: 4500 },
     ])
     expect(b.total).toBe(8750)
+  })
+})
+
+describe('percentual dos extras de cartório: de 0 a 999,99%', () => {
+  const jurApostila = item('juramentada', 'pt', ['en'], {
+    quantidadeArquivos: 3,
+    entrega: 'digital',
+    extras: {
+      ...EXTRAS_VAZIOS,
+      apostila: { valorUnitario: 4500 },
+      reconhecimento: { valorUnitario: 1000 },
+      taxaServico: 0,
+    },
+  })
+  it('acréscimo negativo da apostila ou do reconhecimento é recusado', () => {
+    expect(() => calc(jurApostila, { acrescimoApostilaPct: -20_000 })).toThrow()
+    expect(() => calc(jurApostila, { acrescimoReconhecimentoPct: -1 })).toThrow()
+  })
+  it('acréscimo padrão negativo ou acima de 999,99% da configuração é recusado', () => {
+    expect(() => calc(jurApostila, {}, { ...P, acrescimoCartorioPct: -1 })).toThrow()
+    expect(() => calc(jurApostila, {}, { ...P, acrescimoCartorioPct: 100_000 })).toThrow()
+  })
+  it('acréscimo do apostilamento avulso negativo é recusado', () => {
+    const apo = item('apostilamento', null, [], {
+      apostilamento: { quantidade: 2, valorCartorio: 10_000, taxaServico: 0 },
+    })
+    expect(() => calc(apo, { acrescimoApostilamentoPct: -20_000 })).toThrow()
   })
 })
 

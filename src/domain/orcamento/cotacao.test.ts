@@ -41,7 +41,7 @@ describe('valor ao cliente (R14)', () => {
   })
   it('valores negativos são recusados', () => {
     expect(() => valorAoCliente(-1, cot(), 'BRL', 10_000)).toThrow()
-    expect(() => valorAoCliente(10_000, cot({ acrescimoPct: -10_001 }), 'BRL', 10_000)).toThrow()
+    expect(() => valorAoCliente(10_000, cot({ acrescimoPct: -1 }), 'BRL', 10_000)).toThrow()
   })
 })
 
@@ -72,8 +72,9 @@ describe('acréscimo pelo valor final digitado (R15)', () => {
     expect(() => acrescimoPeloValorFinal(10_000, 120_000)).toThrow()
     expect(acrescimoPeloValorFinal(10_000, 109_999)).toBe(99_999)
   })
-  it('valor final menor que o do fornecedor dá percentual negativo', () => {
-    expect(acrescimoPeloValorFinal(10_000, 8_000)).toBe(-2000)
+  it('valor final menor que o do fornecedor (desconto) é recusado, piso em 0%', () => {
+    expect(() => acrescimoPeloValorFinal(30_000, 10_000)).toThrow()
+    expect(acrescimoPeloValorFinal(10_000, 10_000)).toBe(0)
   })
   it('valor final negativo é recusado', () => {
     expect(() => acrescimoPeloValorFinal(10_000, -1)).toThrow()
