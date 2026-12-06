@@ -8,6 +8,8 @@
     "dev:homologacao": "node scripts/dev-homologacao.mjs",
     "dados-teste": "node scripts/dados-teste.mjs",
     "rls:preparar": "node scripts/rls/preparar.mjs",
+    "teste:banco": "node scripts/testes-banco/rodar.mjs",
+    "teste:concorrencia": "node --env-file-if-exists=.env.homologacao scripts/testes-banco/concorrencia-orcamento.mjs",
     "teste:rls": "node --env-file-if-exists=.env.homologacao node_modules/vitest/vitest.mjs run --config vitest.rls.config.ts --reporter=dot",
     "build": "tsc && vite build",
     "preview": "vite preview",

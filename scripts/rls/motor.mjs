@@ -61,6 +61,49 @@ async function operar(cliente, caso, operacao, alvo) {
 }
 
 /**
+ * Colunas protegidas (T-52): só funções do banco gravam (ex.: enviado_em, arquivado_em, número). Ninguém altera nem
+ * insere direto, NEM a coordenação: o esperado é sempre "permission denied" (42501), que o banco dá ao conferir o
+ * privilégio da coluna ANTES de olhar linhas ou políticas. Por isso nada é gravado: a alteração mira uma linha que
+ * não existe e a inserção tem um cliente que não existe (se o privilégio existisse, a chave estrangeira barraria).
+ * caso.colunasProtegidas = { coluna: valorDeTeste }; caso.colunaObrigatoria = coluna obrigatória da inserção.
+ */
+async function rodarColunasProtegidas(caso, clientes, estado) {
+  const problemas = []
+  const colunas = Object.entries(caso.colunasProtegidas)
+  const tarefas = []
+  for (const perfil of PERFIS) {
+    if (estado.gravou) break
+    for (const [coluna, valor] of colunas) {
+      tarefas.push(
+        clientes[perfil]
+          .from(caso.tabela)
+          .update({ [coluna]: valor })
+          .match({ [caso.chave]: ZERO_UUID })
+          .select(caso.chave)
+          .then((r) => ({ perfil, operacao: 'update', coluna, r })),
+      )
+      tarefas.push(
+        clientes[perfil]
+          .from(caso.tabela)
+          .insert({ ...(caso.insercaoProtegida ?? {}), [coluna]: valor })
+          .select(caso.chave)
+          .then((r) => ({ perfil, operacao: 'insert', coluna, r })),
+      )
+    }
+  }
+  for (const { perfil, operacao, coluna, r } of await Promise.all(tarefas)) {
+    if (Array.isArray(r.data) && r.data.length > 0) estado.gravou = true
+    if (r.error?.code === '42501') continue
+    problemas.push(
+      `${caso.tabela}.${coluna} | ${NOME_PERFIL[perfil]} | ${NOME_OPERACAO[operacao]} | esperado: negado (42501), só por função | obtido: ${
+        r.error ? `erro ${r.error.code ?? 'sem código'}` : 'sem bloqueio de permissão'
+      }`,
+    )
+  }
+  return problemas
+}
+
+/**
  * Roda um caso de tabela. @param clientes Record<perfil, SupabaseClient> (todos os 6 perfis).
  * @returns {Promise<string[]>} problemas (vazio = tudo como esperado)
  */
@@ -136,6 +179,7 @@ export async function rodarTabela(caso, clientes, estado) {
       )
     }
   }
+  if (caso.colunasProtegidas) problemas.push(...(await rodarColunasProtegidas(caso, clientes, estado)))
   return problemas
 }
 
