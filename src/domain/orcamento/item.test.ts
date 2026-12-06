@@ -209,6 +209,16 @@ describe('mesmo arquivo (R16, R17)', () => {
     expect(usaArquivosDoAnterior(itens, 1)).toBe(true)
     expect(textoDoMesmoArquivo(itens, 1)).toBe('Traduz a tradução intermediária da etapa 1 (mesmos arquivos)')
   })
+  it('nunca em Interpretação, nem logo depois de Revisão (nota da T-39, T-54 R25)', () => {
+    const itens = [item('revisao', 'en'), item('interpretacao', 'en', ['pt'], { mesmoArquivoAnterior: true })]
+    expect(podeMesmoArquivo(itens, 1)).toBe(false)
+    expect(usaArquivosDoAnterior(itens, 1)).toBe(false)
+    expect(ehRevisaoDoOriginal(itens, 0)).toBe(false)
+  })
+  it('Simples depois de Revisão continua podendo', () => {
+    const itens = [item('revisao', 'en'), item('simples', 'en', ['pt'])]
+    expect(podeMesmoArquivo(itens, 1)).toBe(true)
+  })
   it('sem a caixa marcada não usa os arquivos do anterior', () => {
     const itens = [item('revisao', 'en'), item('simples', 'en', ['pt'])]
     expect(usaArquivosDoAnterior(itens, 1)).toBe(false)

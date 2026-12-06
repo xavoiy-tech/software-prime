@@ -492,12 +492,15 @@ export function legendaPossivel(item: Pick<ItemOrcamento, 'servico' | 'temArquiv
 // ---------------------------------------------------------------------------
 // Mesmo arquivo (R16, R17)
 
-/** R16 (`podeMesmo`, l. 333): a caixa "mesmo arquivo do bloco anterior" aparece. */
+/**
+ * R16 (`podeMesmo`, l. 333): a caixa "mesmo arquivo do bloco anterior" aparece. Nunca em juramentada nem em
+ * Interpretação (nota da T-39, T-54 R25: diferença deliberada do protótipo; a interpretação não tem arquivo).
+ */
 export function podeMesmoArquivo(itens: readonly ItemOrcamento[], n: number): boolean {
   const it = itens[n]
   if (n <= 0 || !it) return false
   if (it.dupla?.etapa === 2) return true
-  if (it.servico === 'juramentada') return false
+  if (it.servico === 'juramentada' || it.servico === 'interpretacao') return false
   return it.servico === 'revisao' || itens[n - 1]?.servico === 'revisao'
 }
 
