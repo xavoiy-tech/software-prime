@@ -119,4 +119,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-108 | Guarda do painel dá falso positivo em merge com conflito (pre-commit recusa) | fix | 0 | media | concluida |  | #32 | 2026-12-06 |
 | T-109 | Dados de teste: clientes fictícios (bloco clientes da T-107) | infra | 1 | media | concluida |  | #28 | 2026-12-06 |
 | T-110 | Alinhar o e-mail do orçamento (T-50) com os resultados da T-44 (campo urgência do total, moeda do valor por arquivo) | fix | 2 | media | concluida |  | #35 | 2026-12-06 |
+| T-111 | Instruções base: relatórios curtos ao desenvolvedor, só o que tem impacto no negócio | doc | 0 | facil | em-andamento |  |  | 2026-12-06 |
 <!-- tabela:fim -->
