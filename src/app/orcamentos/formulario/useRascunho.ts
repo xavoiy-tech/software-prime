@@ -8,6 +8,7 @@ import {
   lerRascunho,
   type Rascunho,
 } from '@/domain/orcamento/rascunho'
+import { criarAgendaDoRascunho } from './agendaDoRascunho'
 
 const ESPERA_MS = 700
 
@@ -37,9 +38,10 @@ export function apagarRascunho(pessoaId: string | null, orcamentoId: string | nu
 }
 
 /**
- * R31: guarda o formulário no navegador cerca de 0,7 s depois de cada mudança (só em edição e com cliente ou
- * serviço) e, ao abrir, oferece o rascunho mais novo que o orçamento gravado. Mexer no formulário com a oferta
- * aberta descarta a oferta (o novo rascunho passa a valer).
+ * R31: guarda o formulário no navegador cerca de 0,7 s depois de cada mudança (só em edição, com cliente ou
+ * serviço, e só se algo mudou desde a abertura ou a última gravação) e grava na hora ao fechar a janela com uma
+ * gravação pendente. Ao abrir, oferece o rascunho mais novo que o orçamento gravado; mexer no formulário com a
+ * oferta aberta descarta a oferta (o novo rascunho passa a valer, a oferta continua guardada até lá).
  */
 export function useRascunho(pessoaId: string | null, estado: EstadoDoFormulario, emEdicao: boolean) {
   const id = estado.orc.id
@@ -49,15 +51,17 @@ export function useRascunho(pessoaId: string | null, estado: EstadoDoFormulario,
     return r && deveOferecerRascunho(r, estado.orc.atualizadoEm) ? r : null
   })
   const [inicial] = useState(estado)
+  // O que está gravado (no banco ou como aberto): igual a ele, não há o que guardar.
+  const [base, setBase] = useState(estado)
+  const [agenda] = useState(() => criarAgendaDoRascunho<Rascunho>(gravar, ESPERA_MS))
 
   useEffect(() => {
-    if (!pessoaId || !deveGuardarRascunho(estado, emEdicao)) return
-    // A oferta continua guardada até a pessoa mexer no formulário.
-    if (oferta && estado === inicial) return
-    const chave = chaveDoRascunho(pessoaId, id)
-    const t = setTimeout(() => gravar(chave, criarRascunho(estado, new Date())), ESPERA_MS)
-    return () => clearTimeout(t)
-  }, [pessoaId, id, estado, emEdicao, oferta, inicial])
+    if (!pessoaId || !deveGuardarRascunho(estado, emEdicao, base)) return
+    agenda.agendar(chaveDoRascunho(pessoaId, id), criarRascunho(estado, new Date()))
+  }, [pessoaId, id, estado, emEdicao, base, agenda])
+
+  // Fechar a janela até 0,7 s depois da última tecla: grava já.
+  useEffect(() => () => agenda.descarregar(), [agenda])
 
   useEffect(() => {
     if (oferta && estado !== inicial) setOferta(null)
@@ -68,5 +72,14 @@ export function useRascunho(pessoaId: string | null, estado: EstadoDoFormulario,
     setOferta(null)
   }, [pessoaId, id])
 
-  return { oferta, descartar, fecharOferta: () => setOferta(null) }
+  /** Salvo ou reservado: esquece a gravação pendente e passa a comparar com o estado gravado. */
+  const marcarGravado = useCallback(
+    (gravado: EstadoDoFormulario) => {
+      agenda.cancelar()
+      setBase(gravado)
+    },
+    [agenda],
+  )
+
+  return { oferta, descartar, fecharOferta: () => setOferta(null), marcarGravado }
 }

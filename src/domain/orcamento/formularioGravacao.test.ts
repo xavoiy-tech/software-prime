@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ERRO_DO_CALCULO } from './calculo'
 import type { EstadoDoFormulario } from './formulario'
 import {
   aplicarGravacao,
@@ -8,6 +9,7 @@ import {
   comSolicitanteCadastrado,
   envioDoFormulario,
   FRASE_JA_SALVO,
+  faltaAindaVale,
   prepararParaSalvar,
   traduzirErroDaGravacao,
 } from './formularioGravacao'
@@ -88,6 +90,15 @@ describe('preparar para salvar (R27, R28)', () => {
     expect(c.chamadas.total).toBe(0)
   })
 
+  it('conta que falhou: recusa com a frase do cálculo, sem preparar nem gravar total zero', () => {
+    const c = contador()
+    const e = estado([bloco('a', 'simples')])
+    const p = prepararParaSalvar(e, { ...semFalta(e), erro: ERRO_DO_CALCULO }, c)
+    expect(p.falta).toEqual({ mensagem: 'Não foi possível calcular os valores.', campo: null })
+    expect(p.estado).toBe(e)
+    expect(c.chamadas.total).toBe(0)
+  })
+
   it('só Interpretação: o primeiro dia do evento vira prazo fatal com a hora de início', () => {
     const c = contador()
     const it = bloco('a', 'interpretacao', {
@@ -99,6 +110,32 @@ describe('preparar para salvar (R27, R28)', () => {
     const e = estado([it])
     const p = prepararParaSalvar(e, semFalta(e), c).estado.orc
     expect(p).toMatchObject({ prazoTipo: 'fatal', prazo: '2026-12-21', prazoHora: '14:00' })
+  })
+})
+
+describe('frase de falta embaixo do formulário', () => {
+  const nada = { faltaAoSalvar: null, erro: null, faltaParaReservar: null }
+  const consultor: Falta = { mensagem: 'Informe o consultor', campo: { nome: 'consultor' } }
+
+  it('do Salvar: some quando o campo é corrigido ou a falta passa a ser outra', () => {
+    const f = { mensagem: 'Informe o consultor', origem: 'salvar' as const }
+    expect(faltaAindaVale(f, { ...nada, faltaAoSalvar: consultor })).toBe(true)
+    expect(faltaAindaVale(f, nada)).toBe(false)
+    expect(
+      faltaAindaVale(f, { ...nada, faltaAoSalvar: { mensagem: 'Informe o prazo', campo: { nome: 'prazo' } } }),
+    ).toBe(false)
+  })
+
+  it('do Salvar com a conta que falhou: vale enquanto a conta falha', () => {
+    const f = { mensagem: ERRO_DO_CALCULO, origem: 'salvar' as const }
+    expect(faltaAindaVale(f, { ...nada, erro: ERRO_DO_CALCULO })).toBe(true)
+    expect(faltaAindaVale(f, nada)).toBe(false)
+  })
+
+  it('do Reservar número: some depois de informar o cliente (ou de reservar)', () => {
+    const f = { mensagem: 'Informe o cliente para reservar o número', origem: 'reservar' as const }
+    expect(faltaAindaVale(f, { ...nada, faltaParaReservar: f.mensagem })).toBe(true)
+    expect(faltaAindaVale(f, nada)).toBe(false)
   })
 })
 

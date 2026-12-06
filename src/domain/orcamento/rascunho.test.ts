@@ -44,10 +44,20 @@ describe('rascunho (R31)', () => {
   })
 
   it('só guarda em edição e com cliente ou serviço', () => {
-    expect(deveGuardarRascunho(estado('  '), true)).toBe(false)
-    expect(deveGuardarRascunho(estado('Maria'), false)).toBe(false)
-    expect(deveGuardarRascunho(estado('Maria'), true)).toBe(true)
-    expect(deveGuardarRascunho(estado('', true), true)).toBe(true)
+    const base = estado()
+    expect(deveGuardarRascunho(estado('  '), true, base)).toBe(false)
+    expect(deveGuardarRascunho(estado('Maria'), false, base)).toBe(false)
+    expect(deveGuardarRascunho(estado('Maria'), true, base)).toBe(true)
+    expect(deveGuardarRascunho(estado('', true), true, base)).toBe(true)
+  })
+
+  it('"Editar orçamento" e fechar sem mexer não guarda: só depois de alguma mudança', () => {
+    const aberto = estado('Maria', true)
+    expect(deveGuardarRascunho(aberto, true, aberto)).toBe(false)
+    const mexido = { ...aberto, orc: { ...aberto.orc, obs: 'urgente' } }
+    expect(deveGuardarRascunho(mexido, true, aberto)).toBe(true)
+    // Depois de salvar ou reservar, o gravado passa a ser a base: sem nova mudança, nada a guardar.
+    expect(deveGuardarRascunho(mexido, true, mexido)).toBe(false)
   })
 
   it('oferece só se mais novo que o gravado (1 s de margem)', () => {

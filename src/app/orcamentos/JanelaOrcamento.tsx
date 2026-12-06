@@ -1,12 +1,12 @@
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Botao, CampoAreaTexto, Etiqueta, EtiquetaStatus, Janela, useAviso } from '@/app/ui'
 import { hoje } from '@/domain/diasUteis'
 import type { PessoaEquipe } from '@/domain/equipe'
 import { proximoNumeroPrevisto } from '@/domain/numeracao'
 import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import { type EstadoDoFormulario, normalizar } from '@/domain/orcamento/formulario'
-import { clienteDoEstado, estadoInicial } from '@/domain/orcamento/formularioCabecalho'
-import { chaveDoCampo } from '@/domain/orcamento/formularioGravacao'
+import { clienteDoEstado, estadoInicial, faltaParaReservar } from '@/domain/orcamento/formularioCabecalho'
+import { chaveDoCampo, type FaltaMostrada, faltaAindaVale } from '@/domain/orcamento/formularioGravacao'
 import type { ItemGravavel, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { itemParaPrazo } from '@/domain/orcamento/gravacao'
 import { textoDoRascunho } from '@/domain/orcamento/rascunho'
@@ -22,6 +22,7 @@ import { useCatalogoDeIdiomas, useNumeracao } from '@/lib/listaOrcamentos'
 import { useIdiomasDoFormulario, useOrcamento, useParametrosDoOrcamento, useTemJob } from '@/lib/orcamentos'
 import { BlocoDoItem } from './formulario/BlocoDoItem'
 import { Cabecalho } from './formulario/Cabecalho'
+import { falhouAoCarregar, situacaoDaJanela } from './formulario/carregamento'
 import { type Acao, type CadastrosDoFormulario, ProvedorDoFormulario } from './formulario/ProvedorDoFormulario'
 import { SecaoPrazo } from './formulario/SecaoPrazo'
 import { SecaoServicos } from './formulario/SecaoServicos'
@@ -51,7 +52,10 @@ export function JanelaOrcamento({ orcamentoId, aberta, aoFechar }: JanelaOrcamen
 function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: string | null; aoFechar: () => void }) {
   const { pessoa } = useAuth()
   const [id, setId] = useState(orcamentoIdInicial)
-  const [versao, setVersao] = useState(0)
+  // A chave do formulário só muda no "Recarregar" (alterado por outra pessoa); reservar o número guarda o id
+  // sem recriar o formulário.
+  const [chave, setChave] = useState(`${orcamentoIdInicial ?? 'novo'}-0`)
+  const [jaAbriu, setJaAbriu] = useState(false)
   // Quem salva orçamento é quem reserva número (coordenação e comercial; o banco garante, T-51/T-52).
   const podeEditarPerfil = perfilPode('reservar_numero_orcamento', pessoa?.perfil ?? null)
 
@@ -68,15 +72,14 @@ function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: stri
   const formas = useFormasPagamento()
   const numeracao = useNumeracao(podeEditarPerfil && id === null)
 
-  const consultas = [clientes, pessoas, catalogo, idiomas, parametros, condicoes, formas]
+  const consultas = [clientes, pessoas, catalogo, idiomas, parametros, condicoes, formas, consultores]
+  // Recarga em segundo plano que falha mantém os dados: só é falha enquanto nada foi lido (R29).
   const falhou =
-    consultas.some((c) => c.isError) ||
-    consultores.isError ||
-    !!calendario.erro ||
-    (id !== null && (orcamento.isError || temJob.isError))
+    falhouAoCarregar(consultas) ||
+    (!!calendario.erro && !calendario.calendario) ||
+    (id !== null && falhouAoCarregar([orcamento, temJob]))
   const pronto =
     consultas.every((c) => c.data !== undefined) &&
-    consultores.data !== undefined &&
     calendario.pronto &&
     (id === null || (orcamento.data !== undefined && temJob.data !== undefined))
 
@@ -85,7 +88,7 @@ function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: stri
     async (novo: string) => {
       setId(novo)
       await refetch()
-      setVersao((v) => v + 1)
+      setChave(`${novo}-${Date.now()}`)
     },
     [refetch],
   )
@@ -131,14 +134,24 @@ function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: stri
     pessoaId,
   ])
 
+  const situacao = situacaoDaJanela({
+    jaAbriu,
+    falhou,
+    pronto: pronto && cad !== null,
+    naoEncontrado: id !== null && orcamento.data === null,
+  })
+  useEffect(() => {
+    if (situacao === 'formulario') setJaAbriu(true)
+  }, [situacao])
+
   let conteudo: ReactNode
-  if (falhou) conteudo = <p className="erro">Não foi possível carregar o orçamento.</p>
-  else if (!pronto || !cad) conteudo = <p className="nota">Carregando…</p>
-  else if (id !== null && orcamento.data === null) conteudo = <p className="erro">Orçamento não encontrado.</p>
+  if (situacao === 'erro') conteudo = <p className="erro">Não foi possível carregar o orçamento.</p>
+  else if (situacao === 'carregando' || !cad) conteudo = <p className="nota">Carregando…</p>
+  else if (situacao === 'nao-encontrado') conteudo = <p className="erro">Orçamento não encontrado.</p>
   else {
     return (
       <Formulario
-        key={`${id ?? 'novo'}-${versao}`}
+        key={chave}
         orcamento={id === null ? null : (orcamento.data ?? null)}
         temJob={temJob.data ?? false}
         podeEditarPerfil={podeEditarPerfil}
@@ -150,6 +163,7 @@ function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: stri
         cadastros={cad}
         aoFechar={aoFechar}
         aoRecarregar={recarregar}
+        aoReservar={setId}
       />
     )
   }
@@ -168,6 +182,7 @@ interface FormularioProps {
   cadastros: Omit<CadastrosDoFormulario, 'cliente'>
   aoFechar: () => void
   aoRecarregar: (id: string) => Promise<void>
+  aoReservar: (id: string) => void
 }
 
 function Formulario({
@@ -178,12 +193,15 @@ function Formulario({
   cadastros: cad,
   aoFechar,
   aoRecarregar,
+  aoReservar,
 }: FormularioProps) {
   const { avisar } = useAviso()
   const raiz = useRef<HTMLDivElement>(null)
   const [estado, setEstado] = useState<EstadoDoFormulario>(() => estadoInicial(orcamento, cad))
   const atual = useRef(estado)
-  const [emEdicao, setEmEdicao] = useState(orcamento === null)
+  // Aberto como novo: continua "Novo orçamento" depois de reservar o número (o `orcamento` lido depois não muda a tela).
+  const [novo] = useState(orcamento === null)
+  const [emEdicao, setEmEdicao] = useState(novo)
   const [confirmarRecarga, setConfirmarRecarga] = useState(false)
 
   const podeEditar = podeEditarPerfil && !temJob
@@ -247,9 +265,9 @@ function Formulario({
 
   const registrarCampo = useCallback((campo: CampoDaFalta) => ({ 'data-campo': chaveDoCampo(campo) }), [])
 
-  const [mensagem, setMensagem] = useState<string | null>(null)
-  const mostrarFalta = useCallback((texto: string, campo: CampoDaFalta | null) => {
-    setMensagem(texto)
+  const [falta, setFalta] = useState<FaltaMostrada | null>(null)
+  const mostrarFalta = useCallback((f: FaltaMostrada, campo: CampoDaFalta | null) => {
+    setFalta(f)
     if (!campo || !raiz.current) return
     const chaves = [
       chaveDoCampo(campo),
@@ -268,6 +286,8 @@ function Formulario({
     }
   }, [])
 
+  const rascunho = useRascunho(cad.eu, estado, !somenteLeitura)
+
   const gravar = useGravarOrcamento({
     lerEstado: () => atual.current,
     definirEstado,
@@ -277,9 +297,9 @@ function Formulario({
     novoId,
     mostrarFalta,
     aoSalvar: aoFechar,
+    aoReservar,
+    aoGravarNoBanco: rascunho.marcarGravado,
   })
-
-  const rascunho = useRascunho(cad.eu, estado, !somenteLeitura)
 
   const { orc } = estado
   const numero = orc.numero ?? orc.numeroLegado
@@ -291,15 +311,22 @@ function Formulario({
 
   const titulo = (
     <span className="orc-titulo">
-      {orcamento === null ? 'Novo orçamento' : `Orçamento ${numero ?? ''}`.trim()}
-      {orcamento === null && (orc.numero !== null || proximoNumero !== null) && (
+      {novo ? 'Novo orçamento' : `Orçamento ${numero ?? ''}`.trim()}
+      {novo && (orc.numero !== null || proximoNumero !== null) && (
         <Etiqueta title={orc.numero === null ? 'Próximo número previsto' : undefined}>
           nº {orc.numero ?? proximoNumero}
         </Etiqueta>
       )}
-      {orcamento !== null && <EtiquetaStatus status={statusNaTela} />}
-      {orcamento === null && orc.id === null && podeEditar && (
-        <Botao tamanho="pequeno" onClick={gravar.reservar} disabled={gravar.gravando}>
+      {!novo && <EtiquetaStatus status={statusNaTela} />}
+      {novo && orc.id === null && podeEditar && (
+        <Botao
+          tamanho="pequeno"
+          onClick={() => {
+            setFalta(null)
+            void gravar.reservar()
+          }}
+          disabled={gravar.gravando}
+        >
           Reservar número
         </Botao>
       )}
@@ -318,7 +345,15 @@ function Formulario({
   }
 
   const blocos = orc.itens.flatMap((it, n) => (n > 0 && it.origemExtraDe ? [] : [n]))
-  const erro = mensagem ?? gravar.erro
+  // A frase de falta some quando o problema é corrigido (ou o número foi reservado).
+  const faltaVale =
+    falta !== null &&
+    faltaAindaVale(falta, {
+      faltaAoSalvar: calculo.faltaAoSalvar,
+      erro: calculo.erro,
+      faltaParaReservar: orc.id === null ? faltaParaReservar(estado, cad.clientes) : null,
+    })
+  const erro = (faltaVale ? falta?.mensagem : null) ?? gravar.erro
 
   return (
     <Janela aberta aoFechar={aoFechar} titulo={titulo}>
@@ -352,7 +387,7 @@ function Formulario({
 
           {rascunho.oferta && podeEditar && (
             <div className="orc-faixa" role="status">
-              <span>{textoDoRascunho(rascunho.oferta, orcamento === null)}</span>
+              <span>{textoDoRascunho(rascunho.oferta, novo)}</span>
               <span className="espaco" />
               <Botao tamanho="pequeno" onClick={rascunho.descartar}>
                 Descartar
@@ -402,7 +437,7 @@ function Formulario({
             </div>
           )}
 
-          {orcamento !== null && somenteLeitura && podeEditar && (
+          {!novo && somenteLeitura && podeEditar && (
             <p className="nota">
               Orçamento salvo. Para alterar, clique em <b>Editar orçamento</b>.
             </p>
@@ -461,7 +496,7 @@ function Formulario({
                 variante="primario"
                 disabled={gravar.gravando}
                 onClick={() => {
-                  setMensagem(null)
+                  setFalta(null)
                   void gravar.salvar()
                 }}
               >

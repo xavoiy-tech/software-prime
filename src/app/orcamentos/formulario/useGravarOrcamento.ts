@@ -11,6 +11,7 @@ import {
   comClienteCadastrado,
   comSolicitanteCadastrado,
   envioDoFormulario,
+  type FaltaMostrada,
   prepararParaSalvar,
   traduzirErroDaGravacao,
 } from '@/domain/orcamento/formularioGravacao'
@@ -29,8 +30,12 @@ interface Parametros {
   pessoaId: string | null
   novoId: () => string
   /** Mostra a falta e leva o foco ao campo. */
-  mostrarFalta: (mensagem: string, campo: CampoDaFalta | null) => void
+  mostrarFalta: (falta: FaltaMostrada, campo: CampoDaFalta | null) => void
   aoSalvar: () => void
+  /** Número reservado: a janela passa a conhecer o id do orçamento (não reabre como "novo" vazio). */
+  aoReservar: (id: string) => void
+  /** Orçamento salvo: o estado gravado no banco (o rascunho deixa de ter o que guardar até a próxima mudança). */
+  aoGravarNoBanco: (estado: EstadoDoFormulario) => void
 }
 
 /** Copia o nome da pasta; devolve se conseguiu (sem permissão, a tela mostra o nome para copiar à mão). */
@@ -81,7 +86,7 @@ export function useGravarOrcamento(p: Parametros) {
       const atual = p.lerEstado()
       const preparo = prepararParaSalvar(atual, calcularOrcamento(atual, p.contextoDoCalculo(atual)), p)
       if (preparo.falta) {
-        p.mostrarFalta(preparo.falta.mensagem, preparo.falta.campo)
+        p.mostrarFalta({ mensagem: preparo.falta.mensagem, origem: 'salvar' }, preparo.falta.campo)
         return
       }
       let e = preparo.estado
@@ -101,7 +106,9 @@ export function useGravarOrcamento(p: Parametros) {
       const dados = envioDoFormulario(e, calcularOrcamento(e, p.contextoDoCalculo(e)))
       const g = await salvarOrcamento.mutateAsync({ dados, atualizadoEmLido: e.orc.atualizadoEm })
       gravado.current = true
-      p.definirEstado(aplicarGravacao(e, g, dados))
+      const salvo = aplicarGravacao(e, g, dados)
+      p.definirEstado(salvo)
+      p.aoGravarNoBanco(salvo)
       apagarRascunho(p.pessoaId, g.id)
       apagarRascunho(p.pessoaId, null)
       const numero = g.numero ?? e.orc.numeroLegado
@@ -120,7 +127,10 @@ export function useGravarOrcamento(p: Parametros) {
       const atual = p.lerEstado()
       const falta = faltaParaReservar(atual, p.clientes)
       if (falta) {
-        p.mostrarFalta(falta, { nome: atual.clienteTexto.trim() ? 'clienteTipo' : 'cliente' })
+        p.mostrarFalta(
+          { mensagem: falta, origem: 'reservar' },
+          { nome: atual.clienteTexto.trim() ? 'clienteTipo' : 'cliente' },
+        )
         return
       }
       const tipo = tipoDoCliente(atual, p.clientes)
@@ -132,7 +142,9 @@ export function useGravarOrcamento(p: Parametros) {
         consultorId: atual.orc.consultorId,
         recebidoEm: atual.orc.recebidoEm ?? undefined,
       })
+      // A reserva grava só o cabeçalho: o resto do que foi digitado continua no rascunho, agora com o id.
       p.definirEstado(aplicarReserva(p.lerEstado(), r))
+      p.aoReservar(r.id)
       apagarRascunho(p.pessoaId, null)
       void qc.invalidateQueries({ queryKey: ['orcamentos'] })
       void qc.invalidateQueries({ queryKey: ['numeracao'] })

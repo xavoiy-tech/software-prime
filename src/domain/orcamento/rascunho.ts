@@ -48,9 +48,13 @@ export function lerRascunho(texto: string | null): Rascunho | null {
   return dado as unknown as Rascunho
 }
 
-/** Só em edição e só com cliente ou serviço (`rascSave`). */
-export function deveGuardarRascunho(estado: EstadoDoFormulario, emEdicao: boolean): boolean {
-  return emEdicao && (!!estado.clienteTexto.trim() || estado.orc.itens.length > 0)
+/**
+ * Só em edição, só com cliente ou serviço (`rascSave`) e só se o formulário mudou desde a abertura ou desde a última
+ * gravação (`base`): clicar em "Editar orçamento" e fechar sem mexer não deixa rascunho (o protótipo só gravava em
+ * `input`/`change`, l. 1901).
+ */
+export function deveGuardarRascunho(estado: EstadoDoFormulario, emEdicao: boolean, base: EstadoDoFormulario): boolean {
+  return emEdicao && estado !== base && (!!estado.clienteTexto.trim() || estado.orc.itens.length > 0)
 }
 
 /** Oferece o rascunho se não há orçamento gravado ou se ele é mais novo que a última gravação. */

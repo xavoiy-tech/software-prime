@@ -30,10 +30,12 @@ export function quantidadeDeOpcoes(orc: EstadoDoFormulario['orc']): number {
  */
 export function prepararParaSalvar(
   estado: EstadoDoFormulario,
-  calculo: Pick<CalculoDoOrcamento, 'faltaAoSalvar' | 'itens'>,
+  calculo: Pick<CalculoDoOrcamento, 'faltaAoSalvar' | 'itens'> & { erro?: string | null },
   ctx: { novoId: () => string },
-): { estado: EstadoDoFormulario; falta: Falta | null } {
+): { estado: EstadoDoFormulario; falta: Falta | { mensagem: string; campo: null } | null } {
   if (calculo.faltaAoSalvar) return { estado, falta: calculo.faltaAoSalvar }
+  // Conta que falhou não grava total zero (a lista leria "A completar"): recusa com a frase do cálculo.
+  if (calculo.erro) return { estado, falta: { mensagem: calculo.erro, campo: null } }
   let orc = estado.orc
   if (soInterpretacao(calculo.itens)) {
     const p = prazoSoInterpretacao(orc.itens.flatMap((it) => it.eventos))
@@ -141,6 +143,24 @@ export function traduzirErroDaGravacao(erro: unknown, jaGravado: boolean): ErroT
     mensagem: mensagemDeErroFuncaoOrcamento({ code: code ?? undefined, message: mensagem }),
     alteradoPorOutraPessoa: false,
   }
+}
+
+/** A frase de falta mostrada depois de um clique em "Salvar" ou em "Reservar número". */
+export interface FaltaMostrada {
+  mensagem: string
+  origem: 'salvar' | 'reservar'
+}
+
+/**
+ * A frase de falta continua embaixo do formulário só enquanto o problema existe: corrigido o campo (ou reservado o
+ * número), ela some. Compara com o que falta agora para o mesmo botão.
+ */
+export function faltaAindaVale(
+  f: FaltaMostrada,
+  agora: { faltaAoSalvar: Falta | null; erro: string | null; faltaParaReservar: string | null },
+): boolean {
+  if (f.origem === 'reservar') return agora.faltaParaReservar === f.mensagem
+  return (agora.faltaAoSalvar?.mensagem ?? agora.erro) === f.mensagem
 }
 
 /** Chave estável do campo de uma falta ("item:2:destino:1"), para a tela levar o foco. */
