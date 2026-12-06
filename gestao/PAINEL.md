@@ -31,7 +31,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-20 | Perguntas da Fase 1 para a Fernanda (contradições 1, 2, 10 e 15 de docs/12) | decisao | 1 |  | backlog | [spec](tarefas/T-20.md) |  | 2026-12-05 |
 | T-21 | Ajustes de escopo do desenvolvedor (lista antes do planejamento de cada fase) | decisao |  |  | backlog |  |  | 2026-12-05 |
 | T-22 | Componentes base de interface (tabela densa, etiquetas, botões, formulários, tema) | feat | 1 | media | concluida | [spec](tarefas/T-22.md) | #5 | 2026-12-05 |
-| T-23 | Importação dos cadastros do protótipo (equipe, externos, clientes, contador, preços) | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-23.md) |  | 2026-12-05 |
+| T-23 | Importação dos cadastros do protótipo (equipe, externos, clientes, contador, preços) | feat | 1 | muito-complexa | cancelada | [spec](tarefas/T-23.md) |  | 2026-12-06 |
 | T-24 | Importar ficha do executor (leitura de foto/PDF com dados sensíveis) | feat | 1 | muito-complexa | bloqueada | [spec](tarefas/T-24.md) |  | 2026-12-05 |
 | T-25 | Linguagem simples com o desenvolvedor (não é programador): CLAUDE.md, PROJECT.md e agentes | doc | 0 | facil | concluida |  | #8 | 2026-12-05 |
 | T-26 | Planejar Fase 2 (Orçamentos): quebrar em tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-26.md) |  | 2026-12-05 |
