@@ -1,5 +1,7 @@
 # 08. Modelo de dados (protótipo)
 
+> Modelo oficial: ver docs/14.
+
 O protótipo usa um banco de documentos (coleções de JSON). Abaixo está a estrutura real, que é a do arquivo de exportação. No sistema oficial, recomenda-se um banco **relacional** (PostgreSQL) com tabelas para pedidos, itens, processos, partes, pagamentos, clientes, pessoas e avisos. Os campos abaixo servem de guia para a migração.
 
 ## Arquivo de exportação (`dados/prime-dados-AAAA-MM-DD.json`)
