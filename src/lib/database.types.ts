@@ -172,6 +172,71 @@ export type Database = {
         }
         Relationships: []
       }
+      externos: {
+        Row: {
+          atualizado_em: string
+          categorias: Database["public"]["Enums"]["categoria_externo"][]
+          criado_em: string
+          criado_por: string | null
+          forma_pagamento: string | null
+          juramentado: boolean | null
+          pagamento_dias: number | null
+          pagamento_modo: Database["public"]["Enums"]["pagamento_fornecedor_modo"]
+          pagamento_texto: string | null
+          pessoa_id: string
+          variante: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          categorias: Database["public"]["Enums"]["categoria_externo"][]
+          criado_em?: string
+          criado_por?: string | null
+          forma_pagamento?: string | null
+          juramentado?: never
+          pagamento_dias?: number | null
+          pagamento_modo?: Database["public"]["Enums"]["pagamento_fornecedor_modo"]
+          pagamento_texto?: string | null
+          pessoa_id: string
+          variante?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          categorias?: Database["public"]["Enums"]["categoria_externo"][]
+          criado_em?: string
+          criado_por?: string | null
+          forma_pagamento?: string | null
+          juramentado?: never
+          pagamento_dias?: number | null
+          pagamento_modo?: Database["public"]["Enums"]["pagamento_fornecedor_modo"]
+          pagamento_texto?: string | null
+          pessoa_id?: string
+          variante?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "externos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "externos_forma_pagamento_fkey"
+            columns: ["forma_pagamento"]
+            isOneToOne: false
+            referencedRelation: "formas_pagamento"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "externos_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: true
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       feriados_extras: {
         Row: {
           ativo: boolean
@@ -197,6 +262,40 @@ export type Database = {
           data?: string
           id?: string
           nome?: string
+        }
+        Relationships: []
+      }
+      formas_pagamento: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          codigo: string
+          criado_em: string
+          nome: string
+          ordem: number
+          uso_cliente: boolean
+          uso_fornecedor: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          codigo: string
+          criado_em?: string
+          nome: string
+          ordem?: number
+          uso_cliente?: boolean
+          uso_fornecedor?: boolean
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          codigo?: string
+          criado_em?: string
+          nome?: string
+          ordem?: number
+          uso_cliente?: boolean
+          uso_fornecedor?: boolean
         }
         Relationships: []
       }
@@ -228,6 +327,58 @@ export type Database = {
           criado_em?: string
           nome?: string
           ordem?: number
+        }
+        Relationships: []
+      }
+      idiomas: {
+        Row: {
+          alfabeto_latino: boolean | null
+          ativo: boolean
+          atualizado_em: string
+          codigo: string
+          conta_palavras: boolean
+          criado_em: string
+          exige_tj: boolean
+          mais_comum: boolean
+          nome: string
+          orca_interno: boolean
+          ordem: number
+          raro_juramentada: boolean
+          raro_simples: boolean
+          sigla: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          alfabeto_latino?: boolean | null
+          ativo?: boolean
+          atualizado_em?: string
+          codigo: string
+          conta_palavras?: boolean
+          criado_em?: string
+          exige_tj?: boolean
+          mais_comum?: boolean
+          nome: string
+          orca_interno?: boolean
+          ordem?: number
+          raro_juramentada?: boolean
+          raro_simples?: boolean
+          sigla?: string | null
+        }
+        Update: {
+          alfabeto_latino?: boolean | null
+          ativo?: boolean
+          atualizado_em?: string
+          codigo?: string
+          conta_palavras?: boolean
+          criado_em?: string
+          exige_tj?: boolean
+          mais_comum?: boolean
+          nome?: string
+          orca_interno?: boolean
+          ordem?: number
+          raro_juramentada?: boolean
+          raro_simples?: boolean
+          sigla?: string | null
         }
         Relationships: []
       }
@@ -283,6 +434,72 @@ export type Database = {
           },
           {
             foreignKeyName: "pessoa_capacidades_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pessoa_pares: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          desativado_em: string | null
+          id: string
+          idioma_destino: string
+          idioma_origem: string
+          pessoa_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          id?: string
+          idioma_destino: string
+          idioma_origem: string
+          pessoa_id: string
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          id?: string
+          idioma_destino?: string
+          idioma_origem?: string
+          pessoa_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pessoa_pares_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pessoa_pares_idioma_destino_fkey"
+            columns: ["idioma_destino"]
+            isOneToOne: false
+            referencedRelation: "idiomas"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "pessoa_pares_idioma_origem_fkey"
+            columns: ["idioma_origem"]
+            isOneToOne: false
+            referencedRelation: "idiomas"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "pessoa_pares_pessoa_id_fkey"
             columns: ["pessoa_id"]
             isOneToOne: false
             referencedRelation: "pessoas"
@@ -375,6 +592,174 @@ export type Database = {
           },
         ]
       }
+      pessoas_dados_sensiveis: {
+        Row: {
+          atualizado_em: string
+          contas: NonNullable<Json>
+          criado_em: string
+          criado_por: string | null
+          dados_pagamento: string | null
+          documento: string | null
+          pessoa_id: string
+          titular: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          contas?: NonNullable<Json>
+          criado_em?: string
+          criado_por?: string | null
+          dados_pagamento?: string | null
+          documento?: string | null
+          pessoa_id: string
+          titular?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          contas?: NonNullable<Json>
+          criado_em?: string
+          criado_por?: string | null
+          dados_pagamento?: string | null
+          documento?: string | null
+          pessoa_id?: string
+          titular?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pessoas_dados_sensiveis_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pessoas_dados_sensiveis_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: true
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      regras_cobranca: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          desativado_em: string | null
+          direcao: Database["public"]["Enums"]["direcao"] | null
+          etapa_cod: string | null
+          faixas_digital: Json | null
+          faixas_fisico: Json | null
+          id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          palavras_por_lauda: number
+          pessoa_id: string
+          unidade: Database["public"]["Enums"]["unidade_regra"]
+          valor: number | null
+          vigente_ate: string | null
+          vigente_desde: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          direcao?: Database["public"]["Enums"]["direcao"] | null
+          etapa_cod?: string | null
+          faixas_digital?: Json | null
+          faixas_fisico?: Json | null
+          id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          palavras_por_lauda?: number
+          pessoa_id: string
+          unidade: Database["public"]["Enums"]["unidade_regra"]
+          valor?: number | null
+          vigente_ate?: string | null
+          vigente_desde?: string | null
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          direcao?: Database["public"]["Enums"]["direcao"] | null
+          etapa_cod?: string | null
+          faixas_digital?: Json | null
+          faixas_fisico?: Json | null
+          id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          palavras_por_lauda?: number
+          pessoa_id?: string
+          unidade?: Database["public"]["Enums"]["unidade_regra"]
+          valor?: number | null
+          vigente_ate?: string | null
+          vigente_desde?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "regras_cobranca_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "regras_cobranca_etapa_cod_fkey"
+            columns: ["etapa_cod"]
+            isOneToOne: false
+            referencedRelation: "tipos_etapa"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "regras_cobranca_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      taxas_arquivo: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          criado_em: string
+          idioma_codigo: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          idioma_codigo: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          valor: number
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          idioma_codigo?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "taxas_arquivo_idioma_codigo_fkey"
+            columns: ["idioma_codigo"]
+            isOneToOne: true
+            referencedRelation: "idiomas"
+            referencedColumns: ["codigo"]
+          },
+        ]
+      }
       tipos_etapa: {
         Row: {
           ativo: boolean
@@ -425,11 +810,23 @@ export type Database = {
         Returns: undefined
       }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }
+      faixas_validas: { Args: { f: Json }; Returns: boolean }
       perfil_atual: {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["perfil"]
       }
       pessoa_atual_id: { Args: Record<PropertyKey, never>; Returns: string }
+      salvar_pessoa_externa: {
+        Args: {
+          p_dados_sensiveis?: Json
+          p_externo: Json
+          p_pares?: Json
+          p_pessoa: Json
+          p_prioridades?: Json
+          p_regras?: Json
+        }
+        Returns: string
+      }
       salvar_pessoa_interna: {
         Args: { p_capacidades?: Json; p_pessoa: Json }
         Returns: string
@@ -441,10 +838,21 @@ export type Database = {
     }
     Enums: {
       acao_auditoria: "insert" | "update" | "delete"
+      categoria_externo: "simples" | "juramentada" | "interpretacao"
+      direcao: "traducao" | "versao"
+      moeda: "BRL" | "USD"
       origem_registro: "sistema" | "prototipo" | "planilha"
+      pagamento_fornecedor_modo:
+        | "aprovacao"
+        | "dias"
+        | "mes20"
+        | "outro"
+        | "antecipado"
+        | "combinado"
       perfil: "coordenacao" | "comercial" | "financeiro" | "executor"
       regra_executor: "capacidade" | "qualquer_executor" | "juramentado_do_par"
       tipo_pessoa: "INT" | "EXT"
+      unidade_regra: "lauda" | "palavra" | "pagina" | "fixo" | "manual"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -576,10 +984,22 @@ export const Constants = {
   public: {
     Enums: {
       acao_auditoria: ["insert", "update", "delete"],
+      categoria_externo: ["simples", "juramentada", "interpretacao"],
+      direcao: ["traducao", "versao"],
+      moeda: ["BRL", "USD"],
       origem_registro: ["sistema", "prototipo", "planilha"],
+      pagamento_fornecedor_modo: [
+        "aprovacao",
+        "dias",
+        "mes20",
+        "outro",
+        "antecipado",
+        "combinado",
+      ],
       perfil: ["coordenacao", "comercial", "financeiro", "executor"],
       regra_executor: ["capacidade", "qualquer_executor", "juramentado_do_par"],
       tipo_pessoa: ["INT", "EXT"],
+      unidade_regra: ["lauda", "palavra", "pagina", "fixo", "manual"],
     },
   },
 } as const

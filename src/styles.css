@@ -612,3 +612,74 @@ textarea[aria-invalid="true"] {
 .ficha-acoes .espaco {
   flex: 1;
 }
+
+/* Executores externos */
+.ficha-campos {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+.ficha-campos h3 {
+  margin: 6px 0 0;
+  font-size: 18px;
+}
+.ficha-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.ficha-linha-fim {
+  align-items: end;
+}
+.par {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 14px;
+}
+.regras {
+  display: grid;
+  gap: 10px;
+}
+.regra {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px 12px;
+  align-items: end;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+.filtros-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.nota-celula {
+  color: var(--mut);
+  font-size: 13.5px;
+}
+.linha-celula {
+  display: block;
+}
+.aviso-texto {
+  color: var(--warn);
+}
