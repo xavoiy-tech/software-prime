@@ -41,7 +41,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-30 | Planejar Fase 6 (Painel, calendário, arquivo e histórico): quebrar em tarefas | doc | 6 | muito-complexa | concluida | [spec](tarefas/T-30.md) |  | 2026-12-05 |
 | T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada |  |  | 2026-12-05 |
 | T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-32.md) |  | 2026-12-05 |
-| T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | em-revisao |  | #18 | 2026-12-06 |
+| T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | concluida |  | #18 | 2026-12-06 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
 | T-35 | N-03: Perguntas à Fernanda das Fases 1 a 6 (rodada única) | decisao | 2 |  | backlog |  |  | 2026-12-06 |
 | T-36 | N-04: Regras do item, validação e status do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-36.md) | #17 | 2026-12-06 |
