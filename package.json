@@ -19,6 +19,7 @@
     "indice-prototipo": "node scripts/indice-prototipo.mjs",
     "prepare": "git config core.hooksPath .githooks",
     "criar-usuario": "node --env-file=.env.local scripts/criar-usuario.mjs",
+    "criar-usuario:hml": "node --env-file=.env.homologacao scripts/criar-usuario.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "deploy": "npm run build && wrangler deploy",

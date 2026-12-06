@@ -1,29 +1,57 @@
 ---
 name: deploy-cloudflare
-description: Publicar o sistema Prime na Cloudflare (Workers com static assets) e configurar as variáveis de ambiente do build. Use quando for publicar, verificar o que está no ar, configurar domínio ou investigar problema de hospedagem.
+description: Publicar o sistema Prime na Cloudflare (Workers com static assets), prévias por PR e configuração de segredos/variáveis do build. Use quando for publicar, verificar o que está no ar, investigar a prévia de um PR, configurar domínio ou investigar problema de hospedagem.
 ---
 
 # Publicação na Cloudflare
 
 ## Como funciona
-- `wrangler.jsonc` define um Worker só de arquivos estáticos (`assets.directory = ./dist`) com `not_found_handling = single-page-application`: qualquer rota devolve o `index.html` e o React Router resolve.
+- `wrangler.jsonc` define um Worker só de arquivos estáticos (`assets.directory = ./dist`) com `not_found_handling = single-page-application`: qualquer rota devolve o `index.html` e o React Router resolve. `workers_dev` e `preview_urls` ficam ligados: as prévias por PR dependem disso.
 - Não há código de servidor na Cloudflare. Dados e permissões ficam no Supabase.
-- As variáveis `VITE_*` são **embutidas no build**. Elas vêm do `.env.local` da máquina que roda o build. São públicas por natureza (URL e chave anon do Supabase); nunca coloque `SUPABASE_SERVICE_ROLE_KEY` com prefixo `VITE_`.
+- As variáveis `VITE_*` são **embutidas no build**. Na máquina vêm do `.env.local`; no GitHub Actions vêm das variáveis do repositório. São públicas por natureza (URL e chave anon do Supabase); nunca coloque `SUPABASE_SERVICE_ROLE_KEY` com prefixo `VITE_`.
 
-## Publicar
-Só com autorização explícita do usuário, sempre a partir da main atualizada (código integrado por PR). Ao pedir a autorização ou relatar o resultado, use português simples (o desenvolvedor não é programador): o que passa a valer para quem usa o sistema, **o que você precisa fazer** e **o que o Claude faz**.
+## Prévia por PR
+- Em todo PR do próprio repositório, depois do job `verify`, o job `previa` (`.github/workflows/ci.yml`) constrói com o Supabase de **homologação** e roda `wrangler versions upload --preview-alias pr-<n>`. Isso cria uma **versão** do Worker sem afetar a produção.
+- O link `https://pr-<n>-prime-sistema.prime-sistema.workers.dev` aparece num comentário do PR (um só, editado a cada push) e no resumo da execução.
+- O job confere por `curl` que `/` e uma rota interna respondem 200.
+- Login na prévia: conta de teste da homologação (nunca a senha de produção). Criar com `npm run criar-usuario:hml -- <usuario> "<Nome>" <perfil>` usando um `.env.homologacao` local (ignorado pelo Git) com `VITE_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `VITE_LOGIN_DOMAIN` da homologação.
+- PR com migração nova: o CI **não** aplica migração na homologação; quem executa a tarefa aplica à mão, com autorização.
+- Se faltar segredo ou variável, o job `previa` falha dizendo qual configurar; o check `verify` não é afetado.
+- **Risco aceito:** o job roda com `CLOUDFLARE_API_TOKEN` em todo PR do próprio repositório, antes da revisão; um PR que altere o workflow poderia usar o token. Mitigações: token só com "Edit Cloudflare Workers"; PR que mexe em `.github/workflows/` recebe `precisa-revisao` e o revisor confere o workflow; repositório privado, sem PR de fora (forks não recebem segredos). Detalhes em `docs/13` §5.
+
+## Publicar pelo GitHub Actions (caminho principal)
+Só com autorização explícita do desenvolvedor, na main limpa e igual à `origin/main`. Ao pedir a autorização ou relatar o resultado, use português simples (o desenvolvedor não é programador): o que passa a valer para quem usa o sistema, **o que você precisa fazer** e **o que o Claude faz**.
+```powershell
+git switch main; git pull --ff-only; npm.cmd run pr -- deploy --acompanhar
+```
+`npm run pr -- deploy` dispara `.github/workflows/deploy.yml` (só `workflow_dispatch`, recusa ref diferente de `main`), mostra o link da execução e, com `--acompanhar`, espera o fim. O workflow roda o verify, constrói com as variáveis de **produção**, executa `wrangler deploy` e confere por `curl` que `/` e `/rota-inexistente-teste` respondem 200. Nenhum push na main publica sozinho.
+
+Depois de publicar, confira o login no navegador.
+
+## Publicar da máquina (emergência)
+Se o Actions estiver fora do ar, a partir da main atualizada:
 ```powershell
 git switch main; git pull --ff-only; npm.cmd run verify; if ($?) { npm.cmd run deploy }
 ```
-`npm run deploy` = `vite build` + `wrangler deploy`. O endereço sai no final da saída (`https://prime-sistema.<conta>.workers.dev`).
+`npm run deploy` = build + `wrangler deploy`, com as variáveis do `.env.local`. Exige `npx wrangler login` na primeira vez (conferir com `npx wrangler whoami`).
 
-Depois de publicar, confira: a página de login abre, uma rota interna recarregada (F5) não dá 404, e o login funciona.
+## Segredos e variáveis do GitHub
+Settings → Secrets and variables → Actions. Cadastro manual pelo desenvolvedor; nunca no Git.
 
-## Primeira vez numa máquina
-`npx wrangler login` abre o navegador para o dono da conta autorizar. Conferir com `npx wrangler whoami`.
+| Nome | Tipo | Valor |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | segredo | token "Edit Cloudflare Workers" restrito à conta do Worker `prime-sistema` |
+| `CLOUDFLARE_ACCOUNT_ID` | variável | ID da conta (`npx wrangler whoami`) |
+| `HML_SUPABASE_URL` | variável | `https://bmxhkptivwrtmfisieyi.supabase.co` |
+| `HML_SUPABASE_ANON_KEY` | variável | chave anon/publishable da homologação |
+| `PROD_SUPABASE_URL` | variável | `https://vuufhfsmxezfysqrhbiw.supabase.co` |
+| `PROD_SUPABASE_ANON_KEY` | variável | chave anon/publishable da produção |
+| `LOGIN_DOMAIN` | variável | domínio interno do login (o mesmo `VITE_LOGIN_DOMAIN` do `.env.local`) |
+
+Em Settings → Actions → General, "Workflow permissions" não pode bloquear o `GITHUB_TOKEN` de comentar em PR (o job pede `pull-requests: write`).
 
 ## Supabase precisa conhecer o endereço
-Ao mudar o endereço público, atualize `site_url` e `additional_redirect_urls` em `supabase/config.jsonc` e aplique com `npx supabase config push` (com autorização).
+O login é por usuário e senha (não redireciona), então a prévia não exige mudar o Supabase. Ao mudar o endereço público de produção, atualize `site_url` e `additional_redirect_urls` em `supabase/config.jsonc` e aplique com `npx supabase config push` (com autorização).
 
 ## Domínio próprio (futuro)
 Com o domínio na Cloudflare: adicionar `"routes": [{ "pattern": "sistema.dominio", "custom_domain": true }]` no `wrangler.jsonc` e publicar de novo.

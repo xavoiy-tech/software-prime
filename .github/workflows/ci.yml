@@ -1,4 +1,5 @@
 # Portão P2: roda em todo PR e em todo push na main. Custo de tokens: zero.
+# Em PR do próprio repositório, o job `previa` publica um link de teste (homologação).
 name: CI
 
 on:
@@ -40,3 +41,84 @@ jobs:
 
       - name: Verify (guardas, typecheck, lint, testes, build)
         run: node scripts/verify.mjs --somente-checar
+
+  # Prévia por PR: publica uma VERSÃO do Worker (não a produção) com alias pr-<n>,
+  # construída com o Supabase de homologação, e comenta o link no PR.
+  # Segredos e variáveis: ver skill deploy-cloudflare, "Segredos e variáveis do GitHub".
+  previa:
+    needs: verify
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: previa-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      N: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Conferir configuração
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          HML_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          HML_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+        run: |
+          faltam=0
+          for nome in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID HML_SUPABASE_URL HML_SUPABASE_ANON_KEY LOGIN_DOMAIN; do
+            if [ -z "${!nome}" ]; then
+              echo "::error::Falta configurar $nome em Settings → Secrets and variables → Actions (ver skill deploy-cloudflare)"
+              faltam=1
+            fi
+          done
+          case "$HML_SUPABASE_URL" in
+            *vuufhfsmxezfysqrhbiw*) echo "::error::HML_SUPABASE_URL aponta para a produção; a prévia usa só a homologação"; faltam=1 ;;
+          esac
+          exit $faltam
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build com o Supabase de homologação
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+        run: npx vite build # o tsc já rodou no job verify
+
+      - name: Publicar versão de prévia
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx wrangler versions upload --preview-alias "pr-$N" --message "PR #$N ${SHA:0:7}" | tee saida.txt
+          link=$(grep -oE "https://pr-$N-[a-z0-9.-]+\.workers\.dev" saida.txt | head -1)
+          if [ -z "$link" ]; then
+            echo "::error::A Cloudflare não devolveu o link da prévia pr-$N (conferir preview_urls no wrangler.jsonc)"
+            exit 1
+          fi
+          echo "LINK=$link" >> "$GITHUB_ENV"
+
+      - name: Conferir a prévia (login e rota interna)
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$LINK/"
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$LINK/rota-inexistente-teste"
+
+      - name: Comentar o link no PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          corpo="Prévia (homologação, sem dados reais): $LINK · versão ${SHA:0:7}"
+          gh pr comment "$N" --edit-last --create-if-none --body "$corpo" # um só comentário, editado a cada push
+          echo "Prévia: $LINK" >> "$GITHUB_STEP_SUMMARY"
