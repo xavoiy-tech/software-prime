@@ -6,7 +6,7 @@ Substituir as planilhas (Numeração, Controle de Jobs, Executores Internos, Con
 ## Pessoas
 | Papel | Quem |
 |---|---|
-| Desenvolvedor responsável | dono das contas de GitHub, Supabase e Cloudflare durante o desenvolvimento |
+| Desenvolvedor responsável | dono das contas de GitHub, Supabase e Cloudflare durante o desenvolvimento. Não é programador: comunicação em português simples e de negócio, sem jargão técnico, separando o que ele precisa fazer do que o Claude faz |
 | Dona do produto (cliente) | Fernanda, coordenação / gerente de projetos da Prime. Não é programadora: comunicação em português simples, mostrando o resultado |
 | Usuários | coordenação, comercial (Leonardo), financeiro (Vieira), executores internos |
 
