@@ -55,14 +55,22 @@ for (const f of arquivos) {
   if (/VITE_[A-Z_]*SERVICE/.test(s)) p(`variável VITE_* com SERVICE (iria para o navegador): ${f}`)
 }
 
-// 3. Migrações: nome, RLS e políticas
+// 3. Migrações: nome, RLS, políticas e auditoria (T-15, docs/14 §14)
 const PASTA_MIG = 'supabase/migrations'
+// Tabelas sem gatilho de auditoria. Acrescentar aqui só com justificativa na spec (ex.: tabela só
+// de leitura importada, como historico_planilhas, ou tabela de eventos só inserção, decidida na fase).
+const SEM_AUDITORIA = ['auditoria']
+// Tabelas com dados bancários, Pix, CPF/CNPJ: auditoria só no modo sem valores (3º argumento true),
+// para esses dados nunca irem para o histórico (AGENTS.md regra 6, docs/14 §14).
+const SENSIVEL = /sensive|bancari|fiscai|fiscal|pix|cpf|cnpj/
 const migs = existsSync(join(RAIZ, PASTA_MIG))
   ? readdirSync(join(RAIZ, PASTA_MIG))
       .filter((f) => f.endsWith('.sql'))
       .sort()
   : []
 const sqlTotal = migs.map((m) => ler(`${PASTA_MIG}/${m}`).toLowerCase()).join('\n')
+// Linha de auditoria comentada não conta.
+const sqlSemComentarios = sqlTotal.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '')
 for (const m of migs)
   if (!/^\d{14}_[a-z0-9_]+\.sql$/.test(m)) p(`migração com nome fora do padrão AAAAMMDDHHMMSS_nome.sql: ${m}`)
 const tabelas = [...sqlTotal.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?"?([a-z0-9_]+)"?/g)].map(
@@ -76,6 +84,16 @@ for (const t of new Set(tabelas)) {
     p(`tabela ${t} sem "enable row level security"`)
   if (!new RegExp(`create\\s+policy\\s+(?:"[^"]+"|\\S+)\\s+on\\s+${alvo}\\b`).test(sqlTotal))
     p(`tabela ${t} sem nenhuma política (create policy)`)
+  if (SEM_AUDITORIA.includes(t)) continue
+  if (!sqlSemComentarios.includes(`ativar_auditoria('public.${t}'`))
+    p(`tabela ${t} sem auditoria (select public.ativar_auditoria('public.${t}'))`)
+  else if (
+    SENSIVEL.test(t) &&
+    !new RegExp(`ativar_auditoria\\('public\\.${t}'\\s*,\\s*'[a-z0-9_]+'\\s*,\\s*true\\s*\\)`).test(sqlSemComentarios)
+  )
+    p(
+      `tabela sensível ${t} com auditoria guardando valores (use public.ativar_auditoria('public.${t}', '<chave>', true))`,
+    )
 }
 
 // 4. Migração já na main não pode ser editada nem apagada

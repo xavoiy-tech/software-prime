@@ -889,8 +889,8 @@ Desenho da T-15:
 - **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico`, `trabalho_eventos`, `avisos`); `orcamento_documentos`; tabelas de importação e `historico_planilhas`.
 - **O que se grava**: em `update`, só as colunas que mudaram (em `antes` e `depois`) e a lista `campos_alterados`; `update` que só muda `atualizado_em` não gera linha. Em `insert`, as colunas não nulas.
 - **Tabelas sensíveis** (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`): `sem_valores = true`; grava só `campos_alterados`, com `antes` e `depois` nulos. A auditoria **não** copia CPF, CNPJ, conta, chave Pix.
-- **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); na falta, `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).
-- Leitura: só coordenação (provisório). Sem `insert`/`update`/`delete`/`truncate` pelo app.
+- **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); sem login (`auth.uid()` nulo), `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`; ignorado quando há login, para ninguém se passar por outra pessoa); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).
+- Leitura: só coordenação (provisório). Sem `insert`/`update`/`delete`/`truncate` pelo app nem pela `service_role` (só `select`); os gatilhos `auditoria_imutavel` e `auditoria_sem_truncate` recusam alterar, apagar e esvaziar até para o dono do banco.
 - **Históricos de negócio** que o usuário vê (`prazo_historico`, `standby_periodos`, `trabalho_eventos`) são tabelas próprias e não substituem a auditoria; a auditoria é a prova técnica de quem mudou o quê.
 
 ---

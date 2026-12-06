@@ -39,6 +39,60 @@ export type Database = {
   }
   public: {
     Tables: {
+      auditoria: {
+        Row: {
+          acao: Database["public"]["Enums"]["acao_auditoria"]
+          antes: Json | null
+          campos_alterados: string[] | null
+          contexto: string | null
+          depois: Json | null
+          em: string
+          id: number
+          papel: string
+          por: string | null
+          registro_id: string
+          tabela: string
+          usuario_auth: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          acao: Database["public"]["Enums"]["acao_auditoria"]
+          antes?: Json | null
+          campos_alterados?: string[] | null
+          contexto?: string | null
+          depois?: Json | null
+          em?: string
+          id?: never
+          papel: string
+          por?: string | null
+          registro_id: string
+          tabela: string
+          usuario_auth?: string | null
+        }
+        Update: {
+          acao?: Database["public"]["Enums"]["acao_auditoria"]
+          antes?: Json | null
+          campos_alterados?: string[] | null
+          contexto?: string | null
+          depois?: Json | null
+          em?: string
+          id?: never
+          papel?: string
+          por?: string | null
+          registro_id?: string
+          tabela?: string
+          usuario_auth?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "auditoria_por_fkey"
+            columns: ["por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       feriados_extras: {
         Row: {
           ativo: boolean
@@ -287,6 +341,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      ativar_auditoria: {
+        Args: { p_chave?: string; p_sem_valores?: boolean; p_tabela: unknown }
+        Returns: undefined
+      }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }
       perfil_atual: {
         Args: Record<PropertyKey, never>
@@ -303,6 +361,7 @@ export type Database = {
       }
     }
     Enums: {
+      acao_auditoria: "insert" | "update" | "delete"
       origem_registro: "sistema" | "prototipo" | "planilha"
       perfil: "coordenacao" | "comercial" | "financeiro" | "executor"
       regra_executor: "capacidade" | "qualquer_executor" | "juramentado_do_par"
@@ -437,6 +496,7 @@ export const Constants = {
   },
   public: {
     Enums: {
+      acao_auditoria: ["insert", "update", "delete"],
       origem_registro: ["sistema", "prototipo", "planilha"],
       perfil: ["coordenacao", "comercial", "financeiro", "executor"],
       regra_executor: ["capacidade", "qualquer_executor", "juramentado_do_par"],
