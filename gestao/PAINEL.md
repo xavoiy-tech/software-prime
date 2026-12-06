@@ -17,7 +17,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-06 | Receber a exportação do protótipo (dados/prime-dados-*.json) | decisao |  |  | cancelada |  |  | 2026-12-06 |
 | T-07 | Decidir domínio próprio | decisao |  |  | backlog |  |  | 2026-12-05 |
 | T-08 | Briefing e PRD oficial de desenvolvimento | doc |  |  | cancelada |  |  | 2026-12-05 |
-| T-09 | Playwright nos fluxos principais (rodando só no CI) | infra | 2 | media | em-andamento |  |  | 2026-12-06 |
+| T-09 | Playwright nos fluxos principais (rodando só no CI) | infra | 2 | media | em-revisao |  |  | 2026-12-06 |
 | T-10 | Antes da produção: backup do banco e registro de erros do front-end | infra | 7 | dificil | backlog | [spec](tarefas/T-10.md) |  | 2026-12-05 |
 | T-11 | Correções da auditoria do fluxo (gitignore, pr integrar, scripts do Supabase, PROJECT.md, hook de parada) | fix | 0 | facil | concluida |  | #2 | 2026-12-05 |
 | T-12 | Modelo de dados geral: esboço de todas as entidades do sistema | doc | 1 | muito-complexa | concluida | [spec](tarefas/T-12.md) | #6 | 2026-12-05 |
@@ -59,7 +59,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-48 | N-16: Regras da fila e da carga do executor | feat | 4 | dificil | concluida | [spec](tarefas/T-48.md) | #34 | 2026-12-06 |
 | T-49 | N-17: Regras do financeiro do cliente (situação, saldo, vencimento, Arquivo) | feat | 5 | dificil | concluida | [spec](tarefas/T-49.md) | #20 | 2026-12-06 |
 | T-50 | N-18: Texto do e-mail do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-50.md) | #30 | 2026-12-06 |
-| T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | planejada | [spec](tarefas/T-51.md) |  | 2026-12-06 |
+| T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | em-andamento | [spec](tarefas/T-51.md) |  | 2026-12-06 |
 | T-52 | N-20: Funções do orçamento: reservar número, enviar, arquivar, reabrir, descartar, cadastros pendentes, padrão do cartório | feat | 2 | dificil | planejada | [spec](tarefas/T-52.md) |  | 2026-12-06 |
 | T-53 | N-21: Tela: lista de Orçamentos e numeração | feat | 2 | media | backlog |  |  | 2026-12-05 |
 | T-54 | N-22: Tela: formulário do orçamento (cabeçalho, serviços e itens) | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-54.md) |  | 2026-12-05 |
