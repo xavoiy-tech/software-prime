@@ -266,6 +266,7 @@ export const TABELAS = [
       leitura,
       permiteInserir: NINGUEM,
       permiteAlterar: NINGUEM,
+      provisorio: ['financeiro'], // T-20 #10: o financeiro vê a produção dos jobs? (provisório: vê, como o protótipo)
     }),
   ),
 ]
