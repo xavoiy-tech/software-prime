@@ -5,6 +5,7 @@
  *
  * - Etapas por `ordem`, partes por `numero`; arquivos da parte na ordem do item (não na de gravação).
  * - Parte de parcial sem arquivos gravados recebe o arquivo da parcial (como `dividirEmParciais` monta).
+ * - Parciais do item: só as que alguma parte de etapa não removida usa (as antigas ficam no banco, fora da fila).
  * - `iniciada`/`concluida` pelos instantes; `correcao` = origem 'correcao'; marcas (`contaEmTarefas`,
  *   `mostraImagens`, `replicaParcial`) vindas do tipo de etapa: nenhuma sigla aqui.
  * - Job com a aprovação desfeita não é job: erro. Etapa desfeita (só existe em job desfeito) conta como removida.
@@ -164,9 +165,22 @@ function arquivosDoItem(item: ItemDoJob | undefined): ArquivoParaDivisao[] {
     }))
 }
 
-function parciaisDoItem(e: EntradaLeituraJob, itemId: string): ParcialDoItem[] {
+/**
+ * Parciais em uso: as que alguma parte de etapa não removida aponta. O banco guarda as antigas (refazer a divisão
+ * cria linhas novas); entregá-las faria a fila achar a PC1 errada pelo número e acusar sobreposição (revisão PR #44).
+ */
+function parciaisEmUso(e: EntradaLeituraJob): Set<string> {
+  const etapas = new Set(
+    etapasDoJob(e)
+      .filter((x) => !removida(x))
+      .map((x) => x.id),
+  )
+  return new Set(e.partes.filter((p) => p.parcial_id && etapas.has(p.etapa_id)).map((p) => p.parcial_id as string))
+}
+
+function parciaisDoItem(e: EntradaLeituraJob, itemId: string, emUso: ReadonlySet<string>): ParcialDoItem[] {
   return e.parciais
-    .filter((p) => p.job_id === e.job.id && p.item_id === itemId && p.arquivo_id !== null)
+    .filter((p) => p.job_id === e.job.id && p.item_id === itemId && p.arquivo_id !== null && emUso.has(p.id))
     .map((p) => ({
       numero: p.numero,
       arquivoId: p.arquivo_id as string,
@@ -262,10 +276,11 @@ export function jobParaFila(e: EntradaLeituraJob): JobParaFila {
     }
   })
 
+  const emUso = parciaisEmUso(e)
   const itens: ItemDaFila[] = e.itens.map((it) => ({
     id: it.id,
     arquivos: arquivosDoItem(it),
-    parciais: parciaisDoItem(e, it.id),
+    parciais: parciaisDoItem(e, it.id, emUso),
     imagens: it.formatacao?.startsWith('imagens_') && it.imagens !== null && it.imagens > 0 ? it.imagens : null,
   }))
 

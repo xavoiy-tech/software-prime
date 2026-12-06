@@ -174,6 +174,32 @@ describe('jobParaFila: divisão e parciais', () => {
     ])
   })
 
+  it('parciais antigas (divisão refeita) e as só de etapa removida ficam fora da fila', () => {
+    const r = jobParaFila(
+      entrada({
+        etapas: [etapa('e1'), etapa('e2', { ordem: 2, etapa_cod: 'REV', removida_em: '2026-12-07T10:00:00Z' })],
+        partes: [
+          parte('p1', 'e1', { parcial_id: 'novo1' }),
+          parte('p2', 'e1', { numero: 2, parcial_id: 'novo2' }),
+          parte('p3', 'e2', { parcial_id: 'removida' }),
+        ],
+        parciais: [
+          // primeira divisão: PC1 p. 1-6 e PC2 p. 7-10 (ninguém usa mais)
+          parcial('velho1', 1, { pagina_de: 1, pagina_ate: 6 }),
+          parcial('velho2', 2, { pagina_de: 7, pagina_ate: 10 }),
+          // divisão refeita: PC1 p. 1-3 e PC2 p. 4-10
+          parcial('novo1', 1, { pagina_de: 1, pagina_ate: 3 }),
+          parcial('novo2', 2, { pagina_de: 4, pagina_ate: 10 }),
+          parcial('removida', 3, { pagina_de: 11, pagina_ate: 12 }),
+        ],
+      }),
+    )
+    expect(r.itens[0].parciais).toEqual([
+      { numero: 1, arquivoId: 'a1', paginaDe: 1, paginaAte: 3 },
+      { numero: 2, arquivoId: 'a1', paginaDe: 4, paginaAte: 10 },
+    ])
+  })
+
   it('arquivos do item: ordem, palavras (digitadas, depois Word) e páginas com a seleção', () => {
     const r = jobParaFila(
       entrada({

@@ -1098,7 +1098,7 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `numero` | `orcamentos.numero` (texto com "U" → `numero_legado`) |
 | `job` | `jobs.numero` |
 | `status` = `orcamento` | calculado: orçamento sem job ativo |
-| `status` = `aprovado` | existe `jobs` (aprovado em `jobs.aprovado_em`) |
+| `status` = `aprovado` | existe job com a aprovação não desfeita (`jobs.aprovacao_desfeita_em` nulo; o cancelado conta), como `orcamento_tem_job`; aprovado em `jobs.aprovado_em` |
 | `status` = `entregue` | `jobs.liberado_em` preenchido |
 | `status` = `recusado` | `orcamentos.arquivado_em` preenchido |
 | `status` = `cancelado` | `jobs.cancelado_em` preenchido |
