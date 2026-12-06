@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { CORES_STATUS_CONSULTOR, CORES_STATUS_ORCAMENTO, corDaEtapa, TOM_FINANCEIRO } from './cores'
+import { CORES_STATUS_CONSULTOR, CORES_STATUS_ORCAMENTO, corDaEtapa, corDoTipoDeArquivo, TOM_FINANCEIRO } from './cores'
+
+describe('corDoTipoDeArquivo', () => {
+  it('usa as cores do protótipo para os tipos conhecidos e cinza para os demais', () => {
+    expect(corDoTipoDeArquivo('PDF')).toEqual({ fundo: '#FEE4E2', texto: '#B42318' })
+    expect(corDoTipoDeArquivo('Áudio')).toEqual(corDoTipoDeArquivo('Vídeo'))
+    expect(corDoTipoDeArquivo('SRT')).toEqual({ fundo: '#E2E8F0', texto: '#334155' })
+  })
+})
 
 // Tabela "Cores por etapa" de docs/09.
 const DOCS_09: [string[], string][] = [

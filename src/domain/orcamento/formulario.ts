@@ -41,6 +41,7 @@ import {
   temPar,
   usaArquivosDoAnterior,
 } from './item'
+import { completarPelosArquivos } from './preenchimentoDosArquivos'
 import type { TipoCliente } from './validacao'
 import { corrigirVersaoDupla, precisaDividir } from './versaoDupla'
 
@@ -929,7 +930,8 @@ function limparCampos(itens: ItemGravavel[], novoId: () => string): ItemGravavel
  * (2) versão dupla (divide os blocos cujos idiomas mudaram em relação a `anterior`, ou todos sem `anterior`, com o
  * aviso de R17, e desfaz com `corrigirVersaoDupla`); (3) espelho das opções; (4) "mesmo arquivo" só onde pode;
  * (5) quantidade de arquivos = número de nomes (vídeo: de vídeos) e palavras do vídeo = estimativa; (6) legenda só
- * onde é possível; (7) entrega, extras e envio só na juramentada, formatação só em Simples e Certificada.
+ * onde é possível; (7) entrega, extras e envio só na juramentada, formatação só em Simples e Certificada;
+ * por fim, o que se preenche sozinho pelos arquivos quando algo mudou (T-55: páginas da formatação e minutos a legendar).
  */
 export function normalizar(
   estado: EstadoDoFormulario,
@@ -941,6 +943,7 @@ export function normalizar(
   itens = herdarOrigens(dupla.itens, ctx.novoId)
   itens = espelharOpcoes(estado.orc, itens, ctx.novoId)
   itens = limparCampos(itens, ctx.novoId)
+  itens = completarPelosArquivos(itens, anterior?.orc.itens)
   return resultado(comItens(estado, itens), dupla.dividiu ? AVISO_VERSAO_DUPLA : null)
 }
 
