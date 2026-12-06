@@ -27,9 +27,7 @@ if (!url || !serviceKey) {
 const usuario = usuarioBruto.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 const email = `${usuario}@${dominio}`
 
-const rl = createInterface({ input: stdin, output: stdout })
-const senha = await rl.question(`Senha para "${usuario}" (mín. 8 caracteres): `)
-rl.close()
+const senha = await perguntarOculto(`Senha para "${usuario}" (mín. 8 caracteres): `)
 if (senha.length < 8) {
   console.error('Senha curta demais.')
   exit(1)
@@ -59,3 +57,46 @@ const { error: erroPessoa } = await admin
 if (erroPessoa) throw erroPessoa
 
 console.log(`Pessoa "${nome}" ligada ao login, perfil ${perfil}.`)
+
+/** Lê uma linha do terminal sem mostrar o que é digitado (mostra * no lugar). */
+async function perguntarOculto(pergunta) {
+  if (!stdin.isTTY) {
+    const rl = createInterface({ input: stdin, output: stdout })
+    const r = await rl.question(pergunta)
+    rl.close()
+    return r
+  }
+  stdout.write(pergunta)
+  stdin.setRawMode(true)
+  stdin.resume()
+  stdin.setEncoding('utf8')
+  return new Promise((resolve) => {
+    let valor = ''
+    const onData = (ch) => {
+      for (const c of ch) {
+        if (c === '\r' || c === '\n') {
+          stdin.setRawMode(false)
+          stdin.pause()
+          stdin.off('data', onData)
+          stdout.write('\n')
+          resolve(valor)
+          return
+        }
+        if (c === '\u0003') {
+          stdout.write('\n')
+          exit(130)
+        }
+        if (c === '\u007f' || c === '\b') {
+          if (valor.length) {
+            valor = valor.slice(0, -1)
+            stdout.write('\b \b')
+          }
+          continue
+        }
+        valor += c
+        stdout.write('*')
+      }
+    }
+    stdin.on('data', onData)
+  })
+}

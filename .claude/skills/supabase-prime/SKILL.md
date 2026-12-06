@@ -11,6 +11,9 @@ description: Como trabalhar com o banco Supabase do sistema Prime — criar migr
 - **Nunca edite uma migração já aplicada**: crie outra.
 - Aplicar migração no banco remoto e mudar configuração de Auth (`npx supabase config push`) só com autorização explícita do usuário.
 
+- Supabase CLI v3: comandos no projeto remoto exigem `--remote` (ex.: `db push --remote`) e, sem terminal interativo, `--yes`. Antes de `config push`, rode `config diff`: ele envia **tudo** que o `config.jsonc` declara (pode desligar MFA, confirmações etc.).
+- `projects api-keys` devolve a chave secreta **mascarada**; use `--reveal` para obter o valor real.
+
 ## Perfis e funções de apoio (migração `fundacao`)
 - `public.perfil` = `coordenacao | comercial | financeiro | executor`.
 - `public.perfil_atual()` → perfil de quem está logado (null se sem acesso ou inativo).

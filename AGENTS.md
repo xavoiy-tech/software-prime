@@ -21,7 +21,7 @@ Sistema web interno da **Prime Translations** que substitui as planilhas de orç
 | Gerar tipos do banco | `npm run db:types` |
 | Criar login | `npm run criar-usuario -- <usuario> "<Nome>" <perfil> [num]` |
 
-No Windows, se `node`/`npx` não forem encontrados num shell novo, recarregue o PATH: `$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`.
+No Windows PowerShell a política de execução bloqueia `npm.ps1`/`npx.ps1`: use `npm.cmd` / `npx.cmd` (ou `& "C:\Program Files\nodejs\npm.cmd" ...`). Rode sempre a partir da pasta do projeto. Se `node`/`npx` não forem encontrados num shell novo, recarregue o PATH: `$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`.
 
 ## Estrutura
 ```
