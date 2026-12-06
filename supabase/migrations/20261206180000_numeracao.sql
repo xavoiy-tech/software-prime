@@ -127,7 +127,7 @@ for each row execute function public.contadores_antes_de_alterar();
 -- 5. Gerar e liberar números -------------------------------------------------------------------
 -- Só funções do banco chamam (gatilho de orcamentos na N-19, aprovar_orcamento e
 -- desfazer_aprovacao na N-31); liberar_numero também pela chave de serviço (importação, T-23).
--- Com login, só coordenação e comercial; sem login (script, chave de serviço), liberado.
+-- Com login, só coordenação e comercial; sem login (script, chave de serviço), liberado; anônimo, nunca.
 -- lock_timeout vale só durante a chamada; a trava fica até o fim da transação de quem chamou.
 
 create function public.proximo_numero(p_tipo public.tipo_contador) returns integer
@@ -137,7 +137,8 @@ declare
   v_id     uuid;
   v_numero integer;
 begin
-  if auth.uid() is not null and not public.tem_perfil('{coordenacao,comercial}') then
+  if (auth.uid() is not null and not public.tem_perfil('{coordenacao,comercial}'))
+     or (auth.uid() is null and auth.role() = 'anon') then
     raise exception 'Só a coordenação e o comercial geram números.';
   end if;
   if p_tipo is null then
@@ -189,7 +190,8 @@ declare
   v_ultimo integer;
   v_linhas integer;
 begin
-  if auth.uid() is not null and not public.tem_perfil('{coordenacao,comercial}') then
+  if (auth.uid() is not null and not public.tem_perfil('{coordenacao,comercial}'))
+     or (auth.uid() is null and auth.role() = 'anon') then
     raise exception 'Só a coordenação e o comercial liberam números.';
   end if;
   if p_tipo is null then
