@@ -28,6 +28,7 @@ const RISCO = [
   /^supabase\//,
   /^src\/lib\/(auth|supabase)/,
   /^scripts\/migrar/,
+  /^scripts\/rls\//, // o teste de permissões: PR que enfraquece a matriz precisa de revisão
   /^\.github\/workflows\//,
   /^wrangler\.jsonc$/,
 ]
