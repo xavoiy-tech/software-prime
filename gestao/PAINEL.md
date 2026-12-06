@@ -62,7 +62,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | concluida | [spec](tarefas/T-51.md) | #41 | 2026-12-06 |
 | T-52 | N-20: Funções do orçamento: reservar número, enviar, arquivar, reabrir, descartar, cadastros pendentes, padrão do cartório | feat | 2 | dificil | concluida | [spec](tarefas/T-52.md) | #42 | 2026-12-06 |
 | T-53 | N-21: Tela: lista de Orçamentos e numeração | feat | 2 | media | concluida |  | #43 | 2026-12-06 |
-| T-54 | N-22: Tela: formulário do orçamento (cabeçalho, serviços e itens) | feat | 2 | muito-complexa | em-revisao | [spec](tarefas/T-54.md) |  | 2026-12-06 |
+| T-54 | N-22: Tela: formulário do orçamento (cabeçalho, serviços e itens) | feat | 2 | muito-complexa | concluida | [spec](tarefas/T-54.md) | #45 | 2026-12-06 |
 | T-55 | N-23: Tela: arquivos de cada item | feat | 2 | dificil | backlog | [spec](tarefas/T-55.md) |  | 2026-12-06 |
 | T-56 | N-24: Tela: valores e cotação de fornecedor | feat | 2 | dificil | backlog | [spec](tarefas/T-56.md) |  | 2026-12-05 |
 | T-57 | N-25: Tela: prazo do orçamento | feat | 2 | dificil | backlog | [spec](tarefas/T-57.md) |  | 2026-12-05 |
