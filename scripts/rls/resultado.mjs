@@ -75,3 +75,26 @@ export function conferirExclusao({ error, linhas = 0 }) {
         : 'sem bloqueio de permissão (0 linhas, sem erro): exclusão liberada no banco?',
   }
 }
+
+/**
+ * Isolamento por dono (T-61, tabelas com `soDono`): a linha-alvo pertence a um perfil. O dono precisa vê-la; qualquer
+ * outro (inclusive o desativado e o visitante) vê 0 linhas, ou é barrado por permissão (42501). Não devolve conteúdo.
+ * @param {{ ehDono: boolean, error?: object|null, linhas?: number }} p
+ * @returns {{ ok: boolean, detalhe: string }}
+ */
+export function conferirIsolamento({ ehDono, error, linhas = 0 }) {
+  if (ehDono) {
+    if (error) return { ok: false, detalhe: `o dono não conseguiu ler (${error.code ?? 'sem código'})` }
+    return linhas === 1
+      ? { ok: true, detalhe: 'o dono vê o seu' }
+      : { ok: false, detalhe: `o dono vê ${linhas} linha(s), esperava 1` }
+  }
+  if (error) {
+    return ehPermissao(error)
+      ? { ok: true, detalhe: 'permissão negada (42501)' }
+      : { ok: false, detalhe: `erro que não diz nada sobre permissão (${error.code ?? 'sem código'})` }
+  }
+  return linhas === 0
+    ? { ok: true, detalhe: '0 linhas (a RLS filtrou)' }
+    : { ok: false, detalhe: `VÊ ${linhas} linha(s) de outra pessoa` }
+}

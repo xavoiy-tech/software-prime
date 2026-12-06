@@ -1,6 +1,6 @@
 // Testes da classificação de resultados do teste de permissões (T-04). Sem rede.
 import { describe, expect, it } from 'vitest'
-import { classificar, conferirExclusao, INCONCLUSIVO, NEGADO, PERMITIDO } from './resultado.mjs'
+import { classificar, conferirExclusao, conferirIsolamento, INCONCLUSIVO, NEGADO, PERMITIDO } from './resultado.mjs'
 
 const erro = (code, message = 'x') => ({ code, message })
 
@@ -80,5 +80,25 @@ describe('conferirExclusao', () => {
     const r = conferirExclusao({ linhas: 1 })
     expect(r.ok).toBe(false)
     expect(r.detalhe).toMatch(/APAGOU/)
+  })
+})
+
+describe('conferirIsolamento (T-61: só o dono lê)', () => {
+  it('o dono precisa ver exatamente 1 linha', () => {
+    expect(conferirIsolamento({ ehDono: true, linhas: 1 }).ok).toBe(true)
+    expect(conferirIsolamento({ ehDono: true, linhas: 0 }).ok).toBe(false)
+    expect(conferirIsolamento({ ehDono: true, error: erro('42501') }).ok).toBe(false)
+  })
+
+  it('outro perfil vê 0 linhas; ver a linha de outra pessoa falha', () => {
+    expect(conferirIsolamento({ ehDono: false, linhas: 0 }).ok).toBe(true)
+    const r = conferirIsolamento({ ehDono: false, linhas: 1 })
+    expect(r.ok).toBe(false)
+    expect(r.detalhe).toMatch(/VÊ/)
+  })
+
+  it('o visitante barrado por permissão (42501) está certo; outro erro não prova nada', () => {
+    expect(conferirIsolamento({ ehDono: false, error: erro('42501') }).ok).toBe(true)
+    expect(conferirIsolamento({ ehDono: false, error: erro('PGRST205') }).ok).toBe(false)
   })
 })
