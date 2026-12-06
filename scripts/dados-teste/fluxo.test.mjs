@@ -3,13 +3,17 @@
 // (gatilhos, RLS, grants): isso só se confere na homologação de verdade (ver o PR).
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { BLOCOS } from './blocos/index.mjs'
+import { BLOCOS as TODOS_OS_BLOCOS } from './blocos/index.mjs'
 import { CLIENTES } from './fixtures/clientes.mjs'
 import { CONFIGURACAO_TESTE } from './fixtures/configuracoes.mjs'
 import { PESSOAS_EQUIPE } from './fixtures/equipe.mjs'
 import { EXTERNOS } from './fixtures/externos.mjs'
 import { FERIADOS_TESTE } from './fixtures/feriados.mjs'
 import { criarRelatorio, executarBlocos } from './sincronia.mjs'
+
+// O bloco "orcamentos" grava por função do banco (salvar_orcamento), que o banco falso não tem: as partes
+// puras dele são testadas em orcamentos.test.mjs e a gravação, na homologação.
+const BLOCOS = TODOS_OS_BLOCOS.filter((b) => b.nome !== 'orcamentos')
 
 function bancoFalso(inicial = {}) {
   const dados = structuredClone(inicial)

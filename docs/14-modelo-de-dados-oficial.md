@@ -22,7 +22,7 @@ Mapa único das tabelas do sistema (fases 1 a 7). Substitui `docs/08` como refer
 - Chave primária `id uuid primary key default gen_random_uuid()`. Exceções justificadas: tabelas 1:1 usam a chave do pai (`pessoa_id`, `cliente_id`); tabelas de referência usam código legível (`idiomas.codigo`, `tipos_etapa.codigo`, `funcoes.nome`); linha única usa `id boolean` (padrão da T-14); `auditoria` usa `bigint identity` (volume e ordem).
 - Toda tabela tem `criado_em timestamptz not null default now()` e `atualizado_em timestamptz not null default now()`, com o gatilho existente `tocar_atualizado_em()`.
 - Tabelas de negócio (cadastros, orçamentos, jobs, financeiro) têm `criado_por uuid references pessoas(id) default pessoa_atual_id()` (padrão da T-16; nulo quando é script de importação).
-- Chave estrangeira escrita com `on delete restrict` explícito (o padrão do Postgres é `no action`, que só checa no fim do comando); nada se apaga em cascata. `on update cascade` só em FK para código de tabela de referência (`tipos_etapa`, `funcoes`).
+- Chave estrangeira escrita com `on delete restrict` explícito (o padrão do Postgres é `no action`, que só checa no fim do comando); nada se apaga em cascata. `on update cascade` só em FK para código de tabela de referência (`tipos_etapa`, `funcoes`). Exceção (T-51, D2): as FKs compostas `(pai_id, moeda)` da família do orçamento usam `on update cascade` para a moeda acompanhar a do orçamento (§5).
 
 ### 1.2 Dinheiro e moeda (D2, D3)
 - **Totais, valores a receber e a pagar**: `numeric(14,2)`.
@@ -51,7 +51,7 @@ Mapa único das tabelas do sistema (fases 1 a 7). Substitui `docs/08` como refer
 - Orçamento: `arquivado_em` + `motivo_arquivamento` (reabrir = limpar `arquivado_em`, com auditoria).
 - Job: `cancelado_em` + `motivo_cancelamento`; "Cancelar aprovação" (clique por engano) = `aprovacao_desfeita_em` (§6).
 - **Ligações de configuração** (`pessoa_capacidades`, `pessoa_pares`, `cliente_precos`, e também `cliente_solicitantes` e `regras_cobranca`) têm `ativo boolean not null default true` (e `desativado_em` onde a spec da tarefa prevê): "remover" = `ativo = false`; "adicionar de novo" = reativar a mesma linha (*upsert*). Sem `delete` para ninguém (regra 7).
-- Linhas filhas de orçamento (item, destino, arquivo, extra, evento) podem ser apagadas **enquanto o orçamento não foi aprovado** (o × do arquivo, remover item). Depois da aprovação, nada se apaga. É a única exceção à regra 7 proposta, a aprovar na Fase 2 (§1.10 C).
+- Linhas filhas de orçamento (opção, item, destino, intérprete, arquivo, extra, evento, página prevista) podem ser apagadas **enquanto o orçamento não foi aprovado** (o × do arquivo, remover item). Depois da aprovação, nada se apaga. É a única exceção à regra 7 (§1.10 C), aplicada **provisoriamente** na T-51: só `salvar_orcamento` apaga (ninguém tem `delete`), e a auditoria guarda a linha inteira com o autor.
 
 ### 1.6 Enum × tabela de referência (D7)
 - **Enum Postgres** para conjuntos fechados e estáveis, que só mudam com código novo (perfil, moeda, tipo de cliente, tipo de prazo, documento fiscal, unidade, direção). Lista completa em §11.
@@ -65,6 +65,7 @@ Mapa único das tabelas do sistema (fases 1 a 7). Substitui `docs/08` como refer
 - Toda tabela nasce com `enable row level security` e políticas explícitas de `select`, `insert` e `update`. Sem política de `delete` (a única exceção possível são os filhos de orçamento não aprovado, §1.5, Fase 2).
 - **Grants explícitos em toda migração de tabela.** No projeto de homologação as tabelas novas não recebem privilégios automáticos, e a RLS sozinha resulta em "permission denied" até para a coordenação (constatado na T-13). Por isso cada migração faz `revoke all on <tabela> from anon` e concede a `authenticated` só o que as políticas usam (`select`, e `insert`/`update` quando houver política de gravação); `delete` para ninguém. Funções novas: `revoke execute … from public, anon` e `grant execute … to authenticated` (ou só a `service_role`, nas funções da T-19). Modelo: `supabase/migrations/20261205130100_feriados_extras_permissoes.sql` (T-13). `pessoas` também está sem grants na homologação e nenhuma migração na main corrige isso; a spec da T-16 (primeira a alterar `pessoas`) ainda não prevê: **o gerente acrescenta** à T-16 uma migração nova com os grants de `pessoas` (não editar a fundação).
 - Mudanças de estado com regra (aprovar, liberar, stand by, alterar prazo, numeração) são **funções `security definer`** chamadas pelo app; elas conferem perfil e estado. As políticas de `update` direto ficam restritas a quem edita a linha inteira.
+- Orçamento (T-51): o cabeçalho tem `insert`/`update` **por coluna**, só nas colunas editáveis; marcos (enviado, arquivado, documento final, valor revisto, mínimo) e número ficam sem grant e só funções os gravam. As 8 tabelas filhas só se gravam por `salvar_orcamento` (§5).
 
 ### 1.9 Valores calculados × gravados
 - **Calculados (não gravados)**: status do orçamento, status do job, situação financeira (`finSt`), laudas, campos-resumo do pedido (serviço, idiomas, palavras do cabeçalho). Ficam em `src/domain` e, quando preciso em lista, em visões.
@@ -76,7 +77,7 @@ Mapa único das tabelas do sistema (fases 1 a 7). Substitui `docs/08` como refer
 |---|---|---|---|
 | A | Regra 3: dinheiro em centavos / `numeric(14,2)` | Preço unitário em `numeric(14,4)`; totais seguem `numeric(14,2)` | **Aprovada** (D3, 06/12/2026); regra 3 atualizada neste PR |
 | B | Regra 6: CPF visível só para coordenação e financeiro | Documento fiscal do **cliente** (CPF/CNPJ/Tax ID) também lido pelo comercial, que emite a nota; dados bancários e CPF/CNPJ de pessoas continuam só coordenação e financeiro | **Aprovada** (D16, 06/12/2026); regra 6 atualizada neste PR |
-| C | Regra 7: nunca apagar dado real | Filhos de orçamento ainda não aprovado (item, destino, arquivo, extra, evento) podem ser apagados na edição (D6); as ligações de configuração seguem a regra 7 (coluna `ativo`, §1.5) | **A aprovar na Fase 2** |
+| C | Regra 7: nunca apagar dado real | Filhos de orçamento ainda não aprovado (opção, item, destino, intérprete, arquivo, extra, evento, página prevista) podem ser apagados na edição (D6), só por `salvar_orcamento` e com auditoria da linha inteira; as ligações de configuração seguem a regra 7 (coluna `ativo`, §1.5) | **Aplicada provisoriamente na T-51**; aprovação final na Fase 2 |
 | D | Convenção "valores em snake_case" | O enum existente `tipo_pessoa` usa `INT`/`EXT` (maiúsculas), herdado da fundação | Mantido (mudar exigiria recriar o tipo); só registro |
 | E | Regra 4: prazos em dias úteis | Vencimentos, follow-up e "sem resposta há 30 dias" são `date` e o modelo não decide a contagem | Contradição #11 (`docs/12` §3), decide na Fase 5; o modelo serve às duas |
 
@@ -112,13 +113,15 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `contadores` | 1 / T-42 | Último número de orçamento e de job | `tipo` | pessoas (`atualizado_por`) | L C, Co; G C, Co (só `ultimo`, ajuste) | S | não apaga |
 | `numeros_livres` | 1 / T-42 | Números liberados para reaproveitar | `id` (`unique (tipo, numero)`) | pessoas (`liberado_por`) | L C, Co; G só por função | S | `usado_em` (linha reaberta, nunca apagada) |
 | `auditoria` | 1 / T-15 | Quem mudou o quê, quando | `id` (bigint) | — | L C; G só gatilho | N | nunca |
-| `orcamentos` | 2 | Cabeçalho do orçamento | `id` | clientes, cliente_solicitantes, pessoas ×2, condicoes_pagamento, formas_pagamento | L C, Co, F; G C, Co | S | `arquivado_em` |
-| `orcamento_opcoes` | 2 | Opções do orçamento (≥ 1) e totais | `id` | orcamentos | L C, Co, F; G C, Co | S | delete só antes de aprovar |
-| `orcamento_itens` | 2 | Itens (serviço, origem, formatação) | `id` | orcamento_opcoes, idiomas | idem | S | delete só antes de aprovar |
-| `orcamento_item_destinos` | 2 | Destinos do item, preço e cotação de fornecedor | `id` | orcamento_itens, idiomas, pessoas (fornecedor) | idem | S | delete só antes de aprovar |
-| `orcamento_item_arquivos` | 2 | Arquivos do cliente por item | `id` | orcamento_itens | idem (+ E via função) | S | delete só antes de aprovar |
-| `orcamento_item_extras` | 2 | CDT, apostila, reconhecimento, taxa, envio, etiqueta | `id` | orcamento_itens | idem | S | delete só antes de aprovar |
-| `orcamento_item_eventos` | 2 | Datas e horários de interpretação | `id` | orcamento_itens | idem | S | delete só antes de aprovar |
+| `orcamentos` | 2 / T-51 | Cabeçalho do orçamento | `id` | clientes, cliente_solicitantes, pessoas ×3, condicoes_pagamento, formas_pagamento | L C, Co, F; G C, Co (colunas editáveis; marcos só por função) | S | `arquivado_em` |
+| `orcamento_opcoes` | 2 / T-51 | Opções do orçamento e total de cada uma | `id` | orcamentos (com moeda) | L C, Co, F; G só por função | S | delete só antes de aprovar (pela função) |
+| `orcamento_itens` | 2 / T-51 | Itens (serviço, origem, formatação, vídeos) | `id` | orcamento_opcoes (com moeda), idiomas, orcamento_itens ("+ idioma") | idem | S | idem |
+| `orcamento_item_destinos` | 2 / T-51 | Destinos do item, preço e cotação de fornecedor | `id` | orcamento_itens (com moeda), idiomas, pessoas (fornecedor) | idem | S | idem |
+| `orcamento_destino_profissionais` | 2 / T-51 | Intérpretes da cotação de interpretação | `id` | orcamento_item_destinos (com a moeda do fornecedor), pessoas | idem | S | idem |
+| `orcamento_item_arquivos` | 2 / T-51 | Arquivos do cliente por item | `id` | orcamento_itens | idem (E pela fila, Fase 4) | S | idem |
+| `orcamento_item_extras` | 2 / T-51 | CDT, apostila, reconhecimento, taxa, envio, etiqueta | `id` (`unique (item_id, tipo)`) | orcamento_itens (com moeda) | idem | S | idem |
+| `orcamento_item_eventos` | 2 / T-51 | Datas e horários de interpretação | `id` | orcamento_itens | idem | S | idem |
+| `orcamento_item_paginas_previstas` | 2 / T-51 | Páginas previstas da prévia | `id` | orcamento_itens | idem | S | idem |
 | `modelos_documento` | 2 | Modelos .docx no Storage | `id` | — | L C, Co; G C | S | `ativo` |
 | `orcamento_documentos` | 2 | Word/PDF gerados | `id` | orcamentos, pessoas | L C, Co, F; G por função | N | não apaga |
 | `jobs` | 3 | Orçamento aprovado: produção, liberação, financeiro | `id` | orcamentos, orcamento_opcoes, pessoas | L C, Co, F; G C (+ funções) | S | `cancelado_em` / `aprovacao_desfeita_em` |
@@ -210,7 +213,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `configuracao_empresa`, `assinaturas_consultores` | L G | L | L | — |
 | `contadores`, `numeros_livres` | L G (ajuste do último número; livres só por função) | L G (idem) | — | — |
 | `auditoria` | L | — | — | — |
-| Orçamentos (`orcamentos`, `orcamento_*`) | L G | L G | L | — (só via `minhas_tarefas()`) |
+| Orçamentos (`orcamentos`, `orcamento_*`) | L G (filhas só por `salvar_orcamento`) | L G (idem; depois de aprovado, não grava) | L | — (só via `minhas_tarefas()`) |
 | Jobs (`jobs`, `job_etapas`, `job_etapa_partes`, `job_parciais`, TJ) | L G | L (+ liberar por função) | L | as próprias partes, via função |
 | `standby_periodos`, `prazo_historico` | L G (função) | L (+ autorizar prazo, se consultor) | L | — |
 | `avisos` | os seus | os seus | os seus | os seus |
@@ -232,6 +235,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 - T-18: `salvar_cliente(jsonb, timestamptz)` (`security invoker`).
 - T-19: redefine `perfil_atual()` e `pessoa_atual_id()` para exigir também `login_desativado_em is null` (todas as políticas herdam); funções `login_*` executáveis só pela `service_role` (Edge Function `logins`), detalhe em §4.1.
 - T-42: funções de numeração (`proximo_numero`, `liberar_numero` e internas), sem `execute` para papel do app; detalhe em §12.
+- T-51: `salvar_orcamento(jsonb, timestamptz)` (`security definer`, coordenação e comercial) e `orcamento_tem_job(uuid)` (devolve `false` até a N-28 redefinir; `execute` para `authenticated`, porque a política do cabeçalho a chama); detalhe em §5.
 - Fases seguintes: `eh_executor_da_parte(parte_id)`, `eh_consultor_do_job(job_id)`, e as funções de transição (`aprovar_orcamento`, `desfazer_aprovacao`, `marcar_disponivel`, `liberar_job`, `entrar_standby`, `sair_standby`, `pedir_alteracao_prazo`, `responder_alteracao_prazo`, `iniciar_parte`, `pausar_parte`, `concluir_parte`).
 
 ### 3.3 Padrão de acesso do executor (D31)
@@ -511,20 +515,20 @@ Nomes, colunas e tipos **da spec da T-14** (linha única com `id boolean primary
 | `preco_reconhecimento_firma` | `numeric(14,2)` | nulo | T-14 | `config/precos.recFirma` |
 | `moeda_precos` | `text` | `not null default 'BRL'` | T-14 | moeda dos dois preços acima; `text` na T-14 (a conversão para o enum `moeda`, se o gerente quiser, é uma migração futura de uma linha) |
 | `imposto_padrao_pct` | `numeric(5,2)` | nulo | T-14 | `impPadrao`; `check (0..100)` |
-| `acrescimo_cartorio_pct` | `numeric(6,2)` | `not null default 100` | Fase 2 | extras de cartório (`docs/12` §2) |
-| `acrescimo_cotacao_pct` | `numeric(6,2)` | `not null default 100` | Fase 2 | acréscimo padrão sobre cotação externa |
-| `folga_fornecedor_du` | `smallint` | `not null default 3` | Fase 2 | contradição #4 |
-| `folga_prazo_cliente_du` | `smallint` | `not null default 1` | Fase 2 | prazo ao cliente = ideal + 1 d.u. (`PZ_FOLGA`) |
-| `hora_padrao_fatal` | `time` | `not null default '18:00'` | Fase 2 | |
-| `palavras_por_minuto` | `smallint` | `not null default 160` | Fase 2 | estimativa de áudio/vídeo (`PPM`) |
-| `laudas_por_dia`, `paginas_por_dia`, `minutos_por_dia` | `smallint` | `not null default 20 / 30 / 5` | Fase 2 | sugestão de prazo (`LPD`, `PPD`, `MPD`) |
-| `sem_resposta_dias` | `smallint` | `not null default 30` | Fase 2 | "sem resposta há X dias" |
+| `acrescimo_cartorio_pct` | `numeric(6,2)` | `not null default 100` | T-51 | extras de cartório (`docs/12` §2) |
+| `acrescimo_cotacao_pct` | `numeric(6,2)` | `not null default 100` | T-51 | acréscimo padrão sobre cotação externa |
+| `folga_fornecedor_du` | `smallint` | `not null default 3` | T-51 | contradição #4 |
+| `folga_prazo_cliente_du` | `smallint` | `not null default 1` | T-51 | prazo ao cliente = ideal + 1 d.u. (`PZ_FOLGA`) |
+| `hora_padrao_fatal` | `time` | `not null default '18:00'` | T-51 | |
+| `palavras_por_minuto` | `smallint` | `not null default 160` | T-51 | estimativa de áudio/vídeo (`PPM`) |
+| `laudas_por_dia`, `paginas_por_dia`, `minutos_por_dia` | `smallint` | `not null default 20 / 30 / 5` | T-51 | sugestão de prazo (`LPD`, `PPD`, `MPD`) |
+| `sem_resposta_dias` | `smallint` | `not null default 30` | T-51 | "sem resposta há X dias" |
 | `atualizado_em` | `timestamptz` | | T-14 | |
 
 - Colunas de outras fases entram por migração nova (`alter table … add column`) quando a fase precisar.
 - O follow-up padrão de 30 dias fica como `default 30` de `clientes.follow_up_dias` (T-18), não aqui.
 - A fórmula da lauda (`× 1,15 / 160`) e o arredondamento para múltiplo de R$ 5 são **regra de domínio**, não configuração.
-- Acesso (T-14): leitura coordenação, comercial, financeiro; gravação coordenação; executor não lê.
+- Acesso (T-14): leitura coordenação, comercial, financeiro; gravação coordenação; executor não lê. As colunas da T-51 têm checks (percentuais 0..999,99; folgas `>= 0`; ritmos por dia e por minuto `>= 1`) e `grant update` por coluna.
 
 **`assinaturas_consultores`**
 
@@ -698,38 +702,56 @@ Desenho da T-15:
 - T-18: `salvar_cliente(jsonb, timestamptz)`.
 - T-19: `perfil_atual()`, `pessoa_atual_id()` e `pessoas_protege_coordenacao()` redefinidas, `proteger_colunas_login()`, `login_autor_valido(uuid)`, `login_vincular(...)`, `login_registrar_senha(...)`, `login_definir_desativado(...)`.
 - T-42 (N-10): `proximo_numero(tipo_contador)` e `liberar_numero(tipo_contador, integer, text)`; internas `numero_em_uso(tipo_contador, integer)`, `numero_maximo_em_uso(tipo_contador)`, `numeracao_tabela(tipo_contador)` e o gatilho `contadores_antes_de_alterar()` (§12). Nenhuma tem `execute` para papel do app; só `liberar_numero` para a `service_role`.
+- T-51 (N-19, Fase 2): `salvar_orcamento(jsonb, timestamptz)`, `orcamento_tem_job(uuid)`; internas `orcamento_do_item(uuid)`, `orcamento_do_destino(uuid)`; gatilhos `orcamentos_numero()` e `orcamentos_protege()` (§5). Internas e gatilhos sem `execute` para ninguém.
 
 ---
 
-## 5. Fase 2: orçamentos (esboço)
+## 5. Fase 2: orçamentos
 
-Estrutura (D21, D22): `orcamentos` → `orcamento_opcoes` (≥ 1) → `orcamento_itens` → `orcamento_item_destinos` / `orcamento_item_arquivos` / `orcamento_item_extras` / `orcamento_item_eventos`. Itens, arquivos e destinos são **os mesmos registros** usados pelo job (sem cópia). Status do orçamento **calculado** em `src/domain` (A completar, Aguardando fornecedor, Aguardando cliente se #14 confirmar, Pronto para envio, Aguardando aprovação, Aprovado, Arquivado).
+Criado na T-51 (N-19), migrações `20261206190000_orcamentos.sql` (estrutura, permissões, auditoria), `20261206190100_salvar_orcamento.sql` (gravação) e `20261206190200_salvar_orcamento_clique_duplo.sql` (proteção contra clique duplo, revisão do PR #41). Decisões D1 a D11 e regras R10 a R13 na spec `gestao/tarefas/T-51.md`. Conversão entre o formato do domínio e o do banco: `src/domain/orcamento/gravacao.ts`; leitura e gravação no app: `src/lib/orcamentos.ts`.
 
-**`orcamentos`** (campos principais)
-- Identificação: `numero integer not null unique` (gerado ao primeiro salvamento, §12), `numero_legado text` (orçamentos antigos com "U"), `id_legado`, `origem`.
-- Cliente: `cliente_id uuid not null` (nome digitado cria cliente `pendente`), `solicitante_id uuid` (FK `cliente_solicitantes`) e `solicitante_nome text` (quando não cadastrado), `consultor_id`, `coordenador_id` (FK `pessoas`), `canal text` (lista a definir; pode virar tabela de referência), `recebido_em date`.
-- Valores: `moeda`, `urgente boolean`, `urgencia_pct numeric(6,2)`, `desconto_tipo tipo_valor`, `desconto_pct numeric(6,2)`, `desconto_valor numeric(14,2)`, `bv_tipo tipo_valor`, `bv_valor` (como em `clientes`), `valor_minimo numeric(14,2)` (cópia do cliente, congela na aprovação), `dispensa_minimo boolean`, `valor_por_arquivo boolean`, `opcoes_mesmos_arquivos boolean`.
-- Pagamento (cópia do cliente, editável): `condicao_pagamento`, `condicao_modo modo_cobranca`, `condicao_dias`, `fora_o_mes`, `condicao_texto`, `documento_fiscal`, `forma_pagamento` (mesmos nomes de `clientes`).
-- Prazo: `prazo_tipo prazo_tipo` (`ideal`, `fatal`, `data`), `prazo date`, `prazo_hora time`, `prazo_dias smallint`, `prazo_cliente date`, `prazo_cliente_dias smallint`, `prazo_manual boolean`.
-- Prévia: `previa boolean`, `previa_paginas integer`, `previa_descricao text`.
-- Texto: `obs`, `obs_faturamento`.
-- Marcos: `criado_em`, `enviado_em`, `arquivado_em`, `motivo_arquivamento` (aprovado = existe `jobs` ativo). Possível `aguarda_cliente boolean` (#14).
+Estrutura (D21, D22): `orcamentos` → `orcamento_opcoes` → `orcamento_itens` → `orcamento_item_destinos` (→ `orcamento_destino_profissionais`) / `orcamento_item_arquivos` / `orcamento_item_extras` / `orcamento_item_eventos` / `orcamento_item_paginas_previstas`. Itens, arquivos e destinos são **os mesmos registros** usados pelo job (sem cópia). Status do orçamento **calculado** em `src/domain` (A completar, Aguardando fornecedor, Aguardando cliente se #14 confirmar, Pronto para envio, Aguardando aprovação, Aprovado, Arquivado).
 
-**`orcamento_opcoes`**: `orcamento_id`, `numero smallint` (`unique (orcamento_id, numero)`), `escolhida boolean` (índice único parcial: uma escolhida), `total_sistema numeric(14,2)`, `total_manual numeric(14,2)` (prevalece), `moeda`, `prazo_dias`, `prazo date`. Sem opções = 1 opção. Total listado = menor opção; prazo geral = maior (domínio).
+**Moeda em cada linha com valor (D2).** `orcamentos`, `orcamento_opcoes`, `orcamento_itens`, `orcamento_item_destinos` e `orcamento_item_extras` têm `moeda`, garantida por FK composta `(pai_id, moeda) → pai(id, moeda) on update cascade on delete restrict` em cadeia: trocar a moeda do orçamento propaga no banco. A cotação tem a moeda **própria** do fornecedor (`fornecedor_moeda`), e os intérpretes seguem essa moeda pela FK `(destino_id, moeda) → orcamento_item_destinos(id, fornecedor_moeda)`.
 
-**`orcamento_itens`**: `opcao_id`, `ordem`, `servico servico` (enum §11), `idioma_origem` (FK `idiomas`), `idiomas_origem_extra text[]` ("+ idioma"), `formatacao formatacao`, `formatacao_preco_unitario numeric(14,4)`, `formatacao_todos_arquivos boolean`, `formatacao_qtd_arquivos integer`, `unidade unidade`, `quantidade numeric(12,2)`, `preco_sugerido numeric(14,4)` (para saber se o consultor alterou), `palavras`, `paginas`, `imagens` (`integer`), `entrega entrega`, `legendagem legendagem` (nulo = sem), `legenda_antes boolean`, `legenda_segundos integer`, `mesmo_arquivo_anterior boolean` (nunca em juramentada: `check`), `dupla_grupo uuid` + `dupla_etapa smallint` (1 | 2), `dupla_direta boolean`, `sem_taxa_arquivo boolean`, `prazo_dias smallint`. Preço de vídeo (`vPreco`/`vUn`) detalhado na fase.
+**`orcamentos`** (cabeçalho)
 
-**`orcamento_item_destinos`**: `item_id`, `idioma_destino`, `ordem`, `preco_unitario numeric(14,4)`, `taxa_arquivo numeric(14,2)`, `subtotal numeric(14,2)` (gravado); cotação: `fornecedor_id` (FK `pessoas`), `fornecedor_valor numeric(14,2)`, `fornecedor_moeda moeda`, `fornecedor_prazo_du smallint`, `acrescimo_pct numeric(6,2)`, `estimada boolean`. A moeda do fornecedor é própria e pode diferir da do orçamento.
+| Grupo | Colunas | Regra |
+|---|---|---|
+| Identificação | `id`; `numero integer unique` (gatilho, §12); `numero_legado text unique` (orçamentos antigos com "U"); `id_legado text unique`; `origem` | `check (numero is not null or numero_legado is not null)`; `unique (id, moeda)` |
+| Cliente | `cliente_id uuid not null` FK `clientes`; `solicitante_id` FK `cliente_solicitantes`; `solicitante_nome text` (digitado, sem cadastro); `consultor_id`, `coordenador_id` FK `pessoas`; `canal text` (sem tela, G-8); `recebido_em date not null default hoje (São Paulo)` | a gravação confere: solicitante do mesmo cliente; consultor e coordenador da equipe interna |
+| Valores | `moeda not null default 'BRL'`; `mesmo_servico_e_par boolean` (nulo = não respondida); `com_opcoes` ("o cliente vai escolher"), `opcoes_mesmos_arquivos` (padrão sim), `valor_por_arquivo`, `urgente`, `dispensa_minimo` (`boolean not null`); `urgencia_pct numeric(6,2) not null default 0`; `desconto_tipo tipo_valor`, `desconto_pct numeric(6,2)` (0..100), `desconto_valor numeric(14,2)`; `bv_tipo tipo_valor not null default 'pct'`, `bv_valor numeric(14,2)` (nulo = sem B.V.; em % até 100); `total_manual numeric(14,2)` (D4); `valor_minimo numeric(14,2)` (só a N-31 grava) | percentuais 0..999,99; valores `>= 0` |
+| Pagamento (D5) | `condicao_pagamento` FK `condicoes_pagamento`, `condicao_dias integer`, `condicao_texto` (só com `outro`), `documento_fiscal not null default 'nf'`, `forma_pagamento` FK `formas_pagamento` | mesmos nomes de `clientes`; modo e "fora o mês" vêm de `condicoes_pagamento` |
+| Prazo | `prazo_tipo prazo_tipo`, `prazo date`, `prazo_hora time` (só `fatal`/`data`), `prazo_dias`, `prazo_cliente_dias smallint >= 0`, `prazo_cliente date`, `prazo_manual boolean` | prazo gravado não é recalculado |
+| Prévia e texto | `previa boolean`; `obs`, `obs_faturamento` | páginas previstas em tabela própria |
+| Marcos (sem grant: só funções) | `documento_final_em`, `valor_revisto_de/para/em` (os três juntos; N-27); `enviado_em` (T-52, N-27); `arquivado_em` + `motivo_arquivamento` (juntos; T-52) | |
+| Controle | `criado_por default pessoa_atual_id()`, `criado_em`, `atualizado_em` | |
 
-**`orcamento_item_arquivos`**: `item_id`, `ordem`, `nome`, `paginas`, `digitalizado boolean`, `imagens`, `duracao_seg`, `palavras` (`integer`); `nome_org text` (nome renomeado `ORG_01_job_…`, Fase 3). Se a taxa por arquivo se remove por arquivo (`docs/04`) ou por item (protótipo `semTaxa`), decide a Fase 2 (coluna `sem_taxa_arquivo` num dos dois lugares).
+Orçamento mínimo (contrato da T-52): só `cliente_id` é obrigatório; pode existir **sem opção e sem item**. A leitura trata "sem opção" como uma opção vazia; `salvar_orcamento` cria a opção 1 na primeira gravação.
 
-**`orcamento_item_extras`**: `item_id`, `tipo extra_tipo` (`cdt`, `apostila`, `reconhecimento_firma`, `etiqueta`, `taxa_servico`, `envio`), `quantidade`, `valor_unitario numeric(14,2)`, `moeda`, `acrescimo_pct`, `dias_uteis smallint`, `descricao` (meio de envio: Correios, Sedex, Motoboy).
+**`orcamento_opcoes`**: `orcamento_id`, `moeda` (FK composta), `numero smallint >= 1` com `unique (orcamento_id, numero) deferrable initially deferred` (renumerar na gravação), `total_sistema numeric(14,2)` (total da opção gravado para as listas, D3; subtotais por item e destino **não** são gravados), `prazo_dias`, `prazo date`, `prazo_cliente_dias`, `prazo_manual`. Sem "o cliente vai escolher" = 1 opção com todos os itens e prazos da opção nulos; com ele, uma opção por item (prazo da opção = prazo do item). `escolhida` fica para a N-31 (D11).
 
-**`orcamento_item_eventos`** (interpretação): `item_id`, `data date`, `inicio time`, `fim time`.
+**`orcamento_itens`**: `opcao_id`, `moeda` (FK composta), `ordem smallint >= 0` (posição global no orçamento; sem `unique`), `servico servico not null`, `idioma_origem` FK `idiomas`, `item_origem_de_id` FK `orcamento_itens` ("+ idioma" de origem; nunca ele mesmo), `dupla_grupo uuid` + `dupla_etapa smallint` (1 | 2; os dois juntos), `dupla_direta`, `mesmo_arquivo_anterior` (nunca em juramentada: check, R25), `palavras`, `quantidade_arquivos`, `paginas`, `imagens`, `formatacao_qtd_arquivos` (`integer >= 0`), `unidade unidade not null default 'palavra'`, `quantidade_manual numeric(12,2)`, `preco_sugerido numeric(14,4)`, `unidade_video unidade` (`lauda` ou `palavra`), `videos_duracao_seg integer[] not null default '{}'` (D8; nulo no elemento = sem duração), `formatacao formatacao`, `formatacao_preco_unitario numeric(14,4)`, `formatacao_todos_arquivos` (padrão sim), `formatacao_conferida`, `paginas_parciais`, `sem_taxa_arquivo` (a taxa por arquivo é removida **por item**, como no protótipo), `entrega entrega` (só juramentada), `legenda`, `legendagem legendagem` (só com legenda), `legenda_antes`, `minutos_legenda numeric(8,2)`.
 
-**`modelos_documento`** (D23): `nome`, `arquivo_path` (Storage), `ativo`. **`orcamento_documentos`**: `orcamento_id`, `tipo` (`docx`, `pdf`), `numero_impresso integer` (teste: igual a `orcamentos.numero`, `docs/12` §4), `path`, `gerado_em`, `gerado_por`.
+**`orcamento_item_destinos`**: `item_id`, `moeda` (FK composta; a do orçamento), `ordem`, `idioma_destino` FK `idiomas` (nulo no serviço sem par), `preco_unitario`, `preco_video`, `preco_legenda_minuto` (`numeric(14,4) >= 0`). Cotação: `fornecedor_id` FK `pessoas` (externo), `fornecedor_valor numeric(14,2)` (na moeda do fornecedor), `fornecedor_moeda moeda`, `fornecedor_prazo_du smallint`, `acrescimo_pct numeric(6,2)` (nulo = padrão da configuração), `valor_cliente_manual numeric(14,2)` (na moeda do orçamento, R23), `estimada boolean`. **Cotação existe ⇔ `fornecedor_moeda` preenchida** (D6; check: sem moeda, o resto da cotação vazio). Na interpretação, `fornecedor_id` e `fornecedor_valor` ficam vazios e o valor é a soma dos intérpretes (D7). `unique (id, fornecedor_moeda)` (alvo dos intérpretes).
 
-Acesso: coordenação e comercial leem e gravam; financeiro lê; executor não lê. Auditoria em todas, menos `orcamento_documentos`.
+**`orcamento_destino_profissionais`** (intérpretes, R17): `destino_id`, `moeda` (a do fornecedor do destino, FK composta), `ordem`, `pessoa_id` FK `pessoas` (externo; nulo até escolher), `valor numeric(14,2)` (nulo = sem valor).
+
+**`orcamento_item_arquivos`** (R19): `item_id`, `ordem`, `nome` (nulo ou não vazio), `paginas`, `imagens`, `palavras` (digitadas), `palavras_word` (contadas no Word), `duracao_seg` (`integer >= 0`), `digitalizado boolean` (nulo = desconhecido), `selecao_paginas text` ("1-3, 6"). Sem valor, sem moeda. `nome_org` fica para a N-28 (D11).
+
+**`orcamento_item_extras`** (R22): `item_id`, `moeda` (FK composta), `tipo extra_tipo`, `unique (item_id, tipo)`, `quantidade integer` (só apostilamento avulso), `valor numeric(14,2)` (apostila e reconhecimento: por unidade, nulo = padrão do cartório; CDT, taxa de serviço e envio: total), `acrescimo_pct numeric(6,2)` (nulo = padrão), `dias_uteis smallint` ("+ dias úteis"), `meio_envio meio_envio` (só no envio). Etiqueta = linha sem valor. Apostilamento avulso = linhas `apostila` + `taxa_servico`.
+
+**`orcamento_item_eventos`** (interpretação, R30): `item_id`, `ordem`, `data date`, `inicio time`, `fim time` (vazios aceitos no rascunho).
+
+**`orcamento_item_paginas_previstas`** (prévia, R16): `item_id`, `ordem`, `descricao`, `paginas`, `palavras` (`integer >= 0`).
+
+**Gatilhos**: `tocar_atualizado_em` nas 9; `orcamentos_numero()` (`before insert`, `security definer`): sem `numero` nem `numero_legado`, pega `proximo_numero('orcamento')`; quem não tem perfil de gravação não chega a pegar número (a política recusa). `orcamentos_protege()` (`before update`): `numero`, `numero_legado`, `origem`, `criado_em` e `criado_por` não mudam; `id_legado` só de nulo para preenchido.
+
+**Gravação: `salvar_orcamento(dados jsonb, atualizado_em_esperado timestamptz default null) returns jsonb`** (`security definer`; coordenação e comercial). Grava o orçamento inteiro numa transação e devolve `{ id, numero, atualizado_em }`. Cada lista do envio é o conjunto completo: o que é do orçamento e não veio é **apagado** (exceção da regra 7, §1.10 C, aplicada provisoriamente; a auditoria guarda a linha inteira com o autor). Confere: perfil; trava (`for update` + `atualizado_em_esperado`, erro `PT409` "alterado por outra pessoa"); posse (nenhum id do envio pode ser de outro orçamento), refeita no orçamento novo **depois** de inserir o cabeçalho, para o clique duplo em "Salvar" não criar um segundo orçamento vazio: a segunda gravação espera a primeira no contador e recebe `PT409` "Este orçamento já foi salvo", e o número volta (isso exige que a tela mande os mesmos ids nos dois cliques); cliente, solicitante, consultor, coordenador, fornecedor e intérprete; "+ idioma" apontando para um item principal do mesmo orçamento; versão dupla com as duas etapas. Grava só o que mudou (histórico sem linhas vazias) e nunca os marcos nem o número, mesmo que venham no envio. Não cria cadastros (a tela chama antes as funções da T-52). Depois de existir job (`orcamento_tem_job`), só a coordenação grava, e nada se remove por aqui (a N-45 abre a exceção). Erros saem em português (`P0001`).
+
+Acesso (D1): as 9 tabelas são lidas por coordenação, comercial e financeiro; executor não lê nada (§3.3). No cabeçalho, coordenação e comercial inserem e alteram **só as colunas editáveis** (grant por coluna; marcos e número sem grant); depois de aprovado, só a coordenação altera. As 8 tabelas filhas só se gravam por `salvar_orcamento`. Ninguém tem `delete`. Chave de serviço: `select`, `insert`, `update` (importação da Fase 7). Auditoria com valores nas 9. Teste de permissões (T-04): casos das 9 tabelas, de `salvar_orcamento` e de `orcamento_tem_job` em `scripts/rls/casos/`. Dados de teste: bloco `orcamentos` (11 casos de borda).
+
+Fica para outras tarefas (D11): `modelos_documento` e `orcamento_documentos` (D23; N-34), `orcamento_opcoes.escolhida` (N-31), `orcamentos.aguarda_cliente` (#14), visão de lista e Realtime (T-53).
 
 ---
 
@@ -824,12 +846,14 @@ Acesso: financeiro e coordenação gravam o financeiro; comercial emite nota (gr
 | `tipo_valor` | `pct`, `valor` | `docs/04` (B.V. do cliente; desconto do orçamento na Fase 2) | T-18 |
 | `servico_preco` | `simples`, `juramentada`, `revisao`, `diagramacao_pagina`, `imagem` | protótipo `tab`, `precoPag` (diagramação ou editoração, por página), `precoImg` (l. 272, 1824) | T-18 |
 | `unidade` | `palavra`, `lauda`, `pagina`, `documento`, `imagem`, `minuto`, `hora` | `docs/04`; `UNIDADES` l. 376 (+ `imagem` do `precoImg`) | T-18 |
-| `servico` | `simples`, `juramentada`, `certificada`, `revisao`, `video`, `transcricao`, `interpretacao`, `apostilamento` | `docs/04`, `docs/05`; `SERVICOS` l. 152, `MONO` l. 152 | Fase 2 |
-| `formatacao` | `nao_aplicavel`, `diagramacao`, `imagens_diagramadas`, `imagens_texto_corrido`, `texto_corrido`, `editoracao` | `docs/04`; `FORMATACOES` l. 164 (as do histórico, `docs/12` §4, decididas na Fase 2) | Fase 2 |
-| `entrega` | `digital`, `fisico` | `docs/04`; `ENTREGAS` l. 364 (combinações viram extras) | Fase 2 |
-| `extra_tipo` | `cdt`, `apostila`, `reconhecimento_firma`, `etiqueta`, `taxa_servico`, `envio` | `docs/04`, `docs/12` §2; `ENTX` l. 171 | Fase 2 |
-| `legendagem` | `srt`, `queimada` | `docs/04` | Fase 2 |
-| `prazo_tipo` | `ideal`, `fatal`, `data` | `docs/04` (`pzModo`) | Fase 2 |
+| `servico` | `simples`, `juramentada`, `certificada`, `revisao`, `video`, `transcricao`, `interpretacao`, `apostilamento` | `docs/04`, `docs/05`; `SERVICOS` l. 152, `MONO` l. 152 | T-51 |
+| `formatacao` | `nao_aplicavel`, `diagramacao`, `imagens_diagramadas`, `imagens_texto_corrido`, `texto_corrido`, `editoracao` | `docs/04`; `FORMATACOES` l. 164 (as do histórico, `docs/12` §4, decididas na Fase 2) | T-51 |
+| `entrega` | `digital`, `fisico` | `docs/04`; `ENTREGAS` l. 364 (combinações viram extras) | T-51 |
+| `extra_tipo` | `cdt`, `apostila`, `reconhecimento_firma`, `etiqueta`, `taxa_servico`, `envio` | `docs/04`, `docs/12` §2; `ENTX` l. 171 | T-51 |
+| `meio_envio` | `correios`, `motoboy` | protótipo (envio "Sedex" importa como `correios`) | T-51 |
+| `legendagem` | `srt`, `queimada` | `docs/04` | T-51 |
+| `prazo_tipo` | `ideal`, `fatal`, `data` | `docs/04` (`pzModo`) | T-51 |
+| `motivo_arquivamento` | `recusado`, `sem_resposta`, `descartado` | `docs/04` (arquivar); `descartado` = orçamento criado por engano (contrato da T-52) | T-51 |
 | `tipo_documento_gerado` | `docx`, `pdf` | D23 | Fase 2 |
 | `origem_etapa` | `gerada`, `correcao` | `docs/12` §2 Correções | Fase 3 |
 | `prazo_origem` | `manual`, `standby`, `pedido` | `docs/03`, `docs/05` | Fase 3 |
@@ -1053,21 +1077,21 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `dscTipo` | `orcamentos.desconto_tipo` (`tipo_valor`) |
 | `dscPct` | `orcamentos.desconto_pct` |
 | `desconto` | `orcamentos.desconto_valor` |
-| `bv` | descartado: `orcamentos.bv_tipo` não nulo |
+| `bv` | descartado: tem B.V. = `orcamentos.bv_valor` não nulo (`bv_tipo` é sempre preenchido) |
 | `bvTipo`, `bvVal` | `orcamentos.bv_tipo`, `bv_valor` |
 | `valMin` | `orcamentos.valor_minimo` |
 | `semMin` | `orcamentos.dispensa_minimo` |
 | `totalSist` | `orcamento_opcoes.total_sistema` |
-| `totalMan` | `orcamento_opcoes.total_manual` |
-| `opcoes` | descartado: "tem opções" = mais de uma linha em `orcamento_opcoes` (no protótipo cada item é uma opção) |
+| `totalMan` | `orcamentos.total_manual` (do pedido, como no protótipo; T-51 D4) |
+| `opcoes` | `orcamentos.com_opcoes` (caixa "o cliente vai escolher"); com ela e mais de um item, cada item é uma opção |
 | `opcMesmo` | `orcamentos.opcoes_mesmos_arquivos` |
 | `opcEscolhida` | `orcamento_opcoes.escolhida` e `jobs.opcao_id` |
 | `valArq` | `orcamentos.valor_por_arquivo` |
-| `cond.modo` | `orcamentos.condicao_modo` (`fatura` → `nota` + `documento_fiscal = 'invoice'`, #12) |
+| `cond.modo` | descartado: vem de `condicoes_pagamento.modo` da condição escolhida (`fatura` → condição de nota + `documento_fiscal = 'invoice'`, #12; T-51 D5) |
 | `cond.cpgTxt` | `orcamentos.condicao_pagamento` (por texto) e `condicao_texto` em "outro" |
 | `cond.dias` | `orcamentos.condicao_dias` |
 | `cond.doc` | `orcamentos.documento_fiscal` |
-| `cond.dfm` | `orcamentos.fora_o_mes` |
+| `cond.dfm` | descartado: vem de `condicoes_pagamento.fora_o_mes` (condição `dfm30`; T-51 D5) |
 | `formaPag` | `orcamentos.forma_pagamento` |
 | `obs` | `orcamentos.obs` |
 | `obsFat` | `orcamentos.obs_faturamento` |
@@ -1085,8 +1109,9 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `stbyMotivo`, `stbyDesde` | `standby_periodos.motivo`, `inicio` (período aberto) |
 | `stbyHist[]` (`de`, `ate`, `motivo`, `dias`) | `standby_periodos` (`inicio`, `fim`, `motivo`, `dias_uteis_parados`; `prorrogacao_aplicada_em` preenchido) |
 | `pronto`, `prontoEm` | `jobs.pronto_em` |
-| `previa` | `orcamentos.previa` (+ `previa_paginas`, `previa_descricao`) |
-| `valRevisto` | `jobs.valor_revisto_em` |
+| `previa` | `orcamentos.previa` (páginas previstas em `orcamento_item_paginas_previstas`, por item) |
+| `docFinalEm` | `orcamentos.documento_final_em` (só a função da N-27 grava) |
+| `valRevisto` | `orcamentos.valor_revisto_de`, `valor_revisto_para`, `valor_revisto_em` (só a N-27 grava) |
 | `orgRenomeado` | `jobs.arquivos_renomeados` |
 | `pastaTransferida` | `jobs.pasta_transferida` |
 | `pagamentos[]` (`valor`, `data`, `forma`, …) | `recebimentos` |
@@ -1106,12 +1131,14 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 |---|---|
 | `servico` | `orcamento_itens.servico` |
 | `de` | `orcamento_itens.idioma_origem` |
-| `deMais` | `orcamento_itens.idiomas_origem_extra` |
+| `deMais` | item próprio com `orcamento_itens.item_origem_de_id` apontando para o principal ("+ idioma" de origem) |
 | `para`, `paras[]` | `orcamento_item_destinos.idioma_destino` (uma linha por destino) |
 | `desc` (nomes separados por `;`) | `orcamento_item_arquivos.nome` |
 | `arquivos` | descartado: contagem de `orcamento_item_arquivos` (sem nomes, a importação cria "Arquivo 1…n") |
 | `arqPags[]` (`nome`, `pags`, `scan`, `imgs`, `dur`) | `orcamento_item_arquivos` (`nome`, `paginas`, `digitalizado`, `imagens`, `duracao_seg`) |
-| `arqPal[]` (`nome`, `pal`) | `orcamento_item_arquivos.palavras` |
+| `arqPal[]` (`nome`, `pal`) | `orcamento_item_arquivos.palavras` (digitadas); `palW` → `palavras_word` (contadas no Word) |
+| `videos[]` (min/seg) | `orcamento_itens.videos_duracao_seg` (segundos; nulo = sem duração) |
+| `prev` (páginas previstas) | `orcamento_item_paginas_previstas` |
 | `palavras` | `orcamento_itens.palavras` |
 | `paginas` | `orcamento_itens.paginas` |
 | `imagens` | `orcamento_itens.imagens` |
@@ -1120,31 +1147,32 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `fmtTodos` | `orcamento_itens.formatacao_todos_arquivos` |
 | `fmtArqs` | `orcamento_itens.formatacao_qtd_arquivos` |
 | `un` | `orcamento_itens.unidade` |
-| `qtd` | `orcamento_itens.quantidade` |
+| `qtd` | `orcamento_itens.quantidade_manual` |
 | `preco` | `orcamento_item_destinos.preco_unitario` (destino único) |
 | `precoAutoV` | `orcamento_itens.preco_sugerido` |
 | `precosL[]` | `orcamento_item_destinos.preco_unitario` (por destino) |
-| `taxasArq[]` | `orcamento_item_destinos.taxa_arquivo` |
-| `semTaxa` | `orcamento_itens.sem_taxa_arquivo` (ou por arquivo, Fase 2) |
+| `taxasArq[]` | descartado: a taxa por arquivo é calculada (`taxas_arquivo` × arquivos) |
+| `semTaxa` | `orcamento_itens.sem_taxa_arquivo` (por item, como no protótipo; T-51) |
 | `entrega` | `orcamento_itens.entrega` + `orcamento_item_extras` (CDT, apostila, reconhecimento, etiqueta) |
-| `envio` | `orcamento_item_extras` (`tipo = 'envio'`, `descricao`) |
+| `envio` | `orcamento_item_extras` (`tipo = 'envio'`, `meio_envio`: "Correios" e "Sedex" → `correios`, "Motoboy" → `motoboy`) |
 | `envDias` | `orcamento_item_extras.dias_uteis` (envio) |
 | `cdtDias`, `apoDias`, `recDias` | `orcamento_item_extras.dias_uteis` (cdt, apostila, reconhecimento) |
-| `xCdt`, `xApo`, `xRec` | `orcamento_item_extras.valor_unitario` (cdt, apostila, reconhecimento) |
+| `xCdt`, `xApo`, `xRec` | `orcamento_item_extras.valor` (CDT: total; apostila e reconhecimento: por unidade, nulo = padrão do cartório) |
 | `xTaxa` | `orcamento_item_extras` (`taxa_servico`) |
-| `xEnvio` | `orcamento_item_extras` (`envio`).`valor_unitario` |
-| `legenda` | `orcamento_itens.legendagem` não nulo |
+| `xEnvio` | `orcamento_item_extras` (`envio`).`valor` |
+| `legenda` | `orcamento_itens.legenda` |
 | `legTipo` | `orcamento_itens.legendagem` (`srt`, `queimada`) |
 | `legOrd` | `orcamento_itens.legenda_antes` |
 | `mesmo` | `orcamento_itens.mesmo_arquivo_anterior` |
 | `etapa` (1 ou 2) | `orcamento_itens.dupla_etapa` |
 | `dupla` | `orcamento_itens.dupla_grupo` |
 | `direto` | `orcamento_itens.dupla_direta` |
-| `cots[destino]` (`forn`, `valor`, `prazo`, `pct`, `estimado`) | `orcamento_item_destinos` (`fornecedor_id`, `fornecedor_valor` + `fornecedor_moeda`, `fornecedor_prazo_du`, `acrescimo_pct`, `estimada`); nome sem cadastro cria `pessoas` EXT `pendente` |
+| `cots[destino]` (`forn`, `valor`, `prazo`, `pct`, `estimado`) | `orcamento_item_destinos` (`fornecedor_id`, `fornecedor_valor` + `fornecedor_moeda`, `fornecedor_prazo_du`, `acrescimo_pct`, `estimada`; valor ao cliente digitado em `valor_cliente_manual`); nome sem cadastro cria `pessoas` EXT `pendente` |
+| `cots[destino].pros[]` (intérpretes) | `orcamento_destino_profissionais` (`pessoa_id`, `valor`) |
 | `tj` (texto, ex.: `0609 Liv B-2026`) | `tjs` + `livros_tj` (texto interpretado na importação) |
 | `tjDe`, `tjAte` | `tjs.numero` (um por arquivo, de `tjDe` a `tjAte`) |
 | `tjLivro` | `tjs.livro_id` (`livros_tj.nome`) |
-| `pzDias` | `orcamento_itens.prazo_dias` |
+| `pzDias` | `orcamento_opcoes.prazo_dias` (com "o cliente vai escolher", cada item é uma opção) |
 | `prazoOpc` | `orcamento_opcoes.prazo` |
 
 ### 15.6 Processo (`procs[]`) e partes
@@ -1274,7 +1302,7 @@ Avisos antigos já lidos podem simplesmente não ser importados (decisão da Fas
 
 Outras em aberto:
 - **Fase 1** (rodada pós-migração; provisório indicado): `pessoas.obs`, e-mail e telefone de externos são legíveis por todos os logados, inclusive executores (pergunta 10 da T-16; provisório: mantém a política atual de `pessoas`; alternativa sem mudar outras tabelas: mover contato e observação de externos para `externos`, que o executor não lê). "Vivian e Jeferson só assinam" (`docs/06`) não tem dado próprio: a elegibilidade de externo vem de categorias e pares (T-17); decidir na Fase 3 se vira capacidade do externo.
-- **Fase 2**: reaproveitar números livres de orçamento (orçamento nunca se apaga); moeda da cotação quando o orçamento é USD e como chegar ao preço ao cliente; remoção da taxa por arquivo por item ou por arquivo; canal do orçamento como lista; formatações e entregas do histórico (Editoração com/sem minuta, Bicolunado, Caso especial).
+- **Fase 2**: reaproveitar números livres de orçamento (orçamento nunca se apaga); canal do orçamento como lista; formatações e entregas do histórico (Editoração com/sem minuta, Bicolunado, Caso especial). Resolvidos ou provisórios na T-51: moeda da cotação quando o orçamento é USD (a cotação tem moeda própria e o valor ao cliente digitado fica na moeda do orçamento, `valor_cliente_manual`); taxa por arquivo removida **por item** (`sem_taxa_arquivo`, como no protótipo); apagar filhos de orçamento não aprovado (§1.10 C, provisório); "+ idioma" de origem e versão dupla conferidos no **mesmo orçamento**, não na mesma opção (com "o cliente vai escolher" cada item é uma opção, então o filho e o principal podem cair em opções diferentes; a tela decide como exibir); #14 (`aguarda_cliente`) não criado.
 - **Fase 3**: colunas `tipos_etapa.recebe_palavras` e `preparacao` e `idiomas.tj_so_na_assinatura` (por `alter table`). "Cancelar aprovação" guarda o job com `aprovacao_desfeita_em` e libera o número (proposta deste documento; alternativa: apagar o job se nenhuma etapa começou, o que exigiria exceção à regra 7).
 - **Fase 5**: conversão de moeda na margem (receita USD × custo BRL): guardar taxa de câmbio por job ou mostrar margem por moeda; parcelamento "30/60 dias"; se o comercial vê metas.
 
@@ -1311,6 +1339,7 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 | T-18 | enums `tipo_cliente`, `documento_fiscal`, `tipo_valor`, `servico_preco`, `unidade`, `modo_cobranca`; `condicoes_pagamento`; formas do cliente em `formas_pagamento` (`on conflict`); `clientes`, `cliente_solicitantes`, `cliente_precos` (FK para `idiomas` direto), `cliente_dados_fiscais`; `salvar_cliente()` | reaproveita `moeda`, `direcao`, `origem_registro`, `idiomas`, `formas_pagamento` |
 | T-19 | `pessoas.login_desativado_em`; gatilho `pessoas_protege_login`; `perfil_atual()` redefinida; funções `login_*` | nenhuma tabela nova |
 | T-42 (N-10) | enum `tipo_contador`; `contadores`, `numeros_livres`; `proximo_numero()`, `liberar_numero()`, `numero_em_uso()`, `numero_maximo_em_uso()`, `numeracao_tabela()`; gatilho `contadores_antes_de_alterar()` (ajuste auditado); `src/domain/numeracao.ts` | contrato com N-19, N-31, N-21 e T-23 em §12 |
+| T-51 (N-19) | enums `servico`, `formatacao`, `entrega`, `extra_tipo`, `meio_envio`, `legendagem`, `prazo_tipo`, `motivo_arquivamento`; 10 colunas em `configuracao_empresa`; as 9 tabelas do orçamento (§5); `salvar_orcamento()`, `orcamento_tem_job()`; gatilhos `orcamentos_numero()`, `orcamentos_protege()`; `src/domain/orcamento/gravacao.ts`, `src/lib/orcamentos.ts` | a T-52 reaproveita `orcamento_tem_job` e o enum `motivo_arquivamento`; a N-28 redefine `orcamento_tem_job` |
 | T-23 (numeração passou para a T-42/N-10, T-32 D-02; a T-23 fica só com a importação dos cadastros) | usa `id_legado`/`origem`; confere e corrige `contadores.ultimo` pelo ajuste auditado e, se a pergunta 4 permitir, importa os livres por `liberar_numero` (chave de serviço); opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
 
 ### 18.1.1 Decisões da consolidação das Fases 2 a 6 (T-32)

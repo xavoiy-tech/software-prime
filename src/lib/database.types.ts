@@ -434,49 +434,112 @@ export type Database = {
       }
       configuracao_empresa: {
         Row: {
+          acrescimo_cartorio_pct: number
+          acrescimo_cotacao_pct: number
           atualizado_em: string
           chave_pix: string | null
           cnpj: string | null
           criado_em: string
+          folga_fornecedor_du: number
+          folga_prazo_cliente_du: number
+          hora_padrao_fatal: string
           id: boolean
           imposto_padrao_pct: number | null
+          laudas_por_dia: number
+          minutos_por_dia: number
           moeda_precos: string
+          paginas_por_dia: number
+          palavras_por_minuto: number
           preco_apostila: number | null
           preco_reconhecimento_firma: number | null
           razao_social: string | null
+          sem_resposta_dias: number
           tipo_chave_pix: string | null
           titular_pix: string | null
         }
         ComputedFields: never
         Insert: {
+          acrescimo_cartorio_pct?: number
+          acrescimo_cotacao_pct?: number
           atualizado_em?: string
           chave_pix?: string | null
           cnpj?: string | null
           criado_em?: string
+          folga_fornecedor_du?: number
+          folga_prazo_cliente_du?: number
+          hora_padrao_fatal?: string
           id?: boolean
           imposto_padrao_pct?: number | null
+          laudas_por_dia?: number
+          minutos_por_dia?: number
           moeda_precos?: string
+          paginas_por_dia?: number
+          palavras_por_minuto?: number
           preco_apostila?: number | null
           preco_reconhecimento_firma?: number | null
           razao_social?: string | null
+          sem_resposta_dias?: number
           tipo_chave_pix?: string | null
           titular_pix?: string | null
         }
         Update: {
+          acrescimo_cartorio_pct?: number
+          acrescimo_cotacao_pct?: number
           atualizado_em?: string
           chave_pix?: string | null
           cnpj?: string | null
           criado_em?: string
+          folga_fornecedor_du?: number
+          folga_prazo_cliente_du?: number
+          hora_padrao_fatal?: string
           id?: boolean
           imposto_padrao_pct?: number | null
+          laudas_por_dia?: number
+          minutos_por_dia?: number
           moeda_precos?: string
+          paginas_por_dia?: number
+          palavras_por_minuto?: number
           preco_apostila?: number | null
           preco_reconhecimento_firma?: number | null
           razao_social?: string | null
+          sem_resposta_dias?: number
           tipo_chave_pix?: string | null
           titular_pix?: string | null
         }
         Relationships: []
+      }
+      contadores: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          criado_em: string
+          tipo: Database["public"]["Enums"]["tipo_contador"]
+          ultimo: number
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          criado_em?: string
+          tipo: Database["public"]["Enums"]["tipo_contador"]
+          ultimo: number
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          criado_em?: string
+          tipo?: Database["public"]["Enums"]["tipo_contador"]
+          ultimo?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contadores_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       externos: {
         Row: {
@@ -687,6 +750,782 @@ export type Database = {
           sigla?: string | null
         }
         Relationships: []
+      }
+      numeros_livres: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          id: string
+          liberado_em: string
+          liberado_por: string | null
+          motivo: string
+          numero: number
+          tipo: Database["public"]["Enums"]["tipo_contador"]
+          usado_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          liberado_em?: string
+          liberado_por?: string | null
+          motivo: string
+          numero: number
+          tipo: Database["public"]["Enums"]["tipo_contador"]
+          usado_em?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          liberado_em?: string
+          liberado_por?: string | null
+          motivo?: string
+          numero?: number
+          tipo?: Database["public"]["Enums"]["tipo_contador"]
+          usado_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "numeros_livres_liberado_por_fkey"
+            columns: ["liberado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orcamento_destino_profissionais: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          destino_id: string
+          id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          ordem: number
+          pessoa_id: string | null
+          valor: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          destino_id: string
+          id?: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          ordem: number
+          pessoa_id?: string | null
+          valor?: number | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          destino_id?: string
+          id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          ordem?: number
+          pessoa_id?: string | null
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_destino_profissionais_destino"
+            columns: ["destino_id", "moeda"]
+            isOneToOne: false
+            referencedRelation: "orcamento_item_destinos"
+            referencedColumns: ["id", "fornecedor_moeda"]
+          },
+          {
+            foreignKeyName: "orcamento_destino_profissionais_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orcamento_item_arquivos: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          digitalizado: boolean | null
+          duracao_seg: number | null
+          id: string
+          imagens: number | null
+          item_id: string
+          nome: string | null
+          ordem: number
+          paginas: number | null
+          palavras: number | null
+          palavras_word: number | null
+          selecao_paginas: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          digitalizado?: boolean | null
+          duracao_seg?: number | null
+          id?: string
+          imagens?: number | null
+          item_id: string
+          nome?: string | null
+          ordem: number
+          paginas?: number | null
+          palavras?: number | null
+          palavras_word?: number | null
+          selecao_paginas?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          digitalizado?: boolean | null
+          duracao_seg?: number | null
+          id?: string
+          imagens?: number | null
+          item_id?: string
+          nome?: string | null
+          ordem?: number
+          paginas?: number | null
+          palavras?: number | null
+          palavras_word?: number | null
+          selecao_paginas?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_item_arquivos_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_itens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orcamento_item_destinos: {
+        Row: {
+          acrescimo_pct: number | null
+          atualizado_em: string
+          criado_em: string
+          estimada: boolean
+          fornecedor_id: string | null
+          fornecedor_moeda: Database["public"]["Enums"]["moeda"] | null
+          fornecedor_prazo_du: number | null
+          fornecedor_valor: number | null
+          id: string
+          idioma_destino: string | null
+          item_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          ordem: number
+          preco_legenda_minuto: number | null
+          preco_unitario: number | null
+          preco_video: number | null
+          valor_cliente_manual: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          acrescimo_pct?: number | null
+          atualizado_em?: string
+          criado_em?: string
+          estimada?: boolean
+          fornecedor_id?: string | null
+          fornecedor_moeda?: Database["public"]["Enums"]["moeda"] | null
+          fornecedor_prazo_du?: number | null
+          fornecedor_valor?: number | null
+          id?: string
+          idioma_destino?: string | null
+          item_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          ordem: number
+          preco_legenda_minuto?: number | null
+          preco_unitario?: number | null
+          preco_video?: number | null
+          valor_cliente_manual?: number | null
+        }
+        Update: {
+          acrescimo_pct?: number | null
+          atualizado_em?: string
+          criado_em?: string
+          estimada?: boolean
+          fornecedor_id?: string | null
+          fornecedor_moeda?: Database["public"]["Enums"]["moeda"] | null
+          fornecedor_prazo_du?: number | null
+          fornecedor_valor?: number | null
+          id?: string
+          idioma_destino?: string | null
+          item_id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          ordem?: number
+          preco_legenda_minuto?: number | null
+          preco_unitario?: number | null
+          preco_video?: number | null
+          valor_cliente_manual?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_item_destinos_fornecedor_id_fkey"
+            columns: ["fornecedor_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamento_item_destinos_idioma_destino_fkey"
+            columns: ["idioma_destino"]
+            isOneToOne: false
+            referencedRelation: "idiomas"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "orcamento_item_destinos_item"
+            columns: ["item_id", "moeda"]
+            isOneToOne: false
+            referencedRelation: "orcamento_itens"
+            referencedColumns: ["id", "moeda"]
+          },
+        ]
+      }
+      orcamento_item_eventos: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          data: string | null
+          fim: string | null
+          id: string
+          inicio: string | null
+          item_id: string
+          ordem: number
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          data?: string | null
+          fim?: string | null
+          id?: string
+          inicio?: string | null
+          item_id: string
+          ordem: number
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          data?: string | null
+          fim?: string | null
+          id?: string
+          inicio?: string | null
+          item_id?: string
+          ordem?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_item_eventos_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_itens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orcamento_item_extras: {
+        Row: {
+          acrescimo_pct: number | null
+          atualizado_em: string
+          criado_em: string
+          dias_uteis: number | null
+          id: string
+          item_id: string
+          meio_envio: Database["public"]["Enums"]["meio_envio"] | null
+          moeda: Database["public"]["Enums"]["moeda"]
+          quantidade: number | null
+          tipo: Database["public"]["Enums"]["extra_tipo"]
+          valor: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          acrescimo_pct?: number | null
+          atualizado_em?: string
+          criado_em?: string
+          dias_uteis?: number | null
+          id?: string
+          item_id: string
+          meio_envio?: Database["public"]["Enums"]["meio_envio"] | null
+          moeda: Database["public"]["Enums"]["moeda"]
+          quantidade?: number | null
+          tipo: Database["public"]["Enums"]["extra_tipo"]
+          valor?: number | null
+        }
+        Update: {
+          acrescimo_pct?: number | null
+          atualizado_em?: string
+          criado_em?: string
+          dias_uteis?: number | null
+          id?: string
+          item_id?: string
+          meio_envio?: Database["public"]["Enums"]["meio_envio"] | null
+          moeda?: Database["public"]["Enums"]["moeda"]
+          quantidade?: number | null
+          tipo?: Database["public"]["Enums"]["extra_tipo"]
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_item_extras_item"
+            columns: ["item_id", "moeda"]
+            isOneToOne: false
+            referencedRelation: "orcamento_itens"
+            referencedColumns: ["id", "moeda"]
+          },
+        ]
+      }
+      orcamento_item_paginas_previstas: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          descricao: string | null
+          id: string
+          item_id: string
+          ordem: number
+          paginas: number | null
+          palavras: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          descricao?: string | null
+          id?: string
+          item_id: string
+          ordem: number
+          paginas?: number | null
+          palavras?: number | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          descricao?: string | null
+          id?: string
+          item_id?: string
+          ordem?: number
+          paginas?: number | null
+          palavras?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_item_paginas_previstas_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_itens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orcamento_itens: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          dupla_direta: boolean
+          dupla_etapa: number | null
+          dupla_grupo: string | null
+          entrega: Database["public"]["Enums"]["entrega"] | null
+          formatacao: Database["public"]["Enums"]["formatacao"] | null
+          formatacao_conferida: boolean
+          formatacao_preco_unitario: number | null
+          formatacao_qtd_arquivos: number | null
+          formatacao_todos_arquivos: boolean
+          id: string
+          idioma_origem: string | null
+          imagens: number | null
+          item_origem_de_id: string | null
+          legenda: boolean
+          legenda_antes: boolean
+          legendagem: Database["public"]["Enums"]["legendagem"] | null
+          mesmo_arquivo_anterior: boolean
+          minutos_legenda: number | null
+          moeda: Database["public"]["Enums"]["moeda"]
+          opcao_id: string
+          ordem: number
+          paginas: number | null
+          paginas_parciais: boolean
+          palavras: number | null
+          preco_sugerido: number | null
+          quantidade_arquivos: number | null
+          quantidade_manual: number | null
+          sem_taxa_arquivo: boolean
+          servico: Database["public"]["Enums"]["servico"]
+          unidade: Database["public"]["Enums"]["unidade"]
+          unidade_video: Database["public"]["Enums"]["unidade"]
+          videos_duracao_seg: number[]
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          dupla_direta?: boolean
+          dupla_etapa?: number | null
+          dupla_grupo?: string | null
+          entrega?: Database["public"]["Enums"]["entrega"] | null
+          formatacao?: Database["public"]["Enums"]["formatacao"] | null
+          formatacao_conferida?: boolean
+          formatacao_preco_unitario?: number | null
+          formatacao_qtd_arquivos?: number | null
+          formatacao_todos_arquivos?: boolean
+          id?: string
+          idioma_origem?: string | null
+          imagens?: number | null
+          item_origem_de_id?: string | null
+          legenda?: boolean
+          legenda_antes?: boolean
+          legendagem?: Database["public"]["Enums"]["legendagem"] | null
+          mesmo_arquivo_anterior?: boolean
+          minutos_legenda?: number | null
+          moeda: Database["public"]["Enums"]["moeda"]
+          opcao_id: string
+          ordem: number
+          paginas?: number | null
+          paginas_parciais?: boolean
+          palavras?: number | null
+          preco_sugerido?: number | null
+          quantidade_arquivos?: number | null
+          quantidade_manual?: number | null
+          sem_taxa_arquivo?: boolean
+          servico: Database["public"]["Enums"]["servico"]
+          unidade?: Database["public"]["Enums"]["unidade"]
+          unidade_video?: Database["public"]["Enums"]["unidade"]
+          videos_duracao_seg?: number[]
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          dupla_direta?: boolean
+          dupla_etapa?: number | null
+          dupla_grupo?: string | null
+          entrega?: Database["public"]["Enums"]["entrega"] | null
+          formatacao?: Database["public"]["Enums"]["formatacao"] | null
+          formatacao_conferida?: boolean
+          formatacao_preco_unitario?: number | null
+          formatacao_qtd_arquivos?: number | null
+          formatacao_todos_arquivos?: boolean
+          id?: string
+          idioma_origem?: string | null
+          imagens?: number | null
+          item_origem_de_id?: string | null
+          legenda?: boolean
+          legenda_antes?: boolean
+          legendagem?: Database["public"]["Enums"]["legendagem"] | null
+          mesmo_arquivo_anterior?: boolean
+          minutos_legenda?: number | null
+          moeda?: Database["public"]["Enums"]["moeda"]
+          opcao_id?: string
+          ordem?: number
+          paginas?: number | null
+          paginas_parciais?: boolean
+          palavras?: number | null
+          preco_sugerido?: number | null
+          quantidade_arquivos?: number | null
+          quantidade_manual?: number | null
+          sem_taxa_arquivo?: boolean
+          servico?: Database["public"]["Enums"]["servico"]
+          unidade?: Database["public"]["Enums"]["unidade"]
+          unidade_video?: Database["public"]["Enums"]["unidade"]
+          videos_duracao_seg?: number[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_itens_idioma_origem_fkey"
+            columns: ["idioma_origem"]
+            isOneToOne: false
+            referencedRelation: "idiomas"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "orcamento_itens_item_origem_de_id_fkey"
+            columns: ["item_origem_de_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_itens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamento_itens_opcao"
+            columns: ["opcao_id", "moeda"]
+            isOneToOne: false
+            referencedRelation: "orcamento_opcoes"
+            referencedColumns: ["id", "moeda"]
+          },
+        ]
+      }
+      orcamento_opcoes: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          numero: number
+          orcamento_id: string
+          prazo: string | null
+          prazo_cliente_dias: number | null
+          prazo_dias: number | null
+          prazo_manual: boolean
+          total_sistema: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          numero: number
+          orcamento_id: string
+          prazo?: string | null
+          prazo_cliente_dias?: number | null
+          prazo_dias?: number | null
+          prazo_manual?: boolean
+          total_sistema?: number | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          numero?: number
+          orcamento_id?: string
+          prazo?: string | null
+          prazo_cliente_dias?: number | null
+          prazo_dias?: number | null
+          prazo_manual?: boolean
+          total_sistema?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_opcoes_orcamento"
+            columns: ["orcamento_id", "moeda"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id", "moeda"]
+          },
+        ]
+      }
+      orcamentos: {
+        Row: {
+          arquivado_em: string | null
+          atualizado_em: string
+          bv_tipo: Database["public"]["Enums"]["tipo_valor"]
+          bv_valor: number | null
+          canal: string | null
+          cliente_id: string
+          com_opcoes: boolean
+          condicao_dias: number | null
+          condicao_pagamento: string | null
+          condicao_texto: string | null
+          consultor_id: string | null
+          coordenador_id: string | null
+          criado_em: string
+          criado_por: string | null
+          desconto_pct: number | null
+          desconto_tipo: Database["public"]["Enums"]["tipo_valor"]
+          desconto_valor: number | null
+          dispensa_minimo: boolean
+          documento_final_em: string | null
+          documento_fiscal: Database["public"]["Enums"]["documento_fiscal"]
+          enviado_em: string | null
+          forma_pagamento: string | null
+          id: string
+          id_legado: string | null
+          mesmo_servico_e_par: boolean | null
+          moeda: Database["public"]["Enums"]["moeda"]
+          motivo_arquivamento:
+            | Database["public"]["Enums"]["motivo_arquivamento"]
+            | null
+          numero: number | null
+          numero_legado: string | null
+          obs: string | null
+          obs_faturamento: string | null
+          opcoes_mesmos_arquivos: boolean
+          origem: Database["public"]["Enums"]["origem_registro"]
+          prazo: string | null
+          prazo_cliente: string | null
+          prazo_cliente_dias: number | null
+          prazo_dias: number | null
+          prazo_hora: string | null
+          prazo_manual: boolean
+          prazo_tipo: Database["public"]["Enums"]["prazo_tipo"] | null
+          previa: boolean
+          recebido_em: string
+          solicitante_id: string | null
+          solicitante_nome: string | null
+          total_manual: number | null
+          urgencia_pct: number
+          urgente: boolean
+          valor_minimo: number | null
+          valor_por_arquivo: boolean
+          valor_revisto_de: number | null
+          valor_revisto_em: string | null
+          valor_revisto_para: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          arquivado_em?: string | null
+          atualizado_em?: string
+          bv_tipo?: Database["public"]["Enums"]["tipo_valor"]
+          bv_valor?: number | null
+          canal?: string | null
+          cliente_id: string
+          com_opcoes?: boolean
+          condicao_dias?: number | null
+          condicao_pagamento?: string | null
+          condicao_texto?: string | null
+          consultor_id?: string | null
+          coordenador_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          desconto_pct?: number | null
+          desconto_tipo?: Database["public"]["Enums"]["tipo_valor"]
+          desconto_valor?: number | null
+          dispensa_minimo?: boolean
+          documento_final_em?: string | null
+          documento_fiscal?: Database["public"]["Enums"]["documento_fiscal"]
+          enviado_em?: string | null
+          forma_pagamento?: string | null
+          id?: string
+          id_legado?: string | null
+          mesmo_servico_e_par?: boolean | null
+          moeda?: Database["public"]["Enums"]["moeda"]
+          motivo_arquivamento?:
+            | Database["public"]["Enums"]["motivo_arquivamento"]
+            | null
+          numero?: number | null
+          numero_legado?: string | null
+          obs?: string | null
+          obs_faturamento?: string | null
+          opcoes_mesmos_arquivos?: boolean
+          origem?: Database["public"]["Enums"]["origem_registro"]
+          prazo?: string | null
+          prazo_cliente?: string | null
+          prazo_cliente_dias?: number | null
+          prazo_dias?: number | null
+          prazo_hora?: string | null
+          prazo_manual?: boolean
+          prazo_tipo?: Database["public"]["Enums"]["prazo_tipo"] | null
+          previa?: boolean
+          recebido_em?: string
+          solicitante_id?: string | null
+          solicitante_nome?: string | null
+          total_manual?: number | null
+          urgencia_pct?: number
+          urgente?: boolean
+          valor_minimo?: number | null
+          valor_por_arquivo?: boolean
+          valor_revisto_de?: number | null
+          valor_revisto_em?: string | null
+          valor_revisto_para?: number | null
+        }
+        Update: {
+          arquivado_em?: string | null
+          atualizado_em?: string
+          bv_tipo?: Database["public"]["Enums"]["tipo_valor"]
+          bv_valor?: number | null
+          canal?: string | null
+          cliente_id?: string
+          com_opcoes?: boolean
+          condicao_dias?: number | null
+          condicao_pagamento?: string | null
+          condicao_texto?: string | null
+          consultor_id?: string | null
+          coordenador_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          desconto_pct?: number | null
+          desconto_tipo?: Database["public"]["Enums"]["tipo_valor"]
+          desconto_valor?: number | null
+          dispensa_minimo?: boolean
+          documento_final_em?: string | null
+          documento_fiscal?: Database["public"]["Enums"]["documento_fiscal"]
+          enviado_em?: string | null
+          forma_pagamento?: string | null
+          id?: string
+          id_legado?: string | null
+          mesmo_servico_e_par?: boolean | null
+          moeda?: Database["public"]["Enums"]["moeda"]
+          motivo_arquivamento?:
+            | Database["public"]["Enums"]["motivo_arquivamento"]
+            | null
+          numero?: number | null
+          numero_legado?: string | null
+          obs?: string | null
+          obs_faturamento?: string | null
+          opcoes_mesmos_arquivos?: boolean
+          origem?: Database["public"]["Enums"]["origem_registro"]
+          prazo?: string | null
+          prazo_cliente?: string | null
+          prazo_cliente_dias?: number | null
+          prazo_dias?: number | null
+          prazo_hora?: string | null
+          prazo_manual?: boolean
+          prazo_tipo?: Database["public"]["Enums"]["prazo_tipo"] | null
+          previa?: boolean
+          recebido_em?: string
+          solicitante_id?: string | null
+          solicitante_nome?: string | null
+          total_manual?: number | null
+          urgencia_pct?: number
+          urgente?: boolean
+          valor_minimo?: number | null
+          valor_por_arquivo?: boolean
+          valor_revisto_de?: number | null
+          valor_revisto_em?: string | null
+          valor_revisto_para?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamentos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_condicao_pagamento_fkey"
+            columns: ["condicao_pagamento"]
+            isOneToOne: false
+            referencedRelation: "condicoes_pagamento"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "orcamentos_consultor_id_fkey"
+            columns: ["consultor_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_coordenador_id_fkey"
+            columns: ["coordenador_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_forma_pagamento_fkey"
+            columns: ["forma_pagamento"]
+            isOneToOne: false
+            referencedRelation: "formas_pagamento"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "orcamentos_solicitante_id_fkey"
+            columns: ["solicitante_id"]
+            isOneToOne: false
+            referencedRelation: "cliente_solicitantes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       pessoa_capacidades: {
         Row: {
@@ -1123,6 +1962,14 @@ export type Database = {
       }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }
       faixas_validas: { Args: { f: Json }; Returns: boolean }
+      liberar_numero: {
+        Args: {
+          p_motivo: string
+          p_numero: number
+          p_tipo: Database["public"]["Enums"]["tipo_contador"]
+        }
+        Returns: boolean
+      }
       login_autor_valido: { Args: { p_autor: string }; Returns: boolean }
       login_definir_desativado: {
         Args: { p_autor: string; p_desativado: boolean; p_pessoa: string }
@@ -1142,14 +1989,40 @@ export type Database = {
         }
         Returns: undefined
       }
+      numeracao_tabela: {
+        Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
+        Returns: string
+      }
+      numero_em_uso: {
+        Args: {
+          p_numero: number
+          p_tipo: Database["public"]["Enums"]["tipo_contador"]
+        }
+        Returns: boolean
+      }
+      numero_maximo_em_uso: {
+        Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
+        Returns: number
+      }
+      orcamento_do_destino: { Args: { p_destino_id: string }; Returns: string }
+      orcamento_do_item: { Args: { p_item_id: string }; Returns: string }
+      orcamento_tem_job: { Args: { p_orcamento_id: string }; Returns: boolean }
       perfil_atual: {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["perfil"]
       }
       pessoa_atual_id: { Args: Record<PropertyKey, never>; Returns: string }
+      proximo_numero: {
+        Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
+        Returns: number
+      }
       salvar_cliente: {
         Args: { atualizado_em_esperado?: string; dados: Json }
         Returns: string
+      }
+      salvar_orcamento: {
+        Args: { atualizado_em_esperado?: string; dados: Json }
+        Returns: Json
       }
       salvar_pessoa_externa: {
         Args: {
@@ -1176,8 +2049,26 @@ export type Database = {
       categoria_externo: "simples" | "juramentada" | "interpretacao"
       direcao: "traducao" | "versao"
       documento_fiscal: "nf" | "invoice" | "sem"
+      entrega: "digital" | "fisico"
+      extra_tipo:
+        | "cdt"
+        | "apostila"
+        | "reconhecimento_firma"
+        | "etiqueta"
+        | "taxa_servico"
+        | "envio"
+      formatacao:
+        | "nao_aplicavel"
+        | "diagramacao"
+        | "imagens_diagramadas"
+        | "imagens_texto_corrido"
+        | "texto_corrido"
+        | "editoracao"
+      legendagem: "srt" | "queimada"
+      meio_envio: "correios" | "motoboy"
       modo_cobranca: "antecipado" | "nota" | "mensal"
       moeda: "BRL" | "USD"
+      motivo_arquivamento: "recusado" | "sem_resposta" | "descartado"
       origem_registro: "sistema" | "prototipo" | "planilha"
       pagamento_fornecedor_modo:
         | "aprovacao"
@@ -1187,7 +2078,17 @@ export type Database = {
         | "antecipado"
         | "combinado"
       perfil: "coordenacao" | "comercial" | "financeiro" | "executor"
+      prazo_tipo: "ideal" | "fatal" | "data"
       regra_executor: "capacidade" | "qualquer_executor" | "juramentado_do_par"
+      servico:
+        | "simples"
+        | "juramentada"
+        | "certificada"
+        | "revisao"
+        | "video"
+        | "transcricao"
+        | "interpretacao"
+        | "apostilamento"
       servico_preco:
         | "simples"
         | "juramentada"
@@ -1195,6 +2096,7 @@ export type Database = {
         | "diagramacao_pagina"
         | "imagem"
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
+      tipo_contador: "orcamento" | "job"
       tipo_pessoa: "INT" | "EXT"
       tipo_valor: "pct" | "valor"
       unidade:
@@ -1340,8 +2242,28 @@ export const Constants = {
       categoria_externo: ["simples", "juramentada", "interpretacao"],
       direcao: ["traducao", "versao"],
       documento_fiscal: ["nf", "invoice", "sem"],
+      entrega: ["digital", "fisico"],
+      extra_tipo: [
+        "cdt",
+        "apostila",
+        "reconhecimento_firma",
+        "etiqueta",
+        "taxa_servico",
+        "envio",
+      ],
+      formatacao: [
+        "nao_aplicavel",
+        "diagramacao",
+        "imagens_diagramadas",
+        "imagens_texto_corrido",
+        "texto_corrido",
+        "editoracao",
+      ],
+      legendagem: ["srt", "queimada"],
+      meio_envio: ["correios", "motoboy"],
       modo_cobranca: ["antecipado", "nota", "mensal"],
       moeda: ["BRL", "USD"],
+      motivo_arquivamento: ["recusado", "sem_resposta", "descartado"],
       origem_registro: ["sistema", "prototipo", "planilha"],
       pagamento_fornecedor_modo: [
         "aprovacao",
@@ -1352,7 +2274,18 @@ export const Constants = {
         "combinado",
       ],
       perfil: ["coordenacao", "comercial", "financeiro", "executor"],
+      prazo_tipo: ["ideal", "fatal", "data"],
       regra_executor: ["capacidade", "qualquer_executor", "juramentado_do_par"],
+      servico: [
+        "simples",
+        "juramentada",
+        "certificada",
+        "revisao",
+        "video",
+        "transcricao",
+        "interpretacao",
+        "apostilamento",
+      ],
       servico_preco: [
         "simples",
         "juramentada",
@@ -1361,6 +2294,7 @@ export const Constants = {
         "imagem",
       ],
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
+      tipo_contador: ["orcamento", "job"],
       tipo_pessoa: ["INT", "EXT"],
       tipo_valor: ["pct", "valor"],
       unidade: [
