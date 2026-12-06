@@ -3,7 +3,7 @@
 //   npm run dados-teste                      enche a homologação com dados fictícios (idempotente)
 //   npm run dados-teste -- limpar            desativa só o que é de teste (nunca apaga; semear de novo reativa)
 //   npm run dados-teste -- status            mostra o que existe, sem gravar
-//   opções: --so equipe,externos   (só esses blocos)   --yes   (não pergunta; uso do Claude)
+//   opções: --so equipe,externos,clientes   (só esses blocos)   --yes   (não pergunta; uso do Claude)
 //
 // Lê SÓ o arquivo .env.homologacao (não olha .env.local nem variáveis do terminal). Veja .env.example.
 // (--ambiente <arquivo> troca esse arquivo e existe para os testes; recusa .env e .env.local; a trava vale igual.)

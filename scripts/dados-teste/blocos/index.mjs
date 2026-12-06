@@ -3,9 +3,10 @@
 // (os blocos com `limpaPorUltimo` saem por último).
 
 import assinaturas from './assinaturas.mjs'
+import clientes from './clientes.mjs'
 import configuracoes from './configuracoes.mjs'
 import equipe from './equipe.mjs'
 import externos from './externos.mjs'
 import feriados from './feriados.mjs'
 
-export const BLOCOS = [feriados, configuracoes, equipe, assinaturas, externos]
+export const BLOCOS = [feriados, configuracoes, equipe, assinaturas, externos, clientes]

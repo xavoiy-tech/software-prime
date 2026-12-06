@@ -12,7 +12,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-01 | Fluxo de trabalho: portões, painel de tarefas e agente gerente | infra | 0 | dificil | concluida | [spec](tarefas/T-01.md) | #1 | 2026-12-05 |
 | T-02 | Homologação: reaproveitar o projeto Supabase antigo (xavoiy-tech prime) | infra | 0 | media | concluida |  | #3 | 2026-12-05 |
 | T-03 | Prévia por PR na Cloudflare e deploy pelo GitHub Actions | infra | 0 | dificil | concluida | [spec](tarefas/T-03.md) | #7 | 2026-12-06 |
-| T-04 | Testes de RLS por perfil contra a homologação, no CI | infra | 1 | dificil | backlog | [spec](tarefas/T-04.md) |  | 2026-12-05 |
+| T-04 | Testes de RLS por perfil contra a homologação, no CI | infra | 1 | dificil | em-andamento | [spec](tarefas/T-04.md) |  | 2026-12-06 |
 | T-05 | Responder com a Fernanda as contradições de docs/12 seção 3 | decisao |  |  | backlog |  |  | 2026-12-05 |
 | T-06 | Receber a exportação do protótipo (dados/prime-dados-*.json) | decisao |  |  | cancelada |  |  | 2026-12-06 |
 | T-07 | Decidir domínio próprio | decisao |  |  | backlog |  |  | 2026-12-05 |
@@ -50,17 +50,17 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-39 | N-07: Geração das etapas do job (regra) | feat | 3 | dificil | concluida | [spec](tarefas/T-39.md) | #13 | 2026-12-05 |
 | T-40 | N-08: Regras do calendário | feat | 6 | dificil | concluida | [spec](tarefas/T-40.md) | #11 | 2026-12-05 |
 | T-41 | N-09: Janela que não perde o que foi digitado ao fechar | feat | 6 | media | concluida |  | #10 | 2026-12-05 |
-| T-42 | N-10: Numeração de orçamentos e jobs no banco | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-42.md) |  | 2026-12-05 |
+| T-42 | N-10: Numeração de orçamentos e jobs no banco | feat | 1 | muito-complexa | em-andamento | [spec](tarefas/T-42.md) |  | 2026-12-06 |
 | T-43 | N-11: Subtotais de cada item do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-43.md) | #21 | 2026-12-06 |
-| T-44 | N-12: Total do orçamento, opções e valor por arquivo | feat | 2 | dificil | em-andamento | [spec](tarefas/T-44.md) |  | 2026-12-06 |
+| T-44 | N-12: Total do orçamento, opções e valor por arquivo | feat | 2 | dificil | em-revisao | [spec](tarefas/T-44.md) |  | 2026-12-06 |
 | T-45 | N-13: Andamento e status do job | feat | 3 | dificil | concluida | [spec](tarefas/T-45.md) | #19 | 2026-12-06 |
 | T-46 | N-14: Partes e parciais (regra) | feat | 3 | dificil | concluida | [spec](tarefas/T-46.md) | #23 | 2026-12-06 |
-| T-47 | N-15: Lista de executores por etapa | feat | 3 | dificil | em-andamento | [spec](tarefas/T-47.md) |  | 2026-12-06 |
+| T-47 | N-15: Lista de executores por etapa | feat | 3 | dificil | concluida | [spec](tarefas/T-47.md) | #29 | 2026-12-06 |
 | T-48 | N-16: Regras da fila e da carga do executor | feat | 4 | dificil | em-andamento | [spec](tarefas/T-48.md) |  | 2026-12-06 |
 | T-49 | N-17: Regras do financeiro do cliente (situação, saldo, vencimento, Arquivo) | feat | 5 | dificil | concluida | [spec](tarefas/T-49.md) | #20 | 2026-12-06 |
-| T-50 | N-18: Texto do e-mail do orçamento | feat | 2 | dificil | em-andamento | [spec](tarefas/T-50.md) |  | 2026-12-06 |
-| T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-51.md) |  | 2026-12-06 |
-| T-52 | N-20: Funções do orçamento: reservar número, enviar, arquivar, reabrir, descartar, cadastros pendentes, padrão do cartório | feat | 2 | dificil | backlog | [spec](tarefas/T-52.md) |  | 2026-12-05 |
+| T-50 | N-18: Texto do e-mail do orçamento | feat | 2 | dificil | em-revisao | [spec](tarefas/T-50.md) |  | 2026-12-06 |
+| T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | em-andamento | [spec](tarefas/T-51.md) |  | 2026-12-06 |
+| T-52 | N-20: Funções do orçamento: reservar número, enviar, arquivar, reabrir, descartar, cadastros pendentes, padrão do cartório | feat | 2 | dificil | em-andamento | [spec](tarefas/T-52.md) |  | 2026-12-06 |
 | T-53 | N-21: Tela: lista de Orçamentos e numeração | feat | 2 | media | backlog |  |  | 2026-12-05 |
 | T-54 | N-22: Tela: formulário do orçamento (cabeçalho, serviços e itens) | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-54.md) |  | 2026-12-05 |
 | T-55 | N-23: Tela: arquivos de cada item | feat | 2 | dificil | backlog | [spec](tarefas/T-55.md) |  | 2026-12-06 |
@@ -86,8 +86,8 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | backlog | [spec](tarefas/T-75.md) |  | 2026-12-05 |
 | T-76 | N-44: Correções: pedir ao tradutor, devolver para EDT, desfazer | feat | 3 | dificil | backlog | [spec](tarefas/T-76.md) |  | 2026-12-06 |
 | T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | backlog | [spec](tarefas/T-77.md) |  | 2026-12-05 |
-| T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | backlog | [spec](tarefas/T-78.md) |  | 2026-12-05 |
-| T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | backlog | [spec](tarefas/T-79.md) |  | 2026-12-05 |
+| T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | backlog | [spec](tarefas/T-78.md) |  | 2026-12-06 |
+| T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | backlog | [spec](tarefas/T-79.md) |  | 2026-12-06 |
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | backlog | [spec](tarefas/T-80.md) |  | 2026-12-05 |
 | T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | media | backlog |  |  | 2026-12-05 |
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | media | backlog |  |  | 2026-12-05 |
@@ -114,8 +114,8 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-103 | N-71: Exportar os dados (só se a Fernanda pedir) | feat | 6 | dificil | backlog | [spec](tarefas/T-103.md) |  | 2026-12-05 |
 | T-104 | N-72: Trazer um job do histórico para o sistema (só se a Fernanda pedir) | feat | 6 | muito-complexa | backlog | [spec](tarefas/T-104.md) |  | 2026-12-05 |
 | T-105 | N-73: Ler a lista de arquivos de um print (IA) | feat | 2 | muito-complexa | bloqueada | [spec](tarefas/T-105.md) |  | 2026-12-05 |
-| T-106 | Melhorar a leitura de PDFs que hoje aparecem com '?' nas páginas | feat | 2 | dificil | backlog | [spec](tarefas/T-106.md) |  | 2026-12-05 |
+| T-106 | Melhorar a leitura de PDFs que hoje aparecem com '?' nas páginas | feat | 2 | dificil | em-andamento | [spec](tarefas/T-106.md) |  | 2026-12-06 |
 | T-107 | Dados de teste inventados na homologação (equipe, externos, clientes, orçamentos e jobs fictícios) | infra | 1 | dificil | concluida | [spec](tarefas/T-107.md) | #25 | 2026-12-06 |
-| T-108 | Guarda do painel dá falso positivo em merge com conflito (pre-commit recusa) | fix | 0 | media | backlog |  |  | 2026-12-06 |
-| T-109 | Dados de teste: clientes fictícios (bloco clientes da T-107) | infra | 1 | media | em-andamento |  |  | 2026-12-06 |
+| T-108 | Guarda do painel dá falso positivo em merge com conflito (pre-commit recusa) | fix | 0 | media | em-andamento |  |  | 2026-12-06 |
+| T-109 | Dados de teste: clientes fictícios (bloco clientes da T-107) | infra | 1 | media | concluida |  | #28 | 2026-12-06 |
 <!-- tabela:fim -->
