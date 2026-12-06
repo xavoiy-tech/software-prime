@@ -144,8 +144,21 @@ if (cmd === 'abrir') {
   if (faltas.length) falha(`PR #${pr.number} não pode ser integrado:\n- ${faltas.join('\n- ')}`)
   if (git('branch', '--show-current') !== 'main') falha('integre a partir da main (checkout do gerente)')
   if (git('status', '--porcelain')) falha('a main local tem alterações não commitadas')
-  gh('pr', 'merge', String(pr.number), '--squash', '--delete-branch')
+  // Sem --delete-branch: se a branch estiver aberta numa worktree, o gh falha ao apagá-la
+  // localmente e o painel ficaria sem atualizar. A limpeza vem depois e não bloqueia.
+  gh('pr', 'merge', String(pr.number), '--squash')
   git('pull', '-q', '--ff-only', 'origin', 'main')
+  const avisos = []
+  try {
+    git('push', '-q', 'origin', '--delete', pr.headRefName)
+  } catch {
+    avisos.push(`branch remota ${pr.headRefName} não foi apagada`)
+  }
+  try {
+    git('branch', '-D', pr.headRefName)
+  } catch {
+    avisos.push(`branch local ${pr.headRefName} mantida (provavelmente aberta numa worktree; apague depois)`)
+  }
   const id = /^(T-\d{2,})/.exec(pr.title)[1]
   sh('node', [
     'scripts/tarefa.mjs',
@@ -159,6 +172,7 @@ if (cmd === 'abrir') {
   ])
   sh('node', ['scripts/tarefa.mjs', 'publicar', `${id} concluída (PR #${pr.number})`])
   console.log(`PR #${pr.number} integrado; ${id} → concluida. Deploy é passo separado (só com autorização).`)
+  if (avisos.length) console.log(`Avisos:\n- ${avisos.join('\n- ')}`)
 } else if (cmd === 'rotulos') {
   for (const [nome, [cor, desc]] of Object.entries(ROTULOS))
     gh('label', 'create', nome, '--color', cor, '--description', desc, '--force')

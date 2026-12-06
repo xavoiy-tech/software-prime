@@ -27,3 +27,6 @@ desktop.ini
 
 # Configurações pessoais do Claude Code
 .claude/settings.local.json
+
+# Worktrees criadas pelo Claude Code (executores)
+.claude/worktrees/

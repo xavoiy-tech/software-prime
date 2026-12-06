@@ -1,4 +1,4 @@
-// Stop / SubagentStop(executor): roda `verify --rapido` quando há alteração nova desde a última verificação.
+// Stop / SubagentStop(executor): roda `verify --rapido --somente-checar` (não altera arquivos) quando há alteração nova desde a última verificação.
 // Passou ou nada mudou → silêncio. Falhou → devolve o resumo ao Claude e ele continua (exit 2).
 
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -47,7 +47,7 @@ const cacheDir = join(raiz, 'node_modules', '.cache')
 const cache = join(cacheDir, 'prime-verify-ok.txt')
 if (existsSync(cache) && readFileSync(cache, 'utf8') === digital) process.exit(0)
 
-const v = spawnSync(process.execPath, [join(raiz, 'scripts', 'verify.mjs'), '--rapido'], {
+const v = spawnSync(process.execPath, [join(raiz, 'scripts', 'verify.mjs'), '--rapido', '--somente-checar'], {
   cwd: raiz,
   encoding: 'utf8',
 })

@@ -19,7 +19,7 @@ Sistema web interno da **Prime Translations** que substitui as planilhas de orç
 | PR: abrir / situação / integrar | `npm run pr -- abrir` · `npm run pr -- situacao <n>` · `npm run pr -- integrar <n>` |
 | Índice do protótipo | `npm run indice-prototipo` |
 | Publicar | `npm run deploy` |
-| Aplicar migrações no Supabase | `npm run db:push` |
+| Aplicar migrações no Supabase (produção; só com autorização) | `npm run db:push` (pede confirmação no terminal; o Claude, autorizado, usa `npm run db:push -- --yes`) |
 | Gerar tipos do banco | `npm run db:types` |
 | Criar login | `npm run criar-usuario -- <usuario> "<Nome>" <perfil> [num]` |
 

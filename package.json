@@ -21,7 +21,7 @@
     "test:watch": "vitest",
     "deploy": "npm run build && wrangler deploy",
     "db:push": "supabase db push --remote",
-    "db:types": "supabase gen types typescript --linked > src/lib/database.types.ts"
+    "db:types": "supabase gen types --lang=typescript --remote > src/lib/database.types.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
