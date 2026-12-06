@@ -90,9 +90,6 @@ export const CORES_EXECUTOR: Readonly<Record<SituacaoExecutor, { cor: string; ne
   pausado: { cor: '#92400E', negrito: false },
 }
 
-/** Marrom do "· stand by" ao lado do prazo. */
-export const COR_STAND_BY = '#92400E'
-
 export type Tom = 'neutro' | 'ok' | 'alerta' | 'atraso' | 'mudo'
 
 export type StatusFinanceiro = 'Pago' | 'Aguardando pagamento' | 'A faturar' | 'Vencido' | 'Em produção'

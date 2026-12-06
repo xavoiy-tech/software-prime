@@ -11,6 +11,13 @@
       rel="stylesheet"
     />
     <title>Prime Translations</title>
+    <script>
+      // Aplica o tema escolhido (src/lib/tema.ts) antes de pintar, para não piscar.
+      try {
+        var t = localStorage.getItem('prime_tema')
+        if (t === 'dia' || t === 'noite') document.documentElement.dataset.tema = t
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

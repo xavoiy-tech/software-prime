@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
+import { Botao, SeletorTema } from '@/app/ui'
 import { type Perfil, useAuth } from '@/lib/auth'
 
 interface Aba {
@@ -36,10 +37,11 @@ export function Shell() {
           ))}
         </nav>
         <div className="quem">
+          <SeletorTema />
           <span>{pessoa?.nome}</span>
-          <button type="button" className="btn" onClick={sair}>
+          <Botao tamanho="pequeno" onClick={sair}>
             Sair
-          </button>
+          </Botao>
         </div>
       </header>
       <main className="conteudo">

@@ -14,6 +14,14 @@ export function formatarDinheiro(centavos: number, moeda: Moeda): string {
   return formatadores[moeda].format(centavos / 100)
 }
 
+const decimal = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** 123456 → "1.234,56" (sem símbolo; usado dentro do campo de valor). */
+export function formatarValor(centavos: number): string {
+  if (!Number.isSafeInteger(centavos)) throw new Error(`valor em centavos precisa ser inteiro: ${centavos}`)
+  return decimal.format(centavos / 100)
+}
+
 const VALOR = /^(-)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/
 
 /**

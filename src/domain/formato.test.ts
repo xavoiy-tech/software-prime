@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatarData, formatarDataCurta, formatarDinheiro, lerValor } from './formato'
+import { formatarData, formatarDataCurta, formatarDinheiro, formatarValor, lerValor } from './formato'
 
 const nb = (s: string) => s.replace(/ /g, ' ')
 
@@ -26,6 +26,15 @@ describe('formatarDinheiro', () => {
   it('recusa centavos não inteiros', () => {
     expect(() => formatarDinheiro(10.5, 'BRL')).toThrow()
     expect(() => formatarDinheiro(Number.NaN, 'BRL')).toThrow()
+  })
+})
+
+describe('formatarValor', () => {
+  it('formata sem símbolo e volta pelo lerValor', () => {
+    expect(formatarValor(123456)).toBe('1.234,56')
+    expect(formatarValor(0)).toBe('0,00')
+    expect(lerValor(formatarValor(9999999999))).toBe(9999999999)
+    expect(() => formatarValor(0.5)).toThrow()
   })
 })
 
