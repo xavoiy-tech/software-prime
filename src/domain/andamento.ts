@@ -231,10 +231,15 @@ export function situacaoNaColunaDoExecutor(
         : 'na fila'
     return { executorId, situacao }
   })
-  return { estado, executores, faltaAlocar: abertas.some((p) => p.executorId === null), totalPartes }
+  return {
+    estado,
+    executores,
+    faltaAlocar: totalPartes === 0 || abertas.some((p) => p.executorId === null),
+    totalPartes,
+  }
 }
 
-/** Calcula as etapas atuais uma vez e devolve status do job e situação de cada etapa. */
+/** Devolve o status do job e a situação de cada etapa (a situação reaproveita uma só lista de etapas atuais). */
 export function andamentoDoJob(job: JobParaAndamento): AndamentoDoJob {
   const vivas = etapasVivas(job.etapas)
   const atuais = etapasAtuais(vivas)
@@ -274,7 +279,7 @@ export function mesmoGrupo(
   return a.itemId === b.itemId && a.destinoId === b.destinoId
 }
 
-/** `finDe` (l.1540): a próxima FIN do mesmo grupo, ou nenhuma se antes aparecer REV ou TRD. */
+/** `finDe` (l.1540): a próxima FIN do mesmo grupo (ignora etapas removidas), ou nenhuma se antes aparecer REV ou TRD. */
 export function finalizacaoSeguinte(
   etapas: readonly EtapaParaAndamento[],
   etapa: EtapaParaAndamento,
@@ -283,14 +288,14 @@ export function finalizacaoSeguinte(
   if (i < 0) return null
   for (let j = i + 1; j < etapas.length; j++) {
     const y = etapas[j]
-    if (!mesmoGrupo(etapa, y)) continue
+    if (y.removida || !mesmoGrupo(etapa, y)) continue
     if (y.etapaCod === 'FIN') return y
     if (y.etapaCod === 'REV' || y.etapaCod === 'TRD') return null
   }
   return null
 }
 
-/** `antDe` (l.1541): a última etapa antes dela, do mesmo grupo, com aquela sigla. */
+/** `antDe` (l.1541): a última etapa (ignora etapas removidas) antes dela, do mesmo grupo, com aquela sigla. */
 export function etapaAnteriorDoCodigo(
   etapas: readonly EtapaParaAndamento[],
   etapa: EtapaParaAndamento,
@@ -298,6 +303,9 @@ export function etapaAnteriorDoCodigo(
 ): EtapaParaAndamento | null {
   const i = etapas.findIndex((e) => e.id === etapa.id)
   if (i < 0) return null
-  for (let j = i - 1; j >= 0; j--) if (etapas[j].etapaCod === codigo && mesmoGrupo(etapa, etapas[j])) return etapas[j]
+  for (let j = i - 1; j >= 0; j--) {
+    const y = etapas[j]
+    if (!y.removida && y.etapaCod === codigo && mesmoGrupo(etapa, y)) return y
+  }
   return null
 }
