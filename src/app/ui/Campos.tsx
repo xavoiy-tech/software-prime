@@ -7,7 +7,7 @@ import {
   useId,
   useState,
 } from 'react'
-import { formatarValor, lerValor } from '@/domain/formato'
+import { formatarValor, lerCampoValor } from '@/domain/formato'
 
 // Campos com rótulo obrigatório e sem placeholder (docs/09 Princípio 2): o tipo das props
 // recusa `placeholder`, então passar um é erro de compilação.
@@ -87,19 +87,39 @@ export interface CampoValorProps
     BaseCampo {
   /** Valor em centavos (inteiro) ou null quando vazio. */
   centavos: number | null
-  aoMudar: (centavos: number | null) => void
+  /**
+   * Chamado a cada digitação. Com texto inválido recebe `null` e `valido = false`:
+   * a tela não deve salvar enquanto houver campo inválido.
+   */
+  aoMudar: (centavos: number | null, valido: boolean) => void
+  /** Aceita valor negativo (ex.: ajustes). Padrão: não. */
+  permitirNegativo?: boolean
 }
 
 /** Valor em formato brasileiro ("1.234,56"); devolve centavos inteiros. */
-export function CampoValor({ rotulo, erro, largura, centavos, aoMudar, onBlur, ...resto }: CampoValorProps) {
+export function CampoValor({
+  rotulo,
+  erro,
+  largura,
+  centavos,
+  aoMudar,
+  permitirNegativo = false,
+  onBlur,
+  ...resto
+}: CampoValorProps) {
   const id = useId()
   const [texto, setTexto] = useState(centavos === null ? '' : formatarValor(centavos))
   const [invalido, setInvalido] = useState(false)
 
   // valor alterado por fora (ex.: carregou do banco)
   useEffect(() => {
-    setTexto((atual) => (lerValor(atual) === centavos ? atual : centavos === null ? '' : formatarValor(centavos)))
-  }, [centavos])
+    setTexto((atual) => {
+      const lido = lerCampoValor(atual, { permitirNegativo })
+      // texto inválido também chega aqui como null: mantém o que a pessoa digitou
+      if (lido.centavos === centavos) return atual
+      return centavos === null ? '' : formatarValor(centavos)
+    })
+  }, [centavos, permitirNegativo])
 
   const mensagem = erro ?? (invalido ? 'Valor inválido' : null)
   return (
@@ -114,14 +134,13 @@ export function CampoValor({ rotulo, erro, largura, centavos, aoMudar, onBlur, .
         onChange={(e) => {
           setTexto(e.target.value)
           setInvalido(false)
-          const v = lerValor(e.target.value)
-          if (v !== null || e.target.value.trim() === '') aoMudar(v)
+          const lido = lerCampoValor(e.target.value, { permitirNegativo })
+          aoMudar(lido.centavos, lido.valido)
         }}
         onBlur={(e) => {
-          const v = lerValor(texto)
-          if (texto.trim() === '') setInvalido(false)
-          else if (v === null) setInvalido(true)
-          else setTexto(formatarValor(v))
+          const lido = lerCampoValor(texto, { permitirNegativo })
+          setInvalido(!lido.valido)
+          if (lido.centavos !== null) setTexto(formatarValor(lido.centavos))
           onBlur?.(e)
         }}
       />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatarData, formatarDataCurta, formatarDinheiro, formatarValor, lerValor } from './formato'
+import { formatarData, formatarDataCurta, formatarDinheiro, formatarValor, lerCampoValor, lerValor } from './formato'
 
 const nb = (s: string) => s.replace(/ /g, ' ')
 
@@ -58,8 +58,10 @@ describe('lerValor', () => {
     expect(lerValor('US$ 1.000,01')).toBe(100001)
   })
 
-  it('aceita negativo', () => {
-    expect(lerValor('-10,50')).toBe(-1050)
+  it('negativo só com permitirNegativo', () => {
+    expect(lerValor('-10,50')).toBeNull()
+    expect(lerValor('-10,50', { permitirNegativo: true })).toBe(-1050)
+    expect(lerValor('-0', { permitirNegativo: true })).toBe(0)
   })
 
   it('ponto só vale como milhar', () => {
@@ -80,6 +82,22 @@ describe('lerValor', () => {
     expect(lerValor('99.999.999,99')).toBe(9999999999)
     expect(lerValor('0,29')).toBe(29)
     expect(lerValor('1,15')).toBe(115)
+  })
+})
+
+describe('lerCampoValor', () => {
+  it('texto inválido não devolve valor e marca inválido', () => {
+    expect(lerCampoValor('12,345')).toEqual({ centavos: null, valido: false })
+    expect(lerCampoValor('abc')).toEqual({ centavos: null, valido: false })
+  })
+
+  it('vazio é válido e sem valor', () => {
+    expect(lerCampoValor('  ')).toEqual({ centavos: null, valido: true })
+  })
+
+  it('valor certo', () => {
+    expect(lerCampoValor('1.234,56')).toEqual({ centavos: 123456, valido: true })
+    expect(lerCampoValor('-1', { permitirNegativo: true })).toEqual({ centavos: -100, valido: true })
   })
 })
 
