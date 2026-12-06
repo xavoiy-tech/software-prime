@@ -1,4 +1,5 @@
 import type { Session } from '@supabase/supabase-js'
+import { useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 import { supabase, usuarioParaEmail } from './supabase'
 
@@ -24,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [carregando, setCarregando] = useState(true)
   const [session, setSession] = useState<Session | null>(null)
   const [pessoa, setPessoa] = useState<PessoaLogada | null>(null)
+  const queryClient = useQueryClient()
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -37,6 +39,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) {
       setPessoa(null)
+      // Ao sair (ou a sessão expirar) nada do que a pessoa viu fica na memória para o próximo login.
+      queryClient.clear()
       return
     }
     supabase
@@ -45,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq('user_id', session.user.id)
       .maybeSingle()
       .then(({ data }) => setPessoa((data as PessoaLogada | null) ?? null))
-  }, [session])
+  }, [session, queryClient])
 
   async function entrar(usuario: string, senha: string): Promise<string | null> {
     const { error } = await supabase.auth.signInWithPassword({

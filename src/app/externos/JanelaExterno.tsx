@@ -11,7 +11,7 @@ import {
   useAviso,
 } from '@/app/ui'
 import { Rotulado } from '@/app/ui/Campos'
-import { soDigitos, validarCpfOuCnpj } from '@/domain/documentos'
+import { formatarDocumento, soDigitos, validarCpfOuCnpj } from '@/domain/documentos'
 import {
   adicionarPar,
   agruparIdiomas,
@@ -186,7 +186,7 @@ function Formulario({
   )
   const [dias, setDias] = useState(externo?.pagamento.dias ? String(externo.pagamento.dias) : '')
   const [textoPagar, setTextoPagar] = useState(externo?.pagamento.texto ?? '')
-  const [documento, setDocumento] = useState(sensiveis?.documento ?? '')
+  const [documento, setDocumento] = useState(formatarDocumento(sensiveis?.documento ?? ''))
   const [titular, setTitular] = useState(sensiveis?.titular ?? '')
   const [dadosPagamento, setDadosPagamento] = useState(sensiveis?.dadosPagamento ?? '')
   const [obs, setObs] = useState(externo?.obs ?? '')
@@ -282,7 +282,7 @@ function Formulario({
         prioridades: prior,
         dadosSensiveis: verSensiveis ? { documento: soDigitos(documento), titular, dadosPagamento } : null,
       })
-      avisar('Executor externo atualizado')
+      avisar(externo ? 'Executor externo atualizado' : 'Executor externo cadastrado')
       aoFechar()
     } catch (erro) {
       setErros([mensagemDeErroExterno(erro)])

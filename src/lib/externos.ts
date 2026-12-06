@@ -113,6 +113,11 @@ export function useDadosSensiveis(pessoaId: string | null, habilitado: boolean) 
   return useQuery({
     queryKey: ['dados_sensiveis', pessoaId],
     enabled: habilitado && pessoaId !== null,
+    // Dado bancário nunca vem do cache: a ficha só abre com o que está gravado agora, senão salvar outro
+    // campo traria de volta um Pix antigo. Sem recarga ao voltar para a janela (apagaria o que se digita).
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
     queryFn: async (): Promise<DadosSensiveis> => {
       const { data, error } = await supabase
         .from('pessoas_dados_sensiveis')
@@ -139,6 +144,10 @@ export function usePrioridades(pessoaId: string | null, habilitado: boolean) {
   return useQuery({
     queryKey: ['pessoa_capacidades', 'externo', pessoaId],
     enabled: habilitado && pessoaId !== null,
+    // Mesmo cuidado dos dados bancários: a marca é regravada a cada salvamento.
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
     queryFn: async (): Promise<Prioridades> => {
       const { data, error } = await supabase
         .from('pessoa_capacidades')
