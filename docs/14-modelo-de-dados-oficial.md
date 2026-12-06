@@ -8,7 +8,7 @@ Mapa único das tabelas do sistema (fases 1 a 7). Substitui `docs/08` como refer
 
 - **Status**: esboço aprovado para começar a Fase 1. A **Fase 1 está detalhada em nível de coluna** (§4): as tarefas T-13 a T-19 e T-23 escrevem as migrações a partir daqui, sem redesenhar. As **fases 2 a 7 estão em nível de entidade** (§5 a §10): finalidade, chaves e campos principais; a coluna exata é decidida na fase.
 - **Quem detalha cada parte**: a tarefa de cada fase (ver §18). O planejador da fase parte deste documento e registra na spec o que mudar.
-- **Regra de evolução**: toda tarefa que cria ou altera tabela **atualiza este documento no próprio PR** (tabela, colunas, acesso, mapeamento). Migração nova sempre em arquivo novo; nunca editar migração aplicada.
+- **Regra de evolução**: toda tarefa que cria ou altera tabela **atualiza este documento no próprio PR** (tabela, colunas, acesso, mapeamento). Migração nova sempre em arquivo novo; nunca editar migração aplicada. **Tabela nova ou função executável nova também ganha o caso de permissão no mesmo PR** (`scripts/rls/casos/tabelas.mjs` e `funcoes.mjs`, T-04): quem lê, insere e altera por perfil, conforme §3.1; o `npm run verify` falha se faltar.
 - **Fontes**: `docs/02` a `docs/08`, `docs/12`, `AGENTS.md`, a migração `supabase/migrations/20261205000000_fundacao.sql` e o protótipo (referência de comportamento). As decisões D1 a D32 citadas vêm da spec da T-12 (`gestao/tarefas/T-12.md`).
 - **Padrão provisório**: onde há pergunta aberta para a Fernanda (T-20 e `docs/12` §3), o modelo comporta as duas respostas e os **valores iniciais seguem o protótipo** até a resposta.
 - Os blocos de código deste documento são **esboço**, não SQL para executar.

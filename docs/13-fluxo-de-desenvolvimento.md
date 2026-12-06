@@ -48,13 +48,15 @@ Tarefas independentes podem rodar em paralelo, cada uma numa sessão ou worktree
 
 Tarefa que cria tabela acrescenta o bloco de dados de teste da homologação (`scripts/dados-teste/blocos/_modelo.mjs`: um arquivo de bloco, as fixtures inventadas e uma linha em `blocos/index.mjs`), para as telas novas já aparecerem preenchidas com `npm run dados-teste`.
 
+Tarefa que cria tabela, política ou função executável por `authenticated` acrescenta também o **caso de permissão** (`scripts/rls/casos/`, T-04): a matriz de quem lê, insere e altera cada tabela por perfil (conferida com `docs/14` §3.1). O `npm run verify` falha se faltar caso para uma tabela ou função das migrações. Quem aplica a migração na homologação continua sendo o executor da tarefa, com autorização, **antes** de abrir o PR; o CI não aplica nada e o teste avisa se a migração foi esquecida.
+
 ## 4. Portões
 
 | Portão | Quando | Quem roda | Custo de tokens | O que garante |
 |---|---|---|---|---|
 | **P0 edição** | a cada arquivo editado pelo Claude | hook `PostToolUse` → Biome no arquivo | ~0 (só fala se houver erro) | formatação, imports e lint |
 | **P1 verify** | fim de cada turno (hook `Stop`), fim do executor (`SubagentStop`) e todo commit (`pre-commit`) | `npm run verify` | ~0 em sucesso (uma linha); pula se nada mudou desde a última verificação | guardas, typecheck, lint, testes (+ build no completo) |
-| **P2 CI** | todo PR e push na main | GitHub Actions (`.github/workflows/ci.yml`) | 0 | o mesmo verify sem correção automática, mais T-xx no título e na branch; em PR, o job `previa` publica um link de teste ligado à homologação (também é check) |
+| **P2 CI** | todo PR e push na main | GitHub Actions (`.github/workflows/ci.yml`) | 0 | o mesmo verify sem correção automática, mais T-xx no título e na branch; em PR, o job `previa` publica um link de teste ligado à homologação (também é check); o job `rls` testa as permissões por perfil na homologação (só em PR que mexe em `supabase/`, `scripts/rls/`, `.github/workflows/`, `package.json` ou `src/lib/`, e sempre no push da main; nunca grava dado) |
 | **P3 revisão por IA** | só se o PR tem `precisa-revisao` (mudou `src/domain/`, `supabase/`, `src/lib/auth\|supabase`, `scripts/migrar*`, `.github/workflows/`, `wrangler.jsonc`) | agente revisor | médio, só onde importa | regra de negócio, RLS correta por perfil, casos de borda |
 | **P4 Fernanda** | só se o PR tem `precisa-fernanda` (mudou `src/app/`, estilos, `public/`) | Fernanda, na prévia cujo link está no comentário do PR, guiada pelo "O que a Fernanda testa" | 0 | aceite de negócio |
 
@@ -79,6 +81,8 @@ Nova regra objetiva que se repete nas revisões? Vira guarda (script), não inst
   - **bloqueia** leitura de `dados/`, planilhas, fichas e `.env.local`, além de `--force` e `--no-verify`.
 - O workflow de produção só roda por disparo manual e recusa qualquer ref diferente de `main`.
 - **Risco aceito (prévia por PR):** o job `previa` roda com o segredo `CLOUDFLARE_API_TOKEN` em todo PR do próprio repositório, **antes** da revisão. Um PR que altere o workflow poderia usar o token. Mitigações: o token só tem a permissão "Edit Cloudflare Workers"; todo PR que mexe em `.github/workflows/` recebe `precisa-revisao` e o revisor confere o workflow; o repositório é privado e PRs de fora (forks) não recebem segredos nem rodam o job.
+- **Risco aceito (teste de permissões):** o job `rls` usa o segredo `HML_SENHA_TESTE_RLS` (senha dos 5 logins `rls.*` da homologação) em PR do próprio repositório, antes da revisão. Um PR malicioso poderia entrar na **homologação** com esses logins, inclusive o da coordenação, e mexer nos dados de teste de lá (e, com a Edge Function `logins` publicada, criar ou redefinir logins de lá). Não alcança a produção (projeto, chaves e contas diferentes), não há chave de serviço, token da conta Supabase nem senha do banco no GitHub, e a homologação não guarda dado real. Mitigações: `scripts/rls/` e `.github/workflows/` dão `precisa-revisao`. Recuperação: `npm run rls:preparar -- --rotacionar` troca a senha dos logins e do arquivo local; depois troque o segredo no GitHub.
+- **A homologação não desfaz escritas de teste** (o cabeçalho `Prefer: tx=rollback` é ignorado, constatado na T-04). Por isso o teste de permissões nunca grava: leitura direta; inserção e alteração desenhadas para falhar numa restrição da tabela depois da política (o erro de restrição prova que a política deixou passar); exclusão com identificador inexistente, que precisa dar `42501`; funções com dado inválido. Ao fim, as linhas de auditoria dos logins `rls.*` precisam estar iguais às do início.
 - Com GitHub Pro (ou repositório na organização da Prime com plano pago), dá para tornar o check do CI obrigatório também no servidor.
 
 ## 6. Economia de tokens: regras práticas
@@ -94,6 +98,6 @@ Nova regra objetiva que se repete nas revisões? Vira guarda (script), não inst
 Registrado como tarefa no painel:
 - **T-02** concluída: homologação no projeto `xavoiy-tech prime` (ver PROJECT.md, Ambientes).
 - **T-03** concluída: prévia por PR e deploy pelo GitHub Actions (skill `deploy-cloudflare`).
-- **T-04** testes de RLS por perfil no CI.
+- **T-04** concluída: testes de permissão (RLS) por perfil contra a homologação, no CI (`npm run teste:rls`, job `rls`).
 - **T-09** Playwright.
 - **T-10** backup e registro de erros antes da produção.

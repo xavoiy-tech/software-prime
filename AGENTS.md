@@ -18,6 +18,8 @@ Sistema web interno da **Prime Translations** que substitui as planilhas de orç
 | Painel de tarefas | `npm run tarefa -- nova\|status\|editar\|lista\|ver\|checar\|publicar` |
 | PR: abrir / situação / integrar | `npm run pr -- abrir` · `npm run pr -- situacao <n>` · `npm run pr -- integrar <n>` |
 | Dados de teste inventados **só na homologação** (lê só `.env.homologacao`; recusa produção antes de conectar) | `npm run dados-teste` · `-- limpar` (desativa, nunca apaga) · `-- status` · `--so equipe,externos,clientes` · `--yes` |
+| Logins de teste de permissão **só na homologação** (cria/reativa `rls.*`, gera a senha e a grava em `.env.homologacao` sem mostrá-la; recusa produção) | `npm run rls:preparar` · `-- --rotacionar` (senha nova) · `-- --enviar-github` · `--yes` |
+| Testar permissões por perfil na homologação (nunca grava; roda no CI no job `rls`) | `npm run teste:rls` |
 | Abrir o sistema apontando para a homologação | `npm run dev:homologacao` |
 | Índice do protótipo | `npm run indice-prototipo` |
 | Publicar (só com autorização; na main) | `npm run pr -- deploy [--acompanhar]` (GitHub Actions) · emergência: `npm run deploy` (da máquina) |
@@ -48,7 +50,7 @@ dados/           dados reais (fora do Git)
 2. **Regra de cálculo vai para `src/domain/` como função pura com teste.** Nada de cálculo de preço, prazo ou status dentro de componente.
 3. **Dinheiro**: totais, valores a receber e a pagar em `numeric(14,2)`; preço unitário (por palavra, lauda etc.) pode ter 4 casas, `numeric(14,4)`. No domínio, centavos inteiros para totais e decimal exato para unitários. Nunca `float` para valor. Sempre guardar a moeda junto.
 4. **Prazos em dias úteis** (sem sábado, domingo e feriados nacionais), salvo onde `docs/` disser o contrário.
-5. **Permissão é no banco (RLS)**, não só na tela. Toda tabela nova nasce com `enable row level security`, políticas explícitas e **grants explícitos** (`authenticated` só com o que as políticas usam; nada para `anon`; `delete` para ninguém, salvo exceção documentada). Sem grant, a RLS sozinha dá "permission denied" na homologação. Esconder botão é apenas conveniência. Modelo de dados oficial: `docs/14`.
+5. **Permissão é no banco (RLS)**, não só na tela. Toda tabela nova nasce com `enable row level security`, políticas explícitas e **grants explícitos** (`authenticated` só com o que as políticas usam; nada para `anon`; `delete` para ninguém, salvo exceção documentada). Sem grant, a RLS sozinha dá "permission denied" na homologação. Esconder botão é apenas conveniência. Modelo de dados oficial: `docs/14`. **Tabela nova ou função executável nova acrescenta o caso de permissão** em `scripts/rls/casos/` no mesmo PR (quem lê, insere e altera por perfil); o `npm run verify` falha se faltar.
 6. **Nada de dado sensível no Git ou em serviço externo**: `dados/`, `referencias/planilhas/`, `referencias/fichas-executores/`, `.env*`. Dados bancários e CPF/CNPJ de pessoas (equipe e fornecedores) ficam em tabela separada, visível só para coordenação e financeiro; o documento fiscal do **cliente** (CPF/CNPJ/Tax ID) também é lido pelo comercial, que emite a nota, e nunca por executor (`docs/14` §13). A auditoria dessas tabelas não copia os valores.
 7. **Nunca apagar dado real**: exclusão lógica (`ativo`, `arquivado_em`) e auditoria de jobs, prazos e valores.
 8. **Interface limpa e em português** — veja a skill `interface-prime`. Sem placeholders, sem etiquetas redundantes, status não clicável.
