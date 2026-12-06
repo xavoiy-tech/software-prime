@@ -66,7 +66,7 @@ Substituem leitura de código pelo revisor:
 - migração já integrada que foi alterada ou apagada;
 - `parseFloat`/`toFixed` em `src/domain/` e arquivo de domínio sem `*.test.ts`;
 - `placeholder=` nas telas;
-- painel inconsistente, e `gestao/` alterado fora da main.
+- painel inconsistente, e `gestao/` alterado pela própria branch (o que veio da main num merge não conta).
 
 Nova regra objetiva que se repete nas revisões? Vira guarda (script), não instrução para o modelo.
 

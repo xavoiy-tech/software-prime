@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gestaoAlteradoPelaBranch } from './guarda-gestao.mjs'
 import { checar as checarPainel } from './tarefa.mjs'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -103,7 +104,7 @@ if (base) {
   // 4b. gestao/ (painel e specs) só muda na main, pelo gerente: evita conflito entre branches
   const painelNaBase = git('cat-file', '-e', `${base}:gestao/PAINEL.md`) !== null
   if (ramo && ramo !== 'main' && painelNaBase) {
-    const gestao = (git('diff', '--name-only', base, '--', 'gestao') ?? '').split('\n').filter(Boolean)
+    const gestao = gestaoAlteradoPelaBranch(RAIZ, base, 'origin/main')
     if (gestao.length) p(`gestao/ alterado na branch ${ramo} (painel e specs mudam só na main): ${gestao.join(', ')}`)
   }
   const alteradas = (git('diff', '--name-status', base, '--', PASTA_MIG) ?? '')
