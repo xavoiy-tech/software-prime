@@ -17,6 +17,7 @@
 
 const C = ['coordenacao']
 const CCF = ['coordenacao', 'comercial', 'financeiro']
+const CC = ['coordenacao', 'comercial']
 const CF = ['coordenacao', 'financeiro']
 const TODOS = ['coordenacao', 'comercial', 'financeiro', 'executor']
 const NINGUEM = []
@@ -185,6 +186,26 @@ export const TABELAS = [
     permiteInserir: CCF,
     permiteAlterar: CCF,
     provisorio: ['financeiro'],
+  }),
+  // T-42: numeração. Chave `ultimo` (e não `tipo`): `tipo` é enum de dois valores, sem valor que nunca exista
+  // para a exclusão; `ultimo` nunca é -1 (check >= 0). A alteração põe `ultimo` em nulo (única coluna com grant
+  // de update; o gatilho deixa o nulo cair no not null, 23502, desde 20261206180200) e nunca grava.
+  base('20261206180000_numeracao.sql', {
+    tabela: 'contadores',
+    chave: 'ultimo',
+    inexistente: -1,
+    colunaNula: 'ultimo',
+    alvoFiltro: { tipo: 'job' },
+    leitura: CC,
+    permiteInserir: NINGUEM, // as duas linhas nascem na migração
+    permiteAlterar: CC, // ajuste do último número (docs/14 §4.19)
+  }),
+  base('20261206180000_numeracao.sql', {
+    tabela: 'numeros_livres',
+    colunaNula: 'motivo',
+    leitura: CC,
+    permiteInserir: NINGUEM, // só as funções de numeração gravam
+    permiteAlterar: NINGUEM,
   }),
 ]
 

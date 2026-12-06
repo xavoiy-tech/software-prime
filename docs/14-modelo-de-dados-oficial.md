@@ -109,8 +109,8 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `configuracao_empresa` | 1 / T-14 | Linha única: CNPJ, Pix, cartório, imposto, parâmetros | `id` (boolean) | — | L C, Co, F; G C | S | não apaga |
 | `assinaturas_consultores` | 1 / T-14 | Cargo e modelo de Word por consultor (nome de assinatura fica em `pessoas`) | `pessoa_id` | pessoas | L C, Co, F; G C | S | não apaga |
 | `feriados_extras` | 1 / T-13 | Feriados além dos nacionais (locais, pontes) | `id` | — | L todos; G C | S | `ativo` |
-| `contadores` | 1 / T-23 | Último número de orçamento e de job | `tipo` | pessoas (`atualizado_por`) | L C, Co; G C, Co (ajuste) | S | não apaga |
-| `numeros_livres` | 1 / T-23 | Números liberados para reaproveitar | (`tipo`,`numero`) | pessoas | L C, Co; G só por função | S | `usado_em` |
+| `contadores` | 1 / T-42 | Último número de orçamento e de job | `tipo` | pessoas (`atualizado_por`) | L C, Co; G C, Co (só `ultimo`, ajuste) | S | não apaga |
+| `numeros_livres` | 1 / T-42 | Números liberados para reaproveitar | `id` (`unique (tipo, numero)`) | pessoas (`liberado_por`) | L C, Co; G só por função | S | `usado_em` (linha reaberta, nunca apagada) |
 | `auditoria` | 1 / T-15 | Quem mudou o quê, quando | `id` (bigint) | — | L C; G só gatilho | N | nunca |
 | `orcamentos` | 2 | Cabeçalho do orçamento | `id` | clientes, cliente_solicitantes, pessoas ×2, condicoes_pagamento, formas_pagamento | L C, Co, F; G C, Co | S | `arquivado_em` |
 | `orcamento_opcoes` | 2 | Opções do orçamento (≥ 1) e totais | `id` | orcamentos | L C, Co, F; G C, Co | S | delete só antes de aprovar |
@@ -208,7 +208,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `cliente_dados_fiscais` | L G | L G | L G (#10) | — |
 | Referências (`funcoes`, `idiomas`, `taxas_arquivo`, `tipos_etapa`, `feriados_extras`, `condicoes_pagamento`, `formas_pagamento`) | L G | L | L | L |
 | `configuracao_empresa`, `assinaturas_consultores` | L G | L | L | — |
-| `contadores`, `numeros_livres` | L G | L G | — | — |
+| `contadores`, `numeros_livres` | L G (ajuste do último número; livres só por função) | L G (idem) | — | — |
 | `auditoria` | L | — | — | — |
 | Orçamentos (`orcamentos`, `orcamento_*`) | L G | L G | L | — (só via `minhas_tarefas()`) |
 | Jobs (`jobs`, `job_etapas`, `job_etapa_partes`, `job_parciais`, TJ) | L G | L (+ liberar por função) | L | as próprias partes, via função |
@@ -231,6 +231,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 - T-17: `salvar_pessoa_externa(...)` (`security invoker`), `faixas_validas(jsonb)` (`immutable`).
 - T-18: `salvar_cliente(jsonb, timestamptz)` (`security invoker`).
 - T-19: redefine `perfil_atual()` e `pessoa_atual_id()` para exigir também `login_desativado_em is null` (todas as políticas herdam); funções `login_*` executáveis só pela `service_role` (Edge Function `logins`), detalhe em §4.1.
+- T-42: funções de numeração (`proximo_numero`, `liberar_numero` e internas), sem `execute` para papel do app; detalhe em §12.
 - Fases seguintes: `eh_executor_da_parte(parte_id)`, `eh_consultor_do_job(job_id)`, e as funções de transição (`aprovar_orcamento`, `desfazer_aprovacao`, `marcar_disponivel`, `liberar_job`, `entrar_standby`, `sair_standby`, `pedir_alteracao_prazo`, `responder_alteracao_prazo`, `iniciar_parte`, `pausar_parte`, `concluir_parte`).
 
 ### 3.3 Padrão de acesso do executor (D31)
@@ -635,29 +636,39 @@ Acesso igual a `clientes`.
 - Endereço de faturamento entra aqui se vier a existir (T-21).
 - Leitura e gravação: coordenação, comercial e financeiro; **nunca** executor (D16 aprovada, §1.10 B). Auditoria **sem valores**.
 
-### 4.19 `contadores` e `numeros_livres` (T-23, D19)
+### 4.19 `contadores` e `numeros_livres` (T-42, D19)
+
+Migração `20261206180000_numeracao.sql` (T-42, N-10; a numeração saiu da T-23 pela T-32 D-02).
 
 **`contadores`**
 
 | Coluna | Tipo | Nulo/padrão | Restrição/observação |
 |---|---|---|---|
 | `tipo` | `tipo_contador` | PK | `orcamento`, `job` |
-| `ultimo` | `integer` | `not null` | `check (ultimo >= 0)` |
-| `atualizado_por` | `uuid` | nulo | `references pessoas(id)` |
-| `criado_em`, `atualizado_em` | `timestamptz` | | |
+| `ultimo` | `integer` | `not null` | `check (ultimo >= 0 and ultimo < 2147483647)` (o próximo sempre cabe) |
+| `atualizado_por` | `uuid` | nulo | `references pessoas(id) on delete restrict`; preenchido pelo gatilho (nulo em script) |
+| `criado_em`, `atualizado_em` | `timestamptz` | `not null default now()` | gatilho `tocar_atualizado_em()` |
+
+Semente na migração, depois de ligar a auditoria: `orcamento` 34395, `job` 21465 (provisórios; a T-23 confere).
 
 **`numeros_livres`**
 
 | Coluna | Tipo | Nulo/padrão | Restrição/observação |
 |---|---|---|---|
-| `tipo` | `tipo_contador` | `not null` | parte da PK |
-| `numero` | `integer` | `not null` | parte da PK |
-| `motivo` | `text` | `not null` | ex.: "aprovação desfeita" |
+| `id` | `uuid` | PK `default gen_random_uuid()` | chave da auditoria |
+| `tipo` | `tipo_contador` | `not null` | `unique (tipo, numero)` |
+| `numero` | `integer` | `not null` | `check (numero > 0)` |
+| `motivo` | `text` | `not null` | `check (btrim(motivo) <> '')`; ex.: "aprovação desfeita" |
 | `liberado_em` | `timestamptz` | `not null default now()` | |
-| `liberado_por` | `uuid` | nulo | `references pessoas(id)` |
+| `liberado_por` | `uuid` | nulo | `references pessoas(id) on delete restrict`; nulo em script |
 | `usado_em` | `timestamptz` | nulo | preenchido quando reaproveitado (não se apaga) |
+| `criado_em`, `atualizado_em` | `timestamptz` | `not null default now()` | gatilho `tocar_atualizado_em()` |
+
+Índice parcial `numeros_livres_disponiveis (tipo, numero) where usado_em is null`. A PK é `id`, e não (`tipo`, `numero`), porque `ativar_auditoria` aceita uma coluna-chave só e o mesmo número pode ser liberado, reaproveitado e liberado de novo (aprovação desfeita duas vezes): a linha é **reaberta** (`usado_em = null`), não duplicada, e o `unique (tipo, numero)` continua valendo.
 
 Regras em §12. Acesso: leitura coordenação e comercial; ajuste do último número por coordenação **e comercial** (decisão de 06/12/2026, como no protótipo e em `docs/04`), sempre auditado; `numeros_livres` só é gravada pelas funções de numeração.
+
+Grants: tudo revogado de `public`, `anon`, `authenticated` e `service_role`; depois `select, update (ultimo)` em `contadores` e `select` em `numeros_livres` para `authenticated` e `service_role` (a chave de serviço serve à T-23). Nenhum `insert` ou `delete` para papel do app. Auditoria: `ativar_auditoria('public.contadores', 'tipo')` e `ativar_auditoria('public.numeros_livres')`, com valores (não há dado sensível).
 
 ### 4.20 `auditoria` (T-15, D20)
 
@@ -686,7 +697,7 @@ Desenho da T-15:
 - T-17: `faixas_validas(jsonb)`, `salvar_pessoa_externa(...)`.
 - T-18: `salvar_cliente(jsonb, timestamptz)`.
 - T-19: `perfil_atual()`, `pessoa_atual_id()` e `pessoas_protege_coordenacao()` redefinidas, `proteger_colunas_login()`, `login_autor_valido(uuid)`, `login_vincular(...)`, `login_registrar_senha(...)`, `login_definir_desativado(...)`.
-- T-23: `proximo_numero(tipo_contador)`, `liberar_numero(tipo_contador, integer, text)` (§12).
+- T-42 (N-10): `proximo_numero(tipo_contador)` e `liberar_numero(tipo_contador, integer, text)`; internas `numero_em_uso(tipo_contador, integer)`, `numero_maximo_em_uso(tipo_contador)`, `numeracao_tabela(tipo_contador)` e o gatilho `contadores_antes_de_alterar()` (§12). Nenhuma tem `execute` para papel do app; só `liberar_numero` para a `service_role`.
 
 ---
 
@@ -801,7 +812,7 @@ Acesso: financeiro e coordenação gravam o financeiro; comercial emite nota (gr
 | `moeda` | `BRL`, `USD` | `docs/08`; protótipo `MOEDA_OPTS` l. 145 (EUR e GBP existem em `MOEDAS` mas não são oferecidos) | T-17 (primeira a usar; a T-14 usa `text`) |
 | `origem_registro` | `sistema`, `prototipo`, `planilha` | D8 | T-16 |
 | `regra_executor` | `capacidade`, `qualquer_executor`, `juramentado_do_par` | T-16 (R6, R7); protótipo `podeFazer` l. 916, `EXEC_FIX` l. 899 | T-16 |
-| `tipo_contador` | `orcamento`, `job` | `docs/04`; D19 | T-23 |
+| `tipo_contador` | `orcamento`, `job` (a ordem é a ordem de travamento, §12) | `docs/04`; D19 | T-42 |
 | `acao_auditoria` | `insert`, `update`, `delete` | D20 | T-15 |
 | `categoria_externo` | `simples`, `juramentada`, `interpretacao` | `docs/06`; protótipo `CATS` l. 374 (`simples`, `jur`, `int`) | T-17 |
 | `pagamento_fornecedor_modo` | `aprovacao`, `dias`, `mes20`, `outro`, `antecipado`, `combinado` | `docs/06`; `PAGMODOS` l. 372; formulário `pesForm` l. 1484 (`d30` = `dias` 30; `outro` com texto). `antecipado` e `combinado` são legados aceitos | T-17 |
@@ -838,25 +849,33 @@ Os nomes dos enums da T-17 (`direcao_servico`, `unidade_cobranca`, `modo_pagamen
 
 ## 12. Numeração no banco (D19)
 
+Implementada na T-42 (N-10), migrações `20261206180000_numeracao.sql`, `20261206180100_numeracao_livre_vencido.sql` e `20261206180200_numeracao_ajuste_nulo.sql`. Tabelas em §4.19. Teste de permissões (T-04): casos `contadores`, `numeros_livres` e `liberar_numero` em `scripts/rls/casos/`.
+
 - `contadores` guarda o último número por tipo; `numeros_livres` guarda números liberados.
-- `proximo_numero(tipo)` (`security definer`): 1) pega o **menor** número livre não usado com `for update skip locked` e marca `usado_em`; 2) se não houver, faz `update contadores set ultimo = ultimo + 1 … returning ultimo` (a linha fica travada até o fim da transação).
-- Chamada **na mesma transação** que grava: gatilho `before insert` em `orcamentos` (número no primeiro salvamento) e dentro de `aprovar_orcamento` (número do job). Se a transação falhar, o número volta (nada se perde, ao contrário de `sequence`).
-- `liberar_numero(tipo, numero, motivo)`: usado por `desfazer_aprovacao` (número do job volta à fila, `docs/04`). Orçamentos não se apagam (regra 7), então números livres de orçamento só vêm da importação; reaproveitá-los é decisão da Fase 2.
-- Ajuste manual do último número: coordenação e comercial (`update` em `contadores`, política com `tem_perfil('{coordenacao,comercial}')`, auditado). O banco recusa ajuste para baixo de um número já usado (`check` na função/gatilho).
-- Números são `integer` com `unique`; orçamentos antigos com prefixo "U" guardam o texto em `numero_legado`. Valores iniciais (`docs/04`): orçamento 34395, job 21465, conferidos na T-23 contra a exportação.
-- Substitui a trava de 6 s do protótipo (`docs/12` §1).
+- **Fila única por tipo.** Toda geração, liberação e ajuste do mesmo tipo trava a linha do contador (`select … for update` ou o próprio `update`) e espera a vez; a trava dura até o fim da transação de quem chamou. Com a fila única, número livre, sequência, liberação e ajuste nunca se cruzam (por isso não se usa `for update skip locked`). O volume é pequeno (dezenas por dia).
+- **Ordem de travamento**: se uma transação mexe nos dois tipos, trava `orcamento` antes de `job` (a ordem do enum), para não haver impasse.
+- `proximo_numero(tipo)` (`security definer`, `set lock_timeout = '5s'` só durante a chamada):
+  1. Com login, só coordenação e comercial (`tem_perfil`); sem login (script, chave de serviço), liberado; anônimo, nunca.
+  2. Trava a linha do contador.
+  3. Entrega o **menor** livre com `numero <= ultimo` (livres acima do contador não valem, como o protótipo) e marca `usado_em`. Livre **vencido** (o número já está em uso, ex.: livres importados antes dos jobs na T-23) é descartado: marca `usado_em`, deixa registro na auditoria com `contexto` "numeração: livre N descartado (já em uso)" e passa ao próximo livre; nunca falha por isso (`20261206180100_numeracao_livre_vencido.sql`, revisão do PR #38).
+  4. Sem livre: `ultimo + 1`, e **neutraliza** (marca `usado_em`) um livre igual ao novo número que tenha sobrado acima do contador depois de um ajuste para baixo, para ele nunca sair duas vezes.
+  5. Se o número da sequência já está em uso (contador atrasado, ex.: depois de importação), erro: "O número N já está em uso. Ajuste o último número usado na numeração." O ajuste do último número resolve.
+  6. Trava ocupada além de 5 s: erro "A numeração está ocupada por outra gravação. Tente de novo." (código `55P03`, `lock_not_available`; substitui o "busy" do protótipo).
+- Chamada **na mesma transação** que grava. Se a transação falhar, o número volta (nada se perde, ao contrário de `sequence`). Testado na homologação com sessões simultâneas (T-42, C1–C6).
+- `liberar_numero(tipo, numero, motivo)` (mesmo perfil e `lock_timeout`): motivo vazio é erro; trava o contador; número `<= 0` ou acima do último usado é ignorado (`false`, como o protótipo); número ainda em uso é erro ("O número N ainda está em uso e não pode ser liberado."); já livre devolve `false`; reaproveitado antes, a mesma linha é **reaberta** (`usado_em = null`) e devolve `true`. Diferença deliberada do protótipo: liberar exatamente o último número **não** diminui o contador; o número vai para a lista de livres e é o próximo a sair do mesmo jeito.
+- Orçamentos não se apagam (regra 7), então números livres de orçamento só vêm da importação; reaproveitá-los é decisão da Fase 2 (pergunta 4 da T-32). O mecanismo trata os dois tipos igual. Excluir orçamento **não** libera número (protótipo l. 1823 não é reproduzido).
+- **Ajuste manual do último número**: coordenação e comercial, por `update contadores set ultimo = …` (política `contadores_alteracao` com `tem_perfil('{coordenacao,comercial}')`; grant só da coluna `ultimo`). O gatilho `contadores_antes_de_alterar()` recusa mudar `tipo`, valor negativo ("O último número usado não pode ser negativo."; nulo cai no `not null` da coluna, 23502) e **voltar** o contador para baixo do maior número em uso ("Não dá para voltar o último número de orçamento para X: o número Y já está em uso."); subir nunca é recusado. Preenche `atualizado_por` com quem ajustou. Cada ajuste e cada número novo deixam linha em `auditoria` (`ultimo` antes → depois, com o autor). O ajuste entra na mesma fila da geração.
+- **Números em uso**: as funções internas `numero_em_uso(tipo, numero)` e `numero_maximo_em_uso(tipo)` olham `orcamentos.numero` (tipo `orcamento`) e `jobs.numero` (tipo `job`) **só se a tabela existir**; sem tabela, `false` / `0`. Tabela existente sem a coluna `numero` dá erro. `jobs.numero` nulo (aprovação desfeita) não conta.
+- Números são `integer` com `unique`; orçamentos antigos com prefixo "U" guardam o texto em `numero_legado` e não passam pelo contador. Valores iniciais (`docs/04`): orçamento 34395, job 21465, conferidos na T-23 contra a exportação.
+- Permissões: nenhum papel do app tem `execute` em `proximo_numero`, `liberar_numero` ou nas funções internas; `liberar_numero` só para a `service_role` (importação). Um número pedido por fora, numa chamada solta, seria gravado sozinho e viraria buraco na sequência.
 - **Consolidação (T-32, D-02):** a numeração nasce adiantada, numa tarefa própria (N-10), porque a N-19 (número no primeiro salvamento) e a N-31 (número do job) precisam dela. A T-23 só confere os valores iniciais contra a exportação e, se preciso, corrige pelo ajuste auditado.
 
-Esboço (não executar):
-
-```sql
--- esboço: proximo_numero
--- with livre as (select numero from numeros_livres where tipo = $1 and usado_em is null
---                order by numero limit 1 for update skip locked)
--- update numeros_livres set usado_em = now() where (tipo, numero) = ($1, (select numero from livre))
--- returning numero;
--- senão: update contadores set ultimo = ultimo + 1 where tipo = $1 returning ultimo;
-```
+**Contrato para as próximas tarefas**
+- **N-19**: o gatilho `before insert` de `orcamentos` chama `proximo_numero('orcamento')` e **tem de ser `security definer`** (o app não tem `execute`). Não gera número quando o `insert` já traz `numero` (importação). Manter os nomes `orcamentos.numero` e `jobs.numero` (são os que `numero_em_uso` lê).
+- **N-31**: `aprovar_orcamento` chama `proximo_numero('job')`; `desfazer_aprovacao` limpa `jobs.numero` e depois chama `liberar_numero('job', n, 'aprovação desfeita')`, na mesma transação.
+- **N-21**: o card mostra "Próximo orçamento / próximo job" com `proximoNumeroPrevisto` (`src/domain/numeracao.ts`), lê o valor digitado com `lerUltimoNumero` e grava o ajuste com `update` em `contadores`; a mensagem de recusa do banco aparece como está. `identificacaoPedido` monta "job_orçamento".
+- **T-23**: corrige `contadores.ultimo` com o valor da exportação (update auditado, `app.contexto = 'importacao'`) e, se a pergunta 4 do desenvolvedor permitir, chama `liberar_numero` para cada livre (depois de acertar o contador, porque livre acima do último é ignorado).
+- **T-107**: a homologação tem contador próprio; os dados de teste usam as funções oficiais e não afetam a produção.
 
 ---
 
@@ -1291,7 +1310,8 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 | T-17 | enums `moeda` (se não existir), `categoria_externo`, `direcao`, `unidade_regra`, `pagamento_fornecedor_modo`; `idiomas`, `taxas_arquivo`, `formas_pagamento` (estrutura da T-18, formas do fornecedor); `externos`, `pessoa_pares`, `regras_cobranca`, `pessoas_dados_sensiveis`; `faixas_validas()`, `salvar_pessoa_externa()` | depende de `tipos_etapa`, `pessoa_capacidades` (T-16) |
 | T-18 | enums `tipo_cliente`, `documento_fiscal`, `tipo_valor`, `servico_preco`, `unidade`, `modo_cobranca`; `condicoes_pagamento`; formas do cliente em `formas_pagamento` (`on conflict`); `clientes`, `cliente_solicitantes`, `cliente_precos` (FK para `idiomas` direto), `cliente_dados_fiscais`; `salvar_cliente()` | reaproveita `moeda`, `direcao`, `origem_registro`, `idiomas`, `formas_pagamento` |
 | T-19 | `pessoas.login_desativado_em`; gatilho `pessoas_protege_login`; `perfil_atual()` redefinida; funções `login_*` | nenhuma tabela nova |
-| T-23 (numeração passou para a N-10, T-32 D-02; a T-23 fica só com a importação dos cadastros) | usa `id_legado`/`origem`; a numeração (enum `tipo_contador`; `contadores`, `numeros_livres`, `proximo_numero()`, `liberar_numero()`, ajuste auditado) nasce na N-10; opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
+| T-42 (N-10) | enum `tipo_contador`; `contadores`, `numeros_livres`; `proximo_numero()`, `liberar_numero()`, `numero_em_uso()`, `numero_maximo_em_uso()`, `numeracao_tabela()`; gatilho `contadores_antes_de_alterar()` (ajuste auditado); `src/domain/numeracao.ts` | contrato com N-19, N-31, N-21 e T-23 em §12 |
+| T-23 (numeração passou para a T-42/N-10, T-32 D-02; a T-23 fica só com a importação dos cadastros) | usa `id_legado`/`origem`; confere e corrige `contadores.ultimo` pelo ajuste auditado e, se a pergunta 4 permitir, importa os livres por `liberar_numero` (chave de serviço); opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
 
 ### 18.1.1 Decisões da consolidação das Fases 2 a 6 (T-32)
 
