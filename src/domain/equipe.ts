@@ -92,14 +92,17 @@ export function participaDaExecucao(pessoa: PessoaEquipe, funcoes: readonly Func
   return pessoa.tipo === 'INT' && pessoa.ativo && !funcaoAdministrativa(pessoa.funcao, funcoes)
 }
 
-export interface EquipeSeparada {
-  execucao: PessoaEquipe[]
-  administrativa: PessoaEquipe[]
-  inativos: PessoaEquipe[]
+export interface EquipeSeparada<T extends PessoaEquipe = PessoaEquipe> {
+  execucao: T[]
+  administrativa: T[]
+  inativos: T[]
 }
 
 /** Só internos, separados nos cards da tela e já ordenados. */
-export function separarEquipe(pessoas: readonly PessoaEquipe[], funcoes: readonly Funcao[]): EquipeSeparada {
+export function separarEquipe<T extends PessoaEquipe>(
+  pessoas: readonly T[],
+  funcoes: readonly Funcao[],
+): EquipeSeparada<T> {
   const internos = ordenarEquipe(pessoas.filter((p) => p.tipo === 'INT'))
   return {
     execucao: internos.filter((p) => participaDaExecucao(p, funcoes)),
