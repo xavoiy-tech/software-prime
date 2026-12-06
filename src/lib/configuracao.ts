@@ -28,8 +28,9 @@ export interface AssinaturaConsultor {
 const CHAVE_CONFIGURACAO = ['configuracao_empresa'] as const
 const CHAVE_ASSINATURAS = ['assinaturas_consultores'] as const
 
-export function useConfiguracaoEmpresa() {
+export function useConfiguracaoEmpresa(habilitada = true) {
   return useQuery({
+    enabled: habilitada,
     queryKey: CHAVE_CONFIGURACAO,
     queryFn: async (): Promise<ConfiguracaoEmpresa> => {
       const { data, error } = await supabase
@@ -54,8 +55,9 @@ export function useConfiguracaoEmpresa() {
   })
 }
 
-export function useAssinaturas() {
+export function useAssinaturas(habilitada = true) {
   return useQuery({
+    enabled: habilitada,
     queryKey: CHAVE_ASSINATURAS,
     queryFn: async (): Promise<AssinaturaConsultor[]> => {
       const { data, error } = await supabase.from('assinaturas_consultores').select('pessoa_id, cargo, modelo_word')

@@ -38,8 +38,10 @@ const OPCOES_MODELO = MODELOS_WORD.map((m) => ({ valor: m, rotulo: ROTULO_MODELO
 /** Configurações da empresa: só a coordenação vê (aba e rota); a RLS garante no banco. */
 export function Configuracoes() {
   const { pessoa } = useAuth()
-  const config = useConfiguracaoEmpresa()
-  const assinaturas = useAssinaturas()
+  // Quem não é coordenação é redirecionado: nem faz as consultas.
+  const habilitada = pessoa?.perfil === 'coordenacao'
+  const config = useConfiguracaoEmpresa(habilitada)
+  const assinaturas = useAssinaturas(habilitada)
   const pessoas = usePessoas()
 
   if (pessoa && pessoa.perfil !== 'coordenacao') return <Navigate to="/" replace />
@@ -47,17 +49,25 @@ export function Configuracoes() {
     return <p className="erro">Não foi possível carregar as configurações.</p>
   if (!config.data || !assinaturas.data || !pessoas.data) return null
 
-  return (
-    <>
-      <FormularioEmpresa inicial={config.data} />
-      <BlocoAssinaturas pessoas={pessoas.data} assinaturas={assinaturas.data} />
-    </>
-  )
+  return <Formulario inicial={config.data} pessoas={pessoas.data} assinaturas={assinaturas.data} />
 }
 
-function FormularioEmpresa({ inicial }: { inicial: ConfiguracaoEmpresa }) {
+type AlteracaoAssinatura = { cargo?: string; modelo?: ModeloWord }
+
+/** Um só botão Salvar para a tela inteira: grava a empresa e as assinaturas alteradas. */
+function Formulario({
+  inicial,
+  pessoas,
+  assinaturas,
+}: {
+  inicial: ConfiguracaoEmpresa
+  pessoas: PessoaCadastro[]
+  assinaturas: AssinaturaConsultor[]
+}) {
   const { avisar } = useAviso()
-  const salvar = useSalvarConfiguracao()
+  const salvarConfiguracao = useSalvarConfiguracao()
+  const salvarAssinaturas = useSalvarAssinaturas()
+  const gravando = salvarConfiguracao.isPending || salvarAssinaturas.isPending
   const [razaoSocial, setRazaoSocial] = useState(inicial.razaoSocial ?? '')
   const [cnpj, setCnpj] = useState(formatarCnpj(inicial.cnpj ?? ''))
   const [tipoPix, setTipoPix] = useState<TipoChavePix | ''>(inicial.tipoChavePix ?? '')
@@ -69,6 +79,21 @@ function FormularioEmpresa({ inicial }: { inicial: ConfiguracaoEmpresa }) {
   const [firmaValida, setFirmaValida] = useState(true)
   const [imposto, setImposto] = useState(inicial.impostoPct === null ? '' : formatarDecimalBR(inicial.impostoPct, 2))
   const [erros, setErros] = useState<Partial<Record<CampoConfiguracao, string>>>({})
+
+  const consultores = ordenarEquipe(
+    pessoas.filter((p) => p.tipo === 'INT' && p.ativo && (p.perfil === 'comercial' || p.perfil === 'coordenacao')),
+  )
+  const salvas = new Map(assinaturas.map((a) => [a.pessoaId, a]))
+  const salvoDe = (id: string) => ({
+    cargo: salvas.get(id)?.cargo ?? '',
+    modelo: salvas.get(id)?.modeloWord ?? 'padrao',
+  })
+  // Só o que a pessoa mexeu fica aqui; o resto vem do banco.
+  const [alterados, setAlterados] = useState<Record<string, AlteracaoAssinatura>>({})
+  const cargoDe = (id: string) => alterados[id]?.cargo ?? salvoDe(id).cargo
+  const modeloDe = (id: string): ModeloWord => alterados[id]?.modelo ?? salvoDe(id).modelo
+  const mudar = (id: string, parte: AlteracaoAssinatura) =>
+    setAlterados((a) => ({ ...a, [id]: { ...a[id], ...parte } }))
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -92,12 +117,19 @@ function FormularioEmpresa({ inicial }: { inicial: ConfiguracaoEmpresa }) {
     if (Object.keys(novos).length > 0) return
 
     try {
-      await salvar.mutateAsync({
+      await salvarConfiguracao.mutateAsync({
         ...dados,
         cnpj: soDigitos(cnpj),
         razaoSocial,
         titularPix,
       })
+      const pendentes = consultores.filter(
+        (p) => cargoDe(p.id) !== salvoDe(p.id).cargo || modeloDe(p.id) !== salvoDe(p.id).modelo,
+      )
+      await salvarAssinaturas.mutateAsync(
+        pendentes.map((p) => ({ pessoaId: p.id, cargo: cargoDe(p.id), modeloWord: modeloDe(p.id) })),
+      )
+      setAlterados({})
       avisar('Salvo')
     } catch (erro) {
       avisar(mensagemDeErroConfiguracao(erro))
@@ -108,7 +140,7 @@ function FormularioEmpresa({ inicial }: { inicial: ConfiguracaoEmpresa }) {
     <form onSubmit={enviar} noValidate>
       <div className="cabecalho-tela">
         <h1>Configurações</h1>
-        <Botao type="submit" variante="primario" disabled={salvar.isPending}>
+        <Botao type="submit" variante="primario" disabled={gravando}>
           Salvar
         </Botao>
       </div>
@@ -185,46 +217,23 @@ function FormularioEmpresa({ inicial }: { inicial: ConfiguracaoEmpresa }) {
           />
         </GradeFormulario>
       </section>
+
+      <BlocoAssinaturas consultores={consultores} cargoDe={cargoDe} modeloDe={modeloDe} mudar={mudar} />
     </form>
   )
 }
 
-function BlocoAssinaturas({ pessoas, assinaturas }: { pessoas: PessoaCadastro[]; assinaturas: AssinaturaConsultor[] }) {
-  const { avisar } = useAviso()
-  const salvar = useSalvarAssinaturas()
-  const consultores = ordenarEquipe(
-    pessoas.filter((p) => p.tipo === 'INT' && p.ativo && (p.perfil === 'comercial' || p.perfil === 'coordenacao')),
-  )
-
-  const salvas = new Map(assinaturas.map((a) => [a.pessoaId, a]))
-  const salvoDe = (id: string) => ({
-    cargo: salvas.get(id)?.cargo ?? '',
-    modelo: salvas.get(id)?.modeloWord ?? 'padrao',
-  })
-
-  // Só o que a pessoa mexeu fica aqui; o resto vem do banco.
-  const [alterados, setAlterados] = useState<Record<string, { cargo?: string; modelo?: ModeloWord }>>({})
-  const cargoDe = (id: string) => alterados[id]?.cargo ?? salvoDe(id).cargo
-  const modeloDe = (id: string): ModeloWord => alterados[id]?.modelo ?? salvoDe(id).modelo
-  const mudar = (id: string, parte: { cargo?: string; modelo?: ModeloWord }) =>
-    setAlterados((a) => ({ ...a, [id]: { ...a[id], ...parte } }))
-
-  const pendentes = consultores.filter(
-    (p) => cargoDe(p.id) !== salvoDe(p.id).cargo || modeloDe(p.id) !== salvoDe(p.id).modelo,
-  )
-
-  async function gravar() {
-    try {
-      await salvar.mutateAsync(
-        pendentes.map((p) => ({ pessoaId: p.id, cargo: cargoDe(p.id), modeloWord: modeloDe(p.id) })),
-      )
-      setAlterados({})
-      avisar('Salvo')
-    } catch (erro) {
-      avisar(mensagemDeErroConfiguracao(erro))
-    }
-  }
-
+function BlocoAssinaturas({
+  consultores,
+  cargoDe,
+  modeloDe,
+  mudar,
+}: {
+  consultores: PessoaCadastro[]
+  cargoDe: (id: string) => string
+  modeloDe: (id: string) => ModeloWord
+  mudar: (id: string, parte: AlteracaoAssinatura) => void
+}) {
   const colunas: Coluna<PessoaCadastro>[] = [
     { id: 'pessoa', titulo: 'Pessoa', celula: (p) => <b>{p.nome}</b> },
     { id: 'assinatura', titulo: 'Nome de assinatura', celula: (p) => p.nomeAssinatura ?? p.nome },
@@ -261,12 +270,7 @@ function BlocoAssinaturas({ pessoas, assinaturas }: { pessoas: PessoaCadastro[];
 
   return (
     <section className="card bloco">
-      <div className="cabecalho-tela">
-        <h3>Assinaturas por consultor</h3>
-        <Botao variante="primario" disabled={salvar.isPending || pendentes.length === 0} onClick={gravar}>
-          Salvar assinaturas
-        </Botao>
-      </div>
+      <h3>Assinaturas por consultor</h3>
       <p className="nota">O nome de assinatura se altera em Executores, no cadastro da pessoa.</p>
       <Tabela
         colunas={colunas}
