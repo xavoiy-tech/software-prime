@@ -1,0 +1,188 @@
+/**
+ * Texto do e-mail do orçamento (T-50, R2–R4, R6). docs/04 "Saídas do orçamento > E-mail";
+ * protótipo `orcEmail` l. 1043-1050, `aprovMail` l. 1042, `pixDe` l. 303.
+ *
+ * Sem saudação e sem assinatura: o texto termina em "Atenciosamente,". Todo o texto é em
+ * português, também para cliente em dólar (só o símbolo da moeda muda). A chave Pix e o CNPJ
+ * chegam por argumento (`configuracao_empresa`, T-14); nunca ficam no código.
+ * O orçamento já chega completo: quem chama só oferece o botão com `orcamentoCompleto` (R7).
+ */
+
+import type { ModoCobranca } from '../clientes'
+import { formatarCnpj, type TipoChavePix } from '../configuracao'
+import { formatarDecimalBR } from '../dinheiro'
+import { formatarDinheiro } from '../formato'
+import type { LinhaDasSaidas, ModeloDasSaidas } from './saidas'
+
+export type AvisoDoEmail = 'pix_nao_configurado'
+
+export interface ConfiguracaoDoPix {
+  chave: string | null
+  tipo: TipoChavePix | null
+}
+
+export interface ContextoDoEmail {
+  /** O cliente é pessoa física (`tipo = 'pf'`). Estrangeiro e agência não são. */
+  clientePessoaFisica: boolean
+  /** Veja `ehAVista`. */
+  aVista: boolean
+  /** Resultado de `textoOrcamentoPrevio`; vazio se não é prévio. */
+  previa: string
+  pix: ConfiguracaoDoPix
+}
+
+export const FRASE_DE_ESTIMADOS =
+  'Os valores marcados como estimados serão confirmados após o recebimento da tradução intermediária.'
+
+// ---------------------------------------------------------------------------
+// R3, R4
+
+/**
+ * "À vista" (`avista` l. 1040): a cobrança é antecipada ou o texto da condição contém "vista".
+ * Padrão provisório (pergunta 5 da T-50).
+ */
+export function ehAVista(modo: ModoCobranca | null, textoDaCondicao: string | null): boolean {
+  return modo === 'antecipado' || /vista/i.test(textoDaCondicao ?? '')
+}
+
+/** R3 (`aprovMail`): pessoa física ou à vista pede o comprovante; os demais, a aprovação. */
+export function fechamentoDeAprovacao(clientePessoaFisica: boolean, aVista: boolean, comOpcoes: boolean): string {
+  if (clientePessoaFisica || aVista)
+    return 'Se estiver de acordo com a proposta, basta nos enviar o comprovante de pagamento para iniciarmos o serviço.'
+  return comOpcoes
+    ? 'Aguardo sua aprovação, com a opção escolhida, para iniciarmos o serviço e, desde já, te agradeço.'
+    : 'Aguardo sua aprovação para iniciarmos o serviço e, desde já, te agradeço.'
+}
+
+/**
+ * R4 (`pixDe`): só para pessoa física (padrão provisório, pergunta 1). Sem chave configurada,
+ * sem linha e com o aviso `pix_nao_configurado` (a tela mostra; não é decidido aqui).
+ */
+export function linhaDoPix(
+  config: ConfiguracaoDoPix,
+  clientePessoaFisica: boolean,
+): { linha: string | null; aviso: AvisoDoEmail | null } {
+  if (!clientePessoaFisica) return { linha: null, aviso: null }
+  const chave = config.chave?.trim()
+  if (!chave) return { linha: null, aviso: 'pix_nao_configurado' }
+  return {
+    linha: config.tipo === 'cnpj' ? `Chave pix (CNPJ): ${formatarCnpj(chave)}` : `Chave pix: ${chave}`,
+    aviso: null,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Pedaços do texto
+
+function dinheiro(modelo: ModeloDasSaidas, centavos: number): string {
+  return formatarDinheiro(centavos, modelo.moeda)
+}
+
+/** Nomes dos arquivos (com valor, se a linha traz) recuados com 3 espaços. */
+function linhasDosArquivos(modelo: ModeloDasSaidas, linha: LinhaDasSaidas): string[] {
+  return linha.arquivos.map((a) =>
+    a.valor !== null && linha.arquivosComValor ? `   • ${a.nome}: ${dinheiro(modelo, a.valor)}` : `   • ${a.nome}`,
+  )
+}
+
+function tituloDaLinha(linha: LinhaDasSaidas): string {
+  return `${linha.titulo}${linha.par ? ` – ${linha.par}` : ''}`
+}
+
+function textoDaUrgencia(modelo: ModeloDasSaidas): string {
+  if (!modelo.urgenciaValor) return ''
+  const pct = modelo.urgenciaPct ? ` de ${formatarDecimalBR(modelo.urgenciaPct, 2, { minimoCasas: 0 })}%` : ''
+  return ` (inclui taxa de urgência${pct})`
+}
+
+function juntar(linhas: string[]): string {
+  return linhas
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+function abertura(modelo: ModeloDasSaidas, resto: string): string {
+  return `Segue o orçamento${modelo.numero ? ` nº ${modelo.numero}` : ''} ${resto}`
+}
+
+// ---------------------------------------------------------------------------
+// R2 (sem opções)
+
+function emailSemOpcoes(modelo: ModeloDasSaidas, ctx: ContextoDoEmail, pix: string | null): string {
+  const L: string[] = [abertura(modelo, 'para o serviço solicitado:'), '']
+  const { linhas } = modelo
+
+  // Detalhes e arquivos aparecem depois do último item de um grupo "mesmo arquivo".
+  let pendentes: LinhaDasSaidas[] = []
+  linhas.forEach((linha, i) => {
+    L.push(`${linhas.length > 1 ? `${i + 1}. ` : ''}${tituloDaLinha(linha)}`)
+    pendentes.push(linha)
+    if (linhas[i + 1]?.mesmoArquivo) return
+    for (const p of pendentes) {
+      if (p.detalhe) L.push(`   ${p.detalhe}`)
+      L.push(...linhasDosArquivos(modelo, p))
+      // Sem o valor de cada arquivo, "valor por arquivo" mostra o valor do serviço.
+      if (modelo.valorPorArquivo && !p.arquivosComValor)
+        L.push(`   Valor: ${dinheiro(modelo, p.valor)}${p.estimado ? ' (estimado)' : ''}`)
+    }
+    pendentes = []
+  })
+
+  L.push('')
+  const urgencia = textoDaUrgencia(modelo)
+  if (modelo.descontoValor) {
+    L.push(`Valor total: ${dinheiro(modelo, modelo.total + modelo.descontoValor)}${urgencia}`)
+    L.push(`Valor total com desconto: ${dinheiro(modelo, modelo.total)}`)
+  } else {
+    L.push(`Valor total: ${dinheiro(modelo, modelo.total)}${urgencia}`)
+  }
+  if (modelo.prazoTexto) L.push(`Prazo de entrega: ${modelo.prazoTexto}`)
+  if (pix) L.push(pix)
+  if (modelo.estimado) L.push('', FRASE_DE_ESTIMADOS)
+  if (ctx.previa) L.push('', ctx.previa)
+  L.push('', fechamentoDeAprovacao(ctx.clientePessoaFisica, ctx.aVista, false), '', 'Atenciosamente,')
+  return juntar(L)
+}
+
+// ---------------------------------------------------------------------------
+// R2b (com opções)
+
+function emailComOpcoes(modelo: ModeloDasSaidas, ctx: ContextoDoEmail, pix: string | null): string {
+  const L: string[] = [abertura(modelo, 'com as opções solicitadas:'), '']
+
+  modelo.linhas.forEach((linha, i) => {
+    const opcao = modelo.opcoes[i]
+    L.push(`Opção ${i + 1} – ${tituloDaLinha(linha)}`)
+    if (linha.detalhe) L.push(`   ${linha.detalhe}`)
+    L.push(...linhasDosArquivos(modelo, linha))
+    if (opcao) {
+      if (opcao.prazoTexto) L.push(`   Prazo de entrega: ${opcao.prazoTexto}`)
+      if (opcao.desconto > 0) {
+        L.push(`   Valor: ${dinheiro(modelo, opcao.bruto)}`)
+        L.push(`   Valor com desconto: ${dinheiro(modelo, opcao.total)}`)
+      } else {
+        L.push(`   Valor: ${dinheiro(modelo, opcao.total)}${modelo.urgente ? ' (inclui taxa de urgência)' : ''}`)
+      }
+    }
+    L.push('')
+  })
+
+  if (pix) L.push(pix)
+  if (ctx.previa) L.push('', ctx.previa)
+  L.push('', fechamentoDeAprovacao(ctx.clientePessoaFisica, ctx.aVista, true), '', 'Atenciosamente,')
+  return juntar(L)
+}
+
+// ---------------------------------------------------------------------------
+// O e-mail
+
+/** Monta o texto do e-mail e os avisos para a tela (por exemplo, Pix não configurado). */
+export function montarEmailDoOrcamento(
+  modelo: ModeloDasSaidas,
+  ctx: ContextoDoEmail,
+): { texto: string; avisos: AvisoDoEmail[] } {
+  const { linha: pix, aviso } = linhaDoPix(ctx.pix, ctx.clientePessoaFisica)
+  const texto = modelo.comOpcoes ? emailComOpcoes(modelo, ctx, pix) : emailSemOpcoes(modelo, ctx, pix)
+  return { texto, avisos: aviso ? [aviso] : [] }
+}
