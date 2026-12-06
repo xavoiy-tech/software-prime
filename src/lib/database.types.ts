@@ -751,6 +751,445 @@ export type Database = {
         }
         Relationships: []
       }
+      job_etapa_partes: {
+        Row: {
+          atualizado_em: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          documentos: number | null
+          etapa_id: string
+          executor_id: string | null
+          id: string
+          iniciada_em: string | null
+          numero: number
+          palavras: number | null
+          palavras_contadas: number | null
+          parcial_id: string | null
+          pausada: boolean
+          prazo: string | null
+          prazo_hora: string | null
+          priorizada_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          concluida_em?: string | null
+          concluida_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          documentos?: number | null
+          etapa_id: string
+          executor_id?: string | null
+          id?: string
+          iniciada_em?: string | null
+          numero: number
+          palavras?: number | null
+          palavras_contadas?: number | null
+          parcial_id?: string | null
+          pausada?: boolean
+          prazo?: string | null
+          prazo_hora?: string | null
+          priorizada_em?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          concluida_em?: string | null
+          concluida_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          documentos?: number | null
+          etapa_id?: string
+          executor_id?: string | null
+          id?: string
+          iniciada_em?: string | null
+          numero?: number
+          palavras?: number | null
+          palavras_contadas?: number | null
+          parcial_id?: string | null
+          pausada?: boolean
+          prazo?: string | null
+          prazo_hora?: string | null
+          priorizada_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_etapa_partes_concluida_por_fkey"
+            columns: ["concluida_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_etapa_partes_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_etapa_partes_etapa_id_fkey"
+            columns: ["etapa_id"]
+            isOneToOne: false
+            referencedRelation: "job_etapas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_etapa_partes_executor_id_fkey"
+            columns: ["executor_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_etapa_partes_parcial_id_fkey"
+            columns: ["parcial_id"]
+            isOneToOne: false
+            referencedRelation: "job_parciais"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_etapas: {
+        Row: {
+          atualizado_em: string
+          cadeia: number
+          com_erros: boolean
+          correcao_de_id: string | null
+          criado_em: string
+          criado_por: string | null
+          desfeita_em: string | null
+          desfeita_por: string | null
+          destino_id: string | null
+          etapa_cod: string
+          id: string
+          item_id: string | null
+          job_id: string
+          ordem: number
+          origem: Database["public"]["Enums"]["origem_etapa"]
+          removida_em: string | null
+          revisao_paralela: boolean
+          revisor_finaliza: boolean
+          rodada: number
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          cadeia: number
+          com_erros?: boolean
+          correcao_de_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          desfeita_em?: string | null
+          desfeita_por?: string | null
+          destino_id?: string | null
+          etapa_cod: string
+          id?: string
+          item_id?: string | null
+          job_id: string
+          ordem: number
+          origem?: Database["public"]["Enums"]["origem_etapa"]
+          removida_em?: string | null
+          revisao_paralela?: boolean
+          revisor_finaliza?: boolean
+          rodada?: number
+        }
+        Update: {
+          atualizado_em?: string
+          cadeia?: number
+          com_erros?: boolean
+          correcao_de_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          desfeita_em?: string | null
+          desfeita_por?: string | null
+          destino_id?: string | null
+          etapa_cod?: string
+          id?: string
+          item_id?: string | null
+          job_id?: string
+          ordem?: number
+          origem?: Database["public"]["Enums"]["origem_etapa"]
+          removida_em?: string | null
+          revisao_paralela?: boolean
+          revisor_finaliza?: boolean
+          rodada?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_etapas_correcao_de_id_fkey"
+            columns: ["correcao_de_id"]
+            isOneToOne: false
+            referencedRelation: "job_etapas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_etapas_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_etapas_desfeita_por_fkey"
+            columns: ["desfeita_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_etapas_destino"
+            columns: ["destino_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_item_destinos"
+            referencedColumns: ["id", "item_id"]
+          },
+          {
+            foreignKeyName: "job_etapas_etapa_cod_fkey"
+            columns: ["etapa_cod"]
+            isOneToOne: false
+            referencedRelation: "tipos_etapa"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "job_etapas_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_itens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_etapas_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_parciais: {
+        Row: {
+          arquivo_id: string | null
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          id: string
+          item_id: string | null
+          job_id: string
+          numero: number
+          pagina_ate: number
+          pagina_de: number
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo_id?: string | null
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          item_id?: string | null
+          job_id: string
+          numero: number
+          pagina_ate: number
+          pagina_de: number
+        }
+        Update: {
+          arquivo_id?: string | null
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          item_id?: string | null
+          job_id?: string
+          numero?: number
+          pagina_ate?: number
+          pagina_de?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_parciais_arquivo"
+            columns: ["arquivo_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_item_arquivos"
+            referencedColumns: ["id", "item_id"]
+          },
+          {
+            foreignKeyName: "job_parciais_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_parciais_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_itens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_parciais_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      jobs: {
+        Row: {
+          aprovacao_desfeita_em: string | null
+          aprovacao_desfeita_por: string | null
+          aprovado_em: string
+          aprovado_por: string | null
+          arquivos_renomeados: boolean
+          atualizado_em: string
+          cancelado_em: string | null
+          criado_em: string
+          criado_por: string | null
+          documento_final_recebido_em: string | null
+          id: string
+          id_legado: string | null
+          imposto_pct: number | null
+          liberado_em: string | null
+          liberado_por: string | null
+          motivo_cancelamento: string | null
+          numero: number | null
+          opcao_id: string | null
+          orcamento_aprovado: Json | null
+          orcamento_id: string
+          origem: Database["public"]["Enums"]["origem_registro"]
+          pasta_transferida: boolean
+          pedido_compra: string | null
+          prazo: string | null
+          prazo_cliente: string | null
+          prazo_hora: string | null
+          prazo_tipo: Database["public"]["Enums"]["prazo_tipo"] | null
+          previsao_recebimento: string | null
+          pronto_em: string | null
+          pronto_por: string | null
+          valor_revisto_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aprovacao_desfeita_em?: string | null
+          aprovacao_desfeita_por?: string | null
+          aprovado_em?: string
+          aprovado_por?: string | null
+          arquivos_renomeados?: boolean
+          atualizado_em?: string
+          cancelado_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          documento_final_recebido_em?: string | null
+          id?: string
+          id_legado?: string | null
+          imposto_pct?: number | null
+          liberado_em?: string | null
+          liberado_por?: string | null
+          motivo_cancelamento?: string | null
+          numero?: number | null
+          opcao_id?: string | null
+          orcamento_aprovado?: Json | null
+          orcamento_id: string
+          origem?: Database["public"]["Enums"]["origem_registro"]
+          pasta_transferida?: boolean
+          pedido_compra?: string | null
+          prazo?: string | null
+          prazo_cliente?: string | null
+          prazo_hora?: string | null
+          prazo_tipo?: Database["public"]["Enums"]["prazo_tipo"] | null
+          previsao_recebimento?: string | null
+          pronto_em?: string | null
+          pronto_por?: string | null
+          valor_revisto_em?: string | null
+        }
+        Update: {
+          aprovacao_desfeita_em?: string | null
+          aprovacao_desfeita_por?: string | null
+          aprovado_em?: string
+          aprovado_por?: string | null
+          arquivos_renomeados?: boolean
+          atualizado_em?: string
+          cancelado_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          documento_final_recebido_em?: string | null
+          id?: string
+          id_legado?: string | null
+          imposto_pct?: number | null
+          liberado_em?: string | null
+          liberado_por?: string | null
+          motivo_cancelamento?: string | null
+          numero?: number | null
+          opcao_id?: string | null
+          orcamento_aprovado?: Json | null
+          orcamento_id?: string
+          origem?: Database["public"]["Enums"]["origem_registro"]
+          pasta_transferida?: boolean
+          pedido_compra?: string | null
+          prazo?: string | null
+          prazo_cliente?: string | null
+          prazo_hora?: string | null
+          prazo_tipo?: Database["public"]["Enums"]["prazo_tipo"] | null
+          previsao_recebimento?: string | null
+          pronto_em?: string | null
+          pronto_por?: string | null
+          valor_revisto_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jobs_aprovacao_desfeita_por_fkey"
+            columns: ["aprovacao_desfeita_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "jobs_aprovado_por_fkey"
+            columns: ["aprovado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "jobs_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "jobs_liberado_por_fkey"
+            columns: ["liberado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "jobs_opcao"
+            columns: ["opcao_id", "orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_opcoes"
+            referencedColumns: ["id", "orcamento_id"]
+          },
+          {
+            foreignKeyName: "jobs_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "jobs_pronto_por_fkey"
+            columns: ["pronto_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       numeros_livres: {
         Row: {
           atualizado_em: string
@@ -1527,6 +1966,89 @@ export type Database = {
           },
         ]
       }
+      parte_arquivo_palavras: {
+        Row: {
+          arquivo_id: string | null
+          atualizado_em: string
+          criado_em: string
+          id: string
+          palavras: number
+          parte_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo_id?: string | null
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          palavras: number
+          parte_id: string
+        }
+        Update: {
+          arquivo_id?: string | null
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          palavras?: number
+          parte_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parte_arquivo_palavras_arquivo_id_fkey"
+            columns: ["arquivo_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_item_arquivos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parte_arquivo_palavras_parte_id_fkey"
+            columns: ["parte_id"]
+            isOneToOne: false
+            referencedRelation: "job_etapa_partes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      parte_arquivos: {
+        Row: {
+          arquivo_id: string | null
+          atualizado_em: string
+          criado_em: string
+          id: string
+          parte_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo_id?: string | null
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          parte_id: string
+        }
+        Update: {
+          arquivo_id?: string | null
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          parte_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parte_arquivos_arquivo_id_fkey"
+            columns: ["arquivo_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_item_arquivos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parte_arquivos_parte_id_fkey"
+            columns: ["parte_id"]
+            isOneToOne: false
+            referencedRelation: "job_etapa_partes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pessoa_capacidades: {
         Row: {
           ativo: boolean
@@ -1916,11 +2438,15 @@ export type Database = {
           ativo: boolean
           atualizado_em: string
           codigo: string
+          conta_como_tarefa: boolean
           cor: string
           criado_em: string
           exige_palavras: boolean
+          mostra_imagens: boolean
           nome: string
           ordem_padrao: number
+          preparacao: boolean
+          recebe_palavras: boolean
           regra_executor: Database["public"]["Enums"]["regra_executor"]
           replica_parcial: boolean
         }
@@ -1929,11 +2455,15 @@ export type Database = {
           ativo?: boolean
           atualizado_em?: string
           codigo: string
+          conta_como_tarefa?: boolean
           cor: string
           criado_em?: string
           exige_palavras?: boolean
+          mostra_imagens?: boolean
           nome: string
           ordem_padrao: number
+          preparacao?: boolean
+          recebe_palavras?: boolean
           regra_executor?: Database["public"]["Enums"]["regra_executor"]
           replica_parcial?: boolean
         }
@@ -1941,15 +2471,62 @@ export type Database = {
           ativo?: boolean
           atualizado_em?: string
           codigo?: string
+          conta_como_tarefa?: boolean
           cor?: string
           criado_em?: string
           exige_palavras?: boolean
+          mostra_imagens?: boolean
           nome?: string
           ordem_padrao?: number
+          preparacao?: boolean
+          recebe_palavras?: boolean
           regra_executor?: Database["public"]["Enums"]["regra_executor"]
           replica_parcial?: boolean
         }
         Relationships: []
+      }
+      trabalho_eventos: {
+        Row: {
+          criado_em: string
+          em: string
+          id: string
+          parte_id: string
+          por: string | null
+          tipo: Database["public"]["Enums"]["evento_trabalho"]
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          em?: string
+          id?: string
+          parte_id: string
+          por?: string | null
+          tipo: Database["public"]["Enums"]["evento_trabalho"]
+        }
+        Update: {
+          criado_em?: string
+          em?: string
+          id?: string
+          parte_id?: string
+          por?: string | null
+          tipo?: Database["public"]["Enums"]["evento_trabalho"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trabalho_eventos_parte_id_fkey"
+            columns: ["parte_id"]
+            isOneToOne: false
+            referencedRelation: "job_etapa_partes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trabalho_eventos_por_fkey"
+            columns: ["por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
@@ -1994,8 +2571,52 @@ export type Database = {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
       }
+      eh_consultor_do_job: { Args: { p_job_id: string }; Returns: boolean }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }
+      eh_executor_da_parte: { Args: { p_parte_id: string }; Returns: boolean }
       faixas_validas: { Args: { f: Json }; Returns: boolean }
+      job_travar: {
+        Args: { p_atualizado_em_esperado?: string; p_job_id: string }
+        Returns: {
+          aprovacao_desfeita_em: string | null
+          aprovacao_desfeita_por: string | null
+          aprovado_em: string
+          aprovado_por: string | null
+          arquivos_renomeados: boolean
+          atualizado_em: string
+          cancelado_em: string | null
+          criado_em: string
+          criado_por: string | null
+          documento_final_recebido_em: string | null
+          id: string
+          id_legado: string | null
+          imposto_pct: number | null
+          liberado_em: string | null
+          liberado_por: string | null
+          motivo_cancelamento: string | null
+          numero: number | null
+          opcao_id: string | null
+          orcamento_aprovado: Json | null
+          orcamento_id: string
+          origem: Database["public"]["Enums"]["origem_registro"]
+          pasta_transferida: boolean
+          pedido_compra: string | null
+          prazo: string | null
+          prazo_cliente: string | null
+          prazo_hora: string | null
+          prazo_tipo: Database["public"]["Enums"]["prazo_tipo"] | null
+          previsao_recebimento: string | null
+          pronto_em: string | null
+          pronto_por: string | null
+          valor_revisto_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "jobs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       liberar_numero: {
         Args: {
           p_motivo: string
@@ -2162,6 +2783,7 @@ export type Database = {
       direcao: "traducao" | "versao"
       documento_fiscal: "nf" | "invoice" | "sem"
       entrega: "digital" | "fisico"
+      evento_trabalho: "iniciar" | "pausar" | "retomar" | "concluir" | "reabrir"
       extra_tipo:
         | "cdt"
         | "apostila"
@@ -2181,6 +2803,7 @@ export type Database = {
       modo_cobranca: "antecipado" | "nota" | "mensal"
       moeda: "BRL" | "USD"
       motivo_arquivamento: "recusado" | "sem_resposta" | "descartado"
+      origem_etapa: "gerada" | "manual" | "correcao" | "rodada"
       origem_registro: "sistema" | "prototipo" | "planilha"
       pagamento_fornecedor_modo:
         | "aprovacao"
@@ -2355,6 +2978,7 @@ export const Constants = {
       direcao: ["traducao", "versao"],
       documento_fiscal: ["nf", "invoice", "sem"],
       entrega: ["digital", "fisico"],
+      evento_trabalho: ["iniciar", "pausar", "retomar", "concluir", "reabrir"],
       extra_tipo: [
         "cdt",
         "apostila",
@@ -2376,6 +3000,7 @@ export const Constants = {
       modo_cobranca: ["antecipado", "nota", "mensal"],
       moeda: ["BRL", "USD"],
       motivo_arquivamento: ["recusado", "sem_resposta", "descartado"],
+      origem_etapa: ["gerada", "manual", "correcao", "rodada"],
       origem_registro: ["sistema", "prototipo", "planilha"],
       pagamento_fornecedor_modo: [
         "aprovacao",

@@ -1,0 +1,312 @@
+// Jobs de teste (T-60, Plano §10): os 10 casos de borda do banco do job, sobre os orçamentos ORCAMENTOS_DE_JOBS
+// (fixtures/orcamentos.mjs). Nada real: pessoas, clientes e orçamentos são os de teste. Referências simbólicas,
+// resolvidas pelo bloco:
+//   orcamento: 'orc-jNN'                        → orçamento de teste (id_legado 'teste:orc-jNN')
+//   opcao/item/destino/arquivo: 'o1','i1','d1','a1' → ids fixos daquele orçamento (UUID v5, como o bloco orcamentos)
+//   'pessoa:<chave>'                            → pessoa de teste (equipe ou externo)
+//   etapa/parcial: chave local ('e1', 'pc1')    → id fixo do job
+// Números baixos (101+), longe da numeração real (D11). Instantes em UTC: 12:00 em São Paulo = 15:00Z.
+
+const COORD = 'pessoa:eq-01'
+
+function job(chave, numero, orcamento, p = {}) {
+  return {
+    chave,
+    numero,
+    orcamento,
+    opcao: 'o1',
+    aprovado_em: '2026-12-02T13:00:00Z',
+    aprovado_por: COORD,
+    prazo_tipo: 'data',
+    prazo: '2026-12-18',
+    prazo_hora: null,
+    prazo_cliente: null,
+    arquivos_renomeados: false,
+    pasta_transferida: false,
+    pronto_em: null,
+    pronto_por: null,
+    liberado_em: null,
+    liberado_por: null,
+    cancelado_em: null,
+    motivo_cancelamento: null,
+    /** { em, por }: a aprovação foi desfeita (número volta a nulo, etapas desfeitas). */
+    desfeita: null,
+    parciais: [],
+    etapas: [],
+    ...p,
+  }
+}
+
+function etapa(chave, ordem, etapaCod, p = {}) {
+  return {
+    chave,
+    ordem,
+    etapa_cod: etapaCod,
+    item: 'i1',
+    destino: 'd1',
+    cadeia: 1,
+    revisao_paralela: false,
+    revisor_finaliza: false,
+    com_erros: false,
+    rodada: 1,
+    origem: 'gerada',
+    correcao_de: null,
+    removida_em: null,
+    partes: [parte()],
+    ...p,
+  }
+}
+
+function parte(p = {}) {
+  return {
+    numero: 1,
+    executor: null,
+    prazo: null,
+    prazo_hora: null,
+    palavras: null,
+    palavras_contadas: null,
+    documentos: null,
+    priorizada_em: null,
+    iniciada_em: null,
+    pausada: false,
+    concluida_em: null,
+    concluida_por: null,
+    parcial: null,
+    /** Ids locais dos arquivos do item (vazio = etapa sem divisão). */
+    arquivos: [],
+    /** { a1: 400 }: palavras informadas por arquivo ao concluir. */
+    palavrasPorArquivo: {},
+    /** [{ tipo, em, por? }]; sem `por`, o executor da parte. */
+    eventos: [],
+    ...p,
+  }
+}
+
+/** Parte concluída por `executor` entre `de` e `ate`, com os eventos iniciar e concluir. */
+const feita = (executor, de, ate, p = {}) =>
+  parte({
+    executor,
+    iniciada_em: de,
+    concluida_em: ate,
+    concluida_por: executor,
+    eventos: [
+      { tipo: 'iniciar', em: de },
+      { tipo: 'concluir', em: ate },
+    ],
+    ...p,
+  })
+
+export const JOBS = [
+  // 1. Simples com 2 destinos: preparação uma vez (sem destino), TRD/REV/FIN por destino; o 2º destino sem
+  //    executor (ALC); a preparação concluída.
+  job('job-01', 101, 'orc-j01', {
+    etapas: [
+      etapa('e1', 1, 'PR SIM', {
+        destino: null,
+        partes: [feita('pessoa:eq-05', '2026-12-03T12:00:00Z', '2026-12-03T14:00:00Z')],
+      }),
+      etapa('e2', 2, 'TRD', { partes: [parte({ executor: 'pessoa:eq-07', prazo: '2026-12-10', palavras: 1200 })] }),
+      etapa('e3', 3, 'REV', { partes: [parte({ executor: 'pessoa:eq-08', prazo: '2026-12-11' })] }),
+      etapa('e4', 4, 'FIN', { partes: [parte({ executor: 'pessoa:eq-07', prazo: '2026-12-11' })] }),
+      etapa('e5', 5, 'TRD', { destino: 'd2' }),
+      etapa('e6', 6, 'REV', { destino: 'd2' }),
+      etapa('e7', 7, 'FIN', { destino: 'd2' }),
+    ],
+  }),
+
+  // 2. Juramentada em US$: PR JUR concluída com palavras por arquivo; TRD dividida por arquivo entre interno e
+  //    externo (iniciada, pausada, priorizada); REV com finalização; ASS do juramentado.
+  job('job-02', 102, 'orc-j02', {
+    prazo_tipo: 'fatal',
+    prazo: '2026-12-16',
+    prazo_hora: '18:00',
+    prazo_cliente: '2026-12-17',
+    arquivos_renomeados: true,
+    etapas: [
+      etapa('e1', 1, 'PR JUR', {
+        destino: null,
+        partes: [
+          feita('pessoa:eq-06', '2026-12-03T12:00:00Z', '2026-12-03T18:30:00Z', {
+            palavras_contadas: 1250,
+            documentos: 3,
+            palavrasPorArquivo: { a1: 300, a2: 550, a3: 400 },
+          }),
+        ],
+      }),
+      etapa('e2', 2, 'TRD', {
+        partes: [
+          parte({
+            numero: 1,
+            executor: 'pessoa:eq-07',
+            arquivos: ['a1'],
+            prazo: '2026-12-09',
+            palavras: 300,
+            iniciada_em: '2026-12-04T12:10:00Z',
+            eventos: [{ tipo: 'iniciar', em: '2026-12-04T12:10:00Z' }],
+          }),
+          parte({
+            numero: 2,
+            executor: 'pessoa:ext-02',
+            arquivos: ['a2'],
+            prazo: '2026-12-10',
+            prazo_hora: '12:00',
+            palavras: 550,
+            iniciada_em: '2026-12-04T13:00:00Z',
+            pausada: true,
+            eventos: [
+              { tipo: 'iniciar', em: '2026-12-04T13:00:00Z' },
+              { tipo: 'pausar', em: '2026-12-04T16:45:00Z' },
+            ],
+          }),
+          parte({
+            numero: 3,
+            executor: 'pessoa:eq-08',
+            arquivos: ['a3'],
+            prazo: '2026-12-09',
+            palavras: 400,
+            priorizada_em: '2026-12-04T11:00:00Z',
+          }),
+        ],
+      }),
+      etapa('e3', 3, 'REV', {
+        revisor_finaliza: true,
+        partes: [parte({ executor: 'pessoa:eq-08', prazo: '2026-12-14' })],
+      }),
+      etapa('e4', 4, 'ASS', { partes: [parte({ executor: 'pessoa:ext-02', prazo: '2026-12-15' })] }),
+    ],
+  }),
+
+  // 3. Parciais PC1 e PC2 do mesmo arquivo, replicadas na REV.
+  job('job-03', 103, 'orc-j03', {
+    parciais: [
+      { chave: 'pc1', numero: 1, item: 'i1', arquivo: 'a1', pagina_de: 1, pagina_ate: 15 },
+      { chave: 'pc2', numero: 2, item: 'i1', arquivo: 'a1', pagina_de: 16, pagina_ate: 30 },
+    ],
+    etapas: [
+      etapa('e1', 1, 'TRD', {
+        partes: [
+          parte({ numero: 1, executor: 'pessoa:eq-07', parcial: 'pc1', arquivos: ['a1'], palavras: 4500 }),
+          parte({ numero: 2, executor: 'pessoa:ext-01', parcial: 'pc2', arquivos: ['a1'], palavras: 4500 }),
+        ],
+      }),
+      etapa('e2', 2, 'REV', {
+        partes: [
+          parte({ numero: 1, executor: 'pessoa:eq-08', parcial: 'pc1', arquivos: ['a1'] }),
+          parte({ numero: 2, executor: 'pessoa:eq-08', parcial: 'pc2', arquivos: ['a1'] }),
+        ],
+      }),
+    ],
+  }),
+
+  // 4. Correção: REV concluída com erros, TRD de correção, REV da rodada 2; a FIN foi removida.
+  job('job-04', 104, 'orc-j04', {
+    etapas: [
+      etapa('e1', 1, 'TRD', { partes: [feita('pessoa:eq-07', '2026-12-03T12:00:00Z', '2026-12-04T19:00:00Z')] }),
+      etapa('e2', 2, 'REV', {
+        com_erros: true,
+        partes: [feita('pessoa:eq-08', '2026-12-05T12:00:00Z', '2026-12-05T17:00:00Z')],
+      }),
+      etapa('e3', 3, 'TRD', {
+        origem: 'correcao',
+        correcao_de: 'e2',
+        partes: [parte({ executor: 'pessoa:eq-07', prazo: '2026-12-09' })],
+      }),
+      etapa('e4', 4, 'REV', {
+        origem: 'rodada',
+        rodada: 2,
+        correcao_de: 'e2',
+        partes: [parte({ executor: 'pessoa:eq-08', prazo: '2026-12-10' })],
+      }),
+      etapa('e5', 5, 'FIN', { removida_em: '2026-12-05T17:30:00Z' }),
+    ],
+  }),
+
+  // 5. Pronto: todas as etapas concluídas.
+  job('job-05', 105, 'orc-j05', {
+    pronto_em: '2026-12-05T20:00:00Z',
+    pronto_por: COORD,
+    etapas: [
+      etapa('e1', 1, 'TRD', { partes: [feita('pessoa:eq-07', '2026-12-03T12:00:00Z', '2026-12-04T15:00:00Z')] }),
+      etapa('e2', 2, 'REV', { partes: [feita('pessoa:eq-08', '2026-12-04T16:00:00Z', '2026-12-05T19:00:00Z')] }),
+    ],
+  }),
+
+  // 6. Liberado.
+  job('job-06', 106, 'orc-j06', {
+    pasta_transferida: true,
+    pronto_em: '2026-12-04T20:00:00Z',
+    pronto_por: COORD,
+    liberado_em: '2026-12-05T13:00:00Z',
+    liberado_por: COORD,
+    etapas: [
+      etapa('e1', 1, 'TRD', { partes: [feita('pessoa:ext-04', '2026-12-03T12:00:00Z', '2026-12-04T15:00:00Z')] }),
+      etapa('e2', 2, 'REV', { partes: [feita('pessoa:eq-08', '2026-12-04T16:00:00Z', '2026-12-04T19:00:00Z')] }),
+    ],
+  }),
+
+  // 7. Cancelado.
+  job('job-07', 107, 'orc-j07', {
+    cancelado_em: '2026-12-04T14:00:00Z',
+    motivo_cancelamento: 'Cliente desistiu (exemplo)',
+    etapas: [etapa('e1', 1, 'TRD', { partes: [parte({ executor: 'pessoa:eq-07', prazo: '2026-12-09' })] })],
+  }),
+
+  // 8. Aprovação desfeita (número nulo, etapa desfeita) e, depois, outro job ativo no mesmo orçamento, com o
+  //    número que voltou.
+  job('job-08a', 108, 'orc-j08', {
+    aprovado_em: '2026-12-02T12:00:00Z',
+    desfeita: { em: '2026-12-02T12:20:00Z', por: COORD },
+    etapas: [etapa('e1', 1, 'TRD'), etapa('e2', 2, 'REV')],
+  }),
+  job('job-08b', 108, 'orc-j08', {
+    aprovado_em: '2026-12-02T14:00:00Z',
+    etapas: [
+      etapa('e1', 1, 'TRD', { partes: [parte({ executor: 'pessoa:eq-07', prazo: '2026-12-10' })] }),
+      etapa('e2', 2, 'REV', { partes: [parte({ executor: 'pessoa:eq-08', prazo: '2026-12-11' })] }),
+    ],
+  }),
+
+  // 9. Orçamento de valor zero.
+  job('job-09', 109, 'orc-j09', {
+    etapas: [
+      etapa('e1', 1, 'TRD', { partes: [parte({ executor: 'pessoa:eq-07' })] }),
+      etapa('e2', 2, 'REV', { partes: [parte({ executor: 'pessoa:eq-08' })] }),
+    ],
+  }),
+
+  // 10. Eventos com hora (São Paulo): iniciar 09:00, pausar 12:00, retomar 13:00, concluir 17:30; a REV foi
+  //     concluída sem início, como na importação (só a data: meio-dia de São Paulo).
+  job('job-10', 110, 'orc-j10', {
+    etapas: [
+      etapa('e1', 1, 'TRD', {
+        partes: [
+          parte({
+            executor: 'pessoa:eq-07',
+            iniciada_em: '2026-12-03T12:00:00Z',
+            concluida_em: '2026-12-03T20:30:00Z',
+            concluida_por: 'pessoa:eq-07',
+            palavras_contadas: 1200,
+            palavrasPorArquivo: { a1: 1200 },
+            arquivos: ['a1'],
+            eventos: [
+              { tipo: 'iniciar', em: '2026-12-03T12:00:00Z' },
+              { tipo: 'pausar', em: '2026-12-03T15:00:00Z' },
+              { tipo: 'retomar', em: '2026-12-03T16:00:00Z' },
+              { tipo: 'concluir', em: '2026-12-03T20:30:00Z' },
+            ],
+          }),
+        ],
+      }),
+      etapa('e2', 2, 'REV', {
+        partes: [
+          parte({
+            executor: 'pessoa:eq-08',
+            concluida_em: '2026-12-05T15:00:00Z',
+            concluida_por: COORD,
+            eventos: [{ tipo: 'concluir', em: '2026-12-05T15:00:00Z', por: COORD }],
+          }),
+        ],
+      }),
+    ],
+  }),
+]

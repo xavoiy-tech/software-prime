@@ -1,0 +1,393 @@
+// Bloco "jobs" (T-60, Plano §10): os 10 jobs de exemplo de fixtures/jobs.mjs, sobre os orçamentos de teste
+// ORCAMENTOS_DE_JOBS (bloco orcamentos). Marcador: jobs.id_legado = 'teste:<chave>'; filhos com id fixo
+// uuidV5('<tabela>:<job>:...').
+//
+// Por que SQL pela CLI e não ctx.admin: o banco exige, no fim da transação, que toda etapa tenha ao menos uma parte
+// (D9, gatilho adiado) e o job com aprovação desfeita precisa ser gravado ativo e desfeito na mesma transação. Pela
+// API cada chamada é uma transação, então a etapa sozinha seria recusada. Até a N-31 trazer a função oficial de
+// aprovação, o bloco monta um script SQL e o roda numa transação só na HOMOLOGAÇÃO (ref fixa, a mesma da trava;
+// nunca outro projeto), com `supabase db query`. A conta da CLI precisa estar logada (como em `npm run teste:banco`).
+//
+// Idempotente: insere o que falta e atualiza só o que mudou (`on conflict ... where ... is distinct from`); colunas
+// que o banco protege (número, aprovação, aprovação desfeita, origem, ligações) nunca são reescritas. O job com a
+// aprovação desfeita, se já existe, fica como está (não se insere etapa em job desfeito). Eventos nunca mudam.
+// Limpar = cancelar (cancelado_em, motivo "[TESTE] limpeza") os jobs de teste ativos; nada se apaga. Semear de novo
+// volta aos valores da fixture.
+
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { JOBS } from '../fixtures/jobs.mjs'
+import { ORCAMENTOS_DE_JOBS } from '../fixtures/orcamentos.mjs'
+import { idsDasPessoas, marcador, PREFIXO_MARCADOR } from '../pessoas.mjs'
+import { lancar } from '../sincronia.mjs'
+import { REF_HOMOLOGACAO, URL_HOMOLOGACAO } from '../trava.mjs'
+import { uuidV5 } from '../uuid.mjs'
+
+export const MOTIVO_LIMPEZA = '[TESTE] limpeza'
+
+// ---------------------------------------------------------------------------
+// Referências → ids
+
+/** Chaves das pessoas citadas nos jobs ('pessoa:<chave>'). */
+export function pessoasDosJobs(fixtures = JOBS) {
+  const chaves = new Set()
+  for (const m of JSON.stringify(fixtures).matchAll(/"pessoa:([\w-]+)"/g)) chaves.add(m[1])
+  return [...chaves]
+}
+
+/** Id fixo de um filho do orçamento (o mesmo que o bloco orcamentos grava). */
+export const idDoOrcamento = (orcamento, local) => uuidV5(`orcamento:${orcamento}:${local}`)
+
+export const idJob = (chave) => uuidV5(`jobs:${chave}`)
+const idEtapa = (job, e) => uuidV5(`job_etapas:${job}:${e}`)
+const idParcial = (job, pc) => uuidV5(`job_parciais:${job}:${pc}`)
+const idParte = (job, e, n) => uuidV5(`job_etapa_partes:${job}:${e}:${n}`)
+
+/**
+ * Linhas das 7 tabelas de um job. `ids`: { pessoas: Map chave -> id, orcamentos: Map chave -> id }.
+ * Devolve { job, parciais, etapas, partes, parteArquivos, palavras, eventos, desfazer }.
+ */
+export function linhasDoJob(f, ids) {
+  const pessoa = (ref) => {
+    if (ref === null || ref === undefined) return null
+    const id = ids.pessoas.get(ref.slice('pessoa:'.length))
+    if (!id) throw new Error(`${f.chave}: falta a pessoa de teste ${ref} (semeie "equipe" e "externos" antes)`)
+    return id
+  }
+  const orcamentoId = ids.orcamentos.get(f.orcamento)
+  if (!orcamentoId) throw new Error(`${f.chave}: falta o orçamento de teste ${f.orcamento} (semeie "orcamentos" antes)`)
+  const local = (x) => (x === null || x === undefined ? null : idDoOrcamento(f.orcamento, x))
+  const jobId = idJob(f.chave)
+
+  const job = {
+    id: jobId,
+    orcamento_id: orcamentoId,
+    opcao_id: local(f.opcao),
+    numero: f.numero,
+    aprovado_em: f.aprovado_em,
+    aprovado_por: pessoa(f.aprovado_por),
+    id_legado: marcador(f.chave),
+    prazo_tipo: f.prazo_tipo,
+    prazo: f.prazo,
+    prazo_hora: f.prazo_hora,
+    prazo_cliente: f.prazo_cliente,
+    arquivos_renomeados: f.arquivos_renomeados,
+    pasta_transferida: f.pasta_transferida,
+    pronto_em: f.pronto_em,
+    pronto_por: pessoa(f.pronto_por),
+    liberado_em: f.liberado_em,
+    liberado_por: pessoa(f.liberado_por),
+    cancelado_em: f.cancelado_em,
+    motivo_cancelamento: f.motivo_cancelamento,
+  }
+  const parciais = f.parciais.map((pc) => ({
+    id: idParcial(f.chave, pc.chave),
+    job_id: jobId,
+    item_id: local(pc.item),
+    arquivo_id: local(pc.arquivo),
+    numero: pc.numero,
+    pagina_de: pc.pagina_de,
+    pagina_ate: pc.pagina_ate,
+  }))
+  const etapas = []
+  const partes = []
+  const parteArquivos = []
+  const palavras = []
+  const eventos = []
+  for (const e of f.etapas) {
+    const etapaId = idEtapa(f.chave, e.chave)
+    etapas.push({
+      id: etapaId,
+      job_id: jobId,
+      item_id: local(e.item),
+      destino_id: local(e.destino),
+      cadeia: e.cadeia,
+      ordem: e.ordem,
+      etapa_cod: e.etapa_cod,
+      revisao_paralela: e.revisao_paralela,
+      revisor_finaliza: e.revisor_finaliza,
+      com_erros: e.com_erros,
+      rodada: e.rodada,
+      origem: e.origem,
+      correcao_de_id: e.correcao_de ? idEtapa(f.chave, e.correcao_de) : null,
+      removida_em: e.removida_em,
+    })
+    for (const p of e.partes) {
+      const parteId = idParte(f.chave, e.chave, p.numero)
+      const executor = pessoa(p.executor)
+      partes.push({
+        id: parteId,
+        etapa_id: etapaId,
+        numero: p.numero,
+        parcial_id: p.parcial ? idParcial(f.chave, p.parcial) : null,
+        executor_id: executor,
+        prazo: p.prazo,
+        prazo_hora: p.prazo_hora,
+        palavras: p.palavras,
+        palavras_contadas: p.palavras_contadas,
+        documentos: p.documentos,
+        priorizada_em: p.priorizada_em,
+        iniciada_em: p.iniciada_em,
+        pausada: p.pausada,
+        concluida_em: p.concluida_em,
+        concluida_por: pessoa(p.concluida_por),
+      })
+      const sufixo = `${f.chave}:${e.chave}:${p.numero}`
+      for (const a of p.arquivos)
+        parteArquivos.push({ id: uuidV5(`parte_arquivos:${sufixo}:${a}`), parte_id: parteId, arquivo_id: local(a) })
+      for (const [a, n] of Object.entries(p.palavrasPorArquivo))
+        palavras.push({
+          id: uuidV5(`parte_arquivo_palavras:${sufixo}:${a}`),
+          parte_id: parteId,
+          arquivo_id: local(a),
+          palavras: n,
+        })
+      p.eventos.forEach((ev, i) => {
+        eventos.push({
+          id: uuidV5(`trabalho_eventos:${sufixo}:${i}`),
+          parte_id: parteId,
+          tipo: ev.tipo,
+          em: ev.em,
+          por: ev.por ? pessoa(ev.por) : executor,
+        })
+      })
+    }
+  }
+  const desfazer = f.desfeita ? { em: f.desfeita.em, por: pessoa(f.desfeita.por) } : null
+  return { job, parciais, etapas, partes, parteArquivos, palavras, eventos, desfazer }
+}
+
+// ---------------------------------------------------------------------------
+// SQL
+
+/** Literal SQL de um valor da fixture (texto, número, booleano ou nulo). */
+export function literal(v) {
+  if (v === null || v === undefined) return 'null'
+  if (typeof v === 'boolean') return v ? 'true' : 'false'
+  if (typeof v === 'number') {
+    if (!Number.isInteger(v)) throw new Error(`número não inteiro na fixture: ${v}`)
+    return String(v)
+  }
+  return `'${String(v).replace(/'/g, "''")}'`
+}
+
+// Colunas regraváveis por tabela (as demais o banco protege ou são a ligação da linha).
+const MUTAVEIS = {
+  jobs: [
+    'prazo_tipo',
+    'prazo',
+    'prazo_hora',
+    'prazo_cliente',
+    'arquivos_renomeados',
+    'pasta_transferida',
+    'pronto_em',
+    'pronto_por',
+    'liberado_em',
+    'liberado_por',
+    'cancelado_em',
+    'motivo_cancelamento',
+  ],
+  job_parciais: ['numero', 'pagina_de', 'pagina_ate'],
+  job_etapas: [
+    'cadeia',
+    'ordem',
+    'etapa_cod',
+    'revisao_paralela',
+    'revisor_finaliza',
+    'com_erros',
+    'rodada',
+    'removida_em',
+  ],
+  job_etapa_partes: [
+    'numero',
+    'parcial_id',
+    'executor_id',
+    'prazo',
+    'prazo_hora',
+    'palavras',
+    'palavras_contadas',
+    'documentos',
+    'priorizada_em',
+    'iniciada_em',
+    'pausada',
+    'concluida_em',
+    'concluida_por',
+  ],
+  parte_arquivos: [],
+  parte_arquivo_palavras: ['palavras'],
+  trabalho_eventos: [],
+}
+
+/** Insere a linha ou atualiza só o que mudou; conta em _semeados (criado = true/false). */
+export function upsert(tabela, linha) {
+  const colunas = Object.keys(linha)
+  const valores = colunas.map((c) => literal(linha[c])).join(', ')
+  const mut = MUTAVEIS[tabela]
+  if (!mut) throw new Error(`tabela sem colunas definidas: ${tabela}`)
+  const conflito = mut.length
+    ? `on conflict (id) do update set ${mut.map((c) => `${c} = excluded.${c}`).join(', ')}\n    ` +
+      `where (${mut.map((c) => `t.${c}`).join(', ')}) is distinct from (${mut.map((c) => `excluded.${c}`).join(', ')})`
+    : 'on conflict (id) do nothing'
+  return (
+    `with r as (\n  insert into public.${tabela} as t (${colunas.join(', ')})\n  values (${valores})\n  ${conflito}\n` +
+    `  returning (xmax = 0) as criado\n) insert into _semeados select ${literal(tabela)}, criado from r;`
+  )
+}
+
+function comandosDoJob(l) {
+  const cmds = [
+    upsert('jobs', l.job),
+    ...l.parciais.map((x) => upsert('job_parciais', x)),
+    ...l.etapas.map((x) => upsert('job_etapas', x)),
+    ...l.partes.map((x) => upsert('job_etapa_partes', x)),
+    ...l.parteArquivos.map((x) => upsert('parte_arquivos', x)),
+    ...l.palavras.map((x) => upsert('parte_arquivo_palavras', x)),
+    ...l.eventos.map((x) => upsert('trabalho_eventos', x)),
+  ]
+  if (!l.desfazer) return cmds
+  // Aprovação desfeita: grava ativo e desfaz na mesma transação, só na primeira vez (job desfeito não recebe
+  // etapa). O número volta a nulo; as etapas ficam marcadas como desfeitas, com quem e quando.
+  const { em, por } = l.desfazer
+  const corpo = [
+    ...cmds,
+    `update public.jobs set numero = null, aprovacao_desfeita_em = ${literal(em)}, aprovacao_desfeita_por = ${literal(por)} where id = ${literal(l.job.id)};`,
+    `update public.job_etapas set desfeita_em = ${literal(em)}, desfeita_por = ${literal(por)} where job_id = ${literal(l.job.id)};`,
+  ]
+  return [
+    `do $semear$\nbegin\n  if not exists (select 1 from public.jobs where id = ${literal(l.job.id)}) then\n` +
+      `${corpo.map((c) => `    ${c.replace(/\n/g, '\n    ')}`).join('\n')}\n  end if;\nend\n$semear$;`,
+  ]
+}
+
+/** Quantas linhas o job grava nas 7 tabelas (para o "sem mudança" do relatório). */
+export const linhasNoTotal = (l) =>
+  1 +
+  l.parciais.length +
+  l.etapas.length +
+  l.partes.length +
+  l.parteArquivos.length +
+  l.palavras.length +
+  l.eventos.length
+
+/**
+ * Script inteiro, numa transação. Os jobs com aprovação desfeita vêm antes dos ativos do mesmo orçamento (o
+ * número e o "um job ativo por orçamento" só ficam livres depois de desfeita).
+ */
+export function sqlDosJobs(linhas) {
+  const ordenadas = [...linhas].sort((a, b) => Number(!a.desfazer) - Number(!b.desfazer))
+  return [
+    '-- Gerado por scripts/dados-teste/blocos/jobs.mjs (só homologação).',
+    'begin;',
+    'create temp table _semeados (tabela text, criado boolean) on commit drop;',
+    ...ordenadas.flatMap(comandosDoJob),
+    'set constraints all immediate;',
+    "select json_build_object('criados', count(*) filter (where criado), 'atualizados', count(*) filter (where not criado))::text as resultado from _semeados;",
+    'commit;',
+    '',
+  ].join('\n')
+}
+
+// ---------------------------------------------------------------------------
+// Execução
+
+/** Lê { criados, atualizados } da saída da CLI (JSON com rows[0].resultado). */
+export function lerResultado(saida) {
+  const inicio = saida.indexOf('{')
+  if (inicio < 0) return null
+  try {
+    const json = JSON.parse(saida.slice(inicio))
+    return JSON.parse(json.rows?.[0]?.resultado ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+function rodarNaHomologacao(sql) {
+  const pasta = mkdtempSync(join(tmpdir(), 'jobs-teste-'))
+  const arquivo = join(pasta, 'jobs.sql')
+  try {
+    writeFileSync(arquivo, sql)
+    // Comando fixo: o alvo é a constante da homologação; o único dado variável é o caminho do arquivo temporário.
+    const r = spawnSync(`npx supabase db query --remote=${REF_HOMOLOGACAO} --yes -f "${arquivo}"`, {
+      encoding: 'utf8',
+      shell: true,
+    })
+    const saida = `${r.stdout ?? ''}`
+    const resultado = r.status === 0 ? lerResultado(saida) : null
+    if (!resultado) {
+      const erro =
+        `${r.stderr ?? ''}${saida}`.match(/ERROR:[^\n]*/)?.[0] ?? `${r.stderr ?? ''}${saida}`.trim().slice(-400)
+      throw new Error(`Gravar os jobs de teste pela CLI do Supabase: ${erro || 'sem resposta'}`)
+    }
+    return resultado
+  } finally {
+    rmSync(pasta, { recursive: true, force: true })
+  }
+}
+
+export default {
+  nome: 'jobs',
+  depende: [
+    'orcamentos',
+    'jobs',
+    'job_etapas',
+    'job_parciais',
+    'job_etapa_partes',
+    'parte_arquivos',
+    'parte_arquivo_palavras',
+    'trabalho_eventos',
+  ],
+
+  async semear(ctx) {
+    // A CLI grava sempre na homologação: confere que a chave de serviço do contexto também aponta para ela, para
+    // os ids lidos e a gravação serem do mesmo banco.
+    if (String(ctx.admin?.supabaseUrl ?? '').replace(/\/$/, '') !== URL_HOMOLOGACAO) {
+      throw new Error('O bloco jobs grava só na homologação, e o ambiente aponta para outro projeto.')
+    }
+    const pessoas = await idsDasPessoas(ctx, pessoasDosJobs())
+    const chaves = [...new Set(JOBS.map((j) => j.orcamento))]
+    const { data, error } = await ctx.admin
+      .from('orcamentos')
+      .select('id, id_legado')
+      .in(
+        'id_legado',
+        chaves.map((c) => marcador(c)),
+      )
+    if (error) lancar(error, 'Ler os orçamentos dos jobs de teste')
+    const orcamentos = new Map(data.map((o) => [o.id_legado.slice(PREFIXO_MARCADOR.length), o.id]))
+    const faltam = ORCAMENTOS_DE_JOBS.map((o) => o.chave).filter((c) => chaves.includes(c) && !orcamentos.has(c))
+    if (faltam.length) {
+      throw Object.assign(new Error(`faltam os orçamentos de teste ${faltam.join(', ')}: semeie "orcamentos" antes`), {
+        pular: true,
+      })
+    }
+    const linhas = JOBS.map((f) => linhasDoJob(f, { pessoas, orcamentos }))
+    const { criados, atualizados } = rodarNaHomologacao(sqlDosJobs(linhas))
+    const total = linhas.reduce((s, l) => s + linhasNoTotal(l), 0)
+    ctx.somar({ criados, atualizados, semMudanca: total - criados - atualizados })
+  },
+
+  async limpar(ctx) {
+    const { data, error } = await ctx.admin
+      .from('jobs')
+      .select('id, cancelado_em, aprovacao_desfeita_em')
+      .like('id_legado', `${PREFIXO_MARCADOR}%`)
+    if (error) lancar(error, 'Ler os jobs de teste')
+    const total = { criados: 0, atualizados: 0, semMudanca: 0 }
+    for (const j of data) {
+      if (j.cancelado_em || j.aprovacao_desfeita_em) {
+        total.semMudanca++
+        continue
+      }
+      const { error: erroCancelar } = await ctx.admin
+        .from('jobs')
+        .update({ cancelado_em: new Date().toISOString(), motivo_cancelamento: MOTIVO_LIMPEZA })
+        .eq('id', j.id)
+      if (erroCancelar) lancar(erroCancelar, 'Cancelar job de teste')
+      total.atualizados++
+    }
+    ctx.somar(total)
+  },
+}

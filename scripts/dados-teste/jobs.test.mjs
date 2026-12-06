@@ -1,0 +1,254 @@
+// Testes do bloco "jobs" (T-60), sem rede. Confere que as fixtures respeitam as regras do banco que dá para ver
+// sem ele (toda etapa com parte, referências do próprio orçamento, pausa só iniciada), que os 10 casos de borda do
+// Plano §10 estão presentes e que o SQL gerado é idempotente e não reescreve colunas protegidas. A gravação de
+// verdade só se confere na homologação (ver o PR).
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { RAIZ } from './ambiente.mjs'
+import {
+  idDoOrcamento,
+  idJob,
+  lerResultado,
+  linhasDoJob,
+  linhasNoTotal,
+  literal,
+  pessoasDosJobs,
+  sqlDosJobs,
+  upsert,
+} from './blocos/jobs.mjs'
+import { PESSOAS_EQUIPE } from './fixtures/equipe.mjs'
+import { EXTERNOS } from './fixtures/externos.mjs'
+import { JOBS } from './fixtures/jobs.mjs'
+import { ORCAMENTOS_DE_JOBS } from './fixtures/orcamentos.mjs'
+import { uuidV5 } from './uuid.mjs'
+
+const IDS = {
+  pessoas: new Map(pessoasDosJobs().map((c) => [c, uuidV5(`pessoa-falsa:${c}`)])),
+  orcamentos: new Map(ORCAMENTOS_DE_JOBS.map((o) => [o.chave, uuidV5(`orcamento-falso:${o.chave}`)])),
+}
+const linhas = () => JOBS.map((f) => linhasDoJob(f, IDS))
+const porChave = Object.fromEntries(JOBS.map((f) => [f.chave, f]))
+const orcamentoDe = (f) => ORCAMENTOS_DE_JOBS.find((o) => o.chave === f.orcamento)
+const itemDe = (f, local) =>
+  orcamentoDe(f)
+    .dados.opcoes.flatMap((o) => o.itens)
+    .find((i) => i.id === local)
+const etapas = JOBS.flatMap((f) => f.etapas.map((e) => ({ f, e })))
+const partes = etapas.flatMap(({ f, e }) => e.partes.map((p) => ({ f, e, p })))
+const pessoaDe = (ref) => {
+  const chave = ref.slice('pessoa:'.length)
+  return PESSOAS_EQUIPE.find((p) => p.chave === chave) ?? EXTERNOS.find((x) => x.chave === chave)
+}
+
+/** Linha da pessoa (equipe tem os campos no topo; externo, em `pessoa`; sem tipo = EXT, como linhaPessoa). */
+const dadosDe = (ref) => {
+  const x = pessoaDe(ref)
+  return x.pessoa ?? x
+}
+
+describe('referências das fixtures de jobs', () => {
+  it('ids fixos: resolver de novo dá os mesmos, sem referência simbólica sobrando', () => {
+    const a = JSON.stringify(linhas())
+    expect(JSON.stringify(linhas())).toBe(a)
+    expect(a).not.toMatch(/"pessoa:/)
+    expect(new Set(JOBS.map((f) => idJob(f.chave))).size).toBe(JOBS.length)
+  })
+
+  it('pessoas citadas existem e as de partes estão ativas', () => {
+    for (const c of pessoasDosJobs()) expect(pessoaDe(`pessoa:${c}`), c).toBeDefined()
+    for (const { p } of partes) if (p.executor) expect(dadosDe(p.executor).ativo).toBe(true)
+  })
+
+  it('orçamento, opção, item, destino e arquivos são do próprio orçamento do job', () => {
+    for (const f of JOBS) {
+      const orc = orcamentoDe(f)
+      expect(orc, f.chave).toBeDefined()
+      expect(orc.dados.opcoes.some((o) => o.id === f.opcao)).toBe(true)
+      for (const e of f.etapas) {
+        const item = itemDe(f, e.item)
+        expect(item, `${f.chave}:${e.chave}`).toBeDefined()
+        if (e.destino) expect(item.destinos.some((d) => d.id === e.destino)).toBe(true)
+        for (const p of e.partes) {
+          for (const a of [...p.arquivos, ...Object.keys(p.palavrasPorArquivo)])
+            expect(
+              item.arquivos.some((x) => x.id === a),
+              `${f.chave}:${e.chave}:${a}`,
+            ).toBe(true)
+          if (p.parcial) {
+            const pc = f.parciais.find((x) => x.chave === p.parcial)
+            expect(pc.item).toBe(e.item)
+          }
+        }
+      }
+      for (const pc of f.parciais) expect(itemDe(f, pc.item).arquivos.some((a) => a.id === pc.arquivo)).toBe(true)
+    }
+    const l = linhasDoJob(JOBS[0], IDS)
+    expect(l.etapas[1].destino_id).toBe(idDoOrcamento('orc-j01', 'd1'))
+  })
+
+  it('pessoa ou orçamento ausente é erro claro', () => {
+    expect(() => linhasDoJob(JOBS[0], { ...IDS, pessoas: new Map() })).toThrow(/pessoa de teste/)
+    expect(() => linhasDoJob(JOBS[0], { ...IDS, orcamentos: new Map() })).toThrow(/orçamento de teste/)
+  })
+
+  it('siglas de etapa existem em tipos_etapa', () => {
+    const sql = readFileSync(join(RAIZ, 'supabase', 'migrations', '20261206120000_equipe_interna.sql'), 'utf8')
+    for (const { e } of etapas) expect(sql).toContain(`('${e.etapa_cod}',`)
+  })
+})
+
+describe('regras do banco que valem para as fixtures', () => {
+  it('toda etapa tem parte (D9); ordem única no job e número único na etapa', () => {
+    for (const f of JOBS) {
+      expect(new Set(f.etapas.map((e) => e.ordem)).size, f.chave).toBe(f.etapas.length)
+      for (const e of f.etapas) {
+        expect(e.partes.length, `${f.chave}:${e.chave}`).toBeGreaterThan(0)
+        expect(new Set(e.partes.map((p) => p.numero)).size).toBe(e.partes.length)
+      }
+    }
+  })
+
+  it('pausa só em parte iniciada e não concluída; concluída_por só com conclusão; hora só com prazo', () => {
+    for (const { p } of partes) {
+      if (p.pausada) expect(p.iniciada_em && !p.concluida_em).toBeTruthy()
+      if (p.concluida_por) expect(p.concluida_em).toBeTruthy()
+      if (p.prazo_hora) expect(p.prazo).toBeTruthy()
+    }
+  })
+
+  it('correção e rodada apontam para etapa anterior do mesmo job', () => {
+    for (const f of JOBS)
+      for (const e of f.etapas) {
+        const ehCorrecao = e.origem === 'correcao' || e.origem === 'rodada'
+        expect(ehCorrecao, `${f.chave}:${e.chave}`).toBe(e.correcao_de !== null)
+        if (e.correcao_de) expect(f.etapas.find((x) => x.chave === e.correcao_de).ordem).toBeLessThan(e.ordem)
+      }
+  })
+
+  it('números baixos (101+); um job ativo por orçamento; o desfeito libera o número para o ativo', () => {
+    for (const f of JOBS) expect(f.numero).toBeGreaterThanOrEqual(101)
+    const ativos = JOBS.filter((f) => !f.desfeita)
+    expect(new Set(ativos.map((f) => f.numero)).size).toBe(ativos.length)
+    expect(new Set(ativos.map((f) => f.orcamento)).size).toBe(ativos.length)
+  })
+})
+
+describe('casos de borda do Plano §10 presentes', () => {
+  const temParte = (f) => partes.some(f)
+
+  it('(1) 2 destinos com preparação sem destino, parte sem executor e etapa concluída', () => {
+    const j = porChave['job-01']
+    expect(new Set(j.etapas.map((e) => e.destino).filter(Boolean)).size).toBe(2)
+    expect(j.etapas.some((e) => e.destino === null)).toBe(true)
+    expect(j.etapas.some((e) => e.partes.some((p) => p.executor === null))).toBe(true)
+    expect(j.etapas.some((e) => e.partes.every((p) => p.concluida_em))).toBe(true)
+  })
+
+  it('(2) juramentada em US$, TRD por 3 arquivos, interno e externo, iniciada, pausada, priorizada, palavras por arquivo, ASS', () => {
+    const j = porChave['job-02']
+    expect(orcamentoDe(j).dados.moeda).toBe('USD')
+    const trd = j.etapas.find((e) => e.etapa_cod === 'TRD')
+    expect(trd.partes.flatMap((p) => p.arquivos)).toHaveLength(3)
+    const tipos = new Set(trd.partes.map((p) => dadosDe(p.executor).tipo ?? 'EXT'))
+    expect(tipos).toEqual(new Set(['INT', 'EXT']))
+    expect(trd.partes.some((p) => p.iniciada_em && !p.pausada)).toBe(true)
+    expect(trd.partes.some((p) => p.pausada)).toBe(true)
+    expect(trd.partes.some((p) => p.priorizada_em)).toBe(true)
+    const prep = j.etapas.find((e) => e.etapa_cod === 'PR JUR')
+    expect(Object.keys(prep.partes[0].palavrasPorArquivo)).toHaveLength(3)
+    expect(j.etapas.some((e) => e.etapa_cod === 'ASS')).toBe(true)
+  })
+
+  it('(3) parciais PC1/PC2 de um arquivo replicadas na REV', () => {
+    const j = porChave['job-03']
+    expect(j.parciais.map((p) => p.numero)).toEqual([1, 2])
+    expect(new Set(j.parciais.map((p) => p.arquivo)).size).toBe(1)
+    const rev = j.etapas.find((e) => e.etapa_cod === 'REV')
+    expect(rev.partes.map((p) => p.parcial)).toEqual(['pc1', 'pc2'])
+  })
+
+  it('(4) correção, rodada 2, REV com erros e etapa removida', () => {
+    const j = porChave['job-04']
+    expect(j.etapas.some((e) => e.origem === 'correcao' && e.etapa_cod === 'TRD')).toBe(true)
+    expect(j.etapas.some((e) => e.origem === 'rodada' && e.rodada === 2 && e.etapa_cod === 'REV')).toBe(true)
+    expect(j.etapas.some((e) => e.com_erros)).toBe(true)
+    expect(j.etapas.some((e) => e.removida_em)).toBe(true)
+  })
+
+  it('(5-7) pronto, liberado, cancelado com motivo', () => {
+    expect(porChave['job-05'].pronto_em).toBeTruthy()
+    expect(porChave['job-06'].liberado_em).toBeTruthy()
+    expect(porChave['job-07'].cancelado_em).toBeTruthy()
+    expect(porChave['job-07'].motivo_cancelamento).toBeTruthy()
+  })
+
+  it('(8) aprovação desfeita e outro job ativo no mesmo orçamento', () => {
+    const desfeito = JOBS.find((f) => f.desfeita)
+    const ativo = JOBS.find((f) => !f.desfeita && f.orcamento === desfeito.orcamento)
+    expect(ativo).toBeDefined()
+    expect(ativo.numero).toBe(desfeito.numero)
+  })
+
+  it('(9) orçamento de valor zero', () => {
+    expect(orcamentoDe(porChave['job-09']).dados.total_manual).toBe('0.00')
+  })
+
+  it('(10) os 4 tipos de evento com hora e conclusão sem início ao meio-dia de São Paulo', () => {
+    const tipos = new Set(partes.flatMap(({ p }) => p.eventos.map((e) => e.tipo)))
+    expect(tipos).toEqual(new Set(['iniciar', 'pausar', 'retomar', 'concluir']))
+    expect(temParte(({ p }) => !p.iniciada_em && p.concluida_em?.endsWith('T15:00:00Z'))).toBe(true)
+  })
+})
+
+describe('SQL gerado', () => {
+  it('uma transação, com o job desfeito antes e protegido por "se ainda não existe"', () => {
+    const sql = sqlDosJobs(linhas())
+    expect(sql).toMatch(/^-- .*\nbegin;/)
+    expect(sql.trimEnd().endsWith('commit;')).toBe(true)
+    const desfeito = JOBS.find((f) => f.desfeita)
+    const ativo = JOBS.find((f) => !f.desfeita && f.orcamento === desfeito.orcamento)
+    const posDesfeito = sql.indexOf(`'${idJob(desfeito.chave)}'`)
+    expect(posDesfeito).toBeGreaterThan(0)
+    expect(posDesfeito).toBeLessThan(sql.indexOf(`'${idJob(ativo.chave)}'`))
+    expect(sql).toContain(`if not exists (select 1 from public.jobs where id = '${idJob(desfeito.chave)}')`)
+    expect(sql).toMatch(/update public\.jobs set numero = null, aprovacao_desfeita_em = /)
+    expect(sql).toMatch(/update public\.job_etapas set desfeita_em = /)
+    expect(sql).not.toMatch(/\bdelete\b/i)
+  })
+
+  it('a atualização nunca reescreve número, aprovação, ligação nem marcador', () => {
+    const l = linhasDoJob(porChave['job-01'], IDS)
+    const sql = upsert('jobs', l.job)
+    const set = sql.slice(sql.indexOf('do update set'))
+    for (const c of [
+      'numero',
+      'aprovado_em',
+      'aprovado_por',
+      'orcamento_id',
+      'opcao_id',
+      'id_legado',
+      'aprovacao_desfeita',
+    ])
+      expect(set).not.toMatch(new RegExp(`\\b${c}\\b = excluded`))
+    expect(set).toContain('is distinct from')
+    expect(upsert('trabalho_eventos', l.eventos[0])).toContain('on conflict (id) do nothing')
+  })
+
+  it('literais: texto com aspas, nulo, booleano e inteiro; decimal recusado', () => {
+    expect(literal("D'Ávila")).toBe("'D''Ávila'")
+    expect(literal(null)).toBe('null')
+    expect(literal(false)).toBe('false')
+    expect(literal(108)).toBe('108')
+    expect(() => literal(1.5)).toThrow()
+  })
+
+  it('total de linhas e leitura do resultado da CLI', () => {
+    const total = linhas().reduce((s, l) => s + linhasNoTotal(l), 0)
+    expect(total).toBeGreaterThan(JOBS.length * 3)
+    const saida =
+      'Target: x\n{\n  "boundary": "b",\n  "rows": [{ "resultado": "{\\"criados\\" : 3, \\"atualizados\\" : 1}" }],\n  "warning": "w"\n}'
+    expect(lerResultado(saida)).toEqual({ criados: 3, atualizados: 1 })
+    expect(lerResultado('erro')).toBeNull()
+  })
+})

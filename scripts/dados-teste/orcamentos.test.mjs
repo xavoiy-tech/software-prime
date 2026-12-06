@@ -10,7 +10,7 @@ import { envioDoLido, mesmoConteudo, pessoasCitadas, resolverOrcamento } from '.
 import { CLIENTES } from './fixtures/clientes.mjs'
 import { PESSOAS_EQUIPE } from './fixtures/equipe.mjs'
 import { EXTERNOS } from './fixtures/externos.mjs'
-import { ORCAMENTOS } from './fixtures/orcamentos.mjs'
+import { ORCAMENTOS, ORCAMENTOS_DE_JOBS } from './fixtures/orcamentos.mjs'
 import { uuidV5 } from './uuid.mjs'
 
 const PESSOAS = new Map(pessoasCitadas().map((c) => [c, uuidV5(`pessoa-falsa:${c}`)]))
@@ -197,5 +197,31 @@ describe('casos de borda do Plano §7 presentes', () => {
     expect(video.videos_duracao_seg).toHaveLength(2)
     expect(video.legendagem).toBe('srt')
     expect(itens.some(({ i }) => i.item_origem_de_id)).toBe(true)
+  })
+})
+
+// T-60: orçamentos dos jobs de exemplo, à parte dos 11 casos de borda (que continuam editáveis pelo comercial).
+describe('orçamentos dos jobs de exemplo', () => {
+  const resolvidosJobs = () => ORCAMENTOS_DE_JOBS.map((f) => ({ chave: f.chave, dados: resolverOrcamento(f, PESSOAS) }))
+
+  it.each(resolvidosJobs().map((r) => [r.chave, r.dados]))('%s: é exatamente o envio do domínio', (_c, dados) => {
+    const linhas = linhasDoEnvio(dados, GRAVADO)
+    const novoId = () => {
+      throw new Error('toda opção da fixture já tem id')
+    }
+    expect(paraEnvio(deLinhas(linhas), totais(dados), novoId)).toEqual({ ...dados, id: GRAVADO.id })
+    expect(mesmoConteudo(envioDoLido({ ...linhas, id_legado: 'teste:x' }), dados)).toBe(true)
+  })
+
+  it('chaves únicas e diferentes das dos 11 casos; clientes, solicitantes e pessoas existem', () => {
+    const chaves = [...ORCAMENTOS, ...ORCAMENTOS_DE_JOBS].map((f) => f.chave)
+    expect(new Set(chaves).size).toBe(chaves.length)
+    const equipe = new Set(PESSOAS_EQUIPE.map((p) => p.chave))
+    for (const f of ORCAMENTOS_DE_JOBS) {
+      const cliente = CLIENTES.find((c) => `cliente:${c.chave}` === f.dados.cliente_id)
+      expect(cliente, f.chave).toBeDefined()
+      if (f.dados.solicitante_id) expect(f.dados.solicitante_id.startsWith(`solicitante:${cliente.chave}:`)).toBe(true)
+      expect(equipe.has(f.dados.consultor_id.slice('pessoa:'.length))).toBe(true)
+    }
   })
 })

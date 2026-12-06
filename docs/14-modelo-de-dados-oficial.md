@@ -124,17 +124,18 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `orcamento_item_paginas_previstas` | 2 / T-51 | Páginas previstas da prévia | `id` | orcamento_itens | idem | S | idem |
 | `modelos_documento` | 2 | Modelos .docx no Storage | `id` | — | L C, Co; G C | S | `ativo` |
 | `orcamento_documentos` | 2 | Word/PDF gerados | `id` | orcamentos, pessoas | L C, Co, F; G por função | N | não apaga |
-| `jobs` | 3 | Orçamento aprovado: produção, liberação, financeiro | `id` | orcamentos, orcamento_opcoes, pessoas | L C, Co, F; G C (+ funções) | S | `cancelado_em` / `aprovacao_desfeita_em` |
-| `job_etapas` | 3 | Etapas geradas por item/destino | `id` | jobs, orcamento_itens, orcamento_item_destinos, tipos_etapa, job_etapas (correção) | L C, Co, F; G C | S | `removida_em` |
-| `job_etapa_partes` | 3 | Partes da etapa (≥ 1): executor, prazo, andamento | `id` | job_etapas, job_parciais, pessoas | L C, Co, F, E (as suas); G C, E (as suas, por função) | S | não apaga |
-| `parte_arquivos` | 3 | Arquivos de cada parte e palavras contadas | (`parte_id`,`arquivo_id`) | job_etapa_partes, orcamento_item_arquivos | idem partes | S | não apaga |
-| `job_parciais` | 3 | Entregas parciais PC1, PC2… | `id` | jobs, orcamento_itens | L C, Co, F; G C | S | não apaga |
+| `jobs` | 3 / T-60 | Orçamento aprovado: produção, liberação, financeiro | `id` | orcamentos, orcamento_opcoes, pessoas | L C, Co, F; G só por função (próximas tarefas) | S | `cancelado_em` / `aprovacao_desfeita_em` |
+| `job_etapas` | 3 / T-60 | Etapas geradas por item/destino | `id` | jobs, orcamento_itens, orcamento_item_destinos, tipos_etapa, job_etapas (correção) | L C, Co, F; G só por função | S | `removida_em`; `desfeita_em` (aprovação desfeita) |
+| `job_etapa_partes` | 3 / T-60 | Partes da etapa (≥ 1): executor, prazo, andamento | `id` | job_etapas, job_parciais, pessoas | L C, Co, F, E (as suas); G só por função (E: as suas) | S | não apaga |
+| `parte_arquivos` | 3 / T-60 | Arquivos de cada parte | `id` (`unique (parte_id, arquivo_id)`) | job_etapa_partes, orcamento_item_arquivos | idem partes | S | não apaga |
+| `parte_arquivo_palavras` | 3 / T-60 | Palavras informadas por arquivo ao concluir a parte (D3) | `id` (`unique (parte_id, arquivo_id)`) | job_etapa_partes, orcamento_item_arquivos | idem partes | S | não apaga |
+| `job_parciais` | 3 / T-60 | Entregas parciais PC1, PC2… (arquivo e páginas) | `id` | jobs, orcamento_itens, orcamento_item_arquivos | L C, Co, F; G só por função | S | não apaga |
+| `trabalho_eventos` | 3 / T-60 | Iniciar, pausar, retomar, concluir, reabrir (com hora) | `id` | job_etapa_partes, pessoas | L C, E (os seus); G por função | N (é histórico) | não apaga nem altera |
 | `standby_periodos` | 3 | Períodos de stand by | `id` | jobs, pessoas | L C, Co, F; G por função | S | não apaga |
 | `prazo_historico` | 3 | Histórico e pedidos de alteração de prazo | `id` | jobs, job_etapa_partes, standby_periodos, pessoas | L C, Co, F; G por função | N (é histórico) | não apaga |
 | `livros_tj` | 3 | Livros de termos de cada juramentado | `id` | pessoas | L C; G C | S | `ativo` |
 | `tjs` | 3 | Número do termo por arquivo | `id` | orcamento_item_arquivos, orcamento_item_destinos, livros_tj | L C, Co; G C | S | não apaga |
 | `avisos` | 4 | Notificações internas, uma linha por destinatário | `id` | pessoas, jobs, job_etapa_partes | L o destinatário; G por função | N | não apaga (`lido_em`) |
-| `trabalho_eventos` | 4 | Iniciar, pausar, retomar, concluir (com hora) | `id` | job_etapa_partes, pessoas | L C, E (os seus); G por função | N (é histórico) | não apaga |
 | `documentos_fiscais` | 5 | Notas fiscais e invoices emitidas | `id` | clientes, pessoas | L C, Co, F; G C, Co, F | S | `cancelado_em` |
 | `documento_fiscal_jobs` | 5 | Ligação N:N nota × jobs | (`documento_fiscal_id`,`job_id`) | documentos_fiscais, jobs | idem | S | não apaga |
 | `recebimentos` | 5 | Pagamentos recebidos do cliente | `id` | jobs, documentos_fiscais, formas_pagamento | L C, Co, F; G C, F | S | `estornado_em` |
@@ -214,7 +215,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `contadores`, `numeros_livres` | L G (ajuste do último número; livres só por função) | L G (idem) | — | — |
 | `auditoria` | L | — | — | — |
 | Orçamentos (`orcamentos`, `orcamento_*`) | L G (filhas só por `salvar_orcamento`) | L G (idem; depois de aprovado, não grava) | L | — (só via `minhas_tarefas()`) |
-| Jobs (`jobs`, `job_etapas`, `job_etapa_partes`, `job_parciais`, TJ) | L G | L (+ liberar por função) | L | as próprias partes, via função |
+| Jobs (`jobs`, `job_etapas`, `job_etapa_partes`, `job_parciais`, `parte_arquivos`, `parte_arquivo_palavras`, TJ) | L G (só por função, T-60) | L (+ liberar por função) | L (T-20 #10) | lê direto as próprias partes e os arquivos e palavras delas, sem valores (T-60 D2); grava via função |
 | `standby_periodos`, `prazo_historico` | L G (função) | L (+ autorizar prazo, se consultor) | L | — |
 | `avisos` | os seus | os seus | os seus | os seus |
 | `trabalho_eventos` | L | — | — | os seus |
@@ -235,9 +236,10 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 - T-18: `salvar_cliente(jsonb, timestamptz)` (`security invoker`).
 - T-19: redefine `perfil_atual()` e `pessoa_atual_id()` para exigir também `login_desativado_em is null` (todas as políticas herdam); funções `login_*` executáveis só pela `service_role` (Edge Function `logins`), detalhe em §4.1.
 - T-42: funções de numeração (`proximo_numero`, `liberar_numero` e internas), sem `execute` para papel do app; detalhe em §12.
-- T-51: `salvar_orcamento(jsonb, timestamptz)` (`security definer`, coordenação e comercial) e `orcamento_tem_job(uuid)` (devolve `false` até a N-28 redefinir; `execute` para `authenticated`, porque a política do cabeçalho a chama); detalhe em §5.
+- T-51: `salvar_orcamento(jsonb, timestamptz)` (`security definer`, coordenação e comercial) e `orcamento_tem_job(uuid)` (devolvia `false` até a N-28 redefinir, na T-60; `execute` para `authenticated`, porque a política do cabeçalho a chama); detalhe em §5.
 - T-52: funções do orçamento, todas com `execute` só para `authenticated` e perfil conferido dentro (coordenação e comercial): `reservar_numero_orcamento(jsonb)`, `criar_cliente_pendente(text, tipo_cliente, text)` e `acrescentar_solicitante(uuid, text, text)` (`security invoker`: a RLS vale), `criar_externo_pendente(...)`, `marcar_enviado`, `arquivar_orcamento`, `reabrir_orcamento`, `descartar_orcamento` e `salvar_padrao_cartorio` (`security definer`), mais `chave_de_nome(text)` (`immutable`); detalhe em §5. `orcamento_tem_job` continua da T-51.
-- Fases seguintes: `eh_executor_da_parte(parte_id)`, `eh_consultor_do_job(job_id)`, e as funções de transição (`aprovar_orcamento`, `desfazer_aprovacao`, `marcar_disponivel`, `liberar_job`, `entrar_standby`, `sair_standby`, `pedir_alteracao_prazo`, `responder_alteracao_prazo`, `iniciar_parte`, `pausar_parte`, `concluir_parte`).
+- T-60: `eh_executor_da_parte(uuid)` e `eh_consultor_do_job(uuid)` (`stable security definer`, `execute` para `authenticated`; só verdadeiro/falso), `orcamento_tem_job(uuid)` redefinida para olhar `jobs` (job com a aprovação não desfeita; o cancelado conta) e `job_travar(uuid, timestamptz)` (interna, sem `execute` para papel nenhum: trava o job até o fim da transação, espera até 5 s e devolve `55P03` se ocupado; versão diferente = `PT409`). Ordem de travamento: orçamento → job → linhas filhas → contador.
+- Fases seguintes: as funções de transição (`aprovar_orcamento`, `desfazer_aprovacao`, `marcar_disponivel`, `liberar_job`, `entrar_standby`, `sair_standby`, `pedir_alteracao_prazo`, `responder_alteracao_prazo`, `iniciar_parte`, `pausar_parte`, `concluir_parte`).
 
 ### 3.3 Padrão de acesso do executor (D31)
 - O executor **não** lê `orcamentos`, `orcamento_*` (valores, cotações) nem tabelas financeiras.
@@ -464,7 +466,7 @@ Desenho da T-16 (passo 4):
 | `ativo` | `boolean` | `not null default true` | |
 | `criado_em`, `atualizado_em` | `timestamptz` | | |
 
-- Entram na **Fase 3**, por `alter table` (a T-16 não cria): `recebe_palavras` (etapas que herdam as palavras contadas, `propagaPal`: TRD, REV, FIN, TRN, MM, REV ORG) e `preparacao` (criada uma vez por item, não por destino, `PREPC`: TRN, PR JUR, PR SIM, DGR, MM).
+- Marcas da Fase 3 (T-60, `alter table`; `boolean not null default false`, só por migração, sem grant novo): `preparacao` (criada uma vez por item, sem destino, `PREPC`: TRN, PR JUR, PR SIM, DGR, MM), `recebe_palavras` (herda as palavras contadas, `propagaPal`: TRD, REV, FIN, TRN, MM, REV ORG), `conta_como_tarefa` (na carga conta 1 tarefa, não palavras, `NAOPAL`: PR JUR, PR SIM, DGR, EDT, LEG, CERT, ASS) e `mostra_imagens` (a fila mostra as imagens do item, `imgsX`: PR JUR, PR SIM, DGR, EDT). Nenhuma sigla fixa em regra: `etapas.ts` e `fila.ts` recebem as marcas.
 - Cores do protótipo (`STC`): TRN/PR JUR/PR SIM/DGR/MM `#FF9999`; REV ORG/REV `#BDD7EE`; TRD `#FCE4D6`; EDT/LEG `#B889DB`; CONF EDT/FIN `#9BC2E6`; CERT `#FFFF99`; ASS `#3F89CD`; RF/APOST/CDT `#D9EAD3`. Cores de status (ORÇ, ALC, STBY, PRONTO, LIB) são da interface.
 - Siglas antigas do histórico (CONS, DSP TRD…) **não** entram aqui: vão para `siglas_legadas` (Fase 6).
 - Acesso: leitura todos (executores veem nome e cor); alteração coordenação só de `nome`, `cor` e `ativo` (grant de `update` por coluna); código, ordem e regras só por migração; inserção só por migração.
@@ -705,6 +707,7 @@ Desenho da T-15:
 - T-42 (N-10): `proximo_numero(tipo_contador)` e `liberar_numero(tipo_contador, integer, text)`; internas `numero_em_uso(tipo_contador, integer)`, `numero_maximo_em_uso(tipo_contador)`, `numeracao_tabela(tipo_contador)` e o gatilho `contadores_antes_de_alterar()` (§12). Nenhuma tem `execute` para papel do app; só `liberar_numero` para a `service_role`.
 - T-51 (N-19, Fase 2): `salvar_orcamento(jsonb, timestamptz)`, `orcamento_tem_job(uuid)`; internas `orcamento_do_item(uuid)`, `orcamento_do_destino(uuid)`; gatilhos `orcamentos_numero()` e `orcamentos_protege()` (§5). Internas e gatilhos sem `execute` para ninguém.
 - T-52 (N-20, Fase 2): `reservar_numero_orcamento(jsonb)`, `criar_cliente_pendente(text, tipo_cliente, text)`, `acrescentar_solicitante(uuid, text, text)`, `criar_externo_pendente(text, categoria_externo, text, text)`, `marcar_enviado(uuid, timestamptz)`, `arquivar_orcamento(uuid, text, timestamptz)`, `reabrir_orcamento(uuid, timestamptz)`, `descartar_orcamento(uuid, timestamptz)`, `salvar_padrao_cartorio(numeric, numeric)` e `chave_de_nome(text)`; interna `orcamento_travar(uuid, timestamptz)` (sem `execute` para ninguém). Migrações `20261206200000_orcamento_funcoes.sql` e `20261206200100_orcamento_funcoes_ajustes.sql` (§5).
+- T-60 (N-28, Fase 3): `eh_executor_da_parte(uuid)`, `eh_consultor_do_job(uuid)`, `orcamento_tem_job(uuid)` redefinida, interna `job_travar(uuid, timestamptz)`; gatilhos `jobs_protege()`, `jobs_etapas_desfeitas()`, `job_etapas_valida()`, `job_etapas_tem_parte()`, `job_parciais_valida()`, `job_etapa_partes_valida()`, `parte_arquivo_valida()`, `trabalho_eventos_imutavel()` (§6). Internas e gatilhos sem `execute` para ninguém.
 
 ---
 
@@ -739,7 +742,7 @@ Orçamento mínimo (contrato da T-52): só `cliente_id` é obrigatório; pode ex
 
 **`orcamento_destino_profissionais`** (intérpretes, R17): `destino_id`, `moeda` (a do fornecedor do destino, FK composta), `ordem`, `pessoa_id` FK `pessoas` (externo; nulo até escolher), `valor numeric(14,2)` (nulo = sem valor).
 
-**`orcamento_item_arquivos`** (R19): `item_id`, `ordem`, `nome` (nulo ou não vazio), `paginas`, `imagens`, `palavras` (digitadas), `palavras_word` (contadas no Word), `duracao_seg` (`integer >= 0`), `digitalizado boolean` (nulo = desconhecido), `selecao_paginas text` ("1-3, 6"). Sem valor, sem moeda. `nome_org` fica para a N-28 (D11).
+**`orcamento_item_arquivos`** (R19): `item_id`, `ordem`, `nome` (nulo ou não vazio), `paginas`, `imagens`, `palavras` (digitadas), `palavras_word` (contadas no Word), `duracao_seg` (`integer >= 0`), `digitalizado boolean` (nulo = desconhecido), `selecao_paginas text` ("1-3, 6"). Sem valor, sem moeda. `nome_org` não foi criado (T-60 D6: o nome `ORG_01_job_nome` é calculado; só seria gravado com integração ao SharePoint, §17.3).
 
 **`orcamento_item_extras`** (R22): `item_id`, `moeda` (FK composta), `tipo extra_tipo`, `unique (item_id, tipo)`, `quantidade integer` (só apostilamento avulso), `valor numeric(14,2)` (apostila e reconhecimento: por unidade, nulo = padrão do cartório; CDT, taxa de serviço e envio: total), `acrescimo_pct numeric(6,2)` (nulo = padrão), `dias_uteis smallint` ("+ dias úteis"), `meio_envio meio_envio` (só no envio). Etiqueta = linha sem valor. Apostilamento avulso = linhas `apostila` + `taxa_servico`.
 
@@ -776,17 +779,43 @@ Fica para outras tarefas (D11): `modelos_documento` e `orcamento_documentos` (D2
 
 ---
 
-## 6. Fase 3: jobs e alocação (esboço)
+## 6. Fase 3: jobs e alocação
 
-**`jobs`** (D21): `orcamento_id` (índice único parcial onde `aprovacao_desfeita_em is null`), `numero integer` (`unique`; nulo depois de desfeita a aprovação), `opcao_id` (opção escolhida), `aprovado_em timestamptz`, `aprovado_por`, `orcamento_aprovado jsonb` (cópia congelada, ex-`orcSnap`), `prazo date`, `prazo_hora time`, `prazo_tipo`, `prazo_cliente date` (prazo **atual**; o orçamento guarda o prometido), `arquivos_renomeados boolean`, `pasta_transferida boolean`, `documento_final_recebido_em`, `valor_revisto_em`, `pronto_em`, `pronto_por`, `liberado_em`, `liberado_por`, `cancelado_em`, `motivo_cancelamento`, `aprovacao_desfeita_em`, `imposto_pct numeric(6,2)`, `previsao_recebimento date`, `pedido_compra text`, `id_legado`, `origem`. Identificação `job_orçamento` e status (`docs/05`) **calculados**.
+Criado na T-60 (N-28), migrações `20261206210000_jobs.sql` (enums, marcas de `tipos_etapa`, 7 tabelas, gatilhos, RLS, grants, auditoria, Realtime) e `20261206210100_jobs_funcoes.sql` (`orcamento_tem_job` redefinida, `eh_consultor_do_job`, `job_travar`). Decisões D1 a D12 e concorrência C1 a C5 na spec `gestao/tarefas/T-60.md`. Conversão das linhas para as regras de fila, andamento e partes: `src/domain/job/leitura.ts` (`jobParaFila`, `etapasParaReplicar`). O job guarda só fatos (D-06): status, ALC, "disponível" e situação financeira são calculados em `src/domain`.
 
-**`job_etapas`** (D24): `job_id`, `item_id`, `destino_id` (nulo nas de preparação), `cadeia smallint` (itens "mesmo arquivo" e as duas etapas da versão dupla formam uma cadeia), `ordem`, `etapa_cod`, `revisao_paralela boolean` (#8), `revisor_finaliza boolean`, `origem origem_etapa` (`gerada`, `correcao`), `correcao_de_id` (FK `job_etapas`), `removida_em`. Geradas **uma vez** na aprovação; nunca regeneradas por cima (bug 7).
+**Escrita (D1).** Ninguém grava direto pelo app: `authenticated` só tem `select`; as mudanças passam pelas funções `security definer` das próximas tarefas (N-31 aprovar, N-38 alocar, N-40 concluir, N-44 correções, N-46 iniciar/pausar), que começam por `job_travar` (C1; ordem orçamento → job → linhas filhas → contador, C2) e conferem a versão **por linha** (`atualizado_em` de cada linha que muda, C3). Chave de serviço: `select`, `insert`, `update` (importação e dados de teste; em `trabalho_eventos` só `select`, `insert`). `delete` para ninguém.
 
-**`job_etapa_partes`**: **toda etapa tem ≥ 1 parte** (sem divisão = 1 parte). `etapa_id`, `numero smallint`, `parcial_id` (FK `job_parciais`), `executor_id`, `prazo date`, `prazo_hora time`, `palavras integer`, `palavras_informadas boolean`, `documentos integer` (regra por página), `prioridade boolean`, `iniciada_em`, `pausada boolean`, `concluida_em`, `concluida_por`.
+**Aprovação desfeita (decisão do gerente, Registro da T-60).** Nada se apaga: o job recebe `aprovacao_desfeita_em/_por` e `numero` nulo; cada etapa recebe `desfeita_em/_por`, na mesma transação (gatilho adiado: job desfeito com etapa não desfeita é recusado no fim da transação). Daí em diante o orçamento volta a ser editável e deixa de considerar essas etapas: se a pessoa remover do orçamento a opção, o item, o destino ou o arquivo que um job desfeito usava, a ligação do job desfeito vira nula (`on delete set null` só nessas colunas) e a auditoria guarda o valor antigo. Em job ativo essas ligações nunca viram nulas (os gatilhos recusam). A T-63 (N-31) grava as marcas.
 
-**`parte_arquivos`**: (`parte_id`, `arquivo_id`) PK, `palavras integer` (palavras contadas daquele arquivo naquela parte). Junta as duas tabelas previstas na D24 (`parte_arquivos` + `parte_arquivo_palavras`): a palavra é um atributo da mesma ligação.
+**`jobs`** (D21)
 
-**`job_parciais`**: `job_id`, `item_id`, `numero smallint` (PC1…), `pagina_de`, `pagina_ate` (`check (pagina_ate >= pagina_de)`).
+| Grupo | Colunas | Regra |
+|---|---|---|
+| Identificação | `id`; `orcamento_id not null` FK `orcamentos`; `opcao_id` (FK composta `(opcao_id, orcamento_id)` → `orcamento_opcoes(id, orcamento_id)`, `on delete set null (opcao_id)`); `numero integer unique` (nulo depois de desfeita); `id_legado text unique`; `origem` | índice único parcial `(orcamento_id) where aprovacao_desfeita_em is null` (um job ativo por orçamento; o cancelado conta); `numero > 0`; `numero` e `opcao_id` só nulos com a aprovação desfeita |
+| Aprovação | `aprovado_em not null default now()`, `aprovado_por`, `orcamento_aprovado jsonb` (cópia congelada, ex-`orcSnap`; objeto; formato da N-31) | não mudam; a cópia e `id_legado` só de nulo para preenchido |
+| Prazo atual | `prazo_tipo`, `prazo date`, `prazo_hora time` (só `fatal`/`data`), `prazo_cliente date` | o orçamento guarda o prometido |
+| Produção | `arquivos_renomeados`, `pasta_transferida` (`boolean not null default false`), `documento_final_recebido_em`, `valor_revisto_em` | |
+| Marcos | `pronto_em/_por`, `liberado_em/_por`, `cancelado_em` + `motivo_cancelamento` (opcional; só com `cancelado_em`, não vazio), `aprovacao_desfeita_em/_por` | quem só com quando; a aprovação desfeita não volta e o número só vira nulo junto com ela |
+| Financeiro | `imposto_pct numeric(6,2)` (0..100; nulo = padrão da empresa), `previsao_recebimento date` (só a manual, T-49), `pedido_compra text` (não vazio) | |
+| Controle | `criado_por default pessoa_atual_id()`, `criado_em`, `atualizado_em` | |
+
+Sem coluna de dinheiro: o valor fica no orçamento (e na cópia congelada). Identificação `job_orçamento` e status (`docs/05`) calculados.
+
+**`job_etapas`** (D24): `job_id`; `item_id` FK `orcamento_itens` (`on delete set null`, nulo só em etapa desfeita); `destino_id` (FK composta `(destino_id, item_id)` → `orcamento_item_destinos(id, item_id)`, `on delete set null (destino_id)`; nulo nas de preparação); `cadeia smallint >= 1`; `ordem smallint >= 1` com `unique (job_id, ordem) deferrable initially deferred` (D8: mover e encaixar a correção renumeram numa transação; inclui as removidas); `etapa_cod` FK `tipos_etapa`; `revisao_paralela`, `revisor_finaliza`, `com_erros` (REV/CONF EDT concluída com erros); `rodada smallint >= 1 default 1`; `origem origem_etapa` (`gerada`, `manual`, `correcao`, `rodada`, D4) com `correcao_de_id` (FK `job_etapas`, mesmo job, nunca ela mesma) preenchido **só** em `correcao`/`rodada`; `removida_em`; `desfeita_em/_por`. Gatilhos: job, origem, correção e criação não mudam; não se insere etapa em job desfeito; o item é do orçamento do job (pode ser de outra opção do mesmo orçamento, D7); toda etapa tem ao menos uma parte no fim da transação (D9, gatilho adiado). Geradas **uma vez** na aprovação; nunca regeneradas por cima (bug 7).
+
+**`job_parciais`**: `job_id`; `item_id` (`on delete set null`, nulo só em job desfeito); `arquivo_id` (FK composta `(arquivo_id, item_id)` → `orcamento_item_arquivos(id, item_id)`, `on delete set null (arquivo_id)`; pedido da T-46); `numero smallint >= 1` (PC1…, sem `unique`); `pagina_de >= 1`, `pagina_ate >= pagina_de` (um intervalo contínuo por parcial).
+
+**`job_etapa_partes`**: **toda etapa tem ≥ 1 parte** (sem divisão = 1 parte). `etapa_id`; `numero smallint >= 1` com `unique (etapa_id, numero) deferrable initially deferred`; `parcial_id` (do mesmo job e item da etapa); `executor_id` (interno ou externo; capacidade conferida pela função da N-38, D12); `prazo date`, `prazo_hora time` (só com prazo); `palavras integer` (previstas, `pal`); `palavras_contadas integer` (total informado ao concluir, `palContadas`; 0 continua 0; substitui `palavras_informadas`); `documentos integer` (regra por documento); `priorizada_em timestamptz` (a mais recente passa na frente, R8; substitui `prioridade boolean`); `iniciada_em`; `pausada boolean` (só em parte iniciada e não concluída); `concluida_em`, `concluida_por` (só com `concluida_em`). Índice parcial por executor nas partes não concluídas (fila).
+
+**`parte_arquivos`**: `id`, `parte_id`, `arquivo_id` (`on delete set null`, nulo só em etapa desfeita), `unique (parte_id, arquivo_id)`; o arquivo é do item da etapa. Vazio = etapa sem divisão.
+
+**`parte_arquivo_palavras`** (D3): `id`, `parte_id`, `arquivo_id` (idem), `palavras integer not null >= 0`, `unique (parte_id, arquivo_id)`. Palavras informadas por arquivo ao concluir (`palArqs`), separadas de `parte_arquivos` porque a etapa sem divisão (sem `parte_arquivos`) também informa por arquivo.
+
+**`trabalho_eventos`** (D27, D5): `parte_id`, `tipo evento_trabalho` (`iniciar`, `pausar`, `retomar`, `concluir`, `reabrir`), `em timestamptz not null default now()` (a importação grava o instante do protótipo; conclusão só com data entra ao meio-dia de São Paulo), `por default pessoa_atual_id()` (nulo em script), `criado_em`. Só inserção: gatilho recusa `update`, `delete` e `truncate`; fora da auditoria (§14).
+
+**Acesso (D2).** Leitura de `jobs`, `job_etapas`, `job_parciais`: coordenação, comercial e financeiro (financeiro provisório, T-20 #10). `job_etapa_partes`: os três, e o executor só as suas (`executor_id = pessoa_atual_id()`). `parte_arquivos` e `parte_arquivo_palavras`: os três, e o executor só as das suas partes (`eh_executor_da_parte`). `trabalho_eventos`: coordenação e o executor, só os das suas partes. O executor **não** lê `jobs`, `job_etapas` nem `job_parciais` (nada de valores); o resto do job vem de `minhas_tarefas()` (N-46). Realtime: `jobs`, `job_etapas`, `job_etapa_partes` na publicação `supabase_realtime` (a RLS filtra o que cada um recebe). Auditoria com valores nas 6 tabelas (menos `trabalho_eventos`). Teste de permissões: casos das 7 tabelas e de `eh_executor_da_parte`/`eh_consultor_do_job` em `scripts/rls/casos/`; comportamento em `scripts/testes-banco/jobs.sql` (`npm run teste:banco`). Dados de teste: bloco `jobs` (10 casos, sobre `ORCAMENTOS_DE_JOBS`; grava por SQL numa transação pela CLI, porque a etapa precisa de parte no fim da transação).
+
+Esboço (próximas tarefas da Fase 3):
 
 **`standby_periodos`** (D25): `job_id`, `inicio date`, `fim date` (nulo = em stand by; índice único parcial: um aberto por job), `motivo text not null`, `dias_uteis_parados smallint`, `prorrogacao_aplicada_em timestamptz` (impede aplicar duas vezes, bug 8), `iniciado_por`, `encerrado_por`.
 
@@ -794,7 +823,7 @@ Fica para outras tarefas (D11): `modelos_documento` e `orcamento_documentos` (D2
 
 **`livros_tj`** (D26): `pessoa_id` (juramentado), `nome` (ex.: "Liv B-2026"), `ano smallint`, `folha_inicial`, `folha_final`, `ativo`. **`tjs`**: `arquivo_id`, `destino_id`, `numero integer`, `livro_id`; `unique (livro_id, numero)` e `unique (arquivo_id, destino_id)` (1 TJ por arquivo e destino). Quais idiomas exigem TJ: `idiomas.exige_tj` (#3).
 
-Acesso: coordenação edita (alocação só dela, `docs/03`); comercial e financeiro leem; executor só as próprias partes via função. Transições por função.
+Acesso (esboço): coordenação edita (alocação só dela, `docs/03`); comercial e financeiro leem. Transições por função.
 
 ---
 
@@ -802,7 +831,7 @@ Acesso: coordenação edita (alocação só dela, `docs/03`); comercial e financ
 
 **`avisos`** (D27): uma linha **por pessoa destinatária** (o papel `exec/comercial/fin/consultor/coord` do protótipo é resolvido em pessoas na criação). `pessoa_id`, `tipo tipo_aviso` (`disp`, `prio`, `pausa`, `pronto`, `faturar`, `aprovado`, `prazo_pedido`, `prazo_resposta`), `job_id`, `parte_id`, `texto`, `valor numeric(14,2)`, `moeda`, `criado_por`, `criado_em`, `lido_em`. RLS: cada um lê e marca como lido os seus; criação só por função/gatilho. Realtime filtrado por `pessoa_id`. "Faturar" não é criado quando `documento_fiscal = 'sem'` (bug 12).
 
-**`trabalho_eventos`** (D27): `parte_id`, `tipo evento_trabalho` (`iniciar`, `pausar`, `retomar`, `concluir`), `em timestamptz`, `por`. Histórico com hora de início (Alterações item 10). Só inserção.
+`trabalho_eventos` foi antecipada para a Fase 3 (T-60, §6): histórico com hora de início (Alterações item 10), só inserção.
 
 Fila e carga da equipe: visões/funções sobre `job_etapa_partes` (`minhas_tarefas()`, carga por pessoa, "Processos sem executor").
 
@@ -876,11 +905,11 @@ Acesso: financeiro e coordenação gravam o financeiro; comercial emite nota (gr
 | `prazo_tipo` | `ideal`, `fatal`, `data` | `docs/04` (`pzModo`) | T-51 |
 | `motivo_arquivamento` | `recusado`, `sem_resposta`, `descartado` | `docs/04` (arquivar); `descartado` = "Descartar" (substitui o Excluir), só antes de enviar; o número não volta (T-52) | T-51, T-52 |
 | `tipo_documento_gerado` | `docx`, `pdf` | D23 | Fase 2 |
-| `origem_etapa` | `gerada`, `correcao` | `docs/12` §2 Correções | Fase 3 |
+| `origem_etapa` | `gerada`, `manual`, `correcao`, `rodada` | `docs/12` §2 Correções; T-60 D4 | Fase 3 (T-60) |
 | `prazo_origem` | `manual`, `standby`, `pedido` | `docs/03`, `docs/05` | Fase 3 |
 | `prazo_situacao` | `pendente`, `autorizado`, `recusado`, `aplicado` | `docs/03` | Fase 3 |
 | `tipo_aviso` | `disp`, `prio`, `pausa`, `pronto`, `faturar`, `aprovado`, `prazo_pedido`, `prazo_resposta` | `docs/08` Aviso | Fase 4 |
-| `evento_trabalho` | `iniciar`, `pausar`, `retomar`, `concluir` | `docs/05`; Alterações item 10 | Fase 4 |
+| `evento_trabalho` | `iniciar`, `pausar`, `retomar`, `concluir`, `reabrir` | `docs/05`; Alterações item 10; T-60 D5 | Fase 3 (T-60) |
 | `tipo_nota` | `nf`, `invoice` | `docs/07` | Fase 5 |
 | `pendencia_faturamento` | `pc`, `dados`, `aprov`, `outro` | `docs/12` §2 (`fatPend`) | Fase 5 |
 
@@ -956,7 +985,7 @@ Desenho da T-15:
 - **Uma tabela genérica `auditoria`** (§4.20), imutável (gatilho recusa `update`/`delete`), preenchida só pelo gatilho `auditar()` (`security definer`), `after insert or update or delete`, por linha.
 - **Ligar numa tabela**: `select public.ativar_auditoria('public.<tabela>', '<coluna-chave>', <sem_valores>);` na migração que cria a tabela (chave padrão `id`; `pessoa_id`, `cliente_id`, `codigo`, `nome` conforme a tabela). A guarda de `scripts/guardas.mjs` (T-15) exige essa linha para toda tabela criada, salvo a lista `SEM_AUDITORIA`.
 - **Tabelas auditadas**: todas as de cadastro, referência, configuração, numeração, orçamento, job, alocação, financeiro (marcadas S ou S\* em §2.1).
-- **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico`, `trabalho_eventos`, `avisos`); `orcamento_documentos`; tabelas de importação e `historico_planilhas`.
+- **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico`, `trabalho_eventos` (em `SEM_AUDITORIA` desde a T-60; gatilho recusa alterar e apagar), `avisos`); `orcamento_documentos`; tabelas de importação e `historico_planilhas`.
 - **O que se grava**: em `update`, só as colunas que mudaram (em `antes` e `depois`) e a lista `campos_alterados`; `update` que só muda `atualizado_em` não gera linha. Em `insert`, as colunas não nulas.
 - **Tabelas sensíveis** (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`): `sem_valores = true`; grava só `campos_alterados`, com `antes` e `depois` nulos. A auditoria **não** copia CPF, CNPJ, conta, chave Pix.
 - **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); sem login (`auth.uid()` nulo), `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`, com o id da coordenação que agiu pela tela Acessos; ignorado quando há login, para ninguém se passar por outra pessoa); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).
@@ -1069,7 +1098,7 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `numero` | `orcamentos.numero` (texto com "U" → `numero_legado`) |
 | `job` | `jobs.numero` |
 | `status` = `orcamento` | calculado: orçamento sem job ativo |
-| `status` = `aprovado` | existe `jobs` (aprovado em `jobs.aprovado_em`) |
+| `status` = `aprovado` | existe job com a aprovação não desfeita (`jobs.aprovacao_desfeita_em` nulo; o cancelado conta), como `orcamento_tem_job`; aprovado em `jobs.aprovado_em` |
 | `status` = `entregue` | `jobs.liberado_em` preenchido |
 | `status` = `recusado` | `orcamentos.arquivado_em` preenchido |
 | `status` = `cancelado` | `jobs.cancelado_em` preenchido |
@@ -1206,13 +1235,17 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `exec` | `job_etapa_partes.executor_id` (parte única quando não há `partes[]`) |
 | `prazo`, `hora` | `job_etapa_partes.prazo`, `prazo_hora` |
 | `feito` | `job_etapa_partes.concluida_em` não nulo |
-| `feitoEm` | `job_etapa_partes.concluida_em` (data, quando falta `feitoTs`) |
+| `feitoEm` | `job_etapa_partes.concluida_em` (só a data, quando falta `feitoTs`: entra ao meio-dia de São Paulo, 15:00 UTC, para não cair no dia anterior) |
 | `feitoTs` | `job_etapa_partes.concluida_em` + `trabalho_eventos(concluir)` |
 | `iniciado` | `job_etapa_partes.iniciada_em` + `trabalho_eventos(iniciar)` |
 | `pausado` | `job_etapa_partes.pausada` |
 | `pal` | `job_etapa_partes.palavras` |
-| `palArqs[]` (`arq`, `pal`) | `parte_arquivos.palavras` |
-| `palContadas` | `job_etapa_partes.palavras_informadas` |
+| `palArqs[]` (`arq`, `pal`) | `parte_arquivo_palavras` (uma linha por arquivo, D3) |
+| `palContadas` | `job_etapa_partes.palavras_contadas` |
+| `prio` | `job_etapa_partes.priorizada_em` (instante; sem instante no protótipo, o da importação) |
+| `rod` | `job_etapas.rodada` (e `origem = 'rodada'` quando maior que 1) |
+| `cor` | `job_etapas.origem = 'correcao'` |
+| `comErros` | `job_etapas.com_erros` |
 | `docs` | `job_etapa_partes.documentos` |
 | `custoMan` | `custos.valor_manual` (texto "1.234,56" convertido sem `float`) |
 | `pago` | `custos.pagamento_id` não nulo |
@@ -1222,7 +1255,8 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `ext` | descartado: derivado de `pessoas.tipo` do executor |
 | `partes[]` | `job_etapa_partes` (uma linha por parte) |
 | `partes[].arqs` | `parte_arquivos` |
-| `partes[].exec`, `prazo`, `hora`, `feito`, `feitoEm`, `feitoTs`, `iniciado`, `pausado`, `pal`, `palArqs`, `palContadas` | mesmas colunas de `job_etapa_partes` / `parte_arquivos` acima |
+| `pc.arq` (parciais) | `job_parciais.arquivo_id` |
+| `partes[].exec`, `prazo`, `hora`, `feito`, `feitoEm`, `feitoTs`, `iniciado`, `pausado`, `pal`, `palArqs`, `palContadas`, `prio` | mesmas colunas de `job_etapa_partes` / `parte_arquivo_palavras` acima |
 
 ### 15.7 Aviso (`avisos`)
 
@@ -1324,7 +1358,7 @@ Avisos antigos já lidos podem simplesmente não ser importados (decisão da Fas
 Outras em aberto:
 - **Fase 1** (rodada pós-migração; provisório indicado): `pessoas.obs`, e-mail e telefone de externos são legíveis por todos os logados, inclusive executores (pergunta 10 da T-16; provisório: mantém a política atual de `pessoas`; alternativa sem mudar outras tabelas: mover contato e observação de externos para `externos`, que o executor não lê). "Vivian e Jeferson só assinam" (`docs/06`) não tem dado próprio: a elegibilidade de externo vem de categorias e pares (T-17); decidir na Fase 3 se vira capacidade do externo.
 - **Fase 2**: reaproveitar números livres de orçamento (orçamento nunca se apaga); canal do orçamento como lista; formatações e entregas do histórico (Editoração com/sem minuta, Bicolunado, Caso especial). Resolvidos ou provisórios na T-51: moeda da cotação quando o orçamento é USD (a cotação tem moeda própria e o valor ao cliente digitado fica na moeda do orçamento, `valor_cliente_manual`); taxa por arquivo removida **por item** (`sem_taxa_arquivo`, como no protótipo); apagar filhos de orçamento não aprovado (§1.10 C, provisório); "+ idioma" de origem e versão dupla conferidos no **mesmo orçamento**, não na mesma opção (com "o cliente vai escolher" cada item é uma opção, então o filho e o principal podem cair em opções diferentes; a tela decide como exibir); #14 (`aguarda_cliente`) não criado.
-- **Fase 3**: colunas `tipos_etapa.recebe_palavras` e `preparacao` e `idiomas.tj_so_na_assinatura` (por `alter table`). "Cancelar aprovação" guarda o job com `aprovacao_desfeita_em` e libera o número (proposta deste documento; alternativa: apagar o job se nenhuma etapa começou, o que exigiria exceção à regra 7).
+- **Fase 3**: colunas `tipos_etapa.recebe_palavras` e `preparacao` criadas na T-60 (com `conta_como_tarefa` e `mostra_imagens`); `idiomas.tj_so_na_assinatura` fica para a tarefa do TJ (por `alter table`). "Cancelar aprovação" **resolvido** (decisão do gerente na T-60): o job fica com `aprovacao_desfeita_em/_por` e libera o número; as etapas não se apagam, ficam com `desfeita_em/_por` e o orçamento deixa de considerá-las (§6); a T-63 aplica. `orcamento_item_arquivos.nome_org` não foi criado (T-60 D6).
 - **Fase 5**: conversão de moeda na margem (receita USD × custo BRL): guardar taxa de câmbio por job ou mostrar margem por moeda; parcelamento "30/60 dias"; se o comercial vê metas.
 
 ### 17.3 Sensível a ajustes de escopo (T-21)
@@ -1362,6 +1396,7 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 | T-42 (N-10) | enum `tipo_contador`; `contadores`, `numeros_livres`; `proximo_numero()`, `liberar_numero()`, `numero_em_uso()`, `numero_maximo_em_uso()`, `numeracao_tabela()`; gatilho `contadores_antes_de_alterar()` (ajuste auditado); `src/domain/numeracao.ts` | contrato com N-19, N-31, N-21 e T-23 em §12 |
 | T-51 (N-19) | enums `servico`, `formatacao`, `entrega`, `extra_tipo`, `meio_envio`, `legendagem`, `prazo_tipo`, `motivo_arquivamento`; 10 colunas em `configuracao_empresa`; as 9 tabelas do orçamento (§5); `salvar_orcamento()`, `orcamento_tem_job()`; gatilhos `orcamentos_numero()`, `orcamentos_protege()`; `src/domain/orcamento/gravacao.ts`, `src/lib/orcamentos.ts` | a T-52 reaproveita `orcamento_tem_job` e o enum `motivo_arquivamento`; a N-28 redefine `orcamento_tem_job` |
 | T-52 (N-20) | nenhuma tabela; 9 funções do orçamento (§5): `reservar_numero_orcamento`, `criar_cliente_pendente`, `acrescentar_solicitante`, `criar_externo_pendente`, `marcar_enviado`, `arquivar_orcamento`, `reabrir_orcamento`, `descartar_orcamento`, `salvar_padrao_cartorio`; auxiliar `chave_de_nome`; interna `orcamento_travar`; `src/domain/orcamento/transicoes.ts`, `src/lib/orcamentoFuncoes.ts`; casos de permissão, teste de comportamento (`npm run teste:banco`) e roteiro de concorrência (`npm run teste:concorrencia`, docs/13 §3); migrações `20261206200000` e `20261206200100` | a N-21, N-22, N-24 e N-26 só chamam estas funções; a N-27 precisa de função própria para tirar o "enviado" (`enviado_em` não é gravável direto); a N-28 redefine `orcamento_tem_job`, que as quatro transições já consultam |
+| T-60 (N-28) | enums `origem_etapa`, `evento_trabalho`; 4 marcas em `tipos_etapa`; chaves auxiliares `unique (id, orcamento_id)` / `unique (id, item_id)` no orçamento; `jobs`, `job_etapas`, `job_parciais`, `job_etapa_partes`, `parte_arquivos`, `parte_arquivo_palavras`, `trabalho_eventos` (§6); `eh_executor_da_parte`, `eh_consultor_do_job`, `orcamento_tem_job` redefinida, interna `job_travar`; `src/domain/job/leitura.ts`; casos de permissão, `scripts/testes-banco/jobs.sql`, bloco de dados de teste `jobs`; migrações `20261206210000` e `20261206210100` | a N-29 (T-61) usa `jobs.numero`, `jobs.orcamento_id`, `job_etapas.etapa_cod`, `job_etapa_partes.etapa_id`; a N-31 (T-63) grava job, etapas, partes e as marcas de aprovação desfeita, e troca o bloco `jobs` pela função oficial; as funções de gravação começam por `job_travar` e conferem a versão por linha |
 | T-23 (numeração passou para a T-42/N-10, T-32 D-02; a T-23 fica só com a importação dos cadastros) | usa `id_legado`/`origem`; confere e corrige `contadores.ultimo` pelo ajuste auditado e, se a pergunta 4 permitir, importa os livres por `liberar_numero` (chave de serviço); opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
 
 ### 18.1.1 Decisões da consolidação das Fases 2 a 6 (T-32)
@@ -1377,4 +1412,4 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 - **T-23**: quem tem "todas" no protótipo (`CAP` `'*'`) recebe capacidade só nas etapas com `regra_executor = 'capacidade'`; **não** importar RF, APOST, CDT nem ASS para internos (o banco recusa: gatilho `pessoa_capacidades_valida`).
 - **T-17**: taxa por arquivo em `taxas_arquivo` (com moeda), não em `idiomas.taxa_arquivo_juramentada`; criar também `taxas_arquivo`; `idiomas.alfabeto_latino` semeado conforme §4.8 (lista `NLAT`), não nulo para todos; nomes dos enums de §11 (`direcao`, `unidade_regra`, `pagamento_fornecedor_modo`).
 - **T-18**: `condicoes_pagamento.modo` como enum `modo_cobranca` (não `text` com check); `cliente_precos.ativo` (regra 7); `cliente_precos.idioma_*` com FK direta para `idiomas` (já existe pela T-17).
-- **D9/D10/D11/D12/D15/D18/D20 da spec da T-12** cedem aos planos das tarefas: `nome_assinatura` em `pessoas` (como a D9); `externos.juramentado` gerada; `pessoa_capacidades` com `id`, `prioridade >= 0` (maior primeiro), `par_raro`, `ativo`; `idiomas` com `mais_comum` e `sigla` nula; `servico_preco.diagramacao_pagina`; `feriados_extras` no lugar de `feriados`; `auditoria` com `usuario_auth`, `papel`, `contexto` e chave em `text`; `parte_arquivo_palavras` unida a `parte_arquivos` (§6).
+- **D9/D10/D11/D12/D15/D18/D20 da spec da T-12** cedem aos planos das tarefas: `nome_assinatura` em `pessoas` (como a D9); `externos.juramentado` gerada; `pessoa_capacidades` com `id`, `prioridade >= 0` (maior primeiro), `par_raro`, `ativo`; `idiomas` com `mais_comum` e `sigla` nula; `servico_preco.diagramacao_pagina`; `feriados_extras` no lugar de `feriados`; `auditoria` com `usuario_auth`, `papel`, `contexto` e chave em `text`. A D24 vale de novo (T-60 D3): `parte_arquivo_palavras` separada de `parte_arquivos` (§6), porque a etapa sem divisão não tem `parte_arquivos` mas guarda as palavras por arquivo.

@@ -443,3 +443,93 @@ export const ORCAMENTOS = [
     ],
   }),
 ]
+
+// Orçamentos dos jobs de exemplo (T-60). Separados dos 11 casos de borda acima, que precisam continuar editáveis
+// pelo comercial (orçamento com job fica travado). Os ids locais ('o1', 'i1', 'd1', 'a1') são os que
+// fixtures/jobs.mjs cita. Nada real.
+const simplesParaJob = (chave, p = {}, doItem = {}) =>
+  orcamento(chave, {
+    obs: 'Orçamento de teste com job',
+    ...p,
+    opcoes: [
+      opcao('o1', 1, [
+        item('i1', 0, 'simples', {
+          idioma_origem: 'pt',
+          palavras: 1200,
+          formatacao: 'texto_corrido',
+          destinos: [destino('d1', 0, 'en', { preco_unitario: '0.0850' })],
+          arquivos: [arquivo('a1', 0, { nome: 'relatorio.docx', paginas: 5, palavras: 1200, palavras_word: 1200 })],
+          ...doItem,
+        }),
+      ]),
+    ],
+  })
+
+export const ORCAMENTOS_DE_JOBS = [
+  // job-01: dois destinos (preparação uma vez, TRD/REV/FIN por destino)
+  simplesParaJob(
+    'orc-j01',
+    {},
+    {
+      destinos: [
+        destino('d1', 0, 'en', { preco_unitario: '0.0850' }),
+        destino('d2', 1, 'es', { preco_unitario: '0.0850' }),
+      ],
+    },
+  ),
+
+  // job-02: juramentada em US$, 3 arquivos, formatação de imagens
+  orcamento('orc-j02', {
+    cliente_id: 'cliente:cli-04',
+    solicitante_id: 'solicitante:cli-04:a',
+    moeda: 'USD',
+    documento_fiscal: 'invoice',
+    forma_pagamento: 'wire_swift',
+    obs: 'Orçamento de teste com job',
+    opcoes: [
+      opcao('o1', 1, [
+        item('i1', 0, 'juramentada', {
+          idioma_origem: 'pt',
+          unidade: 'lauda',
+          paginas: 9,
+          palavras: 1250,
+          imagens: 6,
+          formatacao: 'imagens_diagramadas',
+          entrega: 'digital',
+          destinos: [destino('d1', 0, 'en', { preco_unitario: '30.0000' })],
+          arquivos: [
+            arquivo('a1', 0, { nome: 'diploma.pdf', paginas: 2, digitalizado: true }),
+            arquivo('a2', 1, { nome: 'historico.pdf', paginas: 4, digitalizado: true }),
+            arquivo('a3', 2, { nome: 'certidao.pdf', paginas: 3, digitalizado: true }),
+          ],
+        }),
+      ]),
+    ],
+  }),
+
+  // job-03: um arquivo longo entregue em parciais (PC1, PC2)
+  simplesParaJob(
+    'orc-j03',
+    {},
+    { palavras: 9000, arquivos: [arquivo('a1', 0, { nome: 'manual-tecnico.pdf', paginas: 30, palavras: 9000 })] },
+  ),
+
+  // job-04: correção (TRD de correção e REV da rodada 2)
+  simplesParaJob('orc-j04'),
+  // job-05 pronto, job-06 liberado, job-07 cancelado
+  simplesParaJob('orc-j05', { cliente_id: 'cliente:cli-02' }),
+  simplesParaJob('orc-j06', { cliente_id: 'cliente:cli-02' }),
+  simplesParaJob('orc-j07', { cliente_id: 'cliente:cli-03' }),
+  // job-08: aprovação desfeita e outro job ativo no mesmo orçamento
+  simplesParaJob('orc-j08', { cliente_id: 'cliente:cli-03' }),
+
+  // job-09: orçamento de valor zero
+  simplesParaJob(
+    'orc-j09',
+    { dispensa_minimo: true, total_manual: '0.00' },
+    { destinos: [destino('d1', 0, 'en', { preco_unitario: '0.0000' })] },
+  ),
+
+  // job-10: eventos de trabalho com hora
+  simplesParaJob('orc-j10'),
+]

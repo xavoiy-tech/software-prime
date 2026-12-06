@@ -12,8 +12,9 @@ import { FERIADOS_TESTE } from './fixtures/feriados.mjs'
 import { criarRelatorio, executarBlocos } from './sincronia.mjs'
 
 // O bloco "orcamentos" grava por função do banco (salvar_orcamento), que o banco falso não tem: as partes
-// puras dele são testadas em orcamentos.test.mjs e a gravação, na homologação.
-const BLOCOS = TODOS_OS_BLOCOS.filter((b) => b.nome !== 'orcamentos')
+// puras dele são testadas em orcamentos.test.mjs e a gravação, na homologação. O bloco "jobs" grava por SQL na
+// homologação (CLI do Supabase): as partes puras estão em jobs.test.mjs.
+const BLOCOS = TODOS_OS_BLOCOS.filter((b) => b.nome !== 'orcamentos' && b.nome !== 'jobs')
 
 function bancoFalso(inicial = {}) {
   const dados = structuredClone(inicial)
