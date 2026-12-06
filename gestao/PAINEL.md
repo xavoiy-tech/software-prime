@@ -44,7 +44,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | backlog |  |  | 2026-12-05 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
 | T-35 | N-03: Perguntas à Fernanda das Fases 1 a 6 (rodada única) | decisao | 2 |  | backlog |  |  | 2026-12-05 |
-| T-36 | N-04: Regras do item, validação e status do orçamento | feat | 2 | dificil | em-andamento | [spec](tarefas/T-36.md) |  | 2026-12-05 |
+| T-36 | N-04: Regras do item, validação e status do orçamento | feat | 2 | dificil | em-revisao | [spec](tarefas/T-36.md) | #17 | 2026-12-05 |
 | T-37 | N-05: Prazo do orçamento (regra) | feat | 2 | dificil | em-revisao | [spec](tarefas/T-37.md) | #16 | 2026-12-05 |
 | T-38 | N-06: Leitura dos arquivos do cliente (páginas, palavras, duração) | feat | 2 | dificil | em-revisao | [spec](tarefas/T-38.md) | #14 | 2026-12-05 |
 | T-39 | N-07: Geração das etapas do job (regra) | feat | 3 | dificil | concluida | [spec](tarefas/T-39.md) | #13 | 2026-12-05 |
