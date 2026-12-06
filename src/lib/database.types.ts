@@ -832,6 +832,7 @@ export type Database = {
           origem: Database["public"]["Enums"]["origem_registro"]
           pendente: boolean
           perfil: Database["public"]["Enums"]["perfil"] | null
+          senha_redefinida_em: string | null
           telefone: string | null
           tipo: Database["public"]["Enums"]["tipo_pessoa"]
           user_id: string | null
@@ -856,6 +857,7 @@ export type Database = {
           origem?: Database["public"]["Enums"]["origem_registro"]
           pendente?: boolean
           perfil?: Database["public"]["Enums"]["perfil"] | null
+          senha_redefinida_em?: string | null
           telefone?: string | null
           tipo?: Database["public"]["Enums"]["tipo_pessoa"]
           user_id?: string | null
@@ -879,6 +881,7 @@ export type Database = {
           origem?: Database["public"]["Enums"]["origem_registro"]
           pendente?: boolean
           perfil?: Database["public"]["Enums"]["perfil"] | null
+          senha_redefinida_em?: string | null
           telefone?: string | null
           tipo?: Database["public"]["Enums"]["tipo_pessoa"]
           user_id?: string | null
@@ -1123,6 +1126,10 @@ export type Database = {
       login_autor_valido: { Args: { p_autor: string }; Returns: boolean }
       login_definir_desativado: {
         Args: { p_autor: string; p_desativado: boolean; p_pessoa: string }
+        Returns: undefined
+      }
+      login_registrar_senha: {
+        Args: { p_autor: string; p_pessoa: string }
         Returns: undefined
       }
       login_vincular: {

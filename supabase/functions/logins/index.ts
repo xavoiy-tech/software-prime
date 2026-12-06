@@ -52,7 +52,10 @@ const URL_SUPABASE = Deno.env.get('SUPABASE_URL') ?? ''
 const CHAVE_PUBLICA = Deno.env.get('SUPABASE_ANON_KEY') || primeiraChave(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS')) || ''
 const CHAVE_SERVICO = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || primeiraChave(Deno.env.get('SUPABASE_SECRET_KEYS')) || ''
 const DOMINIO_LOGIN = (Deno.env.get('LOGIN_DOMAIN') ?? '').trim()
-const ORIGENS = (Deno.env.get('ORIGENS_PERMITIDAS') ?? 'http://localhost:5173')
+const ORIGENS_CONFIGURADAS = (Deno.env.get('ORIGENS_PERMITIDAS') ?? '').trim()
+if (!ORIGENS_CONFIGURADAS)
+  console.error('logins: falta o segredo ORIGENS_PERMITIDAS; só http://localhost:5173 consegue chamar a função')
+const ORIGENS = (ORIGENS_CONFIGURADAS || 'http://localhost:5173')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean)
@@ -188,12 +191,16 @@ async function criar(admin: SupabaseClient, autorId: string, corpo: Record<strin
   }
 }
 
-async function redefinirSenha(admin: SupabaseClient, corpo: Record<string, unknown>) {
+async function redefinirSenha(admin: SupabaseClient, autorId: string, corpo: Record<string, unknown>) {
   const senha = texto(corpo.senha)
   const erroSenha = validarSenha(senha)
   if (erroSenha) throw new Recusa(400, erroSenha)
   const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
   if (pessoa.tipo !== 'INT' || !pessoa.user_id) throw new Recusa(409, 'Esta pessoa ainda não tem login.')
+  // 1º o registro (auditoria: quem, de quem, quando; nunca a senha). Se ele falhar, nada muda.
+  // Se o Auth falhar depois, fica o registro de uma tentativa, nunca uma troca sem registro.
+  const { error: erroRegistro } = await admin.rpc('login_registrar_senha', { p_autor: autorId, p_pessoa: pessoa.id })
+  if (erroRegistro) throw erroDoBanco(erroRegistro)
   const { error } = await admin.auth.admin.updateUserById(pessoa.user_id, { password: senha })
   if (error) {
     const codigo = (error as { code?: string }).code
@@ -302,7 +309,7 @@ Deno.serve(async (req) => {
         await criar(admin, autorId, corpo)
         break
       case 'redefinir_senha':
-        await redefinirSenha(admin, corpo)
+        await redefinirSenha(admin, autorId, corpo)
         break
       case 'desativar':
         await desativar(admin, autorId, corpo)
@@ -313,6 +320,8 @@ Deno.serve(async (req) => {
       default:
         return responder(req, 400, { erro: 'Ação desconhecida.' })
     }
+    // Rastro sem senha: ação, quem fez e de quem (ids).
+    console.log('logins: ok', acao, 'autor', autorId, 'pessoa', texto(corpo.pessoa_id))
     return responder(req, 200, { ok: true })
   } catch (e) {
     if (e instanceof Recusa) return responder(req, e.status, { erro: e.message })
