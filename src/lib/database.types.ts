@@ -67,16 +67,113 @@ export type Database = {
         }
         Relationships: []
       }
+      funcoes: {
+        Row: {
+          administrativa: boolean
+          ativo: boolean
+          atualizado_em: string
+          consultor: boolean
+          criado_em: string
+          nome: string
+          ordem: number
+        }
+        ComputedFields: never
+        Insert: {
+          administrativa?: boolean
+          ativo?: boolean
+          atualizado_em?: string
+          consultor?: boolean
+          criado_em?: string
+          nome: string
+          ordem: number
+        }
+        Update: {
+          administrativa?: boolean
+          ativo?: boolean
+          atualizado_em?: string
+          consultor?: boolean
+          criado_em?: string
+          nome?: string
+          ordem?: number
+        }
+        Relationships: []
+      }
+      pessoa_capacidades: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          etapa_cod: string
+          id: string
+          par_raro: boolean
+          pessoa_id: string
+          prioridade: number
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          etapa_cod: string
+          id?: string
+          par_raro?: boolean
+          pessoa_id: string
+          prioridade?: number
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          etapa_cod?: string
+          id?: string
+          par_raro?: boolean
+          pessoa_id?: string
+          prioridade?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pessoa_capacidades_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pessoa_capacidades_etapa_cod_fkey"
+            columns: ["etapa_cod"]
+            isOneToOne: false
+            referencedRelation: "tipos_etapa"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "pessoa_capacidades_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pessoas: {
         Row: {
           ativo: boolean
           atualizado_em: string
           criado_em: string
+          criado_por: string | null
+          desativado_em: string | null
           email: string | null
           funcao: string | null
           id: string
+          id_legado: string | null
           nome: string
+          nome_assinatura: string | null
           num: string | null
+          obs: string | null
+          origem: Database["public"]["Enums"]["origem_registro"]
+          pendente: boolean
           perfil: Database["public"]["Enums"]["perfil"] | null
           telefone: string | null
           tipo: Database["public"]["Enums"]["tipo_pessoa"]
@@ -88,11 +185,18 @@ export type Database = {
           ativo?: boolean
           atualizado_em?: string
           criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
           email?: string | null
           funcao?: string | null
           id?: string
+          id_legado?: string | null
           nome: string
+          nome_assinatura?: string | null
           num?: string | null
+          obs?: string | null
+          origem?: Database["public"]["Enums"]["origem_registro"]
+          pendente?: boolean
           perfil?: Database["public"]["Enums"]["perfil"] | null
           telefone?: string | null
           tipo?: Database["public"]["Enums"]["tipo_pessoa"]
@@ -103,16 +207,78 @@ export type Database = {
           ativo?: boolean
           atualizado_em?: string
           criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
           email?: string | null
           funcao?: string | null
           id?: string
+          id_legado?: string | null
           nome?: string
+          nome_assinatura?: string | null
           num?: string | null
+          obs?: string | null
+          origem?: Database["public"]["Enums"]["origem_registro"]
+          pendente?: boolean
           perfil?: Database["public"]["Enums"]["perfil"] | null
           telefone?: string | null
           tipo?: Database["public"]["Enums"]["tipo_pessoa"]
           user_id?: string | null
           usuario?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pessoas_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pessoas_funcao_fk"
+            columns: ["funcao"]
+            isOneToOne: false
+            referencedRelation: "funcoes"
+            referencedColumns: ["nome"]
+          },
+        ]
+      }
+      tipos_etapa: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          codigo: string
+          cor: string
+          criado_em: string
+          exige_palavras: boolean
+          nome: string
+          ordem_padrao: number
+          regra_executor: Database["public"]["Enums"]["regra_executor"]
+          replica_parcial: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          codigo: string
+          cor: string
+          criado_em?: string
+          exige_palavras?: boolean
+          nome: string
+          ordem_padrao: number
+          regra_executor?: Database["public"]["Enums"]["regra_executor"]
+          replica_parcial?: boolean
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          codigo?: string
+          cor?: string
+          criado_em?: string
+          exige_palavras?: boolean
+          nome?: string
+          ordem_padrao?: number
+          regra_executor?: Database["public"]["Enums"]["regra_executor"]
+          replica_parcial?: boolean
         }
         Relationships: []
       }
@@ -126,9 +292,20 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["perfil"]
       }
+      pessoa_atual_id: { Args: Record<PropertyKey, never>; Returns: string }
+      salvar_pessoa_interna: {
+        Args: { p_capacidades?: Json; p_pessoa: Json }
+        Returns: string
+      }
+      tem_perfil: {
+        Args: { perfis: Database["public"]["Enums"]["perfil"][] }
+        Returns: boolean
+      }
     }
     Enums: {
+      origem_registro: "sistema" | "prototipo" | "planilha"
       perfil: "coordenacao" | "comercial" | "financeiro" | "executor"
+      regra_executor: "capacidade" | "qualquer_executor" | "juramentado_do_par"
       tipo_pessoa: "INT" | "EXT"
     }
     CompositeTypes: {
@@ -260,7 +437,9 @@ export const Constants = {
   },
   public: {
     Enums: {
+      origem_registro: ["sistema", "prototipo", "planilha"],
       perfil: ["coordenacao", "comercial", "financeiro", "executor"],
+      regra_executor: ["capacidade", "qualquer_executor", "juramentado_do_par"],
       tipo_pessoa: ["INT", "EXT"],
     },
   },

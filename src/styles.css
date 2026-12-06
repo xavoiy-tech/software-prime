@@ -526,3 +526,89 @@ textarea[aria-invalid="true"] {
 .vitrine h2 {
   font-size: 19px;
 }
+
+/* Telas: cabeçalho com título e ação principal */
+.cabecalho-tela {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.cabecalho-tela h1 {
+  flex: 1;
+  margin: 0;
+}
+.bloco {
+  margin-bottom: 22px;
+}
+.nota {
+  color: var(--mut);
+  font-size: 13.5px;
+  margin: -6px 0 10px;
+}
+.recolhido summary {
+  cursor: pointer;
+  list-style-position: inside;
+}
+.recolhido summary h3 {
+  display: inline;
+}
+.recolhido[open] summary {
+  margin-bottom: 12px;
+}
+.lista-etapas {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Ficha da pessoa interna */
+.ficha {
+  display: grid;
+  gap: 16px;
+}
+.ficha-etapas {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px 12px;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.ficha-etapas legend {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mut);
+  padding: 0 4px;
+}
+.ficha-etapas ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 6px 18px;
+}
+.ficha-etapas li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.ficha-etapa-extras {
+  display: inline-flex;
+  gap: 12px;
+}
+.ficha-etapa-extras .caixa-marcar {
+  font-size: 13px;
+  color: var(--mut);
+}
+.ficha-acoes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ficha-acoes .espaco {
+  flex: 1;
+}
