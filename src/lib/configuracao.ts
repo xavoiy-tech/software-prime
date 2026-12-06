@@ -1,0 +1,144 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ehModeloWord, ehTipoChavePix, type ModeloWord, type TipoChavePix } from '@/domain/configuracao'
+import { type Centavos, deNumericBanco, ehMoeda, type Moeda, paraNumericBanco } from '@/domain/dinheiro'
+import { supabase } from './supabase'
+
+// Consultas e gravações das configurações da empresa (T-14). Valida em src/domain/configuracao.ts;
+// a garantia de permissão é a RLS (só a coordenação altera; comercial e financeiro leem).
+
+export interface ConfiguracaoEmpresa {
+  cnpj: string | null
+  razaoSocial: string | null
+  chavePix: string | null
+  tipoChavePix: TipoChavePix | null
+  titularPix: string | null
+  precoApostila: Centavos | null
+  precoReconhecimentoFirma: Centavos | null
+  moedaPrecos: Moeda
+  /** Percentual na escala 2 (5,5% = 550). */
+  impostoPct: number | null
+}
+
+export interface AssinaturaConsultor {
+  pessoaId: string
+  cargo: string | null
+  modeloWord: ModeloWord
+}
+
+const CHAVE_CONFIGURACAO = ['configuracao_empresa'] as const
+const CHAVE_ASSINATURAS = ['assinaturas_consultores'] as const
+
+export function useConfiguracaoEmpresa() {
+  return useQuery({
+    queryKey: CHAVE_CONFIGURACAO,
+    queryFn: async (): Promise<ConfiguracaoEmpresa> => {
+      const { data, error } = await supabase
+        .from('configuracao_empresa')
+        .select(
+          'cnpj, razao_social, chave_pix, tipo_chave_pix, titular_pix, preco_apostila, preco_reconhecimento_firma, moeda_precos, imposto_padrao_pct',
+        )
+        .single()
+      if (error) throw error
+      return {
+        cnpj: data.cnpj,
+        razaoSocial: data.razao_social,
+        chavePix: data.chave_pix,
+        tipoChavePix: ehTipoChavePix(data.tipo_chave_pix) ? data.tipo_chave_pix : null,
+        titularPix: data.titular_pix,
+        precoApostila: deNumericBanco(data.preco_apostila, 2),
+        precoReconhecimentoFirma: deNumericBanco(data.preco_reconhecimento_firma, 2),
+        moedaPrecos: ehMoeda(data.moeda_precos) ? data.moeda_precos : 'BRL',
+        impostoPct: deNumericBanco(data.imposto_padrao_pct, 2),
+      }
+    },
+  })
+}
+
+export function useAssinaturas() {
+  return useQuery({
+    queryKey: CHAVE_ASSINATURAS,
+    queryFn: async (): Promise<AssinaturaConsultor[]> => {
+      const { data, error } = await supabase.from('assinaturas_consultores').select('pessoa_id, cargo, modelo_word')
+      if (error) throw error
+      return data.map((a) => ({
+        pessoaId: a.pessoa_id,
+        cargo: a.cargo,
+        modeloWord: ehModeloWord(a.modelo_word) ? a.modelo_word : 'padrao',
+      }))
+    },
+  })
+}
+
+const vazioParaNulo = (texto: string): string | null => {
+  const t = texto.trim()
+  return t === '' ? null : t
+}
+
+/**
+ * Inteiro na escala 2 → número da coluna numeric(_,2). O texto de `paraNumericBanco` ("164.14") volta
+ * idêntico no JSON (14 dígitos cabem nos 15 da precisão do número), então não há arredondamento.
+ */
+const paraColuna = (escala2: number | null): number | null =>
+  escala2 === null ? null : Number(paraNumericBanco(escala2, 2))
+
+/** Mensagem para a tela. Erro de regra do banco já vem em português; o resto é genérico. */
+export function mensagemDeErroConfiguracao(erro: unknown): string {
+  const e = erro as { code?: string; message?: string } | null
+  if (e?.code === 'P0001' && e.message) return e.message
+  if (e?.code === '42501') return 'Só a coordenação pode alterar as configurações.'
+  return 'Não foi possível salvar. Tente de novo.'
+}
+
+/** Dados já conferidos por `validarConfiguracao`; `cnpj` só com dígitos (ou vazio). */
+export interface GravarConfiguracao {
+  cnpj: string
+  razaoSocial: string
+  chavePix: string
+  tipoChavePix: TipoChavePix | null
+  titularPix: string
+  precoApostila: Centavos | null
+  precoReconhecimentoFirma: Centavos | null
+  impostoPct: number | null
+}
+
+export function useSalvarConfiguracao() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (d: GravarConfiguracao) => {
+      const { data, error } = await supabase
+        .from('configuracao_empresa')
+        .update({
+          cnpj: vazioParaNulo(d.cnpj),
+          razao_social: vazioParaNulo(d.razaoSocial),
+          chave_pix: vazioParaNulo(d.chavePix),
+          tipo_chave_pix: d.tipoChavePix,
+          titular_pix: vazioParaNulo(d.titularPix),
+          preco_apostila: paraColuna(d.precoApostila),
+          preco_reconhecimento_firma: paraColuna(d.precoReconhecimentoFirma),
+          imposto_padrao_pct: paraColuna(d.impostoPct),
+        })
+        .eq('id', true)
+        .select('id')
+      if (error) throw error
+      // RLS sem permissão devolve 0 linhas em vez de erro
+      if (!data.length) throw Object.assign(new Error('sem permissão'), { code: '42501' })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: CHAVE_CONFIGURACAO }),
+  })
+}
+
+/** Cria a linha da pessoa se ainda não existir (upsert por pessoa_id). */
+export function useSalvarAssinaturas() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (linhas: { pessoaId: string; cargo: string; modeloWord: ModeloWord }[]) => {
+      if (linhas.length === 0) return
+      const { error } = await supabase.from('assinaturas_consultores').upsert(
+        linhas.map((l) => ({ pessoa_id: l.pessoaId, cargo: vazioParaNulo(l.cargo), modelo_word: l.modeloWord })),
+        { onConflict: 'pessoa_id' },
+      )
+      if (error) throw error
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: CHAVE_ASSINATURAS }),
+  })
+}
