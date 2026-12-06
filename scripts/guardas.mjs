@@ -55,8 +55,11 @@ for (const f of arquivos) {
   if (/VITE_[A-Z_]*SERVICE/.test(s)) p(`variável VITE_* com SERVICE (iria para o navegador): ${f}`)
 }
 
-// 3. Migrações: nome, RLS e políticas
+// 3. Migrações: nome, RLS, políticas e auditoria (T-15, docs/14 §14)
 const PASTA_MIG = 'supabase/migrations'
+// Tabelas sem gatilho de auditoria. Acrescentar aqui só com justificativa na spec (ex.: tabela só
+// de leitura importada, como historico_planilhas, ou tabela de eventos só inserção, decidida na fase).
+const SEM_AUDITORIA = ['auditoria']
 const migs = existsSync(join(RAIZ, PASTA_MIG))
   ? readdirSync(join(RAIZ, PASTA_MIG))
       .filter((f) => f.endsWith('.sql'))
@@ -76,6 +79,8 @@ for (const t of new Set(tabelas)) {
     p(`tabela ${t} sem "enable row level security"`)
   if (!new RegExp(`create\\s+policy\\s+(?:"[^"]+"|\\S+)\\s+on\\s+${alvo}\\b`).test(sqlTotal))
     p(`tabela ${t} sem nenhuma política (create policy)`)
+  if (!SEM_AUDITORIA.includes(t) && !sqlTotal.includes(`ativar_auditoria('public.${t}'`))
+    p(`tabela ${t} sem auditoria (select public.ativar_auditoria('public.${t}'))`)
 }
 
 // 4. Migração já na main não pode ser editada nem apagada
