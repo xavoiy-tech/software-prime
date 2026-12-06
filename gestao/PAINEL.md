@@ -52,13 +52,13 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-41 | N-09: Janela que não perde o que foi digitado ao fechar | feat | 6 | media | concluida |  | #10 | 2026-12-05 |
 | T-42 | N-10: Numeração de orçamentos e jobs no banco | feat | 1 | muito-complexa | backlog | [spec](tarefas/T-42.md) |  | 2026-12-05 |
 | T-43 | N-11: Subtotais de cada item do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-43.md) | #21 | 2026-12-06 |
-| T-44 | N-12: Total do orçamento, opções e valor por arquivo | feat | 2 | dificil | backlog | [spec](tarefas/T-44.md) |  | 2026-12-05 |
+| T-44 | N-12: Total do orçamento, opções e valor por arquivo | feat | 2 | dificil | em-andamento | [spec](tarefas/T-44.md) |  | 2026-12-06 |
 | T-45 | N-13: Andamento e status do job | feat | 3 | dificil | concluida | [spec](tarefas/T-45.md) | #19 | 2026-12-06 |
 | T-46 | N-14: Partes e parciais (regra) | feat | 3 | dificil | concluida | [spec](tarefas/T-46.md) | #23 | 2026-12-06 |
-| T-47 | N-15: Lista de executores por etapa | feat | 3 | dificil | backlog | [spec](tarefas/T-47.md) |  | 2026-12-05 |
-| T-48 | N-16: Regras da fila e da carga do executor | feat | 4 | dificil | backlog | [spec](tarefas/T-48.md) |  | 2026-12-05 |
+| T-47 | N-15: Lista de executores por etapa | feat | 3 | dificil | em-andamento | [spec](tarefas/T-47.md) |  | 2026-12-06 |
+| T-48 | N-16: Regras da fila e da carga do executor | feat | 4 | dificil | em-andamento | [spec](tarefas/T-48.md) |  | 2026-12-06 |
 | T-49 | N-17: Regras do financeiro do cliente (situação, saldo, vencimento, Arquivo) | feat | 5 | dificil | concluida | [spec](tarefas/T-49.md) | #20 | 2026-12-06 |
-| T-50 | N-18: Texto do e-mail do orçamento | feat | 2 | dificil | backlog | [spec](tarefas/T-50.md) |  | 2026-12-05 |
+| T-50 | N-18: Texto do e-mail do orçamento | feat | 2 | dificil | em-andamento | [spec](tarefas/T-50.md) |  | 2026-12-06 |
 | T-51 | N-19: Banco do orçamento: tabelas, permissões e gravação | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-51.md) |  | 2026-12-06 |
 | T-52 | N-20: Funções do orçamento: reservar número, enviar, arquivar, reabrir, descartar, cadastros pendentes, padrão do cartório | feat | 2 | dificil | backlog | [spec](tarefas/T-52.md) |  | 2026-12-05 |
 | T-53 | N-21: Tela: lista de Orçamentos e numeração | feat | 2 | media | backlog |  |  | 2026-12-05 |
@@ -117,4 +117,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-106 | Melhorar a leitura de PDFs que hoje aparecem com '?' nas páginas | feat | 2 | dificil | backlog | [spec](tarefas/T-106.md) |  | 2026-12-05 |
 | T-107 | Dados de teste inventados na homologação (equipe, externos, clientes, orçamentos e jobs fictícios) | infra | 1 | dificil | concluida | [spec](tarefas/T-107.md) | #25 | 2026-12-06 |
 | T-108 | Guarda do painel dá falso positivo em merge com conflito (pre-commit recusa) | fix | 0 | media | backlog |  |  | 2026-12-06 |
+| T-109 | Dados de teste: clientes fictícios (bloco clientes da T-107) | infra | 1 | media | em-andamento |  |  | 2026-12-06 |
 <!-- tabela:fim -->
