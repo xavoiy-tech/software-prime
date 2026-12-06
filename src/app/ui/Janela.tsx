@@ -1,5 +1,5 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { AVISO_ESC, acaoDoEsc, cliqueForaFecha, ESC_CONFIRMA_MS } from '@/domain/janela'
+import { AVISO_ESC, cliqueForaFecha, criarControleEsc, ESC_CONFIRMA_MS } from '@/domain/janela'
 import { Botao } from './Botao'
 
 export interface JanelaProps {
@@ -26,7 +26,7 @@ export function Janela({ aberta, aoFechar, titulo, children }: JanelaProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const anterior = useRef<HTMLElement | null>(null)
   const alterado = useRef(false)
-  const escArmado = useRef<number | null>(null)
+  const esc = useRef(criarControleEsc())
   const apertouFora = useRef(false)
   const [aviso, setAviso] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -37,7 +37,7 @@ export function Janela({ aberta, aoFechar, titulo, children }: JanelaProps) {
     if (aberta && !d.open) {
       anterior.current = document.activeElement as HTMLElement | null
       alterado.current = false
-      escArmado.current = null
+      esc.current.reiniciar()
       setAviso(false)
       d.showModal()
     } else if (!aberta && d.open) {
@@ -55,13 +55,10 @@ export function Janela({ aberta, aoFechar, titulo, children }: JanelaProps) {
   )
 
   function apertarEsc() {
-    const agora = Date.now()
-    if (acaoDoEsc(alterado.current, escArmado.current, agora) === 'fechar') {
-      escArmado.current = null
+    if (esc.current.apertar(alterado.current) === 'fechar') {
       aoFechar()
       return
     }
-    escArmado.current = agora
     setAviso(true)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setAviso(false), ESC_CONFIRMA_MS)
@@ -78,8 +75,14 @@ export function Janela({ aberta, aoFechar, titulo, children }: JanelaProps) {
         anterior.current = null
         if (aberta) aoFechar()
       }}
-      // o Esc é tratado em onKeyDown; o cancelamento nativo do navegador fica desligado
-      onCancel={(e) => e.preventDefault()}
+      // tabIndex -1: clicar numa área vazia (título, margem) mantém o foco dentro da janela
+      tabIndex={-1}
+      // Esc com o foco fora dos campos chega como `cancel` do navegador
+      onCancel={(e) => {
+        e.preventDefault()
+        apertarEsc()
+      }}
+      // Esc com o foco dentro da janela; o preventDefault evita que o `cancel` conte de novo
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.preventDefault()
@@ -88,6 +91,7 @@ export function Janela({ aberta, aoFechar, titulo, children }: JanelaProps) {
       onInput={() => {
         alterado.current = true
       }}
+      // onChange cobre select e caixas de marcar; nos campos de texto repete o onInput
       onChange={() => {
         alterado.current = true
       }}

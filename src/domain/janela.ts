@@ -24,6 +24,26 @@ export function acaoDoEsc(alterado: boolean, armadoEm: number | null, agora: num
   return 'avisar'
 }
 
+/**
+ * Controle do Esc de uma janela aberta, usado igualmente pelo Esc com o foco num campo
+ * (keydown) e pelo Esc com o foco fora dos campos (evento `cancel` do navegador).
+ * `apertar` devolve o que fazer; `reiniciar` zera o estado ao abrir a janela.
+ */
+export function criarControleEsc(agora: () => number = Date.now) {
+  let armadoEm: number | null = null
+  return {
+    apertar(alterado: boolean): AcaoEsc {
+      const t = agora()
+      const acao = acaoDoEsc(alterado, armadoEm, t)
+      armadoEm = acao === 'avisar' ? t : null
+      return acao
+    },
+    reiniciar() {
+      armadoEm = null
+    },
+  }
+}
+
 /** Clique no fundo escurecido fecha só se a janela não tiver formulário. */
 export function cliqueForaFecha(temFormulario: boolean): boolean {
   return !temFormulario
