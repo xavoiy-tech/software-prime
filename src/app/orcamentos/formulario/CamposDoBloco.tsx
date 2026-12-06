@@ -8,6 +8,7 @@ import {
   adicionarDiaDoEvento,
   adicionarOrigem,
   definirQuantidadeDeVideos,
+  duracaoComParte,
   filhosDoBloco,
   formatacoesDoServico,
   idiomasIndisponiveis,
@@ -341,10 +342,7 @@ export function CamposDoVideo({ n }: { n: number }) {
   function mudar(k: number, parte: 'min' | 'seg', texto: string) {
     const lido = lerInteiro(texto)
     if (!lido.valido) return
-    const atual = videos[k]?.duracaoSeg ?? null
-    const min = parte === 'min' ? lido.valor : atual === null ? null : Math.floor(atual / 60)
-    const seg = parte === 'seg' ? lido.valor : atual === null ? null : atual % 60
-    const total = min === null && seg === null ? null : (min ?? 0) * 60 + Math.min(seg ?? 0, 59)
+    const total = duracaoComParte(videos[k]?.duracaoSeg ?? null, parte, lido.valor)
     alterar((e) => mudarDuracaoDoVideo(e, n, k, total))
   }
 
@@ -383,7 +381,7 @@ export function CamposDoVideo({ n }: { n: number }) {
                 onChange={(e) => mudar(k, 'seg', e.target.value)}
               />
               <span className="nota-celula">s</span>
-              {videos.length > 1 && (
+              {videos.length > 1 && !comLista && (
                 <Botao tamanho="linha" aria-label="Remover vídeo" onClick={() => alterar((e) => removerVideo(e, n, k))}>
                   ×
                 </Botao>

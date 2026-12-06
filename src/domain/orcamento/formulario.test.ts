@@ -12,6 +12,7 @@ import {
   definirNomesDosArquivos,
   definirQuantidadeDeApostilas,
   definirQuantidadeDeVideos,
+  duracaoComParte,
   type EstadoDoFormulario,
   fazerDiretoNoFormulario,
   formatacoesDoServico,
@@ -131,11 +132,11 @@ describe('serviços (R13)', () => {
   })
   it('"Apenas transcrição" mantém as palavras e tira a legenda; "Tradução" limpa o destino', () => {
     const e = comItens([bloco('a', 'video', { idiomaOrigem: 'en', palavras: 480, legenda: true, legendaTipo: 'srt' })])
-    const t = trocarTipoDoVideo(e, 0, 'transcricao').estado.orc.itens[0]
+    const t = trocarTipoDoVideo(e, 0, 'transcricao', contexto()).estado.orc.itens[0]
     expect(t.servico).toBe('transcricao')
     expect(t.palavras).toBe(480)
     expect(t.legenda).toBe(false)
-    const v = trocarTipoDoVideo(comItens([t]), 0, 'video').estado.orc.itens[0]
+    const v = trocarTipoDoVideo(comItens([t]), 0, 'video', contexto()).estado.orc.itens[0]
     expect(v.servico).toBe('video')
     expect(v.destinos[0].idioma).toBeNull()
   })
@@ -402,6 +403,37 @@ describe('campos do bloco (R18–R24)', () => {
     e = aplicar(e, (x) => mudarDuracaoDoVideo(x, 0, 1, 90), ctx).estado
     expect(e.orc.itens[0].palavras).toBe(480)
     expect(e.orc.itens[0].quantidadeArquivos).toBe(2)
+  })
+  it('vídeo com nomes colados: uma linha de duração por nome e a quantidade é a da lista', () => {
+    const ctx = contexto()
+    let e = comItens([bloco('a', 'video')])
+    e = aplicar(e, (x) => mudarDuracaoDoVideo(x, 0, 0, 60), ctx).estado
+    e = aplicar(e, (x) => colarNomesDosArquivos(x, 0, 'aula1.mp4\naula2.mp4\naula3.mp4', ctx), ctx).estado
+    expect(e.orc.itens[0].videos).toEqual([{ duracaoSeg: 60 }, { duracaoSeg: null }, { duracaoSeg: null }])
+    expect(e.orc.itens[0].quantidadeArquivos).toBe(3)
+    e = aplicar(e, (x) => mudarDuracaoDoVideo(x, 0, 2, 120), ctx).estado
+    expect(e.orc.itens[0].palavras).toBe(480)
+    // Um nome a menos: a duração de cada um fica na sua posição.
+    e = aplicar(e, (x) => colarNomesDosArquivos(x, 0, 'aula1.mp4\naula2.mp4', ctx), ctx).estado
+    expect(e.orc.itens[0].videos).toEqual([{ duracaoSeg: 60 }, { duracaoSeg: null }])
+    expect(e.orc.itens[0].quantidadeArquivos).toBe(2)
+  })
+  it('duração: segundos acima de 59 viram minutos (90 s = 1 min 30 s); os dois vazios = sem duração', () => {
+    expect(duracaoComParte(null, 'seg', 90)).toBe(90)
+    expect(duracaoComParte(120, 'seg', 90)).toBe(210)
+    expect(duracaoComParte(95, 'min', 3)).toBe(215)
+    expect(duracaoComParte(30, 'seg', null)).toBe(0)
+    expect(duracaoComParte(null, 'min', null)).toBeNull()
+  })
+  it('serviço sem par sem destino ganha um destino com id novo (UUID do contexto), não derivado do bloco', () => {
+    const ctx = contexto()
+    const e = comItens([bloco('a', 'apostilamento', { destinos: [] })])
+    const d = normalizar(e, ctx).estado.orc.itens[0].destinos
+    expect(d).toHaveLength(1)
+    expect(d[0].id).toMatch(/^id-\d+$/)
+    const sem = comItens([bloco('v', 'video', { destinos: [] })])
+    const t = trocarTipoDoVideo(sem, 0, 'transcricao', ctx).estado.orc.itens[0].destinos
+    expect(t[0].id).toMatch(/^id-\d+$/)
   })
   it('entrega Digital + CDT pede envio; só Etiqueta não (o envio escolhido some)', () => {
     const ctx = contexto()

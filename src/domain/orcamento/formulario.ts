@@ -275,6 +275,7 @@ export function trocarTipoDoVideo(
   estado: EstadoDoFormulario,
   n: number,
   tipo: 'video' | 'transcricao',
+  ctx: Pick<ContextoDoFormulario, 'novoId'>,
 ): ResultadoDaAcao {
   return resultado(
     trocarItem(estado, n, (it) => {
@@ -283,7 +284,7 @@ export function trocarTipoDoVideo(
       const destinos = [
         primeiro
           ? { ...primeiro, idioma: null, preco: null, precoVideo: null, precoLegendaMinuto: null, cotacao: null }
-          : destinoVazio(`${it.id}-d`),
+          : destinoVazio(ctx.novoId()),
       ]
       return {
         ...it,
@@ -608,6 +609,16 @@ export function mudarDuracaoDoVideo(
   )
 }
 
+/**
+ * R22: a duração depois de digitar os minutos ou os segundos de um vídeo (minutos × 60 + segundos, como o
+ * protótipo). Segundos acima de 59 viram minutos: 90 s = 1 min 30 s. Os dois vazios = sem duração.
+ */
+export function duracaoComParte(atualSeg: number | null, parte: 'min' | 'seg', valor: number | null): number | null {
+  const min = parte === 'min' ? valor : atualSeg === null ? null : Math.floor(atualSeg / 60)
+  const seg = parte === 'seg' ? valor : atualSeg === null ? null : atualSeg % 60
+  return min === null && seg === null ? null : (min ?? 0) * 60 + (seg ?? 0)
+}
+
 export function removerVideo(estado: EstadoDoFormulario, n: number, k: number): ResultadoDaAcao {
   return resultado(trocarItem(estado, n, (it) => ({ ...it, videos: it.videos.filter((_, j) => j !== k) })))
 }
@@ -847,7 +858,7 @@ const extrasVazios = (x: ExtrasGravaveis) =>
   !x.cdt && !x.apostila && !x.reconhecimento && !x.etiqueta && x.taxaServico === null && !x.envio
 
 /** (4) a (7): campos que dependem do serviço e da posição do bloco. */
-function limparCampos(itens: ItemGravavel[]): ItemGravavel[] {
+function limparCampos(itens: ItemGravavel[], novoId: () => string): ItemGravavel[] {
   const dominio = itens.map(itemDoDominio)
   return itens.map((original, n) => {
     let it = original
@@ -857,10 +868,15 @@ function limparCampos(itens: ItemGravavel[]): ItemGravavel[] {
     const herda = usaArquivosDoAnterior(dominio, n)
     // (5) quantidades
     if (it.servico === 'video') {
-      const segundos = it.videos.reduce((s, v) => s + (v.duracaoSeg ?? 0), 0)
+      // Com a lista de nomes, um vídeo por nome (a duração de cada um fica na sua posição).
+      const videos = it.arquivos.length
+        ? Array.from({ length: it.arquivos.length }, (_, k) => it.videos[k] ?? { duracaoSeg: null })
+        : it.videos
+      const segundos = videos.reduce((s, v) => s + (v.duracaoSeg ?? 0), 0)
       it = {
         ...it,
-        quantidadeArquivos: it.videos.length ? it.videos.length : null,
+        videos,
+        quantidadeArquivos: videos.length ? videos.length : null,
         palavras: segundos > 0 ? palavrasEstimadas(segundos) : null,
       }
     } else if (herda || (n > 0 && it.origemExtraDe)) {
@@ -897,7 +913,7 @@ function limparCampos(itens: ItemGravavel[]): ItemGravavel[] {
     if ((Object.keys(fmt) as (keyof typeof fmt)[]).some((k) => fmt[k] !== it[k])) it = { ...it, ...fmt }
     // serviço sem par guarda um destino só, sem idioma (só para preço e cotação)
     if (!temPar(it.servico) && (it.destinos.length !== 1 || it.destinos[0]?.idioma !== null))
-      it = { ...it, destinos: [{ ...(it.destinos[0] ?? destinoVazio(`${it.id}-d`)), idioma: null }] }
+      it = { ...it, destinos: [{ ...(it.destinos[0] ?? destinoVazio(novoId())), idioma: null }] }
     if (it.servico === 'apostilamento') {
       if (it.idiomaOrigem !== null) it = { ...it, idiomaOrigem: null }
       if (it.arquivos.length) it = { ...it, arquivos: [] }
@@ -924,7 +940,7 @@ export function normalizar(
   const dupla = versaoDupla(itens, ctx, anterior?.orc.itens ?? null)
   itens = herdarOrigens(dupla.itens, ctx.novoId)
   itens = espelharOpcoes(estado.orc, itens, ctx.novoId)
-  itens = limparCampos(itens)
+  itens = limparCampos(itens, ctx.novoId)
   return resultado(comItens(estado, itens), dupla.dividiu ? AVISO_VERSAO_DUPLA : null)
 }
 

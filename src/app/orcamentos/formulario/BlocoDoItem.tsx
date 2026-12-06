@@ -113,7 +113,7 @@ export function BlocoDoItem({ n }: { n: number }) {
                 tamanho="pequeno"
                 variante={it.servico === tipo ? 'primario' : 'neutro'}
                 aria-pressed={it.servico === tipo}
-                onClick={() => alterar((e) => trocarTipoDoVideo(e, n, tipo))}
+                onClick={() => alterar((e, ctx) => trocarTipoDoVideo(e, n, tipo, ctx))}
               >
                 {rotulo}
               </Botao>
