@@ -264,6 +264,32 @@ describe('valores e totais (R1)', () => {
     expect(modelo({ itens, bruto: 10000, total: 10000, desconto: 0 }).descontoValor).toBe(0)
   })
 
+  it('limite de 1 centavo: a urgência e o desconto aparecem a partir de 1 centavo, com 0 não', () => {
+    const itens = [item('simples', 'en', ['pt'])]
+    const urgencia = (bruto: number) => modelo({ itens, subtotais: [10000], urgente: true, bruto, total: bruto })
+    expect(urgencia(10001).urgenciaValor).toBe(1)
+    expect(urgencia(10000).urgenciaValor).toBe(0)
+    expect(urgencia(9999).urgenciaValor).toBe(0)
+    const desconto = (centavos: number) => modelo({ itens, bruto: 10000, total: 10000 - centavos, desconto: centavos })
+    expect(desconto(1).descontoValor).toBe(1)
+    expect(desconto(0).descontoValor).toBe(0)
+  })
+
+  it('limite de 1 centavo no desconto da opção', () => {
+    const dois = [item('simples', 'en', ['pt']), item('juramentada', 'en', ['pt'])]
+    const prazo = { tipo: 'fatal' as const, prazoDias: 3, prazo: null, prazoHora: null, soInterpretacao: false }
+    const m = modelo({
+      itens: dois,
+      comOpcoes: true,
+      descontoAtivo: true,
+      opcoes: [
+        { bruto: 10000, total: 9999, prazo },
+        { bruto: 10000, total: 10000, prazo },
+      ],
+    })
+    expect(m.opcoes.map((o) => o.desconto)).toEqual([1, 0])
+  })
+
   it('valor zero é mantido', () => {
     const m = modelo({ itens: [item('simples', 'en', ['pt'])], subtotais: [0], bruto: 0, total: 0 })
     expect(m.linhas[0].valor).toBe(0)

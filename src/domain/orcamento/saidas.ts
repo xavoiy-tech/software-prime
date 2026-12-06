@@ -65,10 +65,19 @@ export interface EntradaDoModelo {
   bruto: Centavos
   /** Total final (já com desconto; ou o total digitado à mão). */
   total: Centavos
-  /** O total foi digitado à mão: o desconto não aparece. */
+  /**
+   * O total foi digitado à mão: o desconto não aparece. Quem chama calcula isto como o protótipo
+   * (`man` l. 1035): só é "à mão" se o total digitado DIFERE do total calculado em 1 centavo ou
+   * mais. Total digitado igual ao calculado deve vir `false`; senão o desconto some do e-mail.
+   */
   totalManual: boolean
   desconto: Centavos
-  /** Opções: uma por linha (pelo serviço principal do grupo), na ordem das linhas. */
+  /**
+   * Opções: uma por linha (pelo serviço principal do grupo), na ordem das linhas. Com versão dupla
+   * ou "+ idioma" há menos linhas do que itens: a tela manda uma opção por linha. Se o número
+   * não bater, o e-mail não é montado (aviso `opcoes_nao_batem`). Com opções ativas e uma só
+   * linha (dois itens em que um é "+ idioma"), sai "Opção 1" isolada, como no protótipo.
+   */
   opcoes: readonly OpcaoDaEntrada[]
   /** O desconto vale nas opções (`dscOn`). */
   descontoAtivo: boolean
@@ -269,6 +278,8 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
   })
 
   const soma = itens.reduce((acc, _, n) => acc + subtotal(n), 0)
+  // Urgência e desconto aparecem a partir de 1 centavo (o protótipo usa "> 0,004" sobre valor já
+  // arredondado a 2 casas, que é o mesmo que 1 centavo em inteiros).
   const diferenca = entrada.bruto - soma
   const urgenciaValor = entrada.urgente && diferenca > 0 ? diferenca : 0
   const descontoValor = !entrada.totalManual && entrada.desconto > 0 ? entrada.desconto : 0

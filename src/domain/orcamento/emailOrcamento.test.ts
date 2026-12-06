@@ -387,6 +387,37 @@ describe('e-mail com opções (R2b)', () => {
     expect(texto).not.toContain('Prazo de entrega')
   })
 
+  it('menos opções do que serviços: não monta o texto e avisa', () => {
+    expect(email({ itens: dois, comOpcoes: true, opcoes: [opcoes[0]] })).toEqual({
+      texto: '',
+      avisos: ['opcoes_nao_batem'],
+    })
+    expect(email({ itens: dois, comOpcoes: true, opcoes: [] }).avisos).toEqual(['opcoes_nao_batem'])
+  })
+
+  it('mais opções do que serviços: também não monta o texto', () => {
+    expect(email({ itens: dois, comOpcoes: true, opcoes: [...opcoes, opcoes[0]] })).toEqual({
+      texto: '',
+      avisos: ['opcoes_nao_batem'],
+    })
+  })
+
+  it('versão dupla com opções: vale uma opção por linha, não por item', () => {
+    const etapa1 = item('simples', 'de', ['pt'], { dupla: { grupo: 'g', etapa: 1 }, quantidadeArquivos: 1 })
+    const etapa2 = item('simples', 'pt', ['es'], { dupla: { grupo: 'g', etapa: 2 } })
+    const itens = [etapa1, etapa2, dois[1]]
+    // Três itens, duas linhas: três opções não batem; duas batem.
+    expect(email({ itens, comOpcoes: true, opcoes: [...opcoes, opcoes[0]] }).avisos).toEqual(['opcoes_nao_batem'])
+    const certo = email({ itens, comOpcoes: true, opcoes, subtotais: [6000, 4000, 20000] })
+    expect(certo.avisos).toEqual([])
+    expect(certo.texto).toContain('Opção 1 – Versão dupla Simples – Alemão → Português → Espanhol')
+    expect(certo.texto).toContain('Opção 2 – ')
+  })
+
+  it('sem opções ativas, a lista de opções é ignorada', () => {
+    expect(email({ itens: dois, comOpcoes: false, opcoes: [] }).avisos).toEqual([])
+  })
+
   it('com um serviço só, as opções não valem: e-mail sem opções', () => {
     const { texto } = email({ itens: [simples()], comOpcoes: true, opcoes: [opcoes[0]] })
     expect(texto).toContain('para o serviço solicitado:')

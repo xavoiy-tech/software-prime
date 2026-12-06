@@ -14,7 +14,11 @@ import { formatarDecimalBR } from '../dinheiro'
 import { formatarDinheiro } from '../formato'
 import type { LinhaDasSaidas, ModeloDasSaidas } from './saidas'
 
-export type AvisoDoEmail = 'pix_nao_configurado'
+export type AvisoDoEmail =
+  /** Pessoa física e nenhuma chave Pix configurada: o e-mail sai sem a linha do Pix. */
+  | 'pix_nao_configurado'
+  /** Orçamento com opções, mas a lista de opções não tem uma por linha: o texto não é montado. */
+  | 'opcoes_nao_batem'
 
 export interface ConfiguracaoDoPix {
   chave: string | null
@@ -39,7 +43,8 @@ export const FRASE_DE_ESTIMADOS =
 
 /**
  * "À vista" (`avista` l. 1040): a cobrança é antecipada ou o texto da condição contém "vista".
- * Padrão provisório (pergunta 5 da T-50).
+ * Padrão provisório (pergunta 5 da T-50). Diferença conhecida: no protótipo o texto da condição
+ * escrito à mão tem prioridade sobre o modo; aqui `antecipado` sempre vale (caso raro).
  */
 export function ehAVista(modo: ModoCobranca | null, textoDaCondicao: string | null): boolean {
   return modo === 'antecipado' || /vista/i.test(textoDaCondicao ?? '')
@@ -177,11 +182,17 @@ function emailComOpcoes(modelo: ModeloDasSaidas, ctx: ContextoDoEmail, pix: stri
 // ---------------------------------------------------------------------------
 // O e-mail
 
-/** Monta o texto do e-mail e os avisos para a tela (por exemplo, Pix não configurado). */
+/**
+ * Monta o texto do e-mail e os avisos para a tela (por exemplo, Pix não configurado).
+ * Com opções e uma opção por linha faltando, não monta texto (texto vazio e aviso
+ * `opcoes_nao_batem`): melhor do que mandar "Opção 2" sem preço ao cliente.
+ */
 export function montarEmailDoOrcamento(
   modelo: ModeloDasSaidas,
   ctx: ContextoDoEmail,
 ): { texto: string; avisos: AvisoDoEmail[] } {
+  if (modelo.comOpcoes && modelo.opcoes.length !== modelo.linhas.length)
+    return { texto: '', avisos: ['opcoes_nao_batem'] }
   const { linha: pix, aviso } = linhaDoPix(ctx.pix, ctx.clientePessoaFisica)
   const texto = modelo.comOpcoes ? emailComOpcoes(modelo, ctx, pix) : emailSemOpcoes(modelo, ctx, pix)
   return { texto, avisos: aviso ? [aviso] : [] }
