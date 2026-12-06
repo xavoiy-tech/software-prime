@@ -1956,9 +1956,43 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      acrescentar_solicitante: {
+        Args: { p_cliente_id: string; p_email?: string; p_nome: string }
+        Returns: string
+      }
+      arquivar_orcamento: {
+        Args: {
+          p_atualizado_em_esperado?: string
+          p_motivo: string
+          p_orcamento_id: string
+        }
+        Returns: string
+      }
       ativar_auditoria: {
         Args: { p_chave?: string; p_sem_valores?: boolean; p_tabela: unknown }
         Returns: undefined
+      }
+      chave_de_nome: { Args: { p_texto: string }; Returns: string }
+      criar_cliente_pendente: {
+        Args: {
+          p_nome: string
+          p_solicitante?: string
+          p_tipo?: Database["public"]["Enums"]["tipo_cliente"]
+        }
+        Returns: Json
+      }
+      criar_externo_pendente: {
+        Args: {
+          p_categoria: Database["public"]["Enums"]["categoria_externo"]
+          p_destino?: string
+          p_nome: string
+          p_origem?: string
+        }
+        Returns: Json
+      }
+      descartar_orcamento: {
+        Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
+        Returns: string
       }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }
       faixas_validas: { Args: { f: Json }; Returns: boolean }
@@ -1989,6 +2023,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      marcar_enviado: {
+        Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
+        Returns: string
+      }
       numeracao_tabela: {
         Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
         Returns: string
@@ -2007,6 +2045,71 @@ export type Database = {
       orcamento_do_destino: { Args: { p_destino_id: string }; Returns: string }
       orcamento_do_item: { Args: { p_item_id: string }; Returns: string }
       orcamento_tem_job: { Args: { p_orcamento_id: string }; Returns: boolean }
+      orcamento_travar: {
+        Args: { p_atualizado_em_esperado: string; p_orcamento_id: string }
+        Returns: {
+          arquivado_em: string | null
+          atualizado_em: string
+          bv_tipo: Database["public"]["Enums"]["tipo_valor"]
+          bv_valor: number | null
+          canal: string | null
+          cliente_id: string
+          com_opcoes: boolean
+          condicao_dias: number | null
+          condicao_pagamento: string | null
+          condicao_texto: string | null
+          consultor_id: string | null
+          coordenador_id: string | null
+          criado_em: string
+          criado_por: string | null
+          desconto_pct: number | null
+          desconto_tipo: Database["public"]["Enums"]["tipo_valor"]
+          desconto_valor: number | null
+          dispensa_minimo: boolean
+          documento_final_em: string | null
+          documento_fiscal: Database["public"]["Enums"]["documento_fiscal"]
+          enviado_em: string | null
+          forma_pagamento: string | null
+          id: string
+          id_legado: string | null
+          mesmo_servico_e_par: boolean | null
+          moeda: Database["public"]["Enums"]["moeda"]
+          motivo_arquivamento:
+            | Database["public"]["Enums"]["motivo_arquivamento"]
+            | null
+          numero: number | null
+          numero_legado: string | null
+          obs: string | null
+          obs_faturamento: string | null
+          opcoes_mesmos_arquivos: boolean
+          origem: Database["public"]["Enums"]["origem_registro"]
+          prazo: string | null
+          prazo_cliente: string | null
+          prazo_cliente_dias: number | null
+          prazo_dias: number | null
+          prazo_hora: string | null
+          prazo_manual: boolean
+          prazo_tipo: Database["public"]["Enums"]["prazo_tipo"] | null
+          previa: boolean
+          recebido_em: string
+          solicitante_id: string | null
+          solicitante_nome: string | null
+          total_manual: number | null
+          urgencia_pct: number
+          urgente: boolean
+          valor_minimo: number | null
+          valor_por_arquivo: boolean
+          valor_revisto_de: number | null
+          valor_revisto_em: string | null
+          valor_revisto_para: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orcamentos"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       perfil_atual: {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["perfil"]
@@ -2016,6 +2119,11 @@ export type Database = {
         Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
         Returns: number
       }
+      reabrir_orcamento: {
+        Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
+        Returns: string
+      }
+      reservar_numero_orcamento: { Args: { p_dados: Json }; Returns: Json }
       salvar_cliente: {
         Args: { atualizado_em_esperado?: string; dados: Json }
         Returns: string
@@ -2023,6 +2131,10 @@ export type Database = {
       salvar_orcamento: {
         Args: { atualizado_em_esperado?: string; dados: Json }
         Returns: Json
+      }
+      salvar_padrao_cartorio: {
+        Args: { p_apostila?: number; p_reconhecimento_firma?: number }
+        Returns: boolean
       }
       salvar_pessoa_externa: {
         Args: {
