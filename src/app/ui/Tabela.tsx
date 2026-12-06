@@ -1,6 +1,8 @@
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 
 export interface Coluna<T> {
+  /** Identificador único da coluna (chave do React). */
+  id: string
   titulo: string
   celula: (linha: T) => ReactNode
   /** Alinha à direita com algarismos tabulares (valores, quantidades). */
@@ -44,7 +46,7 @@ export function Tabela<T>({ colunas, linhas, chave, aoClicarLinha, vazio, empilh
         <thead>
           <tr>
             {colunas.map((c) => (
-              <th key={c.titulo} className={c.numerica ? 'num' : undefined} style={{ width: c.largura }} scope="col">
+              <th key={c.id} className={c.numerica ? 'num' : undefined} style={{ width: c.largura }} scope="col">
                 {c.titulo}
               </th>
             ))}
@@ -68,7 +70,7 @@ export function Tabela<T>({ colunas, linhas, chave, aoClicarLinha, vazio, empilh
 
 function celulas<T>(colunas: Coluna<T>[], linha: T) {
   return colunas.map((c) => (
-    <td key={c.titulo} className={c.numerica ? 'num' : undefined} data-rotulo={c.titulo}>
+    <td key={c.id} className={c.numerica ? 'num' : undefined} data-rotulo={c.titulo}>
       {c.celula(linha)}
     </td>
   ))

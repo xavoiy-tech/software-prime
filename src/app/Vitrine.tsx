@@ -41,7 +41,6 @@ interface JobFicticio {
   cliente: string
   etapa: string
   executor: SituacaoExecutor
-  status: StatusConsultor
   prazo: string | null
   hora?: string
   tipo?: 'fatal' | 'ideal'
@@ -58,7 +57,6 @@ const JOBS: JobFicticio[] = [
     cliente: 'Cliente Exemplo Ltda.',
     etapa: 'TRD',
     executor: 'em andamento',
-    status: 'Em andamento',
     prazo: '2026-12-07',
     tipo: 'fatal',
     centavos: 123456,
@@ -70,7 +68,6 @@ const JOBS: JobFicticio[] = [
     cliente: 'Empresa Fictícia S.A.',
     etapa: 'PR JUR',
     executor: 'alocar',
-    status: 'Em andamento',
     prazo: '2026-12-09',
     hora: '18:00',
     tipo: 'ideal',
@@ -83,7 +80,6 @@ const JOBS: JobFicticio[] = [
     cliente: 'Grupo Modelo',
     etapa: 'TRD/REV',
     executor: 'na fila',
-    status: 'Stand by',
     prazo: '2026-12-01',
     standBy: true,
     centavos: 45050,
@@ -95,7 +91,6 @@ const JOBS: JobFicticio[] = [
     cliente: 'Associação Teste',
     etapa: 'PRONTO',
     executor: 'concluído',
-    status: 'Disponível para liberar',
     prazo: '2026-12-14',
     centavos: 1250000,
     moeda: 'BRL',
@@ -106,7 +101,6 @@ const JOBS: JobFicticio[] = [
     cliente: 'Escritório Amostra',
     etapa: 'LIB',
     executor: 'concluído',
-    status: 'Liberado',
     prazo: '2026-12-03',
     concluido: true,
     centavos: 30000,
@@ -118,7 +112,6 @@ const JOBS: JobFicticio[] = [
     cliente: 'Cliente Exemplo Ltda.',
     etapa: 'REV',
     executor: 'pausado',
-    status: 'Em andamento',
     prazo: null,
     centavos: 0,
     moeda: 'BRL',
@@ -151,11 +144,12 @@ export function Vitrine() {
   const [urgente, setUrgente] = useState(false)
 
   const colunas: Coluna<JobFicticio>[] = [
-    { titulo: 'Job', celula: (j) => <b>{j.numero}</b> },
-    { titulo: 'Cliente', celula: (j) => j.cliente },
-    { titulo: 'Etapa', celula: (j) => <EtiquetaEtapa sigla={j.etapa} /> },
-    { titulo: 'Executor', celula: (j) => <TextoExecutor situacao={j.executor} /> },
+    { id: 'job', titulo: 'Job', celula: (j) => <b>{j.numero}</b> },
+    { id: 'cliente', titulo: 'Cliente', celula: (j) => j.cliente },
+    { id: 'etapa', titulo: 'Etapa', celula: (j) => <EtiquetaEtapa sigla={j.etapa} /> },
+    { id: 'executor', titulo: 'Executor', celula: (j) => <TextoExecutor situacao={j.executor} /> },
     {
+      id: 'prazo',
       titulo: 'Prazo',
       celula: (j) => (
         <Prazo
@@ -169,9 +163,9 @@ export function Vitrine() {
         />
       ),
     },
-    { titulo: 'Status', celula: (j) => <EtiquetaStatus status={j.status} /> },
-    { titulo: 'Valor', numerica: true, celula: (j) => formatarDinheiro(j.centavos, j.moeda) },
+    { id: 'valor', titulo: 'Valor', numerica: true, celula: (j) => formatarDinheiro(j.centavos, j.moeda) },
     {
+      id: 'acao',
       titulo: 'Ação',
       celula: (j) => (
         <Botao tamanho="linha" onClick={() => avisar(`Ação no job ${j.numero}`)}>
