@@ -249,6 +249,11 @@ function baseDaEtapa(partes: readonly ParteDaEtapa[]): BaseDaEtapa {
   return { executorId: executorPrincipal(partes), prazo: pz?.prazo ?? null, hora: pz?.hora ?? null }
 }
 
+/** Base ao dividir de novo (`qdiv`, l.1670): o primeiro executor encontrado entre as partes (`find(q=>q.exec)`). */
+function baseParaDividir(partes: readonly ParteDaEtapa[]): BaseDaEtapa {
+  return { ...baseDaEtapa(partes), executorId: partes.find((p) => p.executorId)?.executorId ?? null }
+}
+
 // ---------------------------------------------------------------------------
 // R3, R4: dividir
 
@@ -264,7 +269,7 @@ export function dividirUmPorArquivo(
 ): Resultado<ParteDaEtapa[]> {
   if (arquivos.length < 2) return desfazerDivisao(partes)
   if (comAndamento(partes)) return recusaPorAndamento('dividir de novo')
-  const base = baseDaEtapa(partes)
+  const base = baseParaDividir(partes)
   const daPreparacao = palavrasDaPreparacao && palavrasDaPreparacao.size > 0 ? palavrasDaPreparacao : null
   let escolhidos = daPreparacao ? arquivos.filter((a) => daPreparacao.has(a.id)) : [...arquivos]
   const usaPreparacao = escolhidos.length > 0 && daPreparacao !== null
@@ -289,7 +294,7 @@ export function dividirEmMetades(
   arquivos: readonly ArquivoParaDivisao[],
 ): Resultado<ParteDaEtapa[]> {
   if (comAndamento(partes)) return recusaPorAndamento('dividir de novo')
-  const base = baseDaEtapa(partes)
+  const base = baseParaDividir(partes)
   const n = arquivos.length
   if (n < 2) return ok([parteNova(base), parteNova({ ...base, executorId: null })])
   const h = Math.ceil(n / 2)

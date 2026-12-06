@@ -172,14 +172,14 @@ describe('dividirUmPorArquivo (R3, R13)', () => {
     expect(ps.map((p) => p.arquivoIds)).toEqual([['a2'], ['a4']])
     expect(ps.map((p) => p.palavras)).toEqual([10, 20])
   })
-  it('etapa já dividida: divide de novo com o executor principal; com parte iniciada ou concluída, recusa', () => {
+  it('etapa já dividida: divide de novo com o primeiro executor encontrado; com parte iniciada ou concluída, recusa', () => {
     const dividida = [
       parte({ executorId: 'B', prazo: '2026-12-08' }),
       parte({ executorId: 'A' }),
       parte({ executorId: 'A', prazo: '2026-12-09' }),
     ]
     const r = valor(dividirUmPorArquivo(dividida, arquivos(2)))
-    expect(r.map((p) => p.executorId)).toEqual(['A', 'A'])
+    expect(r.map((p) => p.executorId)).toEqual(['B', 'B'])
     expect(r[0].prazo).toBe('2026-12-09')
     expect(dividirUmPorArquivo([...dividida, parte({ iniciada: true })], arquivos(2)).ok).toBe(false)
     expect(dividirUmPorArquivo([...dividida, parte({ concluida: true })], arquivos(2)).ok).toBe(false)
