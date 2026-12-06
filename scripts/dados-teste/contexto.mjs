@@ -6,7 +6,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { entrarComoCoordenacao } from './entrada-coordenacao.mjs'
 import { PESSOAS_EQUIPE } from './fixtures/equipe.mjs'
-import { garantirPessoas, marcador } from './pessoas.mjs'
+import { ehMarcadorDeTeste, garantirPessoas, marcador } from './pessoas.mjs'
 import { lancar, tabelaAusente } from './sincronia.mjs'
 
 const SEM_SESSAO = { auth: { persistSession: false, autoRefreshToken: false } }
@@ -124,7 +124,7 @@ export function criarContexto({ valores, senha, modo, relatorio }) {
       return cliente
     },
 
-    /** Existe uma pessoa da coordenação ativa, com login, que NÃO é de teste? (O banco exige uma sempre.) */
+    /** Existe uma pessoa da coordenação ativa, com login, que NÃO é de teste (nem do teste de permissões)? (O banco exige uma sempre.) */
     async haCoordenacaoReal() {
       const { data, error } = await admin
         .from('pessoas')
@@ -134,7 +134,7 @@ export function criarContexto({ valores, senha, modo, relatorio }) {
         .eq('perfil', 'coordenacao')
         .not('user_id', 'is', null)
       if (error) lancar(error, 'Ler a coordenação')
-      return data.some((p) => !p.id_legado?.startsWith('teste:'))
+      return data.some((p) => !ehMarcadorDeTeste(p.id_legado))
     },
 
     /** A tabela existe na homologação? (Falta de permissão conta como "existe".) */

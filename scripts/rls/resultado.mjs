@@ -1,0 +1,77 @@
+// Classificação do resultado de uma operação (T-04). Função pura: decide só com o erro e a quantidade de linhas.
+//
+//   permitido    o banco aceitou (ou aceitou a política e barrou o dado de propósito, ver abaixo)
+//   negado       o banco recusou por permissão (42501) ou escondeu as linhas (RLS filtra sem erro)
+//   inconclusivo erro que não diz nada sobre permissão (dado de caso inválido, sessão vencida, rede...)
+//
+// A homologação NÃO desfaz escritas de teste (Prefer: tx=rollback é ignorado), então nenhuma escrita do teste pode
+// ser gravada. As escritas são desenhadas para falhar numa restrição da tabela, DEPOIS da política:
+//   - insert: o Postgres confere a política (WITH CHECK) antes das restrições (não nulo, único, chave estrangeira).
+//     Erro de restrição (classe 23) = a política deixou passar, e nada foi gravado.
+//   - update: põe uma coluna obrigatória em nulo. Linha visível e política aceita = erro 23502 (não gravou);
+//     linha escondida pela RLS = 0 linhas, sem erro (negado).
+//   - delete: com um identificador que não existe. Sem permissão de excluir no banco o erro é 42501.
+//   - função: chamada com dado inválido. 42501 = autorização recusada; P0001 = autorização passou, dado recusado.
+// Se uma escrita der SUCESSO com linhas, algo está errado (gravou): o teste para e falha (`gravou`).
+
+export const NEGADO = 'negado'
+export const PERMITIDO = 'permitido'
+export const INCONCLUSIVO = 'inconclusivo'
+
+const ehPermissao = (e) =>
+  e?.code === '42501' || /permission denied|row-level security|new row violates row-level/i.test(e?.message ?? '')
+const ehRestricaoDeDado = (e) => /^23/.test(String(e?.code ?? ''))
+const ehSessaoInvalida = (e) => /^PGRST30[0-9]$/.test(String(e?.code ?? '')) || /jwt/i.test(e?.message ?? '')
+
+/** Erro de "função não encontrada" do PostgREST (a função não existe, ou o papel não a enxerga). */
+export const funcaoNaoEncontrada = (e) => e?.code === 'PGRST202'
+/** Erro de "tabela não encontrada" (PostgREST ou Postgres). */
+export const tabelaNaoEncontrada = (e) =>
+  e?.code === 'PGRST205' ||
+  e?.code === '42P01' ||
+  /could not find the table|relation .* does not exist/i.test(e?.message ?? '')
+
+/**
+ * @param {{ operacao: 'select'|'insert'|'update'|'delete'|'rpc', error?: object|null, linhas?: number }} p
+ * @returns {{ resultado: string, detalhe: string, gravou?: boolean }}
+ */
+export function classificar({ operacao, error, linhas = 0 }) {
+  if (error) {
+    if (ehPermissao(error)) return { resultado: NEGADO, detalhe: `permissão negada (${error.code ?? 'sem código'})` }
+    if (ehSessaoInvalida(error)) {
+      return { resultado: INCONCLUSIVO, detalhe: `sessão inválida (${error.code ?? 'sem código'})` }
+    }
+    if ((operacao === 'insert' || operacao === 'update') && ehRestricaoDeDado(error)) {
+      return { resultado: PERMITIDO, detalhe: `política deixou passar; a restrição de dado barrou (${error.code})` }
+    }
+    if (operacao === 'rpc' && error.code === 'P0001') {
+      return { resultado: PERMITIDO, detalhe: 'autorização passou; a função recusou o dado (P0001)' }
+    }
+    return { resultado: INCONCLUSIVO, detalhe: `erro que não diz nada sobre permissão (${error.code ?? 'sem código'})` }
+  }
+  if (operacao === 'rpc') return { resultado: PERMITIDO, detalhe: 'função executou' }
+  if (linhas > 0) {
+    const escrita = operacao === 'insert' || operacao === 'update' || operacao === 'delete'
+    return { resultado: PERMITIDO, detalhe: `${linhas} linha(s)`, gravou: escrita }
+  }
+  // Sem erro e sem linhas: a RLS escondeu (select/update/delete) ou o insert não devolveu nada.
+  if (operacao === 'insert') return { resultado: INCONCLUSIVO, detalhe: 'insert sem erro e sem linha devolvida' }
+  return { resultado: NEGADO, detalhe: '0 linhas (a RLS filtrou)' }
+}
+
+/**
+ * Exclusão: o esperado é SEMPRE o bloqueio de permissão do banco (42501), em todos os perfis e sem login.
+ * "0 linhas" não basta: com um identificador que não existe, 0 linhas também aconteceria se a exclusão
+ * estivesse liberada. Só o 42501 prova que não há permissão de excluir.
+ */
+export function conferirExclusao({ error, linhas = 0 }) {
+  if (error?.code === '42501') return { ok: true, detalhe: 'permissão negada (42501)' }
+  if (error) return { ok: false, detalhe: `erro diferente de 42501 (${error.code ?? 'sem código'})` }
+  return {
+    ok: false,
+    detalhe:
+      linhas > 0
+        ? `APAGOU ${linhas} linha(s)`
+        : 'sem bloqueio de permissão (0 linhas, sem erro): exclusão liberada no banco?',
+  }
+}

@@ -28,6 +28,7 @@ const RISCO = [
   /^supabase\//,
   /^src\/lib\/(auth|supabase)/,
   /^scripts\/migrar/,
+  /^scripts\/rls\//, // o teste de permissões: PR que enfraquece a matriz precisa de revisão
   /^\.github\/workflows\//,
   /^wrangler\.jsonc$/,
 ]
@@ -102,6 +103,13 @@ if (cmd === 'abrir') {
     '## O que a Fernanda testa',
     secao(spec, 'O que a Fernanda testa') || (rotulos.includes('precisa-fernanda') ? '(preencher)' : 'Não se aplica.'),
     '',
+    ...(mudados.some((f) => f.startsWith('supabase/migrations/'))
+      ? [
+          '## Banco',
+          '- Migração aplicada na homologação em: (preencher a data). O teste de permissões só enxerga o que já está lá; mudança de política de tabela existente só é testada se estiver aplicada.',
+          '',
+        ]
+      : []),
     '## Portões',
     '- [x] P1 verify local (guardas, typecheck, lint, testes, build)',
     '- P2 CI: ver checks abaixo',

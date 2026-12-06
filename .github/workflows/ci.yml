@@ -122,3 +122,77 @@ jobs:
           corpo="Prévia (homologação, sem dados reais): $LINK · versão ${SHA:0:7}"
           gh pr comment "$N" --edit-last --create-if-none --body "$corpo" # um só comentário, editado a cada push
           echo "Prévia: $LINK" >> "$GITHUB_STEP_SUMMARY"
+
+  # Teste de permissões por perfil (RLS) contra a HOMOLOGAÇÃO (T-04). Só leitura e recusas: nenhuma escrita é
+  # gravada. Em PR roda só quando o PR mexe em banco, no teste, no workflow ou nas libs de acesso; na main, sempre.
+  # Não aplica migração (quem aplica é o executor da tarefa, antes de abrir o PR). Sem chave de serviço, sem token
+  # da conta Supabase, sem senha do banco: só a chave pública e a senha dos logins de teste da homologação.
+  rls:
+    needs: verify
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # compara com a branch de destino do PR
+          persist-credentials: false # o código do PR roda neste job: o token não fica no .git/config
+
+      - name: Escopo (o PR mexe em banco ou no teste de permissões?)
+        id: escopo
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENTO" = "push" ]; then
+            echo "rodar=sim" >> "$GITHUB_OUTPUT"
+            echo "Push na main: o teste de permissões roda sempre."
+            exit 0
+          fi
+          mudados=$(git diff --name-only "origin/$BASE"...HEAD)
+          if echo "$mudados" | grep -Eq '^(supabase/|scripts/rls/|\.github/workflows/|package\.json$|vitest\.rls\.config\.ts$|src/lib/)'; then
+            echo "rodar=sim" >> "$GITHUB_OUTPUT"
+          else
+            echo "rodar=nao" >> "$GITHUB_OUTPUT"
+            echo "Sem mudança de banco ou de testes de RLS: teste pulado"
+            echo "Teste de permissões pulado: este PR não mexe em banco nem no teste." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/setup-node@v5
+        if: steps.escopo.outputs.rodar == 'sim'
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Instalar dependências
+        if: steps.escopo.outputs.rodar == 'sim'
+        run: npm ci --no-audit --no-fund
+
+      - name: Testar as permissões na homologação
+        if: steps.escopo.outputs.rodar == 'sim'
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
+        run: |
+          faltam=0
+          checar() { # $1 = nome no GitHub, $2 = variável deste passo
+            if [ -z "${!2}" ]; then
+              echo "::error::Falta configurar $1 em Settings → Secrets and variables → Actions (ver skill deploy-cloudflare)"
+              faltam=1
+            fi
+          }
+          checar HML_SENHA_TESTE_RLS RLS_SENHA_TESTE
+          checar HML_SUPABASE_URL VITE_SUPABASE_URL
+          checar HML_SUPABASE_ANON_KEY VITE_SUPABASE_ANON_KEY
+          checar LOGIN_DOMAIN VITE_LOGIN_DOMAIN
+          case "$VITE_SUPABASE_URL" in
+            *vuufhfsmxezfysqrhbiw*) echo "::error::HML_SUPABASE_URL aponta para a produção; o teste de permissões usa só a homologação"; faltam=1 ;;
+          esac
+          [ "$faltam" = 0 ] || exit 1
+          npm run teste:rls

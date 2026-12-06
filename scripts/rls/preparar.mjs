@@ -1,0 +1,160 @@
+// Prepara os logins do teste de permissões na HOMOLOGAÇÃO (T-04). Nunca roda na produção.
+// Uso:
+//   npm run rls:preparar                    cria/reativa os 5 logins rls.* e as 5 pessoas de teste (repetível)
+//   npm run rls:preparar -- --rotacionar    gera uma senha nova e troca em todos os logins
+//   opções: --enviar-github  (grava o segredo HML_SENHA_TESTE_RLS no GitHub com o `gh`, pede confirmação)
+//           --yes            (não pergunta; uso do Claude)
+//
+// Lê SÓ o arquivo .env.homologacao (como o dados-teste). A senha é gerada aqui, gravada nesse arquivo como
+// RLS_SENHA_TESTE e NUNCA aparece no terminal. A trava dos dados de teste roda antes de qualquer conexão.
+
+import { spawnSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { basename } from 'node:path'
+import { argv, exit, stdin } from 'node:process'
+import { createClient } from '@supabase/supabase-js'
+import { ARQUIVO_HOMOLOGACAO, lerAmbiente } from '../dados-teste/ambiente.mjs'
+import { criarContexto } from '../dados-teste/contexto.mjs'
+import { verificarSemDadoReal } from '../dados-teste/seguranca.mjs'
+import { criarRelatorio, igual, lancar } from '../dados-teste/sincronia.mjs'
+import { perguntar } from '../dados-teste/terminal.mjs'
+import { URL_HOMOLOGACAO, validarAlvo } from '../dados-teste/trava.mjs'
+import { SENHA_MINIMA } from './ambiente.mjs'
+import { emailDe, PESSOAS_RLS } from './perfis.mjs'
+import { aplicarSenhaNoTexto, gerarSenha, linhaPessoaRls, senhaServe } from './preparar-nucleo.mjs'
+
+const falhar = (texto) => {
+  console.error(texto)
+  exit(1)
+}
+
+// 1. Argumentos ----------------------------------------------------------------------------------
+const args = argv.slice(2)
+const CONHECIDOS = ['--yes', '--rotacionar', '--enviar-github', '--ambiente']
+const valorDe = (opcao) => {
+  const i = args.indexOf(opcao)
+  return i >= 0 ? (args[i + 1] ?? '') : null
+}
+const arquivoAmbiente = valorDe('--ambiente')
+const desconhecidos = args.filter((a, i) => !CONHECIDOS.includes(a) && args[i - 1] !== '--ambiente')
+if (desconhecidos.length) falhar(`Não entendi: ${desconhecidos.join(' ')}. Use: --rotacionar, --enviar-github, --yes.`)
+if (args.includes('--ambiente') && !arquivoAmbiente) falhar('Depois de --ambiente, escreva o caminho do arquivo.')
+if (arquivoAmbiente && /^\.env(\.local)?$/.test(basename(arquivoAmbiente))) {
+  falhar('RECUSADO: --ambiente não aceita os arquivos .env do dia a dia (que apontam para a produção).')
+}
+const semPerguntar = args.includes('--yes')
+const rotacionar = args.includes('--rotacionar')
+const enviarGithub = args.includes('--enviar-github')
+
+// 2. Ambiente e trava, ANTES de qualquer conexão -------------------------------------------------
+const caminho = arquivoAmbiente ?? ARQUIVO_HOMOLOGACAO
+const ambiente = lerAmbiente(caminho)
+if (ambiente.erro) falhar(ambiente.erro)
+const valores = ambiente.valores
+const alvo = validarAlvo(valores)
+if (!alvo.ok) falhar(`RECUSADO: ${alvo.motivo}\nNada foi feito: nenhuma conexão foi aberta.`)
+
+// 3. Confirmação ---------------------------------------------------------------------------------
+console.log(`Alvo: ${URL_HOMOLOGACAO} (homologação)`)
+if (!semPerguntar) {
+  if (!stdin.isTTY) falhar('Sem terminal para perguntar. Rode num terminal, ou use --yes se for de propósito.')
+  const r = await perguntar(
+    'Vou criar/reativar os 5 logins de teste de permissão (rls.*) na homologação. Para continuar, digite "homologacao": ',
+  )
+  if (r.toLowerCase() !== 'homologacao') falhar('Cancelado.')
+}
+
+// 4. Senha: reaproveita a do arquivo, ou gera uma nova (e grava ANTES de mudar os logins) ---------
+let senha = valores.RLS_SENHA_TESTE?.trim()
+let senhaNova = false
+if (rotacionar || !senhaServe(senha)) {
+  senha = gerarSenha()
+  senhaNova = true
+  try {
+    writeFileSync(caminho, aplicarSenhaNoTexto(readFileSync(caminho, 'utf8'), senha))
+  } catch (e) {
+    falhar(`Não consegui gravar a senha em ${basename(caminho)} (${e.message}). Nada foi mudado no banco.`)
+  }
+  console.log(`Senha nova gerada e gravada em ${basename(caminho)} (RLS_SENHA_TESTE). Ela não é mostrada aqui.`)
+} else {
+  console.log(`Reaproveitando a senha que já está em ${basename(caminho)} (use --rotacionar para trocar).`)
+}
+
+// 5. Conexão e segunda trava ---------------------------------------------------------------------
+const relatorio = criarRelatorio()
+const ctx = criarContexto({ valores, senha, modo: 'semear', relatorio })
+const limpo = await verificarSemDadoReal(ctx.admin)
+if (!limpo.ok) falhar(`RECUSADO: ${limpo.motivo}`)
+
+// 6. Logins e pessoas ----------------------------------------------------------------------------
+const contas = { criadas: 0, atualizadas: 0, semMudanca: 0 }
+for (const p of PESSOAS_RLS) {
+  const userId = await ctx.garantirLogin(p.usuario)
+  const linha = linhaPessoaRls(p.chave, userId)
+
+  const { data: atual, error } = await ctx.admin
+    .from('pessoas')
+    .select('*')
+    .eq('id_legado', linha.id_legado)
+    .maybeSingle()
+  if (error) lancar(error, `Ler a pessoa ${p.usuario}`)
+
+  if (!atual) {
+    const { error: e } = await ctx.admin.from('pessoas').insert(linha)
+    if (e) lancar(e, `Criar a pessoa ${p.usuario}`)
+    contas.criadas++
+    continue
+  }
+  const mudancas = Object.fromEntries(Object.entries(linha).filter(([k, v]) => !igual(atual[k], v)))
+  // O nº só entra na criação: se alguém renumerou, não brigamos com a coordenação por isso.
+  delete mudancas.num
+  if (Object.keys(mudancas).length === 0) {
+    contas.semMudanca++
+    continue
+  }
+  const { error: e } = await ctx.admin.from('pessoas').update(mudancas).eq('id', atual.id)
+  if (e) lancar(e, `Atualizar a pessoa ${p.usuario}`)
+  contas.atualizadas++
+}
+
+// 7. Confere que cada login entra com a senha (só diz "ok" ou o motivo; nunca mostra a senha) ------
+const dominio = valores.VITE_LOGIN_DOMAIN?.trim() || 'usuarios.prime.interno'
+let falhas = 0
+for (const p of PESSOAS_RLS) {
+  const cliente = createClient(valores.VITE_SUPABASE_URL.trim(), valores.VITE_SUPABASE_ANON_KEY.trim(), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const { error } = await cliente.auth.signInWithPassword({ email: emailDe(p.chave, dominio), password: senha })
+  if (error) {
+    falhas++
+    console.error(`  ${p.usuario}: NÃO entrou (${error.message})`)
+  } else {
+    console.log(`  ${p.usuario}: entra com a senha`)
+  }
+}
+
+console.log(
+  `Pessoas de teste: ${contas.criadas} criadas, ${contas.atualizadas} atualizadas, ${contas.semMudanca} sem mudança.`,
+)
+if (falhas) falhar(`${falhas} login(ns) não entraram. Rode de novo com --rotacionar.`)
+
+// 8. Segredo no GitHub (opcional) ----------------------------------------------------------------
+if (enviarGithub) {
+  if (!semPerguntar) {
+    const r = await perguntar('Gravar o segredo HML_SENHA_TESTE_RLS no GitHub deste repositório? Digite "sim": ')
+    if (r.toLowerCase() !== 'sim') falhar('Segredo não enviado. Você pode cadastrá-lo à mão (veja abaixo).')
+  }
+  const r = spawnSync('gh', ['secret', 'set', 'HML_SENHA_TESTE_RLS'], { input: senha, encoding: 'utf8' })
+  if (r.status !== 0) falhar(`O gh não conseguiu gravar o segredo (${(r.stderr ?? '').trim() || 'sem detalhe'}).`)
+  console.log('Segredo HML_SENHA_TESTE_RLS gravado no GitHub.')
+} else {
+  console.log(
+    `\nPróximo passo (uma vez${senhaNova ? '' : ', se ainda não fez'}): cadastrar a MESMA senha no GitHub como segredo.\n` +
+      `  - Pelo terminal: npm run rls:preparar -- --enviar-github   (precisa do gh logado como dono do repositório)\n` +
+      `  - Ou à mão: abra o arquivo ${basename(caminho)}, copie o valor de RLS_SENHA_TESTE e cole em\n` +
+      `    GitHub > Settings > Secrets and variables > Actions > aba Secrets > New repository secret\n` +
+      `    com o nome HML_SENHA_TESTE_RLS.`,
+  )
+}
+console.log(`(Senha com ${SENHA_MINIMA}+ caracteres; vale só na homologação.)`)
+exit(0)
