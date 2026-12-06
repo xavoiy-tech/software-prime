@@ -17,7 +17,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-06 | Receber a exportação do protótipo (dados/prime-dados-*.json) | decisao |  |  | cancelada |  |  | 2026-12-06 |
 | T-07 | Decidir domínio próprio | decisao |  |  | backlog |  |  | 2026-12-05 |
 | T-08 | Briefing e PRD oficial de desenvolvimento | doc |  |  | cancelada |  |  | 2026-12-05 |
-| T-09 | Playwright nos fluxos principais (rodando só no CI) | infra | 2 | media | backlog |  |  | 2026-12-05 |
+| T-09 | Playwright nos fluxos principais (rodando só no CI) | infra | 2 | media | em-andamento |  |  | 2026-12-06 |
 | T-10 | Antes da produção: backup do banco e registro de erros do front-end | infra | 7 | dificil | backlog | [spec](tarefas/T-10.md) |  | 2026-12-05 |
 | T-11 | Correções da auditoria do fluxo (gitignore, pr integrar, scripts do Supabase, PROJECT.md, hook de parada) | fix | 0 | facil | concluida |  | #2 | 2026-12-05 |
 | T-12 | Modelo de dados geral: esboço de todas as entidades do sistema | doc | 1 | muito-complexa | concluida | [spec](tarefas/T-12.md) | #6 | 2026-12-05 |
@@ -104,7 +104,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-93 | N-61: Histórico das planilhas: tabelas, siglas antigas e permissões | feat | 6 | dificil | backlog | [spec](tarefas/T-93.md) |  | 2026-12-05 |
 | T-94 | N-62: Importar o histórico das planilhas (script) | feat | 6 | muito-complexa | backlog | [spec](tarefas/T-94.md) |  | 2026-12-05 |
 | T-95 | N-63: Tela Histórico e ficha do registro | feat | 6 | media | backlog |  |  | 2026-12-05 |
-| T-96 | N-64: Regras dos indicadores (Visão Geral e aba Orçamentos) | feat | 6 | dificil | backlog | [spec](tarefas/T-96.md) |  | 2026-12-05 |
+| T-96 | N-64: Regras dos indicadores (Visão Geral e aba Orçamentos) | feat | 6 | dificil | em-andamento | [spec](tarefas/T-96.md) |  | 2026-12-06 |
 | T-97 | N-65: Tela Visão Geral | feat | 6 | media | backlog |  |  | 2026-12-05 |
 | T-98 | N-66: Indicadores do dia na aba Orçamentos | feat | 6 | media | backlog |  |  | 2026-12-05 |
 | T-99 | N-67: Tela Calendário (mês e semana) | feat | 6 | dificil | backlog | [spec](tarefas/T-99.md) |  | 2026-12-05 |
