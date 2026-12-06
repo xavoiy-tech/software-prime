@@ -10,7 +10,7 @@
  */
 
 import { type ArquivoDoItem, paginasUsadas } from '../arquivos'
-import { type Centavos, type Dezmilesimos, dividirArredondando } from '../dinheiro'
+import { type Centavos, type Dezmilesimos, dividirArredondando, type Moeda } from '../dinheiro'
 import type { Servico } from './item'
 import { centesimosDeLaudas, multiplicarQuantidade } from './quantidade'
 import type { LinhaDeValor } from './subtotais'
@@ -28,6 +28,8 @@ export interface ArquivoParaValor extends Partial<Pick<ArquivoDoItem, 'paginas' 
 }
 
 export interface EntradaValorPorArquivo {
+  /** Moeda do orçamento: os valores saem sempre com ela (AGENTS.md regra 3). */
+  moeda: Moeda
   arquivos: readonly ArquivoParaValor[]
   unidade: 'palavra' | 'lauda'
   /** Preço do primeiro destino, escala 4; nulo = sem tabela. */
@@ -44,6 +46,7 @@ export interface EntradaValorPorArquivo {
 
 export interface ValorDoArquivo {
   nome: string
+  moeda: Moeda
   palavras: number
   traducao: Centavos
   formatacao: Centavos
@@ -52,6 +55,7 @@ export interface ValorDoArquivo {
 }
 
 export interface ResultadoPorArquivo {
+  moeda: Moeda
   arquivos: ValorDoArquivo[]
   /** Soma da coluna "Valor do arquivo". */
   totalDoServico: Centavos
@@ -166,12 +170,14 @@ export function valorPorArquivo(e: EntradaValorPorArquivo): ResultadoPorArquivo 
   const formatacao = ratearFormatacao(e.valorDaFormatacao, e.arquivos, palavras)
   const arquivos = e.arquivos.map((a, k) => ({
     nome: a.nome,
+    moeda: e.moeda,
     palavras: palavras[k],
     traducao: traducao[k],
     formatacao: formatacao[k],
     total: traducao[k] + formatacao[k],
   }))
   return {
+    moeda: e.moeda,
     arquivos,
     totalDoServico: somar(arquivos.map((a) => a.total)),
     diferencaDoServico: e.valorDoServico - somar(traducao),

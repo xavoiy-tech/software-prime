@@ -10,6 +10,7 @@ import {
 const arq = (nome: string, palavras: number | null, paginas: number | null = null) => ({ nome, palavras, paginas })
 
 const BASE: EntradaValorPorArquivo = {
+  moeda: 'BRL',
   arquivos: [arq('a.docx', 333), arq('b.docx', 333), arq('c.docx', 334)],
   unidade: 'palavra',
   preco: 850,
@@ -27,6 +28,12 @@ describe('valor da tradução por arquivo (R13, R14)', () => {
     expect(r?.ajustado).toBe(true)
     expect(r?.diferencaDoServico).toBe(0)
     expect(r?.totalDoServico).toBe(8_500)
+  })
+
+  it('o resultado sai com a moeda do orçamento, em cada arquivo também', () => {
+    const r = valorPorArquivo(com({ moeda: 'USD' }))
+    expect(r?.moeda).toBe('USD')
+    expect(r?.arquivos.every((a) => a.moeda === 'USD')).toBe(true)
   })
 
   it('já fecha: nada a ajustar', () => {
@@ -82,7 +89,14 @@ describe('valor da tradução por arquivo (R13, R14)', () => {
 
   it('arquivo único recebe tudo', () => {
     const r = valorPorArquivo(com({ arquivos: [arq('a', 1_000)], valorDoServico: 8_500, valorDaFormatacao: 777 }))
-    expect(r?.arquivos[0]).toEqual({ nome: 'a', palavras: 1_000, traducao: 8_500, formatacao: 777, total: 9_277 })
+    expect(r?.arquivos[0]).toEqual({
+      nome: 'a',
+      moeda: 'BRL',
+      palavras: 1_000,
+      traducao: 8_500,
+      formatacao: 777,
+      total: 9_277,
+    })
   })
 
   it('estouro do inteiro seguro lança erro', () => {

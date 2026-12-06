@@ -173,11 +173,17 @@ describe('valor mínimo do cliente (R3)', () => {
   it('qual mínimo vale: o congelado, senão o do cadastro (só antes da aprovação), senão nenhum', () => {
     const congelado = { valor: 5_000, moeda: 'BRL' as const }
     const cadastro = { valor: 9_000, moeda: 'BRL' as const }
-    expect(minimoVigente(congelado, cadastro, false)).toBe(congelado)
-    expect(minimoVigente(congelado, cadastro, true)).toBe(congelado)
-    expect(minimoVigente(null, cadastro, false)).toBe(cadastro)
-    expect(minimoVigente(null, cadastro, true)).toBeNull()
-    expect(minimoVigente(null, null, false)).toBeNull()
+    expect(minimoVigente(congelado, cadastro, 'orcamento')).toBe(congelado)
+    expect(minimoVigente(congelado, cadastro, 'aprovado')).toBe(congelado)
+    expect(minimoVigente(null, cadastro, 'orcamento')).toBe(cadastro)
+    expect(minimoVigente(null, cadastro, null)).toBe(cadastro)
+    expect(minimoVigente(null, null, 'orcamento')).toBeNull()
+  })
+
+  it('sem mínimo congelado, só o orçamento em aberto usa o do cadastro (aprovado, recusado e cancelado: nenhum)', () => {
+    const cadastro = { valor: 9_000, moeda: 'BRL' as const }
+    for (const situacao of ['aprovado', 'recusado', 'cancelado', 'entregue'] as const)
+      expect(minimoVigente(null, cadastro, situacao)).toBeNull()
   })
 })
 
@@ -225,22 +231,55 @@ describe('desconto (R4, R5)', () => {
   })
 
   it('equivalentes: 10% de R$ 80,00 = R$ 8,00 e R$ 10,00 de R$ 80,00 = 12,5%', () => {
-    expect(equivalenteDoDesconto({ tipo: 'pct', pct: 1000 }, 8_000)).toEqual({ valor: 800, pct: 1000 })
-    expect(equivalenteDoDesconto({ tipo: 'valor', valor: 1_000 }, 8_000)).toEqual({ valor: 1_000, pct: 1250 })
-    expect(equivalenteDoDesconto({ tipo: 'valor', valor: 1_000 }, 0)).toEqual({ valor: 1_000, pct: null })
-    expect(equivalenteDoDesconto(null, 8_000)).toEqual({ valor: 0, pct: 0 })
+    expect(equivalenteDoDesconto({ tipo: 'pct', pct: 1000 }, 8_000, true)).toEqual({
+      valor: 800,
+      pct: 1000,
+      pctUmaCasa: 100,
+    })
+    expect(equivalenteDoDesconto({ tipo: 'valor', valor: 1_000 }, 8_000, true)).toEqual({
+      valor: 1_000,
+      pct: 1250,
+      pctUmaCasa: 125,
+    })
+    expect(equivalenteDoDesconto({ tipo: 'valor', valor: 1_000 }, 0, true)).toEqual({
+      valor: 1_000,
+      pct: null,
+      pctUmaCasa: null,
+    })
+    expect(equivalenteDoDesconto(null, 8_000, true)).toEqual({ valor: 0, pct: null, pctUmaCasa: null })
+  })
+
+  it('só Apostilamento: o equivalente do desconto não mostra desconto que não existe', () => {
+    const apo = itemComLinhas('apostilamento', [['apostilamento', 30_000]])
+    const desconto = { tipo: 'pct' as const, pct: 1000 }
+    const bloco = totalDoBloco([apo], com({ desconto }))
+    expect(equivalenteDoDesconto(desconto, bloco.bruto, bloco.descontoPermitido)).toEqual({
+      valor: 0,
+      pct: null,
+      pctUmaCasa: null,
+    })
+    const emValor = { tipo: 'valor' as const, valor: 5_000 }
+    expect(equivalenteDoDesconto(emValor, bloco.bruto, bloco.descontoPermitido).valor).toBe(0)
+  })
+
+  it('o percentual de uma casa é arredondado uma só vez (12,449% mostra 12,4, não 12,5)', () => {
+    const r = equivalenteDoDesconto({ tipo: 'valor', valor: 124_490 }, 1_000_000, true)
+    expect(r.pct).toBe(1245)
+    expect(r.pctUmaCasa).toBe(124)
+    expect(ajusteManual(1_000_000, 1_124_490).pctUmaCasa).toBe(124)
+    expect(valorDoBV(1_000_000, { tipo: 'valor', valor: 124_490 }).pctUmaCasa).toBe(124)
   })
 })
 
 describe('total digitado (R6) e arredondar (R7)', () => {
   it('diferença e % sobre o calculado: R$ 104,89 e R$ 105,00 = +R$ 0,11 e 0,10%', () => {
-    expect(ajusteManual(10_489, 10_500)).toEqual({ diferenca: 11, pct: 10 })
+    expect(ajusteManual(10_489, 10_500)).toEqual({ diferenca: 11, pct: 10, pctUmaCasa: 1 })
   })
 
   it('digitado igual ao calculado: diferença zero; calculado zero: % nulo; digitado menor: negativo', () => {
-    expect(ajusteManual(10_000, 10_000)).toEqual({ diferenca: 0, pct: 0 })
-    expect(ajusteManual(0, 500)).toEqual({ diferenca: 500, pct: null })
-    expect(ajusteManual(10_000, 9_000)).toEqual({ diferenca: -1_000, pct: -1000 })
+    expect(ajusteManual(10_000, 10_000)).toEqual({ diferenca: 0, pct: 0, pctUmaCasa: 0 })
+    expect(ajusteManual(0, 500)).toEqual({ diferenca: 500, pct: null, pctUmaCasa: null })
+    expect(ajusteManual(10_000, 9_000)).toEqual({ diferenca: -1_000, pct: -1000, pctUmaCasa: -100 })
   })
 
   it('arredondar para o próximo múltiplo de 5', () => {
@@ -272,15 +311,25 @@ describe('total digitado (R6) e arredondar (R7)', () => {
 
 describe('B.V. (R8)', () => {
   it('10% de R$ 90,00 = R$ 9,00 e líquido R$ 81,00', () => {
-    expect(valorDoBV(9_000, { tipo: 'pct', pct: 1000 })).toEqual({ valor: 900, liquido: 8_100, pct: 1000 })
+    expect(valorDoBV(9_000, { tipo: 'pct', pct: 1000 })).toEqual({
+      valor: 900,
+      liquido: 8_100,
+      pct: 1000,
+      pctUmaCasa: 100,
+    })
   })
 
   it('em valor: R$ 10,00 de R$ 90,00 = 11,11%', () => {
-    expect(valorDoBV(9_000, { tipo: 'valor', valor: 1_000 })).toEqual({ valor: 1_000, liquido: 8_000, pct: 1111 })
+    expect(valorDoBV(9_000, { tipo: 'valor', valor: 1_000 })).toEqual({
+      valor: 1_000,
+      liquido: 8_000,
+      pct: 1111,
+      pctUmaCasa: 111,
+    })
   })
 
   it('sem B.V. é zero e o líquido é o total', () => {
-    expect(valorDoBV(9_000, null)).toEqual({ valor: 0, liquido: 9_000, pct: null })
+    expect(valorDoBV(9_000, null)).toEqual({ valor: 0, liquido: 9_000, pct: null, pctUmaCasa: null })
   })
 
   it('B.V. maior que o total: líquido negativo (pergunta 7)', () => {

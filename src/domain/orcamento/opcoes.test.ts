@@ -82,7 +82,7 @@ describe('opções (R9, R10)', () => {
 
   it('B.V. sobre o menor total', () => {
     const r = totalDoOrcamento(itens, com({ comOpcoes: true, bv: { tipo: 'pct', pct: 1000 } }))
-    expect(r.bv).toEqual({ valor: 1_000, liquido: 9_000, pct: 1000 })
+    expect(r.bv).toEqual({ valor: 1_000, liquido: 9_000, pct: 1000, pctUmaCasa: 100 })
   })
 
   it('moeda diferente entre os subtotais é recusada', () => {
@@ -106,12 +106,12 @@ describe('total sem opções (R6, R11, R17)', () => {
     const r = totalDoOrcamento(itens, com({ totalManual: 10_500 }))
     expect(r.total).toBe(10_500)
     expect(r.totalCalculado).toBe(10_489)
-    expect(r.ajusteManual).toEqual({ diferenca: 11, pct: 10 })
+    expect(r.ajusteManual).toEqual({ diferenca: 11, pct: 10, pctUmaCasa: 1 })
   })
 
   it('B.V. sobre o total digitado', () => {
     const r = totalDoOrcamento(itens, com({ totalManual: 10_000, bv: { tipo: 'valor', valor: 1_000 } }))
-    expect(r.bv).toEqual({ valor: 1_000, liquido: 9_000, pct: 1000 })
+    expect(r.bv).toEqual({ valor: 1_000, liquido: 9_000, pct: 1000, pctUmaCasa: 100 })
   })
 
   it('com valor por arquivo o digitado é ignorado e não pode ser digitado', () => {

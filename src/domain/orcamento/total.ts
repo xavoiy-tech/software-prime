@@ -75,6 +75,8 @@ export interface AjusteManual {
   diferenca: Centavos
   /** Diferença sobre o calculado, escala 2; nulo com calculado zero. */
   pct: number | null
+  /** O mesmo percentual com uma casa (escala 1), arredondado uma só vez a partir dos valores: é o que a tela mostra. */
+  pctUmaCasa: number | null
 }
 
 export interface ValorDoBV {
@@ -83,13 +85,17 @@ export interface ValorDoBV {
   liquido: Centavos
   /** Percentual sobre o total (escala 2); nulo com total zero. */
   pct: number | null
+  /** O mesmo percentual com uma casa (escala 1), arredondado uma só vez a partir dos valores. */
+  pctUmaCasa: number | null
 }
 
 export interface EquivalenteDoDesconto {
   /** Desconto em dinheiro. */
   valor: Centavos
-  /** Desconto em % do bruto (escala 2); nulo com bruto zero. */
+  /** Desconto em % do bruto (escala 2); nulo com bruto zero ou sem desconto. */
   pct: number | null
+  /** O mesmo percentual com uma casa (escala 1), arredondado uma só vez a partir dos valores: é o que a tela mostra. */
+  pctUmaCasa: number | null
 }
 
 function exigirCentavos(x: number, nome: string): void {
@@ -113,17 +119,21 @@ export function descontoPermitido(servicos: readonly Servico[]): boolean {
   return !(servicos.length > 0 && servicos.every((s) => s === 'apostilamento'))
 }
 
+/** Situação do registro, como no protótipo (`p.status`); sem situação = ainda orçamento. */
+export type SituacaoParaMinimo = 'orcamento' | 'aprovado' | 'recusado' | 'cancelado' | 'entregue'
+
 /**
- * Qual mínimo vale (`minBase` l. 472): o já congelado no orçamento; senão, enquanto o orçamento
- * não foi aprovado, o do cadastro do cliente; senão nenhum. O congelamento é da aprovação (N-31).
+ * Qual mínimo vale (`minBase` l. 472): o já congelado no orçamento; senão o do cadastro do cliente
+ * só enquanto a situação é "orçamento" (ou ainda não há situação); aprovado, recusado, cancelado ou
+ * entregue sem mínimo congelado = nenhum. O congelamento é da aprovação (N-31).
  */
 export function minimoVigente(
   congelado: MinimoDoCliente | null,
   cadastro: MinimoDoCliente | null,
-  jaAprovado: boolean,
+  situacao: SituacaoParaMinimo | null,
 ): MinimoDoCliente | null {
   if (congelado) return congelado
-  return jaAprovado ? null : cadastro
+  return situacao === null || situacao === 'orcamento' ? cadastro : null
 }
 
 /** Quanto do subtotal está sujeito à urgência e quanto fica fora dela (R1). */
@@ -207,24 +217,44 @@ export function totalDoBloco(itens: readonly ItemComSubtotal[], p: ParametrosDoB
   }
 }
 
-/** Percentual `parte` de `base` na escala 2 (meio para cima); nulo com base zero. */
-function percentualDe(parte: Centavos, base: Centavos): number | null {
+/**
+ * Percentual `parte` de `base` com `casas` decimais (2 ou 1), arredondado UMA vez (meio para cima) direto
+ * dos valores. Nunca derive a escala 1 da escala 2: 12,449% viraria 12,45% e depois 12,5%, e não 12,4%.
+ */
+function percentualDe(parte: Centavos, base: Centavos, casas: 1 | 2 = 2): number | null {
   if (base === 0) return null
-  const x = parte * 10_000
+  const fator = casas === 2 ? 10_000 : 1_000
+  const x = parte * fator
   if (!Number.isSafeInteger(x)) throw new Error(`resultado fora do limite seguro: ${x}`)
   return dividirArredondando(x, base)
 }
 
-/** R4 (`dscInfo` l. 522): desconto em % mostra o valor em dinheiro; desconto em valor mostra o % do bruto. */
-export function equivalenteDoDesconto(desconto: DescontoOuBV | null, bruto: Centavos): EquivalenteDoDesconto {
+/**
+ * R4 (`dscInfo` l. 522): desconto em % mostra o valor em dinheiro; desconto em valor mostra o % do bruto.
+ * `permitido` vem de `TotalDoBloco.descontoPermitido`: em orçamento só de Apostilamento o desconto
+ * não existe, então nada é mostrado (zero e sem percentual).
+ */
+export function equivalenteDoDesconto(
+  desconto: DescontoOuBV | null,
+  bruto: Centavos,
+  permitido: boolean,
+): EquivalenteDoDesconto {
   exigirCentavos(bruto, 'bruto')
-  if (!desconto) return { valor: 0, pct: bruto === 0 ? null : 0 }
+  if (!desconto || !permitido) return { valor: 0, pct: null, pctUmaCasa: null }
   if (desconto.tipo === 'pct') {
     exigirPercentual(desconto.pct)
-    return { valor: aplicarPercentual(bruto, desconto.pct), pct: desconto.pct }
+    return {
+      valor: aplicarPercentual(bruto, desconto.pct),
+      pct: desconto.pct,
+      pctUmaCasa: dividirArredondando(desconto.pct, 10),
+    }
   }
   exigirCentavos(desconto.valor, 'desconto')
-  return { valor: desconto.valor, pct: percentualDe(desconto.valor, bruto) }
+  return {
+    valor: desconto.valor,
+    pct: percentualDe(desconto.valor, bruto),
+    pctUmaCasa: percentualDe(desconto.valor, bruto, 1),
+  }
 }
 
 /** R6 (`tInfo` l. 519): diferença entre o digitado e o calculado, em valor e em % do calculado. */
@@ -232,7 +262,7 @@ export function ajusteManual(calculado: Centavos, digitado: Centavos): AjusteMan
   exigirCentavos(calculado, 'total calculado')
   exigirCentavos(digitado, 'total digitado')
   const diferenca = digitado - calculado
-  return { diferenca, pct: percentualDe(diferenca, calculado) }
+  return { diferenca, pct: percentualDe(diferenca, calculado), pctUmaCasa: percentualDe(diferenca, calculado, 1) }
 }
 
 /** Valor de 5 unidades da moeda (R$ 5,00 ou US$ 5,00), em centavos (pergunta 8: vale nas duas moedas). */
@@ -252,19 +282,22 @@ export function arredondarParaCima5(centavos: Centavos): Centavos {
 /** R8 (`bvValor` l. 520, `bvInfo` l. 521): B.V. sobre o total final e o líquido da empresa. Sem B.V. = zero. */
 export function valorDoBV(total: Centavos, bv: DescontoOuBV | null): ValorDoBV {
   exigirCentavos(total, 'total')
-  if (!bv) return { valor: 0, liquido: total, pct: null }
+  if (!bv) return { valor: 0, liquido: total, pct: null, pctUmaCasa: null }
   let valor: Centavos
   let pct: number | null
+  let pctUmaCasa: number | null
   if (bv.tipo === 'pct') {
     exigirPercentual(bv.pct)
     valor = aplicarPercentual(total, bv.pct)
     pct = bv.pct
+    pctUmaCasa = dividirArredondando(bv.pct, 10)
   } else {
     exigirCentavos(bv.valor, 'B.V.')
     valor = bv.valor
     pct = percentualDe(valor, total)
+    pctUmaCasa = percentualDe(valor, total, 1)
   }
-  return { valor, liquido: total - valor, pct }
+  return { valor, liquido: total - valor, pct, pctUmaCasa }
 }
 
 /** R6 e R17: o total digitado não existe com opções nem com valor por arquivo. */
