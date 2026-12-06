@@ -115,6 +115,23 @@ export const FUNCOES = [
     executam: NINGUEM,
     semSucesso: true,
   },
+  // T-51: gravação do orçamento. Envio vazio: a autorização passa (coordenação e comercial) e a função recusa
+  // "Escolha um cliente." (P0001) antes de gravar qualquer coisa.
+  {
+    funcao: 'salvar_orcamento',
+    migracao: '20261206190100_salvar_orcamento.sql',
+    args: { dados: {} },
+    executam: ['coordenacao', 'comercial'],
+    semSucesso: true,
+  },
+  // Só verdadeiro/falso (a política de alteração do cabeçalho a chama com o papel de quem está logado).
+  {
+    funcao: 'orcamento_tem_job',
+    migracao: '20261206190000_orcamentos.sql',
+    args: { p_orcamento_id: ZERO },
+    executam: COM_LOGIN,
+    verifica: (_perfil, v) => (v === false ? null : `devolveu ${v}`),
+  },
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',

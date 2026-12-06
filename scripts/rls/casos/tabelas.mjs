@@ -207,6 +207,36 @@ export const TABELAS = [
     permiteInserir: NINGUEM, // só as funções de numeração gravam
     permiteAlterar: NINGUEM,
   }),
+  // T-51: orçamento. Cabeçalho: coordenação e comercial inserem e alteram as colunas editáveis (grant por coluna);
+  // financeiro só lê; executor não lê nada. A inserção vazia cai no "não nulo" de cliente_id depois da política
+  // (o número que o gatilho pega volta com a transação). Quem não pode gravar não chega a gerar número: o gatilho
+  // deixa a política recusar (42501).
+  base('20261206190000_orcamentos.sql', {
+    tabela: 'orcamentos',
+    colunaNula: 'com_opcoes',
+    leitura: CCF,
+    permiteInserir: CC,
+    permiteAlterar: CC,
+  }),
+  // As 8 tabelas filhas só se gravam por salvar_orcamento: sem grant de insert/update para ninguém (42501).
+  ...[
+    ['orcamento_opcoes', 'numero'],
+    ['orcamento_itens', 'ordem'],
+    ['orcamento_item_destinos', 'ordem'],
+    ['orcamento_destino_profissionais', 'ordem'],
+    ['orcamento_item_arquivos', 'ordem'],
+    ['orcamento_item_extras', 'tipo'],
+    ['orcamento_item_eventos', 'ordem'],
+    ['orcamento_item_paginas_previstas', 'ordem'],
+  ].map(([tabela, colunaNula]) =>
+    base('20261206190000_orcamentos.sql', {
+      tabela,
+      colunaNula,
+      leitura: CCF,
+      permiteInserir: NINGUEM,
+      permiteAlterar: NINGUEM,
+    }),
+  ),
 ]
 
 /** Tabelas que não precisam de caso, com o motivo (vazio hoje). */
