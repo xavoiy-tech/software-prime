@@ -1,0 +1,159 @@
+import { Botao, CaixaMarcar } from '@/app/ui'
+import {
+  adicionarParte,
+  definirQuantidadeDeApostilas,
+  fazerDiretoNoFormulario,
+  igualarAOpcao1,
+  marcarMesmoArquivo,
+  opcoesEspelhadas,
+  podeAdicionarParte,
+  removerBloco,
+  textoDoEspelho,
+  trocarTipoDoVideo,
+} from '@/domain/orcamento/formulario'
+import { opcoesAtivas, podeMesmoArquivo, rotuloDoBloco, textoDoMesmoArquivo } from '@/domain/orcamento/item'
+import { type GrupoDoItem, gruposVisiveisDoItem } from '@/domain/orcamento/revelacao'
+import {
+  CampoDaFormatacao,
+  CampoNumero,
+  CamposDaEntrega,
+  CamposDaLegenda,
+  CamposDeIdiomas,
+  CamposDePalavras,
+  CamposDoVideo,
+  DiasDoEvento,
+  QuantidadesDaFormatacao,
+} from './CamposDoBloco'
+import { useFormularioOrcamento } from './ProvedorDoFormulario'
+import { SecaoArquivos } from './SecaoArquivos'
+
+/** Um bloco (serviço) do orçamento, com os grupos de campos revelados em ordem (R15–R26). */
+export function BlocoDoItem({ n }: { n: number }) {
+  const { estado, alterar, alterarItem, calculo, cadastros, somenteLeitura, registrarCampo } = useFormularioOrcamento()
+  const { orc } = estado
+  const it = orc.itens[n]
+  if (!it) return null
+  const itens = calculo.itens
+  const espelhada = n > 0 && opcoesEspelhadas(orc)
+  const comOpcoes = opcoesAtivas(orc.comOpcoes, orc.itens)
+  const grupos = gruposVisiveisDoItem(orc, n, cadastros.catalogo, { mostrarTudo: somenteLeitura })
+  const mesmo = podeMesmoArquivo(itens, n)
+  const ehVideo = it.servico === 'video' || it.servico === 'transcricao'
+
+  const campo = (g: GrupoDoItem) => {
+    switch (g) {
+      case 'arquivos':
+        return <SecaoArquivos key={g} indice={n} />
+      case 'idiomas':
+        return <CamposDeIdiomas key={g} n={n} />
+      case 'palavras':
+        return <CamposDePalavras key={g} n={n} />
+      case 'video':
+        return <CamposDoVideo key={g} n={n} />
+      case 'eventos':
+        return <DiasDoEvento key={g} n={n} />
+      case 'legenda':
+        return <CamposDaLegenda key={g} n={n} />
+      case 'formatacao':
+        return <CampoDaFormatacao key={g} n={n} />
+      case 'quantidadesDaFormatacao':
+        return <QuantidadesDaFormatacao key={g} n={n} />
+      case 'quantidadeArquivos':
+        return (
+          <CampoNumero
+            key={g}
+            rotulo="Qtd. de arquivos *"
+            valor={it.quantidadeArquivos}
+            aoMudar={(quantidadeArquivos) => alterarItem(n, { quantidadeArquivos })}
+            {...registrarCampo({ nome: 'quantidadeArquivos', item: n })}
+          />
+        )
+      case 'apostilas':
+        return (
+          <CampoNumero
+            key={g}
+            rotulo="Qtd. de apostilas *"
+            valor={it.quantidadeArquivos}
+            aoMudar={(q) => alterar((e) => definirQuantidadeDeApostilas(e, n, q))}
+            {...registrarCampo({ nome: 'quantidadeArquivos', item: n })}
+          />
+        )
+      case 'entrega':
+        return <CamposDaEntrega key={g} n={n} />
+    }
+  }
+
+  return (
+    <section className={mesmo && it.mesmoArquivoAnterior ? 'orc-bloco ligado' : 'orc-bloco'}>
+      {mesmo &&
+        (it.dupla?.etapa === 2 ? (
+          <p className="nota">{textoDoMesmoArquivo(itens, n)}</p>
+        ) : (
+          <CaixaMarcar
+            rotulo={textoDoMesmoArquivo(itens, n)}
+            checked={it.mesmoArquivoAnterior}
+            onChange={(e) => {
+              const marcado = e.target.checked
+              alterar((x) => marcarMesmoArquivo(x, n, marcado))
+            }}
+          />
+        ))}
+      <header className="orc-bloco-topo">
+        <h3>{rotuloDoBloco(itens, n, orc.comOpcoes)}</h3>
+        {ehVideo && (
+          <span className="orc-botoes">
+            {(
+              [
+                ['video', 'Tradução'],
+                ['transcricao', 'Apenas transcrição'],
+              ] as const
+            ).map(([tipo, rotulo]) => (
+              <Botao
+                key={tipo}
+                tamanho="pequeno"
+                variante={it.servico === tipo ? 'primario' : 'neutro'}
+                aria-pressed={it.servico === tipo}
+                onClick={() => alterar((e) => trocarTipoDoVideo(e, n, tipo))}
+              >
+                {rotulo}
+              </Botao>
+            ))}
+          </span>
+        )}
+        <span className="espaco" />
+        {comOpcoes && n > 0 && !orc.opcoesMesmosArquivos && (
+          <Botao
+            tamanho="pequeno"
+            title="Copia idiomas, arquivos, palavras e formatação da opção 1"
+            onClick={() => alterar((e, ctx) => igualarAOpcao1(e, n, ctx))}
+          >
+            Igualar à opção 1
+          </Botao>
+        )}
+        {it.dupla?.etapa === 1 && (
+          <Botao
+            tamanho="pequeno"
+            title="Juntar as duas etapas num serviço só, com o par direto"
+            onClick={() => alterar((e) => fazerDiretoNoFormulario(e, n))}
+          >
+            Fazer direto (sem passar pelo português)
+          </Botao>
+        )}
+        {podeAdicionarParte(orc, n) && (
+          <Botao
+            tamanho="pequeno"
+            title="Outra parte do material, com outro idioma de origem"
+            onClick={() => alterar((e, ctx) => adicionarParte(e, n, ctx))}
+          >
+            + outra parte
+          </Botao>
+        )}
+        <Botao tamanho="pequeno" aria-label="Remover este bloco" onClick={() => alterar((e) => removerBloco(e, n))}>
+          ×
+        </Botao>
+      </header>
+      {espelhada && <p className="nota">{textoDoEspelho(it, cadastros.catalogo)}</p>}
+      <div className="grade-form">{grupos.map(campo)}</div>
+    </section>
+  )
+}
