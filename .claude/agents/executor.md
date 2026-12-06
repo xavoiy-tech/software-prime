@@ -26,3 +26,4 @@ Você é o **executor** do sistema da Prime Translations. Implementa exatamente 
 - Número e link do PR, e os rótulos (`precisa-revisao`, `precisa-fernanda`).
 - O que mudou, em 2 ou 3 linhas.
 - O que ficou de fora ou bloqueado, e por quê.
+- Escreva em linguagem simples e de negócio: o gerente repassa ao desenvolvedor, que não é programador.
