@@ -79,15 +79,15 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-68 | N-36: Tela: aba Jobs | feat | 3 | media | concluida |  | #53 | 2026-12-06 |
 | T-69 | N-37: Resumo do job (com "Documento final recebido") | feat | 3 | media | concluida | [spec](tarefas/T-69.md) | #60 | 2026-12-07 |
 | T-70 | N-38: Janela do job: alocar executor, prazo, ordem, revisor finaliza, revisão em paralelo | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-70.md) | #68 | 2026-12-07 |
-| T-71 | N-39: Partes e parciais na janela do job | feat | 3 | muito-complexa | planejada | [spec](tarefas/T-71.md) |  | 2026-12-07 |
+| T-71 | N-39: Partes e parciais na janela do job | feat | 3 | muito-complexa | em-andamento | [spec](tarefas/T-71.md) |  | 2026-12-07 |
 | T-72 | N-40: Concluir etapas pela coordenação e palavras obrigatórias | feat | 3 | dificil | backlog | [spec](tarefas/T-72.md) |  | 2026-12-05 |
-| T-73 | N-41: Stand by | feat | 3 | dificil | concluida | [spec](tarefas/T-73.md) | #70 | 2026-12-07 |
+| T-73 | N-41: Stand by | feat | 3 | dificil | em-andamento | [spec](tarefas/T-73.md) | #70 | 2026-12-07 |
 | T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | backlog | [spec](tarefas/T-74.md) |  | 2026-12-07 |
 | T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | backlog | [spec](tarefas/T-75.md) |  | 2026-12-05 |
 | T-76 | N-44: Correções: pedir ao tradutor, devolver para EDT, desfazer | feat | 3 | dificil | backlog | [spec](tarefas/T-76.md) |  | 2026-12-06 |
 | T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | backlog | [spec](tarefas/T-77.md) |  | 2026-12-05 |
 | T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | concluida | [spec](tarefas/T-78.md) | #58 | 2026-12-07 |
-| T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | concluida | [spec](tarefas/T-79.md) | #65 | 2026-12-07 |
+| T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | em-andamento | [spec](tarefas/T-79.md) | #65 | 2026-12-07 |
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | backlog | [spec](tarefas/T-80.md) |  | 2026-12-05 |
 | T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | media | backlog |  |  | 2026-12-05 |
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | media | backlog |  |  | 2026-12-05 |
@@ -124,4 +124,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-113 | Registrar nas instruções as autorizações permanentes do desenvolvedor | doc |  | facil | concluida | [spec](tarefas/T-113.md) | #59 | 2026-12-07 |
 | T-114 | Checagem de permissões falha quando duas rodam ao mesmo tempo | fix | 1 | media | concluida |  | #69 | 2026-12-07 |
 | T-115 | Janela do orçamento abre com dados antigos guardados no navegador | fix | 2 | media | em-andamento |  |  | 2026-12-07 |
+| T-116 | Botão Alocar agora depois de aprovar o orçamento | feat | 3 | media | planejada |  |  | 2026-12-07 |
 <!-- tabela:fim -->
