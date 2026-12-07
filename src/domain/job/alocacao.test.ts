@@ -199,6 +199,8 @@ describe('etiquetas de status', () => {
     expect(siglaEmDestaque('TRD', { codigo: 'TRD/REV' })).toBe(true)
     expect(siglaEmDestaque('REV', { codigo: 'TRD/REV' })).toBe(true)
     expect(siglaEmDestaque('TRD/REV', { codigo: 'TRD/REV' })).toBe(true)
+    expect(siglaEmDestaque('TRD/REV', { codigo: 'TRD/REV/FIN' })).toBe(true)
+    expect(siglaEmDestaque('TRD/REV', { codigo: 'TRD/FIN' })).toBe(false)
     expect(siglaEmDestaque('FIN', { codigo: 'TRD/REV' })).toBe(false)
     expect(siglaEmDestaque('ALC', { codigo: 'ALC' })).toBe(true)
     expect(notaDoStatus({ tipo: 'a_alocar' })).toBe(NOTA_A_ALOCAR)
@@ -494,6 +496,26 @@ describe('revisão em paralelo', () => {
     const m = marcarRevisaoParalela(e, 'rev', true)
     expect(linha(m, 'rev').revisaoParalela).toBe(true)
     expect(statusDoJob(estadoParaAndamento(m)).codigo).toBe('TRD/REV')
+  })
+
+  it('REV em paralelo que sobe acima da TRD perde a marca (não solta a revisão antes da tradução)', () => {
+    const j = job([
+      etapa('pr', 'PR', 1, { destinoId: null, partes: [parte('pp', { executorId: 'a' })] }),
+      etapa('trd', 'TRD', 2, { partes: [parte('t', { executorId: 'b' })] }),
+      etapa('rev', 'REV', 3, { revisaoParalela: true, partes: [parte('r', { executorId: 'c' })] }),
+      etapa('fin', 'FIN', 4, { partes: [parte('f', { executorId: 'd' })] }),
+    ])
+    const ini = estadoInicial(j)
+    const e = moverEtapa(ini, 'rev', -1)
+    expect(ordemDas(e)).toEqual(['pr', 'rev', 'trd', 'fin'])
+    expect(linha(e, 'rev')).toMatchObject({ revisaoParalela: false, mostraRevisaoParalela: false })
+    expect(statusDoJob(estadoParaAndamento(e)).codigo).toBe('PR')
+    expect(mudancasDaAlocacao(ini, e).etapas.find((x) => x.id === 'rev')?.revisao_paralela).toBe(false)
+    // a TRD descendo abaixo da REV tem o mesmo efeito
+    expect(linha(moverEtapa(ini, 'trd', 1), 'rev').revisaoParalela).toBe(false)
+    // mover outra etapa sem passar pela TRD mantém a marca
+    expect(linha(moverEtapa(ini, 'fin', -1), 'rev').revisaoParalela).toBe(true)
+    expect(linha(moverEtapa(ini, 'pr', 1), 'rev').revisaoParalela).toBe(true)
   })
 
   it('REV concluída não muda', () => {

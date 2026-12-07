@@ -9,7 +9,8 @@
  * (`moverEtapa`, `definirExecutor`…); ao salvar, manda `mudancasDaAlocacao` para a função do banco (`salvar_alocacao`,
  * PR B), que confere de novo o que importa. Reaproveita sem copiar: andamento.ts (`etapaConcluida`,
  * `finalizacaoSeguinte`, `etapaAnteriorDoCodigo`), partes.ts (`executorPrincipal`, `rotuloDaParte`), fila.ts
- * (`textoDaRodada`, `situacaoDaParte`) e executores.ts (`mesmaPessoaTrdRev`).
+ * (`textoDaRodada`, `situacaoDaParte`) e executores.ts (`mesmaPessoaTrdRev`). `etapaDividida` e o rótulo da parte
+ * repetem funções privadas de fila.ts (o plano não deixava mexer nela); exportá-las de lá numa tarefa futura.
  *
  * Diferenças deliberadas em relação ao protótipo:
  * - ↑↓ troca com a vizinha do MESMO ITEM (o protótipo trocava com a vizinha da lista inteira, às vezes de outro item
@@ -307,9 +308,13 @@ export function etiquetasDeStatus(
   return ['ALC', ...siglas]
 }
 
-/** Em destaque: as siglas do status atual ("TRD/REV" destaca TRD, REV e a própria "TRD/REV"). */
+/**
+ * Em destaque: as siglas do status atual (`code.split('/')`, l. 1567). A etiqueta "TRD/REV" acende quando TRD e REV
+ * estão ambas no status (ex.: "TRD/REV/FIN" com dois itens).
+ */
 export function siglaEmDestaque(sigla: string, status: Pick<StatusJob, 'codigo'>): boolean {
-  return sigla === status.codigo || status.codigo.split('/').includes(sigla)
+  const noStatus = status.codigo.split('/')
+  return sigla.split('/').every((s) => noStatus.includes(s))
 }
 
 /** Nota abaixo das etiquetas: só com o job "A alocar". */
@@ -541,8 +546,32 @@ export function aplicarRevisorFinaliza(estado: EstadoDaAlocacao): EstadoDaAlocac
 }
 
 /**
+ * REV aberta marcada "em paralelo" que ficou sem TRD antes no mesmo grupo perde a marca: a caixa some (R12) e a
+ * marca soltaria a revisão antes de existir tradução (`fluxoLibera`, andamento.ts). Revisão do PR #62, item 1.
+ */
+function soltarParalelaSemTraducao(estado: EstadoDaAlocacao): EstadoDaAlocacao {
+  const vista = etapasDoEstado(estado)
+  const soltar = new Set(
+    vista
+      .filter(
+        (e) =>
+          e.etapaCod === ETAPA_REVISAO &&
+          e.revisaoParalela &&
+          !etapaConcluida(e) &&
+          etapaAnteriorDoCodigo(vista, e, ETAPA_TRADUCAO) === null,
+      )
+      .map((e) => e.id),
+  )
+  if (soltar.size === 0) return estado
+  return comEtapas(
+    estado,
+    estado.etapas.map((e) => (soltar.has(e.id) ? { ...e, revisaoParalela: false } : e)),
+  )
+}
+
+/**
  * `qmv` (l. 1658), restrito ao item: troca a `ordem` com a vizinha viva do mesmo item. Sem vizinha, etapa concluída
- * ou dividida: devolve o mesmo estado.
+ * ou dividida: devolve o mesmo estado. A REV em paralelo que fica sem TRD antes perde a marca.
  */
 export function moverEtapa(estado: EstadoDaAlocacao, etapaId: string, direcao: -1 | 1): EstadoDaAlocacao {
   const vista = etapasDoEstado(estado)
@@ -555,7 +584,7 @@ export function moverEtapa(estado: EstadoDaAlocacao, etapaId: string, direcao: -
   const trocadas = estado.etapas.map((e) =>
     e.id === a.id ? { ...e, ordem: b.ordem } : e.id === b.id ? { ...e, ordem: a.ordem } : e,
   )
-  return aplicarRevisorFinaliza(comEtapas(estado, porOrdem(trocadas)))
+  return aplicarRevisorFinaliza(soltarParalelaSemTraducao(comEtapas(estado, porOrdem(trocadas))))
 }
 
 function mudarParte(
