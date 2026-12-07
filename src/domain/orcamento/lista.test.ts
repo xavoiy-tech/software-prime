@@ -7,6 +7,7 @@ import {
   entregaDoOrcamento,
   linhaDaLista,
   ordenarPorNumero,
+  totalDaLinha,
   valoresDaLista,
   valoresParaStatus,
 } from './lista'
@@ -129,6 +130,25 @@ describe('valores', () => {
     expect(v.total).toBe(0)
     expect(v.subtotalDoItem(0)).toBe(10000)
     expect(v.subtotalDoItem(1)).toBe(0)
+  })
+})
+
+describe('total para os indicadores', () => {
+  it('usa o menor das opções, com opção sem valor valendo zero', () => {
+    expect(totalDaLinha([{ opcao: null, valor: 12345 }])).toBe(12345)
+    expect(
+      totalDaLinha([
+        { opcao: 1, valor: 500 },
+        { opcao: 2, valor: 300 },
+      ]),
+    ).toBe(300)
+    expect(
+      totalDaLinha([
+        { opcao: 1, valor: 500 },
+        { opcao: 2, valor: null },
+      ]),
+    ).toBe(0)
+    expect(totalDaLinha([])).toBe(0)
   })
 })
 
