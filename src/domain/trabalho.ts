@@ -41,6 +41,8 @@ export const FUNCOES_DO_TRABALHO = [
   'priorizar_parte',
   'tirar_prioridade',
   'concluir_parte',
+  'reabrir_parte',
+  'salvar_conclusoes',
   'minhas_tarefas',
   'meu_historico',
 ] as const
@@ -62,6 +64,9 @@ export const PERFIS_DO_TRABALHO: Readonly<Record<FuncaoDoTrabalho, readonly Perf
   pausar_parte: SO_COORDENACAO,
   priorizar_parte: SO_COORDENACAO,
   tirar_prioridade: SO_COORDENACAO,
+  // T-72: desmarcar e gravar as conclusões da janela do job (job/conclusao.ts).
+  reabrir_parte: SO_COORDENACAO,
+  salvar_conclusoes: SO_COORDENACAO,
   minhas_tarefas: TODOS,
   meu_historico: TODOS,
 }
@@ -138,8 +143,12 @@ export function acoesDaParte(parte: ParteParaAcoes, contexto: ContextoDaAcao): A
 // ---------------------------------------------------------------------------
 // R7: palavras ao concluir
 
+/** Só o que decide a divisão e os arquivos de uma parte (a fila e a janela do job passam as suas). */
+type PartesDaEtapa = { partes: readonly ArquivosDaParte[] }
+type ArquivosDaParte = { arquivoIds: readonly string[]; parcialNumero: ParteDaFila['parcialNumero'] }
+
 /** Etapa dividida = qualquer coisa diferente de "1 parte, sem arquivos, sem parcial" (docs/14 §6, fila.ts). */
-export function etapaDividida(etapa: Pick<EtapaDaFila, 'partes'>): boolean {
+export function etapaDividida(etapa: PartesDaEtapa): boolean {
   return !(
     etapa.partes.length === 1 &&
     etapa.partes[0].arquivoIds.length === 0 &&
@@ -156,9 +165,9 @@ export function etapaDividida(etapa: Pick<EtapaDaFila, 'partes'>): boolean {
  * Espelho: arquivos_para_contar (banco).
  */
 export function arquivosParaContar(
-  etapa: Pick<EtapaDaFila, 'partes'>,
-  parte: Pick<ParteDaFila, 'arquivoIds' | 'parcialNumero'>,
-  item: Pick<ItemDaFila, 'arquivos'>,
+  etapa: PartesDaEtapa,
+  parte: ArquivosDaParte,
+  item: { arquivos: readonly { id: string }[] },
 ): string[] {
   if (parte.parcialNumero !== null) return []
   if (parte.arquivoIds.length > 0) {
