@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, type InputHTMLAttributes, type ReactNode, useState } from 'react'
 import { Botao, CaixaMarcar, EtiquetaEtapa } from '@/app/ui'
 import { type ListaExecutores, rotuloExecutor } from '@/domain/executores'
 import { type LinhaDaAlocacao, type LinhaDaParte, NOTA_REVISOR_FINALIZA } from '@/domain/job/alocacao'
@@ -13,6 +13,15 @@ export interface AcoesDaLinha {
   aoMover: (etapaId: string, direcao: -1 | 1) => void
   aoRevisorFinaliza: (etapaId: string, valor: boolean) => void
   aoParalela: (etapaId: string, valor: boolean) => void
+  /** Partes e parciais (T-71): o que cada botão faz está em `alocacao.ts`. */
+  aoDividir: (etapaId: string) => void
+  aoParciais: (etapaId: string) => void
+  aoDesfazer: (etapaId: string) => void
+  aoMoverParte: (parteId: string, direcao: -1 | 1) => void
+  aoRemoverParte: (parteId: string) => void
+  /** Gravados ao sair do campo (revisão do PR #74, detalhe 3). */
+  aoArquivos: (parteId: string, texto: string) => void
+  aoPalavras: (parteId: string, texto: string) => void
 }
 
 /** Caixas "concluído" e palavras da etapa (T-72): tudo calculado em `conclusao.ts`. */
@@ -42,6 +51,8 @@ interface Props extends AcoesDaLinha {
   erros: ReadonlyMap<string, string>
   editavel: boolean
   conclusao: ConclusaoDaLinha
+  /** Painel "Parciais", quando aberto nesta etapa. */
+  painel: ReactNode
 }
 
 const SITUACAO: Record<LinhaDaParte['situacao'], string> = {
@@ -53,10 +64,21 @@ const SITUACAO: Record<LinhaDaParte['situacao'], string> = {
 
 /**
  * Uma etapa da janela do job (R6, R7, R10-R12 da T-70): caixa "concluído", sigla, executor, prazo e hora; etapa
- * dividida com uma sublinha por parte. O que aparece e o que pode ser mexido vem pronto de `linhasDaAlocacao` e das
- * regras de conclusão (T-72).
+ * dividida com uma sublinha por parte, com arquivos, palavras, ↑ ↓ × e "Desfazer divisão" (T-71 R3 a R6); botões
+ * "Dividir" e "Parciais" na etapa sem divisão (T-71 R1, R7). O que aparece e o que pode ser mexido vem pronto de
+ * `linhasDaAlocacao` e das regras de conclusão (T-72).
  */
-export function LinhaDaEtapa({ linha, destino, listas, semFornecedor, erros, editavel, conclusao, ...acoes }: Props) {
+export function LinhaDaEtapa({
+  linha,
+  destino,
+  listas,
+  semFornecedor,
+  erros,
+  editavel,
+  conclusao,
+  painel,
+  ...acoes
+}: Props) {
   const sigla = linha.etapaCod
   const notas = [
     linha.rotuloRodada.replace(/^ · /, ''),
@@ -67,6 +89,7 @@ export function LinhaDaEtapa({ linha, destino, listas, semFornecedor, erros, edi
   ].filter(Boolean)
   const mostraOrdem = editavel && (linha.podeSubir || linha.podeDescer)
   const caixas = linha.mostraRevisorFinaliza || linha.mostraRevisaoParalela
+  const botoes = editavel && (linha.podeDividir || linha.podeParciais || linha.podeDesfazer)
 
   const cabeca = (
     <span className="aloc-etapa">
@@ -138,18 +161,13 @@ export function LinhaDaEtapa({ linha, destino, listas, semFornecedor, erros, edi
               <span />
             )}
             {cabeca}
-            {linha.partes.length > 1 && (
-              <span className="nota-celula aloc-resto">Dividida em {linha.partes.length} partes</span>
-            )}
+            {linha.textoDaDivisao && <span className="nota-celula aloc-resto">{linha.textoDaDivisao}</span>}
           </div>
           {linha.partes.map((p) => (
             <Fragment key={p.id}>
               <div className="aloc-linha aloc-parte">
                 {caixaDe(p.id, `Concluído: ${sigla} ${p.rotulo}`)}
-                <span className="aloc-etapa">
-                  <span>{p.rotulo}</span>
-                  {SITUACAO[p.situacao] && <span className="nota-celula">{SITUACAO[p.situacao]}</span>}
-                </span>
+                <DaParte parte={p} sigla={sigla} editavel={editavel} acoes={acoes} />
                 <CamposDaParte
                   parte={p}
                   sigla={sigla}
@@ -159,7 +177,7 @@ export function LinhaDaEtapa({ linha, destino, listas, semFornecedor, erros, edi
                   erro={erros.get(p.id) ?? null}
                   acoes={acoes}
                 />
-                <span />
+                <OrdemDaParte parte={p} sigla={sigla} editavel={editavel} acoes={acoes} />
               </div>
               {palavrasDe(p)}
             </Fragment>
@@ -187,8 +205,43 @@ export function LinhaDaEtapa({ linha, destino, listas, semFornecedor, erros, edi
         ))
       )}
 
-      {(caixas || linha.executorTravadoPeloRevisor || semFornecedor) && (
+      {linha.avisos.length > 0 && (
         <div className="aloc-extra">
+          {linha.avisos.map((a) => (
+            <span key={a} className="aviso-texto">
+              {a}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {painel}
+
+      {(caixas || botoes || linha.executorTravadoPeloRevisor || semFornecedor) && (
+        <div className="aloc-extra">
+          {editavel && linha.podeDividir && (
+            <Botao
+              tamanho="linha"
+              title="Dividir esta etapa por arquivos, uma parte por documento"
+              onClick={() => acoes.aoDividir(linha.id)}
+            >
+              Dividir
+            </Botao>
+          )}
+          {editavel && linha.podeParciais && (
+            <Botao
+              tamanho="linha"
+              title="Dividir um arquivo em parciais (PC1, PC2…) por intervalo de páginas"
+              onClick={() => acoes.aoParciais(linha.id)}
+            >
+              Parciais
+            </Botao>
+          )}
+          {editavel && linha.podeDesfazer && (
+            <Botao tamanho="linha" onClick={() => acoes.aoDesfazer(linha.id)}>
+              Desfazer divisão
+            </Botao>
+          )}
           {linha.mostraRevisorFinaliza && (
             <CaixaMarcar
               rotulo="O revisor também finaliza (FIN)"
@@ -239,6 +292,168 @@ function Caixa({
   )
 }
 
+/**
+ * Arquivos (ou PC e páginas), palavras previstas e situação da parte (T-71 R3, R4). Os campos só gravam ao sair, para
+ * a etapa não deixar de ser dividida no meio da digitação.
+ */
+function DaParte({
+  parte,
+  sigla,
+  editavel,
+  acoes,
+}: {
+  parte: LinhaDaParte
+  sigla: string
+  editavel: boolean
+  acoes: AcoesDaLinha
+}) {
+  const nome = `${sigla} ${parte.rotulo}`
+  const idArquivos = `erro-arquivos-${parte.id}`
+  const idPalavras = `erro-palavras-${parte.id}`
+
+  let arquivos: ReactNode = <span>{parte.rotulo}</span>
+  if (parte.parcialNumero !== null) {
+    arquivos = (
+      <>
+        <span>{parte.rotulo}</span>
+        {parte.paginasTexto && <span className="nota-celula">{parte.paginasTexto}</span>}
+      </>
+    )
+  } else if (editavel && parte.podeTrocarArquivos) {
+    arquivos = (
+      <span className="aloc-arquivo">
+        Doc.
+        <CampoAoSair
+          className="aloc-campo aloc-curto"
+          aria-label={`Arquivos de ${sigla}, parte ${parte.numero}`}
+          aria-invalid={parte.erroArquivos ? true : undefined}
+          aria-describedby={parte.erroArquivos ? idArquivos : undefined}
+          valor={parte.arquivosTexto}
+          aoSair={(t) => acoes.aoArquivos(parte.id, t)}
+        />
+      </span>
+    )
+  }
+
+  let palavras: ReactNode = null
+  if (editavel && parte.podeTrocarPalavras) {
+    palavras = (
+      <span className="aloc-arquivo">
+        <CampoAoSair
+          className="num aloc-campo aloc-curto"
+          inputMode="numeric"
+          aria-label={`Palavras de ${nome}`}
+          aria-invalid={parte.erroPalavras ? true : undefined}
+          aria-describedby={parte.erroPalavras ? idPalavras : undefined}
+          valor={parte.palavrasDoCampo}
+          aoSair={(t) => acoes.aoPalavras(parte.id, t)}
+        />
+        pal.
+      </span>
+    )
+  } else if (parte.palavras !== null && parte.palavras > 0) {
+    palavras = <span className="nota-celula">{parte.palavras.toLocaleString('pt-BR')} pal.</span>
+  }
+
+  return (
+    <span className="aloc-etapa">
+      {arquivos}
+      {palavras}
+      {SITUACAO[parte.situacao] && <span className="nota-celula">{SITUACAO[parte.situacao]}</span>}
+      {parte.erroArquivos && (
+        <span className="campo-erro" id={idArquivos}>
+          {parte.erroArquivos}
+        </span>
+      )}
+      {parte.erroPalavras && (
+        <span className="campo-erro" id={idPalavras}>
+          {parte.erroPalavras}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** ↑ ↓ × da parte (T-71 R5, R9). */
+function OrdemDaParte({
+  parte,
+  sigla,
+  editavel,
+  acoes,
+}: {
+  parte: LinhaDaParte
+  sigla: string
+  editavel: boolean
+  acoes: AcoesDaLinha
+}) {
+  if (!editavel) return <span />
+  const nome = `${sigla} ${parte.rotulo}`
+  return (
+    <span className="acoes-linha">
+      <Botao
+        tamanho="linha"
+        disabled={!parte.podeSubir}
+        aria-label={`Fazer antes: ${nome}`}
+        title="Fazer esta parte antes"
+        onClick={() => acoes.aoMoverParte(parte.id, -1)}
+      >
+        ↑
+      </Botao>
+      <Botao
+        tamanho="linha"
+        disabled={!parte.podeDescer}
+        aria-label={`Fazer depois: ${nome}`}
+        title="Fazer esta parte depois"
+        onClick={() => acoes.aoMoverParte(parte.id, 1)}
+      >
+        ↓
+      </Botao>
+      <Botao
+        tamanho="linha"
+        disabled={!parte.podeRemover}
+        aria-label={`Remover ${nome}`}
+        title={parte.podeRemover ? 'Remover esta parte' : 'Esta parte já foi trabalhada e não pode ser removida'}
+        onClick={() => acoes.aoRemoverParte(parte.id)}
+      >
+        ×
+      </Botao>
+    </span>
+  )
+}
+
+/** Campo de texto que só avisa ao sair (ou com Enter). Valor trocado por fora substitui o que está no campo. */
+function CampoAoSair({
+  valor,
+  aoSair,
+  ...resto
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'type'> & {
+  valor: string
+  aoSair: (texto: string) => void
+}) {
+  const [texto, setTexto] = useState(valor)
+  const [visto, setVisto] = useState(valor)
+  if (valor !== visto) {
+    setVisto(valor)
+    setTexto(valor)
+  }
+  const sair = () => {
+    if (texto !== valor) aoSair(texto)
+  }
+  return (
+    <input
+      type="text"
+      autoComplete="off"
+      {...resto}
+      value={texto}
+      onChange={(e) => setTexto(e.target.value)}
+      onBlur={sair}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') sair()
+      }}
+    />
+  )
+}
+
 function CamposDaParte({
   parte,
   sigla,
@@ -258,6 +473,8 @@ function CamposDaParte({
 }) {
   const nome = parte.rotulo ? `${sigla} ${parte.rotulo}` : sigla
   const idErro = `erro-${parte.id}`
+  // Arquivos e palavras inválidos já aparecem ao lado do próprio campo.
+  const doHorario = erro && erro !== parte.erroArquivos && erro !== parte.erroPalavras ? erro : null
   return (
     <>
       <select
@@ -294,13 +511,13 @@ function CamposDaParte({
           aria-label={`Hora de ${nome}`}
           value={parte.hora ?? ''}
           disabled={!editavel}
-          aria-invalid={erro ? true : undefined}
-          aria-describedby={erro ? idErro : undefined}
+          aria-invalid={doHorario ? true : undefined}
+          aria-describedby={doHorario ? idErro : undefined}
           onChange={(e) => acoes.aoHora(parte.id, e.target.value || null)}
         />
-        {erro && (
+        {doHorario && (
           <span className="campo-erro" id={idErro}>
-            {erro}
+            {doHorario}
           </span>
         )}
       </span>

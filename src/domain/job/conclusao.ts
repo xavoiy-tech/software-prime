@@ -267,6 +267,19 @@ export function caixaDaEtapaDividida(
   }
 }
 
+/**
+ * Contrato com a T-71 C (spec T-72 §6): etapa com alguma parte marcada ou desmarcada e ainda não salva não oferece
+ * "Dividir" nem "Parciais" (a divisão trocaria as partes da marca). As outras informações da linha ficam iguais.
+ */
+export function linhasComMarcas<L extends { id: string; podeDividir: boolean; podeParciais: boolean }>(
+  linhas: readonly L[],
+  atual: EstadoDaAlocacao,
+  marcas: Marcas,
+): L[] {
+  const pendentes = new Set(atual.etapas.filter((e) => e.partes.some((p) => marcas.has(p.id))).map((e) => e.id))
+  return linhas.map((l) => (pendentes.has(l.id) ? { ...l, podeDividir: false, podeParciais: false } : l))
+}
+
 /** Trocar o executor de uma parte (ou ela sair da tela) descarta a marca que ainda não foi salva. */
 export function marcasDepoisDaEdicao(marcas: Marcas, antes: EstadoDaAlocacao, depois: EstadoDaAlocacao): Marcas {
   const executores = (e: EstadoDaAlocacao) =>

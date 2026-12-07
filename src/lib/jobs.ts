@@ -41,11 +41,16 @@ const SELECAO_JOB =
   `*, orcamentos(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id))), job_parciais(*)'
 
-/** Um job só (resumo e janela do job): também as palavras por arquivo informadas ao concluir. */
+/**
+ * Um job só (resumo e janela do job): também as palavras por arquivo informadas ao concluir e se a parte tem evento de
+ * trabalho ou prazo registrado (a janela não oferece remover parte com histórico, T-71 D4). Comercial e financeiro não
+ * leem `trabalho_eventos`: a RLS devolve a lista vazia, e eles não editam a alocação.
+ */
 const SELECAO_JOB_UM =
   `*, orcamentos(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
   'prazo_historico(id, de_data, de_hora, para_data, para_hora, motivo, situacao, solicitado_em), ' +
-  'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id, palavras))), ' +
+  'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id, palavras), ' +
+  'trabalho_eventos(id), prazo_historico(id))), ' +
   'job_parciais(*)'
 
 export interface JobDoBanco {
@@ -217,6 +222,8 @@ export interface JobDoResumo extends JobDoBanco {
   arquivosContados: Map<string, number>
   /** Essas palavras, por arquivo, por parte (T-72). */
   palavrasPorParte: Map<string, Map<string, number>>
+  /** Partes com evento de trabalho ou prazo registrado (T-71 C): o banco não as apaga. */
+  partesComHistorico: Set<string>
   /** `concluida_em` e `concluida_por` das partes concluídas, por id da parte (T-72). */
   concluidasEm: Map<string, string>
   concluidasPor: Map<string, string>
@@ -237,6 +244,8 @@ type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
       atualizado_em: string
       concluida_por: string | null
       parte_arquivo_palavras: { arquivo_id: string | null; palavras: number }[]
+      trabalho_eventos: { id: string }[]
+      prazo_historico: { id: string }[]
     })[]
   })[]
   aprovado_em: string
@@ -330,7 +339,13 @@ export async function lerJob(jobId: string): Promise<JobDoResumo | null> {
 
 type DaAlocacao = Pick<
   JobDoResumo,
-  'versoes' | 'arquivosContados' | 'palavrasPorParte' | 'concluidasEm' | 'concluidasPor' | 'itensDaAlocacao'
+  | 'versoes'
+  | 'arquivosContados'
+  | 'palavrasPorParte'
+  | 'partesComHistorico'
+  | 'concluidasEm'
+  | 'concluidasPor'
+  | 'itensDaAlocacao'
 >
 
 /** O que só a janela do job usa: versões, contagem por arquivo, conclusões e os destinos dos itens aprovados. */
@@ -340,6 +355,7 @@ function paraAlocacao(l: LinhaDoResumo): DaAlocacao {
   const palavrasPorParte = new Map<string, Map<string, number>>()
   const concluidasEm = new Map<string, string>()
   const concluidasPor = new Map<string, string>()
+  const partesComHistorico = new Set<string>()
   for (const e of l.job_etapas) {
     versoes.set(e.id, e.atualizado_em)
     for (const p of e.job_etapa_partes) {
@@ -350,6 +366,7 @@ function paraAlocacao(l: LinhaDoResumo): DaAlocacao {
       if (porArquivo.size > 0) palavrasPorParte.set(p.id, porArquivo)
       if (p.concluida_em) concluidasEm.set(p.id, p.concluida_em)
       if (p.concluida_por) concluidasPor.set(p.id, p.concluida_por)
+      if ((p.trabalho_eventos?.length ?? 0) > 0 || (p.prazo_historico?.length ?? 0) > 0) partesComHistorico.add(p.id)
     }
   }
   const opcao = (l.orcamentos.orcamento_opcoes ?? []).find((o) => o.id === l.opcao_id)
@@ -368,7 +385,15 @@ function paraAlocacao(l: LinhaDoResumo): DaAlocacao {
         })),
       }),
     )
-  return { versoes, arquivosContados, palavrasPorParte, concluidasEm, concluidasPor, itensDaAlocacao }
+  return {
+    versoes,
+    arquivosContados,
+    palavrasPorParte,
+    partesComHistorico,
+    concluidasEm,
+    concluidasPor,
+    itensDaAlocacao,
+  }
 }
 
 /** Códigos dos tipos de etapa que exigem palavras ao concluir (etapas de preparação). */
@@ -403,14 +428,16 @@ export function useIdiomasRaros() {
 }
 
 /**
- * "Salvar" da janela do job (T-70): manda só as linhas que mudaram, com a versão lida. O banco (`salvar_alocacao`)
- * confere permissão, versão de cada linha e executor; as recusas já vêm em português.
+ * "Salvar" da janela do job (T-70): manda só as linhas que mudaram, com a versão lida, e as etapas com a divisão
+ * mudada, inteiras (T-71 C, `p_divisoes`). O banco (`salvar_alocacao`) confere permissão, versão de cada linha,
+ * executor e andamento das partes, tudo numa transação; as recusas já vêm em português.
  */
 export async function salvarAlocacao(jobId: string, mudancas: MudancasDaAlocacao): Promise<void> {
   const { error } = await supabase.rpc('salvar_alocacao', {
     p_job_id: jobId,
     p_etapas: mudancas.etapas as unknown as never,
     p_partes: mudancas.partes as unknown as never,
+    p_divisoes: mudancas.divisoes as unknown as never,
   })
   recusar(error)
 }

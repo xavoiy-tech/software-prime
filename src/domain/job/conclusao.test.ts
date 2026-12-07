@@ -9,6 +9,7 @@ import {
   estadoInicial,
   type ItemDaAlocacao,
   type JobDaAlocacao,
+  linhasDaAlocacao,
   NOTA_REVISOR_FINALIZA,
   type ParteDaAlocacao,
 } from './alocacao'
@@ -21,6 +22,7 @@ import {
   caixaDaParte,
   camposDaConclusao,
   continuaParado,
+  linhasComMarcas,
   type Marcas,
   MSG_PARADO_NAO_CONCLUI,
   MSG_SALVE_A_DIVISAO,
@@ -149,6 +151,48 @@ const comRevisorFinaliza = (rev: Partial<EtapaDaAlocacao> = {}, fin: Partial<Par
   )
 
 // ---------------------------------------------------------------------------
+
+describe('convivência com a divisão (contrato da T-71 C)', () => {
+  const doisServicos = () =>
+    estadoInicial(
+      job([
+        etapa('trd', 'TRD', 1, { partes: [parte('trd-p1', { executorId: FORA })] }),
+        etapa('rev', 'REV', 2, { partes: [parte('rev-p1', { executorId: FORA2 })] }),
+      ]),
+    )
+
+  it('etapa com marca pendente não oferece Dividir nem Parciais; as outras seguem iguais', () => {
+    const e = doisServicos()
+    const linhas = linhasDaAlocacao(e)
+    expect(linhas.map((l) => [l.podeDividir, l.podeParciais])).toEqual([
+      [true, true],
+      [true, true],
+    ])
+    const comMarca = linhasComMarcas(linhas, e, marcas(['trd-p1', true]))
+    expect(comMarca.map((l) => [l.id, l.podeDividir, l.podeParciais])).toEqual([
+      ['trd', false, false],
+      ['rev', true, true],
+    ])
+    expect(comMarca[1]).toBe(linhas[1])
+    expect(linhasComMarcas(linhas, e, marcas())).toEqual(linhas)
+  })
+
+  it('escolher outro executor descarta a marca e volta a oferecer Dividir', () => {
+    const antes = doisServicos()
+    const depois = definirExecutor(antes, 'trd-p1', FORA2)
+    const m = marcasDepoisDaEdicao(marcas(['trd-p1', true]), antes, depois)
+    expect(linhasComMarcas(linhasDaAlocacao(depois), depois, m)[0].podeDividir).toBe(true)
+  })
+
+  it('parte criada pela divisão ainda não salva: caixa desligada', () => {
+    const e = doisServicos()
+    const dividido = dividirEtapa(e, 'trd')
+    const nova = dividido.etapas[0].partes[1]
+    expect(nova.nova).toBe(true)
+    const c = caixaDaParte(e, dividido, marcas(), contexto(), nova.id)
+    expect(c).toMatchObject({ habilitada: false, marcada: false, dica: MSG_SALVE_A_DIVISAO })
+  })
+})
 
 describe('quem pode', () => {
   it('reabrir e salvar conclusões: só a coordenação', () => {

@@ -149,6 +149,51 @@ describe('jobDaAlocacao', () => {
     expect(j.etapas[1].partes[0].palavrasPorArquivo).toBeUndefined()
   })
 
+  it('marca "tem histórico" com as mesmas condições do banco; stand by não grava histórico na parte', () => {
+    const etapas = [
+      etapa('trd', 'TRD', 1, {
+        partes: [
+          parte('livre'),
+          parte('iniciada', { iniciada: true }),
+          parte('concluida', { concluida: true }),
+          parte('contada', { palavrasContadas: 0 }),
+          parte('por-arquivo'),
+          parte('desmarcada'),
+          parte('prazo'),
+        ],
+      }),
+    ]
+    const j = jobDaAlocacao(
+      entrada(etapas, {
+        arquivosContados: new Map([
+          ['por-arquivo', 1],
+          ['livre', 0],
+        ]),
+        // Evento de trabalho (concluída e desmarcada) e prazo da parte registrado.
+        partesComHistorico: new Set(['desmarcada', 'prazo']),
+      }),
+    )
+    expect(j.etapas[0].partes.map((p) => [p.id, p.temHistorico])).toEqual([
+      ['livre', false],
+      ['iniciada', true],
+      ['concluida', true],
+      ['contada', true],
+      ['por-arquivo', true],
+      ['desmarcada', true],
+      ['prazo', true],
+    ])
+    // Sem a lista (resumo antigo), só o que vem da própria parte.
+    expect(jobDaAlocacao(entrada(etapas)).etapas[0].partes.map((p) => p.temHistorico)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ])
+  })
+
   it('itens: rótulo da aba, juramentada, destinos na ordem e arquivos da fila', () => {
     const j = jobDaAlocacao(entrada([etapa('trd', 'TRD', 1), etapa('t2', 'TRD', 2, { itemId: 'i2', destinoId: 'd3' })]))
     expect(j.itens[0]).toMatchObject({

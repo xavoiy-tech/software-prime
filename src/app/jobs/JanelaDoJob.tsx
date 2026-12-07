@@ -12,9 +12,14 @@ import {
   aplicarRevisorFinaliza,
   avisoMesmaPessoa,
   consultaDoExecutor,
+  criarParciaisDaEtapa,
+  definirArquivosDaParte,
   definirExecutor,
   definirHora,
+  definirPalavrasDaParte,
   definirPrazo,
+  desfazerDivisaoDaEtapa,
+  dividirEtapa,
   type EstadoDaAlocacao,
   estadoInicial,
   etapaNaAba,
@@ -27,9 +32,11 @@ import {
   marcarRevisaoParalela,
   marcarRevisorFinaliza,
   moverEtapa,
+  moverParteDaEtapa,
   mudancasDaAlocacao,
   notaDoStatus,
   podeEditarAlocacao,
+  removerParteDaEtapa,
   semMudancas,
   siglaEmDestaque,
   validarAlocacao,
@@ -47,6 +54,7 @@ import {
   conferirAntesDeEnviar,
   continuaParado,
   digitadoDasAcoes,
+  linhasComMarcas,
   type Marcas,
   MSG_PARTE_ALTERADA,
   marcasDepoisDaEdicao,
@@ -105,6 +113,7 @@ import { useReler } from '@/lib/meusServicos'
 import { ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
 import { BlocoStandBy } from './BlocoStandBy'
 import { LinhaDaEtapa } from './LinhaDaEtapa'
+import { PainelDeParciais, type PedidoDeParciais } from './PainelDeParciais'
 import { Bloco, Campo } from './ResumoDoJob'
 import { useFaixasDoJob } from './useFaixasDoJob'
 
@@ -116,9 +125,10 @@ interface Props {
 /**
  * Janela do job (T-70, N-38): a coordenação escolhe executor, prazo e hora de cada etapa, muda a ordem, marca "o
  * revisor também finaliza" e "revisão em paralelo", e salva só o que mudou (`salvar_alocacao` confere a versão de
- * cada linha: nada de "o último a salvar vence"). Também deixa o job em stand by e o tira (T-73) e marca, desmarca e
- * corrige as etapas concluídas, com as palavras obrigatórias (T-72). Job liberado ou cancelado abre só para ver. As
- * regras ficam em `alocacao.ts`, `conclusao.ts` e `standby.ts`; aqui só se desenha e se chama.
+ * cada linha: nada de "o último a salvar vence"). Divide etapas por arquivo, cria parciais, ajusta, reordena, remove
+ * e desfaz partes (T-71), tudo gravado no mesmo "Salvar". Também deixa o job em stand by e o tira (T-73) e marca,
+ * desmarca e corrige as etapas concluídas, com as palavras obrigatórias (T-72). Job liberado ou cancelado abre só
+ * para ver. As regras ficam em `alocacao.ts`, `conclusao.ts` e `standby.ts`; aqui só se desenha e se chama.
  */
 export function JanelaDoJob({ jobId, aoFechar }: Props) {
   const job = useJob(jobId, true)
@@ -191,6 +201,7 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
           exigemPalavras,
           arquivosContados: lido.arquivosContados,
           palavrasPorParte: lido.palavrasPorParte,
+          partesComHistorico: lido.partesComHistorico,
           itens: lido.itensDaAlocacao,
           blocos,
         })
@@ -325,6 +336,9 @@ function Conteudo({
   const [digitado, setDigitado] = useState<PalavrasDigitadas>({})
   const [campoComErro, setCampoComErro] = useState<string | null>(null)
   const [focar, setFocar] = useState<{ chave: string } | null>(null)
+  // Painel "Parciais" aberto (T-71 R7) e o aviso das etapas seguintes que ficaram sem as parciais (R8).
+  const [pedidoDeParciais, setPedidoDeParciais] = useState<PedidoDeParciais | null>(null)
+  const [avisoDasParciais, setAvisoDasParciais] = useState<string | null>(null)
   const raiz = useRef<HTMLDivElement>(null)
   const relerServicos = useReler()
   useEffect(() => {
@@ -348,12 +362,17 @@ function Conteudo({
   const status = statusDoJob(vista)
   const etiquetas = etiquetasDeStatus(vista.etapas, ordemPadrao, base.itens.length)
   const notaStatus = notaDoStatus(status)
-  const linhas = linhasDaAlocacao(atual)
+  // Etapa com "concluído" marcado ou desmarcado e não salvo não oferece Dividir nem Parciais (T-72 §6).
+  const linhas = linhasComMarcas(linhasDaAlocacao(atual), atual, marcas)
   const aviso = avisoMesmaPessoa(atual)
   const erros = new Map(validarAlocacao(atual).map((e) => [e.parteId, e.mensagem]))
   // Mudança só por botão (↑↓) também conta: o Esc avisa antes de perder o que não foi salvo.
   const alterado =
-    !semMudancas(mudancasDaAlocacao(aberto, atual)) || acao !== 'nada' || !pedido.ok || pedido.valor.length > 0
+    !semMudancas(mudancasDaAlocacao(aberto, atual)) ||
+    acao !== 'nada' ||
+    !pedido.ok ||
+    pedido.valor.length > 0 ||
+    (pedidoDeParciais?.texto.trim() ?? '') !== ''
   const pasta = nomeDaPasta(job.numero, job.orcamento.numero ?? job.orcamento.numeroLegado ?? '', clienteNome || null)
 
   /** O que o botão "Prorrogar" faria no dia; nulo = sem botão. */
@@ -370,10 +389,35 @@ function Conteudo({
 
   function mudar(f: (e: EstadoDaAlocacao) => EstadoDaAlocacao) {
     limparErro()
+    setAvisoDasParciais(null)
     const novo = f(atual)
     setAtual(novo)
     // Trocar o executor descarta a marca ainda não salva.
     setMarcas((m) => marcasDepoisDaEdicao(m, atual, novo))
+  }
+
+  /** Abre o painel "Parciais" da etapa, com o primeiro arquivo do item e "usar nas etapas seguintes" marcado. */
+  function abrirParciais(etapaId: string) {
+    limparErro()
+    if (pedidoDeParciais?.etapaId === etapaId) return
+    const etapa = base.etapas.find((e) => e.id === etapaId)
+    const arquivos = base.itens.find((i) => i.id === etapa?.itemId)?.arquivos ?? []
+    setPedidoDeParciais({ etapaId, arquivoId: arquivos[0]?.id ?? '', texto: '', replicar: true, erro: null })
+  }
+
+  /** "Criar parciais" (R7, R8): troca as partes na tela; nada vai ao banco antes do "Salvar". */
+  function criarParciais() {
+    if (!pedidoDeParciais) return
+    const { etapaId, arquivoId, texto, replicar } = pedidoDeParciais
+    const r = criarParciaisDaEtapa(atual, etapaId, arquivoId, texto.split('\n'), replicar)
+    if (!r.ok) {
+      setPedidoDeParciais({ ...pedidoDeParciais, erro: r.erro })
+      return
+    }
+    mudar(() => r.valor.estado)
+    setPedidoDeParciais(null)
+    setAvisoDasParciais(r.valor.avisoDeFora)
+    avisar(r.valor.mensagem)
   }
 
   function marcarConclusao(parteId: string, valor: boolean) {
@@ -714,6 +758,17 @@ function Conteudo({
                   const campos = l.partes.map(
                     (p) => [p.id, camposDaConclusao(inicial, atual, marcas, contexto, p.id)] as const,
                   )
+                  const painel =
+                    editavel && l.podeParciais && pedidoDeParciais?.etapaId === l.id ? (
+                      <PainelDeParciais
+                        sigla={l.etapaCod}
+                        arquivos={item?.arquivos ?? []}
+                        pedido={pedidoDeParciais}
+                        aoMudar={setPedidoDeParciais}
+                        aoCriar={criarParciais}
+                        aoCancelar={() => setPedidoDeParciais(null)}
+                      />
+                    ) : null
                   return (
                     <LinhaDaEtapa
                       key={l.id}
@@ -733,12 +788,21 @@ function Conteudo({
                         aoMarcar: marcarConclusao,
                         aoDigitar: digitar,
                       }}
-                      aoExecutor={(parteId, id) => mudar((e) => definirExecutor(e, parteId, id))}
+                      painel={painel}
+                      // R2: escolher o executor de etapa com 2 ou mais arquivos já divide por documento.
+                      aoExecutor={(parteId, id) => mudar((e) => definirExecutor(e, parteId, id, { dividir: true }))}
                       aoPrazo={(parteId, v) => mudar((e) => definirPrazo(e, parteId, v))}
                       aoHora={(parteId, v) => mudar((e) => definirHora(e, parteId, v))}
                       aoMover={(etapaId, d) => mudar((e) => moverEtapa(e, etapaId, d))}
                       aoRevisorFinaliza={(etapaId, v) => mudar((e) => marcarRevisorFinaliza(e, etapaId, v))}
                       aoParalela={(etapaId, v) => mudar((e) => marcarRevisaoParalela(e, etapaId, v))}
+                      aoDividir={(etapaId) => mudar((e) => dividirEtapa(e, etapaId))}
+                      aoParciais={abrirParciais}
+                      aoDesfazer={(etapaId) => mudar((e) => desfazerDivisaoDaEtapa(e, etapaId))}
+                      aoMoverParte={(parteId, d) => mudar((e) => moverParteDaEtapa(e, parteId, d))}
+                      aoRemoverParte={(parteId) => mudar((e) => removerParteDaEtapa(e, parteId))}
+                      aoArquivos={(parteId, t) => mudar((e) => definirArquivosDaParte(e, parteId, t))}
+                      aoPalavras={(parteId, t) => mudar((e) => definirPalavrasDaParte(e, parteId, t))}
                     />
                   )
                 })}
@@ -746,6 +810,8 @@ function Conteudo({
           )}
 
           {editavel && linhas.length > 0 && <p className="nota-celula">{TEXTO_DAS_CAIXAS}</p>}
+
+          {avisoDasParciais && <p className="aviso-texto">{avisoDasParciais}</p>}
 
           {aviso && <p className="aviso-texto">{aviso}</p>}
 
