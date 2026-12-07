@@ -11,6 +11,7 @@ import {
   formatarValorUnitario,
   type Moeda,
   multiplicarPreco,
+  simboloMoeda,
 } from './dinheiro'
 import { type Faixas, faixasParaTexto, lerFaixas, valorPorFaixas } from './faixas'
 import { lerCampoPrecoUnitario } from './formato'
@@ -227,7 +228,9 @@ export function textoRegra(regra: RegraCobranca): string {
     case 'pagina':
       if (regra.faixasDigital) {
         const fisico = regra.faixasFisico ? ` (físico: ${faixasParaTexto(regra.faixasFisico)})` : ''
-        return `faixas: ${faixasParaTexto(regra.faixasDigital)}${fisico}`
+        // As faixas são números puros: fora do real, o resumo diz a moeda para não parecer R$.
+        const moeda = regra.moeda === 'BRL' ? '' : ` em ${simboloMoeda(regra.moeda)}`
+        return `faixas${moeda}: ${faixasParaTexto(regra.faixasDigital)}${fisico}`
       }
       return `${v} por página`
   }
@@ -258,8 +261,9 @@ export interface LinhaRegra {
   /** Faixas digitais digitadas ("1:12 | +2"). */
   faixas: string
   faixasFisico: string
-  // Não aparecem na tela; voltam como vieram para a regra não mudar ao salvar (bug 14 do protótipo).
+  /** Moeda do valor e das faixas; a linha nova nasce em real. Sem campo na tela quando o valor é definido a cada job. */
   moeda: Moeda
+  // Não aparecem na tela; voltam como vieram para a regra não mudar ao salvar (bug 14 do protótipo).
   palavrasPorLauda: number
   vigenteDesde: DataISO | null
   vigenteAte: DataISO | null

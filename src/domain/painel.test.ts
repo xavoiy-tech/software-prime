@@ -5,6 +5,7 @@ import {
   indicadoresDaAbaOrcamentos,
   indicadoresDaVisaoGeral,
   type JobParaPainel,
+  notaDasOutrasMoedas,
   type OrcamentoParaPainel,
   proximosPrazos,
   textoDaCarga,
@@ -103,7 +104,7 @@ describe('Visão Geral: orçamentos feitos e jobs aprovados', () => {
   it('soma por moeda sem misturar R$ e US$', () => {
     const r = visao([orc({ total: 1000_00 }), orc({ total: 50_00, moeda: 'USD' }), orc({ total: 5_00 })])
     expect(r.orcamentosFeitos.quantidade).toBe(3)
-    expect(r.orcamentosFeitos.somas).toEqual({ BRL: 1005_00, USD: 50_00 })
+    expect(r.orcamentosFeitos.somas).toEqual({ BRL: 1005_00, USD: 50_00, EUR: 0, CAD: 0 })
     expect(textoDaSoma(3, r.orcamentosFeitos.somas)).toBe(
       `${formatarDinheiro(1005_00, 'BRL')} · ${formatarDinheiro(50_00, 'USD')}`,
     )
@@ -153,7 +154,7 @@ describe('Visão Geral: orçamentos feitos e jobs aprovados', () => {
       ],
     )
     expect(r.jobsAprovados.quantidade).toBe(2)
-    expect(r.jobsAprovados.somas).toEqual({ BRL: 10_10, USD: 20_00 })
+    expect(r.jobsAprovados.somas).toEqual({ BRL: 10_10, USD: 20_00, EUR: 0, CAD: 0 })
   })
 
   it('não altera a entrada', () => {
@@ -366,20 +367,37 @@ describe('Aba Orçamentos: feitos e aprovados', () => {
 describe('Aba Orçamentos: valor orçado e aprovado', () => {
   it('soma só R$ em centavos inteiros', () => {
     const r = aba([orc({ total: 10 }), orc({ total: 20 })])
-    expect(r.valorOrcado).toEqual({ centavos: 30, temUsd: false })
+    expect(r.valorOrcado).toEqual({ centavos: 30, outrasMoedas: [] })
   })
 
-  it('com US$ no grupo, a soma continua só em R$ e temUsd fica verdadeiro', () => {
+  it('com US$ no grupo, a soma continua só em R$ e o US$ é citado', () => {
     const r = aba([orc({ total: 100_00 }), orc({ total: 999_00, moeda: 'USD' })])
-    expect(r.valorOrcado).toEqual({ centavos: 100_00, temUsd: true })
+    expect(r.valorOrcado).toEqual({ centavos: 100_00, outrasMoedas: ['USD'] })
   })
 
   it('grupo só em US$ dá R$ 0,00 com aviso', () => {
-    expect(aba([orc({ total: 50_00, moeda: 'USD' })]).valorOrcado).toEqual({ centavos: 0, temUsd: true })
+    expect(aba([orc({ total: 50_00, moeda: 'USD' })]).valorOrcado).toEqual({ centavos: 0, outrasMoedas: ['USD'] })
+  })
+
+  it('€ e CA$ ficam fora da soma em reais, citados na ordem das moedas', () => {
+    const r = aba([orc({ total: 10, moeda: 'CAD' }), orc({ total: 20, moeda: 'EUR' }), orc({ total: 30 })])
+    expect(r.valorOrcado).toEqual({ centavos: 30, outrasMoedas: ['EUR', 'CAD'] })
+  })
+
+  it('grupo só em moeda de fora tem total zero em reais', () => {
+    const r = aba([orc({ total: 50_00, moeda: 'EUR' })])
+    expect(r.valorOrcado).toEqual({ centavos: 0, outrasMoedas: ['EUR'] })
+  })
+
+  it('a nota diz quais moedas ficaram de fora', () => {
+    expect(notaDasOutrasMoedas([])).toBeNull()
+    expect(notaDasOutrasMoedas(['USD'])).toBe('sem os orçamentos em US$')
+    expect(notaDasOutrasMoedas(['USD', 'EUR'])).toBe('sem os orçamentos em US$ e €')
+    expect(notaDasOutrasMoedas(['USD', 'EUR', 'CAD'])).toBe('sem os orçamentos em US$, € e CA$')
   })
 
   it('grupo vazio não tem aviso', () => {
-    expect(aba([]).valorOrcado).toEqual({ centavos: 0, temUsd: false })
+    expect(aba([]).valorOrcado).toEqual({ centavos: 0, outrasMoedas: [] })
   })
 
   it('valor aprovado soma os jobs aprovados hoje em R$', () => {
@@ -392,7 +410,7 @@ describe('Aba Orçamentos: valor orçado e aprovado', () => {
         job({ aprovadoEm: MEIO_DIA, total: 900_00, cancelado: true }),
       ],
     )
-    expect(r.valorAprovado).toEqual({ centavos: 30, temUsd: true })
+    expect(r.valorAprovado).toEqual({ centavos: 30, outrasMoedas: ['USD'] })
   })
 })
 
@@ -475,7 +493,7 @@ describe('Job com aprovação desfeita', () => {
   it('fica fora da Visão Geral (aprovados e em andamento)', () => {
     const r = visao([], [desfeito(), job({ aprovadoEm: MEIO_DIA })])
     expect(r.jobsAprovados.quantidade).toBe(1)
-    expect(r.jobsAprovados.somas).toEqual({ BRL: 100_00, USD: 0 })
+    expect(r.jobsAprovados.somas).toEqual({ BRL: 100_00, USD: 0, EUR: 0, CAD: 0 })
     expect(r.jobsEmAndamento).toEqual({ quantidade: 1, emStandBy: 0 })
   })
 

@@ -474,7 +474,7 @@ describe('moeda (nunca assume a do orçamento)', () => {
 
   it('moeda inválida na leitura é erro (não vira BRL por suposição)', () => {
     const linhas = linhasDoEnvio(paraEnvio(simples(), [], gerador()), GRAVADO)
-    expect(() => deLinhas({ ...linhas, moeda: 'EUR' })).toThrow(/moeda/)
+    expect(() => deLinhas({ ...linhas, moeda: 'GBP' })).toThrow(/moeda/)
   })
 })
 
@@ -747,5 +747,21 @@ describe('formato do envio', () => {
     for (const chave of ['numero', 'enviado_em', 'arquivado_em', 'valor_minimo', 'documento_final_em']) {
       expect(chave in dados, chave).toBe(false)
     }
+  })
+})
+
+describe('cotação em euro ou dólar canadense', () => {
+  it.each(['EUR', 'CAD'] as const)('orçamento em R$ com fornecedor em %s é gravado e reaberto igual', (moeda) => {
+    const orc = simples()
+    const gravada = cotacao({
+      fornecedorId: null,
+      fornecedorValor: 15000,
+      fornecedorMoeda: moeda,
+      valorClienteManual: 90000,
+    })
+    orc.itens[0].destinos[0].cotacao = gravada
+    const { volta } = idaEVolta(orc)
+    expect(volta.moeda).toBe('BRL')
+    expect(volta.itens[0].destinos[0].cotacao).toEqual(gravada)
   })
 })

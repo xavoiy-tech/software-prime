@@ -272,3 +272,26 @@ describe('textoRegra e textoValores', () => {
     ])
   })
 })
+
+describe('euro e dólar canadense', () => {
+  it.each(['EUR', 'CAD'] as const)('o custo sai na moeda da regra (%s), inclusive zero', (moeda) => {
+    expect(custoPorRegra(regra({ moeda }), { ...base, palavras: 180 })).toEqual({
+      tipo: 'valor',
+      centavos: 1800,
+      moeda,
+    })
+    expect(custoPorRegra(regra({ moeda, valor: 0 }), { ...base, palavras: 180 })).toEqual({
+      tipo: 'valor',
+      centavos: 0,
+      moeda,
+    })
+  })
+
+  it('o resumo mostra o símbolo, também nas faixas', () => {
+    expect(textoRegra(regra({ unidade: 'palavra', valor: 800, moeda: 'EUR' }))).toBe('€\u00a00,08 por palavra')
+    expect(textoRegra(regra({ unidade: 'fixo', valor: 2000000, moeda: 'CAD' }))).toBe('CA$\u00a0200,00 fixo')
+    const porPagina = { unidade: 'pagina', valor: null, faixasDigital: faixas('1:12') } as const
+    expect(textoRegra(regra({ ...porPagina, moeda: 'EUR' }))).toMatch(/^faixas em €: /)
+    expect(textoRegra(regra(porPagina))).toMatch(/^faixas: /)
+  })
+})

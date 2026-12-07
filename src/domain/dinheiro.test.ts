@@ -11,8 +11,10 @@ import {
   formatarValorUnitario,
   lerDecimalBR,
   MOEDAS,
+  MOEDAS_DO_CLIENTE,
   type MotivoValorInvalido,
   multiplicarPreco,
+  opcoesDeMoeda,
   paraNumericBanco,
   simboloMoeda,
   somarValores,
@@ -30,11 +32,54 @@ function motivo(fn: () => unknown): MotivoValorInvalido | 'sem erro' | 'outro er
 
 describe('moedas', () => {
   it('lista e confere as moedas', () => {
-    expect(MOEDAS).toEqual(['BRL', 'USD'])
-    expect(ehMoeda('BRL')).toBe(true)
-    expect(ehMoeda('USD')).toBe(true)
-    expect(ehMoeda('EUR')).toBe(false)
+    expect(MOEDAS).toEqual(['BRL', 'USD', 'EUR', 'CAD'])
+    for (const m of MOEDAS) expect(ehMoeda(m)).toBe(true)
+    expect(ehMoeda('GBP')).toBe(false)
     expect(ehMoeda(null)).toBe(false)
+  })
+
+  it('o cliente continua só em real e dólar', () => {
+    expect(MOEDAS_DO_CLIENTE).toEqual(['BRL', 'USD'])
+  })
+
+  it('símbolo e opções de cada moeda, iguais aos do Intl em português', () => {
+    expect(MOEDAS.map(simboloMoeda)).toEqual(['R$', 'US$', '€', 'CA$'])
+    for (const m of MOEDAS) {
+      const partes = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: m }).formatToParts(1)
+      expect(partes.find((p) => p.type === 'currency')?.value).toBe(simboloMoeda(m))
+    }
+    expect(opcoesDeMoeda(MOEDAS).map((o) => o.rotulo)).toEqual([
+      'Real (R$)',
+      'Dólar (US$)',
+      'Euro (€)',
+      'Dólar canadense (CA$)',
+    ])
+  })
+})
+
+describe('euro e dólar canadense', () => {
+  it('lê o valor com o símbolo no começo', () => {
+    expect(lerDecimalBR('€ 150,00', 2)).toBe(15000)
+    expect(lerDecimalBR('CA$ 1.234,56', 2)).toBe(123456)
+    expect(lerDecimalBR('€ 0,08', 4)).toBe(800)
+    expect(lerDecimalBR('-€ 10', 2, { permitirNegativo: true })).toBe(-1000)
+    expect(lerDecimalBR('€ 0', 2)).toBe(0)
+    expect(motivo(() => lerDecimalBR('-€ 10', 2))).toBe('negativo')
+    expect(motivo(() => lerDecimalBR('1€2', 2))).toBe('formato')
+    expect(motivo(() => lerDecimalBR('10 CA$', 2))).toBe('formato')
+  })
+
+  it('formata com o símbolo certo, inclusive zero', () => {
+    expect(formatarValorUnitario(800, 'EUR')).toBe('€\u00a00,08')
+    expect(formatarValorUnitario(2000000, 'CAD')).toBe('CA$\u00a0200,00')
+    expect(formatarValorUnitario(0, 'EUR')).toBe('€\u00a00,00')
+  })
+
+  it('não soma euro com real nem com dólar canadense', () => {
+    const euro = { centavos: 100, moeda: 'EUR' } as const
+    expect(() => somarValores([euro], 'BRL')).toThrow('não é possível somar EUR com BRL')
+    expect(() => somarValores([euro], 'CAD')).toThrow('não é possível somar EUR com CAD')
+    expect(somarValores([euro, euro], 'EUR')).toEqual({ centavos: 200, moeda: 'EUR' })
   })
 })
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Botao, CaixaMarcar, CampoSelecao, CampoValor } from '@/app/ui'
-import { type Moeda, simboloMoeda } from '@/domain/dinheiro'
+import { MOEDAS_DO_CLIENTE, type Moeda, simboloMoeda } from '@/domain/dinheiro'
 import {
   AVISO_MOEDA_NO_DOCUMENTO_FINAL,
   arredondarTotal,
@@ -16,10 +16,7 @@ import { ajustesDoTotal } from '@/domain/orcamento/valoresDaTela'
 import { useFormularioOrcamento } from '../ProvedorDoFormulario'
 import { CampoPorcentagem } from './CampoPorcentagem'
 
-const MOEDAS = [
-  { valor: 'BRL', rotulo: 'R$' },
-  { valor: 'USD', rotulo: 'US$' },
-]
+const OPCOES_MOEDA = MOEDAS_DO_CLIENTE.map((m) => ({ valor: m, rotulo: simboloMoeda(m) }))
 
 /** Tipo do desconto e do B.V.: percentual ou valor na moeda do orçamento. */
 const tiposDe = (moeda: Moeda) => [
@@ -48,7 +45,7 @@ export function AjustesDoTotal() {
       <div className="orc-linha">
         <CampoSelecao
           rotulo="Moeda do orçamento"
-          opcoes={MOEDAS}
+          opcoes={OPCOES_MOEDA}
           value={moeda}
           disabled={!!estado.documentoFinal}
           title={estado.documentoFinal ? AVISO_MOEDA_NO_DOCUMENTO_FINAL : undefined}

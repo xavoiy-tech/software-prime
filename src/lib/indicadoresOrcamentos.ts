@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { deNumericBanco, type Moeda } from '@/domain/dinheiro'
+import { deNumericBanco, ehMoeda } from '@/domain/dinheiro'
 import { situacaoDoStandBy } from '@/domain/job/standby'
 import type { JobParaPainel } from '@/domain/painel'
 import { type LinhaStandBy, periodosDeStandBy, SELECAO_STANDBY } from './jobs'
@@ -83,7 +83,7 @@ export function useJobsParaIndicadores() {
             id: j.id,
             numero: j.numero,
             orcamentoNumero: null,
-            moeda: (j.moeda === 'USD' ? 'USD' : 'BRL') as Moeda,
+            moeda: ehMoeda(j.moeda) ? j.moeda : 'BRL',
             total: deNumericBanco(j.valor, 2) ?? 0,
             aprovadoEm: j.aprovado_em,
             aprovacaoDesfeita: j.aprovacao_desfeita_em !== null,

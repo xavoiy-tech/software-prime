@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Autocompletar, Botao, CaixaMarcar, CampoSelecao, CampoTexto, CampoValor } from '@/app/ui'
 import { Rotulado } from '@/app/ui/Campos'
-import { type Moeda, simboloMoeda } from '@/domain/dinheiro'
+import { MOEDAS, type Moeda, opcoesDeMoeda, simboloMoeda } from '@/domain/dinheiro'
 import { formatarDinheiro, formatarValor, lerCampoValor } from '@/domain/formato'
 import {
   ATALHOS_DE_ACRESCIMO,
@@ -28,10 +28,8 @@ import { useFormularioOrcamento } from '../ProvedorDoFormulario'
 import { CampoPorcentagem } from './CampoPorcentagem'
 import { Interpretes } from './Interpretes'
 
-const MOEDAS = [
-  { valor: 'BRL', rotulo: 'R$' },
-  { valor: 'USD', rotulo: 'US$' },
-]
+/** O fornecedor pode cotar em qualquer moeda; o orçamento, não (AjustesDoTotal). */
+const OPCOES_MOEDA = opcoesDeMoeda(MOEDAS)
 
 /**
  * "Valor ao cliente": o texto é local e só vale ao sair do campo (o acréscimo recalculado muda o valor, e o campo
@@ -161,7 +159,7 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
       <div className="orc-linha">
         <CampoSelecao
           rotulo="Moeda do fornecedor"
-          opcoes={MOEDAS}
+          opcoes={OPCOES_MOEDA}
           value={moedaDoFornecedor}
           onChange={(e) => {
             const nova = e.target.value as Moeda

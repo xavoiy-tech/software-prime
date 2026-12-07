@@ -92,3 +92,16 @@ describe('linha do formulário', () => {
     })
   })
 })
+
+describe('euro e dólar canadense', () => {
+  it.each(['EUR', 'CAD'] as const)('valor em %s é salvo e reaberto na mesma moeda', (moeda) => {
+    const original = regra({ unidade: 'palavra', valor: 800, moeda })
+    expect(regraParaLinha(original).moeda).toBe(moeda)
+    expect(linhaParaRegra(regraParaLinha(original))).toEqual({ regra: original })
+  })
+
+  it('a linha nova nasce em real e aceita valor zero em euro', () => {
+    expect(novaLinhaRegra().moeda).toBe('BRL')
+    expect(linhaParaRegra(linha({ valor: '0', moeda: 'EUR' }))).toMatchObject({ regra: { valor: 0, moeda: 'EUR' } })
+  })
+})

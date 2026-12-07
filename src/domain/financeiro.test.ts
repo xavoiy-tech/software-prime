@@ -252,7 +252,7 @@ describe('valores do job (R6)', () => {
 describe('somas por moeda (R7)', () => {
   it('R$ e US$ ficam separados', () => {
     const s = somarPorMoeda([brl(100000), usd(5000), brl(50)])
-    expect(s).toEqual({ BRL: 100050, USD: 5000 })
+    expect(s).toEqual({ BRL: 100050, USD: 5000, EUR: 0, CAD: 0 })
     expect(formatarSomas(s)).toBe(`${formatarDinheiro(100050, 'BRL')} · ${formatarDinheiro(5000, 'USD')}`)
     expect(formatarSomas(s)).toContain('1.000,50')
   })
@@ -261,5 +261,29 @@ describe('somas por moeda (R7)', () => {
   })
   it('tudo zero mostra R$ 0,00', () => {
     expect(formatarSomas(somarPorMoeda([]))).toBe(formatarDinheiro(0, 'BRL'))
+  })
+  it('as quatro moedas ficam separadas e saem sempre na mesma ordem', () => {
+    const s = somarPorMoeda([
+      { centavos: 400, moeda: 'CAD' },
+      { centavos: 300, moeda: 'EUR' },
+      usd(200),
+      brl(100),
+      { centavos: 1, moeda: 'EUR' },
+    ])
+    expect(s).toEqual({ BRL: 100, USD: 200, EUR: 301, CAD: 400 })
+    expect(formatarSomas(s)).toBe(
+      [
+        formatarDinheiro(100, 'BRL'),
+        formatarDinheiro(200, 'USD'),
+        formatarDinheiro(301, 'EUR'),
+        formatarDinheiro(400, 'CAD'),
+      ].join(' · '),
+    )
+  })
+  it('job em R$ com custo em €: margem nula e o custo continua em euro', () => {
+    const euro = { centavos: 15000, moeda: 'EUR' } as const
+    const v = calcularValoresDoJob({ total: brl(100000), impostoPct: 0, custos: [euro] })
+    expect(v.margem).toBeNull()
+    expect(v.custosPorMoeda).toEqual([euro])
   })
 })

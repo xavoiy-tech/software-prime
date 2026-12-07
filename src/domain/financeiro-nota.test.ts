@@ -99,7 +99,7 @@ describe('agruparNotaMensal', () => {
       ['B', '2026-11', ['4']],
       ['A', null, ['5']],
     ])
-    expect(mensais[0].saldos).toEqual({ BRL: 1000, USD: 500 })
+    expect(mensais[0].saldos).toEqual({ BRL: 1000, USD: 500, EUR: 0, CAD: 0 })
     expect(porJob.map((x) => x.id)).toEqual(['6'])
   })
 })
@@ -126,7 +126,14 @@ describe('agruparAReceber', () => {
       j('4', 'B', 'NF-1', '2026-12-30'),
     ])
     expect(grupos.map((g) => g.jobs.map((x) => x.id))).toEqual([['2'], ['4'], ['1', '3']])
-    expect(grupos[2].saldos).toEqual({ BRL: 1250, USD: 0 })
+    expect(grupos[2].saldos).toEqual({ BRL: 1250, USD: 0, EUR: 0, CAD: 0 })
+  })
+  it('saldos em euro e dólar canadense não entram nos reais', () => {
+    const [grupo] = agruparAReceber([
+      j('1', 'A', 'NF-1', '2027-01-10', { centavos: 700, moeda: 'EUR' }),
+      j('2', 'A', 'NF-1', '2027-01-10', { centavos: 900, moeda: 'CAD' }),
+    ])
+    expect(grupo.saldos).toEqual({ BRL: 0, USD: 0, EUR: 700, CAD: 900 })
   })
   it('grupo sem vencimento vem primeiro', () => {
     const grupos = agruparAReceber([j('1', 'A', 'NF-1', '2026-12-20'), j('2', 'B', null, null)])
@@ -157,5 +164,7 @@ describe('rótulo, pendência e forma de pagamento', () => {
   it('forma de pagamento padrão por moeda', () => {
     expect(formaPagamentoPadrao('BRL')).toBe('Transferência/Pix')
     expect(formaPagamentoPadrao('USD')).toBe('Wire/Swift')
+    expect(formaPagamentoPadrao('EUR')).toBe('Wire/Swift')
+    expect(formaPagamentoPadrao('CAD')).toBe('Wire/Swift')
   })
 })

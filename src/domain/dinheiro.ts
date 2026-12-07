@@ -12,12 +12,26 @@
 // (docs/12 §5 bug 1). Aqui o texto é lido em partes (inteira e fração) e as contas são entre inteiros
 // seguros; a única divisão é a de `dividirArredondando`, feita com resto inteiro.
 //
-// Moedas: valor anda sempre com a moeda. Não existe conversão entre moedas e somar BRL com USD
+// Moedas: valor anda sempre com a moeda. Não existe conversão entre moedas e somar moedas diferentes
 // é erro (docs/12 §5 bug 2).
 
-export type Moeda = 'BRL' | 'USD'
+export type Moeda = 'BRL' | 'USD' | 'EUR' | 'CAD'
 
-export const MOEDAS: readonly Moeda[] = ['BRL', 'USD']
+/** Todas as moedas, na ordem em que aparecem nas listas e nas somas (cadastro de externo e cotação). */
+export const MOEDAS: readonly Moeda[] = ['BRL', 'USD', 'EUR', 'CAD']
+
+/**
+ * Moedas do orçamento e do cadastro do cliente. Euro e dólar canadense são só de fornecedor (T-122; provisório até a
+ * Fernanda responder se algum cliente recebe orçamento nelas).
+ */
+export const MOEDAS_DO_CLIENTE: readonly Moeda[] = ['BRL', 'USD']
+
+export const ROTULO_MOEDA: Record<Moeda, string> = {
+  BRL: 'Real',
+  USD: 'Dólar',
+  EUR: 'Euro',
+  CAD: 'Dólar canadense',
+}
 
 /** Confere texto vindo do banco ou da tela antes de tratá-lo como moeda. */
 export function ehMoeda(x: unknown): x is Moeda {
@@ -105,7 +119,7 @@ const DECIMAL_BR = /^(-)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/
 
 function analisar(texto: string, casas: Casas, permitirNegativo: boolean): Analise {
   // Símbolo só no começo (depois do sinal, se houver): "R$ 10", "-R$ 10", "R$ -10"; "1R$2" é inválido.
-  const limpo = texto.replace(/[\s ]/g, '').replace(/^(-?)(?:US\$|R\$)/i, '$1')
+  const limpo = texto.replace(/[\s ]/g, '').replace(/^(-?)(?:US\$|CA\$|R\$|€)/i, '$1')
   const m = DECIMAL_BR.exec(limpo)
   if (!m) return { ok: false, motivo: 'formato' }
   // Sinal antes das casas: "-1,234" sem permitirNegativo avisa do negativo primeiro.
@@ -115,7 +129,7 @@ function analisar(texto: string, casas: Casas, permitirNegativo: boolean): Anali
 
 /**
  * Lê um valor digitado no formato brasileiro e devolve o inteiro na escala pedida.
- * Aceita "1.234,56", "1234,5", "12", com ou sem "R$"/"US$"; ponto só vale como milhar.
+ * Aceita "1.234,56", "1234,5", "12", com ou sem "R$", "US$", "€" ou "CA$"; ponto só vale como milhar.
  * Vazio (ou só espaços) → null. Inválido → lança `ValorInvalido` com o motivo.
  * Mais casas que `casas` é recusado (o banco não guardaria a casa extra).
  */
@@ -164,9 +178,16 @@ export function formatarDecimalBR(
   return `${negativo ? '-' : ''}${milhar}${f ? `,${f}` : ''}`
 }
 
-/** "R$" para BRL, "US$" para USD (igual ao Intl pt-BR). */
+const SIMBOLO_MOEDA: Record<Moeda, string> = { BRL: 'R$', USD: 'US$', EUR: '€', CAD: 'CA$' }
+
+/** "R$", "US$", "€" ou "CA$" (igual ao Intl pt-BR). */
 export function simboloMoeda(moeda: Moeda): string {
-  return moeda === 'USD' ? 'US$' : 'R$'
+  return SIMBOLO_MOEDA[moeda]
+}
+
+/** Opções de um campo de escolha de moeda, com nome e símbolo: "Dólar canadense (CA$)". */
+export function opcoesDeMoeda(moedas: readonly Moeda[]): { valor: Moeda; rotulo: string }[] {
+  return moedas.map((m) => ({ valor: m, rotulo: `${ROTULO_MOEDA[m]} (${simboloMoeda(m)})` }))
 }
 
 /** Espaço inseparável entre símbolo e número, como o Intl pt-BR. */

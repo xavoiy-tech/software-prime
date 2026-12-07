@@ -27,8 +27,8 @@
 //   foi descartada e o status é calculado, docs/14 §13). "Aprovados hoje" exclui aprovação desfeita e cancelado.
 // - Não reproduz o código morto do protótipo: atrasados, sem executor, pendentes, a pagar e vencidos eram
 //   calculados e nunca exibidos (docs/12 §5 bug 11). "Orçado no mês" é do resumo do Financeiro (Fase 5).
-// - Aba Orçamentos: US$ nunca é somado em R$ (a função devolve `temUsd`; a frase "sem os orçamentos em US$" é da
-//   tela). A Visão Geral soma por moeda, sem misturar (docs/12 §5 bug 2).
+// - Aba Orçamentos: outra moeda nunca é somada em R$ (a função devolve `outrasMoedas`, e `notaDasOutrasMoedas`
+//   escreve "sem os orçamentos em US$"). A Visão Geral soma por moeda, sem misturar (docs/12 §5 bug 2).
 // - "A liberar hoje" e "atrasados" usam o prazo ao cliente (ou, na falta, o do job); `jobAtrasado` (andamento.ts)
 //   usa só o do job. Tudo em dias corridos, como no protótipo.
 //
@@ -38,7 +38,7 @@
 import type { StatusJob, StatusParaConsultor } from './andamento'
 import { jobAtrasado, statusDoJob, statusParaConsultor } from './andamento'
 import { dataDeInstante } from './diasUteis'
-import type { Centavos, Moeda } from './dinheiro'
+import { type Centavos, MOEDAS, type Moeda, simboloMoeda } from './dinheiro'
 import { type CargaDoExecutor, cargaDaEquipe, type FaixaDeCarga, type JobParaFila } from './fila'
 import { formatarSomas, type SomasPorMoeda, somarPorMoeda } from './financeiro'
 import { numeroComMilhar } from './orcamento/saidas'
@@ -249,8 +249,16 @@ export function textoDaCarga(faixa: FaixaDeCarga): { principal: string; compleme
 
 export interface ValorEmReais {
   centavos: Centavos
-  /** Algum item do grupo é em US$ (a tela escreve "sem os orçamentos em US$"). */
-  temUsd: boolean
+  /** Moedas que não são real e aparecem em algum item do grupo, na ordem de `MOEDAS`; ficaram fora da soma. */
+  outrasMoedas: Moeda[]
+}
+
+/** "sem os orçamentos em US$", "sem os orçamentos em US$ e €"; nulo quando só há reais. */
+export function notaDasOutrasMoedas(outras: readonly Moeda[]): string | null {
+  if (outras.length === 0) return null
+  const simbolos = outras.map(simboloMoeda)
+  const ultimo = simbolos.pop()
+  return `sem os orçamentos em ${simbolos.length > 0 ? `${simbolos.join(', ')} e ` : ''}${ultimo}`
 }
 
 export interface IndicadoresDaAbaOrcamentos {
@@ -266,12 +274,10 @@ export interface IndicadoresDaAbaOrcamentos {
 
 function somaEmReais(itens: readonly { moeda: Moeda; total: Centavos }[]): ValorEmReais {
   let centavos = 0
-  let temUsd = false
   for (const i of itens) {
     if (i.moeda === 'BRL') centavos += i.total
-    else temUsd = true
   }
-  return { centavos, temUsd }
+  return { centavos, outrasMoedas: MOEDAS.filter((m) => m !== 'BRL' && itens.some((i) => i.moeda === m)) }
 }
 
 /** `orcPainel` l.670-676: os 6 indicadores da faixa da aba Orçamentos. */
