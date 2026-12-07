@@ -16,11 +16,13 @@ import type { CampoDaFalta } from '@/domain/orcamento/validacao'
 import { sugerirPrazo } from '@/domain/prazo-orcamento'
 import { useAuth } from '@/lib/auth'
 import { useClientes, useCondicoesPagamento, useConsultores, useFormasPagamento } from '@/lib/clientes'
+import { useConfiguracaoEmpresa } from '@/lib/configuracao'
 import { usePessoas } from '@/lib/equipe'
 import { useCalendario } from '@/lib/feriados'
 import { useCatalogoDeIdiomas, useNumeracao } from '@/lib/listaOrcamentos'
 import { useIdiomasDoFormulario, useOrcamento, useParametrosDoOrcamento, useTemJob } from '@/lib/orcamentos'
 import { AcoesDoOrcamento } from './AcoesDoOrcamento'
+import { EmailDoOrcamento } from './EmailDoOrcamento'
 import { BlocoDoItem } from './formulario/BlocoDoItem'
 import { Cabecalho } from './formulario/Cabecalho'
 import { falhouAoCarregar, situacaoDaJanela } from './formulario/carregamento'
@@ -206,6 +208,8 @@ function Formulario({
   const [confirmarRecarga, setConfirmarRecarga] = useState(false)
   const [conflitoDaAcao, setConflitoDaAcao] = useState<string | null>(null)
   const { pessoa } = useAuth()
+  // Só quem reserva número (coordenação e comercial) vê o e-mail; a chave Pix vem da configuração da empresa.
+  const config = useConfiguracaoEmpresa(podeEditarPerfil && orcamento !== null)
 
   const podeEditar = podeEditarPerfil && !temJob
   const somenteLeitura = !podeEditar || !emEdicao
@@ -496,7 +500,20 @@ function Formulario({
           )}
 
           <div className="ficha-acoes">
-            {/* e-mail/Word/PDF (N-18, N-34) entram aqui, ao lado dos botões de situação. */}
+            {/* Word/PDF (N-34) entram aqui, ao lado do e-mail e dos botões de situação. */}
+            {orc.id && somenteLeitura && podeEditarPerfil && (
+              <EmailDoOrcamento
+                pronto={config.data !== undefined}
+                entrada={() => ({
+                  estado: atual.current,
+                  calculo,
+                  catalogo: cad.catalogo,
+                  parametrosPrazo: cad.parametros.prazo,
+                  condicoes: cad.condicoes,
+                  pix: { chave: config.data?.chavePix ?? null, tipo: config.data?.tipoChavePix ?? null },
+                })}
+              />
+            )}
             {orc.id && somenteLeitura && !temJob && (
               <AcoesDoOrcamento
                 orcamentoId={orc.id}
