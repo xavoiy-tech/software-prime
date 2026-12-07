@@ -9,6 +9,7 @@
  * - Erro de uma segunda gravação depois do sucesso não aparece (a tela guarda o primeiro sucesso).
  */
 
+import type { CategoriaExterno } from '../externos'
 import { prazoSoInterpretacao } from '../prazo-orcamento'
 import type { CalculoDoOrcamento } from './calculo'
 import type { EstadoDoFormulario } from './formulario'
@@ -16,6 +17,7 @@ import { type DadosSalvarOrcamento, paraEnvio } from './gravacao'
 import { opcoesAtivas } from './item'
 import { mensagemDeErroFuncaoOrcamento } from './transicoes'
 import { type CampoDaFalta, type Falta, soInterpretacao } from './validacao'
+import { categoriaDoServico } from './valoresDaTela'
 
 export const FRASE_JA_SALVO = 'Este orçamento já foi salvo (clique duplo ou outra aba). Feche e abra de novo.'
 
@@ -69,6 +71,81 @@ export function comClienteCadastrado(estado: EstadoDoFormulario, clienteId: stri
 /** Solicitante novo acrescentado ao cliente (R27). */
 export function comSolicitanteCadastrado(estado: EstadoDoFormulario, solicitanteId: string): EstadoDoFormulario {
   return { ...estado, orc: { ...estado.orc, solicitanteId, solicitanteNome: null } }
+}
+
+/** Um fornecedor ou intérprete digitado sem cadastro: vira externo pendente antes de gravar (T-56, R27). */
+export interface ExternoParaCriar {
+  /** `destino`: o fornecedor da cotação de um destino; `interprete`: um intérprete de Interpretação. */
+  onde: 'destino' | 'interprete'
+  /** O id do destino ou do intérprete que recebe o cadastro. */
+  id: string
+  nome: string
+  categoria: CategoriaExterno
+  /** O par de idiomas do destino (só traduções com os dois idiomas); intérprete não tem par. */
+  par: { origem: string; destino: string } | null
+}
+
+/** Os nomes de fornecedor e de intérprete digitados que ainda não têm cadastro, na ordem da tela. */
+export function externosParaCriar(estado: EstadoDoFormulario): ExternoParaCriar[] {
+  const lista: ExternoParaCriar[] = []
+  for (const it of estado.orc.itens) {
+    const categoria = categoriaDoServico(it.servico)
+    for (const d of it.destinos) {
+      const c = d.cotacao
+      if (!c) continue
+      if (it.servico === 'interpretacao') {
+        for (const i of c.interpretes) {
+          const nome = (i.pessoaNome ?? '').replace(/\s+/g, ' ').trim()
+          if (!i.pessoaId && nome) lista.push({ onde: 'interprete', id: i.id, nome, categoria, par: null })
+        }
+        continue
+      }
+      const nome = (c.fornecedorNome ?? '').replace(/\s+/g, ' ').trim()
+      if (c.fornecedorId || !nome) continue
+      const par =
+        it.idiomaOrigem && d.idioma && it.idiomaOrigem !== d.idioma
+          ? { origem: it.idiomaOrigem, destino: d.idioma }
+          : null
+      lista.push({ onde: 'destino', id: d.id, nome, categoria, par })
+    }
+  }
+  return lista
+}
+
+/**
+ * Troca o nome digitado pelo id do cadastro criado (R27): o segundo envio (clique duplo, nova tentativa depois de uma
+ * falha) já não tem nome para cadastrar e não cria o mesmo externo outra vez.
+ */
+export function comExternosCadastrados(
+  estado: EstadoDoFormulario,
+  cadastrados: {
+    destinos?: readonly { id: string; fornecedorId: string }[]
+    interpretes?: readonly { id: string; pessoaId: string }[]
+  },
+): EstadoDoFormulario {
+  const destinos = new Map((cadastrados.destinos ?? []).map((x) => [x.id, x.fornecedorId]))
+  const interpretes = new Map((cadastrados.interpretes ?? []).map((x) => [x.id, x.pessoaId]))
+  if (!destinos.size && !interpretes.size) return estado
+  const itens = estado.orc.itens.map((it) => ({
+    ...it,
+    destinos: it.destinos.map((d) => {
+      const c = d.cotacao
+      if (!c) return d
+      const fornecedorId = destinos.get(d.id)
+      return {
+        ...d,
+        cotacao: {
+          ...c,
+          ...(fornecedorId ? { fornecedorId, fornecedorNome: null } : {}),
+          interpretes: c.interpretes.map((i) => {
+            const pessoaId = interpretes.get(i.id)
+            return pessoaId ? { ...i, pessoaId, pessoaNome: null } : i
+          }),
+        },
+      }
+    }),
+  }))
+  return { ...estado, orc: { ...estado.orc, itens } }
 }
 
 /** Depois de salvar: id, número, `atualizado_em` e os ids das opções gravadas. */
