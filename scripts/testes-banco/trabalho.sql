@@ -332,9 +332,9 @@ begin
     (select texto from public.avisos where parte_id = v_p2 and tipo = 'prio'),
     'PRIORIDADE: TRD — passe na frente do que estiver fazendo');
 
-  -- 5. Stand by (simulado redefinindo a função provisória; volta no rollback) -------------------------------------------
-  execute format('create or replace function public.job_em_standby(p_job_id uuid) returns boolean '
-    'language sql stable security definer set search_path = public, pg_temp as $f$ select p_job_id = %L::uuid $f$', v_job);
+  -- 5. Stand by (período gravado como dono do banco; as funções do stand by são testadas em standby.sql) ----------------
+  insert into public.standby_periodos (job_id, inicio, motivo)
+    values (v_job, (now() at time zone 'America/Sao_Paulo')::date, 'teste do trabalho');
   perform public._t_como('executor');
   perform public._t_erra(format('select public.iniciar_parte(%L)', v_p3), 'Job em stand by: não dá para iniciar.');
   perform public._t_erra(format('select public.concluir_parte(%L)', v_p2), 'Job em stand by: não dá para concluir.');
@@ -344,8 +344,7 @@ begin
   perform public.priorizar_parte(v_p2);
   perform public._t_erra(format('select public.retomar_parte(%L)', v_p2), 'Job em stand by: não dá para retomar.');
   reset role;
-  create or replace function public.job_em_standby(p_job_id uuid) returns boolean
-    language sql stable security definer set search_path = public, pg_temp as $f$ select false $f$;
+  update public.standby_periodos set fim = inicio, dias_uteis_parados = 0 where job_id = v_job and fim is null;
   perform public._t_como('executor');
   perform public.retomar_parte(v_p2);
   reset role;
