@@ -9,7 +9,15 @@ import { conferirAmbiente } from './ambiente.mjs'
 import { BUCKETS, FUNCOES, TABELAS } from './casos/index.mjs'
 import { criarFabrica } from './clientes.mjs'
 import { conferirNadaGravado, ESPERA_MS, TENTATIVAS } from './gravacao.mjs'
-import { contarAuditoria, criarEstado, rodarBucket, rodarEdge, rodarFuncao, rodarTabela } from './motor.mjs'
+import {
+  contarAuditoria,
+  criarEstado,
+  rodarBucket,
+  rodarEdge,
+  rodarFuncao,
+  rodarTabela,
+  tabelasDaAuditoriaRecente,
+} from './motor.mjs'
 import { COM_LOGIN, PESSOAS_RLS, usuarioDe } from './perfis.mjs'
 
 const ambiente = conferirAmbiente(process.env)
@@ -54,15 +62,33 @@ beforeAll(async () => {
   auditoriaAntes = antes.total
 }, 60000)
 
-const chamarEdge = () =>
-  rodarEdge({ url: ambiente.valores.VITE_SUPABASE_URL, chave: ambiente.valores.VITE_SUPABASE_ANON_KEY, tokens })
+/**
+ * A Edge Function confere se a sessão ainda existe, e um "Sair" de fora com o mesmo login encerra todas (T-114).
+ * Por isso a coordenação entra de novo antes de cada chamada, em vez de usar a sessão aberta no começo do teste.
+ */
+async function chamarEdge() {
+  const nova = await fabrica.entrar('coordenacao')
+  if (nova.erro) return [`Edge Function logins | a coordenação de teste não entrou de novo (${nova.erro})`]
+  tokens.coordenacao = nova.token
+  return rodarEdge({ url: ambiente.valores.VITE_SUPABASE_URL, chave: ambiente.valores.VITE_SUPABASE_ANON_KEY, tokens })
+}
 
-/** Todos os casos de novo, só para provar que não gravam (as permissões já foram conferidas nos testes). */
+/** Todos os casos de novo. Devolve os problemas: caso que não rodou até o fim não prova que não grava. */
 async function repetirCasos() {
-  for (const caso of TABELAS) await rodarTabela(caso, clientes, estado)
-  for (const caso of FUNCOES) await rodarFuncao(caso, clientes, estado)
-  for (const caso of BUCKETS) await rodarBucket(caso, clientes, estado)
-  await chamarEdge()
+  const problemas = []
+  for (const caso of TABELAS) problemas.push(...(await rodarTabela(caso, clientes, estado)))
+  for (const caso of FUNCOES) problemas.push(...(await rodarFuncao(caso, clientes, estado)))
+  for (const caso of BUCKETS) problemas.push(...(await rodarBucket(caso, clientes, estado)))
+  problemas.push(...(await chamarEdge()))
+  return problemas
+}
+
+/** Repetição nunca passa em silêncio: diz quantas linhas apareceram e em quais tabelas (no CI, vira anotação). */
+async function avisarRepeticao(linhasNovas) {
+  const tabelas = await tabelasDaAuditoriaRecente(clientes.coordenacao, usuariosAuth, linhasNovas)
+  const aviso = `teste de permissões: ${linhasNovas} linha(s) nova(s) de auditoria dos logins rls.* durante o teste (tabelas: ${tabelas}). Confira se outro processo usava esses logins ou se um caso gravou.`
+  console.warn(aviso)
+  if (process.env.GITHUB_ACTIONS) process.stdout.write(`::warning::${aviso}\n`)
 }
 
 describe('permissões por tabela (homologação)', () => {
@@ -94,11 +120,6 @@ describe('permissões por bucket do Storage (homologação)', () => {
 
 describe('Edge Function logins (homologação)', () => {
   it('recusa quem não é da coordenação', async () => {
-    // A função confere se a sessão ainda existe, e um "Sair" de fora com o mesmo login encerra todas (T-114).
-    // Por isso a coordenação entra de novo agora, em vez de usar a sessão aberta no começo do teste.
-    const nova = await fabrica.entrar('coordenacao')
-    expect(nova.erro).toBeUndefined()
-    tokens.coordenacao = nova.token
     const problemas = await chamarEdge()
     expect(problemas, `\n${problemas.join('\n')}\n`).toEqual([])
   })
@@ -113,6 +134,7 @@ describe('nada foi gravado', () => {
         contar: () => contarAuditoria(clientes.coordenacao, usuariosAuth),
         repetir: repetirCasos,
         gravou: () => estado.gravou,
+        avisar: avisarRepeticao,
         esperar: () => new Promise((pronto) => setTimeout(pronto, ESPERA_MS)),
       })
       expect(problema).toBeNull()
