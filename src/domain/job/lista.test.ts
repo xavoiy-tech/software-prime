@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { dataDeInstante } from '../diasUteis'
 import type { EtapaDaFila, JobParaFila, ParteDaFila } from '../fila'
 import type { CatalogoIdiomas } from '../orcamento/item'
 import { novoItem } from '../orcamento/item'
@@ -190,5 +191,55 @@ describe('listarJobs', () => {
     ])
     expect(listarJobs(todos, 'todos', 'media', null).map((j) => j.numero)).toEqual([3])
     expect(listarJobs(todos, 'todos', '100', null)).toHaveLength(0)
+  })
+})
+
+describe('casos de borda da lista', () => {
+  const um = (numero: number, x: Partial<JobParaFila> = {}, partes: Partial<ParteDaFila> = {}) =>
+    jobDaLista(
+      entrada(job([etapa('e1', 1, 'TRD', [parte('p1', { executorId: 'x1', ...partes })])], x), { numero }),
+      catalogo,
+      dataDeInstante,
+    )
+
+  it('liberação perto da meia-noite vale o dia de São Paulo', () => {
+    const j = jobDaLista(
+      entrada(job([etapa('e1', 1, 'TRD', [parte('p1', { concluida: true })])], { liberado: true }), {
+        liberadoEm: '2026-12-11T02:00:00Z',
+      }),
+      catalogo,
+      dataDeInstante,
+    )
+    expect(j.liberadoEm).toBe('2026-12-10')
+  })
+
+  it('job cancelado fica fora de "Em andamento" e aparece em "Todos"', () => {
+    const c = um(7, { cancelado: true })
+    expect(c.status.tipo).toBe('cancelado')
+    expect(listarJobs([c], 'andamento', '', null)).toHaveLength(0)
+    expect(listarJobs([c], 'todos', '', null)).toHaveLength(1)
+  })
+
+  it('stand by com prazo vencido continua em "Stand by" e fora de "Em andamento"', () => {
+    const s = um(8, { emStandBy: true, motivoStandBy: 'aguardando cliente', prazo: '2020-01-01' })
+    expect(s.status.tipo).toBe('stand_by')
+    expect(s.statusSimples.rotulo).toBe('Stand by')
+    expect(listarJobs([s], 'stand_by', '', null)).toHaveLength(1)
+    expect(listarJobs([s], 'andamento', '', null)).toHaveLength(0)
+  })
+
+  it('ordena por "Prazo da etapa atual" e desempata pelo prazo de entrega', () => {
+    const a = um(1, { prazo: '2026-12-30' }, { prazo: '2026-12-18' })
+    const b = um(2, { prazo: '2026-12-25' }, { prazo: '2026-12-18' })
+    const c = um(3, { prazo: '2026-12-29' }, { prazo: '2026-12-12', hora: '09:00' })
+    const sem = um(4, { prazo: '2026-12-01' }, { prazo: null })
+    expect(listarJobs([a, b, c, sem], 'todos', '', 'etapa').map((j) => j.numero)).toEqual([3, 2, 1, 4])
+  })
+
+  it('job pronto (tudo concluído, não liberado) aparece em "Em andamento"', () => {
+    const p = um(9, {}, { concluida: true })
+    expect(p.status.tipo).toBe('pronto')
+    expect(listarJobs([p], 'andamento', '', null)).toHaveLength(1)
+    expect(listarJobs([p], 'liberados', '', null)).toHaveLength(0)
   })
 })

@@ -125,17 +125,17 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
   }
 }
 
-/** Jobs com aprovação em vigor, com etapas, partes, parciais e o orçamento aprovado. Lê em páginas. */
-export function useJobsDaLista() {
+/** Jobs com aprovação em vigor (em aberto, ou só os liberados), com etapas, partes, parciais e o orçamento aprovado. Lê em páginas. */
+export function useJobsDaLista(liberados: boolean, habilitado = true) {
   return useQuery({
-    queryKey: ['jobs', 'lista'],
+    enabled: habilitado,
+    queryKey: ['jobs', 'lista', liberados ? 'liberados' : 'abertos'],
     queryFn: async (): Promise<JobDoBanco[]> => {
       const todos: LinhaDoBanco[] = []
       for (let de = 0; ; de += TAMANHO_PAGINA) {
-        const { data, error } = await supabase
-          .from('jobs')
-          .select(SELECAO_JOB)
-          .is('aprovacao_desfeita_em', null)
+        // Os liberados (o histórico, que só cresce) vêm separados: só se buscam quando a tela os pede.
+        const base = supabase.from('jobs').select(SELECAO_JOB).is('aprovacao_desfeita_em', null)
+        const { data, error } = await (liberados ? base.not('liberado_em', 'is', null) : base.is('liberado_em', null))
           .order('id')
           .range(de, de + TAMANHO_PAGINA - 1)
         if (error) throw error

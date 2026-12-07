@@ -46,7 +46,6 @@ export function Jobs() {
   const permitido = perfil === 'coordenacao' || perfil === 'comercial' || perfil === 'financeiro'
   const ehCoordenacao = perfil === 'coordenacao'
 
-  const jobs = useJobsDaLista()
   const tipos = useTiposDeEtapa()
   const clientes = useClientes()
   const pessoas = usePessoas()
@@ -54,6 +53,17 @@ export function Jobs() {
   const [filtro, setFiltro] = useState<FiltroDeJobs>('andamento')
   const [busca, setBusca] = useState('')
   const [ordem, setOrdem] = useState<OrdemDeJobs | null>(null)
+  const abertos = useJobsDaLista(false)
+  // O histórico de liberados só é buscado em "Liberados" e "Todos".
+  const liberados = useJobsDaLista(true, filtro === 'liberados' || filtro === 'todos')
+  const jobs = useMemo(
+    () => ({
+      data: abertos.data ? [...abertos.data, ...(liberados.data ?? [])] : undefined,
+      isError: abertos.isError || liberados.isError,
+    }),
+    [abertos.data, abertos.isError, liberados.data, liberados.isError],
+  )
+  const carregandoLiberados = liberados.isEnabled === false ? false : liberados.isPending
 
   const diaDeHoje = hoje()
 
@@ -87,7 +97,7 @@ export function Jobs() {
   }, [jobs.data, tipos.data, pessoas.data, idiomas.data, clientes.data])
 
   if (pessoa && !permitido) return <Navigate to="/" replace />
-  if ([jobs, tipos, pessoas, idiomas, clientes].some((c) => c.isError))
+  if (jobs.isError || [tipos, pessoas, idiomas, clientes].some((c) => c.isError))
     return <p className="erro">Não foi possível carregar os jobs.</p>
   if (!todos || !pessoas.data) return null
 
@@ -244,7 +254,11 @@ export function Jobs() {
           colunas={colunas}
           linhas={linhas}
           chave={(l) => l.linha.chave}
-          vazio="Nenhum job neste filtro. Os jobs aparecem aqui quando um orçamento é aprovado."
+          vazio={
+            carregandoLiberados
+              ? 'Carregando os jobs liberados...'
+              : 'Nenhum job neste filtro. Os jobs aparecem aqui quando um orçamento é aprovado.'
+          }
         />
       </section>
     </>
