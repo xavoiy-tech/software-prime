@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { acompanharCadastro, type Cadastro } from './cadastro'
 import { supabase, usuarioParaEmail } from './supabase'
 
 export type Perfil = 'coordenacao' | 'comercial' | 'financeiro' | 'executor'
@@ -15,6 +16,9 @@ interface AuthState {
   carregando: boolean
   session: Session | null
   pessoa: PessoaLogada | null
+  /** Situação da leitura do cadastro; só com `lido` e sem `pessoa` o acesso está inativo. */
+  cadastro: Cadastro<PessoaLogada>['estado']
+  tentarDeNovo: () => void
   entrar: (usuario: string, senha: string) => Promise<string | null>
   sair: () => Promise<void>
 }
@@ -24,10 +28,12 @@ const AuthContext = createContext<AuthState | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [carregando, setCarregando] = useState(true)
   const [session, setSession] = useState<Session | null>(null)
-  const [pessoa, setPessoa] = useState<PessoaLogada | null>(null)
+  // Guarda de quem é o cadastro: o de um login nunca vale para outro, nem no instante da troca.
+  const [leitura, setLeitura] = useState<{ userId: string; cadastro: Cadastro<PessoaLogada> } | null>(null)
   const queryClient = useQueryClient()
   /** Login cuja pessoa já foi lida: para ele, falha de releitura não derruba a tela. */
   const loginLido = useRef<string | null>(null)
+  const releitura = useRef<() => void>(() => {})
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -40,44 +46,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!session) {
-      setPessoa(null)
+      setLeitura(null)
       loginLido.current = null
       // Ao sair (ou a sessão expirar) nada do que a pessoa viu fica na memória para o próximo login.
       queryClient.clear()
       return
     }
-    const ler = () =>
-      supabase
-        .from('pessoas')
-        .select('id, nome, perfil')
-        .eq('user_id', session.user.id)
-        .maybeSingle()
-        .then(({ data, error }) => {
-          // Erro de rede não derruba a tela, nem quando a volta à janela renova a sessão (T-130);
-          // só a resposta do banco conta.
-          if (error && loginLido.current === session.user.id) return
-          if (!error) loginLido.current = session.user.id
-          const nova = (data as PessoaLogada | null) ?? null
-          // Mesmo conteúdo: mantém o objeto, para não redesenhar o sistema a cada volta à janela.
-          setPessoa((atual) =>
-            atual && nova && atual.id === nova.id && atual.nome === nova.nome && atual.perfil === nova.perfil
-              ? atual
-              : nova,
-          )
+    const userId = session.user.id
+    // Erro de rede não derruba a tela, nem quando a volta à janela renova a sessão (T-130);
+    // só a resposta do banco conta.
+    const acompanhamento = acompanharCadastro<PessoaLogada>({
+      ler: () =>
+        supabase
+          .from('pessoas')
+          .select('id, nome, perfil')
+          .eq('user_id', userId)
+          .maybeSingle()
+          .then(({ data, error }) => ({ data: data as PessoaLogada | null, error })),
+      jaLido: loginLido.current === userId,
+      aoLer: (nova) => {
+        loginLido.current = userId
+        // Mesmo conteúdo: mantém o objeto, para não redesenhar o sistema a cada volta à janela.
+        setLeitura((atual) => {
+          const antes = atual?.userId === userId && atual.cadastro.estado === 'lido' ? atual.cadastro.pessoa : null
+          const igual =
+            antes && nova && antes.id === nova.id && antes.nome === nova.nome && antes.perfil === nova.perfil
+          return igual ? atual : { userId, cadastro: { estado: 'lido', pessoa: nova } }
         })
-    ler()
+      },
+      aoFalhar: () => setLeitura({ userId, cadastro: { estado: 'falhou' } }),
+    })
+    releitura.current = acompanhamento.reler
+    acompanhamento.reler()
     // Acesso desativado (ou perfil retirado) com a janela aberta: ao voltar à janela, a RLS já não
     // devolve a pessoa e aparece "Seu acesso não está ativo" (T-19).
     const aoVoltar = () => {
-      if (document.visibilityState === 'visible') ler()
+      if (document.visibilityState === 'visible') acompanhamento.reler()
     }
     window.addEventListener('focus', aoVoltar)
     document.addEventListener('visibilitychange', aoVoltar)
     return () => {
+      acompanhamento.parar()
       window.removeEventListener('focus', aoVoltar)
       document.removeEventListener('visibilitychange', aoVoltar)
     }
   }, [session, queryClient])
+
+  // Antes da primeira resposta (inclusive no instante entre entrar e começar a ler) é carregamento.
+  const atual: Cadastro<PessoaLogada> =
+    session && leitura?.userId === session.user.id ? leitura.cadastro : { estado: 'carregando' }
+  const pessoa = atual.estado === 'lido' ? atual.pessoa : null
+
+  function tentarDeNovo() {
+    if (!session) return
+    setLeitura({ userId: session.user.id, cadastro: { estado: 'carregando' } })
+    releitura.current()
+  }
 
   async function entrar(usuario: string, senha: string): Promise<string | null> {
     const { error } = await supabase.auth.signInWithPassword({
@@ -91,7 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut()
   }
 
-  return <AuthContext.Provider value={{ carregando, session, pessoa, entrar, sair }}>{children}</AuthContext.Provider>
+  const valor = { carregando, session, pessoa, cadastro: atual.estado, tentarDeNovo, entrar, sair }
+  return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>
 }
 
 export function useAuth(): AuthState {

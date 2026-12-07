@@ -11,6 +11,7 @@ import { Jobs } from '@/app/jobs/Jobs'
 import { Login } from '@/app/Login'
 import { Orcamentos } from '@/app/orcamentos/Orcamentos'
 import { VisaoGeral } from '@/app/painel/VisaoGeral'
+import { SemCadastro } from '@/app/SemCadastro'
 import { EmConstrucao, Shell } from '@/app/Shell'
 import { AvisoProvider } from '@/app/ui'
 import { Vitrine } from '@/app/Vitrine'
@@ -21,19 +22,10 @@ import './styles.css'
 const queryClient = new QueryClient()
 
 function Rotas() {
-  const { carregando, session, pessoa } = useAuth()
+  const { carregando, session, pessoa, cadastro, tentarDeNovo } = useAuth()
   if (carregando) return null
   if (!session) return <Login />
-  if (!pessoa) {
-    return (
-      <main className="login">
-        <section className="card login-card">
-          {/* Sem pessoa visível: login sem vínculo, pessoa desativada ou acesso desativado (RLS) */}
-          <p>Seu acesso não está ativo. Fale com a coordenação.</p>
-        </section>
-      </main>
-    )
-  }
+  if (!pessoa) return <SemCadastro estado={cadastro} aoTentar={tentarDeNovo} />
 
   // O executor só tem "Meus serviços": o início e as páginas ainda vazias levam a ela (T-79 R1).
   const emConstrucao = (titulo: string) =>

@@ -26,12 +26,13 @@ export async function entrar(page, usuario, senha) {
 
   const sair = page.getByRole('button', { name: 'Sair' })
   const recusado = page.getByText('Usuário ou senha incorretos.')
+  // Só aparece quando o banco respondeu que não há acesso (T-133): encerra a espera na hora.
+  const inativo = page.getByText('Seu acesso não está ativo.')
   try {
-    // "Seu acesso não está ativo" não encerra a espera: aparece de passagem enquanto o cadastro é lido.
-    await expect(sair.or(recusado)).toBeVisible({ timeout: ESPERA })
+    await expect(sair.or(recusado).or(inativo)).toBeVisible({ timeout: ESPERA })
   } catch (erro) {
-    const inativo = await page.getByText('Seu acesso não está ativo.').isVisible()
-    const tela = inativo ? 'em "Seu acesso não está ativo"' : 'sem abrir o sistema'
+    const semConexao = await page.getByText('Falha de conexão.').isVisible()
+    const tela = semConexao ? 'em "Falha de conexão"' : 'sem abrir o sistema'
     throw new Error(`${usuario} não entrou em ${ESPERA / 1000} s (resposta do login: ${resposta}; ficou ${tela}).`, {
       cause: erro,
     })
@@ -39,4 +40,5 @@ export async function entrar(page, usuario, senha) {
     page.off('response', anotar)
   }
   if (await recusado.isVisible()) throw new Error(`O login de ${usuario} foi recusado (resposta ${resposta}).`)
+  if (await inativo.isVisible()) throw new Error(`${usuario} entrou, mas apareceu "Seu acesso não está ativo".`)
 }
