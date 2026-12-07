@@ -73,7 +73,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-62 | N-30: Sino e lista de avisos | feat | 4 | media | concluida |  | #51 | 2026-12-06 |
 | T-63 | N-31: Aprovação vira job (banco): número, etapas, prazo, cópia congelada, aviso ao financeiro, desfazer | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-63.md) | #54 | 2026-12-06 |
 | T-64 | N-32: Botão Aprovar, escolha da opção e bloqueio por pendência | feat | 2 | media | concluida |  | #55 | 2026-12-06 |
-| T-65 | N-33: Janela "Job criado" e "Cancelar aprovação" | feat | 3 | media | backlog |  |  | 2026-12-05 |
+| T-65 | N-33: Janela "Job criado" e "Cancelar aprovação" | feat | 3 | media | em-andamento |  |  | 2026-12-06 |
 | T-66 | N-34: Word do orçamento | feat | 2 | muito-complexa | em-andamento | [spec](tarefas/T-66.md) |  | 2026-12-06 |
 | T-67 | N-35: PDF do orçamento | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-67.md) |  | 2026-12-05 |
 | T-68 | N-36: Tela: aba Jobs | feat | 3 | media | concluida |  | #53 | 2026-12-06 |
@@ -106,7 +106,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-95 | N-63: Tela Histórico e ficha do registro | feat | 6 | media | backlog |  |  | 2026-12-05 |
 | T-96 | N-64: Regras dos indicadores (Visão Geral e aba Orçamentos) | feat | 6 | dificil | concluida | [spec](tarefas/T-96.md) | #40 | 2026-12-06 |
 | T-97 | N-65: Tela Visão Geral | feat | 6 | media | backlog |  |  | 2026-12-05 |
-| T-98 | N-66: Indicadores do dia na aba Orçamentos | feat | 6 | media | backlog |  |  | 2026-12-05 |
+| T-98 | N-66: Indicadores do dia na aba Orçamentos | feat | 6 | media | em-andamento |  |  | 2026-12-06 |
 | T-99 | N-67: Tela Calendário (mês e semana) | feat | 6 | dificil | backlog | [spec](tarefas/T-99.md) |  | 2026-12-05 |
 | T-100 | N-68: Tela Arquivo (jobs concluídos e orçamentos arquivados) | feat | 6 | dificil | backlog | [spec](tarefas/T-100.md) |  | 2026-12-05 |
 | T-101 | N-69: Menu final por perfil, página inicial e mensagens de carregamento | feat | 6 | media | backlog |  |  | 2026-12-05 |
