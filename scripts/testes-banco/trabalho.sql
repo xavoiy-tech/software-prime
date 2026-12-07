@@ -257,11 +257,12 @@ begin
   reset role;
   perform public._t_como('executor');
   perform public._t_erra(format('select public.iniciar_parte(%L)', gen_random_uuid()), 'Parte não encontrada. [P0001]');
-  -- parte de outra pessoa (rls:coordenacao): 42501 nas três; pausar e prioridade: só a coordenação
+  -- parte de outra pessoa (rls:coordenacao): 42501 em iniciar, retomar, concluir e pausar; prioridade: só a coordenação
   perform public._t_erra(format('select public.iniciar_parte(%L)', v_p7), '[42501]');
   perform public._t_erra(format('select public.retomar_parte(%L)', v_p7), '[42501]');
   perform public._t_erra(format('select public.concluir_parte(%L)', v_p7), '[42501]');
-  perform public._t_erra(format('select public.pausar_parte(%L)', v_p2), '[42501]');
+  perform public._t_erra(format('select public.pausar_parte(%L)', v_p7), '[42501]');
+  perform public._t_erra(format('select public.pausar_parte(%L)', v_p4), '[42501]');   -- sem executor
   perform public._t_erra(format('select public.priorizar_parte(%L)', v_p2), '[42501]');
   perform public._t_erra(format('select public.tirar_prioridade(%L)', v_p2), '[42501]');
   -- parte sem executor também não é dele
@@ -278,6 +279,7 @@ begin
   perform public._t_como('executor');
   perform public._t_erra(format('select public.retomar_parte(%L)', v_p2), 'Esta parte não está pausada.');
   perform public._t_erra(format('select public.concluir_parte(%L)', v_p2), 'Clique em Iniciar antes de concluir.');
+  perform public._t_erra(format('select public.pausar_parte(%L)', v_p2), 'Só dá para pausar uma parte já iniciada.');
   perform public._t_erra(format('select public.iniciar_parte(%L, ''2000-01-01T00:00:00Z'')', v_p2), '[PT409]');
   perform public._t_erra(format('select public.iniciar_parte(%L, null, null, ''[]'')', v_p2), 'Dados inválidos (divisão).');
 
@@ -332,12 +334,34 @@ begin
     (select texto from public.avisos where parte_id = v_p2 and tipo = 'prio'),
     'PRIORIDADE: TRD — passe na frente do que estiver fazendo');
 
+  -- 4b. O executor pausa a própria parte (T-119): evento dele, nenhum aviso, repetir não grava ------------------------
+  perform public._t_como('executor');
+  perform public._t_erra(format('select public.pausar_parte(%L, ''2000-01-01T00:00:00Z'')', v_p2), '[PT409]');
+  v_linha := public.pausar_parte(v_p2);
+  perform public._t_igual('pausada pelo executor', v_linha.pausada::text, 'true');
+  perform public.pausar_parte(v_p2, '2000-01-01T00:00:00Z');   -- repetida: antes da versão (D7)
+  perform public._t_erra(format('select public.concluir_parte(%L)', v_p2), 'Retome a parte antes de concluir.');
+  reset role;
+  perform public._t_como('coordenacao');
+  perform public.pausar_parte(v_p2);                                  -- já pausada: nada
+  reset role;
+  perform public._t_igual('evento pausar do executor (só um a mais)', public._t_eventos(v_p2, 'pausar'), '2');
+  perform public._t_igual('um evento pausar por quem agiu (executor)',
+    (select count(*)::text from public.trabalho_eventos where parte_id = v_p2 and tipo = 'pausar' and por = v_exec), '1');
+  perform public._t_igual('pausar a própria parte: nenhum aviso novo',
+    (select count(*)::text from public.avisos where parte_id = v_p2), '2');
+  perform public._t_como('executor');
+  perform public.retomar_parte(v_p2);
+  perform public._t_igual('executor retoma o que ele pausou', public._t_eventos(v_p2, 'retomar'), '2');
+  reset role;
+
   -- 5. Stand by (período gravado como dono do banco; as funções do stand by são testadas em standby.sql) ----------------
   insert into public.standby_periodos (job_id, inicio, motivo)
     values (v_job, (now() at time zone 'America/Sao_Paulo')::date, 'teste do trabalho');
   perform public._t_como('executor');
   perform public._t_erra(format('select public.iniciar_parte(%L)', v_p3), 'Job em stand by: não dá para iniciar.');
   perform public._t_erra(format('select public.concluir_parte(%L)', v_p2), 'Job em stand by: não dá para concluir.');
+  perform public._t_erra(format('select public.pausar_parte(%L)', v_p2), 'Job em stand by: não dá para pausar.');
   reset role;
   perform public._t_como('coordenacao');
   perform public.pausar_parte(v_p2);                                  -- a coordenação pausa e prioriza em stand by
@@ -408,6 +432,7 @@ begin
   perform public._t_igual('concluir repetido: um evento', public._t_eventos(v_p2, 'concluir'), '1');
   perform public._t_erra(format('select public.iniciar_parte(%L)', v_p2), 'Esta parte já foi concluída.');
   perform public._t_erra(format('select public.retomar_parte(%L)', v_p2), 'Esta parte já foi concluída.');
+  perform public._t_erra(format('select public.pausar_parte(%L)', v_p2), 'Esta parte já foi concluída.');
   reset role;
   perform public._t_como('coordenacao');
   perform public._t_erra(format('select public.pausar_parte(%L)', v_p2), 'Esta parte já foi concluída.');
@@ -609,6 +634,18 @@ begin
     (select p.id from public.job_etapa_partes p join public.job_etapas e on e.id = p.etapa_id where e.job_id = v_jobg and p.concluida_em is null)),
     'Esta etapa foi removida do job.');
   reset role;
+  -- T-119: o executor, dono das partes desses jobs, também não pausa
+  for v_f, v_txt in
+    select p.id::text, j.msg from (values
+      (v_jobd, 'Este job já foi liberado ao cliente.'), (v_jobe, 'Este job foi cancelado.'),
+      (v_jobf, 'Este job não está mais ativo.'), (v_jobg, 'Esta etapa foi removida do job.')) j(id, msg)
+    join public.job_etapas e on e.job_id = j.id
+    join public.job_etapa_partes p on p.etapa_id = e.id and p.concluida_em is null
+  loop
+    perform public._t_como('executor');
+    perform public._t_erra(format('select public.pausar_parte(%L)', v_f), v_txt);
+    reset role;
+  end loop;
 
   -- 14. minhas_tarefas (R13; Plano §6) -------------------------------------------------------------------------------------
   perform public._t_como('executor');

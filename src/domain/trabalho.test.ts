@@ -96,11 +96,11 @@ const congelar = <T>(x: T): T => {
 // Quem pode
 
 describe('PERFIS_DO_TRABALHO', () => {
-  it('executor só em iniciar, retomar e concluir; pausar e prioridade só a coordenação; leitura para todos', () => {
+  it('executor em iniciar, pausar, retomar e concluir; prioridade só a coordenação; leitura para todos', () => {
     expect(PERFIS_DO_TRABALHO.iniciar_parte).toEqual(['coordenacao', 'executor'])
     expect(PERFIS_DO_TRABALHO.retomar_parte).toEqual(['coordenacao', 'executor'])
     expect(PERFIS_DO_TRABALHO.concluir_parte).toEqual(['coordenacao', 'executor'])
-    expect(PERFIS_DO_TRABALHO.pausar_parte).toEqual(['coordenacao'])
+    expect(PERFIS_DO_TRABALHO.pausar_parte).toEqual(['coordenacao', 'executor'])
     expect(PERFIS_DO_TRABALHO.priorizar_parte).toEqual(['coordenacao'])
     expect(PERFIS_DO_TRABALHO.tirar_prioridade).toEqual(['coordenacao'])
     expect(PERFIS_DO_TRABALHO.minhas_tarefas).toEqual(['coordenacao', 'comercial', 'financeiro', 'executor'])
@@ -131,7 +131,7 @@ describe('acoesDaParte', () => {
 
   const casos: [string, ParteDaFila, ContextoDaAcao, string[]][] = [
     ['executor dono, parte nova', nova, ctx(), ['iniciar']],
-    ['executor dono, iniciada', iniciada, ctx(), ['concluir']],
+    ['executor dono, iniciada', iniciada, ctx(), ['pausar', 'concluir']],
     ['executor dono, pausada', pausada, ctx(), ['retomar']],
     ['executor dono, concluída', concluida, ctx(), []],
     ['executor dono, priorizada', priorizada, ctx(), ['iniciar']],
@@ -149,6 +149,11 @@ describe('acoesDaParte', () => {
     ['etapa removida', iniciada, coord({ etapaRemovida: true }), []],
     ['stand by: executor não faz nada', iniciada, ctx({ emStandBy: true }), []],
     ['stand by: executor não retoma', pausada, ctx({ emStandBy: true }), []],
+    ['executor, parte iniciada sem executor', parte({ iniciada: true }), ctx(), []],
+    ['executor dono, job liberado', iniciada, ctx({ jobLiberado: true }), []],
+    ['executor dono, etapa removida', iniciada, ctx({ etapaRemovida: true }), []],
+    ['comercial, parte iniciada', iniciada, ctx({ perfil: 'comercial' }), []],
+    ['financeiro, parte iniciada', iniciada, ctx({ perfil: 'financeiro' }), []],
     ['stand by: coordenação pausa e prioriza', iniciada, coord({ emStandBy: true }), ['pausar', 'priorizar']],
     ['stand by: coordenação tira prioridade', priorizada, coord({ emStandBy: true }), ['tirarPrioridade']],
     ['comercial, mesmo sendo o executor', nova, ctx({ perfil: 'comercial' }), []],

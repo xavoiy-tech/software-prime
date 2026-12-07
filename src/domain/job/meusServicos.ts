@@ -89,8 +89,8 @@ export function avisoLevaAosServicos(tipo: string, pessoa: { perfil: Perfil } | 
 /** Nota do alto da lista (`vExec` l. 738). Muda aqui se a regra de pausar ou concluir mudar. */
 export const EXPLICACAO_DA_LISTA: readonly { situacao: string; texto: string }[] = [
   { situacao: 'Disponível', texto: 'já pode ser feito; clique em Iniciar quando começar' },
-  { situacao: 'Em andamento', texto: 'você iniciou; clique em Concluir ao terminar' },
-  { situacao: 'Pausado', texto: 'parado pela coordenação; clique em Retomar quando voltar a ele' },
+  { situacao: 'Em andamento', texto: 'você iniciou; clique em Concluir ao terminar ou em Pausar se precisar parar' },
+  { situacao: 'Pausado', texto: 'serviço parado; clique em Retomar quando voltar a ele' },
   { situacao: 'Aguardando', texto: 'depende de outra etapa (de outro executor) terminar' },
 ]
 

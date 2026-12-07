@@ -300,7 +300,8 @@ export const FUNCOES = [
     semSucesso: true,
   },
   // T-78: trabalho de cada parte. Quem pode vem de PERFIS_DO_TRABALHO (src/domain/trabalho.ts). Id zerado: a
-  // autorização passa (coordenação e executor nas três primeiras; só a coordenação nas outras) e a função recusa
+  // autorização passa (coordenação e executor em iniciar, retomar, concluir e pausar; só a coordenação na
+  // prioridade) e a função recusa
   // "Parte não encontrada." (P0001) antes de travar ou gravar qualquer coisa; os demais recebem 42501. As internas
   // (parte_para_trabalho, job_para_executor, job_em_standby…) não têm grant.
   ...['iniciar_parte', 'retomar_parte', 'concluir_parte', 'pausar_parte', 'priorizar_parte', 'tirar_prioridade'].map(

@@ -3,8 +3,8 @@ import { Etiqueta } from '@/app/ui'
 import { COR_PRIORIDADE, CORES_SITUACAO_DA_PARTE } from '@/domain/cores'
 import { type GrupoDaFila, type LinhaDaTela, ROTULO_DA_SITUACAO } from '@/domain/job/meusServicos'
 
-// A lista de serviços (T-79), só de leitura: os botões e o campo de palavras vêm de quem usa (a coordenação
-// acrescenta os dela na coluna Situação, T-82). Nada é calculado aqui.
+// A lista de serviços (T-79), só de leitura: os botões e o campo de palavras vêm de quem usa (na coluna Situação
+// entram "Pausar" e, na lista de outra pessoa, a prioridade; T-82, T-119). Nada é calculado aqui.
 
 interface Props {
   grupos: GrupoDaFila[]

@@ -17,6 +17,8 @@
  *
  * Diferenças deliberadas em relação ao protótipo (R17): o banco autoriza cada ação (o protótipo só escondia o
  * botão, bug 9); pausa só em parte iniciada; ao dividir para iniciar, todas as partes novas mantêm a prioridade.
+ * T-119: o executor também pausa a própria parte (no protótipo só a coordenação pausava; migração
+ * 20261207200000_executor_pausa_a_propria_parte.sql).
  *
  * Puro: sem Supabase, sem relógio. Nenhum valor em dinheiro entra ou sai. Nada da entrada é alterado. As siglas
  * REV, TRD e FIN são as mesmas que `finalizacaoSeguinte` (andamento.ts) já lê; nenhuma outra sigla é fixa aqui.
@@ -31,7 +33,8 @@ const ok = <T>(valor: T): Resultado<T> => ({ ok: true, valor })
 const erro = (mensagem: string): Resultado<never> => ({ ok: false, erro: mensagem })
 
 // ---------------------------------------------------------------------------
-// Quem pode (provisório até a rodada N-03, perguntas 1 a 4 da spec)
+// Quem pode: o executor inicia, pausa, retoma e conclui a própria parte (docs/03; T-35, 1ª rodada, item 19);
+// prioridade, desmarcar e salvar conclusões são só da coordenação.
 
 /** As funções do banco desta tarefa, com o nome que têm lá. */
 export const FUNCOES_DO_TRABALHO = [
@@ -61,7 +64,7 @@ export const PERFIS_DO_TRABALHO: Readonly<Record<FuncaoDoTrabalho, readonly Perf
   iniciar_parte: COORDENACAO_E_EXECUTOR,
   retomar_parte: COORDENACAO_E_EXECUTOR,
   concluir_parte: COORDENACAO_E_EXECUTOR,
-  pausar_parte: SO_COORDENACAO,
+  pausar_parte: COORDENACAO_E_EXECUTOR,
   priorizar_parte: SO_COORDENACAO,
   tirar_prioridade: SO_COORDENACAO,
   // T-72: desmarcar e gravar as conclusões da janela do job (job/conclusao.ts).
@@ -109,8 +112,10 @@ const NENHUMA: AcoesDaParte = {
  * - iniciar, retomar e concluir: o executor só na própria parte; a coordenação em qualquer parte com executor;
  *   nunca com o job em stand by. Iniciar: parte não iniciada. Retomar: parte pausada. Concluir: o executor só a
  *   parte iniciada e não pausada (a coordenação conclui direto, também a pausada).
- * - pausar (parte iniciada e não pausada), passar na frente (parte com executor, sem prioridade) e tirar
- *   prioridade: só a coordenação, também com o job em stand by.
+ * - pausar (parte iniciada e não pausada): o executor só na própria parte e fora de stand by; a coordenação em
+ *   qualquer parte, também com o job em stand by.
+ * - passar na frente (parte com executor, sem prioridade) e tirar prioridade: só a coordenação, também com o job
+ *   em stand by.
  * - nada em parte concluída, de etapa removida, de job liberado ou cancelado, nem sem pessoa atual.
  */
 export function acoesDaParte(parte: ParteParaAcoes, contexto: ContextoDaAcao): AcoesDaParte {
@@ -132,7 +137,7 @@ export function acoesDaParte(parte: ParteParaAcoes, contexto: ContextoDaAcao): A
   const andando = !contexto.emStandBy
   return {
     iniciar: quem && andando && !parte.iniciada,
-    pausar: coordenacao && parte.iniciada && !parte.pausada,
+    pausar: (coordenacao || (dono && andando)) && parte.iniciada && !parte.pausada,
     retomar: quem && andando && parte.iniciada && parte.pausada,
     priorizar: coordenacao && comExecutor && parte.priorizadaEm === null,
     tirarPrioridade: coordenacao && parte.priorizadaEm !== null,
