@@ -1159,3 +1159,33 @@ textarea[aria-invalid="true"] {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Aba Jobs (T-68) */
+.processos {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.proc.atual .etiqueta {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.proc.concluida .etiqueta::after {
+  content: " ✓";
+}
+.exec-ok {
+  color: var(--ok);
+}
+.exec-andamento {
+  color: var(--ok);
+}
+.exec-pausado {
+  color: var(--stby);
+}
+.exec-fila {
+  color: var(--warn);
+  font-weight: 700;
+}
+.exec-alocar {
+  color: var(--late);
+}
