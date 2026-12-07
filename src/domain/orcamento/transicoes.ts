@@ -215,3 +215,11 @@ export function acoesDoOrcamento(status: StatusCalculado, perfil: Perfil | null)
   if (podeDescartar(status)) todas.push('descartar')
   return todas.filter((a) => perfilPode(FUNCAO_DA_ACAO[a], perfil))
 }
+
+/** Quanto tempo o botão "Descartar" fica pedindo confirmação antes de desarmar sozinho. */
+export const TEMPO_DO_DESCARTE_ARMADO_MS = 5000
+
+/** O pedido de confirmação do descarte ainda vale? (desarma depois do tempo; `armadoEm` nulo = não armado). */
+export function descarteArmadoVale(armadoEm: number | null, agora: number): boolean {
+  return armadoEm !== null && agora - armadoEm < TEMPO_DO_DESCARTE_ARMADO_MS
+}

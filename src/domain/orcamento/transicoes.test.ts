@@ -5,6 +5,7 @@ import { acoesDaLista } from './status'
 import {
   acoesDoOrcamento,
   chaveDeNome,
+  descarteArmadoVale,
   deveOferecerSalvarPadrao,
   FUNCOES_DO_ORCAMENTO,
   MOTIVOS_AO_ARQUIVAR,
@@ -16,6 +17,7 @@ import {
   podeDescartar,
   podeReabrir,
   ROTULO_DO_MOTIVO,
+  TEMPO_DO_DESCARTE_ARMADO_MS,
   validarValorPadraoCartorio,
 } from './transicoes'
 
@@ -214,5 +216,13 @@ describe('acoesDoOrcamento (N-26)', () => {
     expect(acoesDoOrcamento('Pronto para envio', 'financeiro')).toEqual([])
     expect(acoesDoOrcamento('Pronto para envio', 'executor')).toEqual([])
     expect(acoesDoOrcamento('Pronto para envio', null)).toEqual([])
+  })
+})
+
+describe('descarteArmadoVale', () => {
+  it('vale só dentro do tempo e só se armado', () => {
+    expect(descarteArmadoVale(null, 1000)).toBe(false)
+    expect(descarteArmadoVale(1000, 1000 + TEMPO_DO_DESCARTE_ARMADO_MS - 1)).toBe(true)
+    expect(descarteArmadoVale(1000, 1000 + TEMPO_DO_DESCARTE_ARMADO_MS)).toBe(false)
   })
 })

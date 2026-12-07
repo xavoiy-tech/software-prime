@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Botao, useAviso } from '@/app/ui'
 import type { Perfil } from '@/domain/equipe'
 import type { StatusCalculado } from '@/domain/orcamento/status'
@@ -10,6 +10,7 @@ import {
   type MotivoArquivamento,
   ROTULO_DA_ACAO_DO_ORCAMENTO,
   ROTULO_DO_MOTIVO,
+  TEMPO_DO_DESCARTE_ARMADO_MS,
 } from '@/domain/orcamento/transicoes'
 import {
   arquivarOrcamento,
@@ -50,7 +51,14 @@ export function AcoesDoOrcamento({ orcamentoId, atualizadoEm, status, perfil, ao
   const [erro, setErro] = useState<string | null>(null)
   const [arquivando, setArquivando] = useState(false)
   const [motivo, setMotivo] = useState<Exclude<MotivoArquivamento, 'descartado'> | null>(null)
-  const [confirmaDescarte, setConfirmaDescarte] = useState(false)
+  // Quando o "Descartar" foi armado (pede confirmação); desarma sozinho, ao perder o foco e ao dar erro.
+  const [armadoEm, setArmadoEm] = useState<number | null>(null)
+  const confirmaDescarte = armadoEm !== null
+  useEffect(() => {
+    if (armadoEm === null) return
+    const t = setTimeout(() => setArmadoEm(null), TEMPO_DO_DESCARTE_ARMADO_MS)
+    return () => clearTimeout(t)
+  }, [armadoEm])
 
   const acoes = acoesDoOrcamento(status, perfil)
   if (acoes.length === 0) return null
@@ -71,6 +79,7 @@ export function AcoesDoOrcamento({ orcamentoId, atualizadoEm, status, perfil, ao
       avisar(AVISO_DA_ACAO[acao])
       aoConcluir()
     } catch (e) {
+      setArmadoEm(null)
       const mensagem = e instanceof Error ? e.message : 'Não foi possível concluir. Tente de novo.'
       if (e instanceof ErroDoOrcamento && e.alteradoPorOutraPessoa) aoConflito(mensagem)
       else setErro(mensagem)
@@ -128,20 +137,29 @@ export function AcoesDoOrcamento({ orcamentoId, atualizadoEm, status, perfil, ao
           )
         if (a === 'descartar')
           return (
-            <Botao
+            <fieldset
               key={a}
-              variante={confirmaDescarte ? 'perigo' : 'neutro'}
-              disabled={gravando}
-              onClick={() => {
-                if (!confirmaDescarte) {
-                  setConfirmaDescarte(true)
-                  return
-                }
-                void executar('descartar')
+              style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'inline-flex', gap: 'inherit' }}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArmadoEm(null)
               }}
             >
-              {confirmaDescarte ? 'Confirmar: descartar este orçamento' : ROTULO_DA_ACAO_DO_ORCAMENTO[a]}
-            </Botao>
+              <legend className="so-leitor">Descartar orçamento</legend>
+              <Botao
+                variante={confirmaDescarte ? 'perigo' : 'neutro'}
+                disabled={gravando}
+                onClick={() => {
+                  if (!confirmaDescarte) {
+                    setArmadoEm(Date.now())
+                    return
+                  }
+                  void executar('descartar')
+                }}
+              >
+                {confirmaDescarte ? 'Confirmar: descartar este orçamento' : ROTULO_DA_ACAO_DO_ORCAMENTO[a]}
+              </Botao>
+              {confirmaDescarte && <Botao onClick={() => setArmadoEm(null)}>Cancelar</Botao>}
+            </fieldset>
           )
         return (
           <Botao
