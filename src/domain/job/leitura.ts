@@ -6,6 +6,8 @@
  * - Etapas por `ordem`, partes por `numero`; arquivos da parte na ordem do item (não na de gravação).
  * - Parte de parcial sem arquivos gravados recebe o arquivo da parcial (como `dividirEmParciais` monta).
  * - Parciais do item: só as que alguma parte de etapa não removida usa (as antigas ficam no banco, fora da fila).
+ * - Cada parte de parcial leva a `parcial_id` e o intervalo da sua parcial (T-71 R11): duas "PC1" do mesmo arquivo em
+ *   etapas diferentes não se confundem. Arquivo leva também o total de páginas sem a seleção (T-71 R12).
  * - `iniciada`/`concluida` pelos instantes; `correcao` = origem 'correcao'; marcas (`contaEmTarefas`,
  *   `mostraImagens`, `replicaParcial`) vindas do tipo de etapa: nenhuma sigla aqui.
  * - Job com a aprovação desfeita não é job: erro. Etapa desfeita (só existe em job desfeito) conta como removida.
@@ -17,7 +19,7 @@
 
 import { paginasUsadas } from '../arquivos'
 import type { EtapaDaFila, ItemDaFila, JobParaFila, ParteDaFila } from '../fila'
-import type { ArquivoParaDivisao, EtapaParaReplicar, ParcialDoItem, ParteDaEtapa } from '../partes'
+import type { ArquivoParaDivisao, EtapaParaReplicar, IntervaloDaParcial, ParcialDoItem, ParteDaEtapa } from '../partes'
 
 // ---------------------------------------------------------------------------
 // Linhas do banco (só as colunas lidas)
@@ -162,6 +164,7 @@ function arquivosDoItem(item: ItemDoJob | undefined): ArquivoParaDivisao[] {
       nome: a.nome ?? '',
       palavras: a.palavras ?? a.palavras_word,
       paginas: paginasUsadas({ paginas: a.paginas, selecaoPaginas: a.selecao_paginas ?? '' }),
+      paginasTotais: a.paginas ?? 0,
     }))
 }
 
@@ -210,6 +213,12 @@ interface ParteLida {
   linha: LinhaParte
   arquivoIds: string[]
   parcialNumero: number | null
+  parcial: IntervaloDaParcial | null
+}
+
+function intervaloDa(parcial: LinhaParcial | undefined): IntervaloDaParcial | null {
+  if (!parcial?.arquivo_id) return null
+  return { arquivoId: parcial.arquivo_id, paginaDe: parcial.pagina_de, paginaAte: parcial.pagina_ate }
 }
 
 function partesDa(e: EntradaLeituraJob, etapa: LinhaEtapa, ordem: ReadonlyMap<string, number>): ParteLida[] {
@@ -218,7 +227,12 @@ function partesDa(e: EntradaLeituraJob, etapa: LinhaEtapa, ordem: ReadonlyMap<st
     .sort(porNumero)
     .map((p) => {
       const parcial = p.parcial_id ? e.parciais.find((x) => x.id === p.parcial_id) : undefined
-      return { linha: p, arquivoIds: arquivoIdsDaParte(e, p, parcial, ordem), parcialNumero: parcial?.numero ?? null }
+      return {
+        linha: p,
+        arquivoIds: arquivoIdsDaParte(e, p, parcial, ordem),
+        parcialNumero: parcial?.numero ?? null,
+        parcial: intervaloDa(parcial),
+      }
     })
 }
 
@@ -239,7 +253,7 @@ export function jobParaFila(e: EntradaLeituraJob): JobParaFila {
   const etapas: EtapaDaFila[] = etapasDoJob(e).map((etapa) => {
     const tipo = tipoDa(e, etapa.etapa_cod)
     const item = e.itens.find((i) => i.id === etapa.item_id)
-    const partes: ParteDaFila[] = partesDa(e, etapa, ordem).map(({ linha: p, arquivoIds, parcialNumero }) => ({
+    const partes: ParteDaFila[] = partesDa(e, etapa, ordem).map(({ linha: p, arquivoIds, parcialNumero, parcial }) => ({
       id: p.id,
       numero: p.numero,
       executorId: p.executor_id,
@@ -249,6 +263,8 @@ export function jobParaFila(e: EntradaLeituraJob): JobParaFila {
       concluida: p.concluida_em !== null,
       arquivoIds,
       parcialNumero,
+      parcialId: parcialNumero === null ? null : p.parcial_id,
+      parcial,
       prazo: p.prazo,
       hora: hhmm(p.prazo_hora),
       palavras: p.palavras,
@@ -272,6 +288,7 @@ export function jobParaFila(e: EntradaLeituraJob): JobParaFila {
       correcao: etapa.origem === 'correcao',
       contaEmTarefas: tipo.conta_como_tarefa,
       mostraImagens: tipo.mostra_imagens,
+      replicaParcial: tipo.replica_parcial,
       palavrasPadrao: item?.palavras ?? null,
     }
   })
@@ -309,10 +326,11 @@ export function etapasParaReplicar(e: EntradaLeituraJob): EtapaParaReplicar[] {
     replicaParcial: tipoDa(e, etapa.etapa_cod).replica_parcial,
     removida: removida(etapa),
     partes: partesDa(e, etapa, ordem).map(
-      ({ linha: p, arquivoIds, parcialNumero }): ParteDaEtapa => ({
+      ({ linha: p, arquivoIds, parcialNumero, parcial }): ParteDaEtapa => ({
         id: p.id,
         arquivoIds,
         parcialNumero,
+        parcial,
         executorId: p.executor_id,
         prazo: p.prazo,
         hora: hhmm(p.prazo_hora),

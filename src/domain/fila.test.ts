@@ -437,6 +437,22 @@ describe('finalização escondida (R5)', () => {
     const { etapas } = cadeia({})
     expect(finalizacaoOculta(etapas, etapas[0], ANDRE)).toBe(false)
   })
+  it('REV movida acima da tradução com a caixa marcada: a FIN não é do revisor e a REV não diz "+ finalização"', () => {
+    // Ordem trd(1), rev(2), fin(4) → a REV sobe acima da TRD: rev(1), trd(2), fin(4).
+    const rev = etapa({ ordem: 1, etapaCod: 'REV', revisorFinaliza: true, executor: BRUNA, revisaoParalela: true })
+    const trd = etapa({ ordem: 2, executor: ANDRE })
+    const fin = etapa({ ordem: 4, etapaCod: 'FIN', executor: BRUNA })
+    const l = filaDoExecutor([job({ etapas: [rev, trd, fin] })], BRUNA)
+    expect(l.map((x) => [x.etapaCod, x.revisaoComFinalizacao])).toEqual([
+      ['REV', false],
+      ['FIN', false],
+    ])
+  })
+  it('REV com a caixa marcada mas sem FIN no grupo: não diz "+ finalização"', () => {
+    const rev = etapa({ ordem: 1, etapaCod: 'REV', revisorFinaliza: true, executor: BRUNA })
+    const l = filaDoExecutor([job({ etapas: [rev] })], BRUNA)
+    expect(l[0].revisaoComFinalizacao).toBe(false)
+  })
 })
 
 describe('linhas por arquivo (R6, R8)', () => {
@@ -500,6 +516,52 @@ describe('linhas por arquivo (R6, R8)', () => {
     expect(l[3].intervaloDePaginas).toEqual({ de: 1, ate: 69 })
     expect(l[0].intervaloDePaginas).toBeNull()
     expect(l.every((x) => !x.linhaPorArquivo)).toBe(true)
+  })
+  it('duas parciais "PC1" do mesmo arquivo em etapas diferentes: cada parte usa o próprio intervalo (T-71 R11)', () => {
+    const trd = etapa({
+      ordem: 1,
+      partes: [
+        parte({ numero: 1, executorId: ANA, arquivoIds: ['a1'], parcialNumero: 1, parcialId: 'x1' }),
+        parte({ numero: 2, executorId: ANA, arquivoIds: ['a1'], parcialNumero: 2, parcialId: 'x2' }),
+      ].map((p, k) => ({
+        ...p,
+        parcial: { arquivoId: 'a1', paginaDe: k === 0 ? 1 : 6, paginaAte: k === 0 ? 5 : 10 },
+      })),
+    })
+    const rev = etapa({
+      ordem: 2,
+      etapaCod: 'REV',
+      revisaoParalela: true,
+      partes: [
+        parte({
+          numero: 1,
+          executorId: ANA,
+          arquivoIds: ['a1'],
+          parcialNumero: 1,
+          parcialId: 'y1',
+          parcial: { arquivoId: 'a1', paginaDe: 1, paginaAte: 8 },
+        }),
+      ],
+    })
+    const it1 = item({
+      arquivos: tresArquivos,
+      // As duas PC1 do mesmo arquivo; a busca por número acharia sempre a primeira.
+      parciais: [
+        { numero: 1, arquivoId: 'a1', paginaDe: 1, paginaAte: 5 },
+        { numero: 2, arquivoId: 'a1', paginaDe: 6, paginaAte: 10 },
+        { numero: 1, arquivoId: 'a1', paginaDe: 1, paginaAte: 8 },
+      ],
+    })
+    const l = filaDoExecutor([job({ etapas: [trd, rev], itens: [it1] })], ANA)
+    const daRev = l.find((x) => x.etapaCod === 'REV')
+    expect(daRev?.intervaloDePaginas).toEqual({ de: 1, ate: 8 })
+    expect(daRev?.paginas).toBe(8)
+    const daTrd = l.filter((x) => x.etapaCod === 'TRD')
+    expect(daTrd.map((x) => x.intervaloDePaginas)).toEqual([
+      { de: 1, ate: 5 },
+      { de: 6, ate: 10 },
+    ])
+    expect(daTrd.map((x) => x.paginas)).toEqual([5, 5])
   })
   it('páginas: arquivo sem páginas conhecidas vale 0', () => {
     const e = etapa({ partes: [parte({ executorId: ANA, arquivoIds: ['a1'], numero: 1 }), parte({ numero: 2 })] })

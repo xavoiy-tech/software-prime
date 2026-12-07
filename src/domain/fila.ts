@@ -17,6 +17,9 @@
 // - O dia do histórico e a hora usam o fuso de São Paulo, não o do navegador.
 // - O desempate da ordem é explícito (o protótipo dependia da ordenação estável do navegador).
 // - O histórico ignora etapa removida (no protótipo a etapa removida sai da lista do job).
+// - O intervalo de páginas vem da parcial da própria parte (T-71 R11), não da busca por número e arquivo.
+// - "Revisão + finalização" só quando a FIN seguinte é mesmo do revisor (revisão da T-70 C): REV movida acima da
+//   tradução com a caixa marcada não leva a FIN junto.
 //
 // Regra 10 do AGENTS.md: nenhuma sigla de etapa, de idioma, de função nem nome de pessoa fixos. A contagem por
 // tarefa, as imagens e a finalização do revisor vêm de campos recebidos (`contaEmTarefas`, `mostraImagens`,
@@ -30,13 +33,22 @@ import {
   type EtapaParaAndamento,
   etapaConcluida,
   etapasAtuais,
+  finalizacaoSeguinte,
   type JobParaAndamento,
   mesmoGrupo,
   type ParteParaAndamento,
 } from './andamento'
 import { dataDeInstante, diaDaSemana, somarDias } from './diasUteis'
 import { formatarDataCurta } from './formato'
-import { type ArquivoParaDivisao, executorPrincipal, type ParcialDoItem, paginasDaParte, rotuloDaParte } from './partes'
+import {
+  type ArquivoParaDivisao,
+  executorPrincipal,
+  type IntervaloDaParcial,
+  intervaloDaParte,
+  type ParcialDoItem,
+  paginasDaParte,
+  rotuloDaParte,
+} from './partes'
 
 // ---------------------------------------------------------------------------
 // Tipos
@@ -48,6 +60,10 @@ export interface ParteDaFila extends ParteParaAndamento {
   arquivoIds: string[]
   /** PC1, PC2…; nulo fora de parcial. */
   parcialNumero: number | null
+  /** job_etapa_partes.parcial_id. */
+  parcialId?: string | null
+  /** Arquivo e páginas da parcial desta parte (T-71 R11); ausente = procurar pelo número. */
+  parcial?: IntervaloDaParcial | null
   /** 'AAAA-MM-DD'. */
   prazo: string | null
   /** 'HH:MM'. */
@@ -75,6 +91,8 @@ export interface EtapaDaFila extends EtapaParaAndamento {
   mostraImagens: boolean
   /** Palavras do item, ou do job se o item não tem (palBase). */
   palavrasPadrao: number | null
+  /** tipos_etapa.replica_parcial (janela do job, T-71). */
+  replicaParcial?: boolean
 }
 
 export interface ItemDaFila {
@@ -136,7 +154,7 @@ export interface LinhaDaFila {
   rotulo: string
   rodada: number
   correcao: boolean
-  /** A REV em que o revisor também finaliza: a tela escreve "Revisão + finalização". */
+  /** A REV em que o revisor também finaliza a FIN seguinte: a tela escreve "Revisão + finalização". */
   revisaoComFinalizacao: boolean
   imagens: number | null
   paginas: number
@@ -277,6 +295,18 @@ export function finalizacaoOculta(
     if (z.etapaCod === 'TRD') return false
   }
   return false
+}
+
+/**
+ * A REV leva a finalização junto na fila da pessoa: a caixa "o revisor também finaliza" está marcada, existe FIN
+ * seguinte no mesmo grupo sem REV ou TRD no meio (`finalizacaoSeguinte`) e essa FIN some da fila da pessoa
+ * (`finalizacaoOculta`). REV movida acima da tradução não leva a FIN (revisão da T-70 C).
+ */
+function revisaoComFinalizacao(etapas: readonly EtapaDaFila[], etapa: EtapaDaFila, executorId: string): boolean {
+  if (etapa.etapaCod !== 'REV' || !etapa.revisorFinaliza) return false
+  const seguinte = finalizacaoSeguinte(etapas, etapa)
+  const fin = seguinte && etapas.find((e) => e.id === seguinte.id)
+  return !!fin && finalizacaoOculta(etapas, fin, executorId)
 }
 
 // ---------------------------------------------------------------------------
@@ -518,6 +548,7 @@ export function filaDoExecutor(jobs: readonly JobParaFila[], executorId: string)
             situacao,
             motivo: situacao === 'aguardando' ? motivo : null,
             naMesa,
+            comFinalizacao: revisaoComFinalizacao(ordenadas, etapa, executorId),
           })
           itens.push({
             linha,
@@ -552,7 +583,7 @@ function montarLinha(
   item: ItemDaFila,
   doc: DocumentoDaLinha,
   executorId: string,
-  estado: { situacao: SituacaoDaLinha; motivo: MotivoDeEspera | null; naMesa: boolean },
+  estado: { situacao: SituacaoDaLinha; motivo: MotivoDeEspera | null; naMesa: boolean; comFinalizacao: boolean },
 ): LinhaDaFila {
   const arquivo = doc.arquivo
   const rotulo =
@@ -562,13 +593,8 @@ function montarLinha(
   if (doc.linhaPorArquivo && arquivo) paginas = arquivo.paginas
   else paginas = paginasDaParte(parte, item.arquivos, item.parciais)
 
-  let intervaloDePaginas: { de: number; ate: number } | null = null
-  if (parte.parcialNumero !== null) {
-    const pc =
-      item.parciais.find((p) => p.numero === parte.parcialNumero && parte.arquivoIds.includes(p.arquivoId)) ??
-      item.parciais.find((p) => p.numero === parte.parcialNumero)
-    if (pc) intervaloDePaginas = { de: pc.paginaDe, ate: pc.paginaAte }
-  }
+  const pc = intervaloDaParte(parte, item.parciais)
+  const intervaloDePaginas = pc ? { de: pc.paginaDe, ate: pc.paginaAte } : null
 
   const palavras = doc.linhaPorArquivo && arquivo ? arquivo.palavras : palavrasDaParte(etapa, parte)
 
@@ -600,7 +626,7 @@ function montarLinha(
     rotulo,
     rodada: etapa.rodada,
     correcao: etapa.correcao,
-    revisaoComFinalizacao: etapa.etapaCod === 'REV' && etapa.revisorFinaliza,
+    revisaoComFinalizacao: estado.comFinalizacao,
     imagens: etapa.mostraImagens && item.imagens !== null && item.imagens > 0 ? item.imagens : null,
     paginas,
     intervaloDePaginas,

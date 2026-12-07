@@ -200,6 +200,40 @@ describe('jobParaFila: divisão e parciais', () => {
     ])
   })
 
+  it('duas parciais "PC1" do mesmo arquivo em etapas diferentes: cada parte leva o próprio intervalo (T-71 R11)', () => {
+    const r = jobParaFila(
+      entrada({
+        etapas: [etapa('e1'), etapa('e2', { ordem: 2, etapa_cod: 'REV' })],
+        partes: [
+          parte('p1', 'e1', { parcial_id: 't1' }),
+          parte('p2', 'e1', { numero: 2, parcial_id: 't2' }),
+          parte('p3', 'e2', { parcial_id: 'r1' }),
+          parte('p4', 'e2', { numero: 2, parcial_id: 'r2' }),
+        ],
+        parciais: [
+          parcial('antiga', 1, { pagina_de: 1, pagina_ate: 2 }),
+          parcial('t1', 1, { pagina_de: 1, pagina_ate: 5 }),
+          parcial('t2', 2, { pagina_de: 6, pagina_ate: 10 }),
+          parcial('r1', 1, { pagina_de: 1, pagina_ate: 8 }),
+          parcial('r2', 2, { pagina_de: 9, pagina_ate: 10 }),
+        ],
+      }),
+    )
+    expect(r.etapas.map((e) => e.partes.map((p) => [p.parcialNumero, p.parcialId, p.parcial?.paginaAte]))).toEqual([
+      [
+        [1, 't1', 5],
+        [2, 't2', 10],
+      ],
+      [
+        [1, 'r1', 8],
+        [2, 'r2', 10],
+      ],
+    ])
+    // A parcial antiga, sem uso, não aparece.
+    expect(r.itens[0].parciais.map((p) => p.paginaAte)).toEqual([5, 8, 10, 10])
+    expect(r.etapas.map((e) => e.replicaParcial)).toEqual([true, true])
+  })
+
   it('arquivos do item: ordem, palavras (digitadas, depois Word) e páginas com a seleção', () => {
     const r = jobParaFila(
       entrada({
@@ -214,8 +248,8 @@ describe('jobParaFila: divisão e parciais', () => {
       }),
     )
     expect(r.itens[0].arquivos).toEqual([
-      { id: 'a', nome: '', palavras: 100, paginas: 0 },
-      { id: 'b', nome: 'b.pdf', palavras: 50, paginas: 3 },
+      { id: 'a', nome: '', palavras: 100, paginas: 0, paginasTotais: 0 },
+      { id: 'b', nome: 'b.pdf', palavras: 50, paginas: 3, paginasTotais: 10 },
     ])
   })
 })
@@ -435,6 +469,7 @@ describe('etapasParaReplicar', () => {
             id: 'p1',
             arquivoIds: ['a1'],
             parcialNumero: 1,
+            parcial: { arquivoId: 'a1', paginaDe: 1, paginaAte: 5 },
             executorId: 'x',
             prazo: null,
             hora: null,
@@ -457,6 +492,7 @@ describe('etapasParaReplicar', () => {
             id: 'p2',
             arquivoIds: [],
             parcialNumero: null,
+            parcial: null,
             executorId: null,
             prazo: '2026-12-10',
             hora: '18:00',

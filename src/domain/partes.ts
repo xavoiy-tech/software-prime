@@ -23,6 +23,10 @@
 // - Andamento não se perde (R13, regra 7 do AGENTS.md): dividir, desfazer, remover parte e criar parciais
 //   recusam se a parte atingida já foi iniciada ou concluída; replicar pula a etapa que já começou (o
 //   protótipo apagava as partes e as marcas de início e conclusão).
+// - Intervalo da parcial pela parte (T-71 R11): a parte guarda o intervalo da sua parcial (`parcial`); a busca por
+//   número e arquivo fica só como reserva. Duas parciais "PC1" do mesmo arquivo em etapas diferentes não se misturam.
+// - Página acima do total (T-71 R12): o aviso compara com o total de páginas do arquivo (`paginasTotais`), não com a
+//   seleção de páginas.
 //
 // As funções não alteram a entrada. Datas são texto "AAAA-MM-DD" e horas "HH:MM", comparadas como texto.
 // Nada de sigla de etapa, de idioma ou de nome de pessoa (regra 10): a replicação lê `replicaParcial` e a
@@ -39,6 +43,15 @@ export interface ArquivoParaDivisao {
   palavras: number | null
   /** Já com a seleção de páginas (paginasUsadas de arquivos.ts); 0 = desconhecido. */
   paginas: number
+  /** Total de páginas do arquivo, sem a seleção (T-71 R12); ausente = `paginas`. 0 = desconhecido. */
+  paginasTotais?: number
+}
+
+/** Arquivo e páginas de uma parcial (job_parciais), guardados na parte que a usa (T-71 R11). */
+export interface IntervaloDaParcial {
+  arquivoId: string
+  paginaDe: number
+  paginaAte: number
 }
 
 export interface ParteDaEtapa {
@@ -47,6 +60,8 @@ export interface ParteDaEtapa {
   arquivoIds: string[]
   /** PC1, PC2…; nulo fora de parcial. */
   parcialNumero: number | null
+  /** Intervalo da parcial desta parte (job_parciais pela parcial_id); ausente = procurar pelo número. */
+  parcial?: IntervaloDaParcial | null
   executorId: string | null
   /** 'AAAA-MM-DD'. */
   prazo: string | null
@@ -105,7 +120,7 @@ const INTERVALO = /^(\d+)\s*(?:-|–|até|a)\s*(\d+)$/i
 const dois = (n: number): string => String(n).padStart(2, '0')
 
 function copiar(p: ParteDaEtapa): ParteDaEtapa {
-  return { ...p, arquivoIds: [...p.arquivoIds] }
+  return { ...p, arquivoIds: [...p.arquivoIds], ...(p.parcial ? { parcial: { ...p.parcial } } : {}) }
 }
 
 function parteNova(o: Partial<ParteDaEtapa> = {}): ParteDaEtapa {
@@ -126,9 +141,7 @@ function parteNova(o: Partial<ParteDaEtapa> = {}): ParteDaEtapa {
 const comAndamento = (partes: readonly ParteDaEtapa[]): boolean => partes.some((p) => p.iniciada || p.concluida)
 
 const recusaPorAndamento = (acao: string) =>
-  erro(
-    `Esta etapa já tem parte iniciada ou concluída: não dá para ${acao} sem perder o andamento. Reabra a parte antes.`,
-  )
+  erro(`Esta etapa já tem parte iniciada ou concluída: não dá para ${acao} sem perder o andamento.`)
 
 // ---------------------------------------------------------------------------
 // R1, R2: rótulo de arquivos
@@ -377,10 +390,9 @@ function avisosDeParciais(parciais: readonly ParcialDoItem[], arquivos: readonly
   const avisos: string[] = []
   for (const p of parciais) {
     const arq = arquivos.find((a) => a.id === p.arquivoId)
-    if (arq && arq.paginas > 0 && p.paginaAte > arq.paginas) {
-      avisos.push(
-        `PC${p.numero} vai até a página ${p.paginaAte}, mas o arquivo ${arq.nome} tem ${arq.paginas} páginas.`,
-      )
+    const total = arq ? (arq.paginasTotais ?? arq.paginas) : 0
+    if (arq && total > 0 && p.paginaAte > total) {
+      avisos.push(`PC${p.numero} vai até a página ${p.paginaAte}, mas o arquivo ${arq.nome} tem ${total} páginas.`)
     }
   }
   for (let i = 0; i < parciais.length; i++) {
@@ -398,7 +410,14 @@ function avisosDeParciais(parciais: readonly ParcialDoItem[], arquivos: readonly
 }
 
 function partesDasParciais(parciais: readonly ParcialDoItem[], base: BaseDaEtapa): ParteDaEtapa[] {
-  return parciais.map((p) => parteNova({ ...base, arquivoIds: [p.arquivoId], parcialNumero: p.numero }))
+  return parciais.map((p) =>
+    parteNova({
+      ...base,
+      arquivoIds: [p.arquivoId],
+      parcialNumero: p.numero,
+      parcial: { arquivoId: p.arquivoId, paginaDe: p.paginaDe, paginaAte: p.paginaAte },
+    }),
+  )
 }
 
 export interface EntradaParciais {
@@ -510,18 +529,32 @@ export function replicarParciais(
 // R10, R11, R12
 
 /**
- * `pagU` (l.710). Parcial: as páginas do intervalo. Com arquivos: soma das páginas de cada um (arquivo sem
+ * Intervalo da parcial de uma parte: o que a parte guarda (`parcial`, T-71 R11); sem ele, a parcial do item com o
+ * mesmo número e um arquivo da parte e, por último, a primeira com o mesmo número. Fora de parcial: nulo.
+ */
+export function intervaloDaParte(
+  parte: Pick<ParteDaEtapa, 'arquivoIds' | 'parcialNumero' | 'parcial'>,
+  parciais: readonly ParcialDoItem[],
+): IntervaloDaParcial | null {
+  if (parte.parcialNumero === null) return null
+  if (parte.parcial) return parte.parcial
+  const pc =
+    parciais.find((p) => p.numero === parte.parcialNumero && parte.arquivoIds.includes(p.arquivoId)) ??
+    parciais.find((p) => p.numero === parte.parcialNumero)
+  return pc ? { arquivoId: pc.arquivoId, paginaDe: pc.paginaDe, paginaAte: pc.paginaAte } : null
+}
+
+/**
+ * `pagU` (l.710). Parcial: as páginas do intervalo da parte (`intervaloDaParte`). Com arquivos: soma das páginas de cada um (arquivo sem
  * página conhecida vale 0 e não cai no total do item). Sem arquivos: total de páginas de todos os arquivos.
  */
 export function paginasDaParte(
-  parte: Pick<ParteDaEtapa, 'arquivoIds' | 'parcialNumero'>,
+  parte: Pick<ParteDaEtapa, 'arquivoIds' | 'parcialNumero' | 'parcial'>,
   arquivos: readonly ArquivoParaDivisao[],
   parciais: readonly ParcialDoItem[],
 ): number {
   if (parte.parcialNumero !== null) {
-    const pc =
-      parciais.find((p) => p.numero === parte.parcialNumero && parte.arquivoIds.includes(p.arquivoId)) ??
-      parciais.find((p) => p.numero === parte.parcialNumero)
+    const pc = intervaloDaParte(parte, parciais)
     return pc ? Math.max(0, pc.paginaAte - pc.paginaDe + 1) : 0
   }
   if (parte.arquivoIds.length === 0) return arquivos.reduce((s, a) => s + (a.paginas || 0), 0)
@@ -553,7 +586,7 @@ export function validarPartes(
     for (const id of p.arquivoIds) {
       if (!ids.has(id)) erros.push(`A parte ${i + 1} aponta para um arquivo que não existe neste item.`)
     }
-    if (p.parcialNumero !== null && !parciais.some((x) => x.numero === p.parcialNumero)) {
+    if (p.parcialNumero !== null && intervaloDaParte(p, parciais) === null) {
       erros.push(`A parte ${i + 1} usa a parcial PC${p.parcialNumero}, que não existe.`)
     }
   })
@@ -564,7 +597,14 @@ export function validarPartes(
     if (normais + (emParcial ? 1 : 0) > 1) avisos.push(`O arquivo ${a.nome} está em mais de uma parte.`)
     if (normais === 0 && !emParcial && !semCobertura) avisos.push(`O arquivo ${a.nome} não está em nenhuma parte.`)
   }
-  const usadas = parciais.filter((p) => partes.some((x) => x.parcialNumero === p.numero))
-  avisos.push(...avisosDeParciais(usadas, arquivos))
+  // As parciais em uso, pelo intervalo de cada parte (T-71 R11), sem repetir a mesma parcial.
+  const usadas = new Map<string, ParcialDoItem>()
+  for (const p of partes) {
+    const iv = intervaloDaParte(p, parciais)
+    if (p.parcialNumero === null || iv === null) continue
+    const pc: ParcialDoItem = { numero: p.parcialNumero, ...iv }
+    usadas.set(`${pc.numero}|${pc.arquivoId}|${pc.paginaDe}|${pc.paginaAte}`, pc)
+  }
+  avisos.push(...avisosDeParciais([...usadas.values()], arquivos))
   return { erros, avisos }
 }
