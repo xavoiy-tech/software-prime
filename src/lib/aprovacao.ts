@@ -47,6 +47,29 @@ export async function aprovarOrcamento(envio: EnvioAprovacao): Promise<JobCriado
   }
 }
 
+/**
+ * "Fechar" da janela "Job criado": grava as confirmações e as observações (em branco mantém o texto gravado) e
+ * avisa o financeiro uma vez só.
+ */
+export async function confirmarJobCriado(
+  jobId: string,
+  obs: string | null,
+  obsFaturamento: string | null,
+): Promise<void> {
+  const { error } = await supabase.rpc('confirmar_job_criado', {
+    p_job_id: jobId,
+    ...(obs !== null ? { p_obs: obs } : {}),
+    ...(obsFaturamento !== null ? { p_obs_faturamento: obsFaturamento } : {}),
+  })
+  if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
+}
+
+/** "Cancelar aprovação": o orçamento volta para a lista e o número do job é liberado. */
+export async function desfazerAprovacao(jobId: string): Promise<void> {
+  const { error } = await supabase.rpc('desfazer_aprovacao', { p_job_id: jobId })
+  if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
+}
+
 export interface DadosParaEtapas {
   idiomas: IdiomaParaEtapas[]
   tiposEtapa: TipoEtapaParaGeracao[]

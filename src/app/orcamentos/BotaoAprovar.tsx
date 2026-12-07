@@ -12,6 +12,7 @@ import {
   podeAprovar,
   prazoDaAprovacao,
 } from '@/domain/job/botaoAprovar'
+import { type DadosDoJobCriado, dadosDoJobCriado } from '@/domain/job/jobCriado'
 import type { CalculoDoOrcamento } from '@/domain/orcamento/calculo'
 import type { OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { opcoesAtivas } from '@/domain/orcamento/item'
@@ -30,11 +31,11 @@ interface Props {
   /** Outra pessoa alterou antes: a janela oferece recarregar. */
   aoConflito: (mensagem: string) => void
   /**
-   * Ponto de extensão da T-65: recebe o job criado. Sem ele, só aparece o aviso curto "Job N criado". A janela
-   * "Job criado" (pasta, perguntas, nomes ORG, Cancelar aprovação) entra aqui, sem mexer no resto do botão.
+   * Recebe o job criado e o que a janela "Job criado" (T-65) mostra: pasta, nomes ORG e observações. Sem ele, só
+   * aparece o aviso curto "Job N criado".
    * Quando é chamado, o job JÁ foi criado no banco: não desfaz nada e erros daqui não contam como falha da aprovação.
    */
-  aoAprovado?: (job: JobCriado) => void
+  aoAprovado?: (job: JobCriado, dados: DadosDoJobCriado) => void
 }
 
 type Fase = { tipo: 'fechado' } | { tipo: 'opcao' } | { tipo: 'prazo'; indice: number | null }
@@ -161,7 +162,8 @@ export function BotaoAprovar({
       avisar(`Job ${job.numero} criado`)
       // O job já existe aqui: um erro da extensão não pode virar "não foi possível aprovar".
       try {
-        aoAprovado?.(job)
+        const cliente = cad.clientes.find((c) => c.id === orc.clienteId)?.nome ?? null
+        aoAprovado?.(job, dadosDoJobCriado(job.numero, orc, cliente, indice))
       } catch {
         avisar('O job foi criado, mas a janela de conferência não abriu.')
       }
