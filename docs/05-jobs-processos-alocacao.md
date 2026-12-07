@@ -18,7 +18,7 @@ Regra do protótipo (`modeloIt` no código):
   4. TRD, REV;
   5. EDT e CONF EDT, se a formatação for Editoração (não juramentada);
   6. LEG, se a legendagem vier **depois**;
-  7. FIN;
+  7. FIN, exceto na certificada;
   8. CERT, se for certificada;
   9. ASS, se for juramentada; depois RF, APOST e/ou CDT conforme a entrega.
 - **Idioma raro na juramentada**: qualquer origem fora de português, inglês, espanhol, francês e italiano. O tradutor externo faz preparação e tradução; a equipe só revisa. Etapas: TRD, REV, FIN, ASS.
