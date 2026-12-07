@@ -4,21 +4,30 @@ import { useAviso } from '@/app/ui'
 import type { ClienteCadastro } from '@/domain/clientes'
 import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import type { EstadoDoFormulario } from '@/domain/orcamento/formulario'
-import { faltaParaReservar, tipoDoCliente } from '@/domain/orcamento/formularioCabecalho'
+import { clienteDoEstado, faltaParaReservar, tipoDoCliente } from '@/domain/orcamento/formularioCabecalho'
 import {
   aplicarGravacao,
   aplicarReserva,
   comClienteCadastrado,
+  comExternosCadastrados,
   comSolicitanteCadastrado,
   envioDoFormulario,
+  externosParaCriar,
   type FaltaMostrada,
+  formaQueViraDoCliente,
   prepararParaSalvar,
   traduzirErroDaGravacao,
 } from '@/domain/orcamento/formularioGravacao'
 import { nomeDaPasta } from '@/domain/orcamento/transicoes'
 import type { CampoDaFalta } from '@/domain/orcamento/validacao'
-import { acrescentarSolicitante, criarClientePendente, reservarNumeroOrcamento } from '@/lib/orcamentoFuncoes'
+import {
+  acrescentarSolicitante,
+  criarClientePendente,
+  criarExternoPendente,
+  reservarNumeroOrcamento,
+} from '@/lib/orcamentoFuncoes'
 import { useSalvarOrcamento } from '@/lib/orcamentos'
+import { salvarFormaDoCliente } from '@/lib/valoresDoOrcamento'
 import { apagarRascunho } from './useRascunho'
 
 interface Parametros {
@@ -103,6 +112,23 @@ export function useGravarOrcamento(p: Parametros) {
         p.definirEstado(e)
         void qc.invalidateQueries({ queryKey: ['clientes'] })
       }
+      // V13: fornecedor e intérprete digitados sem cadastro viram externos pendentes, um de cada vez; cada id fica no
+      // estado na hora, então uma nova tentativa (clique duplo, falha no meio) não cria o mesmo externo outra vez.
+      const novos = externosParaCriar(e)
+      for (const x of novos) {
+        const criado = await criarExternoPendente(x.nome, x.categoria, x.par ?? undefined)
+        e = comExternosCadastrados(
+          e,
+          x.onde === 'destino'
+            ? { destinos: [{ id: x.id, fornecedorId: criado.id }] }
+            : { interpretes: [{ id: x.id, pessoaId: criado.id }] },
+        )
+        p.definirEstado(e)
+      }
+      if (novos.length) {
+        void qc.invalidateQueries({ queryKey: ['externos'] })
+        void qc.invalidateQueries({ queryKey: ['pessoas'] })
+      }
       const dados = envioDoFormulario(e, calcularOrcamento(e, p.contextoDoCalculo(e)))
       const g = await salvarOrcamento.mutateAsync({ dados, atualizadoEmLido: e.orc.atualizadoEm })
       gravado.current = true
@@ -113,6 +139,17 @@ export function useGravarOrcamento(p: Parametros) {
       apagarRascunho(p.pessoaId, null)
       const numero = g.numero ?? e.orc.numeroLegado
       avisar(numero ? `Orçamento ${numero} salvo` : 'Orçamento salvo')
+      // V24: a forma de pagamento escolhida vira a do cliente. O orçamento já está salvo: se isto falhar, só avisa.
+      const cliente = clienteDoEstado(e, p.clientes)
+      const forma = formaQueViraDoCliente(e, cliente)
+      if (cliente && forma) {
+        try {
+          await salvarFormaDoCliente(cliente.id, forma)
+          void qc.invalidateQueries({ queryKey: ['clientes'] })
+        } catch {
+          avisar('Não foi possível atualizar a forma de pagamento do cliente.')
+        }
+      }
       p.aoSalvar()
     } catch (e) {
       falhou(e)
