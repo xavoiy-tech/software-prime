@@ -6,7 +6,7 @@ Definido em 05/12/2026 (T-01). Objetivo: qualidade com o menor custo de tokens. 
 
 | Quem | Onde | Faz |
 |---|---|---|
-| **Desenvolvedor** | conversa só com o gerente | decide escopo, autoriza integração e deploy, repassa perguntas e aceites da Fernanda |
+| **Desenvolvedor** | conversa só com o gerente | decide escopo, autoriza deploy e banco de produção (integrar PR aprovado já está autorizado: `.claude/agents/gerente.md`), repassa perguntas e aceites da Fernanda |
 | **Gerente** (sessão principal) | checkout principal, branch `main` | registra tarefas, despacha agentes e sessões, confere portões, integra PRs |
 | **Planejador** | main | escreve o plano na spec `gestao/tarefas/T-xx.md` |
 | **Executor** | worktree própria, branch `T-xx-...` | implementa, commita, abre o PR |
@@ -48,7 +48,7 @@ Tarefas independentes podem rodar em paralelo, cada uma numa sessão ou worktree
 
 Tarefa que cria tabela acrescenta o bloco de dados de teste da homologação (`scripts/dados-teste/blocos/_modelo.mjs`: um arquivo de bloco, as fixtures inventadas e uma linha em `blocos/index.mjs`), para as telas novas já aparecerem preenchidas com `npm run dados-teste`.
 
-Tarefa que cria tabela, política ou função executável por `authenticated` acrescenta também o **caso de permissão** (`scripts/rls/casos/`, T-04): a matriz de quem lê, insere e altera cada tabela por perfil (conferida com `docs/14` §3.1). O `npm run verify` falha se faltar caso para uma tabela ou função das migrações. Quem aplica a migração na homologação continua sendo o executor da tarefa, com autorização, **antes** de abrir o PR; o CI não aplica nada. O teste só enxerga o que já está na homologação: se a migração cria tabela ou função nova e foi esquecida, ele avisa; **se ela só muda política ou permissão de tabela que já existe (por exemplo, afrouxa uma política ou abre `delete`), o teste não percebe** e o job fica verde sem testar a mudança. Por isso, em todo PR que mexe em `supabase/migrations/`, o executor aplica a migração na homologação antes do PR e registra no corpo do PR "Migração aplicada na homologação em <data>" (o `npm run pr -- abrir` deixa a linha para preencher); o revisor confere essa linha.
+Tarefa que cria tabela, política ou função executável por `authenticated` acrescenta também o **caso de permissão** (`scripts/rls/casos/`, T-04): a matriz de quem lê, insere e altera cada tabela por perfil (conferida com `docs/14` §3.1). O `npm run verify` falha se faltar caso para uma tabela ou função das migrações. Quem aplica a migração na homologação continua sendo o executor da tarefa (homologação já autorizada), **antes** de abrir o PR; o CI não aplica nada. O teste só enxerga o que já está na homologação: se a migração cria tabela ou função nova e foi esquecida, ele avisa; **se ela só muda política ou permissão de tabela que já existe (por exemplo, afrouxa uma política ou abre `delete`), o teste não percebe** e o job fica verde sem testar a mudança. Por isso, em todo PR que mexe em `supabase/migrations/`, o executor aplica a migração na homologação antes do PR e registra no corpo do PR "Migração aplicada na homologação em <data>" (o `npm run pr -- abrir` deixa a linha para preencher); o revisor confere essa linha.
 
 **Testes de comportamento do banco (T-52).** O teste de permissões só confere quem pode; o que a função faz (estados, número que volta, auditoria, duplicidade) tem dois testes à parte, **fora do CI de PR** (precisam da homologação), e quem mexer nas funções do orçamento, em `orcamento_travar`, nas travas de aviso (`pg_advisory_xact_lock`), na numeração (`proximo_numero`), em `orcamento_tem_job` ou nas tabelas e funções do job (T-60: gatilhos, `job_travar`) os roda antes de abrir o PR e registra o resultado no corpo do PR:
 - `npm run teste:banco`: roda `scripts/testes-banco/orcamento-funcoes.sql`, `scripts/testes-banco/jobs.sql`, `scripts/testes-banco/avisos.sql` (T-61: `avisar`, o gatilho, `marcar_avisos_lidos`, `meus_avisos` e os privilégios) e `scripts/testes-banco/aprovacao.sql` (T-63: aprovar, desfazer, janela "Job criado", documento final, regra do job desfeito sem número) na homologação, numa transação que termina em `rollback` (nada fica gravado; o script recusa arquivo sem `rollback`). Mostra só a primeira falha ("FALHOU: ..."). Tarefa nova que cria função do banco com regra de estado acrescenta o seu arquivo `.sql` em `scripts/testes-banco/` e na lista de `rodar.mjs`.
@@ -66,6 +66,8 @@ Tarefa que cria tabela, política ou função executável por `authenticated` ac
 | **P4 Fernanda** | só se o PR tem `precisa-fernanda` (mudou `src/app/`, estilos, `public/`) | Fernanda, na prévia cujo link está no comentário do PR, guiada pelo "O que a Fernanda testa" | 0 | aceite de negócio |
 
 Os rótulos são postos automaticamente por `npm run pr -- abrir`. `npm run pr -- integrar <n>` só faz o merge se: título `T-xx:`, todos os checks verdes, sem conflito, `revisado` quando há `precisa-revisao`, e `aprovado-fernanda` quando há `precisa-fernanda`.
+
+Enquanto durar a migração do protótipo, o aceite visual (P4) fica adiado: o gerente põe `aprovado-fernanda` com o comentário "Conferência visual adiada (T-31).".
 
 ### Guardas (`scripts/guardas.mjs`)
 Substituem leitura de código pelo revisor:

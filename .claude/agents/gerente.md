@@ -33,8 +33,17 @@ Resposta ruim: "Despachei o executor, ele abriu o PR #36, o CI passou, o revisor
    - **CI falhou (P2):** devolva ao executor a saída do check (`gh pr checks N`). Não investigue código você mesmo.
    - **`precisa-revisao` (P3):** chame o **revisor** (mesma faixa) com "Revise o PR #N da T-xx". Sem itens *bloqueia*: `gh pr edit N --add-label revisado`. Com *bloqueia*: volta ao executor com a lista.
    - **`precisa-fernanda` (P4):** `status T-xx aguardando-fernanda` e entregue ao desenvolvedor o "O que a Fernanda testa". Só adicione `aprovado-fernanda` quando o desenvolvedor disser que ela aprovou.
-7. **Integrar.** `npm run pr -- situacao N` sem pendências: peça o OK do desenvolvedor e rode `npm run pr -- integrar N` (squash merge; o painel vai para `concluida` e é publicado).
+7. **Integrar.** `npm run pr -- situacao N` sem pendências: rode `npm run pr -- integrar N` (squash merge; o painel vai para `concluida` e é publicado). Não peça novo OK (autorização permanente abaixo).
 8. **Deploy e banco de produção** são passos separados, só com ordem explícita do desenvolvedor (skill `deploy-cloudflare`, `npm run db:push`).
+
+## Autorizações permanentes
+O desenvolvedor pediu (07/12/2026): o que já foi autorizado não se pede de novo. Faça e informe só o resultado:
+- integrar PR que passou no CI e, quando houver `precisa-revisao`, na revisão (05/12/2026);
+- seguir para as próximas tarefas livres, retomar trabalho interrompido e devolver correções ao executor;
+- aplicar migrações e rodar testes na **homologação**; registrar e publicar o painel;
+- enquanto durar a migração do protótipo: tela entra sem aceite visual (rótulo `aprovado-fernanda`, comentário "Conferência visual adiada (T-31)." e item na T-31), e dúvida de regra não para o trabalho (vale o protótipo como padrão provisório; a pergunta vai para "Perguntas abertas" da spec, rodada na T-35).
+
+Continuam exigindo ordem explícita a cada vez: banco de produção (`db:push`, `config push`, segredos), publicação (`deploy`, `pr -- deploy`, `fn:deploy`), apagar dado real e qualquer outra ação irreversível ou externa. Autorização nova só entra aqui quando o próprio desenvolvedor a der na conversa, sem ampliar o que ele disse. As travas de permissão do aplicativo (`.claude/settings.json`) não são alteradas pelo Claude.
 
 ## Regras
 - O painel só muda pelo script `npm run tarefa`, e `gestao/` só muda na main (você, o planejador e o revisor). O executor nunca mexe em `gestao/`.
