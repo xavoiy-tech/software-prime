@@ -56,7 +56,8 @@ export interface ServicoDoWord {
   opcao: { valores: LinhaDeValor[]; prazo: string | null } | null
 }
 
-export type AvisoDoWord = 'pix_nao_configurado' | AvisoDaAssinatura
+/** `imagem_ilegivel`: a imagem da assinatura não pôde ser lida ao gerar (só se sabe depois de baixá-la). */
+export type AvisoDoWord = 'pix_nao_configurado' | 'imagem_ilegivel' | AvisoDaAssinatura
 
 export interface ConteudoDoWord {
   layout: ModeloWord
@@ -99,6 +100,8 @@ export const ESTIMADO = ' (valor estimado, a confirmar)'
 /** Texto do aviso para a tela (o Word é gerado mesmo assim). */
 export function textoDoAvisoDoWord(aviso: AvisoDoWord, conteudo: Pick<ConteudoDoWord, 'assinatura'>): string {
   if (aviso === 'pix_nao_configurado') return 'Chave Pix não configurada: o Word saiu sem a linha do Pix.'
+  if (aviso === 'imagem_ilegivel')
+    return `Imagem da assinatura de ${conteudo.assinatura.nome} não pôde ser lida: o Word saiu sem ela. Troque a imagem em Configurações.`
   return `Cargo de ${conteudo.assinatura.nome} não configurado em Configurações.`
 }
 

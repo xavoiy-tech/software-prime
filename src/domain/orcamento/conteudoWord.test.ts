@@ -357,5 +357,8 @@ describe('prévia e assinatura (R13, R4)', () => {
     expect(c.assinatura).toEqual({ nome: 'Bruno Lima', cargo: null, temImagem: true })
     expect(c.avisos).toEqual(['cargo_nao_configurado'])
     expect(textoDoAvisoDoWord('cargo_nao_configurado', c)).toBe('Cargo de Bruno Lima não configurado em Configurações.')
+    expect(textoDoAvisoDoWord('imagem_ilegivel', c)).toBe(
+      'Imagem da assinatura de Bruno Lima não pôde ser lida: o Word saiu sem ela. Troque a imagem em Configurações.',
+    )
   })
 })

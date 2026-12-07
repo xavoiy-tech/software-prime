@@ -7,19 +7,15 @@
  */
 import type { QueryClient } from '@tanstack/react-query'
 import type { ModeloWord } from '@/domain/configuracao'
-import type { ConteudoDoWord } from '@/domain/orcamento/conteudoWord'
+import type { AvisoDoWord, ConteudoDoWord } from '@/domain/orcamento/conteudoWord'
 import { supabase } from '../supabase'
+import { ErroDoWord, FALHA_AO_GERAR } from './erros'
 import { dimensoesDaImagem } from './imagem'
 import { abrirPacote } from './pacote'
 import { preencherModeloWord } from './preencherModelo'
 
 const BUCKET = 'modelos'
 const TIPO_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-
-/** Erro com texto pronto para a tela. */
-export class ErroDoWord extends Error {}
-
-export const FALHA_AO_GERAR = 'Não foi possível gerar o Word. Tente de novo.'
 
 /** Bytes de um objeto do bucket; guardados na sessão (cada envio é um objeto novo, então nunca ficam velhos). */
 function bytesDoBucket(qc: QueryClient, caminho: string): Promise<Uint8Array> {
@@ -58,11 +54,12 @@ export interface PedidoDoWord {
 }
 
 /**
- * Baixa, preenche, registra e entrega. Falha no registro (por exemplo, número diferente do orçamento ou sem
+ * Baixa, preenche, registra e entrega. Devolve os avisos que só se sabem ao gerar (imagem ilegível). Falha no registro (por exemplo, número diferente do orçamento ou sem
  * permissão) = o arquivo não é entregue.
  */
-export async function gerarWord(qc: QueryClient, p: PedidoDoWord): Promise<void> {
+export async function gerarWord(qc: QueryClient, p: PedidoDoWord): Promise<AvisoDoWord[]> {
   let bytes: Uint8Array
+  const avisos: AvisoDoWord[] = []
   try {
     const partes = abrirPacote(await bytesDoBucket(qc, p.modeloPath))
     if (!partes)
@@ -72,6 +69,7 @@ export async function gerarWord(qc: QueryClient, p: PedidoDoWord): Promise<void>
       const b = await bytesDoBucket(qc, p.imagemPath)
       const dimensoes = dimensoesDaImagem(b)
       imagem = dimensoes ? { bytes: b, dimensoes } : null
+      if (!dimensoes) avisos.push('imagem_ilegivel')
     }
     bytes = preencherModeloWord(partes, p.conteudo, imagem)
   } catch (e) {
@@ -88,4 +86,5 @@ export async function gerarWord(qc: QueryClient, p: PedidoDoWord): Promise<void>
   })
   if (error) throw new ErroDoWord(FALHA_AO_GERAR)
   entregar(bytes, p.nomeArquivo)
+  return avisos
 }

@@ -14,6 +14,7 @@ import {
 import { useAssinaturas, useConfiguracaoEmpresa } from '@/lib/configuracao'
 import { usePessoas } from '@/lib/equipe'
 import { useModelosWord } from '@/lib/modelosWord'
+import { ErroDoWord, FALHA_AO_GERAR } from '@/lib/word/erros'
 
 export const MODELO_NAO_ENVIADO = 'O modelo de Word ainda não foi enviado. A coordenação envia em Configurações.'
 
@@ -96,13 +97,11 @@ export function BotaoWord({ perfil, temJob, entrada, aoFaltar }: Props) {
     setGerando(true)
     try {
       const { gerarWord } = await import('@/lib/word/gerarWord')
-      await gerarWord(qc, { orcamentoId, ...r.pedido, modeloPath: arquivo })
+      const naGeracao = await gerarWord(qc, { orcamentoId, ...r.pedido, modeloPath: arquivo })
       avisar('Orçamento em Word gerado')
-      setAvisos(r.pedido.conteudo.avisos.map((a) => textoDoAvisoDoWord(a, r.pedido.conteudo)))
+      setAvisos([...r.pedido.conteudo.avisos, ...naGeracao].map((a) => textoDoAvisoDoWord(a, r.pedido.conteudo)))
     } catch (erro) {
-      setMensagem(
-        erro instanceof Error && erro.message ? erro.message : 'Não foi possível gerar o Word. Tente de novo.',
-      )
+      setMensagem(erro instanceof ErroDoWord ? erro.message : FALHA_AO_GERAR)
     } finally {
       ocupado.current = false
       setGerando(false)
