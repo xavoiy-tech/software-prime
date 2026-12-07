@@ -563,6 +563,13 @@ export interface PadroesDoCartorio {
   acrescimoPct: number
 }
 
+/** Os padrões do cartório (configuração da empresa) no formato que a tela lê. */
+export function padroesDoCartorio(
+  p: Pick<ParametrosDeCalculo, 'padraoApostila' | 'padraoReconhecimento' | 'acrescimoCartorioPct'>,
+): PadroesDoCartorio {
+  return { apostila: p.padraoApostila, reconhecimento: p.padraoReconhecimento, acrescimoPct: p.acrescimoCartorioPct }
+}
+
 export interface ExtraDaTela {
   tipo: 'cdt' | 'apostila' | 'reconhecimento' | 'taxa_servico' | 'envio'
   rotulo: string
@@ -915,10 +922,10 @@ export function taxasNaMoeda(
 // Pagamento (V23, V24)
 
 /** As condições ativas mais a atual, mesmo desativada (V23). */
-export function condicoesDaLista(
-  condicoes: ReadonlyArray<CondicaoPagamento & { ativo: boolean }>,
+export function condicoesDaLista<T extends CondicaoPagamento & { ativo: boolean }>(
+  condicoes: readonly T[],
   atual: string | null,
-): CondicaoPagamento[] {
+): T[] {
   return condicoes.filter((c) => c.ativo || c.codigo === atual)
 }
 
@@ -933,4 +940,18 @@ export function formasDaLista<T extends { codigo: string; ativo: boolean }>(
 /** O rótulo de uma condição na lista (a atual desativada ganha a marca). */
 export function rotuloDaCondicao(c: CondicaoPagamento & { ativo?: boolean }): string {
   return c.ativo === false ? `${c.nome} (desativada)` : c.nome
+}
+
+/**
+ * O campo que a condição escolhida pede ao lado (mesma regra de `normalizarCondicao`): "Outro prazo" pede o texto
+ * ("Especificar"); faturamento mensal (ou condição sem dias fixos) pede os dias ("Prazo (dias)"); as demais, nada.
+ */
+export function campoExtraDaCondicao(
+  codigo: string | null,
+  condicoes: readonly CondicaoPagamento[],
+): 'texto' | 'dias' | null {
+  const c = condicoes.find((x) => x.codigo === codigo)
+  if (!c) return null
+  if (c.codigo === 'outro') return 'texto'
+  return c.modo === 'mensal' || c.dias === null ? 'dias' : null
 }

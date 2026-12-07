@@ -12,6 +12,7 @@ import {
   externosParaCriar,
   FRASE_JA_SALVO,
   faltaAindaVale,
+  formaQueViraDoCliente,
   prepararParaSalvar,
   traduzirErroDaGravacao,
 } from './formularioGravacao'
@@ -248,6 +249,26 @@ describe('fornecedores e intérpretes digitados (T-56, R27)', () => {
     expect(c.orc.itens[1].destinos[0].cotacao?.interpretes[0]).toMatchObject({ pessoaId: 'p1', pessoaNome: null })
     expect(externosParaCriar(c)).toEqual([])
     expect(comExternosCadastrados(c, {})).toBe(c)
+  })
+})
+
+describe('forma de pagamento que vira a do cliente (V24)', () => {
+  const comForma = (forma: string | null) => {
+    const e = estado([])
+    return { ...e, orc: { ...e.orc, formaPagamento: forma } }
+  }
+  const cliente = (tipo: 'pj' | 'pf', formaPagamento: string | null) => ({ id: 'c1', tipo, formaPagamento })
+
+  it('forma diferente da do cliente (ou cliente sem forma) vira a do cliente', () => {
+    expect(formaQueViraDoCliente(comForma('pix'), cliente('pj', 'ted'))).toBe('pix')
+    expect(formaQueViraDoCliente(comForma('pix'), cliente('pj', null))).toBe('pix')
+  })
+
+  it('igual, vazia, pessoa física ou sem cliente cadastrado: nada a gravar', () => {
+    expect(formaQueViraDoCliente(comForma('pix'), cliente('pj', 'pix'))).toBeNull()
+    expect(formaQueViraDoCliente(comForma(null), cliente('pj', 'ted'))).toBeNull()
+    expect(formaQueViraDoCliente(comForma('pix'), cliente('pf', 'ted'))).toBeNull()
+    expect(formaQueViraDoCliente(comForma('pix'), null)).toBeNull()
   })
 })
 

@@ -11,6 +11,7 @@ import {
   ajustesDoTotal,
   apostilamentoDoItem,
   avisoDoNome,
+  campoExtraDaCondicao,
   categoriaDoServico,
   condicoesDaLista,
   type ExternoParaLista,
@@ -709,6 +710,18 @@ describe('listas de pagamento', () => {
   it('condições ativas mais a atual, mesmo desativada', () => {
     expect(condicoesDaLista(condicoes, null).map((c) => c.codigo)).toEqual(['a'])
     expect(condicoesDaLista(condicoes, 'b').map((c) => c.codigo)).toEqual(['a', 'b'])
+  })
+  it('o campo ao lado da condição: texto em "Outro prazo", dias no faturamento mensal, nada nas outras', () => {
+    const lista = [
+      { codigo: 'a', nome: 'À vista', modo: 'antecipado' as const, dias: 0, foraOMes: false },
+      { codigo: 'mensal', nome: 'Faturamento mensal', modo: 'mensal' as const, dias: null, foraOMes: false },
+      { codigo: 'outro', nome: 'Outro prazo', modo: 'nota' as const, dias: null, foraOMes: false },
+    ]
+    expect(campoExtraDaCondicao('outro', lista)).toBe('texto')
+    expect(campoExtraDaCondicao('mensal', lista)).toBe('dias')
+    expect(campoExtraDaCondicao('a', lista)).toBeNull()
+    expect(campoExtraDaCondicao(null, lista)).toBeNull()
+    expect(campoExtraDaCondicao('desconhecida', lista)).toBeNull()
   })
   it('formas ativas mais a atual', () => {
     const formas = [

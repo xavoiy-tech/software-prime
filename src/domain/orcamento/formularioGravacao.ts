@@ -9,6 +9,7 @@
  * - Erro de uma segunda gravação depois do sucesso não aparece (a tela guarda o primeiro sucesso).
  */
 
+import type { ClienteCadastro } from '../clientes'
 import type { CategoriaExterno } from '../externos'
 import { prazoSoInterpretacao } from '../prazo-orcamento'
 import type { CalculoDoOrcamento } from './calculo'
@@ -146,6 +147,19 @@ export function comExternosCadastrados(
     }),
   }))
   return { ...estado, orc: { ...estado.orc, itens } }
+}
+
+/**
+ * V24 (provisório, pergunta F5): a forma de pagamento do orçamento passa a ser a do cliente depois de salvar quando
+ * é outra. Não vale para pessoa física, nem sem cliente cadastrado, nem sem forma escolhida. Devolve a forma a gravar.
+ */
+export function formaQueViraDoCliente(
+  estado: EstadoDoFormulario,
+  cliente: Pick<ClienteCadastro, 'id' | 'tipo' | 'formaPagamento'> | null,
+): string | null {
+  const forma = estado.orc.formaPagamento
+  if (!forma || !cliente || cliente.tipo === 'pf') return null
+  return forma === cliente.formaPagamento ? null : forma
 }
 
 /** Depois de salvar: id, número, `atualizado_em` e os ids das opções gravadas. */
