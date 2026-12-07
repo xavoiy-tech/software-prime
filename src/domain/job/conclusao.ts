@@ -673,7 +673,10 @@ export function avisoDeJaConcluidas(
   const avisos = pedidas.flatMap((a) => {
     const gravada = parteDoJob(nova, a.parteId)?.parte
     const por = quem.concluidasPor.get(a.parteId)
-    return gravada && por !== undefined && por !== quem.contexto.pessoaId ? [jaConcluida(nova, a, gravada, quem)] : []
+    if (!gravada || por === undefined) return []
+    // As que este Salvar concluiu estão no meu nome e com o meu número; o resto veio de outro lugar.
+    const deOutra = por !== quem.contexto.pessoaId || numeroDiferente(a, gravada)
+    return deOutra ? [jaConcluida(nova, a, gravada, quem)] : []
   })
   const texto = avisos.length > 0 ? avisos : ['Um dos serviços já estava concluído. Confira antes de fechar.']
   return [...texto, MSG_RESTO_GRAVADO].join(' ')
