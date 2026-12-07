@@ -2512,6 +2512,103 @@ export type Database = {
           },
         ]
       }
+      prazo_historico: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          de_data: string | null
+          de_hora: string | null
+          id: string
+          job_id: string
+          motivo: string
+          origem: Database["public"]["Enums"]["prazo_origem"]
+          para_data: string
+          para_hora: string | null
+          parte_id: string | null
+          respondido_em: string | null
+          respondido_por: string | null
+          situacao: Database["public"]["Enums"]["prazo_situacao"]
+          solicitado_em: string
+          solicitado_por: string | null
+          standby_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          de_data?: string | null
+          de_hora?: string | null
+          id?: string
+          job_id: string
+          motivo: string
+          origem: Database["public"]["Enums"]["prazo_origem"]
+          para_data: string
+          para_hora?: string | null
+          parte_id?: string | null
+          respondido_em?: string | null
+          respondido_por?: string | null
+          situacao: Database["public"]["Enums"]["prazo_situacao"]
+          solicitado_em?: string
+          solicitado_por?: string | null
+          standby_id?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          de_data?: string | null
+          de_hora?: string | null
+          id?: string
+          job_id?: string
+          motivo?: string
+          origem?: Database["public"]["Enums"]["prazo_origem"]
+          para_data?: string
+          para_hora?: string | null
+          parte_id?: string | null
+          respondido_em?: string | null
+          respondido_por?: string | null
+          situacao?: Database["public"]["Enums"]["prazo_situacao"]
+          solicitado_em?: string
+          solicitado_por?: string | null
+          standby_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prazo_historico_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prazo_historico_parte_id_fkey"
+            columns: ["parte_id"]
+            isOneToOne: false
+            referencedRelation: "job_etapa_partes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prazo_historico_respondido_por_fkey"
+            columns: ["respondido_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prazo_historico_solicitado_por_fkey"
+            columns: ["solicitado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prazo_historico_standby_id_fkey"
+            columns: ["standby_id"]
+            isOneToOne: false
+            referencedRelation: "standby_periodos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       regras_cobranca: {
         Row: {
           ativo: boolean
@@ -2591,6 +2688,74 @@ export type Database = {
             columns: ["pessoa_id"]
             isOneToOne: false
             referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      standby_periodos: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          dias_uteis_parados: number | null
+          dias_uteis_prorrogados: number
+          encerrado_por: string | null
+          fim: string | null
+          id: string
+          iniciado_por: string | null
+          inicio: string
+          job_id: string
+          motivo: string
+          prorrogacao_aplicada_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          dias_uteis_parados?: number | null
+          dias_uteis_prorrogados?: number
+          encerrado_por?: string | null
+          fim?: string | null
+          id?: string
+          iniciado_por?: string | null
+          inicio: string
+          job_id: string
+          motivo: string
+          prorrogacao_aplicada_em?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          dias_uteis_parados?: number | null
+          dias_uteis_prorrogados?: number
+          encerrado_por?: string | null
+          fim?: string | null
+          id?: string
+          iniciado_por?: string | null
+          inicio?: string
+          job_id?: string
+          motivo?: string
+          prorrogacao_aplicada_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "standby_periodos_encerrado_por_fkey"
+            columns: ["encerrado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "standby_periodos_iniciado_por_fkey"
+            columns: ["iniciado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "standby_periodos_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
             referencedColumns: ["id"]
           },
         ]
@@ -2848,6 +3013,29 @@ export type Database = {
       eh_consultor_do_job: { Args: { p_job_id: string }; Returns: boolean }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }
       eh_executor_da_parte: { Args: { p_parte_id: string }; Returns: boolean }
+      entrar_standby: {
+        Args: { p_job_id: string; p_motivo: string; p_periodo_id?: string }
+        Returns: {
+          atualizado_em: string
+          criado_em: string
+          dias_uteis_parados: number | null
+          dias_uteis_prorrogados: number
+          encerrado_por: string | null
+          fim: string | null
+          id: string
+          iniciado_por: string | null
+          inicio: string
+          job_id: string
+          motivo: string
+          prorrogacao_aplicada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "standby_periodos"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       etapa_dividida: { Args: { p_etapa_id: string }; Returns: boolean }
       executor_principal_da_etapa: {
         Args: { p_etapa_id: string }
@@ -2892,6 +3080,48 @@ export type Database = {
       job_em_standby: { Args: { p_job_id: string }; Returns: boolean }
       job_motivo_standby: { Args: { p_job_id: string }; Returns: string }
       job_para_executor: { Args: { p_job_id: string }; Returns: Json }
+      job_para_standby: {
+        Args: { p_job_id: string }
+        Returns: {
+          aprovacao_desfeita_em: string | null
+          aprovacao_desfeita_por: string | null
+          aprovado_em: string
+          aprovado_por: string | null
+          arquivos_renomeados: boolean
+          atualizado_em: string
+          cancelado_em: string | null
+          criado_em: string
+          criado_por: string | null
+          documento_final_recebido_em: string | null
+          id: string
+          id_legado: string | null
+          imposto_pct: number | null
+          liberado_em: string | null
+          liberado_por: string | null
+          motivo_cancelamento: string | null
+          numero: number | null
+          opcao_id: string | null
+          orcamento_aprovado: Json | null
+          orcamento_id: string
+          origem: Database["public"]["Enums"]["origem_registro"]
+          pasta_transferida: boolean
+          pedido_compra: string | null
+          prazo: string | null
+          prazo_cliente: string | null
+          prazo_hora: string | null
+          prazo_tipo: Database["public"]["Enums"]["prazo_tipo"] | null
+          previsao_recebimento: string | null
+          pronto_em: string | null
+          pronto_por: string | null
+          valor_revisto_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "jobs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       job_travar: {
         Args: { p_atualizado_em_esperado?: string; p_job_id: string }
         Returns: {
@@ -3187,6 +3417,35 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      prorrogar_standby: {
+        Args: {
+          p_dias: number
+          p_hoje: string
+          p_periodo_id: string
+          p_prazo_de: string
+          p_prazo_para: string
+        }
+        Returns: {
+          atualizado_em: string
+          criado_em: string
+          dias_uteis_parados: number | null
+          dias_uteis_prorrogados: number
+          encerrado_por: string | null
+          fim: string | null
+          id: string
+          iniciado_por: string | null
+          inicio: string
+          job_id: string
+          motivo: string
+          prorrogacao_aplicada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "standby_periodos"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       proximo_numero: {
         Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
         Returns: number
@@ -3253,6 +3512,35 @@ export type Database = {
         }
       }
       rotulo_da_parte: { Args: { p_parte_id: string }; Returns: string }
+      sair_standby: {
+        Args: {
+          p_dias_uteis: number
+          p_hoje: string
+          p_job: Json
+          p_partes?: Json
+          p_periodo_id: string
+        }
+        Returns: {
+          atualizado_em: string
+          criado_em: string
+          dias_uteis_parados: number | null
+          dias_uteis_prorrogados: number
+          encerrado_por: string | null
+          fim: string | null
+          id: string
+          iniciado_por: string | null
+          inicio: string
+          job_id: string
+          motivo: string
+          prorrogacao_aplicada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "standby_periodos"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       salvar_alocacao: {
         Args: { p_etapas?: Json; p_job_id: string; p_partes?: Json }
         Returns: Json
@@ -3356,6 +3644,8 @@ export type Database = {
         | "antecipado"
         | "combinado"
       perfil: "coordenacao" | "comercial" | "financeiro" | "executor"
+      prazo_origem: "manual" | "standby" | "pedido"
+      prazo_situacao: "pendente" | "autorizado" | "recusado" | "aplicado"
       prazo_tipo: "ideal" | "fatal" | "data"
       regra_executor: "capacidade" | "qualquer_executor" | "juramentado_do_par"
       servico:
@@ -3566,6 +3856,8 @@ export const Constants = {
         "combinado",
       ],
       perfil: ["coordenacao", "comercial", "financeiro", "executor"],
+      prazo_origem: ["manual", "standby", "pedido"],
+      prazo_situacao: ["pendente", "autorizado", "recusado", "aplicado"],
       prazo_tipo: ["ideal", "fatal", "data"],
       regra_executor: ["capacidade", "qualquer_executor", "juramentado_do_par"],
       servico: [

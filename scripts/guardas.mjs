@@ -70,6 +70,10 @@ const SEM_AUDITORIA = [
   // Histórico só de inserção (docs/14 §14; T-66): cada linha já guarda quem gerou, quando, o número e o arquivo;
   // gatilho orcamento_documentos_imutavel recusa alterar e apagar.
   'orcamento_documentos',
+  // Histórico de prazo que o usuário vê (docs/14 §14; T-32 e T-73): cada linha já guarda de/para, quem e quando, e a
+  // mudança do prazo em si é auditada em jobs; ninguém grava direto pelo app. A T-74 (resposta a pedido altera
+  // linhas) reavalia auditar.
+  'prazo_historico',
 ]
 // Tabelas com dados bancários, Pix, CPF/CNPJ: auditoria só no modo sem valores (3º argumento true),
 // para esses dados nunca irem para o histórico (AGENTS.md regra 6, docs/14 §14).

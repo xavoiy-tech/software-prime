@@ -9,6 +9,7 @@
 import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { chavesDeValor } from '../../../src/domain/job/minhasTarefas'
+import { PERFIS_DO_STANDBY } from '../../../src/domain/job/standby'
 import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
 import { PERFIS_DO_TRABALHO } from '../../../src/domain/trabalho'
 
@@ -350,6 +351,31 @@ export const FUNCOES = [
     executam: PERFIS_DA_ALOCACAO,
     semSucesso: true,
   },
+  // T-73: stand by. Quem pode vem de PERFIS_DO_STANDBY (src/domain/job/standby.ts). Ids zerados: a coordenação passa
+  // da autorização e recebe "Job não encontrado." ou "Stand by não encontrado." (P0001) antes de gravar; os demais
+  // recebem 42501 antes de qualquer leitura. Recusas e gravações ficam em scripts/testes-banco/standby.sql.
+  ...[
+    ['entrar_standby', { p_job_id: ZERO, p_motivo: 'teste de permissão' }],
+    [
+      'prorrogar_standby',
+      { p_periodo_id: ZERO, p_hoje: '2000-01-03', p_dias: 1, p_prazo_de: '2000-01-03', p_prazo_para: '2000-01-04' },
+    ],
+    [
+      'sair_standby',
+      {
+        p_periodo_id: ZERO,
+        p_hoje: '2000-01-03',
+        p_dias_uteis: 0,
+        p_job: { prazo_de: null, prazo_para: null, prazo_cliente_de: null, prazo_cliente_para: null },
+      },
+    ],
+  ].map(([funcao, args]) => ({
+    funcao,
+    migracao: '20261207160000_standby.sql',
+    args,
+    executam: PERFIS_DO_STANDBY,
+    semSucesso: true,
+  })),
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',

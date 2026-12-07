@@ -307,6 +307,19 @@ export const TABELAS = [
     permiteInserir: NINGUEM,
     permiteAlterar: NINGUEM,
   }),
+  // T-73: stand by e histórico de prazo. Só se grava pelas funções (entrar_standby, prorrogar_standby, sair_standby):
+  // sem grant de insert/update para ninguém (42501). O executor recebe o stand by pela minhas_tarefas, não lê as
+  // tabelas. As linhas-testemunha vêm do job-12 do bloco "jobs" dos dados de teste.
+  ...['standby_periodos', 'prazo_historico'].map((tabela) =>
+    base('20261207160000_standby.sql', {
+      tabela,
+      colunaNula: 'motivo',
+      leitura: CCF,
+      permiteInserir: NINGUEM,
+      permiteAlterar: NINGUEM,
+      provisorio: ['financeiro'], // T-20 #10
+    }),
+  ),
 ]
 
 /** Tabelas que não precisam de caso, com o motivo (vazio hoje). */

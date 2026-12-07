@@ -226,6 +226,29 @@ try {
   )
   confere(avisos > 0 && avisos === pessoas, `K3 avisos "concluído": ${avisos} para ${pessoas} pessoa(s)`)
   resumo.K3 = `${n3} evento, ${avisos} aviso(s) para ${pessoas} pessoa(s)`
+
+  // K5 (T-73). Executor conclui × coordenação marca stand by: os dois travam o job. Ou a conclusão vem antes (e o job
+  // pronto fica parado) ou o stand by vem antes (e a conclusão é recusada sem gravar nada). Nunca as duas misturadas.
+  const c = await novoJob(consultorId, executorId)
+  const inicioC = await executor.rpc('iniciar_parte', { p_parte_id: c.parteId, p_atualizado_em: c.versao })
+  confere(!inicioC.error, `K5 iniciar: ${inicioC.error?.message}`)
+  const vC = await versaoDe(c.parteId)
+  const [parada, fim] = await Promise.all([
+    coordenacao.rpc('entrar_standby', { p_job_id: c.jobId, p_motivo: '[TESTE] concorrência' }),
+    executor.rpc('concluir_parte', { p_parte_id: c.parteId, p_atualizado_em: vC }),
+  ])
+  confere(!parada.error, `K5 entrar_standby: ${parada.error?.message}`)
+  confere(
+    !fim.error || fim.error.message === 'Job em stand by: não dá para concluir.',
+    `K5 concluir: ${fim.error?.message}`,
+  )
+  const n5 = eventos(c.parteId, 'concluir')
+  const concluidas = contar(
+    `select count(*) from public.job_etapa_partes where id = '${c.parteId}' and concluida_em is not null`,
+  )
+  const esperado = fim.error ? 0 : 1
+  confere(n5 === esperado && concluidas === esperado, `K5 misturado: ${n5} evento(s), ${concluidas} concluída(s)`)
+  resumo.K5 = fim.error ? 'stand by venceu (conclusão recusada)' : 'conclusão veio antes do stand by'
 } catch (e) {
   falhas.push(`erro inesperado: ${e.message}`)
 } finally {
@@ -240,6 +263,9 @@ try {
           `update public.job_etapa_partes p set executor_id = (select id from public.pessoas where usuario = 'rls.coordenacao') ` +
           `from public.job_etapas e where e.id = p.etapa_id and e.job_id in (${ids}) ` +
           `and p.executor_id = (select id from public.pessoas where usuario = 'rls.executor');\n` +
+          // stand by aberto pelo K5: encerra sem dias parados (nunca apaga)
+          `update public.standby_periodos set fim = greatest(inicio, (now() at time zone 'America/Sao_Paulo')::date), ` +
+          `dias_uteis_parados = 0 where job_id in (${ids}) and fim is null;\n` +
           `update public.jobs set cancelado_em = now(), motivo_cancelamento = '[TESTE] limpeza' ` +
           `where id in (${ids}) and cancelado_em is null;\n` +
           `commit;\n`,
