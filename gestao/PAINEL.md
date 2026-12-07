@@ -124,5 +124,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-113 | Registrar nas instruções as autorizações permanentes do desenvolvedor | doc |  | facil | concluida | [spec](tarefas/T-113.md) | #59 | 2026-12-07 |
 | T-114 | Checagem de permissões falha quando duas rodam ao mesmo tempo | fix | 1 | media | concluida |  | #69 | 2026-12-07 |
 | T-115 | Janela do orçamento abre com dados antigos guardados no navegador | fix | 2 | media | concluida |  | #71 | 2026-12-07 |
-| T-116 | Botão Alocar agora depois de aprovar o orçamento | feat | 3 | media | em-revisao |  |  | 2026-12-07 |
+| T-116 | Botão Alocar agora depois de aprovar o orçamento | feat | 3 | media | concluida |  | #75 | 2026-12-07 |
 <!-- tabela:fim -->
