@@ -203,6 +203,15 @@ export const FUNCOES = [
     executam: PERFIS_POR_FUNCAO.salvar_padrao_cartorio,
     semSucesso: true,
   },
+  // T-59: documento final do orçamento prévio. Id inexistente: a autorização e o formato passam e a função recusa
+  // "Orçamento não encontrado." na trava, antes de gravar qualquer coisa.
+  {
+    funcao: 'receber_documento_final',
+    migracao: '20261207130000_orcamento_documento_final.sql',
+    args: { p_orcamento_id: ZERO, p_dados: { id: ZERO }, p_valor_antes: null, p_valor_novo: 0 },
+    executam: PERFIS_POR_FUNCAO.receber_documento_final,
+    semSucesso: true,
+  },
   // Só calcula a chave de um nome (sem tocar em tabela): qualquer login executa. Mesmos casos do domínio.
   {
     funcao: 'chave_de_nome',
