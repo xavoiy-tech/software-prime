@@ -6,6 +6,7 @@
 //   semSucesso a chamada nunca pode terminar com sucesso (se terminar, a função gravou: o teste para)
 // Sem login e todos os não listados em `executam` precisam ser recusados (42501).
 
+import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
 
 const C = ['coordenacao']
@@ -252,6 +253,37 @@ export const FUNCOES = [
     migracao: '20261206220100_avisos_funcoes.sql',
     args: { p_tipo: 'nota', p_job_id: ZERO },
     executam: NINGUEM,
+    semSucesso: true,
+  },
+  // T-63: aprovação vira job. Quem pode vem de PERFIS_DA_APROVACAO (src/domain/job/aprovacao.ts). Ids zerados: a
+  // autorização passa (coordenação e comercial) e a função recusa "Orçamento não encontrado." / "Job não
+  // encontrado." (P0001) antes de gravar qualquer coisa; os demais recebem 42501. orcamento_copia não tem grant.
+  {
+    funcao: 'aprovar_orcamento',
+    migracao: '20261206230100_aprovacao_funcoes.sql',
+    args: { p_orcamento_id: ZERO, p_opcao_id: ZERO, p_etapas: [], p_prazo: {}, p_valor: '0.00' },
+    executam: PERFIS_DA_APROVACAO.aprovar_orcamento,
+    semSucesso: true,
+  },
+  {
+    funcao: 'desfazer_aprovacao',
+    migracao: '20261206230100_aprovacao_funcoes.sql',
+    args: { p_job_id: ZERO },
+    executam: PERFIS_DA_APROVACAO.desfazer_aprovacao,
+    semSucesso: true,
+  },
+  {
+    funcao: 'confirmar_job_criado',
+    migracao: '20261206230100_aprovacao_funcoes.sql',
+    args: { p_job_id: ZERO },
+    executam: PERFIS_DA_APROVACAO.confirmar_job_criado,
+    semSucesso: true,
+  },
+  {
+    funcao: 'marcar_documento_final_recebido',
+    migracao: '20261206230100_aprovacao_funcoes.sql',
+    args: { p_job_id: ZERO },
+    executam: PERFIS_DA_APROVACAO.marcar_documento_final_recebido,
     semSucesso: true,
   },
   {
