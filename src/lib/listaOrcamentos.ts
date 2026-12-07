@@ -50,6 +50,36 @@ export function useOrcamentosDaLista() {
   })
 }
 
+export interface JobDoOrcamento {
+  numero: number | null
+  aprovadoEm: string
+}
+
+/**
+ * Job ativo de cada orçamento (T-63): o que existe e não teve a aprovação desfeita. Coordenação, comercial e
+ * financeiro leem (RLS). Fica sob a chave dos orçamentos: invalidar a lista recarrega também os jobs.
+ */
+export function useJobsDosOrcamentos() {
+  return useQuery({
+    queryKey: [...CHAVE_ORCAMENTOS, 'jobs'],
+    queryFn: async (): Promise<Map<string, JobDoOrcamento>> => {
+      const porOrcamento = new Map<string, JobDoOrcamento>()
+      for (let de = 0; ; de += TAMANHO_PAGINA) {
+        const { data, error } = await supabase
+          .from('jobs')
+          .select('id, orcamento_id, numero, aprovado_em')
+          .is('aprovacao_desfeita_em', null)
+          .order('id')
+          .range(de, de + TAMANHO_PAGINA - 1)
+        if (error) throw error
+        for (const j of data) porOrcamento.set(j.orcamento_id, { numero: j.numero, aprovadoEm: j.aprovado_em })
+        if (data.length < TAMANHO_PAGINA) break
+      }
+      return porOrcamento
+    },
+  })
+}
+
 /** Idiomas como as regras do orçamento os leem (interno e conta palavras). */
 export function useCatalogoDeIdiomas() {
   return useQuery({

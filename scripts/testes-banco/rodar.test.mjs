@@ -18,4 +18,7 @@ describe('teste:banco só roda SQL que se desfaz', () => {
   it('o teste dos avisos se desfaz', () => {
     expect(desfazTudo(readFileSync(new URL('./avisos.sql', import.meta.url), 'utf8'))).toBe(true)
   })
+  it('o teste da aprovação se desfaz', () => {
+    expect(desfazTudo(readFileSync(new URL('./aprovacao.sql', import.meta.url), 'utf8'))).toBe(true)
+  })
 })

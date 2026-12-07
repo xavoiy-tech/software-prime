@@ -92,9 +92,13 @@ begin
   end if;
   select id into v_ext from public.pessoas where tipo = 'EXT' and ativo and perfil is null order by id limit 1;
   if v_ext is null then raise exception 'FALHOU: nenhum executor externo na homologação (npm run dados-teste)'; end if;
-  -- um job com parte e outro job diferente
+  -- um job ativo (com número) com parte e outro job diferente. Ativo: a homologação também tem jobs com a
+  -- aprovação desfeita (sem número), deixados pelo teste de concorrência da aprovação (T-63).
   select e.job_id, p.id into v_job2, v_parte2
-  from public.job_etapa_partes p join public.job_etapas e on e.id = p.etapa_id order by p.id limit 1;
+  from public.job_etapa_partes p join public.job_etapas e on e.id = p.etapa_id
+  join public.jobs j on j.id = e.job_id
+  where j.aprovacao_desfeita_em is null
+  order by p.id limit 1;
   select id into v_job1 from public.jobs where id <> v_job2 order by id limit 1;
   if v_job1 is null or v_job2 is null then raise exception 'FALHOU: faltam jobs na homologação (npm run dados-teste)'; end if;
 
