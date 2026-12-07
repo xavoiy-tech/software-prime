@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
+import { Sino } from '@/app/avisos/Sino'
 import { Botao, SeletorTema } from '@/app/ui'
 import { type Perfil, useAuth } from '@/lib/auth'
 
@@ -39,6 +40,7 @@ export function Shell() {
         </nav>
         <div className="quem">
           <SeletorTema />
+          {pessoa && <Sino pessoa={pessoa} />}
           {/* Gestão de logins: só coordenação; não é aba (T-19) */}
           {pessoa?.perfil === 'coordenacao' && <NavLink to="/acessos">Acessos</NavLink>}
           <span>{pessoa?.nome}</span>
