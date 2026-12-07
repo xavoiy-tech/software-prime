@@ -11,8 +11,9 @@ test.beforeAll(() => {
 
 async function abrirPrimeiroJob(page, usuario) {
   await entrar(page, usuario, SENHA)
-  await page.getByRole('link', { name: 'Jobs' }).click()
-  await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible()
+  // Só a aba do menu: os números da Visão Geral também são links cujo nome começa com "Jobs".
+  await page.getByRole('navigation').getByRole('link', { name: 'Jobs', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Jobs', exact: true })).toBeVisible()
   const linha = page.locator('table tbody tr').first()
   const vazio = page.locator('p.vazio')
   await expect(linha.or(vazio)).toBeVisible()
