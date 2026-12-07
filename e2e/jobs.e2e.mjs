@@ -1,6 +1,7 @@
 // Janela do job (T-70): a coordenação abre a janela de alocação; o comercial continua no resumo.
 // Usa os logins de teste rls.* da homologação. Só abre e fecha: nada é salvo.
 import { expect, test } from '@playwright/test'
+import { entrar } from './entrar.mjs'
 
 const SENHA = process.env.RLS_SENHA_TESTE
 
@@ -9,11 +10,7 @@ test.beforeAll(() => {
 })
 
 async function abrirPrimeiroJob(page, usuario) {
-  await page.goto('/')
-  await page.getByLabel('Usuário').fill(usuario)
-  await page.getByLabel('Senha').fill(SENHA)
-  await page.getByRole('button', { name: 'Entrar' }).click()
-  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+  await entrar(page, usuario, SENHA)
   await page.getByRole('link', { name: 'Jobs' }).click()
   await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible()
   const linha = page.locator('table tbody tr').first()

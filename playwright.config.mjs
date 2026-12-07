@@ -1,11 +1,14 @@
 // Testes de tela (T-09). Rodam só no CI, contra a versão construída com o Supabase de HOMOLOGAÇÃO.
 // Só leitura e navegação: nenhum teste grava dado. Não faz parte do `npm run verify`.
 import { defineConfig } from '@playwright/test'
+import { ESPERA } from './e2e/entrar.mjs'
 
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '*.e2e.mjs',
-  timeout: 30_000,
+  // Espera tolerante à lentidão da homologação (T-132): vale para toda conferência, não só para o login.
+  timeout: 90_000,
+  expect: { timeout: ESPERA },
   retries: 1,
   workers: 1,
   reporter: [['list']],
