@@ -10,6 +10,7 @@ import { Externos } from '@/app/externos/Externos'
 import { Jobs } from '@/app/jobs/Jobs'
 import { Login } from '@/app/Login'
 import { Orcamentos } from '@/app/orcamentos/Orcamentos'
+import { VisaoGeral } from '@/app/painel/VisaoGeral'
 import { EmConstrucao, Shell } from '@/app/Shell'
 import { AvisoProvider } from '@/app/ui'
 import { Vitrine } from '@/app/Vitrine'
@@ -41,7 +42,7 @@ function Rotas() {
   return (
     <Routes>
       <Route element={<Shell />}>
-        <Route index element={emConstrucao('Visão Geral')} />
+        <Route index element={temMeusServicos(pessoa) ? <Navigate to="/executores" replace /> : <VisaoGeral />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="orcamentos" element={<Orcamentos />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
