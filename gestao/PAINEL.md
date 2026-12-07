@@ -106,7 +106,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-95 | N-63: Tela Histórico e ficha do registro | feat | 6 | media | backlog |  |  | 2026-12-05 |
 | T-96 | N-64: Regras dos indicadores (Visão Geral e aba Orçamentos) | feat | 6 | dificil | concluida | [spec](tarefas/T-96.md) | #40 | 2026-12-06 |
 | T-97 | N-65: Tela Visão Geral | feat | 6 | media | backlog |  |  | 2026-12-05 |
-| T-98 | N-66: Indicadores do dia na aba Orçamentos | feat | 6 | media | em-andamento |  |  | 2026-12-06 |
+| T-98 | N-66: Indicadores do dia na aba Orçamentos | feat | 6 | media | em-revisao |  |  | 2026-12-06 |
 | T-99 | N-67: Tela Calendário (mês e semana) | feat | 6 | dificil | backlog | [spec](tarefas/T-99.md) |  | 2026-12-05 |
 | T-100 | N-68: Tela Arquivo (jobs concluídos e orçamentos arquivados) | feat | 6 | dificil | backlog | [spec](tarefas/T-100.md) |  | 2026-12-05 |
 | T-101 | N-69: Menu final por perfil, página inicial e mensagens de carregamento | feat | 6 | media | backlog |  |  | 2026-12-05 |
