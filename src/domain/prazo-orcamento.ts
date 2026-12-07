@@ -662,7 +662,8 @@ export interface PrazoAprovado {
 /**
  * Na aprovação, ideal e fatal são recontados a partir do dia da aprovação, e o prazo do cliente
  * junto (R24, segue docs/04; o protótipo não recalcula o do cliente). Tipo data mantém data e hora.
- * Opção sem dias e com data mantém a data da opção.
+ * Opção sem dias e com data mantém a data da opção. Opção escolhida sem dias e sem data devolve tudo
+ * nulo: quem aprova pede o prazo antes de criar o job, nunca herda o de outra opção (T-63, nota da T-37).
  */
 export function prazoNaAprovacao(
   entrada: EntradaAprovacao,
@@ -682,6 +683,7 @@ export function prazoNaAprovacao(
   const dias = diasValidos(entrada.opcao ? entrada.opcao.prazoDias : entrada.prazoDias)
   if (dias === null) {
     if (entrada.opcao?.prazo) return { ...mantido, prazo: entrada.opcao.prazo, prazoDias: null }
+    if (entrada.opcao) return { prazo: null, prazoHora: null, prazoDias: null, prazoCliente: null }
     return mantido
   }
   const base = baseDeContagem(dataAprovacao, cal)

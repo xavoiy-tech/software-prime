@@ -667,7 +667,16 @@ describe('aprovação', () => {
   it('opção sem dias e com data mantém a data da opção', () => {
     expect(
       prazoNaAprovacao({ ...orcamento, opcao: { prazoDias: null, prazo: '2026-12-07' } }, SEXTA, P, cal),
-    ).toMatchObject({ prazo: '2026-12-07' })
+    ).toMatchObject({ prazo: '2026-12-07', prazoDias: null })
+  })
+
+  it('opção escolhida sem dias e sem data → tudo nulo (não herda o prazo geral nem o de outra opção)', () => {
+    expect(prazoNaAprovacao({ ...orcamento, opcao: { prazoDias: null, prazo: null } }, SEXTA, P, cal)).toEqual({
+      prazo: null,
+      prazoHora: null,
+      prazoDias: null,
+      prazoCliente: null,
+    })
   })
 
   it('sem dias e sem opção mantém o que havia', () => {
