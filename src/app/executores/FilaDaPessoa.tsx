@@ -5,7 +5,7 @@ import {
   type AcaoDaCoordenacao,
   argumentosDaCoordenacao,
   type BotaoDaCoordenacao,
-  botoesDaCoordenacao,
+  botoesDaSituacao,
   confirmacaoDaConclusao,
   mensagemDaCoordenacao,
   type QuemOlha,
@@ -103,8 +103,8 @@ function Servicos({
     () => telaDaFila(resposta, pessoaId, perfil, diaDeHoje, catalogo, quemOlhaId),
     [resposta, pessoaId, perfil, diaDeHoje, catalogo, quemOlhaId],
   )
-  const daCoordenacao = useMemo(
-    () => botoesDaCoordenacao(resposta, pessoaId, { id: quemOlhaId, perfil }),
+  const daSituacao = useMemo(
+    () => botoesDaSituacao(resposta, pessoaId, { id: quemOlhaId, perfil }),
     [resposta, pessoaId, quemOlhaId, perfil],
   )
 
@@ -212,7 +212,7 @@ function Servicos({
   const pedePalavras = propria || alvo?.linha.campos.modo === 'janela'
   const textos = textosDaLista(propria)
 
-  const botoesDaSituacao = (botoes: BotaoDaCoordenacao[], chave: string) =>
+  const desenharBotoes = (botoes: BotaoDaCoordenacao[], chave: string) =>
     botoes.length > 0 && (
       <span className="servicos-coordenacao">
         {botoes.map((b) => (
@@ -263,7 +263,7 @@ function Servicos({
           grupos={tela.grupos}
           tituloDoPrazo={textos.tituloDoPrazo}
           aoAbrir={setAberto}
-          naSituacao={(linha) => botoesDaSituacao(daCoordenacao.get(linha.chave) ?? [], linha.chave)}
+          naSituacao={(linha) => desenharBotoes(daSituacao.get(linha.chave) ?? [], linha.chave)}
           palavras={(linha) => {
             if (linha.campos.modo !== 'linha') return linha.palavras
             const { campo } = linha.campos

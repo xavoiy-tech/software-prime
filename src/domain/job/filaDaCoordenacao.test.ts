@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CatalogoIdiomas } from '../orcamento/item'
 import {
   argumentosDaCoordenacao,
-  botoesDaCoordenacao,
+  botoesDaSituacao,
   confirmacaoDaConclusao,
   DICA_SERVICO_INTEIRO,
   mensagemDaCoordenacao,
@@ -160,7 +160,7 @@ const comParte = (x: Partial<Parte>, j: Partial<JobDaResposta> = {}) =>
   resposta(job({ partes: [parte('p1', 'e1', x)], ...j }))
 
 const rotulos = (r: RespostaMinhasTarefas, chave = 'p1', quem: QuemOlha = COORD) =>
-  (botoesDaCoordenacao(r, 'ana', quem).get(chave) ?? []).map((b) => b.rotulo)
+  (botoesDaSituacao(r, 'ana', quem).get(chave) ?? []).map((b) => b.rotulo)
 
 describe('botões da coordenação (T-82 R7)', () => {
   it('em andamento: Pausar e prioridade', () => {
@@ -193,17 +193,16 @@ describe('botões da coordenação (T-82 R7)', () => {
     expect(rotulos(comParte({ ...iniciada, ...priorizada }))).toEqual(['Pausar', 'Tirar prioridade'])
   })
 
-  it('na própria lista e para quem não é coordenação não há botão', () => {
+  it('lista de outra pessoa: nada para quem não é coordenação', () => {
     const r = comParte(iniciada)
-    expect(botoesDaCoordenacao(r, 'ana', { id: 'ana', perfil: 'coordenacao' }).size).toBe(0)
     for (const perfil of ['executor', 'comercial', 'financeiro', null] as const) {
-      expect(botoesDaCoordenacao(r, 'ana', { id: 'coord', perfil }).size).toBe(0)
+      expect(botoesDaSituacao(r, 'ana', { id: 'coord', perfil }).size).toBe(0)
     }
   })
 
   it('linha por arquivo: a prioridade vale para o serviço inteiro, com a dica', () => {
     const r = resposta(job({ itens: [item([arquivo('a1', 0), arquivo('a2', 1)])] }))
-    const botoes = botoesDaCoordenacao(r, 'ana', COORD)
+    const botoes = botoesDaSituacao(r, 'ana', COORD)
     expect([...botoes.keys()]).toEqual(['p1:a1', 'p1:a2'])
     expect(botoes.get('p1:a2')).toEqual([{ acao: 'priorizar', rotulo: 'Passar na frente', dica: DICA_SERVICO_INTEIRO }])
     expect(argumentosDaCoordenacao(r, 'ana', 'p1:a2')).toEqual({
@@ -211,6 +210,65 @@ describe('botões da coordenação (T-82 R7)', () => {
       valor: { p_parte_id: 'p1', p_atualizado_em: VERSAO },
     })
     expect(mensagemDaCoordenacao(r, 'ana', 'p1:a2', 'priorizar')).toBe('TRD passou na frente')
+  })
+})
+
+describe('"Pausar" na própria lista (T-119)', () => {
+  const EXECUTORA: QuemOlha = { id: 'ana', perfil: 'executor' }
+  const COORDENADORA: QuemOlha = { id: 'ana', perfil: 'coordenacao' }
+
+  it.each([EXECUTORA, COORDENADORA])('$perfil: só "Pausar" no serviço em andamento, sem prioridade', (quem) => {
+    expect(rotulos(comParte(iniciada), 'p1', quem)).toEqual(['Pausar'])
+    expect(rotulos(comParte({ ...iniciada, ...priorizada }), 'p1', quem)).toEqual(['Pausar'])
+    expect(botoesDaSituacao(comParte(iniciada), 'ana', quem).get('p1')?.[0].dica).toBeNull()
+  })
+
+  it.each([EXECUTORA, COORDENADORA])('$perfil: nada fora de "em andamento" nem na linha por arquivo', (quem) => {
+    const aguardando = resposta(
+      job({
+        etapas: [etapa('e1', 1, 'TRD'), etapa('e2', 2, 'REV')],
+        partes: [parte('p1', 'e1', { executor_id: 'outro' }), parte('p2', 'e2')],
+      }),
+    )
+    const semBotao = [
+      comParte({}),
+      comParte(priorizada),
+      comParte({ ...iniciada, pausada: true }),
+      aguardando,
+      comParte(iniciada, { em_standby: true }),
+      resposta(job({ itens: [item([arquivo('a1', 0), arquivo('a2', 1)])] })),
+    ]
+    for (const r of semBotao) expect(botoesDaSituacao(r, 'ana', quem).size).toBe(0)
+  })
+
+  it('comercial e financeiro não pausam nem a própria', () => {
+    for (const perfil of ['comercial', 'financeiro', null] as const) {
+      expect(botoesDaSituacao(comParte(iniciada), 'ana', { id: 'ana', perfil }).size).toBe(0)
+    }
+  })
+
+  it('depois de pausar a linha fica "Pausado" com "Retomar", sem "Concluir"', () => {
+    const linhaDe = (r: RespostaMinhasTarefas) =>
+      telaDaFila(r, 'ana', 'executor', HOJE, CATALOGO, 'ana').grupos[0].linhas[0]
+    expect(linhaDe(comParte(iniciada)).botao?.rotulo).toBe('Concluir')
+    const pausado = linhaDe(comParte({ ...iniciada, pausada: true }))
+    expect(pausado.situacao).toBe('pausado')
+    expect(pausado.botao?.rotulo).toBe('Retomar')
+  })
+
+  it('argumentos com a versão lida e a mensagem "TRD pausado"', () => {
+    const r = comParte(iniciada)
+    expect(argumentosDaCoordenacao(r, 'ana', 'p1')).toEqual({
+      ok: true,
+      valor: { p_parte_id: 'p1', p_atualizado_em: VERSAO },
+    })
+    expect(mensagemDaCoordenacao(r, 'ana', 'p1', 'pausar')).toBe('TRD pausado')
+  })
+
+  it('a explicação do alto da lista conta que a própria pessoa pausa', () => {
+    const textos = Object.fromEntries(EXPLICACAO_DA_LISTA.map((e) => [e.situacao, e.texto]))
+    expect(textos['Em andamento']).toBe('você iniciou; clique em Concluir ao terminar ou em Pausar se precisar parar')
+    expect(textos.Pausado).toBe('serviço parado; clique em Retomar quando voltar a ele')
   })
 })
 
@@ -245,8 +303,10 @@ describe('argumentos e mensagens (T-82 R8)', () => {
     expect(mensagemDepoisDaAcao(dividido, 'ana', 'p2', 'retomar')).toBe('TRD · Doc. 02 retomado')
   })
 
-  it('linha que saiu da lista vira erro, sem "sua"', () => {
-    expect(argumentosDaCoordenacao(dividido, 'ana', 'p9')).toEqual({ ok: false, erro: MSG_SAIU_DA_LISTA_DE_OUTRA })
+  it('linha que saiu da lista vira erro: "sua lista" só na própria', () => {
+    const pausar = argumentosDaCoordenacao(dividido, 'ana', 'p9')
+    expect(pausar).toEqual({ ok: false, erro: MSG_SAIU_DA_LISTA })
+    expect(pausar.ok ? '' : mensagemParaQuemOlha(pausar.erro, false)).toBe(MSG_SAIU_DA_LISTA_DE_OUTRA)
     expect(mensagemDaCoordenacao(dividido, 'ana', 'p9', 'pausar')).toBe('')
     const retomar = argumentosDeRetomar(dividido, 'ana', 'p9')
     expect(retomar.ok ? '' : mensagemParaQuemOlha(retomar.erro, false)).toBe(MSG_SAIU_DA_LISTA_DE_OUTRA)

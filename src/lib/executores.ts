@@ -4,8 +4,9 @@ import type { ArgumentosDaCoordenacao } from '@/domain/job/filaDaCoordenacao'
 import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
 import { supabase } from './supabase'
 
-// Aba Executores da coordenação (T-82): chama `pausar_parte`, `priorizar_parte` e `tirar_prioridade` (T-78; o banco
-// decide quem pode) e mantém o resumo da equipe em dia. Nenhuma regra aqui.
+// Botões embaixo da situação (T-82, T-119): `pausar_parte` (coordenação e o executor da parte), `priorizar_parte` e
+// `tirar_prioridade` (só coordenação); o banco decide quem pode. Mais a releitura do resumo da equipe da aba
+// Executores. Nenhuma regra aqui.
 
 const RELEITURA_MS = 60_000
 

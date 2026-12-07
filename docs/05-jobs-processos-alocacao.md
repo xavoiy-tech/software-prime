@@ -41,6 +41,7 @@ Campos principais: `cod`, `it` (índice do item a que pertence), `exec` (executo
 - Itens "mesmo arquivo" e as duas etapas de uma versão dupla formam uma única cadeia.
 - Quando uma etapa fica disponível, o executor da próxima recebe um **aviso** ("disp").
 - A coordenação pode **pausar** a parte de alguém e mandar **aviso de prioridade** ("passe na frente do que estiver fazendo").
+- O executor também **pausa a própria parte** (07/12/2026); com o job em stand by, não.
 
 ## Status do job
 Calculado, não editável: o status não é clicável e muda sozinho conforme as etapas são concluídas.

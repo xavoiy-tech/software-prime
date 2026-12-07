@@ -1,6 +1,7 @@
 /**
- * Botões da coordenação na lista de serviços de outra pessoa (T-82, N-50): Pausar, Passar na frente e Tirar
- * prioridade. Protótipo: `lrow` l. 737 e `uSet` l. 1786-1789. docs/03 (só a coordenação gerencia).
+ * Botões embaixo da situação (T-82, N-50; T-119). Na lista de outra pessoa, só para a coordenação: Pausar, Passar
+ * na frente e Tirar prioridade. Na própria lista: só Pausar. Protótipo: `lrow` l. 737 e `uSet` l. 1786-1789 (lá o
+ * Pausar só existia para a coordenação). docs/03 (o executor pausa as suas; a prioridade é da coordenação).
  *
  * Quem pode vem de `acoesDaParte` (trabalho.ts) e o banco confere de novo (`pausar_parte`, `priorizar_parte`,
  * `tirar_prioridade`, T-78). Retomar não está aqui: é o mesmo botão da coluna de ação, uma vez só.
@@ -22,7 +23,7 @@ import {
   type LinhaDaTela,
   lerPalavras,
   localizarLinha,
-  MSG_SAIU_DA_LISTA_DE_OUTRA,
+  MSG_SAIU_DA_LISTA,
   type PalavrasDigitadas,
   textoDoCampo,
 } from './meusServicos'
@@ -50,16 +51,17 @@ const ROTULOS: Readonly<Record<AcaoDaCoordenacao, string>> = {
 }
 
 /**
- * Botões por linha (`chaveDaLinha`) da fila de `pessoaVistaId`. Vazio na própria lista e para quem não é
- * coordenação.
+ * Botões por linha (`chaveDaLinha`) da fila de `pessoaVistaId`; linha sem botão não entra no mapa. Na própria lista
+ * só há "Pausar" (linha em andamento); a de outra pessoa só tem botões para a coordenação.
  */
-export function botoesDaCoordenacao(
+export function botoesDaSituacao(
   r: RespostaMinhasTarefas,
   pessoaVistaId: string,
   quem: QuemOlha,
 ): ReadonlyMap<string, BotaoDaCoordenacao[]> {
   const saida = new Map<string, BotaoDaCoordenacao[]>()
-  if (quem.perfil !== 'coordenacao' || quem.id === pessoaVistaId) return saida
+  const propria = quem.id === pessoaVistaId
+  if (!propria && quem.perfil !== 'coordenacao') return saida
   const jobs = jobsDasMinhasTarefas(r)
   const porId = new Map(jobs.map((j) => [j.id, j]))
 
@@ -83,9 +85,9 @@ export function botoesDaCoordenacao(
     })
     const botoes: BotaoDaCoordenacao[] = []
     if (linha.situacao === 'em_andamento' && acoes.pausar) botoes.push(botao('pausar'))
-    if (acoes.tirarPrioridade) botoes.push(botao('tirar_prioridade'))
-    else if (acoes.priorizar) botoes.push(botao('priorizar'))
-    saida.set(chaveDaLinha(linha), botoes)
+    if (!propria && acoes.tirarPrioridade) botoes.push(botao('tirar_prioridade'))
+    else if (!propria && acoes.priorizar) botoes.push(botao('priorizar'))
+    if (botoes.length > 0) saida.set(chaveDaLinha(linha), botoes)
   }
   return saida
 }
@@ -95,14 +97,14 @@ export interface ArgumentosDaCoordenacao {
   p_atualizado_em: string
 }
 
-/** Sempre com a versão lida: o banco recusa se a parte mudou. */
+/** Sempre com a versão lida: o banco recusa se a parte mudou. A tela ajusta a frase (`mensagemParaQuemOlha`). */
 export function argumentosDaCoordenacao(
   r: RespostaMinhasTarefas,
   pessoaVistaId: string,
   chave: string,
 ): Resultado<ArgumentosDaCoordenacao> {
   const x = localizarLinha(r, pessoaVistaId, chave)
-  if (!x) return { ok: false, erro: MSG_SAIU_DA_LISTA_DE_OUTRA }
+  if (!x) return { ok: false, erro: MSG_SAIU_DA_LISTA }
   return { ok: true, valor: { p_parte_id: x.linha.parteId, p_atualizado_em: x.versao } }
 }
 
