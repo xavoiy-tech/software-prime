@@ -1,0 +1,270 @@
+// Teste de concorrência do trabalho da parte (T-78, plano §8) contra a HOMOLOGAÇÃO: npm run teste:concorrencia-trabalho
+// Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA na homologação:
+// gasta números de orçamento e de job, cria um cliente "T78 ...", eventos de trabalho e avisos "concluído" para a
+// coordenação de teste. Os jobs ficam com etapa concluída (não dá para desfazer a aprovação): no fim as partes passam
+// para rls.coordenacao (rls.executor não pode ficar com parte: scripts/rls/casos/tabelas.mjs), os jobs são CANCELADOS
+// com o motivo "[TESTE] limpeza" e o cliente é DESATIVADO (nunca apaga). Fora do CI de PR; é passo obrigatório de
+// quem mexer nas funções do trabalho (docs/13 §3). O executor das partes e a trava do job (K4) usam uma sessão do
+// dono (`supabase db query`, comando fixo contra a homologação).
+// Só mostra falhas: em sucesso, uma linha com as contagens.
+
+import { spawn, spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { REF_HOMOLOGACAO } from '../dados-teste/trava.mjs'
+import { conferirAmbiente } from '../rls/ambiente.mjs'
+import { criarFabrica } from '../rls/clientes.mjs'
+
+const amb = conferirAmbiente(process.env)
+if (!amb.ok) {
+  console.error(amb.motivo)
+  process.exit(1)
+}
+const fabrica = criarFabrica(amb.valores)
+const sessoes = await Promise.all(['comercial', 'coordenacao', 'executor'].map((p) => fabrica.entrar(p)))
+if (sessoes.some((s) => s.erro)) {
+  console.error('Os logins de teste não entraram. Rode "npm run rls:preparar".')
+  process.exit(1)
+}
+const [comercial, coordenacao, executor] = sessoes.map((s) => s.cliente)
+
+const falhas = []
+const confere = (condicao, mensagem) => {
+  if (!condicao) falhas.push(mensagem)
+}
+const msgs = (rs) => JSON.stringify(rs.map((r) => r.error?.message ?? 'ok'))
+const espera = (ms) => new Promise((r) => setTimeout(r, ms))
+const uuid = (x) => {
+  if (!/^[0-9a-f-]{36}$/i.test(`${x}`)) throw new Error(`id inválido: ${x}`)
+  return x
+}
+
+const sufixo = Date.now()
+const nomeCliente = `T78 Concorrencia ${sufixo}`
+let clienteId = null
+const jobs = [] // ids dos jobs criados (para o cancelamento no fim)
+
+/** Comando fixo contra a homologação; o SQL vai num arquivo temporário (só ids gerados aqui e conferidos). */
+const pastaTemp = mkdtempSync(join(tmpdir(), 't78-'))
+let nArquivos = 0
+function comandoDono(sql, leitura) {
+  const arquivo = join(pastaTemp, `q${++nArquivos}.sql`)
+  writeFileSync(arquivo, sql)
+  return `npx supabase db query --remote=${REF_HOMOLOGACAO} ${leitura ? '--read-only' : '--yes'} -f "${arquivo}"`
+}
+const sqlDono = (sql, { leitura = false } = {}) => {
+  const r = spawnSync(comandoDono(sql, leitura), { encoding: 'utf8', shell: true })
+  if (r.status !== 0) throw new Error(`sessão do dono: ${`${r.stdout}${r.stderr}`.trim().slice(-300)}`)
+  return `${r.stdout}`
+}
+const contar = (sql) => Number(/"n":\s*(\d+)/.exec(sqlDono(`select (${sql})::int as n`, { leitura: true }))?.[1])
+
+/** Orçamento simples aprovado pela coordenação: um job com uma etapa TRD de uma parte, dada ao executor de teste. */
+async function novoJob(consultorId, executorId) {
+  const r = await comercial.rpc('reservar_numero_orcamento', {
+    p_dados: clienteId
+      ? { cliente_id: clienteId, consultor_id: consultorId }
+      : { cliente_nome: nomeCliente, cliente_tipo: 'pj', consultor_id: consultorId },
+  })
+  if (r.error) throw new Error(`reservar: ${r.error.message}`)
+  clienteId = r.data.cliente_id
+  const opcaoId = randomUUID()
+  const itemId = randomUUID()
+  const destinoId = randomUUID()
+  const s = await comercial.rpc('salvar_orcamento', {
+    dados: {
+      id: r.data.id,
+      cliente_id: clienteId,
+      consultor_id: consultorId,
+      prazo_tipo: 'ideal',
+      prazo: '2026-12-21',
+      opcoes: [
+        {
+          id: opcaoId,
+          numero: 1,
+          itens: [
+            {
+              id: itemId,
+              ordem: 0,
+              servico: 'simples',
+              idioma_origem: 'pt',
+              palavras: 100,
+              destinos: [{ id: destinoId, ordem: 0, idioma_destino: 'en', preco_unitario: 0.1 }],
+            },
+          ],
+        },
+      ],
+    },
+    atualizado_em_esperado: r.data.atualizado_em,
+  })
+  if (s.error) throw new Error(`salvar: ${s.error.message}`)
+  const a = await coordenacao.rpc('aprovar_orcamento', {
+    p_orcamento_id: r.data.id,
+    p_opcao_id: opcaoId,
+    p_etapas: [{ item_id: itemId, destino_id: destinoId, cadeia: 1, ordem: 1, etapa_cod: 'TRD' }],
+    p_prazo: { prazo: '2026-12-21', prazo_hora: null, prazo_cliente: null },
+    p_valor: 10,
+    p_atualizado_em_esperado: null,
+  })
+  if (a.error) throw new Error(`aprovar: ${a.error.message}`)
+  const jobId = uuid(a.data.job_id)
+  jobs.push(jobId)
+  // A aprovação não aloca (só fornecedor da cotação): o executor de teste entra pela sessão do dono.
+  sqlDono(
+    `update public.job_etapa_partes p set executor_id = '${uuid(executorId)}' from public.job_etapas e ` +
+      `where e.id = p.etapa_id and e.job_id = '${jobId}';`,
+  )
+  const e = await coordenacao.from('job_etapas').select('id').eq('job_id', jobId)
+  const p = await coordenacao
+    .from('job_etapa_partes')
+    .select('id, atualizado_em')
+    .eq('etapa_id', e.data?.[0]?.id ?? '')
+  if (!p.data?.[0]) throw new Error('parte do job não encontrada')
+  return { jobId, parteId: uuid(p.data[0].id), versao: p.data[0].atualizado_em }
+}
+
+const versaoDe = async (parteId) =>
+  (await coordenacao.from('job_etapa_partes').select('atualizado_em').eq('id', parteId)).data?.[0]?.atualizado_em
+const eventos = (parteId, tipo) =>
+  contar(`select count(*) from public.trabalho_eventos where parte_id = '${parteId}' and tipo = '${tipo}'`)
+
+const resumo = {}
+try {
+  const pessoa = await coordenacao.from('pessoas').select('id').eq('tipo', 'INT').eq('ativo', true).limit(1)
+  const consultorId = pessoa.data?.[0]?.id
+  if (!consultorId) throw new Error('nenhuma pessoa interna ativa para consultor')
+  const eu = await executor.rpc('minhas_tarefas', {})
+  const executorId = eu.data?.pessoa_id
+  if (!executorId) throw new Error(`o executor de teste não leu a própria fila: ${eu.error?.message}`)
+  const a = await novoJob(consultorId, executorId)
+  const b = await novoJob(consultorId, executorId)
+
+  // K1. Duplo clique em Iniciar (mesma versão): os dois respondem ok (o segundo é idempotente, D7); 1 evento
+  const k1 = await Promise.all(
+    [1, 2].map(() => executor.rpc('iniciar_parte', { p_parte_id: a.parteId, p_atualizado_em: a.versao })),
+  )
+  confere(
+    k1.every((r) => !r.error),
+    `K1 iniciar duplo: ${msgs(k1)}`,
+  )
+  const n1 = eventos(a.parteId, 'iniciar')
+  confere(n1 === 1, `K1 eventos "iniciar": ${n1}, esperava 1`)
+  resumo.K1 = `${n1} evento`
+
+  // K4. Trava do job A segura por uma sessão do dono: ação no job B não espera; ação no job A recebe 55P03 (~5 s)
+  const marca = `t78k4_${sufixo}`
+  const dono = spawn(
+    comandoDono(
+      `begin;\nselect id from public.jobs where id = '${a.jobId}' for update;\nselect pg_sleep(20), '${marca}';\nrollback;\n`,
+      false,
+    ),
+    { shell: true, stdio: 'ignore' },
+  )
+  const fimDono = new Promise((r) => dono.on('exit', r))
+  let travado = false
+  for (let i = 0; i < 15 && !travado; i++) {
+    const r = sqlDono(
+      `select count(*)::int as n from pg_stat_activity where query like '%${marca}%' and wait_event = 'PgSleep'`,
+      { leitura: true },
+    )
+    travado = /"n":\s*[1-9]/.test(r)
+    if (!travado) await espera(1000)
+  }
+  confere(travado, 'K4 a sessão do dono não segurou a trava a tempo')
+  if (travado) {
+    let inicio = Date.now()
+    const outro = await executor.rpc('iniciar_parte', { p_parte_id: b.parteId, p_atualizado_em: b.versao })
+    const segOutro = (Date.now() - inicio) / 1000
+    confere(!outro.error, `K4 iniciar no outro job: ${outro.error?.message}`)
+    confere(segOutro < 4, `K4 o outro job esperou ${segOutro.toFixed(1)} s pela trava do job A`)
+    inicio = Date.now()
+    const mesmo = await coordenacao.rpc('priorizar_parte', { p_parte_id: a.parteId })
+    const segMesmo = Math.round((Date.now() - inicio) / 1000)
+    confere(
+      mesmo.error?.code === '55P03' &&
+        mesmo.error.message === 'O job está sendo gravado por outra pessoa. Tente de novo.',
+      `K4 esperava 55P03 com a mensagem do job (${mesmo.error?.code}: ${mesmo.error?.message})`,
+    )
+    resumo.K4 = `outro job em ${segOutro.toFixed(1)} s, mesmo job 55P03 depois de ~${segMesmo} s`
+  }
+  await fimDono
+  confere(eventos(a.parteId, 'pausar') === 0, 'K4 gravou algo no job travado')
+
+  // K2. Coordenação pausa × executor conclui a mesma parte com a mesma versão: serializados, um vence
+  const vA = await versaoDe(a.parteId)
+  const [pausa, conclusao] = await Promise.all([
+    coordenacao.rpc('pausar_parte', { p_parte_id: a.parteId, p_atualizado_em: vA }),
+    executor.rpc('concluir_parte', { p_parte_id: a.parteId, p_atualizado_em: vA }),
+  ])
+  const perdedor = pausa.error ?? conclusao.error
+  confere(
+    [pausa, conclusao].filter((r) => !r.error).length === 1 &&
+      (perdedor?.code === 'PT409' ||
+        ['Esta parte já foi concluída.', 'Retome a parte antes de concluir.'].includes(perdedor?.message)),
+    `K2 esperava um sucesso e uma recusa de versão ou de estado: ${msgs([pausa, conclusao])}`,
+  )
+  const n2 = eventos(a.parteId, 'pausar') + eventos(a.parteId, 'concluir')
+  confere(n2 === 1, `K2 eventos "pausar" + "concluir": ${n2}, esperava 1`)
+  resumo.K2 = `${pausa.error ? 'concluir' : 'pausar'} venceu (${perdedor?.code === 'PT409' ? 'PT409' : perdedor?.message})`
+
+  // K3. Duplo clique em Concluir (mesma versão): os dois ok; 1 evento e o aviso "concluído" uma vez por pessoa
+  const vB = await versaoDe(b.parteId)
+  const k3 = await Promise.all(
+    [1, 2].map(() => executor.rpc('concluir_parte', { p_parte_id: b.parteId, p_atualizado_em: vB })),
+  )
+  confere(
+    k3.every((r) => !r.error),
+    `K3 concluir duplo: ${msgs(k3)}`,
+  )
+  const n3 = eventos(b.parteId, 'concluir')
+  confere(n3 === 1, `K3 eventos "concluir": ${n3}, esperava 1`)
+  const avisos = contar(`select count(*) from public.avisos where tipo = 'concluido' and parte_id = '${b.parteId}'`)
+  const pessoas = contar(
+    `select count(distinct pessoa_id) from public.avisos where tipo = 'concluido' and parte_id = '${b.parteId}'`,
+  )
+  confere(avisos > 0 && avisos === pessoas, `K3 avisos "concluído": ${avisos} para ${pessoas} pessoa(s)`)
+  resumo.K3 = `${n3} evento, ${avisos} aviso(s) para ${pessoas} pessoa(s)`
+} catch (e) {
+  falhas.push(`erro inesperado: ${e.message}`)
+} finally {
+  // Limpeza: passa as partes do executor de teste para a coordenação de teste (o teste de permissões parte do
+  // princípio de que rls.executor não tem parte nenhuma, nem de job cancelado: scripts/rls/casos/tabelas.mjs),
+  // cancela os jobs (etapa concluída não volta para orçamento) e desativa o cliente (nunca apaga).
+  try {
+    if (jobs.length) {
+      const ids = jobs.map((j) => `'${uuid(j)}'`).join(', ')
+      sqlDono(
+        `begin;\n` +
+          `update public.job_etapa_partes p set executor_id = (select id from public.pessoas where usuario = 'rls.coordenacao') ` +
+          `from public.job_etapas e where e.id = p.etapa_id and e.job_id in (${ids}) ` +
+          `and p.executor_id = (select id from public.pessoas where usuario = 'rls.executor');\n` +
+          `update public.jobs set cancelado_em = now(), motivo_cancelamento = '[TESTE] limpeza' ` +
+          `where id in (${ids}) and cancelado_em is null;\n` +
+          `commit;\n`,
+      )
+    }
+    if (clienteId) await comercial.from('clientes').update({ ativo: false }).eq('id', clienteId)
+    const restantes = contar(
+      `select count(*) from public.job_etapa_partes p join public.pessoas x on x.id = p.executor_id ` +
+        `where x.usuario = 'rls.executor'`,
+    )
+    if (restantes !== 0) falhas.push(`limpeza: o executor de teste ainda tem ${restantes} parte(s)`)
+  } catch (e) {
+    falhas.push(`limpeza: ${e.message}`)
+  }
+  rmSync(pastaTemp, { recursive: true, force: true })
+}
+
+if (falhas.length) {
+  console.error(`teste:concorrencia-trabalho falhou:\n- ${falhas.join('\n- ')}`)
+  process.exit(1)
+}
+console.log(
+  `teste:concorrencia-trabalho ok (homologação; jobs cancelados "[TESTE] limpeza", cliente desativado): ${Object.entries(
+    resumo,
+  )
+    .map(([k, v]) => `${k} ${v}`)
+    .join('; ')}`,
+)

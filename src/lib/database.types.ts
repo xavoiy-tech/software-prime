@@ -2637,6 +2637,7 @@ export type Database = {
         }
         Returns: string
       }
+      arquivos_para_contar: { Args: { p_parte_id: string }; Returns: string[] }
       ativar_auditoria: {
         Args: { p_chave?: string; p_sem_valores?: boolean; p_tabela: unknown }
         Returns: undefined
@@ -2657,6 +2658,41 @@ export type Database = {
         Returns: number
       }
       chave_de_nome: { Args: { p_texto: string }; Returns: string }
+      concluir_parte: {
+        Args: {
+          p_atualizado_em?: string
+          p_palavras?: number
+          p_palavras_arquivos?: Json
+          p_parte_id: string
+          p_proximas?: string[]
+        }
+        Returns: {
+          atualizado_em: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          documentos: number | null
+          etapa_id: string
+          executor_id: string | null
+          id: string
+          iniciada_em: string | null
+          numero: number
+          palavras: number | null
+          palavras_contadas: number | null
+          parcial_id: string | null
+          pausada: boolean
+          prazo: string | null
+          prazo_hora: string | null
+          priorizada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "job_etapa_partes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       confirmar_job_criado: {
         Args: {
           p_atualizado_em_esperado?: string
@@ -2691,10 +2727,54 @@ export type Database = {
         Args: { p_atualizado_em_esperado?: string; p_job_id: string }
         Returns: Json
       }
+      divisao_esperada: { Args: { p_etapa_id: string }; Returns: string[] }
       eh_consultor_do_job: { Args: { p_job_id: string }; Returns: boolean }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }
       eh_executor_da_parte: { Args: { p_parte_id: string }; Returns: boolean }
+      etapa_dividida: { Args: { p_etapa_id: string }; Returns: boolean }
+      executor_principal_da_etapa: {
+        Args: { p_etapa_id: string }
+        Returns: string
+      }
       faixas_validas: { Args: { f: Json }; Returns: boolean }
+      fin_do_revisor: { Args: { p_etapa_id: string }; Returns: string }
+      iniciar_parte: {
+        Args: {
+          p_arquivo_id?: string
+          p_atualizado_em?: string
+          p_divisao?: Json
+          p_parte_id: string
+        }
+        Returns: {
+          atualizado_em: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          documentos: number | null
+          etapa_id: string
+          executor_id: string | null
+          id: string
+          iniciada_em: string | null
+          numero: number
+          palavras: number | null
+          palavras_contadas: number | null
+          parcial_id: string | null
+          pausada: boolean
+          prazo: string | null
+          prazo_hora: string | null
+          priorizada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "job_etapa_partes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      job_em_standby: { Args: { p_job_id: string }; Returns: boolean }
+      job_motivo_standby: { Args: { p_job_id: string }; Returns: string }
+      job_para_executor: { Args: { p_job_id: string }; Returns: Json }
       job_travar: {
         Args: { p_atualizado_em_esperado?: string; p_job_id: string }
         Returns: {
@@ -2773,6 +2853,10 @@ export type Database = {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
       }
+      meu_historico: {
+        Args: { p_mes?: string; p_pessoa_id?: string }
+        Returns: Json
+      }
       meus_avisos: {
         Args: { p_limite?: number; p_pessoa_id?: string }
         Returns: {
@@ -2794,6 +2878,7 @@ export type Database = {
           valor: number
         }[]
       }
+      minhas_tarefas: { Args: { p_pessoa_id?: string }; Returns: Json }
       numeracao_tabela: {
         Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
         Returns: string
@@ -2878,6 +2963,75 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      parte_conferir_versao: {
+        Args: {
+          p_esperado: string
+          p_parte: Omit<
+            Database["public"]["Tables"]["job_etapa_partes"]["Row"],
+            Database["public"]["Tables"]["job_etapa_partes"]["ComputedFields"]
+          >
+        }
+        Returns: undefined
+      }
+      parte_no_aviso: { Args: { p_parte_id: string }; Returns: string }
+      parte_para_trabalho: {
+        Args: { p_parte_id: string }
+        Returns: {
+          atualizado_em: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          documentos: number | null
+          etapa_id: string
+          executor_id: string | null
+          id: string
+          iniciada_em: string | null
+          numero: number
+          palavras: number | null
+          palavras_contadas: number | null
+          parcial_id: string | null
+          pausada: boolean
+          prazo: string | null
+          prazo_hora: string | null
+          priorizada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "job_etapa_partes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      pausar_parte: {
+        Args: { p_atualizado_em?: string; p_parte_id: string }
+        Returns: {
+          atualizado_em: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          documentos: number | null
+          etapa_id: string
+          executor_id: string | null
+          id: string
+          iniciada_em: string | null
+          numero: number
+          palavras: number | null
+          palavras_contadas: number | null
+          parcial_id: string | null
+          pausada: boolean
+          prazo: string | null
+          prazo_hora: string | null
+          priorizada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "job_etapa_partes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       perfil_atual: {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["perfil"]
@@ -2887,6 +3041,35 @@ export type Database = {
         Args: { p_perfis: Database["public"]["Enums"]["perfil"][] }
         Returns: string[]
       }
+      priorizar_parte: {
+        Args: { p_atualizado_em?: string; p_parte_id: string }
+        Returns: {
+          atualizado_em: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          documentos: number | null
+          etapa_id: string
+          executor_id: string | null
+          id: string
+          iniciada_em: string | null
+          numero: number
+          palavras: number | null
+          palavras_contadas: number | null
+          parcial_id: string | null
+          pausada: boolean
+          prazo: string | null
+          prazo_hora: string | null
+          priorizada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "job_etapa_partes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       proximo_numero: {
         Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
         Returns: number
@@ -2895,7 +3078,44 @@ export type Database = {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
       }
+      registrar_evento: {
+        Args: {
+          p_parte_id: string
+          p_tipo: Database["public"]["Enums"]["evento_trabalho"]
+        }
+        Returns: undefined
+      }
       reservar_numero_orcamento: { Args: { p_dados: Json }; Returns: Json }
+      retomar_parte: {
+        Args: { p_atualizado_em?: string; p_parte_id: string }
+        Returns: {
+          atualizado_em: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          documentos: number | null
+          etapa_id: string
+          executor_id: string | null
+          id: string
+          iniciada_em: string | null
+          numero: number
+          palavras: number | null
+          palavras_contadas: number | null
+          parcial_id: string | null
+          pausada: boolean
+          prazo: string | null
+          prazo_hora: string | null
+          priorizada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "job_etapa_partes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rotulo_da_parte: { Args: { p_parte_id: string }; Returns: string }
       salvar_cliente: {
         Args: { atualizado_em_esperado?: string; dados: Json }
         Returns: string
@@ -2927,6 +3147,37 @@ export type Database = {
         Args: { perfis: Database["public"]["Enums"]["perfil"][] }
         Returns: boolean
       }
+      texto_da_parte: { Args: { p_parte_id: string }; Returns: string }
+      tirar_prioridade: {
+        Args: { p_atualizado_em?: string; p_parte_id: string }
+        Returns: {
+          atualizado_em: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          documentos: number | null
+          etapa_id: string
+          executor_id: string | null
+          id: string
+          iniciada_em: string | null
+          numero: number
+          palavras: number | null
+          palavras_contadas: number | null
+          parcial_id: string | null
+          pausada: boolean
+          prazo: string | null
+          prazo_hora: string | null
+          priorizada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "job_etapa_partes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      trabalho_complementos: { Args: { p_jobs: string[] }; Returns: Json }
     }
     Enums: {
       acao_auditoria: "insert" | "update" | "delete"

@@ -7,7 +7,9 @@
 // Sem login e todos os não listados em `executam` precisam ser recusados (42501).
 
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
+import { chavesDeValor } from '../../../src/domain/job/minhasTarefas'
 import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
+import { PERFIS_DO_TRABALHO } from '../../../src/domain/trabalho'
 
 const C = ['coordenacao']
 const CCF = ['coordenacao', 'comercial', 'financeiro']
@@ -286,6 +288,32 @@ export const FUNCOES = [
     executam: PERFIS_DA_APROVACAO.marcar_documento_final_recebido,
     semSucesso: true,
   },
+  // T-78: trabalho de cada parte. Quem pode vem de PERFIS_DO_TRABALHO (src/domain/trabalho.ts). Id zerado: a
+  // autorização passa (coordenação e executor nas três primeiras; só a coordenação nas outras) e a função recusa
+  // "Parte não encontrada." (P0001) antes de travar ou gravar qualquer coisa; os demais recebem 42501. As internas
+  // (parte_para_trabalho, job_para_executor, job_em_standby…) não têm grant.
+  ...['iniciar_parte', 'retomar_parte', 'concluir_parte', 'pausar_parte', 'priorizar_parte', 'tirar_prioridade'].map(
+    (funcao) => ({
+      funcao,
+      migracao: '20261207100000_trabalho_executor.sql',
+      args: { p_parte_id: ZERO },
+      executam: PERFIS_DO_TRABALHO[funcao],
+      semSucesso: true,
+    }),
+  ),
+  // Leitura da fila e do histórico: a de quem chama (comercial e financeiro sem parte recebem jobs vazios), com o job
+  // inteiro e nenhuma chave de valor em nenhum nível. Outra pessoa (p_pessoa_id) fica no teste de banco.
+  ...['minhas_tarefas', 'meu_historico'].map((funcao) => ({
+    funcao,
+    migracao: '20261207100100_minhas_tarefas.sql',
+    args: {},
+    executam: PERFIS_DO_TRABALHO[funcao],
+    verifica: (_perfil, v) => {
+      if (!v || typeof v !== 'object' || !Array.isArray(v.jobs)) return 'não devolveu { jobs: [...] }'
+      const proibidas = chavesDeValor(v)
+      return proibidas.length ? `devolveu chave de valor: ${proibidas.join(', ')}` : null
+    },
+  })),
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',
