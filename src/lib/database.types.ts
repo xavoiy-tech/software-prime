@@ -3697,7 +3697,7 @@ export type Database = {
       legendagem: "srt" | "queimada"
       meio_envio: "correios" | "motoboy"
       modo_cobranca: "antecipado" | "nota" | "mensal"
-      moeda: "BRL" | "USD"
+      moeda: "BRL" | "USD" | "EUR" | "CAD"
       motivo_arquivamento: "recusado" | "sem_resposta" | "descartado"
       origem_etapa: "gerada" | "manual" | "correcao" | "rodada"
       origem_registro: "sistema" | "prototipo" | "planilha"
@@ -3908,7 +3908,7 @@ export const Constants = {
       legendagem: ["srt", "queimada"],
       meio_envio: ["correios", "motoboy"],
       modo_cobranca: ["antecipado", "nota", "mensal"],
-      moeda: ["BRL", "USD"],
+      moeda: ["BRL", "USD", "EUR", "CAD"],
       motivo_arquivamento: ["recusado", "sem_resposta", "descartado"],
       origem_etapa: ["gerada", "manual", "correcao", "rodada"],
       origem_registro: ["sistema", "prototipo", "planilha"],
