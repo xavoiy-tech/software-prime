@@ -739,6 +739,43 @@ textarea[aria-invalid="true"] {
 .orc-espera {
   margin: 0;
 }
+.orc-previa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.orc-previa .nota,
+.orc-previstas .nota {
+  margin: 0;
+}
+.orc-previstas {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+.orc-previstas legend {
+  padding: 0 4px;
+  font-size: 14px;
+}
+.orc-prevista {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+@media (max-width: 520px) {
+  .orc-prevista {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .orc-prevista > :first-child {
+    grid-column: 1 / -1;
+  }
+}
 .orc-servicos {
   display: grid;
   gap: 10px;

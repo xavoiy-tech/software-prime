@@ -50,7 +50,7 @@ export function podeDescartar(status: StatusCalculado): boolean {
 // ---------------------------------------------------------------------------
 // Quem pode (R13, provisório até a rodada N-03)
 
-/** As nove funções do banco desta tarefa, com o mesmo nome que têm lá. */
+/** As funções do banco sobre o orçamento (nove da T-52 e a do documento final, T-59), com o mesmo nome de lá. */
 export const FUNCOES_DO_ORCAMENTO = [
   'reservar_numero_orcamento',
   'criar_cliente_pendente',
@@ -61,6 +61,7 @@ export const FUNCOES_DO_ORCAMENTO = [
   'reabrir_orcamento',
   'descartar_orcamento',
   'salvar_padrao_cartorio',
+  'receber_documento_final',
 ] as const
 
 export type FuncaoDoOrcamento = (typeof FUNCOES_DO_ORCAMENTO)[number]
@@ -82,6 +83,7 @@ export const PERFIS_POR_FUNCAO: Readonly<Record<FuncaoDoOrcamento, readonly Perf
   reabrir_orcamento: COORDENACAO_E_COMERCIAL,
   descartar_orcamento: COORDENACAO_E_COMERCIAL,
   salvar_padrao_cartorio: COORDENACAO_E_COMERCIAL,
+  receber_documento_final: COORDENACAO_E_COMERCIAL,
 }
 
 /** `perfil` nulo = sem login ou login desativado: não pode nada. */

@@ -113,7 +113,7 @@ export function calcularOrcamento(estado: EstadoDoFormulario, ctx: ContextoDoCal
   let erro: string | null = null
 
   try {
-    const complementos: ComplementoDeValor[] = orc.itens.map(complementoDoItem)
+    const complementos: ComplementoDeValor[] = orc.itens.map((it) => complementoDoItem(it, orc.previa))
     const taxasPorArquivo = new Map(
       p.taxasArquivo.filter((t) => t.moeda === orc.moeda).map((t) => [t.idioma, t.valor] as const),
     )

@@ -3195,6 +3195,16 @@ export type Database = {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
       }
+      receber_documento_final: {
+        Args: {
+          p_atualizado_em_esperado?: string
+          p_dados: Json
+          p_orcamento_id: string
+          p_valor_antes: number
+          p_valor_novo: number
+        }
+        Returns: Json
+      }
       registrar_documento_orcamento: {
         Args: {
           p_modelo: string

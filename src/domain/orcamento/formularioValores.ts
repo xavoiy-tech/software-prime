@@ -467,6 +467,8 @@ export function mudarApostilamento(
 // ---------------------------------------------------------------------------
 // Orçamento: moeda, urgência, desconto, B.V., total, mínimo, pagamento (V17–V24)
 
+export const AVISO_MOEDA_NO_DOCUMENTO_FINAL = 'Salve o documento final antes de trocar a moeda'
+
 /**
  * V22: trocar a moeda não converte nada. A cotação cuja moeda era a do orçamento acompanha a nova; o valor ao
  * cliente digitado (era na moeda antiga) é zerado; o aviso lembra de conferir.
@@ -474,6 +476,8 @@ export function mudarApostilamento(
 export function mudarMoeda(estado: EstadoDoFormulario, moeda: Moeda): ResultadoDaAcao {
   const antiga = estado.orc.moeda
   if (antiga === moeda) return resultado(estado)
+  // T-59: o valor de antes do documento final está na moeda gravada; comparar com outra gravaria valor errado.
+  if (estado.documentoFinal) return resultado(estado, AVISO_MOEDA_NO_DOCUMENTO_FINAL)
   const itens = estado.orc.itens.map((it) => ({
     ...it,
     destinos: it.destinos.map((d) =>

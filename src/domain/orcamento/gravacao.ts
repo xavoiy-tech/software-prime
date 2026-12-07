@@ -35,6 +35,7 @@ import {
   vaiParaCotacao,
 } from './item'
 import type { Unidade } from './precoSugerido'
+import { palavrasPrevistasDoItem } from './previa'
 import { type Centesimos, centesimosDeDecimal, segundosDosVideos } from './quantidade'
 import type { ComplementoDeValor } from './subtotais'
 import type { OrcamentoParaValidar, TipoCliente } from './validacao'
@@ -1173,7 +1174,7 @@ export function itemDoDominio(it: ItemGravavel): ItemOrcamento {
  * O complemento de valor do item (T-43), montado do que está gravado. Nunca o vazio: a unidade vem do
  * item e cada cotação leva a moeda do fornecedor (nunca a do orçamento por suposição, docs/12 §5 bug 2).
  */
-export function complementoDoItem(it: ItemGravavel): ComplementoDeValor {
+export function complementoDoItem(it: ItemGravavel, previa = true): ComplementoDeValor {
   const paginasDosDocumentos = it.arquivos
     .map((a) => (it.paginasParciais ? paginasUsadas(a) : (a.paginas ?? 0)))
     .filter((n) => n > 0)
@@ -1192,7 +1193,8 @@ export function complementoDoItem(it: ItemGravavel): ComplementoDeValor {
   })
   return {
     unidade: it.unidade,
-    palavrasPrevistas: it.paginasPrevistas.reduce((soma, p) => soma + (p.palavras ?? 0), 0),
+    // As páginas previstas só valem no orçamento prévio (T-59 R3).
+    palavrasPrevistas: palavrasPrevistasDoItem(it, previa),
     quantidadeManual: it.quantidadeManual,
     paginasDosDocumentos,
     unidadeVideo: it.unidadeVideo,

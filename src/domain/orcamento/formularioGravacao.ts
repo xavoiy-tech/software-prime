@@ -16,11 +16,14 @@ import type { CalculoDoOrcamento } from './calculo'
 import type { EstadoDoFormulario } from './formulario'
 import { type DadosSalvarOrcamento, paraEnvio } from './gravacao'
 import { opcoesAtivas } from './item'
+import { limparPaginasPrevistasVazias } from './previa'
 import { mensagemDeErroFuncaoOrcamento } from './transicoes'
 import { type CampoDaFalta, type Falta, soInterpretacao } from './validacao'
 import { categoriaDoServico, frasePessoaDaEquipe } from './valoresDaTela'
 
 export const FRASE_JA_SALVO = 'Este orçamento já foi salvo (clique duplo ou outra aba). Feche e abra de novo.'
+/** A frase de `receber_documento_final` quando alguém registrou antes (o banco a confere antes da versão). */
+export const FRASE_DOCUMENTO_JA_REGISTRADO = 'O documento final já foi registrado.'
 
 /** Quantas opções o envio terá: uma por item com opções ativas, senão uma. */
 export function quantidadeDeOpcoes(orc: EstadoDoFormulario['orc']): number {
@@ -54,7 +57,8 @@ export function envioDoFormulario(
   estado: EstadoDoFormulario,
   calculo: Pick<CalculoDoOrcamento, 'totaisPorOpcao'>,
 ): DadosSalvarOrcamento {
-  return paraEnvio(estado.orc, calculo.totaisPorOpcao, () => {
+  // T-59 R4: linha de página prevista em branco não é gravada; sem a prévia, nenhuma é.
+  return paraEnvio(limparPaginasPrevistasVazias(estado.orc), calculo.totaisPorOpcao, () => {
     throw new Error('id de opção não preparado')
   })
 }
@@ -259,7 +263,11 @@ export function traduzirErroDaGravacao(erro: unknown, jaGravado: boolean): ErroT
   const mensagem = e?.message ?? ''
   if (mensagem.includes('parte de outro orçamento') || mensagem.includes('já foi salvo'))
     return { mensagem: FRASE_JA_SALVO, alteradoPorOutraPessoa: false }
-  if (code === 'PT409') return { mensagem: mensagemDeErroFuncaoOrcamento(e), alteradoPorOutraPessoa: true }
+  // O `ErroDoOrcamento` traz `codigo`, não `code`: a tradução recebe os dois no mesmo formato.
+  if (code === 'PT409')
+    return { mensagem: mensagemDeErroFuncaoOrcamento({ code, message: mensagem }), alteradoPorOutraPessoa: true }
+  // Registrado por outra pessoa: a tela oferece "Recarregar".
+  if (mensagem === FRASE_DOCUMENTO_JA_REGISTRADO) return { mensagem, alteradoPorOutraPessoa: true }
   // `ErroDoOrcamento` já vem traduzido; o erro cru do banco passa pela tradução da T-52.
   if (e?.codigo !== undefined && e?.code === undefined)
     return { mensagem: mensagem || mensagemDeErroFuncaoOrcamento(null), alteradoPorOutraPessoa: false }

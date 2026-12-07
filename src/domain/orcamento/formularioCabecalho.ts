@@ -214,6 +214,7 @@ export function estadoInicial(orc: OrcamentoGravavel | null, cad: CadastrosDoCab
       clienteTipoNovo: null,
       solicitanteTexto: '',
       padroesDoClienteAplicados: null,
+      documentoFinal: null,
     }
   }
   const cliente = orc.clienteId ? (cad.clientes.find((c) => c.id === orc.clienteId) ?? null) : null
@@ -226,5 +227,6 @@ export function estadoInicial(orc: OrcamentoGravavel | null, cad: CadastrosDoCab
     clienteTipoNovo: null,
     solicitanteTexto: solicitante,
     padroesDoClienteAplicados: orc.clienteId,
+    documentoFinal: null,
   }
 }

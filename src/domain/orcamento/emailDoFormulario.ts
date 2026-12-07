@@ -12,7 +12,7 @@ import { type AvisoDoEmail, type ConfiguracaoDoPix, ehAVista, montarEmailDoOrcam
 import type { EstadoDoFormulario } from './formulario'
 import type { ItemGravavel } from './gravacao'
 import { alvosDoItem, type CatalogoIdiomas, ehOrigemExtra, usaArquivosDoAnterior, vaiParaCotacao } from './item'
-import { textoOrcamentoPrevio } from './previa'
+import { dadosDaPrevia, textoOrcamentoPrevio } from './previa'
 import {
   type ArquivoComValor,
   arquivosComValorDoResultado,
@@ -156,15 +156,7 @@ export function emailDoFormulario(e: EntradaDoEmailDoFormulario): ResultadoDoEma
   if (!entrada) return { ok: false, motivo: MOTIVO_SEM_VALOR }
 
   const condicao = e.condicoes.find((c) => c.codigo === orc.condicaoPagamento)
-  const previa = orc.previa
-    ? textoOrcamentoPrevio({
-        paginasPrevistas: orc.itens.reduce(
-          (s, it) => s + it.paginasPrevistas.reduce((x, p) => x + (p.paginas ?? 0), 0),
-          0,
-        ),
-        descricoes: orc.itens.flatMap((it) => it.paginasPrevistas.map((p) => p.descricao)),
-      })
-    : ''
+  const previa = textoOrcamentoPrevio(dadosDaPrevia(orc))
   const { texto, avisos } = montarEmailDoOrcamento(montarModeloDasSaidas(entrada), {
     clientePessoaFisica: calculo.paraValidar.cliente.tipo === 'pf',
     aVista: ehAVista(condicao?.modo ?? null, orc.condicaoTexto ?? condicao?.nome ?? null),

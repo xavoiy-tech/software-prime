@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Botao, CaixaMarcar } from '@/app/ui'
 import {
   adicionarParte,
@@ -12,6 +13,7 @@ import {
   trocarTipoDoVideo,
 } from '@/domain/orcamento/formulario'
 import { opcoesAtivas, podeMesmoArquivo, rotuloDoBloco, textoDoMesmoArquivo } from '@/domain/orcamento/item'
+import { itemAceitaPaginasPrevistas } from '@/domain/orcamento/previa'
 import { type GrupoDoItem, gruposVisiveisDoItem } from '@/domain/orcamento/revelacao'
 import {
   CampoDaFormatacao,
@@ -24,6 +26,7 @@ import {
   DiasDoEvento,
   QuantidadesDaFormatacao,
 } from './CamposDoBloco'
+import { PaginasPrevistas } from './PaginasPrevistas'
 import { useFormularioOrcamento } from './ProvedorDoFormulario'
 import { SecaoArquivos } from './SecaoArquivos'
 
@@ -43,7 +46,13 @@ export function BlocoDoItem({ n }: { n: number }) {
   const campo = (g: GrupoDoItem) => {
     switch (g) {
       case 'arquivos':
-        return <SecaoArquivos key={g} indice={n} />
+        // As páginas previstas aparecem onde há a caixa de arquivos (protótipo l. 334).
+        return (
+          <Fragment key={g}>
+            <SecaoArquivos indice={n} />
+            {orc.previa && itemAceitaPaginasPrevistas(it.servico) && <PaginasPrevistas n={n} />}
+          </Fragment>
+        )
       case 'idiomas':
         return <CamposDeIdiomas key={g} n={n} />
       case 'palavras':

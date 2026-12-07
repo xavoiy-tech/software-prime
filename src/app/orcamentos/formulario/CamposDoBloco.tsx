@@ -29,6 +29,7 @@ import {
   removerVideo,
   textoDaDuracao,
 } from '@/domain/orcamento/formulario'
+import { laudasDoCliente } from '@/domain/orcamento/formularioPrevia'
 import type { MeioEnvio } from '@/domain/orcamento/gravacao'
 import {
   cobrancaDaFormatacao,
@@ -42,7 +43,6 @@ import {
   temPar,
   usaSoOrigem,
 } from '@/domain/orcamento/item'
-import { centesimosDeLaudas } from '@/domain/orcamento/quantidade'
 import type { IdiomaDaLista } from '@/lib/orcamentos'
 import { AvisoDeFormatacao } from './AvisoDeFormatacao'
 import { useFormularioOrcamento } from './ProvedorDoFormulario'
@@ -269,10 +269,6 @@ function Destinos({ n, filhos, destinosDoPrincipal }: { n: number; filhos: numbe
 // ---------------------------------------------------------------------------
 // Palavras e laudas (R18)
 
-const textoLaudas = (palavras: number | null) => (palavras ? formatarDecimalBR(centesimosDeLaudas(palavras), 2) : '')
-
-const TITULO_LAUDAS = 'Calculado automaticamente: (palavras + 15%) ÷ 160'
-
 export function CamposDePalavras({ n }: { n: number }) {
   const { estado, alterarItem, cadastros, registrarCampo } = useFormularioOrcamento()
   const itens = estado.orc.itens
@@ -281,6 +277,11 @@ export function CamposDePalavras({ n }: { n: number }) {
   const rotulo = (k: number) => (palavrasOpcionais(itens[k], cadastros.catalogo) ? 'Palavras (opcional)' : 'Palavras *')
   // Com "valor por arquivo" o campo é só a soma das palavras de cada arquivo (T-55, R17).
   const soma = palavrasDoBlocoPorArquivo(estado.orc, n)
+  // "Laudas (cliente)" soma as palavras das páginas previstas do orçamento prévio (T-59, R3).
+  const laudas = (k: number) => {
+    const l = laudasDoCliente(itens[k], estado.orc.previa)
+    return { title: l.titulo, value: l.centesimos === null ? '' : formatarDecimalBR(l.centesimos, 2) }
+  }
   const dadosDaSoma = (k: number) =>
     soma && k === n ? { readOnly: true, title: 'Soma das palavras de cada arquivo' } : {}
 
@@ -294,14 +295,7 @@ export function CamposDePalavras({ n }: { n: number }) {
           {...dadosDaSoma(n)}
           {...registrarCampo({ nome: 'palavras', item: n })}
         />
-        <CampoTexto
-          rotulo="Laudas (cliente)"
-          className="num orc-somente"
-          readOnly
-          tabIndex={-1}
-          title={TITULO_LAUDAS}
-          value={textoLaudas(itens[n].palavras)}
-        />
+        <CampoTexto rotulo="Laudas (cliente)" className="num orc-somente" readOnly tabIndex={-1} {...laudas(n)} />
       </>
     )
   }
@@ -324,8 +318,7 @@ export function CamposDePalavras({ n }: { n: number }) {
           className="num orc-somente"
           readOnly
           tabIndex={-1}
-          title={TITULO_LAUDAS}
-          value={textoLaudas(itens[k].palavras)}
+          {...laudas(k)}
         />
       ))}
     </>

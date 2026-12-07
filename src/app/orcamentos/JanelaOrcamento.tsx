@@ -8,6 +8,13 @@ import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/ca
 import { type EstadoDoFormulario, normalizar } from '@/domain/orcamento/formulario'
 import { clienteDoEstado, estadoInicial, faltaParaReservar } from '@/domain/orcamento/formularioCabecalho'
 import { chaveDoCampo, type FaltaMostrada, faltaAindaVale } from '@/domain/orcamento/formularioGravacao'
+import {
+  ajustarRascunhoRecuperado,
+  iniciarDocumentoFinal,
+  instrucaoDoDocumentoFinal,
+  podeReceberDocumentoFinal,
+  valorAntesDoDocumentoFinal,
+} from '@/domain/orcamento/formularioPrevia'
 import type { ItemGravavel, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { itemParaPrazo } from '@/domain/orcamento/gravacao'
 import { textoDoRascunho } from '@/domain/orcamento/rascunho'
@@ -348,6 +355,7 @@ function Formulario({
         </Etiqueta>
       )}
       {!novo && <EtiquetaStatus status={statusNaTela} />}
+      {!novo && orc.previa && !temJob && <Etiqueta>prévia</Etiqueta>}
       {novo && orc.id === null && podeEditar && (
         <Botao
           tamanho="pequeno"
@@ -373,6 +381,17 @@ function Formulario({
     novoId,
     registrarCampo,
   }
+
+  // T-59 R6: o botão só em leitura, para o valor de antes ser o do orçamento gravado.
+  const mostrarRecebiDocumento = podeReceberDocumentoFinal({
+    salvo: orc.id !== null,
+    previa: orc.previa,
+    documentoFinalEm: orc.marcos.documentoFinalEm,
+    arquivado: orc.marcos.arquivadoEm !== null,
+    temJob,
+    emEdicao: !somenteLeitura,
+    perfil: pessoa?.perfil ?? null,
+  })
 
   const blocos = orc.itens.flatMap((it, n) => (n > 0 && it.origemExtraDe ? [] : [n]))
   // A frase de falta some quando o problema é corrigido (ou o número foi reservado).
@@ -430,16 +449,18 @@ function Formulario({
                   if (!r) return
                   setEmEdicao(true)
                   // O rascunho volta sobre o orçamento atual: id, número e a versão lida continuam os de agora.
-                  definirEstado({
-                    ...r.estado,
-                    orc: {
-                      ...r.estado.orc,
-                      id: atual.current.orc.id,
-                      numero: atual.current.orc.numero,
-                      atualizadoEm: atual.current.orc.atualizadoEm,
-                      marcos: atual.current.orc.marcos,
-                    },
-                  })
+                  definirEstado(
+                    ajustarRascunhoRecuperado({
+                      ...r.estado,
+                      orc: {
+                        ...r.estado.orc,
+                        id: atual.current.orc.id,
+                        numero: atual.current.orc.numero,
+                        atualizadoEm: atual.current.orc.atualizadoEm,
+                        marcos: atual.current.orc.marcos,
+                      },
+                    }),
+                  )
                 }}
               >
                 Recuperar
@@ -477,6 +498,32 @@ function Formulario({
             </div>
           )}
 
+          {mostrarRecebiDocumento && (
+            <div className="orc-faixa">
+              <span>Orçamento prévio · aguardando o documento final do cliente</span>
+              <span className="espaco" />
+              <Botao
+                tamanho="pequeno"
+                variante="primario"
+                onClick={() => {
+                  const valorAntes = valorAntesDoDocumentoFinal(calculo)
+                  setEmEdicao(true)
+                  alterar((e) => ({ estado: iniciarDocumentoFinal(e, valorAntes), aviso: null }))
+                }}
+              >
+                Recebi o documento final
+              </Botao>
+            </div>
+          )}
+
+          {estado.documentoFinal && !somenteLeitura && (
+            <div className="orc-faixa" role="status">
+              <span>
+                <b>Documento final:</b> {instrucaoDoDocumentoFinal(estado.documentoFinal.valorAntes, orc.moeda)}
+              </span>
+            </div>
+          )}
+
           {!novo && somenteLeitura && podeEditar && (
             <p className="nota">
               Orçamento salvo. Para alterar, clique em <b>Editar orçamento</b>.
@@ -484,7 +531,7 @@ function Formulario({
           )}
 
           <fieldset className="ficha-campos" disabled={somenteLeitura}>
-            <Cabecalho />
+            <Cabecalho antesDaAprovacao={!temJob} />
             {etapas.servicos && <SecaoServicos />}
             {etapas.blocos && blocos.map((n) => <BlocoDoItem key={orc.itens[n].id} n={n} />)}
             {etapas.prazo && <SecaoPrazo />}

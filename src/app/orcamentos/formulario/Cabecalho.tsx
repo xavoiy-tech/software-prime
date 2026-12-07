@@ -11,12 +11,16 @@ import {
   tipoDoCliente,
 } from '@/domain/orcamento/formularioCabecalho'
 import type { TipoCliente } from '@/domain/orcamento/validacao'
+import { CaixaDaPrevia } from './CaixaDaPrevia'
 import { useFormularioOrcamento } from './ProvedorDoFormulario'
 
 const semAcao = <T,>(estado: T) => ({ estado, aviso: null })
 
-/** Cabeçalho (R4–R9): cliente, tipo, solicitante, consultor, "Criado em" e as particularidades do cliente. */
-export function Cabecalho() {
+/**
+ * Cabeçalho (R4–R9): cliente, tipo, solicitante, consultor, "Criado em" e as particularidades do cliente; antes da
+ * aprovação, a caixa "Orçamento prévio" (T-59).
+ */
+export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
   const { estado, alterar, cadastros, registrarCampo } = useFormularioOrcamento()
   const { clientes, consultores, pessoas, eu } = cadastros
   const cliente = clienteDoEstado(estado, clientes)
@@ -102,6 +106,8 @@ export function Cabecalho() {
         />
         <CampoTexto rotulo="Criado em" value={formatarData(estado.orc.recebidoEm)} readOnly tabIndex={-1} />
       </GradeFormulario>
+
+      {antesDaAprovacao && <CaixaDaPrevia />}
 
       {cliente?.particularidadesTrabalho?.trim() && (
         <p className="orc-destaque">
