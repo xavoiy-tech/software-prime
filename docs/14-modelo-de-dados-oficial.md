@@ -122,8 +122,8 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `orcamento_item_extras` | 2 / T-51 | CDT, apostila, reconhecimento, taxa, envio, etiqueta | `id` (`unique (item_id, tipo)`) | orcamento_itens (com moeda) | idem | S | idem |
 | `orcamento_item_eventos` | 2 / T-51 | Datas e horários de interpretação | `id` | orcamento_itens | idem | S | idem |
 | `orcamento_item_paginas_previstas` | 2 / T-51 | Páginas previstas da prévia | `id` | orcamento_itens | idem | S | idem |
-| `modelos_documento` | 2 | Modelos .docx no Storage | `id` | — | L C, Co; G C | S | `ativo` |
-| `orcamento_documentos` | 2 | Word/PDF gerados | `id` | orcamentos, pessoas | L C, Co, F; G por função | N | não apaga |
+| `modelos_documento` | 2 / T-66 | Modelos .docx no Storage (um por layout: `padrao`, `coordenacao`) | `id` (`codigo` único) | pessoas (`enviado_por`) | L C, Co; G C (só `arquivo_path`, `nome_arquivo`) | S | `ativo` |
+| `orcamento_documentos` | 2 / T-66 | Registro de cada Word/PDF gerado (número impresso, arquivo, modelo, quem, quando) | `id` | orcamentos, modelos_documento, pessoas | L C, Co, F; G só por `registrar_documento_orcamento` (C, Co) | N | não apaga (gatilho recusa alterar e apagar) |
 | `jobs` | 3 / T-60 | Orçamento aprovado: produção, liberação, financeiro | `id` | orcamentos, orcamento_opcoes, pessoas | L C, Co, F; G só por função (próximas tarefas) | S | `cancelado_em` / `aprovacao_desfeita_em` |
 | `job_etapas` | 3 / T-60 | Etapas geradas por item/destino | `id` | jobs, orcamento_itens, orcamento_item_destinos, tipos_etapa, job_etapas (correção) | L C, Co, F; G só por função | S | `removida_em`; `desfeita_em` (aprovação desfeita) |
 | `job_etapa_partes` | 3 / T-60 | Partes da etapa (≥ 1): executor, prazo, andamento | `id` | job_etapas, job_parciais, pessoas | L C, Co, F, E (as suas); G só por função (E: as suas) | S | não apaga |
@@ -558,8 +558,8 @@ Nomes, colunas e tipos **da spec da T-14** (linha única com `id boolean primary
 |---|---|---|---|
 | `pessoa_id` | `uuid` | PK | `references pessoas(id)` |
 | `cargo` | `text` | nulo | o que hoje é fixo no código (`cargoDe`) |
-| `modelo_word` | `text` | `not null default 'padrao'` | `check in ('padrao','coordenacao')` na T-14; na Fase 2 pode virar FK para `modelos_documento` |
-| `imagem_assinatura_path` | `text` | nulo | caminho no Storage; **Fase 2** |
+| `modelo_word` | `text` | `not null default 'padrao'` | `check in ('padrao','coordenacao')` (T-14) e FK para `modelos_documento(codigo)` (T-66) |
+| `imagem_assinatura_path` | `text` | nulo | chave do objeto no bucket `modelos` (`assinaturas/<pessoa_id>/<uuid>.png` ou `.jpg`); remover = nulo, o arquivo fica. Criada na T-66 |
 | `criado_em`, `atualizado_em` | `timestamptz` | | |
 
 O **nome de assinatura** fica em `pessoas.nome_assinatura` (T-16), não aqui: o protótipo o edita no formulário da equipe. A tela da T-14 lê o nome de `pessoas` e grava só cargo e modelo. (O corpo da spec da T-14 ainda põe `nome_assinatura` nesta tabela; ajuste para o gerente, §18.2.)
@@ -796,7 +796,9 @@ Acesso (D1): as 9 tabelas são lidas por coordenação, comercial e financeiro; 
 
 Aprovação (T-63, N-31; funções em §3.2 e §6): `aprovar_orcamento` congela o mínimo do cliente em `orcamentos.valor_minimo` (só se estava nulo e o cliente tem a mesma moeda do orçamento) e sempre muda `orcamentos.atualizado_em` (formulário aberto em outra tela recebe "alterado por outra pessoa"); `desfazer_aprovacao` devolve o valor de antes, guardado na cópia congelada (`valor_minimo_antes`). A opção aprovada fica em `jobs.opcao_id` e na cópia: **`orcamento_opcoes.escolhida` não foi criada** (D7). Depois de aprovado, o comercial grava as observações (`obs`, `obs_faturamento`) só pela janela "Job criado" (`confirmar_job_criado`) enquanto ela está aberta; a coordenação, sempre. A lista de Orçamentos lê o job ativo de cada orçamento (`useJobsDosOrcamentos`, `src/lib/listaOrcamentos.ts`): com job, a linha vai para a aba Aprovados. Dados de teste: `ORCAMENTOS_PARA_APROVAR` (6 casos enviados e sem job; o bloco não regrava os que já têm job ativo e não os arquiva na limpeza).
 
-Fica para outras tarefas (D11): `modelos_documento` e `orcamento_documentos` (D23; N-34), `orcamentos.aguarda_cliente` (#14), visão de lista e Realtime (T-53).
+Word do orçamento (T-66, D23; migração `20261207120000_modelos_word.sql`): `modelos_documento` nasce com as duas linhas (`padrao`, `coordenacao`) sem arquivo; a coordenação envia e troca o .docx em Configurações (o navegador confere as âncoras do layout antes de enviar, `src/lib/word/conferirModelo.ts`) e o gatilho preenche `enviado_em`/`enviado_por`. `orcamento_documentos` só recebe linha por `registrar_documento_orcamento` (coordenação e comercial); o gatilho `orcamento_documentos_confere` recusa número impresso diferente de `coalesce(numero, numero_legado)` ("O número impresso no documento não é o número do orçamento.") e `orcamento_documentos_imutavel` recusa alterar e apagar. O arquivo gerado não é guardado (`path` nulo; pergunta 8 da T-66). Teste de permissões: casos das duas tabelas, da função e do bucket `modelos` em `scripts/rls/casos/`; comportamento em `scripts/testes-banco/documentos.sql`. Dados de teste: bloco `modelos` (envia os dois .docx de `referencias/modelos-word/` e registra um documento gerado).
+
+Fica para outras tarefas (D11): `orcamentos.aguarda_cliente` (#14), visão de lista e Realtime (T-53).
 
 ---
 
@@ -946,7 +948,7 @@ Acesso: financeiro e coordenação gravam o financeiro; comercial emite nota (gr
 | `legendagem` | `srt`, `queimada` | `docs/04` | T-51 |
 | `prazo_tipo` | `ideal`, `fatal`, `data` | `docs/04` (`pzModo`) | T-51 |
 | `motivo_arquivamento` | `recusado`, `sem_resposta`, `descartado` | `docs/04` (arquivar); `descartado` = "Descartar" (substitui o Excluir), só antes de enviar; o número não volta (T-52) | T-51, T-52 |
-| `tipo_documento_gerado` | `docx`, `pdf` | D23 | Fase 2 |
+| `tipo_documento_gerado` | `docx`, `pdf` | D23 | T-66 |
 | `origem_etapa` | `gerada`, `manual`, `correcao`, `rodada` | `docs/12` §2 Correções; T-60 D4 | Fase 3 (T-60) |
 | `prazo_origem` | `manual`, `standby`, `pedido` | `docs/03`, `docs/05` | Fase 3 |
 | `prazo_situacao` | `pendente`, `autorizado`, `recusado`, `aplicado` | `docs/03` | Fase 3 |
@@ -1009,7 +1011,7 @@ Implementada na T-42 (N-10), migrações `20261206180000_numeracao.sql`, `202612
 
 | Bucket | Conteúdo | Leitura | Gravação | Fase |
 |---|---|---|---|---|
-| `modelos` | modelos .docx e imagens de assinatura | coordenação, comercial (e a função que gera documentos) | coordenação | 2 |
+| `modelos` | modelos .docx (`word/<codigo>/<uuid>.docx`) e imagens de assinatura (`assinaturas/<pessoa_id>/<uuid>.png` ou `.jpg`); privado, até 5 MB, só .docx, PNG e JPEG | coordenação, comercial | coordenação, só em `word/` e `assinaturas/`; ninguém altera nem apaga (cada envio é objeto novo) | criado na T-66 |
 | `orcamentos` | Word/PDF gerados | coordenação, comercial, financeiro | função de geração | 2 |
 | `notas` | PDF de NF/invoice | coordenação, comercial, financeiro | coordenação, comercial, financeiro | 5 |
 | `comprovantes-recebimento` | comprovantes de clientes | coordenação, comercial, financeiro | coordenação, financeiro | 5 |
@@ -1027,7 +1029,7 @@ Desenho da T-15:
 - **Uma tabela genérica `auditoria`** (§4.20), imutável (gatilho recusa `update`/`delete`), preenchida só pelo gatilho `auditar()` (`security definer`), `after insert or update or delete`, por linha.
 - **Ligar numa tabela**: `select public.ativar_auditoria('public.<tabela>', '<coluna-chave>', <sem_valores>);` na migração que cria a tabela (chave padrão `id`; `pessoa_id`, `cliente_id`, `codigo`, `nome` conforme a tabela). A guarda de `scripts/guardas.mjs` (T-15) exige essa linha para toda tabela criada, salvo a lista `SEM_AUDITORIA`.
 - **Tabelas auditadas**: todas as de cadastro, referência, configuração, numeração, orçamento, job, alocação, financeiro (marcadas S ou S\* em §2.1).
-- **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico`, `trabalho_eventos` (em `SEM_AUDITORIA` desde a T-60; gatilho recusa alterar e apagar), `avisos` (em `SEM_AUDITORIA` desde a T-61; gatilho recusa tudo além de `lido_em`, §7)); `orcamento_documentos`; tabelas de importação e `historico_planilhas`.
+- **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico`, `trabalho_eventos` (em `SEM_AUDITORIA` desde a T-60; gatilho recusa alterar e apagar), `avisos` (em `SEM_AUDITORIA` desde a T-61; gatilho recusa tudo além de `lido_em`, §7)); `orcamento_documentos` (em `SEM_AUDITORIA` desde a T-66; gatilho recusa alterar e apagar); tabelas de importação e `historico_planilhas`.
 - **O que se grava**: em `update`, só as colunas que mudaram (em `antes` e `depois`) e a lista `campos_alterados`; `update` que só muda `atualizado_em` não gera linha. Em `insert`, as colunas não nulas.
 - **Tabelas sensíveis** (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`): `sem_valores = true`; grava só `campos_alterados`, com `antes` e `depois` nulos. A auditoria **não** copia CPF, CNPJ, conta, chave Pix.
 - **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); sem login (`auth.uid()` nulo), `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`, com o id da coordenação que agiu pela tela Acessos; ignorado quando há login, para ninguém se passar por outra pessoa); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).
