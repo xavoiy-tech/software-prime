@@ -99,6 +99,11 @@ export function valoresDaLista(
   return [{ opcao: null, valor: digitado ?? totaisPorOpcao[0] ?? null }]
 }
 
+/** Total do orçamento para os indicadores do dia: com opções, o menor das opções; opção sem valor conta zero. */
+export function totalDaLinha(valores: readonly ValorDaLista[]): Centavos {
+  return valores.length ? Math.min(...valores.map((v) => v.valor ?? 0)) : 0
+}
+
 /**
  * Valores que `statusDoOrcamento` pede, aproximados pelos totais gravados (ver o cabeçalho do arquivo).
  * Com opções, o total é o menor das opções e uma opção sem valor conta zero (`totalDoOrcamento`).

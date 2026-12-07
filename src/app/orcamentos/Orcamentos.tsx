@@ -13,16 +13,20 @@ import {
   type LinhaDaLista,
   linhaDaLista,
   ordenarPorNumero,
+  totalDaLinha,
 } from '@/domain/orcamento/lista'
+import { indicadoresDaAbaOrcamentos, type OrcamentoParaPainel } from '@/domain/painel'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
+import { useCriacaoRecenteDosOrcamentos, useJobsParaIndicadores } from '@/lib/indicadoresOrcamentos'
 import {
   useCatalogoDeIdiomas,
   useJobsDosOrcamentos,
   useOrcamentosDaLista,
   useParametrosDaLista,
 } from '@/lib/listaOrcamentos'
+import { IndicadoresDoDia } from './IndicadoresDoDia'
 import { JanelaOrcamento } from './JanelaOrcamento'
 import { NumeracaoOrcamentos, ProximosNumeros } from './NumeracaoOrcamentos'
 
@@ -47,6 +51,8 @@ export function Orcamentos() {
   const idiomas = useCatalogoDeIdiomas()
   const parametros = useParametrosDaLista()
   const jobs = useJobsDosOrcamentos()
+  const criacao = useCriacaoRecenteDosOrcamentos()
+  const jobsDoDia = useJobsParaIndicadores()
   const [aba, setAba] = useState<AbaDoOrcamento>('pendentes')
   /** Formulário aberto: `{ id: null }` = orçamento novo. */
   const [aberto, setAberto] = useState<{ id: string | null } | null>(null)
@@ -92,6 +98,24 @@ export function Orcamentos() {
     }
     return ordenarPorNumero(resultado)
   }, [orcamentos.data, clientes.data, pessoas.data, idiomas.data, parametros.data, jobs.data, diaDeHoje])
+
+  const criadoEmPorOrcamento = criacao.data
+  const jobsParaIndicadores = jobsDoDia.data
+  const indicadores = useMemo(() => {
+    if (!linhas || !criadoEmPorOrcamento || !jobsParaIndicadores) return null
+    const orcamentosDoPainel: OrcamentoParaPainel[] = linhas.map((l) => ({
+      id: l.id,
+      numero: l.numeroOrdem,
+      moeda: l.moeda,
+      total: totalDaLinha(l.valores),
+      status: l.status,
+      // Fora da janela de leitura o orçamento não é de hoje: um instante antigo qualquer.
+      criadoEm: criadoEmPorOrcamento.get(l.id) ?? '2000-01-01T12:00:00Z',
+      recebidoEm: l.recebidoEm,
+      importado: false,
+    }))
+    return indicadoresDaAbaOrcamentos({ orcamentos: orcamentosDoPainel, jobs: jobsParaIndicadores, hoje: diaDeHoje })
+  }, [linhas, criadoEmPorOrcamento, jobsParaIndicadores, diaDeHoje])
 
   if (pessoa && !permitido) return <Navigate to="/" replace />
   if ([orcamentos, clientes, pessoas, idiomas, parametros, jobs].some((c) => c.isError))
@@ -221,7 +245,7 @@ export function Orcamentos() {
       </div>
       <JanelaOrcamento orcamentoId={aberto?.id ?? null} aberta={aberto !== null} aoFechar={() => setAberto(null)} />
 
-      {/* Aqui entram os indicadores do dia (N-66, regra na N-64), sem alterar o resto da tela. */}
+      {indicadores && <IndicadoresDoDia indicadores={indicadores} />}
 
       <div className="filtros">
         <fieldset className="filtros-etiquetas">

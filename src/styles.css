@@ -1189,3 +1189,37 @@ textarea[aria-invalid="true"] {
 .exec-alocar {
   color: var(--late);
 }
+
+/* Faixa de indicadores do dia (aba Orçamentos) */
+.indicadores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.indicador {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.indicador-titulo {
+  color: var(--mut);
+  font-size: 13.5px;
+}
+.indicador-valor {
+  font-family: Fraunces, serif;
+  font-size: 26px;
+  font-weight: 600;
+}
+.indicador-nota {
+  color: var(--mut);
+  font-size: 13px;
+}
+.indicador-atraso {
+  color: var(--late);
+  font-weight: 700;
+}
