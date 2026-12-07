@@ -140,4 +140,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-129 | Cartorio em orcamento em dolar: o valor padrao em reais entra como dolar | fix | 2 | dificil | bloqueada | [spec](tarefas/T-129.md) |  | 2026-12-07 |
 | T-130 | Janela do job: falha ao reler (voltar a aba) nao pode apagar o que ainda nao foi salvo | fix | 3 | media | concluida | [spec](tarefas/T-130.md) | #86 | 2026-12-07 |
 | T-131 | Clientes, Externos e Configurações: falha ao atualizar nao pode fechar o cadastro nem apagar o digitado | fix | 1 | media | concluida | [spec](tarefas/T-131.md) | #87 | 2026-12-07 |
+| T-132 | Teste automático das telas falha às vezes no login (estabilizar) | fix | 0 | media | backlog |  |  | 2026-12-07 |
 <!-- tabela:fim -->
