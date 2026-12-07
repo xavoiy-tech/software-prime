@@ -164,7 +164,8 @@ function contagemDoCampo(campo: CampoDePalavra, digitado: PalavrasDigitadas): st
 }
 
 /**
- * Concluir o serviço de outra pessoa não se desfaz (reabrir é a T-72): a tela pede confirmação antes de gravar.
+ * A coordenação não desmarca, nem pela janela do job, o que concluir por alguém da equipe (a janela só desmarca
+ * externos e o que é dela, T-72 R2): por isso a tela pede confirmação antes de gravar.
  * Nulo = não precisa (é a própria lista, como em "Meus serviços") ou o serviço saiu da lista.
  */
 export function confirmacaoDaConclusao(

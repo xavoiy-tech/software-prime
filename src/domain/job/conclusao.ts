@@ -1,5 +1,5 @@
 /**
- * Concluir e desmarcar etapas pela janela do job, com as palavras obrigatórias (T-72, N-40, PR A). docs/05 "Processo"
+ * Concluir e desmarcar etapas pela janela do job, com as palavras obrigatórias (T-72, N-40, PRs A e B). docs/05 "Processo"
  * (palavras obrigatórias), "Avanço" e "Janela do job"; docs/03; docs/12 §2 e §5 item 3. Spec gestao/tarefas/T-72.md
  * (R1 a R13, D1 a D5). Protótipo (prototipo/index.html): PREPW l. 564, pwBlock l. 565, podeMarcar l. 571, okTit
  * l. 572, faltaPal l. 573, renderQuick l. 1569-1570, qPartes l. 1573-1574, syncQ l. 1576, qsalva l. 1681.
@@ -24,7 +24,9 @@ import {
   type EstadoDaAlocacao,
   type EtapaDaAlocacao,
   type EtapaEditavel,
+  estadoInicial,
   estadoParaAndamento,
+  type JobDaAlocacao,
   NOTA_REVISOR_FINALIZA,
   type ParteDaAlocacao,
   type ParteEditavel,
@@ -490,4 +492,189 @@ export function acoesParaOEnvio(acoes: readonly AcaoDeConclusao[]): AcaoDoEnvio[
     palavras: a.palavras,
     palavras_arquivos: a.palavrasArquivos?.map((x) => ({ arquivo_id: x.arquivoId, palavras: x.palavras })) ?? null,
   }))
+}
+
+// ---------------------------------------------------------------------------
+// A tela entre a marca e a gravação (PR B)
+
+/**
+ * Marca ou desmarca a caixa. Voltar à situação gravada esquece a marca: depois de uma releitura, uma marca "igual"
+ * guardada desfaria o que outra pessoa tenha feito nesse meio-tempo.
+ */
+export function comMarca(marcas: Marcas, inicial: EstadoDaAlocacao, parteId: string, valor: boolean): Marcas {
+  const lida = parteDoJob(inicial.base, parteId)
+  const novas = new Map(marcas)
+  if (lida && lida.parte.concluida === valor) novas.delete(parteId)
+  else novas.set(parteId, valor)
+  return novas
+}
+
+/** Depois de reler: ficam só as marcas que ainda pedem alguma coisa. */
+export function marcasDepoisDaLeitura(marcas: Marcas, inicial: EstadoDaAlocacao): Marcas {
+  return new Map(
+    [...marcas].filter(([id, valor]) => {
+      const lida = parteDoJob(inicial.base, id)
+      return lida !== null && lida.parte.concluida !== valor
+    }),
+  )
+}
+
+/** Os números que iam ser gravados, no formato do que foi digitado: ficam nos campos mesmo sendo sugestão aceita. */
+export function digitadoDasAcoes(acoes: readonly AcaoDeConclusao[]): PalavrasDigitadas {
+  const digitado: Record<string, string> = {}
+  for (const a of acoes) {
+    if (a.palavrasArquivos) {
+      for (const x of a.palavrasArquivos) digitado[`${a.parteId}:${x.arquivoId}`] = String(x.palavras)
+    } else if (a.palavras !== null) digitado[`${a.parteId}:total`] = String(a.palavras)
+  }
+  return digitado
+}
+
+function parteDoJob(job: JobDaAlocacao, parteId: string) {
+  for (const etapa of job.etapas) {
+    const parte = etapa.partes.find((p) => p.id === parteId)
+    if (parte) return { etapa, parte }
+  }
+  return null
+}
+
+// ---------------------------------------------------------------------------
+// Outra pessoa mexeu no mesmo serviço (revisão do PR A: o número digitado não se perde em silêncio)
+
+export const MSG_PARTE_ALTERADA =
+  'Este serviço foi alterado por outra pessoa. A janela já foi atualizada: confira e salve de novo.'
+const MSG_NAO_GRAVADAS = 'As marcações de "concluído" não foram gravadas. Confira e salve de novo.'
+const MSG_RESTO_GRAVADO = 'O restante foi gravado.'
+
+export interface QuemConcluiu {
+  /** job_etapa_partes.concluida_por, por id da parte, na leitura nova. */
+  concluidasPor: ReadonlyMap<string, string>
+  /** Contexto da leitura nova (nomes das pessoas, quem sou eu). */
+  contexto: ContextoDaConclusao
+}
+
+const milhar = (n: number) => n.toLocaleString('pt-BR')
+
+/** "TRD" ou "TRD, parte 2". */
+function nomeDoServico(job: JobDaAlocacao, parteId: string): string {
+  const x = parteDoJob(job, parteId)
+  if (!x) return 'Serviço'
+  return etapaDividida(x.etapa) ? `${x.etapa.etapaCod}, parte ${x.parte.numero}` : x.etapa.etapaCod
+}
+
+function porQuem(quem: QuemConcluiu, parteId: string): string {
+  const id = quem.concluidasPor.get(parteId)
+  const nome = id && id !== quem.contexto.pessoaId ? quem.contexto.pessoas.get(id)?.nome : undefined
+  return nome ?? 'outra pessoa'
+}
+
+/** O gravado difere do que ia ser gravado? */
+function numeroDiferente(acao: AcaoDeConclusao, gravada: ParteDaAlocacao): boolean {
+  if (acao.palavras === null) return false
+  if (acao.palavrasArquivos) {
+    return acao.palavrasArquivos.some((x) => gravada.palavrasPorArquivo?.get(x.arquivoId) !== x.palavras)
+  }
+  return gravada.palavrasContadas !== acao.palavras
+}
+
+/** O que a pessoa informou e onde isso ficou. Vazio quando não há número a perder. */
+function destinoDoNumero(
+  nova: JobDaAlocacao,
+  acao: AcaoDeConclusao,
+  gravada: ParteDaAlocacao,
+  quem: QuemConcluiu,
+): string {
+  if (!numeroDiferente(acao, gravada)) return ''
+  const inicial = estadoInicial(nova)
+  const editavel = camposDaConclusao(inicial, inicial, new Map(), quem.contexto, acao.parteId).length > 0
+  const informado = `Você informou ${milhar(acao.palavras ?? 0)} palavras`
+  return editavel
+    ? ` ${informado}: o seu número continua no campo. Salve de novo para trocar o gravado, ou feche a janela para mantê-lo.`
+    : ` ${informado}, que não foram gravadas.`
+}
+
+function jaConcluida(nova: JobDaAlocacao, acao: AcaoDeConclusao, gravada: ParteDaAlocacao, quem: QuemConcluiu): string {
+  const total = gravada.palavrasContadas
+  const com = total !== null && total > 0 ? `, com ${milhar(total)} palavras` : ''
+  const inicio = `${nomeDoServico(nova, acao.parteId)}: já foi concluído por ${porQuem(quem, acao.parteId)}${com}.`
+  return `${inicio}${destinoDoNumero(nova, acao, gravada, quem)}`
+}
+
+function mesmaContagem(a: ParteDaAlocacao, b: ParteDaAlocacao): boolean {
+  const x = a.palavrasPorArquivo ?? new Map<string, number>()
+  const y = b.palavrasPorArquivo ?? new Map<string, number>()
+  return a.palavrasContadas === b.palavrasContadas && x.size === y.size && [...x].every(([k, v]) => y.get(k) === v)
+}
+
+/** O que mudou na parte desta ação entre o que a pessoa via e o que está gravado; nulo = nada que importe. */
+function mudouPorOutra(
+  naTela: EstadoDaAlocacao,
+  nova: JobDaAlocacao,
+  acao: AcaoDeConclusao,
+  quem: QuemConcluiu,
+): string | null {
+  const antes = parteDoJob(naTela.base, acao.parteId)
+  const depois = parteDoJob(nova, acao.parteId)
+  const escolhida = naTela.etapas.flatMap((e) => e.partes).find((p) => p.id === acao.parteId)
+  const servico = nomeDoServico(naTela.base, acao.parteId)
+  if (!antes || !depois || depois.etapa.removida || !escolhida) {
+    return `${servico}: outra pessoa mudou a divisão ou removeu a etapa.`
+  }
+  if (antes.parte.concluida !== depois.parte.concluida) {
+    return depois.parte.concluida
+      ? jaConcluida(nova, acao, depois.parte, quem)
+      : `${servico}: já foi desmarcado por outra pessoa.`
+  }
+  if (!mesmaContagem(antes.parte, depois.parte)) {
+    const total = depois.parte.palavrasContadas
+    const agora = total !== null ? ` (agora ${milhar(total)})` : ''
+    return `${servico}: outra pessoa alterou as palavras${agora}.${destinoDoNumero(nova, acao, depois.parte, quem)}`
+  }
+  if (depois.parte.executorId !== escolhida.executorId) return `${servico}: outra pessoa trocou o executor.`
+  return null
+}
+
+export type ConferenciaDoEnvio = { ok: true; acoes: AcaoDeConclusao[] } | { ok: false; aviso: string }
+
+/**
+ * Antes de mandar um lote: se outra pessoa mexeu em alguma das partes, nada é mandado e a pessoa é avisada; se não, as
+ * mesmas ações seguem com a versão lida agora (a própria janela pode tê-la mudado ao salvar a alocação ou o stand by).
+ * `naTela` = o que estava na janela quando a pessoa clicou em Salvar.
+ */
+export function conferirAntesDeEnviar(
+  naTela: EstadoDaAlocacao,
+  nova: JobDaAlocacao,
+  acoes: readonly AcaoDeConclusao[],
+  quem: QuemConcluiu,
+): ConferenciaDoEnvio {
+  const avisos = acoes.map((a) => mudouPorOutra(naTela, nova, a, quem)).filter((x): x is string => x !== null)
+  if (avisos.length > 0) return { ok: false, aviso: [...avisos, MSG_NAO_GRAVADAS].join(' ') }
+  return {
+    ok: true,
+    acoes: acoes.map((a) => ({
+      ...a,
+      atualizadoEm: parteDoJob(nova, a.parteId)?.parte.atualizadoEm ?? a.atualizadoEm,
+    })),
+  }
+}
+
+/**
+ * O banco ignora "concluir" em parte que outra pessoa acabou de concluir e grava o resto (`salvar_conclusoes`). Quando
+ * a contagem devolvida é menor que a pedida, este é o aviso; nulo = tudo foi gravado.
+ */
+export function avisoDeJaConcluidas(
+  acoes: readonly AcaoDeConclusao[],
+  concluidas: number,
+  nova: JobDaAlocacao,
+  quem: QuemConcluiu,
+): string | null {
+  const pedidas = acoes.filter((a) => a.acao === 'concluir')
+  if (concluidas >= pedidas.length) return null
+  const avisos = pedidas.flatMap((a) => {
+    const gravada = parteDoJob(nova, a.parteId)?.parte
+    const por = quem.concluidasPor.get(a.parteId)
+    return gravada && por !== undefined && por !== quem.contexto.pessoaId ? [jaConcluida(nova, a, gravada, quem)] : []
+  })
+  const texto = avisos.length > 0 ? avisos : ['Um dos serviços já estava concluído. Confira antes de fechar.']
+  return [...texto, MSG_RESTO_GRAVADO].join(' ')
 }
