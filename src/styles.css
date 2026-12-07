@@ -1268,7 +1268,7 @@ textarea[aria-invalid="true"] {
 }
 .aloc-linha {
   display: grid;
-  grid-template-columns: 20px minmax(130px, 1.2fr) minmax(180px, 2fr) 10em 7em 4.5em;
+  grid-template-columns: 20px minmax(130px, 1.2fr) minmax(180px, 2fr) 10em 7em 6.5em;
   align-items: center;
   gap: 6px 10px;
   padding: 3px 0;
@@ -1323,6 +1323,28 @@ textarea[aria-invalid="true"] {
 .aloc-hora {
   display: grid;
   gap: 2px;
+}
+/* Partes e parciais (T-71): campos curtos de arquivos e palavras e o painel "Parciais". */
+.aloc-curto {
+  width: 5.5em;
+}
+.aloc-parte .campo-erro {
+  flex-basis: 100%;
+}
+.aloc-parciais {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 6px 0 4px 30px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.aloc-parciais p {
+  margin: 0;
+}
+.aloc-parciais .grade-form {
+  justify-self: stretch;
 }
 .aloc-extra {
   display: flex;
