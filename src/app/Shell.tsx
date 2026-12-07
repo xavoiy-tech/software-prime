@@ -1,13 +1,14 @@
 import { NavLink, Outlet } from 'react-router'
 import { Sino } from '@/app/avisos/Sino'
 import { Botao, SeletorTema } from '@/app/ui'
+import { PERFIS_DO_CALENDARIO } from '@/domain/calendario'
 import { TITULO_MEUS_SERVICOS, temMeusServicos } from '@/domain/job/meusServicos'
 import { type Perfil, useAuth } from '@/lib/auth'
 
 interface Aba {
   rota: string
   nome: string
-  perfis: Perfil[]
+  perfis: readonly Perfil[]
 }
 
 // Abas do protótipo. Cada perfil vê só o que interessa a ele (docs/03 e docs/09).
@@ -15,7 +16,7 @@ const ABAS: Aba[] = [
   { rota: '/', nome: 'Visão Geral', perfis: ['coordenacao', 'comercial', 'financeiro'] },
   { rota: '/orcamentos', nome: 'Orçamentos', perfis: ['coordenacao', 'comercial', 'financeiro'] },
   { rota: '/jobs', nome: 'Jobs', perfis: ['coordenacao', 'comercial', 'financeiro'] },
-  { rota: '/calendario', nome: 'Calendário', perfis: ['coordenacao', 'comercial'] },
+  { rota: '/calendario', nome: 'Calendário', perfis: PERFIS_DO_CALENDARIO },
   { rota: '/executores', nome: 'Executores', perfis: ['coordenacao', 'executor'] },
   { rota: '/externos', nome: 'Externos', perfis: ['coordenacao', 'financeiro'] },
   { rota: '/financeiro', nome: 'Financeiro', perfis: ['coordenacao', 'financeiro'] },

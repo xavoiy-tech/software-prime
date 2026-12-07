@@ -6,7 +6,8 @@
   --brand: #2f2a86;
   --late: #d6402a;
   --foco: #8c84ff;
-  --stby: #92400e;
+  --stby: light-dark(#92400e, #b8927a);
+  --cal-aberto: light-dark(#c25e00, #f2a25c);
   --bg: light-dark(#ffffff, #100f1f);
   --body: light-dark(#fafaff, #0b0a18);
   --ink: light-dark(#1b1a33, #ecebf7);
@@ -23,7 +24,6 @@ html[data-tema="dia"] {
 }
 html[data-tema="noite"] {
   color-scheme: dark;
-  --stby: #d9a46a;
 }
 
 * {
@@ -1474,5 +1474,194 @@ a.indicador:hover {
   .tabela.historico td {
     border: 0;
     padding: 1px 0;
+  }
+}
+
+/* Calendário (T-99): grade do mês (7 dias + "Semana") e da semana, como no protótipo */
+.cal-legenda {
+  align-self: center;
+  color: var(--mut);
+  font-size: 13.5px;
+}
+.cal-legenda .ft {
+  margin: 0 4px 0 0;
+}
+.cal {
+  display: grid;
+  border-top: 1px solid var(--ink);
+  border-left: 1px solid var(--ink);
+  margin-bottom: 22px;
+}
+.cal-mes {
+  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(100px, 0.5fr);
+}
+.cal-da-semana {
+  grid-template-columns: repeat(var(--cal-colunas), minmax(0, 1fr));
+}
+.cal-cab,
+.cal-dia,
+.cal-semana {
+  border-right: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+.cal-cab {
+  padding: 6px 8px;
+  background: var(--soft);
+  color: var(--mut);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.cal-dia {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 118px;
+  padding: 6px 7px;
+  overflow: hidden;
+  background-color: var(--bg);
+}
+.cal-da-semana .cal-dia {
+  min-height: 340px;
+}
+.cal-dia.fim-de-semana {
+  background-image: repeating-linear-gradient(135deg, rgb(128 128 128 / 0.13) 0 2px, transparent 2px 9px);
+}
+.cal-dia.feriado {
+  background-color: color-mix(in srgb, #e8a33d 10%, var(--bg));
+}
+.cal-dia.hoje {
+  box-shadow: inset 0 0 0 2px var(--brand2);
+}
+.cal-numero {
+  margin-bottom: 4px;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+.cal-da-semana .cal-numero {
+  display: none;
+}
+.cal-dia.fora .cal-numero,
+.cal-dia.fim-de-semana .cal-numero {
+  opacity: 0.5;
+}
+.cal-outro-mes {
+  font-size: 0.7em;
+}
+.cal-nome-do-dia {
+  display: none;
+  color: var(--mut);
+  font-size: 13px;
+}
+.cal-feriado {
+  margin: 2px 0 4px;
+  color: var(--warn);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.cal-job {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  color: var(--cal-aberto);
+  font:
+    600 11.5px / 1.35 Manrope,
+    sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+.cal-job.liberado {
+  color: var(--ok);
+}
+.cal-job.stby {
+  color: var(--stby);
+}
+.cal-job:hover .cal-job-texto {
+  text-decoration: underline;
+}
+.cal-job-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cal-job .ft {
+  margin: 0 4px 0 0;
+}
+.cal-hora {
+  font-weight: 400;
+  opacity: 0.75;
+}
+.cal-job-palavras {
+  flex: none;
+  font-style: normal;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cal-total {
+  display: flex;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.cal-semana {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 1px;
+  min-width: 0;
+  padding: 7px 6px;
+  overflow: hidden;
+  background: var(--soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.cal-semana-nota {
+  color: var(--mut);
+  font-size: 11.5px;
+}
+.cal-semana .btn {
+  max-width: 100%;
+  margin-top: 6px;
+  padding-inline: 5px;
+  font-size: 12.5px;
+}
+/* Celular: uma coluna, só os dias com job, e a data com o dia da semana também na visão de semana */
+@media (max-width: 760px) {
+  .cal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cal-cab,
+  .cal-dia.sem-job {
+    display: none;
+  }
+  .cal-dia,
+  .cal-da-semana .cal-dia {
+    min-height: 0;
+  }
+  .cal-da-semana .cal-numero {
+    display: block;
+  }
+  .cal-nome-do-dia {
+    display: inline;
+  }
+  .cal-semana {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .cal-semana .btn {
+    margin-top: 0;
   }
 }

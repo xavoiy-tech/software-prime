@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Acessos } from '@/app/acessos/Acessos'
+import { Calendario } from '@/app/calendario/Calendario'
 import { Clientes } from '@/app/clientes/Clientes'
 import { Configuracoes } from '@/app/configuracoes/Configuracoes'
 import { Executores } from '@/app/executores/Executores'
@@ -47,7 +48,8 @@ function Rotas() {
         <Route path="orcamentos" element={<Orcamentos />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="jobs" element={<Jobs />} />
-        <Route path="calendario" element={emConstrucao('Calendário')} />
+        {/* A própria tela devolve quem não é coordenação nem comercial para o início */}
+        <Route path="calendario" element={<Calendario />} />
         <Route path="executores" element={<Executores />} />
         {/* A própria tela devolve quem não é coordenação nem financeiro para o início */}
         <Route path="externos" element={<Externos />} />
