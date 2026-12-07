@@ -345,7 +345,7 @@ function Conteudo({
     if (ocupado.current || !editavel || !podeGravar()) return
     // Sem os feriados não se calcula a saída: nada é gravado.
     if (acao === 'sair' && !cal) {
-      setErro(calendario.erro ?? MSG_FERIADOS_CARREGANDO)
+      setErro(calendario.erro ? `${calendario.erro} Nada foi salvo.` : MSG_FERIADOS_CARREGANDO)
       return
     }
     const mudancas = mudancasDaAlocacao(inicial, atual)
