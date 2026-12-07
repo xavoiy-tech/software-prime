@@ -12,6 +12,13 @@ import type {
   LinhaParteArquivo,
   LinhaTipoEtapa,
 } from '@/domain/job/leitura'
+import {
+  type LinhaDoHistoricoDePrazo,
+  type ParteParaStandBy,
+  type PeriodoDeStandBy,
+  type PlanoDeSaida,
+  situacaoDoStandBy,
+} from '@/domain/job/standby'
 import type { LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
 import type { ItemOrcamento } from '@/domain/orcamento/item'
@@ -26,13 +33,17 @@ import { supabase } from './supabase'
 
 const TAMANHO_PAGINA = 100
 
+/** Colunas de `standby_periodos` que as regras leem (T-73). */
+export const SELECAO_STANDBY = 'standby_periodos(id, inicio, fim, motivo, dias_uteis_parados, dias_uteis_prorrogados)'
+
 const SELECAO_JOB =
-  `*, orcamentos(${SELECAO_ARVORE}), ` +
+  `*, orcamentos(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id))), job_parciais(*)'
 
 /** Um job só (resumo e janela do job): também as palavras por arquivo informadas ao concluir. */
 const SELECAO_JOB_UM =
-  `*, orcamentos(${SELECAO_ARVORE}), ` +
+  `*, orcamentos(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
+  'prazo_historico(id, de_data, de_hora, para_data, para_hora, motivo, situacao, solicitado_em), ' +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id))), ' +
   'job_parciais(*)'
 
@@ -44,6 +55,8 @@ export interface JobDoBanco {
   /** Itens da opção aprovada, na ordem do orçamento (para serviço, idiomas e palavras). */
   itensDoOrcamento: ItemOrcamento[]
   clienteId: string | null
+  /** Início do stand by aberto; nulo = o job não está parado. */
+  standByDesde: string | null
   /** Entrada pronta para `jobParaFila`; `tipoDoExecutor` entra na tela (vem das pessoas). */
   leitura: Omit<EntradaLeituraJob, 'tiposEtapa' | 'tipoDoExecutor'>
 }
@@ -63,6 +76,27 @@ interface LinhaDoBanco {
     job_etapa_partes: (LinhaParte & { parte_arquivos: { parte_id: string; arquivo_id: string | null }[] })[]
   })[]
   job_parciais: LinhaParcial[]
+  standby_periodos: LinhaStandBy[]
+}
+
+export interface LinhaStandBy {
+  id: string
+  inicio: string
+  fim: string | null
+  motivo: string
+  dias_uteis_parados: number | null
+  dias_uteis_prorrogados: number
+}
+
+export function periodosDeStandBy(linhas: readonly LinhaStandBy[]): PeriodoDeStandBy[] {
+  return linhas.map((s) => ({
+    id: s.id,
+    inicio: s.inicio,
+    fim: s.fim,
+    motivo: s.motivo,
+    diasUteisParados: s.dias_uteis_parados,
+    diasUteisProrrogados: s.dias_uteis_prorrogados,
+  }))
 }
 
 type LinhaDeItem = NonNullable<LinhaOrcamento['orcamento_opcoes']>[number]['orcamento_itens'][number]
@@ -110,6 +144,7 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
   const etapas = l.job_etapas
   const partes = etapas.flatMap((e) => e.job_etapa_partes)
   const parteArquivos: LinhaParteArquivo[] = partes.flatMap((p) => p.parte_arquivos ?? [])
+  const standBy = situacaoDoStandBy(periodosDeStandBy(l.standby_periodos))
   return {
     job: {
       id: l.id,
@@ -123,7 +158,10 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
     prazoTipo: l.prazo_tipo,
     itensDoOrcamento: validos.map((v) => v.item),
     clienteId: l.orcamentos.cliente_id,
+    standByDesde: standBy.desde,
     leitura: {
+      emStandBy: standBy.emStandBy,
+      motivoStandBy: standBy.motivoStandBy,
       job: {
         id: l.id,
         prazo: l.prazo,
@@ -178,6 +216,12 @@ export interface JobDoResumo extends JobDoBanco {
   arquivosContados: Map<string, number>
   /** Itens da opção aprovada com os destinos (id, idioma, fornecedor cotado), para a lista de executores. */
   itensDaAlocacao: ItemParaAlocacao[]
+  /** Períodos de stand by, abertos e encerrados (T-73). */
+  periodosDeStandBy: PeriodoDeStandBy[]
+  /** Registro das mudanças de prazo, da mais antiga para a mais nova. */
+  historicoDePrazo: (LinhaDoHistoricoDePrazo & { id: string })[]
+  /** Todas as partes, no formato de `planoDeSaida`. */
+  partesParaStandBy: ParteParaStandBy[]
 }
 
 type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
@@ -194,6 +238,45 @@ type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
   documento_final_recebido_em: string | null
   arquivos_renomeados: boolean
   pasta_transferida: boolean
+  prazo_historico: {
+    id: string
+    de_data: string | null
+    de_hora: string | null
+    para_data: string
+    para_hora: string | null
+    motivo: string
+    situacao: LinhaDoHistoricoDePrazo['situacao']
+    solicitado_em: string
+  }[]
+}
+
+/** O que a janela e o resumo usam do stand by. */
+function paraStandBy(
+  l: LinhaDoResumo,
+): Pick<JobDoResumo, 'periodosDeStandBy' | 'historicoDePrazo' | 'partesParaStandBy'> {
+  return {
+    periodosDeStandBy: periodosDeStandBy(l.standby_periodos),
+    historicoDePrazo: [...l.prazo_historico]
+      .sort((a, b) => a.solicitado_em.localeCompare(b.solicitado_em))
+      .map((h) => ({
+        id: h.id,
+        deData: h.de_data,
+        deHora: h.de_hora,
+        paraData: h.para_data,
+        paraHora: h.para_hora,
+        motivo: h.motivo,
+        situacao: h.situacao,
+        solicitadoEm: h.solicitado_em,
+      })),
+    partesParaStandBy: l.job_etapas.flatMap((e) =>
+      e.job_etapa_partes.map((p) => ({
+        id: p.id,
+        prazo: p.prazo,
+        concluida: p.concluida_em !== null,
+        etapaRemovida: e.removida_em !== null || e.desfeita_em !== null,
+      })),
+    ),
+  }
 }
 
 /**
@@ -202,33 +285,40 @@ type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
  */
 export function useJob(jobId: string, lerAoAbrir = false) {
   return useQuery({
-    queryKey: ['jobs', 'resumo', jobId],
+    queryKey: chaveDoJob(jobId),
     ...(lerAoAbrir ? { refetchOnMount: 'always' as const } : {}),
-    queryFn: async (): Promise<JobDoResumo | null> => {
-      const { data, error } = await supabase
-        .from('jobs')
-        .select(SELECAO_JOB_UM)
-        .eq('id', jobId)
-        .is('aprovacao_desfeita_em', null)
-        .maybeSingle()
-      if (error) throw error
-      if (!data) return null
-      const linha = data as unknown as LinhaDoResumo
-      const base = converter(linha)
-      if (!base) return null
-      return {
-        ...base,
-        aprovadoEm: linha.aprovado_em,
-        prazoCliente: linha.prazo_cliente,
-        pedidoCompra: linha.pedido_compra,
-        documentoFinalRecebidoEm: linha.documento_final_recebido_em,
-        arquivosRenomeados: linha.arquivos_renomeados,
-        pastaTransferida: linha.pasta_transferida,
-        orcamento: orcamentoAprovado(linha),
-        ...paraAlocacao(linha),
-      }
-    },
+    queryFn: () => lerJob(jobId),
   })
+}
+
+/** Chave da leitura de um job (resumo e janela). */
+export const chaveDoJob = (jobId: string) => ['jobs', 'resumo', jobId] as const
+
+/** Lê um job do banco agora. A janela usa para reler depois de gravar, sem passar pela cópia guardada. */
+export async function lerJob(jobId: string): Promise<JobDoResumo | null> {
+  const { data, error } = await supabase
+    .from('jobs')
+    .select(SELECAO_JOB_UM)
+    .eq('id', jobId)
+    .is('aprovacao_desfeita_em', null)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  const linha = data as unknown as LinhaDoResumo
+  const base = converter(linha)
+  if (!base) return null
+  return {
+    ...base,
+    aprovadoEm: linha.aprovado_em,
+    prazoCliente: linha.prazo_cliente,
+    pedidoCompra: linha.pedido_compra,
+    documentoFinalRecebidoEm: linha.documento_final_recebido_em,
+    arquivosRenomeados: linha.arquivos_renomeados,
+    pastaTransferida: linha.pasta_transferida,
+    orcamento: orcamentoAprovado(linha),
+    ...paraAlocacao(linha),
+    ...paraStandBy(linha),
+  }
 }
 
 /** O que só a janela do job usa: versões, contagem por arquivo e os destinos dos itens aprovados. */
@@ -302,7 +392,62 @@ export async function salvarAlocacao(jobId: string, mudancas: MudancasDaAlocacao
     p_etapas: mudancas.etapas as unknown as never,
     p_partes: mudancas.partes as unknown as never,
   })
+  recusar(error)
+}
+
+/** As recusas das funções do banco já vêm em português. */
+function recusar(error: { code?: string; message?: string } | null): void {
   if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
+}
+
+// Stand by (T-73): o banco confere quem, quando e os valores "de"; as datas novas vêm de src/domain/job/standby.ts.
+
+/** Sem `periodoId`, deixa o job em stand by; com ele, corrige o motivo do período aberto. */
+export async function entrarStandBy(jobId: string, motivo: string, periodoId: string | null): Promise<void> {
+  const { error } = await supabase.rpc('entrar_standby', {
+    p_job_id: jobId,
+    p_motivo: motivo,
+    ...(periodoId ? { p_periodo_id: periodoId } : {}),
+  })
+  recusar(error)
+}
+
+/** Botão "Prorrogar prazo": só o prazo de entrega, exatamente o que o botão mostrou. */
+export async function prorrogarStandBy(
+  periodoId: string,
+  hoje: string,
+  prorrogacao: { dias: number; de: string; para: string },
+): Promise<void> {
+  const { error } = await supabase.rpc('prorrogar_standby', {
+    p_periodo_id: periodoId,
+    p_hoje: hoje,
+    p_dias: prorrogacao.dias,
+    p_prazo_de: prorrogacao.de,
+    p_prazo_para: prorrogacao.para,
+  })
+  recusar(error)
+}
+
+/**
+ * Tira o job do stand by e devolve os dias úteis que o BANCO gravou: se outra pessoa já tinha encerrado, nada é
+ * gravado e valem os dias dela, não os calculados nesta tela.
+ */
+export async function sairStandBy(periodoId: string, hoje: string, plano: PlanoDeSaida): Promise<number> {
+  const { data, error } = await supabase.rpc('sair_standby', {
+    p_periodo_id: periodoId,
+    p_hoje: hoje,
+    p_dias_uteis: plano.diasUteis,
+    p_job: {
+      prazo_de: plano.prazo.de,
+      prazo_para: plano.prazo.para,
+      prazo_cliente_de: plano.prazoCliente.de,
+      prazo_cliente_para: plano.prazoCliente.para,
+    },
+    p_partes: plano.partes,
+  })
+  recusar(error)
+  // Ponto único depois da saída: a T-80 liga aqui o aviso de "disponível".
+  return data?.dias_uteis_parados ?? plano.diasUteis
 }
 
 /** Marcas de cada tipo de etapa (conta como tarefa, mostra imagens, replica parcial). */

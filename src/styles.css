@@ -1235,6 +1235,28 @@ textarea[aria-invalid="true"] {
 .aloc-status p {
   margin: 0;
 }
+.aloc-standby {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.aloc-standby p {
+  margin: 0;
+}
+.aloc-standby-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-self: stretch;
+  gap: 8px 14px;
+}
+.aloc-standby-linha .caixa-marcar {
+  min-height: 44px;
+}
+.aloc-standby-linha .campo {
+  flex: 1;
+  min-width: min(100%, 240px);
+}
 .aloc-linhas {
   list-style: none;
   margin: 0;
