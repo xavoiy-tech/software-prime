@@ -31,7 +31,7 @@ Não é programador. Português simples, 1 a 4 linhas, só impacto no negócio e
 - No PowerShell, `npm.cmd`.
 
 ## Pendências de negócio e de limpeza
-- Nada novo publicado em produção: faltam as migrações desde a Fase 1, a função `logins` + segredos e o deploy.
+- Nada novo publicado em produção: faltam as migrações desde a Fase 1, a função `logins` + segredos e o deploy. **Ordem na publicação: banco antes da tela** (T-79 B: sem a coluna nova, os números de carga somem para todos os executores).
 - Perguntas para a Fernanda estão em "Perguntas abertas" das specs (consolidar na T-35). Telas a conferir na T-31 (`npm.cmd run dev:homologacao`).
 - Ações futuras do desenvolvedor: T-07 (endereço próprio), T-21 (ajustes de escopo). Bloqueadas: T-24, T-105. Só se a Fernanda pedir: T-92, T-103, T-104.
 - Há cerca de 55 worktrees antigas em `.claude/worktrees/`: limpar quando nada estiver rodando, só as de tarefas concluídas.
