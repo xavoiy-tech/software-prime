@@ -1,8 +1,9 @@
-// Teste de duas sessões da gravação da alocação (T-70, Plano §3) contra a HOMOLOGAÇÃO:
+// Teste de duas sessões da gravação da alocação (T-70, Plano §3; T-71 parte B: A5 e A6) contra a HOMOLOGAÇÃO:
 // npm run teste:concorrencia-alocacao
 // Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA na homologação:
-// gasta um número de orçamento e um de job, cria um cliente "T70 ..." e um evento "iniciar". No fim a parte do
-// executor de teste passa para rls.coordenacao (rls.executor não pode ficar com parte: scripts/rls/casos/tabelas.mjs),
+// gasta um número de orçamento e um de job, cria um cliente "T70 ..." com dois documentos, até dois eventos
+// "iniciar" e divide a REV ou a FIN do job. No fim as partes do executor de teste passam para rls.coordenacao
+// (rls.executor não pode ficar com parte: scripts/rls/casos/tabelas.mjs),
 // o job é CANCELADO com o motivo "[TESTE] limpeza" e o cliente é DESATIVADO (nunca apaga). Fora do CI de PR; é passo
 // obrigatório de quem mexer em salvar_alocacao (docs/13 §3). O executor da parte e a trava do job (A1) usam uma
 // sessão do dono (`supabase db query`, comando fixo contra a homologação).
@@ -53,6 +54,7 @@ const sufixo = Date.now()
 const nomeCliente = `T70 Concorrencia ${sufixo}`
 let clienteId = null
 let jobId = null
+const arquivos = [randomUUID(), randomUUID()]
 
 /** Comando fixo contra a homologação; o SQL vai num arquivo temporário (só ids gerados aqui e conferidos). */
 const pastaTemp = mkdtempSync(join(tmpdir(), 't70-'))
@@ -97,6 +99,8 @@ async function novoJob(consultorId) {
               servico: 'simples',
               idioma_origem: 'pt',
               palavras: 100,
+              // T-71: dois documentos, para dividir "um por arquivo" (A5, A6)
+              arquivos: arquivos.map((id, ordem) => ({ id, ordem, nome: `Doc ${ordem + 1}`, paginas: 2 })),
               destinos: [{ id: destinoId, ordem: 0, idioma_destino: 'en', preco_unitario: 0.1 }],
             },
           ],
@@ -151,6 +155,35 @@ const salvarPrazo = (cliente, parte, versao, prazo) =>
     p_etapas: [],
     p_partes: [{ id: parte.id, atualizado_em: versao, executor_id: null, prazo, prazo_hora: null }],
   })
+
+/** T-71: "Dividir" e salvar (um documento por parte; a parte lida fica com o 1º), com a versão lida da parte. */
+const salvarDivisao = (cliente, etapaId, parte, versao, executorId) =>
+  cliente.rpc('salvar_alocacao', {
+    p_job_id: jobId,
+    p_divisoes: {
+      parciais: [],
+      etapas: [
+        {
+          etapa_id: etapaId,
+          lidas: [{ id: parte.id, atualizado_em: versao }],
+          partes: arquivos.map((arquivo, k) => ({
+            id: k === 0 ? parte.id : null,
+            executor_id: executorId,
+            prazo: null,
+            prazo_hora: null,
+            palavras: null,
+            arquivo_ids: [arquivo],
+            parcial_id: null,
+            parcial_chave: null,
+          })),
+        },
+      ],
+    },
+  })
+const etapaDe = async (parteId) =>
+  (await coordenacao.from('job_etapa_partes').select('etapa_id').eq('id', parteId)).data?.[0]?.etapa_id
+const partesDaEtapa = async (etapaId) =>
+  (await coordenacao.from('job_etapa_partes').select('id').eq('etapa_id', etapaId)).data?.length ?? -1
 
 const resumo = {}
 try {
@@ -237,6 +270,46 @@ try {
   confere(iniciou === 1, `A4 eventos "iniciar": ${iniciou}, esperava 1`)
   confere((await prazoDe(partes.REV.id)) === '2026-12-14', 'A4 o prazo da REV não ficou gravado')
   resumo.A4 = `${a4.filter((r) => !r.error).length} de 2 gravaram`
+
+  // A5 (T-71): o executor inicia a REV dele enquanto a coordenação divide a mesma REV. Um dos dois é recusado com
+  // PT409 e nunca os dois gravam: ou a REV segue inteira e iniciada, ou fica dividida e sem início.
+  sqlDono(`update public.job_etapa_partes set executor_id = '${uuid(executorId)}' where id = '${uuid(partes.REV.id)}';`)
+  const etapaRev = uuid(await etapaDe(partes.REV.id))
+  const vRev5 = await versaoDe(partes.REV.id)
+  const a5 = await Promise.all([
+    executor.rpc('iniciar_parte', { p_parte_id: partes.REV.id, p_atualizado_em: vRev5 }),
+    salvarDivisao(coordenacao, etapaRev, partes.REV, vRev5, executorId),
+  ])
+  const perdeu5 = a5.find((r) => r.error)?.error
+  confere(
+    a5.filter((r) => !r.error).length === 1 && perdeu5?.code === 'PT409',
+    `A5 esperava uma gravação e um PT409: ${msgs(a5)}`,
+  )
+  const qtd5 = await partesDaEtapa(etapaRev)
+  const inicios5 = contar(
+    `select count(*) from public.trabalho_eventos where parte_id = '${partes.REV.id}' and tipo = 'iniciar'`,
+  )
+  confere(
+    a5[0].error ? qtd5 === 2 && inicios5 === 0 : qtd5 === 1 && inicios5 === 1,
+    `A5 estado misturado: ${qtd5} parte(s), ${inicios5} início(s)`,
+  )
+  resumo.A5 = `${a5[0].error ? 'a divisão' : 'o início'} gravou, o outro ${perdeu5?.code}`
+
+  // A6 (T-71): duas abas dividem a mesma FIN com a mesma leitura: uma grava, a outra recebe PT409.
+  const etapaFin = uuid(await etapaDe(partes.FIN.id))
+  const vFin6 = await versaoDe(partes.FIN.id)
+  const a6 = await Promise.all([
+    salvarDivisao(coordenacao, etapaFin, partes.FIN, vFin6, null),
+    salvarDivisao(coordenacao2, etapaFin, partes.FIN, vFin6, null),
+  ])
+  const perdeu6 = a6.find((r) => r.error)?.error
+  confere(
+    a6.filter((r) => !r.error).length === 1 && perdeu6?.code === 'PT409' && perdeu6.message === CONFLITO,
+    `A6 esperava uma gravação e um PT409: ${msgs(a6)}`,
+  )
+  const qtd6 = await partesDaEtapa(etapaFin)
+  confere(qtd6 === 2, `A6 a FIN ficou com ${qtd6} parte(s), esperava 2`)
+  resumo.A6 = `1 dividiu, 1 ${perdeu6?.code}`
 } catch (e) {
   falhas.push(`erro inesperado: ${e.message}`)
 } finally {
