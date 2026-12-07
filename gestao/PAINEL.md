@@ -141,5 +141,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-130 | Janela do job: falha ao reler (voltar a aba) nao pode apagar o que ainda nao foi salvo | fix | 3 | media | concluida | [spec](tarefas/T-130.md) | #86 | 2026-12-07 |
 | T-131 | Clientes, Externos e Configurações: falha ao atualizar nao pode fechar o cadastro nem apagar o digitado | fix | 1 | media | concluida | [spec](tarefas/T-131.md) | #87 | 2026-12-07 |
 | T-132 | Teste automático das telas falha às vezes no login (estabilizar) | fix | 0 | media | concluida | [spec](tarefas/T-132.md) | #90 | 2026-12-07 |
-| T-133 | Apos o login pisca 'Seu acesso nao esta ativo', e o aviso fica preso se a primeira leitura falhar | fix | 0 | media | em-revisao | [spec](tarefas/T-133.md) | #91 | 2026-12-07 |
+| T-133 | Apos o login pisca 'Seu acesso nao esta ativo', e o aviso fica preso se a primeira leitura falhar | fix | 0 | media | aguardando-fernanda | [spec](tarefas/T-133.md) | #91 | 2026-12-07 |
 <!-- tabela:fim -->
