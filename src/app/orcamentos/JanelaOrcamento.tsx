@@ -589,6 +589,7 @@ function Formulario({
                   calculo,
                   catalogo: cad.catalogo,
                   parametrosPrazo: cad.parametros.prazo,
+                  calendario: cad.calendario,
                   padroes: cad.parametros.calculo,
                   cadastros: { condicoes: cad.condicoes, formas: cad.formas, hoje: cad.hoje },
                 })}
@@ -602,6 +603,7 @@ function Formulario({
                   calculo,
                   catalogo: cad.catalogo,
                   parametrosPrazo: cad.parametros.prazo,
+                  calendario: cad.calendario,
                   condicoes: cad.condicoes,
                   pix: { chave: config.data?.chavePix ?? null, tipo: config.data?.tipoChavePix ?? null },
                 })}

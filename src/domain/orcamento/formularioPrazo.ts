@@ -65,6 +65,19 @@ function diasValidos(n: number | null | undefined): number | null {
 
 const ehIdealOuFatal = (tipo: PrazoTipo | null): tipo is 'ideal' | 'fatal' => tipo === 'ideal' || tipo === 'fatal'
 
+/**
+ * R21 (T-37): orçamento antigo (ideal ou fatal sem os dias gravados) conta os dias úteis do recebimento ao prazo do
+ * cliente. A tela, o e-mail e o Word usam esta mesma contagem. Nulo quando não se aplica ou não dá para contar.
+ */
+export function diasLegadoDoOrcamento(
+  orc: Pick<OrcamentoGravavel, 'prazoTipo' | 'prazoDias' | 'recebidoEm' | 'prazoCliente'>,
+  calendario: Calendario,
+): number | null {
+  return ehIdealOuFatal(orc.prazoTipo) && orc.prazoDias === null && orc.recebidoEm
+    ? diasPrazoLegado(orc.recebidoEm, orc.prazoCliente, calendario)
+    : null
+}
+
 // ---------------------------------------------------------------------------
 // Itens e sugestão
 
@@ -211,10 +224,7 @@ export function situacaoDoPrazo(orc: OrcamentoGravavel, ctx: ContextoDoPrazo): S
       botaoUsar = { rotulo: `Usar ${formatarData(sugestao.data)}`, tipo: 'data' }
   }
 
-  const diasLegado =
-    ehIdealOuFatal(tipo) && orc.prazoDias === null && orc.recebidoEm
-      ? diasPrazoLegado(orc.recebidoEm, orc.prazoCliente, ctx.calendario)
-      : null
+  const diasLegado = diasLegadoDoOrcamento(orc, ctx.calendario)
   let textoCliente: string | null = null
   if (!soInterpretacao && tipo && !(comOpcoes && ehIdealOuFatal(tipo)))
     textoCliente = textoPrazoCliente(

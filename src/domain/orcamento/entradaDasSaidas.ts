@@ -3,10 +3,12 @@
  * e-mail (T-112), ao Word (T-66) e ao PDF (T-67), sem conta nova.
  */
 
+import type { Calendario } from '../diasUteis'
 import type { Centavos, Moeda } from '../dinheiro'
 import type { ParametrosPrazo } from '../prazo-orcamento'
 import type { CalculoDoOrcamento } from './calculo'
 import type { EstadoDoFormulario } from './formulario'
+import { diasLegadoDoOrcamento } from './formularioPrazo'
 import type { ItemGravavel } from './gravacao'
 import { alvosDoItem, type CatalogoIdiomas, ehOrigemExtra, usaArquivosDoAnterior, vaiParaCotacao } from './item'
 import {
@@ -28,6 +30,8 @@ export interface OrigemDasSaidas {
   calculo: CalculoDoOrcamento
   catalogo: CatalogoIdiomas
   parametrosPrazo: ParametrosPrazo
+  /** Feriados: o orçamento antigo sem dias gravados conta os dias úteis até o prazo do cliente (R21 da T-37). */
+  calendario: Calendario
 }
 
 /** Posições dos itens que viram uma linha das saídas (as mesmas de `montarModeloDasSaidas`). */
@@ -84,6 +88,8 @@ export function entradaDasSaidas(e: OrigemDasSaidas): EntradaDoModelo | null {
   const comOpcoes = orc.comOpcoes
   const posicoes = posicoesDasLinhas(calculo)
   const total = calculo.total
+  // O mesmo texto de prazo que a tela mostra (situacaoDoPrazo), também no orçamento antigo.
+  const diasLegado = diasLegadoDoOrcamento(orc, e.calendario)
   const opcoesTodas = opcoesDaEntradaPelosBlocos(
     total,
     orc.itens.map((it) => ({
@@ -92,6 +98,7 @@ export function entradaDasSaidas(e: OrigemDasSaidas): EntradaDoModelo | null {
       prazo: it.prazoDaOpcao.data,
       prazoHora: null,
       soInterpretacao: false,
+      diasLegado,
     })),
   )
   // Com opções, cada item é uma opção; as saídas trazem uma por linha (a do serviço principal).
@@ -117,6 +124,7 @@ export function entradaDasSaidas(e: OrigemDasSaidas): EntradaDoModelo | null {
       prazo: orc.prazo,
       prazoHora: orc.prazoHora,
       soInterpretacao: false,
+      diasLegado,
     },
     parametrosPrazo: e.parametrosPrazo,
   }

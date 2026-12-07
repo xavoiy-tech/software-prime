@@ -5,6 +5,7 @@
  */
 
 import type { CondicaoPagamento } from '../clientes'
+import type { Calendario } from '../diasUteis'
 import type { ParametrosPrazo } from '../prazo-orcamento'
 import type { CalculoDoOrcamento } from './calculo'
 import { type AvisoDoEmail, type ConfiguracaoDoPix, ehAVista, montarEmailDoOrcamento } from './emailOrcamento'
@@ -20,6 +21,7 @@ export interface EntradaDoEmailDoFormulario {
   calculo: CalculoDoOrcamento
   catalogo: CatalogoIdiomas
   parametrosPrazo: ParametrosPrazo
+  calendario: Calendario
   /** Condições de pagamento cadastradas (o modo "antecipado" decide o "à vista"). */
   condicoes: readonly Pick<CondicaoPagamento, 'codigo' | 'nome' | 'modo'>[]
   pix: ConfiguracaoDoPix

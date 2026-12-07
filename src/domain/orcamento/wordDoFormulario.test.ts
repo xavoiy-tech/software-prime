@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { catalogoDeTeste } from '@/testes/orcamento'
 import { PARAMETROS_DE_PRAZO } from '@/testes/saidas'
 import { CNPJ_FICTICIO } from '@/testes/word'
+import { criarCalendario } from '../diasUteis'
 import { type ContextoDoCalculo, calcularOrcamento } from './calculo'
 import { definirNomesDosArquivos, type EstadoDoFormulario } from './formulario'
 import { type ItemGravavel, novoItemGravavel, novoOrcamento, type OrcamentoGravavel } from './gravacao'
 import { type CadastrosDoWord, MOTIVO_SEM_NUMERO, modeloDoFormulario, wordDoFormulario } from './wordDoFormulario'
+
+const CALENDARIO = criarCalendario()
 
 let seq = 0
 const novoId = () => `id-${++seq}`
@@ -86,6 +89,7 @@ const gerar = (e: EstadoDoFormulario, cadastros = CADASTROS) =>
     calculo: calcularOrcamento(e, contexto),
     catalogo: contexto.catalogo,
     parametrosPrazo: PARAMETROS_DE_PRAZO,
+    calendario: CALENDARIO,
     cadastros,
   })
 
@@ -128,5 +132,24 @@ describe('Word a partir do formulário', () => {
     const r = gerar(estado({ numero: null, numeroLegado: 'U1234' }))
     expect(r.ok && r.pedido.nomeArquivo).toBe('U1234 - Empresa Fictícia Filial.docx')
     expect(r.ok && r.pedido.conteudo.numero).toBe('U1234')
+  })
+
+  it('orçamento antigo sem os dias gravados: o mesmo prazo da tela, em dias úteis, sem contar Tiradentes', () => {
+    // Recebido na segunda 19/04/2027, prazo do cliente na sexta 23/04 (21/04 é feriado nacional): 3 dias úteis.
+    const antigo = {
+      prazoTipo: 'fatal' as const,
+      prazoDias: null,
+      recebidoEm: '2027-04-19',
+      prazoCliente: '2027-04-23',
+    }
+    const r = gerar(estado(antigo))
+    expect(r.ok && r.pedido.conteudo.prazo).toBe('3 dias úteis após a aprovação')
+    const ideal = gerar(estado({ ...antigo, prazoTipo: 'ideal' }))
+    expect(ideal.ok && ideal.pedido.conteudo.prazo).toBe('3 dias úteis após a aprovação')
+  })
+
+  it('orçamento novo, com os dias gravados: não usa a contagem do antigo', () => {
+    const r = gerar(estado({ prazoTipo: 'fatal', prazoDias: 5, recebidoEm: '2027-04-19', prazoCliente: '2027-04-23' }))
+    expect(r.ok && r.pedido.conteudo.prazo).toBe('5 dias úteis após a aprovação')
   })
 })

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { catalogoDeTeste } from '@/testes/orcamento'
 import { PARAMETROS_DE_PRAZO } from '@/testes/saidas'
+import { criarCalendario } from '../diasUteis'
 import { type ContextoDoCalculo, calcularOrcamento } from './calculo'
 import { entradaDasSaidas } from './entradaDasSaidas'
 import { definirNomesDosArquivos, type EstadoDoFormulario } from './formulario'
 import { type ItemGravavel, novoItemGravavel, novoOrcamento, type OrcamentoGravavel } from './gravacao'
+
+const CALENDARIO = criarCalendario()
 
 let seq = 0
 const novoId = () => `id-${++seq}`
@@ -64,6 +67,7 @@ const entrada = (e: EstadoDoFormulario) =>
     calculo: calcularOrcamento(e, contexto),
     catalogo: contexto.catalogo,
     parametrosPrazo: PARAMETROS_DE_PRAZO,
+    calendario: CALENDARIO,
   })
 
 describe('entradaDasSaidas', () => {
@@ -96,5 +100,21 @@ describe('entradaDasSaidas', () => {
   it('desconto ativo quando há percentual ou valor de desconto', () => {
     expect(entrada(estado([simples(1000)], { descontoPct: 1000 }))?.descontoAtivo).toBe(true)
     expect(entrada(estado([simples(1000)]))?.descontoAtivo).toBe(false)
+  })
+
+  it('orçamento antigo sem os dias gravados: dias úteis do recebimento ao prazo do cliente, também nas opções', () => {
+    const antigo = {
+      prazoTipo: 'fatal' as const,
+      prazoDias: null,
+      recebidoEm: '2027-04-19',
+      prazoCliente: '2027-04-23',
+    }
+    expect(entrada(estado([simples(1000)], antigo))?.prazo.diasLegado).toBe(3)
+    const opcoes = entrada(
+      estado([simples(1000, null as never), simples(2000, null as never)], { ...antigo, comOpcoes: true }),
+    )
+    expect(opcoes?.opcoes.map((o) => o.prazo.diasLegado)).toEqual([3, 3])
+    expect(entrada(estado([simples(1000)], { ...antigo, prazoDias: 4 }))?.prazo.diasLegado).toBeNull()
+    expect(entrada(estado([simples(1000)], { ...antigo, prazoTipo: 'data' }))?.prazo.diasLegado).toBeNull()
   })
 })
