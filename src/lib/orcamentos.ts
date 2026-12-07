@@ -24,6 +24,8 @@ export function useOrcamento(id: string | null) {
   return useQuery({
     queryKey: [...CHAVE_ORCAMENTOS, id],
     enabled: id !== null,
+    // A janela lê do banco toda vez que abre, mesmo com cópia guardada no navegador (T-115).
+    refetchOnMount: 'always',
     queryFn: async (): Promise<OrcamentoGravavel | null> => {
       const { data, error } = await supabase
         .from('orcamentos')
@@ -159,6 +161,7 @@ export function useTemJob(id: string | null) {
   return useQuery({
     queryKey: [...CHAVE_ORCAMENTOS, id, 'tem-job'],
     enabled: id !== null,
+    refetchOnMount: 'always',
     queryFn: async (): Promise<boolean> => {
       const { data, error } = await supabase.rpc('orcamento_tem_job', { p_orcamento_id: id ?? '' })
       if (error) throw error
