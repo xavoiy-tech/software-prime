@@ -23,7 +23,7 @@ Cabeçalho: cliente (cadastrado ou digitado), tipo de cliente, solicitante (cont
 ## Cálculo de valores
 - `laudas = palavras × 1,15 / 160` (2 casas).
 - Subtotal do item = quantidade × preço (por destino, se houver mais de um) + formatação (preço por página × páginas) + legendagem + taxa por arquivo (juramentada) + extras de entrega (CDT, apostilamento, reconhecimento de firma, taxa, envio).
-- **Taxa mínima por arquivo** na juramentada (padrão: Inglês R$ 12, Espanhol R$ 15). Pode ser removida por arquivo (×) e recolocada.
+- **Taxa por arquivo** na juramentada (padrão: Inglês R$ 12, Espanhol R$ 15): é **somada** ao valor (arquivos × taxa), não é piso (confirmado em 07/12/2026). Pode ser **isentada**: o × tira a taxa do item inteiro e "Recolocar" devolve.
 - Valores padrão de cartório editáveis e salvos como padrão (`config/precos`): apostila R$ 164,14 e reconhecimento de firma R$ 8,94 (no protótipo).
 - **Urgência**: % sobre o total (não se aplica a Interpretação e Apostilamento).
 - **Desconto**: em % ou em R$ (mostra o equivalente no outro formato).
@@ -32,6 +32,8 @@ Cabeçalho: cliente (cadastrado ou digitado), tipo de cliente, solicitante (cont
 - Total manual: o consultor pode digitar o total final (ex.: arredondar).
 - **Opções**: um orçamento pode ter opções alternativas (Opção 1, 2…); o cliente escolhe uma ao aprovar.
 - Preço sugerido vem do cadastro do cliente (preço por serviço/par) ou das tabelas padrão.
+- **O preço depende do idioma**, para todos os clientes (decidido em 07/12/2026): inglês e espanhol mais baratos, francês e italiano intermediários, quanto mais raro o idioma, mais caro. Ainda falta no sistema a tabela padrão da Prime por idioma e o preço por idioma na tela do cliente (T-123). Em aberto (2ª rodada): como a tabela é organizada e o tratamento de italiano e alemão.
+- **Trabalho sem cobrança** (valor zero) vira job e, entregue, vai ao Arquivo (decidido em 07/12/2026; T-120, hoje o sistema recusa total zerado). Em aberto (2ª rodada): como ele nasce e quem pode criar.
 
 ## Idiomas e cotação de fornecedor
 - A empresa orça na hora apenas português, inglês, espanhol e francês (valores pré-definidos). Qualquer outro idioma exige consultar um tradutor externo, que passa **valor e prazo**.
@@ -85,9 +87,20 @@ Quando o cliente manda uma versão preliminar do documento:
 - Nome do arquivo: **`número - cliente`**, ex.: `34398 - David do Nascimento.docx` (caracteres que o Windows não aceita viram espaço; sem cliente, só `34398.docx`).
 - O orçamento só é gerado se estiver completo; se faltar algo (inclusive a forma de pagamento de empresa no modelo padrão), aparece "Orçamento incompleto, não foi gerado. Falta: ..." e a tela vai ao campo. Modelo ainda não enviado: "O modelo de Word ainda não foi enviado. A coordenação envia em Configurações."
 
+#### Decidido em 07/12/2026, a aplicar no Word (T-121)
+Os itens acima descrevem o sistema como está. A 1ª rodada decidiu:
+- data impressa = **dia da geração** do Word (substitui a data em que o pedido chegou);
+- chave Pix = a que está escrita no modelo da coordenação. No sistema será uma **chave Pix por consultor**, em Configurações (nunca lida do modelo nem ligada ao nome da pessoa);
+- e-mail e WhatsApp continuam fixos;
+- versão dupla continua em uma linha; não se guarda cópia do arquivo gerado;
+- mostrar a **forma de entrega** na juramentada e o **valor por arquivo** quando o cliente pede.
+
+Dúvidas sobre esses pontos (inclusive o que muda no e-mail) estão na 2ª rodada.
+
 ## Listas da aba Orçamentos
 Abas: Pendentes · Aguardando aprovação · Aprovados · Disponível para liberar · Liberados · A faturar (com contadores).
 - Colunas: Nº (com "prévia" embaixo, se for o caso), Cliente (consultor embaixo), Serviço, Data/Aprovado em, Entrega (vermelha se atrasado), Valor, Status, ações.
 - Na coluna Status de jobs aprovados, só: Em andamento (amarelo), Disponível para liberar (verde, com botão "Marcar como liberado" para comercial/coordenação), Stand by (cinza, motivo no tooltip), Liberado (verde-azulado).
+- Quem marca como liberado (07/12/2026): o comercial, depois do clique da coordenação; a coordenação, só nos jobs dos próprios clientes (`docs/03`; T-84).
 - Ao marcar como liberado, a tela vai para a aba **Liberados**.
 - Não mostrar "enviado em" embaixo de "Aguardando aprovação".

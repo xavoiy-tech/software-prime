@@ -18,7 +18,7 @@ Regra do protótipo (`modeloIt` no código):
   4. TRD, REV;
   5. EDT e CONF EDT, se a formatação for Editoração (não juramentada);
   6. LEG, se a legendagem vier **depois**;
-  7. FIN, exceto na certificada;
+  7. FIN, exceto na certificada, que fica sem finalização (TRD, REV, CERT): diferença **proposital** em relação ao protótipo, que põe FIN antes da CERT (resposta da Fernanda de 07/12/2026, T-118);
   8. CERT, se for certificada;
   9. ASS, se for juramentada; depois RF, APOST e/ou CDT conforme a entrega.
 - **Idioma raro na juramentada**: qualquer origem fora de português, inglês, espanhol, francês e italiano. O tradutor externo faz preparação e tradução; a equipe só revisa. Etapas: TRD, REV, FIN, ASS.
@@ -32,6 +32,7 @@ O detalhamento original da Fernanda está em `referencias/fluxos_de_processos_po
 Campos principais: `cod`, `it` (índice do item a que pertence), `exec` (executor), `prazo` e `hora`, `feito`, `feitoEm`, `feitoTs`, `iniciado`, `pausado`, `pal` (palavras), `custoMan` (custo manual do fornecedor), `pago` e `pagoEm`, `par` (revisão em paralelo com a tradução), `revFin` (o revisor também finaliza) e `lg` (idioma de destino, quando o item tem vários).
 - **Partes**: uma etapa pode ser dividida por arquivo/documento (`partes[]`, cada parte com `arqs`, `exec`, `prazo`, `feito`, `pal`, `iniciado`, `pausado`). Opções: "um por arquivo" ou "em duas metades". Também é possível desfazer a divisão.
 - **Parciais (PC1, PC2…)**: entregas parciais por intervalo de páginas.
+- Confirmado em 07/12/2026: a parcial é sempre um trecho seguido, e uma divisão já começada não se refaz.
 - **Palavras obrigatórias**: ao concluir PR JUR, PR SIM, DGR ou TRN, o executor informa as palavras de cada arquivo. Isso alimenta a contagem do job e as etapas seguintes. Etapas já concluídas antes da regra não são cobradas.
 
 ## Avanço das etapas ("pipeline")
@@ -56,12 +57,14 @@ Calculado, não editável: o status não é clicável e muda sozinho conforme as
 
 ## Liberação ao cliente
 1. Todas as etapas concluídas → a coordenação clica em **Disponível para liberar**. O botão aparece na própria lista de Jobs, na coluna do executor, como etiqueta verde do tamanho das outras, e também no fim da janela do job. O comercial recebe o aviso "pode ser entregue ao cliente".
-2. O comercial (ou a coordenação) clica em **Marcar como liberado** na aba Orçamentos. O job vai para "Liberados" e registra `entregueEm`.
+2. O comercial clica em **Marcar como liberado** na aba Orçamentos, só depois do passo 1. A coordenação não libera, exceto os jobs dos próprios clientes dela (07/12/2026; T-84). O job vai para "Liberados" e registra `entregueEm`.
 3. PJ que não estava faturado → aviso ao comercial: "Liberado ao cliente: emitir nota fiscal" (cliente mensal: "entra na nota do mês").
 4. Job de **orçamento prévio** só pode ser liberado depois do "Documento final recebido".
+5. **Interpretação e apostilamento** (sem etapas): ficam liberáveis quando a coordenação marcar como **realizado**; o pagamento ao externo entra em contas a pagar (07/12/2026; T-84, T-85, T-89).
 
 ## TJ (termo da juramentada)
 - Obrigatório para juramentadas de inglês, espanhol e francês. Campos: TJ de, até e livro, por item (ex.: `0609 Liv B-2026`).
+- Confirmado em 07/12/2026: vale para inglês, espanhol e francês; guardar também a **folha inicial e a folha final**; a troca de livro é feita à mão (T-75).
 - Na lista de Jobs: mostra "pendente" quando já deveria estar preenchido, ou "na assinatura" quando ainda não é a hora. No espanhol, o TJ só é exigido na assinatura.
 
 ## Aba Jobs (coordenação)
@@ -79,9 +82,13 @@ Colunas: Job · Cliente · Serviço · Idiomas · palavras · TJ · Processos (s
 - **Alocação**: abas por item/destino; para cada etapa, executor (lista filtrada por capacidade, ver `docs/06`), prazo, hora, dividir em partes, revisão em paralelo, revisor finaliza.
 - Alterar prazo (com regra de autorização do consultor e histórico).
 - No fim: o botão **Disponível para liberar** e, depois, os botões **Fechar** e **Salvar**.
-- Só a coordenação edita. Os outros perfis veem um resumo.
+- Só a coordenação edita (ver também "Mudanças depois de aprovado"). Os outros perfis veem um resumo.
+
+## Mudanças depois de aprovado (07/12/2026)
+Arquivo a mais ou a menos: corrige-se **no próprio job**, criando ou tirando as etapas; o valor só muda depois que o cliente aprovar de novo. Podem fazer a coordenação e o comercial (T-77). Em aberto (2ª rodada): se o arquivo novo entra em produção antes da nova aprovação, como o cliente recebe o novo valor e o que acontece com o que já foi começado.
 
 ## Aba Executores (internos)
 - "Meus serviços": cada executor vê as suas etapas e partes disponíveis, com Iniciar, Pausar e Concluir (com palavras, quando obrigatório) e o prazo.
+- Ao abrir o serviço, o executor vê **só a parte dele** (07/12/2026; T-124, ainda não aplicado).
 - Resumo da equipe interna (carga por pessoa), lista de serviços e "Processos sem executor".
 - Histórico por executor: o que concluiu e quando (`feitoTs`).
