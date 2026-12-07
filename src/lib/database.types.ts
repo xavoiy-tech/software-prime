@@ -3253,6 +3253,10 @@ export type Database = {
         }
       }
       rotulo_da_parte: { Args: { p_parte_id: string }; Returns: string }
+      salvar_alocacao: {
+        Args: { p_etapas?: Json; p_job_id: string; p_partes?: Json }
+        Returns: Json
+      }
       salvar_cliente: {
         Args: { atualizado_em_esperado?: string; dados: Json }
         Returns: string

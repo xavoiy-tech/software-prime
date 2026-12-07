@@ -12,6 +12,7 @@
     "teste:concorrencia": "node --env-file-if-exists=.env.homologacao scripts/testes-banco/concorrencia-orcamento.mjs",
     "teste:concorrencia-aprovacao": "node --env-file-if-exists=.env.homologacao scripts/testes-banco/concorrencia-aprovacao.mjs",
     "teste:concorrencia-trabalho": "node --env-file-if-exists=.env.homologacao scripts/testes-banco/concorrencia-trabalho.mjs",
+    "teste:concorrencia-alocacao": "node --env-file-if-exists=.env.homologacao scripts/testes-banco/concorrencia-alocacao.mjs",
     "teste:rls": "node --env-file-if-exists=.env.homologacao node_modules/vitest/vitest.mjs run --config vitest.rls.config.ts --reporter=dot",
     "build": "tsc && vite build",
     "preview": "vite preview",
