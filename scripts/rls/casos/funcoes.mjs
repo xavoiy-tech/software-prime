@@ -369,12 +369,13 @@ export const FUNCOES = [
     executam: ['coordenacao', 'comercial'],
     semSucesso: true,
   },
-  // T-70: gravação da alocação. Quem pode vem de PERFIS_DA_ALOCACAO (src/domain/job/alocacao.ts). Job zerado: a
-  // coordenação passa da autorização e recebe "Job não encontrado." (P0001) na trava, antes de gravar; os demais
-  // recebem 42501 antes de qualquer leitura. Recusas e gravações ficam em scripts/testes-banco/alocacao.sql.
+  // T-70: gravação da alocação; a T-71 (parte B) a recriou com p_divisoes (partes e parciais). Quem pode vem de
+  // PERFIS_DA_ALOCACAO (src/domain/job/alocacao.ts). Job zerado: a coordenação passa da autorização e recebe "Job não
+  // encontrado." (P0001) na trava, antes de gravar; os demais recebem 42501 antes de qualquer leitura. Recusas e
+  // gravações ficam em scripts/testes-banco/alocacao.sql.
   {
     funcao: 'salvar_alocacao',
-    migracao: '20261207150000_salvar_alocacao.sql',
+    migracao: '20261207190000_salvar_alocacao_partes.sql',
     args: { p_job_id: ZERO },
     executam: PERFIS_DA_ALOCACAO,
     semSucesso: true,

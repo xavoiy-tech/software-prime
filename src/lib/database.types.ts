@@ -2978,6 +2978,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      conferir_executor_da_parte: {
+        Args: { p_parte_id: string }
+        Returns: undefined
+      }
       conferir_palavras_da_parte: {
         Args: {
           p_palavras: number
@@ -3594,7 +3598,12 @@ export type Database = {
         }
       }
       salvar_alocacao: {
-        Args: { p_etapas?: Json; p_job_id: string; p_partes?: Json }
+        Args: {
+          p_divisoes?: Json
+          p_etapas?: Json
+          p_job_id: string
+          p_partes?: Json
+        }
         Returns: Json
       }
       salvar_cliente: {
