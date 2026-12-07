@@ -1355,3 +1355,97 @@ describe('mudanças com divisão (D2)', () => {
     expect(JSON.stringify(a)).not.toMatch(/valor|moeda|preco/)
   })
 })
+
+describe('parte com histórico (revisão do PR #79: concluída e depois desmarcada)', () => {
+  /** TRD em 3 documentos; t2 foi concluída pela coordenação e desmarcada: não está iniciada nem concluída. */
+  const comHistorico = (o: { t1?: boolean; t2?: boolean } = { t2: true }) =>
+    job([
+      etapa('trd', 'TRD', 1, {
+        partes: [
+          parte('t1', { arquivoIds: ['a1'], executorId: 'ana', palavras: 100, temHistorico: o.t1 }),
+          parte('t2', { numero: 2, arquivoIds: ['a2'], executorId: 'bia', palavras: 200, temHistorico: o.t2 }),
+          parte('t3', { numero: 3, arquivoIds: ['a3'], palavras: 300 }),
+        ],
+      }),
+      etapa('rev', 'REV', 2),
+    ])
+
+  it('o × fica desligado só na parte com histórico, e ela não sai', () => {
+    const ini = estadoInicial(comHistorico())
+    expect(partesDa(ini, 'trd').map((p) => p.podeRemover)).toEqual([true, false, true])
+    expect(removerParteDaEtapa(ini, 't2')).toBe(ini)
+    expect(partesDa(removerParteDaEtapa(ini, 't3'), 'trd').map((p) => p.id)).toEqual(['t1', 't2'])
+  })
+
+  it('arquivos, executor, prazo e ordem continuam editáveis (ela não começou)', () => {
+    let e = estadoInicial(comHistorico())
+    expect(partesDa(e, 'trd')[1]).toMatchObject({ podeTrocarArquivos: true, podeTrocarPalavras: true })
+    e = definirExecutor(e, 't2', 'ana')
+    e = moverParteDaEtapa(e, 't2', -1)
+    expect(partesDa(e, 'trd').map((p) => [p.id, p.executorId])).toEqual([
+      ['t2', 'ana'],
+      ['t1', 'ana'],
+      ['t3', null],
+    ])
+  })
+
+  it('"Desfazer divisão" mantém a parte com histórico', () => {
+    const ini = estadoInicial(comHistorico())
+    expect(linha(ini, 'trd').podeDesfazer).toBe(true)
+    const e = desfazerDivisaoDaEtapa(ini, 'trd')
+    expect(partesDa(e, 'trd').map((p) => [p.id, p.executorId, p.palavras])).toEqual([['t2', 'ana', 600]])
+    const m = mudancasDaAlocacao(ini, e)
+    expect(m.divisoes.etapas[0].partes.map((p) => [p.id, p.arquivo_ids])).toEqual([['t2', []]])
+    expect(m.divisoes.etapas[0].lidas.map((l) => l.id)).toEqual(['t1', 't2', 't3'])
+  })
+
+  it('com duas partes com histórico, sem "Desfazer divisão"', () => {
+    const ini = estadoInicial(comHistorico({ t1: true, t2: true }))
+    expect(linha(ini, 'trd').podeDesfazer).toBe(false)
+    expect(desfazerDivisaoDaEtapa(ini, 'trd')).toBe(ini)
+    expect(partesDa(ini, 'trd').map((p) => p.podeRemover)).toEqual([false, false, true])
+  })
+
+  it('sem histórico, desfazer mantém a primeira parte, como antes', () => {
+    const e = desfazerDivisaoDaEtapa(estadoInicial(comHistorico({})), 'trd')
+    expect(partesDa(e, 'trd').map((p) => p.id)).toEqual(['t1'])
+  })
+
+  it('parte nova não tem histórico: sai pelo ×', () => {
+    const ini = estadoInicial(job([etapa('trd', 'TRD', 1, { partes: [parte('t', { temHistorico: true })] })]))
+    const e = dividirEtapa(ini, 'trd')
+    expect(partesDa(e, 'trd').map((p) => [p.id, p.podeRemover])).toEqual([
+      ['t', false],
+      ['nova:1', true],
+      ['nova:2', true],
+    ])
+  })
+
+  it('parciais replicadas reaproveitam primeiro a parte com histórico; com mais delas que parciais, a etapa fica de fora', () => {
+    const umArquivo = { itens: [item('i1', { arquivos: [{ id: 'a1', nome: 'um.pdf', palavras: 100, paginas: 10 }] })] }
+    const revDividida = (historicos: string[]) =>
+      job(
+        [
+          etapa('trd', 'TRD', 1),
+          etapa('rev', 'REV', 2, {
+            partes: ['r1', 'r2', 'r3'].map((id, k) =>
+              parte(id, { numero: k + 1, arquivoIds: ['a1'], temHistorico: historicos.includes(id) }),
+            ),
+          }),
+        ],
+        umArquivo,
+      )
+    const r = parciais(criarParciaisDaEtapa(estadoInicial(revDividida(['r3'])), 'trd', 'a1', ['1-5', '6-10'], true))
+    expect(partesDa(r.estado, 'rev').map((p) => [p.id, p.rotulo])).toEqual([
+      ['r3', 'PC1'],
+      ['r1', 'PC2'],
+    ])
+    expect(r.avisoDeFora).toBeNull()
+
+    const todas = estadoInicial(revDividida(['r1', 'r2', 'r3']))
+    const fora = parciais(criarParciaisDaEtapa(todas, 'trd', 'a1', ['1-5', '6-10'], true))
+    expect(fora.puladas.find((p) => p.etapaId === 'rev')?.motivo).toBe('ja_comecou')
+    expect(fora.avisoDeFora).toBe('As parciais não foram usadas em REV: essa etapa já começou.')
+    expect(partesDa(fora.estado, 'rev').map((p) => p.id)).toEqual(['r1', 'r2', 'r3'])
+  })
+})

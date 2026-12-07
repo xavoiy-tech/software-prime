@@ -28,8 +28,10 @@
  * provisório ("nova:1"), que sai nulo no envio; parcial nova tem chave provisória do mesmo jeito.
  * - Desfazer uma divisão ainda não salva volta às palavras lidas da etapa (como o protótipo, que não mexia nelas); a
  *   divisão já gravada soma as palavras das partes (T-46 R5).
- * - A divisão automática (R2) só acontece com `definirExecutor(…, { dividir: true })`: a tela da T-70 ainda não
- *   manda `divisoes` ao banco (PR B e C), e dividir sem gravar perderia o executor escolhido.
+ * - A divisão automática (R2) só acontece com `definirExecutor(…, { dividir: true })`, como a janela do job chama
+ *   (T-71 C); sem a opção, escolher o executor nunca divide.
+ * - Parte com histórico (`temHistorico`; ex.: concluída e depois desmarcada) não sai: × desligado, "Desfazer divisão"
+ *   a mantém, e dividir ou criar parciais reaproveita o id dela primeiro.
  *
  * Sem dinheiro (nenhum valor entra nem sai) e sem conta de prazo (datas "AAAA-MM-DD" e horas "HH:MM" passam como
  * texto). Nenhuma sigla fixa além de REV e TRD (constantes de executores.ts); a FIN é achada por `finalizacaoSeguinte`.
@@ -102,6 +104,13 @@ export interface ParteDaAlocacao extends ParteParaAndamento {
   arquivosContados: number
   /** Palavras informadas ao concluir, por arquivo (para dividir com as palavras da preparação, R1). */
   palavrasPorArquivo?: ReadonlyMap<string, number>
+  /**
+   * A parte já tem histórico (início, conclusão, evento de trabalho, palavras contadas ou prazo registrado), mesmo que
+   * hoje não esteja iniciada nem concluída (ex.: concluída pela coordenação e depois desmarcada). O banco não deixa
+   * apagá-la (T-71 D4; revisão do PR #79): o × fica desligado e "Desfazer divisão" a mantém. O stand by não grava
+   * histórico nas partes.
+   */
+  temHistorico?: boolean
 }
 
 export interface EtapaDaAlocacao extends EtapaParaAndamento {
@@ -341,9 +350,16 @@ function podeParciaisNaEtapa(e: EtapaDaAlocacao, arquivos: readonly ArquivoParaD
   return !etapaConcluida(e) && !etapaDividida(e) && !comAndamento(e) && arquivos.length >= 1
 }
 
-/** R6, R9: etapa dividida, aberta e sem nada começado. */
+/** O banco não apaga esta parte (D4): ela tem andamento ou histórico. */
+const comHistorico = (p: Pick<ParteDaAlocacao, 'iniciada' | 'concluida' | 'temHistorico'>): boolean =>
+  p.iniciada || p.concluida || p.temHistorico === true
+
+/**
+ * R6, R9: etapa dividida, aberta e sem nada começado. Desfazer deixa uma parte só: com duas ou mais partes com
+ * histórico (que o banco não apaga), não dá.
+ */
 function podeDesfazerEtapa(e: EtapaDaAlocacao): boolean {
-  return etapaDividida(e) && !etapaConcluida(e) && !comAndamento(e)
+  return etapaDividida(e) && !etapaConcluida(e) && !comAndamento(e) && e.partes.filter(comHistorico).length <= 1
 }
 
 /** Parte de etapa dividida, sem parcial e sem andamento (R3, R9). */
@@ -551,7 +567,7 @@ export interface LinhaDaParte {
   /** ↑ ↓ (R5): troca com a vizinha; etapa concluída não mexe. */
   podeSubir: boolean
   podeDescer: boolean
-  /** × (R5, R9): mais de 1 parte e esta não começou. */
+  /** × (R5, R9): mais de 1 parte e esta não começou nem tem histórico. */
   podeRemover: boolean
   /** Campo "Arquivos" editável (R3, R9). */
   podeTrocarArquivos: boolean
@@ -711,7 +727,7 @@ export function linhasDaAlocacao(estado: EstadoDaAlocacao): LinhaDaAlocacao[] {
           erroPalavras: pe?.palavrasInvalidas?.erro ?? null,
           podeSubir: !concluida && k > 0,
           podeDescer: !concluida && k < e.partes.length - 1,
-          podeRemover: !concluida && e.partes.length > 1 && !p.iniciada && !p.concluida,
+          podeRemover: !concluida && e.partes.length > 1 && !comHistorico(p),
           podeTrocarArquivos: podeTrocarArquivosDa(e, p),
           podeTrocarPalavras: podeTrocarPalavrasDa(e, p),
         }
@@ -888,18 +904,26 @@ function geradorDeIds(estado: EstadoDaAlocacao): () => string {
   return () => `nova:${++n}`
 }
 
+/** Ids das partes lidas que o banco não apaga (D4): com andamento ou histórico. */
+function idsComHistorico(estado: EstadoDaAlocacao): Set<string> {
+  return new Set(estado.base.etapas.flatMap((e) => e.partes.filter(comHistorico).map((p) => p.id)))
+}
+
 /**
  * D3: as partes calculadas reaproveitam, pela posição, os ids das partes atuais (nenhuma começou: quem chama confere);
- * as que sobram são novas. `chaveDe` dá a chave da parcial nova de cada parte.
+ * as que sobram são novas. As partes com histórico (`guardar`) vêm primeiro, para não ficarem de fora. `chaveDe` dá a
+ * chave da parcial nova de cada parte.
  */
 function reaproveitar(
   atuais: readonly ParteEditavel[],
   calculadas: readonly ParteDaEtapa[],
   gerar: () => string,
   chaveDe: (p: ParteDaEtapa) => string | null = () => null,
+  guardar: ReadonlySet<string> = new Set(),
 ): ParteEditavel[] {
+  const ordem = [...atuais.filter((p) => guardar.has(p.id)), ...atuais.filter((p) => !guardar.has(p.id))]
   return calculadas.map((c, k) => {
-    const velha = atuais[k]
+    const velha = ordem[k]
     return {
       id: velha?.id ?? gerar(),
       atualizadoEm: velha?.atualizadoEm ?? '',
@@ -981,7 +1005,8 @@ export function dividirEtapa(estado: EstadoDaAlocacao, etapaId: string): EstadoD
 /**
  * "Desfazer divisão" (R6; `qjunta` l. 1670-1671, `desfazerDivisao`): 1 parte sem arquivos e sem parcial, com o primeiro
  * executor, o maior prazo e a soma das palavras. Divisão ainda não salva volta às palavras lidas e ao id da parte
- * lida, para que dividir e desfazer antes de salvar não mande nada ao banco. Mantém o id da primeira parte (D3).
+ * lida, para que dividir e desfazer antes de salvar não mande nada ao banco. Mantém o id da parte com histórico (o banco
+ * não a apaga; com duas ou mais não há botão) ou, sem ela, o da primeira parte (D3).
  */
 export function desfazerDivisaoDaEtapa(estado: EstadoDaAlocacao, etapaId: string): EstadoDaAlocacao {
   const vista = etapasDoEstado(estado)
@@ -999,14 +1024,19 @@ export function desfazerDivisaoDaEtapa(estado: EstadoDaAlocacao, etapaId: string
     palavras: lidaSemDivisao ? lidaSemDivisao.palavras : r.valor[0].palavras,
   }
   const atuais = estado.etapas[i].partes
-  const primeira = atuais.find((p) => p.id === lidaSemDivisao?.id) ?? atuais[0]
+  const historico = idsComHistorico(estado)
+  const primeira =
+    atuais.find((p) => historico.has(p.id)) ?? atuais.find((p) => p.id === lidaSemDivisao?.id) ?? atuais[0]
   return trocarPartes(estado, new Map([[etapaId, reaproveitar([primeira], [unica], geradorDeIds(estado))]]))
 }
 
-/** × (R5, R9; `qrmParte` l. 1672): não deixa menos de 1 parte nem remove parte iniciada ou concluída. */
+/**
+ * × (R5, R9; `qrmParte` l. 1672): não deixa menos de 1 parte nem remove parte iniciada, concluída ou com histórico
+ * (o banco recusaria: "Esta parte já tem histórico e não pode ser removida.").
+ */
 export function removerParteDaEtapa(estado: EstadoDaAlocacao, parteId: string): EstadoDaAlocacao {
   const onde = ondeEstaAParte(estado, parteId)
-  if (!onde || etapaConcluida(onde.etapa)) return estado
+  if (!onde || etapaConcluida(onde.etapa) || comHistorico(onde.etapa.partes[onde.k])) return estado
   const r = removerParte(onde.etapa.partes.map(paraParteDaEtapa), onde.k)
   if (!r.ok) return estado
   return trocarPartes(estado, new Map([[onde.editavel.id, onde.editavel.partes.filter((_, k) => k !== onde.k)]]))
@@ -1073,6 +1103,8 @@ export interface ResultadoDasParciais {
   mensagem: string
   /** Sobreposição, página além do total do arquivo e etapas seguintes que ficaram de fora por já terem começado. */
   avisos: string[]
+  /** Só o aviso das etapas seguintes que ficaram de fora (os outros a linha já mostra); nulo sem nenhuma. */
+  avisoDeFora: string | null
   /** Etapas seguintes do mesmo grupo que não receberam as parciais, e por quê. */
   puladas: { etapaId: string; motivo: MotivoPulada }[]
 }
@@ -1130,28 +1162,36 @@ export function criarParciaisDaEtapa(
   }))
   const chaveDe = (p: ParteDaEtapa) => novas.find((n) => n.numero === p.parcialNumero)?.chave ?? null
   const editaveis = new Map(estado.etapas.map((x) => [x.id, x.partes]))
+  const historico = idsComHistorico(estado)
   const trocas = new Map<string, ParteEditavel[]>()
-  trocas.set(e.id, reaproveitar(editaveis.get(e.id) ?? [], r.valor.partesDaEtapa, gerar, chaveDe))
+  trocas.set(e.id, reaproveitar(editaveis.get(e.id) ?? [], r.valor.partesDaEtapa, gerar, chaveDe, historico))
+  const puladas = [...r.valor.puladas]
   for (const rep of r.valor.replicadas) {
-    trocas.set(rep.etapaId, reaproveitar(editaveis.get(rep.etapaId) ?? [], rep.partes, gerar, chaveDe))
+    const atuais = editaveis.get(rep.etapaId) ?? []
+    // Mais partes com histórico do que parciais: alguma sairia, e o banco não a apaga (D4).
+    if (atuais.filter((p) => historico.has(p.id)).length > rep.partes.length) {
+      puladas.push({ etapaId: rep.etapaId, motivo: 'ja_comecou' })
+      continue
+    }
+    trocas.set(rep.etapaId, reaproveitar(atuais, rep.partes, gerar, chaveDe, historico))
   }
 
-  const avisos = [...r.valor.avisos]
-  const fora = r.valor.puladas
+  const fora = puladas
     .filter((p) => p.motivo !== 'nao_replica')
     .map((p) => vista.find((x) => x.id === p.etapaId)?.etapaCod ?? '')
-  if (fora.length > 0) {
-    avisos.push(
-      `As parciais não foram usadas em ${fora.join(', ')}: ${fora.length === 1 ? 'essa etapa já começou' : 'essas etapas já começaram'}.`,
-    )
-  }
+  const avisoDeFora =
+    fora.length > 0
+      ? `As parciais não foram usadas em ${fora.join(', ')}: ${fora.length === 1 ? 'essa etapa já começou' : 'essas etapas já começaram'}.`
+      : null
+  const avisos = [...r.valor.avisos, ...(avisoDeFora ? [avisoDeFora] : [])]
   return {
     ok: true,
     valor: {
       estado: trocarPartes(estado, trocas, [...estado.parciaisNovas, ...novas]),
       mensagem: `${novas.length} parciais criadas.`,
       avisos,
-      puladas: r.valor.puladas,
+      avisoDeFora,
+      puladas,
     },
   }
 }

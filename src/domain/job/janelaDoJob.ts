@@ -63,6 +63,11 @@ export interface EntradaDaAlocacao {
   arquivosContados: ReadonlyMap<string, number>
   /** Palavras informadas ao concluir, por arquivo, por parte (`palavrasPorParte`); dividir usa as da preparação (T-71). */
   palavrasPorParte?: PalavrasPorParte
+  /**
+   * Partes com evento de trabalho (`trabalho_eventos`) ou prazo registrado (`prazo_historico.parte_id`): junto com
+   * início, conclusão e palavras contadas, viram `temHistorico` (o banco não apaga a parte; T-71 D4).
+   */
+  partesComHistorico?: ReadonlySet<string>
   /** Itens da opção aprovada, na ordem do orçamento. */
   itens: readonly ItemParaAlocacao[]
   /** Blocos do resumo (`blocosDoResumo`), para o rótulo da aba de cada item. */
@@ -73,6 +78,23 @@ function versaoDe(versoes: ReadonlyMap<string, string>, id: string): string {
   const v = versoes.get(id)
   if (!v) throw new Error('Versão da alocação não lida. Feche e abra de novo.')
   return v
+}
+
+/**
+ * As mesmas condições com que `salvar_alocacao` recusa apagar uma parte (D4): início, conclusão, palavras contadas,
+ * contagem por arquivo, evento de trabalho ou prazo da parte registrado.
+ */
+function temHistorico(
+  p: { id: string; iniciada: boolean; concluida: boolean; palavrasContadas: number | null },
+  e: Pick<EntradaDaAlocacao, 'arquivosContados' | 'partesComHistorico'>,
+): boolean {
+  return (
+    p.iniciada ||
+    p.concluida ||
+    p.palavrasContadas !== null ||
+    (e.arquivosContados.get(p.id) ?? 0) > 0 ||
+    (e.partesComHistorico?.has(p.id) ?? false)
+  )
 }
 
 /** O job no formato da janela do job (`JobDaAlocacao`). */
@@ -116,6 +138,7 @@ export function jobDaAlocacao(e: EntradaDaAlocacao): JobDaAlocacao {
         palavrasContadas: p.palavrasContadas,
         arquivosContados: e.arquivosContados.get(p.id) ?? 0,
         ...(e.palavrasPorParte?.has(p.id) ? { palavrasPorArquivo: e.palavrasPorParte.get(p.id) } : {}),
+        temHistorico: temHistorico(p, e),
       })),
     })),
     itens: e.itens.map((it) => {
