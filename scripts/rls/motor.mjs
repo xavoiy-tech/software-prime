@@ -7,6 +7,7 @@ import { NOME_PERFIL, PERFIS } from './perfis.mjs'
 import {
   classificar,
   conferirExclusao,
+  conferirIsolamento,
   funcaoNaoEncontrada,
   NEGADO,
   PERMITIDO,
@@ -180,6 +181,33 @@ export async function rodarTabela(caso, clientes, estado) {
     }
   }
   if (caso.colunasProtegidas) problemas.push(...(await rodarColunasProtegidas(caso, clientes, estado)))
+  if (caso.soDono) problemas.push(...(await rodarSoDono(caso, clientes, alvo)))
+  return problemas
+}
+
+/**
+ * Isolamento por dono (T-61, caso.soDono = perfil dono da linha-alvo, que a coordenação de teste lê como testemunha):
+ * cada login lê a linha-alvo por identificador. O dono vê 1; os outros (desativado e visitante também) veem 0 ou
+ * são barrados. Só leitura, nada é gravado.
+ */
+async function rodarSoDono(caso, clientes, alvo) {
+  const resultados = await Promise.all(
+    PERFIS.map(async (perfil) => {
+      const r = await clientes[perfil].from(caso.tabela).select(caso.chave).eq(caso.chave, alvo[caso.chave])
+      return { perfil, error: r.error, linhas: Array.isArray(r.data) ? r.data.length : 0 }
+    }),
+  )
+  const problemas = []
+  for (const { perfil, error, linhas } of resultados) {
+    const c = conferirIsolamento({ ehDono: perfil === caso.soDono, error, linhas })
+    if (!c.ok) {
+      problemas.push(
+        `${caso.tabela} | ${NOME_PERFIL[perfil]} | ler a linha de ${NOME_PERFIL[caso.soDono]} | esperado: ${
+          perfil === caso.soDono ? 'ver a própria' : 'não ver'
+        } | obtido: ${c.detalhe}`,
+      )
+    }
+  }
   return problemas
 }
 

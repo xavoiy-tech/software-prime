@@ -224,6 +224,36 @@ export const FUNCOES = [
     executam: COM_LOGIN,
     verifica: (_perfil, v) => (v === false ? null : `devolveu ${v}`),
   },
+  // T-61: avisos. marcar_avisos_lidos com lista vazia não marca nada (devolve 0) e não grava; o desativado e o
+  // visitante são recusados (42501). meus_avisos devolve só os avisos de quem chama (a leitura de outra pessoa,
+  // p_pessoa_id, fica no teste de banco: o motor não manda esse argumento). avisar é só da chave de serviço: com
+  // job inexistente, se alguém conseguisse chamar, ela recusaria antes de gravar. pessoas_por_perfil não tem grant.
+  {
+    funcao: 'marcar_avisos_lidos',
+    migracao: '20261206220100_avisos_funcoes.sql',
+    args: { p_ids: [] },
+    executam: ['coordenacao', 'comercial', 'financeiro', 'executor'],
+    verifica: (_perfil, v) => (v === 0 ? null : `devolveu ${JSON.stringify(v)}, esperava 0`),
+  },
+  {
+    funcao: 'meus_avisos',
+    migracao: '20261206220100_avisos_funcoes.sql',
+    args: { p_limite: 1 },
+    executam: ['coordenacao', 'comercial', 'financeiro', 'executor'],
+    verifica: (perfil, v) => {
+      if (!Array.isArray(v) || v.length > 1) return 'não devolveu no máximo 1 aviso'
+      if (perfil === 'executor' && v.some((a) => a.valor !== null || a.moeda !== null))
+        return 'o executor recebeu valor'
+      return null
+    },
+  },
+  {
+    funcao: 'avisar',
+    migracao: '20261206220100_avisos_funcoes.sql',
+    args: { p_tipo: 'nota', p_job_id: ZERO },
+    executam: NINGUEM,
+    semSucesso: true,
+  },
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',

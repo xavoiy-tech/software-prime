@@ -239,6 +239,11 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 - T-51: `salvar_orcamento(jsonb, timestamptz)` (`security definer`, coordenação e comercial) e `orcamento_tem_job(uuid)` (devolvia `false` até a N-28 redefinir, na T-60; `execute` para `authenticated`, porque a política do cabeçalho a chama); detalhe em §5.
 - T-52: funções do orçamento, todas com `execute` só para `authenticated` e perfil conferido dentro (coordenação e comercial): `reservar_numero_orcamento(jsonb)`, `criar_cliente_pendente(text, tipo_cliente, text)` e `acrescentar_solicitante(uuid, text, text)` (`security invoker`: a RLS vale), `criar_externo_pendente(...)`, `marcar_enviado`, `arquivar_orcamento`, `reabrir_orcamento`, `descartar_orcamento` e `salvar_padrao_cartorio` (`security definer`), mais `chave_de_nome(text)` (`immutable`); detalhe em §5. `orcamento_tem_job` continua da T-51.
 - T-60: `eh_executor_da_parte(uuid)` e `eh_consultor_do_job(uuid)` (`stable security definer`, `execute` para `authenticated`; só verdadeiro/falso), `orcamento_tem_job(uuid)` redefinida para olhar `jobs` (job com a aprovação não desfeita; o cancelado conta) e `job_travar(uuid, timestamptz)` (interna, sem `execute` para papel nenhum: trava o job até o fim da transação, espera até 5 s e devolve `55P03` se ocupado; versão diferente = `PT409`). Ordem de travamento: orçamento → job → linhas filhas → contador.
+- T-61 (avisos, §7): `avisar(...)`, `pessoas_por_perfil(perfil[])` (`security definer`), `marcar_avisos_lidos(uuid[])` e `meus_avisos(integer, uuid)` (`security definer`, `execute` para `authenticated`; cada um só marca e lê os seus). `avisar` tem `execute` **só para `service_role`** (importação da Fase 7, dados de teste); as funções das outras tarefas a chamam por dentro, como `security definer`. `pessoas_por_perfil` não tem `execute` para ninguém. Contrato de `avisar` (nomes dos parâmetros que as tarefas seguintes usam), devolve quantos avisos criou:
+  `avisar(p_tipo tipo_aviso, p_job_id uuid = null, p_parte_id uuid = null, p_pessoas uuid[] = '{}', p_perfis perfil[] = '{}', p_sem_pessoa uuid = null, p_texto text = null, p_dados jsonb = '{}', p_valor numeric = null, p_moeda moeda = null) returns integer`.
+  Destinatários = `p_pessoas` + todas as pessoas ativas com o perfil de `p_perfis`, sem repetir e sem `p_sem_pessoa` (quem fez a ação); sempre só quem tem perfil, está ativo e não tem o login desativado (externos e inativos saem sozinhos; quem ainda não tem login recebe e vê ao entrar). Recusa: valor para quem tem perfil de executor (nada é gravado), valor sem moeda ou moeda sem valor, valor negativo, parte de outro job, job ou parte inexistente, `p_dados` que não seja objeto, `p_texto` em branco. Sem destinatário válido devolve 0, sem erro. Exemplo: `perform public.avisar('aprovado', p_job_id := v_job, p_perfis := '{financeiro}', p_sem_pessoa := v_eu, p_valor := v_total, p_moeda := v_moeda);`.
+  `marcar_avisos_lidos(p_ids uuid[] = null)`: marca como lidos os avisos de quem chama (todos, ou só os `p_ids`; ids de outras pessoas são ignorados), devolve quantos marcou (a segunda chamada devolve 0); sem pessoa atual (visitante, login desativado): 42501.
+  `meus_avisos(p_limite integer = 80, p_pessoa_id uuid = null)`: até 80 (pedir mais de 200 devolve 200) do mais novo para o mais antigo, com `job_numero`, `orcamento_numero`, `cliente_nome`, `etapa_cod` e `criado_por_nome` (o executor não lê jobs nem orçamentos, só recebe esses rótulos); quem tem perfil de executor recebe `valor` e `moeda` nulos; `p_pessoa_id` de outra pessoa só para a coordenação ("Ver como", N-70), senão 42501.
 - Fases seguintes: as funções de transição (`aprovar_orcamento`, `desfazer_aprovacao`, `marcar_disponivel`, `liberar_job`, `entrar_standby`, `sair_standby`, `pedir_alteracao_prazo`, `responder_alteracao_prazo`, `iniciar_parte`, `pausar_parte`, `concluir_parte`).
 
 ### 3.3 Padrão de acesso do executor (D31)
@@ -829,7 +834,11 @@ Acesso (esboço): coordenação edita (alocação só dela, `docs/03`); comercia
 
 ## 7. Fase 4: executores e avisos (esboço)
 
-**`avisos`** (D27): uma linha **por pessoa destinatária** (o papel `exec/comercial/fin/consultor/coord` do protótipo é resolvido em pessoas na criação). `pessoa_id`, `tipo tipo_aviso` (`disp`, `prio`, `pausa`, `pronto`, `faturar`, `aprovado`, `prazo_pedido`, `prazo_resposta`), `job_id`, `parte_id`, `texto`, `valor numeric(14,2)`, `moeda`, `criado_por`, `criado_em`, `lido_em`. RLS: cada um lê e marca como lido os seus; criação só por função/gatilho. Realtime filtrado por `pessoa_id`. "Faturar" não é criado quando `documento_fiscal = 'sem'` (bug 12).
+**`avisos`** (D27; T-61, `20261206220000_avisos.sql` e `20261206220100_avisos_funcoes.sql`): uma linha **por pessoa destinatária** (o papel `exec/comercial/fin/consultor/coord` do protótipo é resolvido em pessoas na criação; "coordenação", "comercial" e "financeiro" são os perfis). Colunas: `id`, `pessoa_id` (destinatário), `tipo tipo_aviso` (10 valores, §11), `job_id`, `parte_id` (opcionais; `avisar` confere que a parte é do job), `texto` (frase pronta só nos tipos que o protótipo já guarda texto: `prio`, `pausa`, `faturar`, `nota`, `prazo_pedido`, `prazo_resposta`; os demais, a tela monta a frase com `dados`), `dados jsonb` (objeto JSON com o que muda por tipo: documentos e etapas do `disp`, `palavras`, `prox`, `precisaAlocar`; **nunca dinheiro nem dado sensível**; cada tarefa que cria um tipo documenta aqui as chaves que usa), `valor numeric(14,2)` + `moeda` (juntos, zero é válido; hoje só o tipo `aprovado` usa, e nunca para quem tem perfil de executor), `criado_por` (nulo = sistema, importação ou chave de serviço), `criado_em`, `lido_em`, `origem`, `id_legado`. Sem `atualizado_em` e sem `ativo`: nada se apaga; a lista mostra só os 80 mais recentes.
+- **Acesso**: RLS com uma política só, `avisos_leitura` (`select`, `pessoa_id = pessoa_atual_id()`): cada um lê **só os seus**, inclusive a coordenação. `authenticated` tem só `select`; `anon` nada; `service_role` tem `select`, `insert` e `update (lido_em)`; ninguém tem `delete`. Criar: só `avisar`; marcar como lido: só `marcar_avisos_lidos` (§3.2). O gatilho `avisos_protege` recusa qualquer mudança além de `lido_em` (de vazio para preenchido, uma vez), qualquer exclusão e `truncate`.
+- **Fora da auditoria** (`SEM_AUDITORIA`): o aviso é cópia de um fato já auditado na tabela de origem (aprovação, parte, prazo); a própria linha guarda quem criou, quando e quando foi lida.
+- **Tempo real**: a tabela está na publicação `supabase_realtime`; cada sessão recebe só as linhas que a política deixa ler (as suas). O filtro `pessoa_id=eq.<minha id>` na assinatura é só economia. Ao (re)conectar ou voltar à aba, a tela refaz a leitura de `meus_avisos` em vez de confiar só nos eventos (avisos criados enquanto estava desconectada). O contador do sino é um `select count` direto na tabela.
+- "Faturar" não é criado quando `documento_fiscal = 'sem'` (bug 12; teste na N-52).
 
 `trabalho_eventos` foi antecipada para a Fase 3 (T-60, §6): histórico com hora de início (Alterações item 10), só inserção.
 
@@ -908,7 +917,7 @@ Acesso: financeiro e coordenação gravam o financeiro; comercial emite nota (gr
 | `origem_etapa` | `gerada`, `manual`, `correcao`, `rodada` | `docs/12` §2 Correções; T-60 D4 | Fase 3 (T-60) |
 | `prazo_origem` | `manual`, `standby`, `pedido` | `docs/03`, `docs/05` | Fase 3 |
 | `prazo_situacao` | `pendente`, `autorizado`, `recusado`, `aplicado` | `docs/03` | Fase 3 |
-| `tipo_aviso` | `disp`, `prio`, `pausa`, `pronto`, `faturar`, `aprovado`, `prazo_pedido`, `prazo_resposta` | `docs/08` Aviso | Fase 4 |
+| `tipo_aviso` | `disp`, `prio`, `pausa`, `pronto`, `faturar`, `aprovado`, `prazo_pedido`, `prazo_resposta`, `concluido` (aviso de conclusão à coordenação, sem tipo no protótipo), `nota` (nota de execução) | `docs/08` Aviso; T-28 §4 | Fase 4 (T-61) |
 | `evento_trabalho` | `iniciar`, `pausar`, `retomar`, `concluir`, `reabrir` | `docs/05`; Alterações item 10; T-60 D5 | Fase 3 (T-60) |
 | `tipo_nota` | `nf`, `invoice` | `docs/07` | Fase 5 |
 | `pendencia_faturamento` | `pc`, `dados`, `aprov`, `outro` | `docs/12` §2 (`fatPend`) | Fase 5 |
@@ -985,7 +994,7 @@ Desenho da T-15:
 - **Uma tabela genérica `auditoria`** (§4.20), imutável (gatilho recusa `update`/`delete`), preenchida só pelo gatilho `auditar()` (`security definer`), `after insert or update or delete`, por linha.
 - **Ligar numa tabela**: `select public.ativar_auditoria('public.<tabela>', '<coluna-chave>', <sem_valores>);` na migração que cria a tabela (chave padrão `id`; `pessoa_id`, `cliente_id`, `codigo`, `nome` conforme a tabela). A guarda de `scripts/guardas.mjs` (T-15) exige essa linha para toda tabela criada, salvo a lista `SEM_AUDITORIA`.
 - **Tabelas auditadas**: todas as de cadastro, referência, configuração, numeração, orçamento, job, alocação, financeiro (marcadas S ou S\* em §2.1).
-- **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico`, `trabalho_eventos` (em `SEM_AUDITORIA` desde a T-60; gatilho recusa alterar e apagar), `avisos`); `orcamento_documentos`; tabelas de importação e `historico_planilhas`.
+- **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico`, `trabalho_eventos` (em `SEM_AUDITORIA` desde a T-60; gatilho recusa alterar e apagar), `avisos` (em `SEM_AUDITORIA` desde a T-61; gatilho recusa tudo além de `lido_em`, §7)); `orcamento_documentos`; tabelas de importação e `historico_planilhas`.
 - **O que se grava**: em `update`, só as colunas que mudaram (em `antes` e `depois`) e a lista `campos_alterados`; `update` que só muda `atualizado_em` não gera linha. Em `insert`, as colunas não nulas.
 - **Tabelas sensíveis** (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`): `sem_valores = true`; grava só `campos_alterados`, com `antes` e `depois` nulos. A auditoria **não** copia CPF, CNPJ, conta, chave Pix.
 - **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); sem login (`auth.uid()` nulo), `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`, com o id da coordenação que agiu pela tela Acessos; ignorado quando há login, para ninguém se passar por outra pessoa); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).
@@ -1262,7 +1271,7 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 
 | Campo | Destino |
 |---|---|
-| `tipo` | `avisos.tipo` (`pzReq` → `prazo_pedido`, `pzResp` → `prazo_resposta`) |
+| `tipo` | `avisos.tipo` (`pzReq` → `prazo_pedido`, `pzResp` → `prazo_resposta`; o aviso de conclusão, sem tipo no protótipo, → `concluido`; a nota de execução → `nota`) |
 | `para` (`exec`, `comercial`, `fin`, `consultor`, `coord`) | `avisos.pessoa_id` (papel resolvido em uma linha por pessoa) |
 | `exec` | `avisos.pessoa_id` quando `para = exec` |
 | `cons` | `avisos.pessoa_id` quando `para = consultor` |
@@ -1270,7 +1279,7 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `job` | descartado: obtido de `jobs.numero` |
 | `cliente` | descartado: obtido do job |
 | `cod` | `avisos.parte_id` (etapa do aviso; resolvido na importação quando possível) |
-| `docs[]` | `avisos.texto` (lista de documentos no texto) |
+| `docs[]`, `palavras`, `prox`, `precisaAlocar` | `avisos.dados` (objeto JSON; `docs[]` também pode ir no texto) |
 | `txt` | `avisos.texto` |
 | `valor` | `avisos.valor` + `avisos.moeda` (do orçamento) |
 | `por` | `avisos.criado_por` |

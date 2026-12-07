@@ -50,3 +50,19 @@ export function linhaPessoaRls(perfil, userId) {
     obs: 'Cadastro do teste automático de permissões (dados inventados). Não mexer.',
   }
 }
+
+/** Logins ativos que recebem um aviso de teste (o desativado não: a política já o esconde de tudo). */
+export const PERFIS_COM_AVISO = PESSOAS_RLS.filter((p) => p.ativo).map((p) => p.chave)
+
+/** Linha de `avisos` para um perfil de teste (T-61): dado inventado, sem job, sem valor. `pessoaId` é o id em `pessoas`. */
+export function linhaAvisoRls(perfil, pessoaId) {
+  if (!PERFIS_COM_AVISO.includes(perfil)) throw new Error(`perfil de teste sem aviso: ${perfil}`)
+  return {
+    id_legado: `rls:aviso:${perfil}`,
+    origem: 'sistema',
+    pessoa_id: pessoaId,
+    tipo: 'nota',
+    texto: 'Aviso do teste automático de permissões (dado inventado). Não mexer.',
+    lido_em: new Date().toISOString(),
+  }
+}
