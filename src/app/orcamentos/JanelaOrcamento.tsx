@@ -22,6 +22,7 @@ import { useCalendario } from '@/lib/feriados'
 import { useCatalogoDeIdiomas, useNumeracao } from '@/lib/listaOrcamentos'
 import { useIdiomasDoFormulario, useOrcamento, useParametrosDoOrcamento, useTemJob } from '@/lib/orcamentos'
 import { AcoesDoOrcamento } from './AcoesDoOrcamento'
+import { BotaoAprovar } from './BotaoAprovar'
 import { EmailDoOrcamento } from './EmailDoOrcamento'
 import { BlocoDoItem } from './formulario/BlocoDoItem'
 import { Cabecalho } from './formulario/Cabecalho'
@@ -512,6 +513,16 @@ function Formulario({
                   condicoes: cad.condicoes,
                   pix: { chave: config.data?.chavePix ?? null, tipo: config.data?.tipoChavePix ?? null },
                 })}
+              />
+            )}
+            {orc.id && somenteLeitura && !temJob && (
+              <BotaoAprovar
+                orcamento={orc}
+                calculo={calculo}
+                cadastros={cad}
+                perfil={pessoa?.perfil ?? null}
+                aoConcluir={() => void aoRecarregar(orc.id as string)}
+                aoConflito={setConflitoDaAcao}
               />
             )}
             {orc.id && somenteLeitura && !temJob && (
