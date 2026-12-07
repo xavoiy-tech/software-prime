@@ -43,7 +43,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-32.md) |  | 2026-12-05 |
 | T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | concluida |  | #18 | 2026-12-06 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
-| T-35 | N-03: Perguntas à Fernanda (1ª rodada, só o que trava ou gera retrabalho) | decisao | 2 |  | em-andamento | [spec](tarefas/T-35.md) |  | 2026-12-07 |
+| T-35 | N-03: Perguntas à Fernanda (1ª rodada, só o que trava ou gera retrabalho) | decisao | 2 |  | aguardando-fernanda | [spec](tarefas/T-35.md) |  | 2026-12-07 |
 | T-36 | N-04: Regras do item, validação e status do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-36.md) | #17 | 2026-12-06 |
 | T-37 | N-05: Prazo do orçamento (regra) | feat | 2 | dificil | concluida | [spec](tarefas/T-37.md) | #16 | 2026-12-06 |
 | T-38 | N-06: Leitura dos arquivos do cliente (páginas, palavras, duração) | feat | 2 | dificil | concluida | [spec](tarefas/T-38.md) | #14 | 2026-12-06 |
