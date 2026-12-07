@@ -1,0 +1,800 @@
+/**
+ * "Meus serviços" (T-79, N-47): o que a tela do executor mostra, montado a partir de `minhas_tarefas` e
+ * `meu_historico`. docs/05 "Avanço das etapas", "Palavras obrigatórias" e "Aba Executores"; docs/11 (stand by não
+ * mostra atraso). Protótipo: `vExec` l. 721-741, `execHist` l. 712-719, `jobResumo`/`resumoForm` l. 929-938,
+ * `iniciar`/`concluir` l. 1801-1803, `doConcluir` l. 559-563, `prazoTxt` l. 612, `parX` l. 280.
+ *
+ * Nenhuma regra é recalculada aqui: fila, carga e histórico vêm de fila.ts; botões, palavras e divisão de
+ * trabalho.ts; status do job de andamento.ts; blocos do resumo de resumo.ts. Este arquivo só escreve os textos e
+ * monta os argumentos das funções do banco. Nenhum valor em dinheiro nem moeda entra ou sai.
+ *
+ * Puro: sem Supabase e sem relógio (a data de hoje vem por parâmetro).
+ */
+
+import { jobAtrasado, statusDoJob } from '../andamento'
+import type { DataISO } from '../diasUteis'
+import { dataDeInstante } from '../diasUteis'
+import type { Perfil } from '../equipe'
+import {
+  agruparHistorico,
+  cargaDoExecutor,
+  type FaixaDeCarga,
+  filaDoExecutor,
+  historicoDoExecutor,
+  horaCurta,
+  type JobParaFila,
+  type LinhaDaFila,
+  rotuloDoDia,
+  type SituacaoDaLinha,
+  textoDaRodada,
+  textoDoMotivo,
+} from '../fila'
+import { formatarData } from '../formato'
+import { identificacaoPedido } from '../numeracao'
+import {
+  type CatalogoIdiomas,
+  type Formatacao,
+  NOME_DA_FORMATACAO,
+  nomeDoIdioma,
+  rotuloBaseDoServico,
+  type Servico,
+  usaSoOrigem,
+} from '../orcamento/item'
+import type { Resultado } from '../partes'
+import { diasAte } from '../prazo-rotulo'
+import {
+  acoesDaParte,
+  arquivosParaContar,
+  conferirPalavrasDaConclusao,
+  divisaoParaIniciar,
+  MSG_TOTAL_OBRIGATORIO,
+  palavrasDaPreparacao,
+  proximasDepoisDeConcluir,
+} from '../trabalho'
+import {
+  type ItemDaResposta,
+  type JobDaResposta,
+  jobsDasMinhasTarefas,
+  palavrasPorParte,
+  type RespostaHistorico,
+  type RespostaMinhasTarefas,
+  type TipoEtapaDaResposta,
+} from './minhasTarefas'
+import {
+  type BlocoDoResumo,
+  blocosDoResumo,
+  type ItemDoResumo,
+  mostraFaixaDoDocumentoFinal,
+  prazoParaCliente,
+} from './resumo'
+
+const ok = <T>(valor: T): Resultado<T> => ({ ok: true, valor })
+const erro = (mensagem: string): Resultado<never> => ({ ok: false, erro: mensagem })
+
+// ---------------------------------------------------------------------------
+// Quem tem a tela (R1) e textos fixos
+
+export const TITULO_MEUS_SERVICOS = 'Meus serviços'
+
+/** Único lugar que decide quem tem a tela (hoje só o perfil executor; tradutor de fora é a pergunta 2 da T-35). */
+export function temMeusServicos(pessoa: { perfil: Perfil } | null | undefined): boolean {
+  return pessoa?.perfil === 'executor'
+}
+
+/** Avisos que levam à lista (`avAbre` l. 1674): disponível, prioridade e pausa, só para quem tem a tela. */
+export function avisoLevaAosServicos(tipo: string, pessoa: { perfil: Perfil } | null | undefined): boolean {
+  return temMeusServicos(pessoa) && ['disp', 'prio', 'pausa'].includes(tipo)
+}
+
+/** Nota do alto da lista (`vExec` l. 738). Muda aqui se a regra de pausar ou concluir mudar. */
+export const EXPLICACAO_DA_LISTA: readonly { situacao: string; texto: string }[] = [
+  { situacao: 'Disponível', texto: 'já pode ser feito; clique em Iniciar quando começar' },
+  { situacao: 'Em andamento', texto: 'você iniciou; clique em Concluir ao terminar' },
+  { situacao: 'Pausado', texto: 'parado pela coordenação; clique em Retomar quando voltar a ele' },
+  { situacao: 'Aguardando', texto: 'depende de outra etapa (de outro executor) terminar' },
+]
+
+export const ROTULO_DA_SITUACAO: Readonly<Record<Exclude<SituacaoDaLinha, 'aguardando'>, string>> = {
+  em_andamento: 'Em andamento',
+  disponivel: 'Disponível',
+  pausado: 'Pausado',
+}
+
+export const NOTA_DAS_PALAVRAS =
+  'Obrigatório: a contagem por arquivo é usada nas próximas etapas (tradução e revisão) e para dividir o job por arquivo.'
+
+export const MSG_SAIU_DA_LISTA = 'Este serviço não está mais na sua lista.'
+
+/** Etapa cujo botão de concluir tem texto próprio (`lrow` l. 737). */
+const ETAPA_DE_CONFERENCIA = 'CONF EDT'
+
+const numero = (n: number): string => n.toLocaleString('pt-BR')
+const ou = (n: number | null): string => (n !== null && n > 0 ? numero(n) : '—')
+
+// ---------------------------------------------------------------------------
+// Indicadores (R2)
+
+export interface Indicador {
+  titulo: string
+  valor: string
+  nota: string | null
+}
+
+/** "1.200 palavras"; só tarefas: "2 tarefa(s)"; com os dois, as tarefas vão embaixo (`vExec` l. 730). */
+export function textoDaFaixa(faixa: FaixaDeCarga): { valor: string; nota: string | null } {
+  const { palavras, tarefas } = faixa
+  return {
+    valor: palavras > 0 || tarefas === 0 ? `${numero(palavras)} palavras` : `${numero(tarefas)} tarefa(s)`,
+    nota: palavras > 0 && tarefas > 0 ? `+ ${numero(tarefas)} tarefa(s) sem palavras` : null,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Prazo da linha (R5)
+
+export interface PrazoDoExecutor {
+  /** "05/12/2026 18:00" ou "sem prazo definido". */
+  data: string
+  /** "hoje", "amanhã", "em 5d", "2d atrasado", "stand by" ou vazio. */
+  complemento: string
+  atrasado: boolean
+  standBy: boolean
+}
+
+/** `prazoTxt` (l. 612), em dias corridos. Job em stand by nunca mostra atraso (docs/11). */
+export function textoDoPrazoDoExecutor(
+  prazo: DataISO | null,
+  hora: string | null,
+  hoje: DataISO,
+  standBy: boolean,
+): PrazoDoExecutor {
+  const dias = prazo ? diasAte(prazo, hoje) : null
+  if (!prazo || dias === null) return { data: 'sem prazo definido', complemento: '', atrasado: false, standBy: false }
+  const data = `${formatarData(prazo)}${hora ? ` ${hora}` : ''}`
+  if (standBy) return { data, complemento: 'stand by', atrasado: false, standBy: true }
+  const complemento = dias < 0 ? `${-dias}d atrasado` : dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias}d`
+  return { data, complemento, atrasado: dias < 0, standBy: false }
+}
+
+// ---------------------------------------------------------------------------
+// Serviço, par de idiomas e nomes
+
+function servicoParaRotulo(item: ItemDaResposta) {
+  return {
+    servico: item.servico as Servico,
+    idiomaOrigem: item.idioma_origem,
+    destinos: item.destinos.map((d) => ({ idioma: d.idioma_destino })),
+  } as unknown as Parameters<typeof rotuloBaseDoServico>[0]
+}
+
+/** `parX` (l. 280): destino da etapa; sem destino, o primeiro do item; revisão e transcrição, só a origem. */
+export function parDaLinha(
+  item: ItemDaResposta | undefined,
+  destinoId: string | null,
+  catalogo: CatalogoIdiomas,
+): string {
+  if (!item?.idioma_origem || item.servico === 'apostilamento' || item.servico === 'interpretacao') return ''
+  const origem = nomeDoIdioma(catalogo, item.idioma_origem)
+  if (usaSoOrigem(item.servico as Servico)) return origem
+  const destinos = [...item.destinos].sort((a, b) => a.ordem - b.ordem)
+  const destino = destinos.find((d) => d.id === destinoId) ?? destinos[0]
+  return destino?.idioma_destino ? `${origem} → ${nomeDoIdioma(catalogo, destino.idioma_destino)}` : origem
+}
+
+const numeroDoPedido = (j: JobDaResposta): string =>
+  identificacaoPedido(j.orcamento_numero ?? j.orcamento_numero_legado ?? '', j.numero)
+
+/** O que se consulta várias vezes numa resposta. */
+function contexto(r: RespostaMinhasTarefas) {
+  const filas = jobsDasMinhasTarefas(r)
+  return {
+    filas,
+    fila: new Map(filas.map((j) => [j.id, j])),
+    jobs: new Map(r.jobs.map((j) => [j.id, j])),
+    tipos: new Map<string, TipoEtapaDaResposta>(r.tipos_etapa.map((t) => [t.codigo, t])),
+    nomes: new Map(r.pessoas.map((p) => [p.id, p.nome])),
+  }
+}
+
+type Contexto = ReturnType<typeof contexto>
+
+const nomeDaEtapa = (c: Contexto, codigo: string): string => c.tipos.get(codigo)?.nome ?? codigo
+
+// ---------------------------------------------------------------------------
+// Palavras ao concluir (R9)
+
+export interface CampoDePalavra {
+  /** Estável por parte e arquivo: o que foi digitado sobrevive à releitura. */
+  chave: string
+  /** Nulo = um total só. */
+  arquivoId: string | null
+  /** "02"; nulo no total. */
+  posicao: string | null
+  /** "Doc. 02" ou "Palavras *". */
+  rotulo: string
+  /** Texto que o campo mostra enquanto ninguém digita. */
+  sugerido: string
+}
+
+export type CamposDePalavras =
+  | { modo: 'nenhum' }
+  | { modo: 'linha'; campo: CampoDePalavra }
+  | { modo: 'janela'; campos: CampoDePalavra[] }
+
+const dois = (n: number): string => String(n).padStart(2, '0')
+const sugestao = (n: number | null | undefined): string => (n != null && n > 0 ? String(n) : '')
+
+function camposDaLinha(c: Contexto, linha: LinhaDaFila): CamposDePalavras {
+  if (!c.tipos.get(linha.etapaCod)?.exige_palavras) return { modo: 'nenhum' }
+  const job = c.fila.get(linha.jobId)
+  const etapa = job?.etapas.find((e) => e.id === linha.etapaId)
+  const parte = etapa?.partes.find((p) => p.id === linha.parteId)
+  if (!job || !etapa || !parte) return { modo: 'nenhum' }
+  const item = job.itens.find((i) => i.id === etapa.itemId) ?? { id: etapa.itemId, arquivos: [] }
+  const arquivos = arquivosParaContar(etapa, parte, item)
+
+  const doArquivo = (id: string, sugerido: number | null): CampoDePalavra => {
+    const posicao = dois(item.arquivos.findIndex((a) => a.id === id) + 1)
+    return {
+      chave: `${parte.id}:${id}`,
+      arquivoId: id,
+      posicao,
+      rotulo: `Doc. ${posicao}`,
+      sugerido: sugestao(sugerido),
+    }
+  }
+  if (arquivos.length === 1) return { modo: 'linha', campo: doArquivo(arquivos[0], linha.palavrasSugeridas) }
+  if (arquivos.length > 1) {
+    return {
+      modo: 'janela',
+      campos: arquivos.map((id) => doArquivo(id, item.arquivos.find((a) => a.id === id)?.palavras ?? null)),
+    }
+  }
+  return {
+    modo: 'janela',
+    campos: [
+      {
+        chave: `${parte.id}:total`,
+        arquivoId: null,
+        posicao: null,
+        rotulo: 'Palavras *',
+        sugerido: sugestao(linha.palavrasSugeridas),
+      },
+    ],
+  }
+}
+
+/** Inteiro maior que zero, só algarismos (decimal, negativo, texto ou vazio: nulo). */
+export function lerPalavras(texto: string): number | null {
+  const t = texto.trim()
+  if (!/^\d+$/.test(t)) return null
+  const n = Number(t)
+  return n > 0 && n <= 2_147_483_647 ? n : null
+}
+
+/** O que foi digitado, por `CampoDePalavra.chave`; campo sem entrada mostra o sugerido. */
+export type PalavrasDigitadas = Readonly<Record<string, string>>
+
+export const textoDoCampo = (campo: CampoDePalavra, digitado: PalavrasDigitadas): string =>
+  digitado[campo.chave] ?? campo.sugerido
+
+/** Soma do que já é um número válido nos campos (o total mostrado na janela). */
+export function totalDigitado(campos: readonly CampoDePalavra[], digitado: PalavrasDigitadas): string {
+  const total = campos.reduce((s, c) => s + (lerPalavras(textoDoCampo(c, digitado)) ?? 0), 0)
+  return `Total: ${numero(total)} palavras`
+}
+
+// ---------------------------------------------------------------------------
+// A lista (R3, R4, R6, R7)
+
+export type AcaoDaLinha = 'iniciar' | 'retomar' | 'concluir'
+
+export interface BotaoDaLinha {
+  acao: AcaoDaLinha
+  rotulo: string
+  dica: string | null
+}
+
+export interface LinhaDaTela {
+  /** Estável por parte (e por arquivo, na linha por arquivo). */
+  chave: string
+  jobId: string
+  parteId: string
+  /** Posição na lista, a partir de 1. */
+  ordem: number
+  sigla: string
+  /** "Tradução" ou "Revisão + finalização". */
+  etapa: string
+  /** " · correção · 2ª" ou vazio. */
+  rodada: string
+  par: string
+  imagens: { texto: string; titulo: string } | null
+  /** '', 'Doc. 02', 'PC1', 'Doc. 01-03', 'Parte 2'. */
+  rotulo: string
+  detalhe: string | null
+  paginas: string
+  palavras: string
+  prazo: PrazoDoExecutor
+  situacao: SituacaoDaLinha
+  /** Só em 'aguardando'. */
+  espera: string | null
+  prioridade: boolean
+  botao: BotaoDaLinha | null
+  /** O que o botão Concluir pede (só em linha com esse botão). */
+  campos: CamposDePalavras
+}
+
+export interface GrupoDaFila {
+  /** Chave da primeira linha do grupo (o mesmo job pode aparecer mais de uma vez). */
+  chave: string
+  jobId: string
+  numero: string
+  cliente: string
+  servicos: string
+  linhas: LinhaDaTela[]
+}
+
+export interface TelaDaFila {
+  indicadores: Indicador[]
+  total: number
+  grupos: GrupoDaFila[]
+}
+
+export const chaveDaLinha = (l: Pick<LinhaDaFila, 'parteId' | 'linhaPorArquivo' | 'arquivoId'>): string =>
+  l.linhaPorArquivo && l.arquivoId ? `${l.parteId}:${l.arquivoId}` : l.parteId
+
+function botaoDaLinha(c: Contexto, linha: LinhaDaFila, pessoaId: string, perfil: Perfil | null): BotaoDaLinha | null {
+  const job = c.fila.get(linha.jobId)
+  const etapa = job?.etapas.find((e) => e.id === linha.etapaId)
+  const parte = etapa?.partes.find((p) => p.id === linha.parteId)
+  if (!job || !etapa || !parte) return null
+  const acoes = acoesDaParte(parte, {
+    pessoaId,
+    perfil,
+    jobLiberado: job.liberado,
+    jobCancelado: job.cancelado,
+    emStandBy: job.emStandBy,
+    etapaRemovida: etapa.removida ?? false,
+  })
+  if (linha.situacao === 'disponivel' && acoes.iniciar) {
+    return { acao: 'iniciar', rotulo: 'Iniciar', dica: 'Clique quando começar a trabalhar neste documento' }
+  }
+  if (linha.situacao === 'pausado' && acoes.retomar) return { acao: 'retomar', rotulo: 'Retomar', dica: null }
+  if (linha.situacao === 'em_andamento' && acoes.concluir) {
+    const rotulo = linha.etapaCod === ETAPA_DE_CONFERENCIA ? 'Conferência concluída' : 'Concluir'
+    return { acao: 'concluir', rotulo, dica: null }
+  }
+  return null
+}
+
+function linhaDaTela(
+  c: Contexto,
+  linha: LinhaDaFila,
+  ordem: number,
+  pessoaId: string,
+  perfil: Perfil | null,
+  hoje: DataISO,
+  catalogo: CatalogoIdiomas,
+): LinhaDaTela {
+  const job = c.jobs.get(linha.jobId)
+  const item = job?.itens.find((i) => i.id === linha.itemId)
+  const formatacao = item?.formatacao ? NOME_DA_FORMATACAO[item.formatacao as Formatacao] : undefined
+  const pc = linha.intervaloDePaginas
+  const botao = botaoDaLinha(c, linha, pessoaId, perfil)
+  // "você" só nas linhas fora da mesa (`bloq` l. 732).
+  const nomeDaPessoa = (id: string) => (id === pessoaId && !linha.etapaAtual ? 'você' : (c.nomes.get(id) ?? '—'))
+
+  return {
+    chave: chaveDaLinha(linha),
+    jobId: linha.jobId,
+    parteId: linha.parteId,
+    ordem,
+    sigla: linha.etapaCod,
+    etapa: linha.revisaoComFinalizacao ? 'Revisão + finalização' : nomeDaEtapa(c, linha.etapaCod),
+    rodada: textoDaRodada(linha.rodada, linha.correcao),
+    par: parDaLinha(item, linha.destinoId, catalogo),
+    imagens:
+      linha.imagens === null
+        ? null
+        : {
+            texto: `${numero(linha.imagens)} ${linha.imagens === 1 ? 'imagem' : 'imagens'}`,
+            titulo: `Formatação: ${formatacao ?? '—'}`,
+          },
+    rotulo: linha.rotulo,
+    detalhe: pc
+      ? `págs. ${pc.de}-${pc.ate}${linha.arquivoNome ? ` · ${linha.arquivoNome}` : ''}`
+      : linha.arquivoNome || null,
+    paginas: ou(linha.paginas),
+    palavras: ou(linha.palavras),
+    prazo: textoDoPrazoDoExecutor(linha.prazo, linha.hora, hoje, c.fila.get(linha.jobId)?.emStandBy ?? false),
+    situacao: linha.situacao,
+    espera: linha.motivo
+      ? textoDoMotivo(linha.motivo, { nomeDaEtapa: (cod) => nomeDaEtapa(c, cod), nomeDaPessoa })
+      : null,
+    prioridade: linha.prioridade && linha.situacao !== 'aguardando',
+    botao,
+    campos: botao?.acao === 'concluir' ? camposDaLinha(c, linha) : { modo: 'nenhum' },
+  }
+}
+
+/** Indicadores, grupos e linhas de "Meus serviços", na ordem de `filaDoExecutor`. */
+export function telaDaFila(
+  r: RespostaMinhasTarefas,
+  pessoaId: string,
+  perfil: Perfil | null,
+  hoje: DataISO,
+  catalogo: CatalogoIdiomas,
+): TelaDaFila {
+  const c = contexto(r)
+  const fila = filaDoExecutor(c.filas, pessoaId)
+  const carga = cargaDoExecutor(c.filas, pessoaId, hoje)
+
+  const grupos: GrupoDaFila[] = []
+  fila.forEach((linha, i) => {
+    const daTela = linhaDaTela(c, linha, i + 1, pessoaId, perfil, hoje, catalogo)
+    const atual = grupos[grupos.length - 1]
+    if (atual && atual.jobId === linha.jobId) {
+      atual.linhas.push(daTela)
+      return
+    }
+    const job = c.jobs.get(linha.jobId) as JobDaResposta
+    grupos.push({
+      chave: daTela.chave,
+      jobId: linha.jobId,
+      numero: numeroDoPedido(job),
+      cliente: job.cliente_nome ?? '',
+      servicos: [...new Set(job.itens.map((it) => rotuloBaseDoServico(servicoParaRotulo(it))))].join(' + '),
+      linhas: [daTela],
+    })
+  })
+
+  return {
+    indicadores: [
+      { titulo: 'Hoje', ...textoDaFaixa(carga.hoje) },
+      { titulo: 'Amanhã', ...textoDaFaixa(carga.amanha) },
+      { titulo: 'Esta semana', ...textoDaFaixa(carga.semana) },
+    ],
+    total: fila.length,
+    grupos,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Argumentos das funções do banco (R8, R9, R11)
+
+export interface ArgumentosDeIniciar {
+  p_parte_id: string
+  p_atualizado_em: string
+  p_arquivo_id?: string
+  p_divisao?: { arquivo_id: string; palavras: number | null }[]
+}
+
+export interface ArgumentosDeRetomar {
+  p_parte_id: string
+  p_atualizado_em: string
+}
+
+export interface ArgumentosDeConcluir {
+  p_parte_id: string
+  p_atualizado_em: string
+  p_proximas: string[]
+  p_palavras?: number
+  p_palavras_arquivos?: { arquivo_id: string; palavras: number }[]
+}
+
+function localizar(r: RespostaMinhasTarefas, pessoaId: string, chave: string) {
+  const c = contexto(r)
+  const linha = filaDoExecutor(c.filas, pessoaId).find((l) => chaveDaLinha(l) === chave)
+  if (!linha) return null
+  const job = c.fila.get(linha.jobId) as JobParaFila
+  const versao = c.jobs.get(linha.jobId)?.partes.find((p) => p.id === linha.parteId)?.atualizado_em
+  return versao ? { c, linha, job, versao } : null
+}
+
+/** Linha por arquivo: divide "um por arquivo" e inicia só aquele documento (decide só por `linhaPorArquivo`). */
+export function argumentosDeIniciar(
+  r: RespostaMinhasTarefas,
+  pessoaId: string,
+  chave: string,
+): Resultado<ArgumentosDeIniciar> {
+  const x = localizar(r, pessoaId, chave)
+  if (!x) return erro(MSG_SAIU_DA_LISTA)
+  const base: ArgumentosDeIniciar = { p_parte_id: x.linha.parteId, p_atualizado_em: x.versao }
+  if (!x.linha.linhaPorArquivo) return ok(base)
+
+  const item = x.job.itens.find((i) => i.id === x.linha.itemId)
+  const arquivoId = x.linha.arquivoId
+  if (!item || !arquivoId) return erro(MSG_SAIU_DA_LISTA)
+  const preparacao = palavrasDaPreparacao(
+    x.job,
+    palavrasPorParte(r),
+    x.linha.etapaId,
+    (cod) => x.c.tipos.get(cod)?.exige_palavras ?? false,
+  )
+  const divisao = divisaoParaIniciar(x.job, item, x.linha.parteId, arquivoId, preparacao)
+  if (!divisao.ok) return divisao
+  return ok({
+    ...base,
+    p_arquivo_id: arquivoId,
+    p_divisao: divisao.valor.map((d) => ({ arquivo_id: d.arquivoId, palavras: d.palavras })),
+  })
+}
+
+export function argumentosDeRetomar(
+  r: RespostaMinhasTarefas,
+  pessoaId: string,
+  chave: string,
+): Resultado<ArgumentosDeRetomar> {
+  const x = localizar(r, pessoaId, chave)
+  if (!x) return erro(MSG_SAIU_DA_LISTA)
+  return ok({ p_parte_id: x.linha.parteId, p_atualizado_em: x.versao })
+}
+
+export function argumentosDeConcluir(
+  r: RespostaMinhasTarefas,
+  pessoaId: string,
+  chave: string,
+  digitado: PalavrasDigitadas,
+): Resultado<ArgumentosDeConcluir> {
+  const x = localizar(r, pessoaId, chave)
+  if (!x) return erro(MSG_SAIU_DA_LISTA)
+  const campos = camposDaLinha(x.c, x.linha)
+  const lista = campos.modo === 'nenhum' ? [] : campos.modo === 'linha' ? [campos.campo] : campos.campos
+
+  const lidos: { campo: CampoDePalavra; palavras: number }[] = []
+  for (const campo of lista) {
+    const palavras = lerPalavras(textoDoCampo(campo, digitado))
+    if (palavras === null) {
+      if (campo.posicao === null) return erro(MSG_TOTAL_OBRIGATORIO)
+      const antes = campos.modo === 'linha' ? ' antes de concluir' : ''
+      return erro(`Informe as palavras do doc. ${campo.posicao}${antes}`)
+    }
+    lidos.push({ campo, palavras })
+  }
+
+  const porArquivo = lidos.flatMap(({ campo, palavras }) =>
+    campo.arquivoId ? [{ arquivoId: campo.arquivoId, palavras }] : [],
+  )
+  const conferidas = conferirPalavrasDaConclusao({
+    exigePalavras: campos.modo !== 'nenhum',
+    arquivos: porArquivo.map((p) => p.arquivoId),
+    palavras: lidos.find((l) => l.campo.arquivoId === null)?.palavras ?? null,
+    porArquivo: porArquivo.length > 0 ? porArquivo : null,
+  })
+  if (!conferidas.ok) return conferidas
+
+  const { palavras, porArquivo: finais } = conferidas.valor
+  return ok({
+    p_parte_id: x.linha.parteId,
+    p_atualizado_em: x.versao,
+    p_proximas: proximasDepoisDeConcluir(x.job, x.linha.parteId).proximas,
+    ...(palavras !== null ? { p_palavras: palavras } : {}),
+    ...(finais ? { p_palavras_arquivos: finais.map((p) => ({ arquivo_id: p.arquivoId, palavras: p.palavras })) } : {}),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Mensagem depois da ação (R8, R10). Calculada com a lista de ANTES da ação.
+
+/** "TRD (doc. 02) concluído em 1234_567 · próximo: REV (Bruna)" (`doConcluir` l. 561-563). */
+export function mensagemDepoisDaAcao(
+  r: RespostaMinhasTarefas,
+  pessoaId: string,
+  chave: string,
+  acao: AcaoDaLinha,
+): string {
+  const x = localizar(r, pessoaId, chave)
+  if (!x) return ''
+  const { linha, job, c } = x
+  const sigla = linha.etapaCod
+  const documento = linha.rotulo ? ` · ${linha.rotulo}` : ''
+  if (acao === 'iniciar') return `${sigla}${documento} em andamento`
+  if (acao === 'retomar') return `${sigla}${documento} retomado`
+
+  const parte = linha.rotulo ? ` (${linha.rotulo.replace(/^Doc\./, 'doc.').replace(/^Parte/, 'parte')})` : ''
+  const depois = proximasDepoisDeConcluir(job, linha.parteId)
+  const proximas = depois.proximas.flatMap((id) => {
+    const etapa = job.etapas.find((e) => e.id === id)
+    if (!etapa) return []
+    if (etapa.partes.some((p) => !p.concluida && p.executorId === null)) {
+      return [`${etapa.etapaCod} — sem executor, alocar`]
+    }
+    const nomes = [...new Set(etapa.partes.flatMap((p) => (p.executorId ? [c.nomes.get(p.executorId) ?? '—'] : [])))]
+    return [`${etapa.etapaCod}${nomes.length ? ` (${nomes.join(', ')})` : ''}`]
+  })
+  const proximo =
+    depois.faltamPartes > 0
+      ? `faltam ${depois.faltamPartes} parte(s) de ${sigla}`
+      : depois.pronto
+        ? 'pronto para liberar'
+        : proximas.length
+          ? `próximo: ${proximas.join(', ')}`
+          : ''
+  return `${sigla}${parte} concluído em ${numeroDoPedido(c.jobs.get(linha.jobId) as JobDaResposta)}${proximo ? ` · ${proximo}` : ''}`
+}
+
+// ---------------------------------------------------------------------------
+// Histórico (R14)
+
+const NOMES_DOS_MESES = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
+]
+
+/** "2026-12" → "dezembro de 2026". */
+export function nomeDoMes(mes: string): string {
+  const [ano, m] = mes.split('-')
+  return `${NOMES_DOS_MESES[Number(m) - 1] ?? m} de ${ano}`
+}
+
+export interface LinhaDoHistorico {
+  chave: string
+  numero: string
+  cliente: string
+  /** "Tradução · Inglês → Português · Doc. 02". */
+  processo: string
+  inicio: string
+  conclusao: string
+}
+
+export interface DiaDoHistorico {
+  dia: string
+  titulo: string
+  /** "2 tarefas · 1.200 palavras". */
+  resumo: string
+  linhas: LinhaDoHistorico[]
+}
+
+export interface HistoricoDaTela {
+  meses: { valor: string; rotulo: string }[]
+  mes: string | null
+  dias: DiaDoHistorico[]
+}
+
+export function historicoDaTela(
+  r: RespostaHistorico,
+  pessoaId: string,
+  hoje: DataISO,
+  catalogo: CatalogoIdiomas,
+): HistoricoDaTela {
+  const c = contexto(r)
+  const agrupado = r.mes ? agruparHistorico(historicoDoExecutor(c.filas, pessoaId), r.mes) : null
+  const dias = agrupado && agrupado.mes === r.mes ? agrupado.dias : []
+  return {
+    meses: r.meses.map((m) => ({ valor: m, rotulo: nomeDoMes(m) })),
+    mes: r.mes,
+    dias: dias.map((d) => ({
+      dia: d.dia,
+      titulo: rotuloDoDia(d.dia, hoje),
+      resumo: `${d.tarefas.length} ${d.tarefas.length === 1 ? 'tarefa' : 'tarefas'}${
+        d.palavras > 0 ? ` · ${numero(d.palavras)} palavras` : ''
+      }`,
+      linhas: d.tarefas.map((t) => {
+        const job = c.jobs.get(t.jobId) as JobDaResposta
+        const etapa = job.etapas.find((e) => e.id === t.etapaId)
+        const item = job.itens.find((i) => i.id === etapa?.item_id)
+        const par = parDaLinha(item, etapa?.destino_id ?? null, catalogo)
+        return {
+          chave: t.parteId,
+          numero: numeroDoPedido(job),
+          cliente: job.cliente_nome ?? '',
+          processo: [`${nomeDaEtapa(c, t.etapaCod)}${textoDaRodada(t.rodada, t.correcao)}`, par, t.rotulo]
+            .filter(Boolean)
+            .join(' · '),
+          inicio: t.iniciadaEm ? horaCurta(t.iniciadaEm) : '—',
+          conclusao: horaCurta(t.concluidaEm),
+        }
+      }),
+    })),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Resumo do job (R13)
+
+/** O que o executor vê do job: hoje, todos os serviços (pergunta 3 da T-35; "só a parte dele" exige banco). */
+export function itensDoResumoDoExecutor(job: JobDaResposta, _pessoaId: string): ItemDaResposta[] {
+  return [...job.itens].sort((a, b) => a.ordem - b.ordem)
+}
+
+function itemDoResumo(i: ItemDaResposta): ItemDoResumo {
+  return {
+    id: i.id,
+    servico: i.servico as ItemDoResumo['servico'],
+    idiomaOrigem: i.idioma_origem,
+    dupla:
+      i.dupla_grupo && (i.dupla_etapa === 1 || i.dupla_etapa === 2)
+        ? { grupo: i.dupla_grupo, etapa: i.dupla_etapa }
+        : null,
+    destinos: [...i.destinos].sort((a, b) => a.ordem - b.ordem).map((d) => ({ idioma: d.idioma_destino })),
+    palavras: i.palavras,
+    paginas: i.paginas,
+    formatacao: i.formatacao as ItemDoResumo['formatacao'],
+    imagens: i.imagens,
+    entrega: i.entrega as ItemDoResumo['entrega'],
+    legenda: i.legenda,
+    legendaTipo: i.legendagem as ItemDoResumo['legendaTipo'],
+    arquivos: [...i.arquivos]
+      .sort((a, b) => a.ordem - b.ordem)
+      .map((a) => ({ nome: a.nome ?? '', paginas: a.paginas, selecaoPaginas: a.selecao_paginas ?? '' })),
+  }
+}
+
+export interface ResumoDoExecutor {
+  titulo: string
+  /** Sigla da situação do job e o texto ao passar o mouse (`stPill` l. 595). */
+  situacao: { sigla: string; dica: string }
+  cliente: string
+  aprovadoEm: string
+  prazo: DataISO | null
+  prazoHora: string | null
+  prazoTipo: 'fatal' | 'ideal' | null
+  /** Já formatado; nulo quando não há ou é igual ao prazo de entrega. */
+  prazoCliente: string | null
+  emStandBy: boolean
+  motivoStandBy: string | null
+  pedidoCompra: string | null
+  aguardandoDocumentoFinal: boolean
+  blocos: BlocoDoResumo[]
+  obs: string | null
+}
+
+export function resumoDoExecutor(
+  r: RespostaMinhasTarefas,
+  jobId: string,
+  pessoaId: string,
+  hoje: DataISO,
+  catalogo: CatalogoIdiomas,
+): ResumoDoExecutor | null {
+  const c = contexto(r)
+  const job = c.jobs.get(jobId)
+  const fila = c.fila.get(jobId)
+  if (!job || !fila || job.numero === null) return null
+  const atrasado = jobAtrasado({
+    prazo: job.prazo,
+    hoje,
+    liberado: fila.liberado,
+    cancelado: fila.cancelado,
+    emStandBy: fila.emStandBy,
+  })
+  const dica = [
+    job.em_standby ? `Stand by${job.motivo_standby ? `: ${job.motivo_standby}` : ''}` : '',
+    atrasado ? 'Atrasado' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const prazoCliente = prazoParaCliente(job.prazo, job.prazo_cliente)
+  return {
+    titulo: numeroDoPedido(job),
+    situacao: { sigla: statusDoJob(fila).codigo, dica },
+    cliente: job.cliente_nome ?? '',
+    aprovadoEm: formatarData(dataDeInstante(job.aprovado_em)),
+    prazo: job.prazo,
+    prazoHora: fila.prazoHora,
+    prazoTipo: job.prazo_tipo === 'fatal' || job.prazo_tipo === 'ideal' ? job.prazo_tipo : null,
+    prazoCliente: prazoCliente ? formatarData(prazoCliente) : null,
+    emStandBy: job.em_standby,
+    motivoStandBy: job.motivo_standby,
+    pedidoCompra: job.pedido_compra,
+    aguardandoDocumentoFinal: mostraFaixaDoDocumentoFinal({
+      previa: job.previa,
+      recebidoNoJobEm: job.documento_final_recebido_em,
+      // Documento recebido antes da aprovação já deixa `previa` falso (T-59).
+      recebidoNoOrcamentoEm: null,
+      liberado: fila.liberado,
+      cancelado: fila.cancelado,
+    }),
+    blocos: blocosDoResumo(itensDoResumoDoExecutor(job, pessoaId).map(itemDoResumo), job.numero, catalogo),
+    obs: job.obs,
+  }
+}

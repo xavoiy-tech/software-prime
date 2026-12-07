@@ -1,0 +1,677 @@
+import { describe, expect, it } from 'vitest'
+import type { CatalogoIdiomas } from '../orcamento/item'
+import {
+  argumentosDeConcluir,
+  argumentosDeIniciar,
+  argumentosDeRetomar,
+  avisoLevaAosServicos,
+  historicoDaTela,
+  type LinhaDaTela,
+  lerPalavras,
+  MSG_SAIU_DA_LISTA,
+  mensagemDepoisDaAcao,
+  nomeDoMes,
+  parDaLinha,
+  resumoDoExecutor,
+  telaDaFila,
+  temMeusServicos,
+  textoDaFaixa,
+  textoDoPrazoDoExecutor,
+  totalDigitado,
+} from './meusServicos'
+import {
+  chavesDeValor,
+  type ItemDaResposta,
+  type JobDaResposta,
+  type RespostaHistorico,
+  type RespostaMinhasTarefas,
+} from './minhasTarefas'
+
+// Respostas inventadas no formato de `minhas_tarefas` (T-78, Plano §6). Nada real.
+
+const HOJE = '2026-12-04' // sexta-feira
+const VERSAO = '2026-12-01T12:00:00Z'
+
+const CATALOGO: CatalogoIdiomas = new Map([
+  ['pt', { nome: 'Português', orcaInterno: true, contaPalavras: true }],
+  ['en', { nome: 'Inglês', orcaInterno: true, contaPalavras: true }],
+  ['es', { nome: 'Espanhol', orcaInterno: true, contaPalavras: true }],
+])
+
+const arquivo = (id: string, ordem: number, x: Partial<ItemDaResposta['arquivos'][number]> = {}) => ({
+  id,
+  ordem,
+  nome: `${id}.docx`,
+  paginas: 2,
+  imagens: null,
+  palavras: 100 * (ordem + 1),
+  palavras_word: null,
+  duracao_seg: null,
+  selecao_paginas: null,
+  ...x,
+})
+
+const item = (x: Partial<ItemDaResposta> = {}): ItemDaResposta => ({
+  id: 'i1',
+  ordem: 0,
+  servico: 'simples',
+  idioma_origem: 'pt',
+  destinos: [
+    { id: 'd1', ordem: 0, idioma_destino: 'en' },
+    { id: 'd2', ordem: 1, idioma_destino: 'es' },
+  ],
+  palavras: 600,
+  formatacao: 'texto_corrido',
+  imagens: null,
+  paginas: 6,
+  entrega: null,
+  legenda: false,
+  legendagem: null,
+  legenda_antes: false,
+  mesmo_arquivo_anterior: false,
+  dupla_grupo: null,
+  dupla_etapa: null,
+  arquivos: [arquivo('a1', 0), arquivo('a2', 1), arquivo('a3', 2)],
+  ...x,
+})
+
+type Etapa = JobDaResposta['etapas'][number]
+type Parte = JobDaResposta['partes'][number]
+
+const etapa = (id: string, ordem: number, cod: string, x: Partial<Etapa> = {}): Etapa => ({
+  id,
+  job_id: 'j1',
+  item_id: 'i1',
+  destino_id: 'd1',
+  etapa_cod: cod,
+  cadeia: 1,
+  ordem,
+  revisao_paralela: false,
+  revisor_finaliza: false,
+  com_erros: false,
+  rodada: 1,
+  origem: 'gerada',
+  correcao_de_id: null,
+  removida_em: null,
+  desfeita_em: null,
+  ...x,
+})
+
+const parte = (id: string, etapaId: string, x: Partial<Parte> = {}): Parte => ({
+  id,
+  etapa_id: etapaId,
+  numero: 1,
+  parcial_id: null,
+  executor_id: 'eu',
+  prazo: null,
+  prazo_hora: null,
+  palavras: null,
+  palavras_contadas: null,
+  documentos: null,
+  priorizada_em: null,
+  iniciada_em: null,
+  pausada: false,
+  concluida_em: null,
+  concluida_por: null,
+  atualizado_em: VERSAO,
+  ...x,
+})
+
+const iniciada = { iniciada_em: '2026-12-03T12:00:00Z' }
+const concluida = { ...iniciada, concluida_em: '2026-12-03T18:00:00Z', concluida_por: 'eu' }
+
+const job = (x: Partial<JobDaResposta> = {}): JobDaResposta => ({
+  id: 'j1',
+  numero: 1234,
+  orcamento_numero: 567,
+  orcamento_numero_legado: null,
+  cliente_nome: 'Cliente Exemplo',
+  aprovado_em: '2026-12-01T12:00:00Z',
+  prazo_tipo: 'fatal',
+  prazo: '2026-12-10',
+  prazo_hora: '18:00:00',
+  prazo_cliente: '2026-12-11',
+  pedido_compra: 'PC-9',
+  previa: false,
+  documento_final_recebido_em: null,
+  obs: 'Usar o glossário',
+  liberado_em: null,
+  cancelado_em: null,
+  aprovacao_desfeita_em: null,
+  em_standby: false,
+  motivo_standby: null,
+  atualizado_em: VERSAO,
+  itens: [item()],
+  etapas: [etapa('e1', 1, 'TRD'), etapa('e2', 2, 'REV')],
+  partes: [parte('p1', 'e1'), parte('p2', 'e2', { executor_id: 'bia' })],
+  parte_arquivos: [],
+  parte_arquivo_palavras: [],
+  parciais: [],
+  ...x,
+})
+
+const tipo = (codigo: string, nome: string, x = {}) => ({
+  codigo,
+  nome,
+  cor: '#000000',
+  exige_palavras: false,
+  preparacao: false,
+  recebe_palavras: false,
+  conta_como_tarefa: false,
+  mostra_imagens: false,
+  replica_parcial: true,
+  ...x,
+})
+
+const resposta = (...jobs: JobDaResposta[]): RespostaMinhasTarefas => ({
+  pessoa_id: 'eu',
+  jobs,
+  pessoas: [
+    { id: 'eu', nome: 'Ana', tipo: 'INT' },
+    { id: 'bia', nome: 'Bia', tipo: 'INT' },
+  ],
+  tipos_etapa: [
+    tipo('PR SIM', 'Preparação', { exige_palavras: true, conta_como_tarefa: true, mostra_imagens: true }),
+    tipo('TRD', 'Tradução'),
+    tipo('REV', 'Revisão'),
+    tipo('FIN', 'Finalização'),
+    tipo('CONF EDT', 'Conferência da editoração'),
+  ],
+})
+
+const tela = (r: RespostaMinhasTarefas, hoje = HOJE) => telaDaFila(r, 'eu', 'executor', hoje, CATALOGO)
+const linhas = (r: RespostaMinhasTarefas): LinhaDaTela[] => tela(r).grupos.flatMap((g) => g.linhas)
+
+/** Preparação (PR SIM) sozinha, já iniciada: a parte `p1` pede palavras ao concluir. */
+const preparacao = (itemX: Partial<ItemDaResposta> = {}, parteX: Partial<Parte> = {}, x: Partial<JobDaResposta> = {}) =>
+  resposta(
+    job({
+      itens: [item(itemX)],
+      etapas: [etapa('e1', 1, 'PR SIM', { destino_id: null })],
+      partes: [parte('p1', 'e1', { ...iniciada, ...parteX })],
+      ...x,
+    }),
+  )
+
+describe('quem tem a tela', () => {
+  it('só o executor', () => {
+    expect(temMeusServicos({ perfil: 'executor' })).toBe(true)
+    for (const perfil of ['coordenacao', 'comercial', 'financeiro'] as const) {
+      expect(temMeusServicos({ perfil })).toBe(false)
+    }
+    expect(temMeusServicos(null)).toBe(false)
+  })
+  it('"Ver" só nos avisos de disponível, prioridade e pausa, para o executor', () => {
+    for (const t of ['disp', 'prio', 'pausa']) expect(avisoLevaAosServicos(t, { perfil: 'executor' })).toBe(true)
+    expect(avisoLevaAosServicos('nota', { perfil: 'executor' })).toBe(false)
+    expect(avisoLevaAosServicos('prio', { perfil: 'coordenacao' })).toBe(false)
+  })
+  it('perfil que não é executor não ganha botão', () => {
+    const r = resposta(job())
+    const t = telaDaFila(r, 'eu', 'financeiro', HOJE, CATALOGO)
+    expect(t.grupos.flatMap((g) => g.linhas).every((l) => l.botao === null)).toBe(true)
+  })
+})
+
+describe('grupos e linhas', () => {
+  it('o mesmo job em linhas separadas repete o cabeçalho; serviços sem repetir', () => {
+    const a = job({
+      itens: [item({ arquivos: [] }), item({ id: 'i2', ordem: 1, arquivos: [] })],
+      etapas: [etapa('e1', 1, 'TRD'), etapa('e2', 2, 'TRD', { item_id: 'i2', cadeia: 2 })],
+      partes: [parte('p1', 'e1', { prazo: '2026-12-05' }), parte('p2', 'e2', { prazo: '2026-12-09' })],
+    })
+    const b = job({
+      id: 'j2',
+      numero: 1235,
+      orcamento_numero: null,
+      orcamento_numero_legado: '99U',
+      itens: [item({ arquivos: [] })],
+      etapas: [etapa('f1', 1, 'TRD', { job_id: 'j2' })],
+      partes: [parte('q1', 'f1', { prazo: '2026-12-07' })],
+    })
+    const t = tela(resposta(a, b))
+    expect(t.total).toBe(3)
+    expect(t.grupos.map((g) => g.numero)).toEqual(['1234_567', '1235_99U', '1234_567'])
+    expect(t.grupos[0].servicos).toBe('Versão Simples')
+    expect(t.grupos[0].cliente).toBe('Cliente Exemplo')
+    expect(t.grupos.map((g) => g.linhas[0].ordem)).toEqual([1, 2, 3])
+    expect(new Set(t.grupos.map((g) => g.chave)).size).toBe(3)
+  })
+
+  it('textos do processo: nome, par, imagens, documento e arquivo', () => {
+    const r = preparacao({ formatacao: 'imagens_diagramadas', imagens: 2, arquivos: [arquivo('a1', 0)] }, {})
+    const [l] = linhas(r)
+    expect(l.etapa).toBe('Preparação')
+    expect(l.par).toBe('Português → Inglês')
+    expect(l.imagens).toEqual({ texto: '2 imagens', titulo: 'Formatação: Imagens diagramadas' })
+    expect(l.detalhe).toBe('a1.docx')
+    expect(l.paginas).toBe('2')
+    expect(l.rotulo).toBe('')
+  })
+
+  it('par: destino da etapa; revisão só a origem; interpretação nenhum', () => {
+    expect(parDaLinha(item(), 'd2', CATALOGO)).toBe('Português → Espanhol')
+    expect(parDaLinha(item(), null, CATALOGO)).toBe('Português → Inglês')
+    expect(parDaLinha(item({ servico: 'revisao' }), 'd1', CATALOGO)).toBe('Português')
+    expect(parDaLinha(item({ servico: 'interpretacao' }), 'd1', CATALOGO)).toBe('')
+    expect(parDaLinha(undefined, null, CATALOGO)).toBe('')
+  })
+
+  it('parcial mostra o intervalo de páginas e o rótulo PC', () => {
+    const r = resposta(
+      job({
+        etapas: [etapa('e1', 1, 'TRD')],
+        partes: [parte('p1', 'e1', { parcial_id: 'pc', palavras: null })],
+        parciais: [
+          { id: 'pc', job_id: 'j1', item_id: 'i1', arquivo_id: 'a1', numero: 1, pagina_de: 1, pagina_ate: 15 },
+        ],
+      }),
+    )
+    const [l] = linhas(r)
+    expect(l.rotulo).toBe('PC1')
+    expect(l.detalhe).toBe('págs. 1-15 · a1.docx')
+    expect(l.paginas).toBe('15')
+    expect(l.palavras).toBe('—')
+  })
+
+  it('aguardando: texto do motivo, "você" no próprio nome, sem botão nem prioridade', () => {
+    const r = resposta(
+      job({
+        itens: [item({ arquivos: [] })],
+        partes: [parte('p1', 'e1', iniciada), parte('p2', 'e2', { priorizada_em: VERSAO })],
+      }),
+    )
+    const [, espera] = linhas(r)
+    expect(espera.situacao).toBe('aguardando')
+    expect(espera.espera).toBe('Aguardando tradução (você)')
+    expect(espera.botao).toBeNull()
+    expect(espera.prioridade).toBe(false)
+  })
+
+  it('revisão com finalização do revisor', () => {
+    const r = resposta(
+      job({
+        etapas: [etapa('e2', 2, 'REV', { revisor_finaliza: true, rodada: 2, origem: 'correcao' })],
+        partes: [parte('p2', 'e2')],
+        itens: [item({ arquivos: [] })],
+      }),
+    )
+    const [l] = linhas(r)
+    expect(l.etapa).toBe('Revisão + finalização')
+    expect(l.rodada).toBe(' · correção · 2ª')
+  })
+})
+
+describe('botões', () => {
+  const unica = (cod: string, x: Partial<Parte>, jobX: Partial<JobDaResposta> = {}) =>
+    linhas(
+      resposta(
+        job({
+          itens: [item({ arquivos: [] })],
+          etapas: [etapa('e1', 1, cod)],
+          partes: [parte('p1', 'e1', x)],
+          ...jobX,
+        }),
+      ),
+    )[0]
+
+  it('um por situação', () => {
+    expect(unica('TRD', {}).botao?.rotulo).toBe('Iniciar')
+    expect(unica('TRD', { ...iniciada, pausada: true }).botao?.rotulo).toBe('Retomar')
+    expect(unica('TRD', iniciada).botao?.rotulo).toBe('Concluir')
+    expect(unica('CONF EDT', iniciada).botao?.rotulo).toBe('Conferência concluída')
+  })
+
+  it('job em stand by: nenhum botão', () => {
+    const l = unica('TRD', iniciada, { em_standby: true, motivo_standby: 'cliente' })
+    expect(l.botao).toBeNull()
+    expect(l.espera).toBe('Job em stand by: cliente')
+  })
+})
+
+describe('indicadores (R2)', () => {
+  it('só palavras, só tarefas, os dois e zero', () => {
+    expect(textoDaFaixa({ palavras: 1200, tarefas: 0 })).toEqual({ valor: '1.200 palavras', nota: null })
+    expect(textoDaFaixa({ palavras: 0, tarefas: 2 })).toEqual({ valor: '2 tarefa(s)', nota: null })
+    expect(textoDaFaixa({ palavras: 50, tarefas: 1 })).toEqual({
+      valor: '50 palavras',
+      nota: '+ 1 tarefa(s) sem palavras',
+    })
+    expect(textoDaFaixa({ palavras: 0, tarefas: 0 })).toEqual({ valor: '0 palavras', nota: null })
+  })
+
+  it('hoje, amanhã e a semana', () => {
+    const r = resposta(
+      job({
+        itens: [item({ arquivos: [] })],
+        etapas: [etapa('e1', 1, 'TRD')],
+        partes: [parte('p1', 'e1', { prazo: HOJE })],
+      }),
+    )
+    expect(tela(r).indicadores.map((i) => [i.titulo, i.valor])).toEqual([
+      ['Hoje', '600 palavras'],
+      ['Amanhã', '0 palavras'],
+      ['Esta semana', '600 palavras'],
+    ])
+  })
+})
+
+describe('prazo (R5)', () => {
+  const texto = (prazo: string | null, hora: string | null = null, standBy = false) => {
+    const p = textoDoPrazoDoExecutor(prazo, hora, HOJE, standBy)
+    return [p.data, p.complemento, p.atrasado]
+  }
+  it('hoje, amanhã, dias corridos e atraso', () => {
+    expect(texto('2026-12-04', '18:00')).toEqual(['04/12/2026 18:00', 'hoje', false])
+    expect(texto('2026-12-05')).toEqual(['05/12/2026', 'amanhã', false])
+    expect(texto('2026-12-07')).toEqual(['07/12/2026', 'em 3d', false])
+    expect(texto('2026-12-03')).toEqual(['03/12/2026', '1d atrasado', true])
+    expect(texto('2026-11-30')).toEqual(['30/11/2026', '4d atrasado', true])
+  })
+  it('feriado também conta como dia corrido', () => {
+    expect(textoDoPrazoDoExecutor('2026-12-26', null, '2026-12-24', false).complemento).toBe('em 2d')
+  })
+  it('sem prazo e stand by (nunca atrasado)', () => {
+    expect(texto(null)).toEqual(['sem prazo definido', '', false])
+    expect(texto('2026-12-01', null, true)).toEqual(['01/12/2026', 'stand by', false])
+  })
+})
+
+describe('palavras ao concluir (R9)', () => {
+  it('um arquivo: campo na linha, preenchido', () => {
+    const r = preparacao({ arquivos: [arquivo('a1', 0, { palavras: 300 })] })
+    const [l] = linhas(r)
+    expect(l.campos).toEqual({
+      modo: 'linha',
+      campo: { chave: 'p1:a1', arquivoId: 'a1', posicao: '01', rotulo: 'Doc. 01', sugerido: '300' },
+    })
+  })
+
+  it('três arquivos: janela com um campo por arquivo e o total', () => {
+    const [l] = linhas(preparacao())
+    expect(l.campos.modo).toBe('janela')
+    if (l.campos.modo !== 'janela') return
+    expect(l.campos.campos.map((c) => [c.rotulo, c.sugerido])).toEqual([
+      ['Doc. 01', '100'],
+      ['Doc. 02', '200'],
+      ['Doc. 03', '300'],
+    ])
+    expect(totalDigitado(l.campos.campos, {})).toBe('Total: 600 palavras')
+    expect(totalDigitado(l.campos.campos, { 'p1:a1': '', 'p1:a2': '50' })).toBe('Total: 350 palavras')
+  })
+
+  it('item sem arquivos e parcial: um campo "Palavras *"', () => {
+    const [semArquivo] = linhas(preparacao({ arquivos: [] }))
+    expect(semArquivo.campos).toMatchObject({ modo: 'janela', campos: [{ chave: 'p1:total', rotulo: 'Palavras *' }] })
+    const [parcial] = linhas(
+      preparacao(
+        {},
+        { parcial_id: 'pc' },
+        {
+          parciais: [
+            { id: 'pc', job_id: 'j1', item_id: 'i1', arquivo_id: 'a1', numero: 1, pagina_de: 1, pagina_ate: 3 },
+          ],
+        },
+      ),
+    )
+    expect(parcial.campos).toMatchObject({ modo: 'janela', campos: [{ arquivoId: null }] })
+  })
+
+  it('etapa sem a marca: nenhum campo e conclui sem palavras', () => {
+    const r = resposta(
+      job({ etapas: [etapa('e1', 1, 'TRD')], partes: [parte('p1', 'e1', iniciada)], itens: [item({ arquivos: [] })] }),
+    )
+    expect(linhas(r)[0].campos).toEqual({ modo: 'nenhum' })
+    expect(argumentosDeConcluir(r, 'eu', 'p1', {})).toEqual({
+      ok: true,
+      valor: { p_parte_id: 'p1', p_atualizado_em: VERSAO, p_proximas: [] },
+    })
+  })
+
+  it('só número inteiro maior que zero', () => {
+    for (const t of ['', '0', '-3', '1,5', '1.500', 'abc', '99999999999']) expect(lerPalavras(t), t).toBeNull()
+    expect(lerPalavras(' 1500 ')).toBe(1500)
+  })
+
+  it('recusa com a mensagem certa', () => {
+    const um = preparacao(
+      { arquivos: [arquivo('a1', 0), arquivo('a2', 1)] },
+      {},
+      {
+        parte_arquivos: [{ parte_id: 'p1', arquivo_id: 'a2' }],
+      },
+    )
+    expect(argumentosDeConcluir(um, 'eu', 'p1', { 'p1:a2': '' })).toEqual({
+      ok: false,
+      erro: 'Informe as palavras do doc. 02 antes de concluir',
+    })
+    expect(argumentosDeConcluir(preparacao(), 'eu', 'p1', { 'p1:a3': '0' })).toEqual({
+      ok: false,
+      erro: 'Informe as palavras do doc. 03',
+    })
+    expect(argumentosDeConcluir(preparacao({ arquivos: [] }, {}), 'eu', 'p1', { 'p1:total': '2,5' })).toEqual({
+      ok: false,
+      erro: 'Informe as palavras (maior que zero).',
+    })
+  })
+
+  it('manda uma contagem por arquivo, com o total, ou só o total', () => {
+    expect(argumentosDeConcluir(preparacao(), 'eu', 'p1', { 'p1:a2': '250' })).toEqual({
+      ok: true,
+      valor: {
+        p_parte_id: 'p1',
+        p_atualizado_em: VERSAO,
+        p_proximas: [],
+        p_palavras: 650,
+        p_palavras_arquivos: [
+          { arquivo_id: 'a1', palavras: 100 },
+          { arquivo_id: 'a2', palavras: 250 },
+          { arquivo_id: 'a3', palavras: 300 },
+        ],
+      },
+    })
+    const total = argumentosDeConcluir(preparacao({ arquivos: [] }), 'eu', 'p1', { 'p1:total': '800' })
+    expect(total).toMatchObject({ ok: true, valor: { p_palavras: 800 } })
+    expect(total.ok && 'p_palavras_arquivos' in total.valor).toBe(false)
+  })
+
+  it('parte que saiu da lista', () => {
+    expect(argumentosDeConcluir(resposta(job()), 'eu', 'sumiu', {})).toEqual({ ok: false, erro: MSG_SAIU_DA_LISTA })
+  })
+})
+
+describe('iniciar e retomar', () => {
+  it('linha por arquivo manda a divisão e inicia só aquele documento', () => {
+    const r = resposta(job())
+    const [, segunda] = linhas(r)
+    expect(segunda.chave).toBe('p1:a2')
+    expect(segunda.rotulo).toBe('Doc. 02')
+    expect(argumentosDeIniciar(r, 'eu', 'p1:a2')).toEqual({
+      ok: true,
+      valor: {
+        p_parte_id: 'p1',
+        p_atualizado_em: VERSAO,
+        p_arquivo_id: 'a2',
+        p_divisao: [
+          { arquivo_id: 'a1', palavras: 100 },
+          { arquivo_id: 'a2', palavras: 200 },
+          { arquivo_id: 'a3', palavras: 300 },
+        ],
+      },
+    })
+    expect(mensagemDepoisDaAcao(r, 'eu', 'p1:a2', 'iniciar')).toBe('TRD · Doc. 02 em andamento')
+  })
+
+  it('etapa de um arquivo só (tem arquivo, mas não é linha por arquivo) não divide', () => {
+    const r = resposta(job({ itens: [item({ arquivos: [arquivo('a1', 0)] })] }))
+    expect(argumentosDeIniciar(r, 'eu', 'p1')).toEqual({
+      ok: true,
+      valor: { p_parte_id: 'p1', p_atualizado_em: VERSAO },
+    })
+  })
+
+  it('arquivo fora da contagem da preparação: erro', () => {
+    const r = resposta(
+      job({
+        etapas: [etapa('e0', 0, 'PR SIM', { destino_id: null }), etapa('e1', 1, 'TRD')],
+        partes: [parte('p0', 'e0', concluida), parte('p1', 'e1')],
+        parte_arquivo_palavras: [
+          { parte_id: 'p0', arquivo_id: 'a1', palavras: 10 },
+          { parte_id: 'p0', arquivo_id: 'a2', palavras: 20 },
+        ],
+      }),
+    )
+    expect(argumentosDeIniciar(r, 'eu', 'p1:a3').ok).toBe(false)
+    expect(argumentosDeIniciar(r, 'eu', 'p1:a1')).toMatchObject({
+      ok: true,
+      valor: {
+        p_divisao: [
+          { arquivo_id: 'a1', palavras: 10 },
+          { arquivo_id: 'a2', palavras: 20 },
+        ],
+      },
+    })
+  })
+
+  it('retomar manda a versão lida', () => {
+    const r = resposta(
+      job({ itens: [item({ arquivos: [] })], partes: [parte('p1', 'e1', { ...iniciada, pausada: true })] }),
+    )
+    expect(argumentosDeRetomar(r, 'eu', 'p1')).toEqual({
+      ok: true,
+      valor: { p_parte_id: 'p1', p_atualizado_em: VERSAO },
+    })
+    expect(mensagemDepoisDaAcao(r, 'eu', 'p1', 'retomar')).toBe('TRD retomado')
+  })
+})
+
+describe('depois de concluir (R10)', () => {
+  const base = (partes: Parte[], x: Partial<JobDaResposta> = {}) =>
+    resposta(job({ itens: [item({ arquivos: [] })], partes, ...x }))
+
+  it('próximo com nome, e os ids em p_proximas', () => {
+    const r = base([parte('p1', 'e1', iniciada), parte('p2', 'e2', { executor_id: 'bia' })])
+    expect(mensagemDepoisDaAcao(r, 'eu', 'p1', 'concluir')).toBe('TRD concluído em 1234_567 · próximo: REV (Bia)')
+    expect(argumentosDeConcluir(r, 'eu', 'p1', {})).toMatchObject({ ok: true, valor: { p_proximas: ['e2'] } })
+  })
+
+  it('sem executor', () => {
+    const r = base([parte('p1', 'e1', iniciada), parte('p2', 'e2', { executor_id: null })])
+    expect(mensagemDepoisDaAcao(r, 'eu', 'p1', 'concluir')).toBe(
+      'TRD concluído em 1234_567 · próximo: REV — sem executor, alocar',
+    )
+  })
+
+  it('faltam partes', () => {
+    const r = base(
+      [
+        parte('p1', 'e1', iniciada),
+        parte('p3', 'e1', { numero: 2, executor_id: 'bia' }),
+        parte('p2', 'e2', { executor_id: 'bia' }),
+      ],
+      {
+        itens: [item()],
+        parte_arquivos: [
+          { parte_id: 'p1', arquivo_id: 'a2' },
+          { parte_id: 'p3', arquivo_id: 'a3' },
+        ],
+      },
+    )
+    expect(mensagemDepoisDaAcao(r, 'eu', 'p1', 'concluir')).toBe(
+      'TRD (doc. 02) concluído em 1234_567 · faltam 1 parte(s) de TRD',
+    )
+  })
+
+  it('pronto para liberar, também quando o revisor finaliza', () => {
+    const r = base([parte('p2', 'e2', iniciada), parte('p3', 'e3')], {
+      etapas: [etapa('e2', 2, 'REV', { revisor_finaliza: true }), etapa('e3', 3, 'FIN')],
+    })
+    expect(mensagemDepoisDaAcao(r, 'eu', 'p2', 'concluir')).toBe('REV concluído em 1234_567 · pronto para liberar')
+  })
+})
+
+describe('histórico (R14)', () => {
+  const historico = (partes: Parte[]): RespostaHistorico => ({
+    ...resposta(job({ partes, itens: [item({ arquivos: [] })] })),
+    meses: ['2026-12', '2026-11'],
+    mes: '2026-12',
+  })
+
+  it('por dia no fuso de São Paulo, com contagem, total e início vazio', () => {
+    const r = historico([
+      parte('p1', 'e1', { concluida_em: '2026-12-04T02:30:00Z', palavras_contadas: 1200 }),
+      parte('p2', 'e2', { ...iniciada, concluida_em: '2026-12-04T15:00:00Z' }),
+    ])
+    const h = historicoDaTela(r, 'eu', HOJE, CATALOGO)
+    expect(h.meses.map((m) => m.rotulo)).toEqual(['dezembro de 2026', 'novembro de 2026'])
+    expect(h.dias.map((d) => [d.titulo, d.resumo])).toEqual([
+      ['04/12 · sexta · hoje', '1 tarefa'],
+      ['03/12 · quinta', '1 tarefa · 1.200 palavras'],
+    ])
+    expect(h.dias[1].linhas[0]).toEqual({
+      chave: 'p1',
+      numero: '1234_567',
+      cliente: 'Cliente Exemplo',
+      processo: 'Tradução · Português → Inglês',
+      inicio: '—',
+      conclusao: '03/12 · 23:30',
+    })
+  })
+
+  it('vazio', () => {
+    const r: RespostaHistorico = { ...resposta(), meses: [], mes: null }
+    expect(historicoDaTela(r, 'eu', HOJE, CATALOGO)).toEqual({ meses: [], mes: null, dias: [] })
+    expect(nomeDoMes('2027-03')).toBe('março de 2027')
+  })
+})
+
+describe('resumo do job (R13)', () => {
+  const resumo = (x: Partial<JobDaResposta> = {}) => resumoDoExecutor(resposta(job(x)), 'j1', 'eu', HOJE, CATALOGO)
+
+  it('cabeçalho, blocos e observações, sem nenhum valor', () => {
+    const r = resumo()
+    expect(r).toMatchObject({
+      titulo: '1234_567',
+      situacao: { sigla: 'TRD', dica: '' },
+      cliente: 'Cliente Exemplo',
+      aprovadoEm: '01/12/2026',
+      prazo: '2026-12-10',
+      prazoHora: '18:00',
+      prazoTipo: 'fatal',
+      prazoCliente: '11/12/2026',
+      pedidoCompra: 'PC-9',
+      obs: 'Usar o glossário',
+      aguardandoDocumentoFinal: false,
+    })
+    expect(r?.blocos[0].idiomas).toBe('Português → Inglês, Português → Espanhol')
+    expect(r?.blocos[0].nomesOrg).toEqual(['ORG_01_1234_a1.docx', 'ORG_02_1234_a2.docx', 'ORG_03_1234_a3.docx'])
+    expect(chavesDeValor(r)).toEqual([])
+  })
+
+  it('juramentada, legendagem, versão dupla e dois serviços numerados', () => {
+    const r = resumo({
+      itens: [
+        item({ servico: 'juramentada', entrega: 'fisico', dupla_grupo: 'g', dupla_etapa: 2 }),
+        item({ id: 'i2', ordem: 1, servico: 'video', legenda: true, legendagem: 'srt' }),
+      ],
+    })
+    expect(r?.blocos[0].titulo).toBe('1. Etapa 2 · Versão Juramentada')
+    expect(r?.blocos[0].entrega).toBe('Físico')
+    expect(r?.blocos[1].entrega).toBe('com legendagem (SRT)')
+  })
+
+  it('prévia aguardando, recebida; stand by na dica; prazo ao cliente igual some', () => {
+    expect(resumo({ previa: true })?.aguardandoDocumentoFinal).toBe(true)
+    expect(resumo({ previa: true, documento_final_recebido_em: VERSAO })?.aguardandoDocumentoFinal).toBe(false)
+    expect(resumo({ em_standby: true, motivo_standby: 'cliente' })?.situacao).toEqual({
+      sigla: 'STBY',
+      dica: 'Stand by: cliente',
+    })
+    expect(resumo({ prazo_cliente: '2026-12-10' })?.prazoCliente).toBeNull()
+    expect(resumo({ prazo: '2026-12-01' })?.situacao.dica).toBe('Atrasado')
+  })
+
+  it('job que saiu da lista', () => {
+    expect(resumoDoExecutor(resposta(), 'j1', 'eu', HOJE, CATALOGO)).toBeNull()
+  })
+})

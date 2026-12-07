@@ -90,6 +90,16 @@ export const CORES_EXECUTOR: Readonly<Record<SituacaoExecutor, { cor: string; ne
   pausado: { cor: '#92400E', negrito: false },
 }
 
+/** Situação do serviço em "Meus serviços" (protótipo `SIT` l. 736). */
+export const CORES_SITUACAO_DA_PARTE: Readonly<Record<'em_andamento' | 'disponivel' | 'pausado', ParDeCores>> = {
+  em_andamento: { fundo: '#DCFCE7', texto: '#15803D' },
+  disponivel: { fundo: '#DBEAFE', texto: '#1D4ED8' },
+  pausado: { fundo: '#FEF3C7', texto: '#92400E' },
+}
+
+/** Etiqueta "Prioridade" (protótipo `lrow` l. 737). */
+export const COR_PRIORIDADE: ParDeCores = { fundo: '#FEE2E2', texto: '#B91C1C' }
+
 export type Tom = 'neutro' | 'ok' | 'alerta' | 'atraso' | 'mudo'
 
 export type StatusFinanceiro = 'Pago' | 'Aguardando pagamento' | 'A faturar' | 'Vencido' | 'Em produção'

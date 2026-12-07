@@ -62,6 +62,18 @@ for (const perfil of ['comercial', 'financeiro', 'executor']) {
   })
 }
 
+test('executor entra em "Meus serviços" e não vê as outras abas', async ({ page }) => {
+  await entrar(page, 'rls.executor', SENHA)
+  await expect(page.getByRole('heading', { name: 'Meus serviços' })).toBeVisible()
+  // O login rls.executor nunca tem serviço (os dados de teste são de outras pessoas).
+  await expect(page.getByText('Nenhum serviço atribuído.')).toBeVisible()
+  for (const aba of ['Jobs', 'Orçamentos', 'Visão Geral']) {
+    await expect(page.getByRole('link', { name: aba })).toHaveCount(0)
+  }
+  await page.goto('/jobs')
+  await expect(page.getByRole('heading', { name: 'Meus serviços' })).toBeVisible()
+})
+
 test('login desativado não consegue usar o sistema', async ({ page }) => {
   await entrar(page, 'rls.inativo', SENHA)
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()

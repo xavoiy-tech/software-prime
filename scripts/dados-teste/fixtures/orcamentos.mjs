@@ -532,6 +532,63 @@ export const ORCAMENTOS_DE_JOBS = [
 
   // job-10: eventos de trabalho com hora
   simplesParaJob('orc-j10'),
+
+  // job-11: casos de "Meus serviços" (T-79), um serviço por caso
+  orcamento('orc-j11', {
+    obs: 'Orçamento de teste com job\nUsar o glossário de exemplo',
+    opcoes: [
+      opcao('o1', 1, [
+        // preparação com 3 arquivos: pede as palavras numa janela
+        item('i1', 0, 'juramentada', {
+          idioma_origem: 'pt',
+          unidade: 'lauda',
+          paginas: 6,
+          palavras: 900,
+          entrega: 'digital',
+          destinos: [destino('d1', 0, 'en', { preco_unitario: '95.0000' })],
+          arquivos: [
+            arquivo('a1', 0, { nome: 'registro.pdf', paginas: 1, palavras: 200 }),
+            arquivo('a2', 1, { nome: 'boletim.pdf', paginas: 2, palavras: 300 }),
+            arquivo('a3', 2, { nome: 'declaracao.pdf', paginas: 3, palavras: 400 }),
+          ],
+        }),
+        // preparação com 1 arquivo: o campo de palavras fica na linha
+        item('i2', 1, 'simples', {
+          idioma_origem: 'pt',
+          palavras: 750,
+          formatacao: 'texto_corrido',
+          destinos: [destino('d2', 0, 'en', { preco_unitario: '0.0850' })],
+          arquivos: [arquivo('a4', 0, { nome: 'procuracao.docx', paginas: 3, palavras: 750 })],
+        }),
+        // tradução ainda inteira com 3 arquivos: uma linha por documento
+        item('i3', 2, 'simples', {
+          idioma_origem: 'pt',
+          palavras: 1800,
+          formatacao: 'texto_corrido',
+          destinos: [destino('d3', 0, 'es', { preco_unitario: '0.0850' })],
+          arquivos: [
+            arquivo('a5', 0, { nome: 'catalogo-1.docx', paginas: 2, palavras: 500 }),
+            arquivo('a6', 1, { nome: 'catalogo-2.docx', paginas: 2, palavras: 600 }),
+            arquivo('a7', 2, { nome: 'catalogo-3.docx', paginas: 3, palavras: 700 }),
+          ],
+        }),
+        // parte pausada
+        item('i4', 3, 'simples', {
+          idioma_origem: 'en',
+          palavras: 1000,
+          destinos: [destino('d4', 0, 'pt', { preco_unitario: '0.0850' })],
+          arquivos: [arquivo('a8', 0, { nome: 'relatorio-anual.docx', paginas: 4, palavras: 1000 })],
+        }),
+        // parte com prioridade
+        item('i5', 4, 'simples', {
+          idioma_origem: 'es',
+          palavras: 450,
+          destinos: [destino('d5', 0, 'pt', { preco_unitario: '0.0850' })],
+          arquivos: [arquivo('a9', 0, { nome: 'comunicado.docx', paginas: 2, palavras: 450 })],
+        }),
+      ]),
+    ],
+  }),
 ]
 
 // Orçamentos prontos para aprovar (T-63, Plano §9): enviados e completos, sem job. O bloco não regrava os que já
