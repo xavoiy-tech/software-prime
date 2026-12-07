@@ -13,8 +13,9 @@ import { criarRelatorio, executarBlocos } from './sincronia.mjs'
 
 // O bloco "orcamentos" grava por função do banco (salvar_orcamento), que o banco falso não tem: as partes
 // puras dele são testadas em orcamentos.test.mjs e a gravação, na homologação. O bloco "jobs" grava por SQL na
-// homologação (CLI do Supabase): as partes puras estão em jobs.test.mjs.
-const BLOCOS = TODOS_OS_BLOCOS.filter((b) => b.nome !== 'orcamentos' && b.nome !== 'jobs')
+// homologação (CLI do Supabase): as partes puras estão em jobs.test.mjs. O bloco "modelos" envia ao Storage e
+// grava por função (registrar_documento_orcamento): as partes puras estão em modelos.test.mjs.
+const BLOCOS = TODOS_OS_BLOCOS.filter((b) => !['orcamentos', 'jobs', 'modelos'].includes(b.nome))
 
 function bancoFalso(inicial = {}) {
   const dados = structuredClone(inicial)

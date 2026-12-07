@@ -9,6 +9,7 @@ import equipe from './equipe.mjs'
 import externos from './externos.mjs'
 import feriados from './feriados.mjs'
 import jobs from './jobs.mjs'
+import modelos from './modelos.mjs'
 import orcamentos from './orcamentos.mjs'
 
-export const BLOCOS = [feriados, configuracoes, equipe, assinaturas, externos, clientes, orcamentos, jobs]
+export const BLOCOS = [feriados, configuracoes, equipe, assinaturas, externos, clientes, orcamentos, modelos, jobs]
