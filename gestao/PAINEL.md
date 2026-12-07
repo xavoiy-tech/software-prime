@@ -87,7 +87,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-76 | N-44: Correções: pedir ao tradutor, devolver para EDT, desfazer | feat | 3 | dificil | backlog | [spec](tarefas/T-76.md) |  | 2026-12-06 |
 | T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | backlog | [spec](tarefas/T-77.md) |  | 2026-12-05 |
 | T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | concluida | [spec](tarefas/T-78.md) | #58 | 2026-12-07 |
-| T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | backlog | [spec](tarefas/T-79.md) |  | 2026-12-06 |
+| T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | planejada | [spec](tarefas/T-79.md) |  | 2026-12-07 |
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | backlog | [spec](tarefas/T-80.md) |  | 2026-12-05 |
 | T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | media | backlog |  |  | 2026-12-05 |
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | media | backlog |  |  | 2026-12-05 |
