@@ -27,6 +27,8 @@ import {
   useSalvarConfiguracao,
 } from '@/lib/configuracao'
 import { type PessoaCadastro, usePessoas } from '@/lib/equipe'
+import { type ModeloDocumento, useModelosWord } from '@/lib/modelosWord'
+import { AcoesAssinatura, BlocoModelosWord } from './ModelosWord'
 
 const OPCOES_TIPO_PIX = [
   { valor: '', rotulo: '—' },
@@ -43,13 +45,16 @@ export function Configuracoes() {
   const config = useConfiguracaoEmpresa(habilitada)
   const assinaturas = useAssinaturas(habilitada)
   const pessoas = usePessoas()
+  const modelos = useModelosWord(habilitada)
 
   if (pessoa && pessoa.perfil !== 'coordenacao') return <Navigate to="/" replace />
-  if ([config, assinaturas, pessoas].some((c) => c.isError))
+  if ([config, assinaturas, pessoas, modelos].some((c) => c.isError))
     return <p className="erro">Não foi possível carregar as configurações.</p>
-  if (!config.data || !assinaturas.data || !pessoas.data) return null
+  if (!config.data || !assinaturas.data || !pessoas.data || !modelos.data) return null
 
-  return <Formulario inicial={config.data} pessoas={pessoas.data} assinaturas={assinaturas.data} />
+  return (
+    <Formulario inicial={config.data} pessoas={pessoas.data} assinaturas={assinaturas.data} modelos={modelos.data} />
+  )
 }
 
 type AlteracaoAssinatura = { cargo?: string; modelo?: ModeloWord }
@@ -59,10 +64,12 @@ function Formulario({
   inicial,
   pessoas,
   assinaturas,
+  modelos,
 }: {
   inicial: ConfiguracaoEmpresa
   pessoas: PessoaCadastro[]
   assinaturas: AssinaturaConsultor[]
+  modelos: ModeloDocumento[]
 }) {
   const { avisar } = useAviso()
   const salvarConfiguracao = useSalvarConfiguracao()
@@ -218,7 +225,15 @@ function Formulario({
         </GradeFormulario>
       </section>
 
-      <BlocoAssinaturas consultores={consultores} cargoDe={cargoDe} modeloDe={modeloDe} mudar={mudar} />
+      <BlocoModelosWord modelos={modelos} />
+
+      <BlocoAssinaturas
+        consultores={consultores}
+        cargoDe={cargoDe}
+        modeloDe={modeloDe}
+        temImagem={(id) => !!salvas.get(id)?.imagemAssinaturaPath}
+        mudar={mudar}
+      />
     </form>
   )
 }
@@ -227,11 +242,13 @@ function BlocoAssinaturas({
   consultores,
   cargoDe,
   modeloDe,
+  temImagem,
   mudar,
 }: {
   consultores: PessoaCadastro[]
   cargoDe: (id: string) => string
   modeloDe: (id: string) => ModeloWord
+  temImagem: (id: string) => boolean
   mudar: (id: string, parte: AlteracaoAssinatura) => void
 }) {
   const colunas: Coluna<PessoaCadastro>[] = [
@@ -265,6 +282,12 @@ function BlocoAssinaturas({
           ))}
         </select>
       ),
+    },
+    {
+      id: 'imagem',
+      titulo: 'Assinatura',
+      largura: '1%',
+      celula: (p) => <AcoesAssinatura pessoaId={p.id} nome={p.nome} temImagem={temImagem(p.id)} />,
     },
   ]
 

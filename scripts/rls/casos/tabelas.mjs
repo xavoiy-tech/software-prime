@@ -8,6 +8,8 @@
 //   chave         coluna que identifica a linha (padrão 'id')
 //   inexistente   valor de `chave` que nunca existe (padrão: uuid zerado), para a exclusão
 //   colunaNula    coluna OBRIGATÓRIA e sem proteção de gatilho, posta em nulo na alteração (nunca grava: 23502)
+//   alteracao     { coluna: valor } que fere uma restrição (check) da tabela, no lugar da colunaNula, quando as
+//                 colunas que se podem alterar aceitam nulo; exige alteracaoSegura com o motivo (nunca grava: 23514)
 //   alvoFiltro    como achar a linha-alvo da alteração (padrão: a primeira linha que a coordenação lê)
 //   insercao      (alvo) => linha enviada na inserção; padrão {} (falha no "não nulo", depois da política)
 //   leitura, permiteInserir, permiteAlterar: perfis com permissão (coordenacao, comercial, financeiro, executor)
@@ -281,6 +283,29 @@ export const TABELAS = [
     permiteInserir: NINGUEM,
     permiteAlterar: NINGUEM,
     soDono: 'coordenacao',
+  }),
+  // T-66: modelos de Word. Coordenação e comercial leem; só a coordenação troca o arquivo (grant só de
+  // arquivo_path e nome_arquivo, colunas que aceitam nulo): a alteração de teste põe um caminho fora de "word/",
+  // que o check recusa (23514) depois da política. Ninguém insere: as duas linhas nascem na migração.
+  base('20261207120000_modelos_word.sql', {
+    tabela: 'modelos_documento',
+    chave: 'codigo',
+    inexistente: '__sem_registro__',
+    alteracao: { arquivo_path: 'fora-da-pasta/teste-rls.docx' },
+    alteracaoSegura: 'check modelos_documento_arquivo (arquivo_path like word/%) barra o caminho de teste',
+    leitura: CC,
+    permiteInserir: NINGUEM,
+    permiteAlterar: C,
+  }),
+  // T-66: registro de cada Word/PDF gerado. Só pela função registrar_documento_orcamento; leitura da coordenação,
+  // do comercial e do financeiro; ninguém insere, altera ou apaga direto (sem grant: 42501). A linha-testemunha vem
+  // do bloco "modelos" dos dados de teste.
+  base('20261207120000_modelos_word.sql', {
+    tabela: 'orcamento_documentos',
+    colunaNula: 'nome_arquivo',
+    leitura: CCF,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
   }),
 ]
 

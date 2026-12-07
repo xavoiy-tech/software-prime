@@ -42,6 +42,15 @@ export function funcoesExecutaveis(texto) {
   return [...nomes].sort()
 }
 
+/** Buckets do Storage criados nas migrações (`insert into storage.buckets (...) values ('id', ...)`). Ordenados. */
+export function bucketsDasMigracoes(texto) {
+  const sql = semComentarios(texto)
+  const nomes = new Set()
+  for (const m of sql.matchAll(/insert\s+into\s+storage\.buckets\s*\([^)]*\)\s*values\s*\(\s*'([^']+)'/gi))
+    nomes.add(m[1])
+  return [...nomes].sort()
+}
+
 /**
  * Confere a cobertura. @returns {string[]} problemas (vazio = tudo coberto)
  */
@@ -52,8 +61,18 @@ export function conferirCobertura({
   casosFuncoes,
   isentasTabelas = {},
   isentasFuncoes = {},
+  buckets = [],
+  casosBuckets = [],
 }) {
   const problemas = []
+  for (const b of buckets) {
+    if (!casosBuckets.includes(b))
+      problemas.push(
+        `bucket "${b}" criado em supabase/migrations/ sem caso de permissão em scripts/rls/casos/buckets.mjs`,
+      )
+  }
+  for (const b of casosBuckets)
+    if (!buckets.includes(b)) problemas.push(`caso de bucket "${b}" não existe nas migrações`)
   const comCaso = new Set(casosTabelas)
   const comCasoFuncao = new Set(casosFuncoes)
   for (const t of tabelas) {
@@ -175,6 +194,76 @@ export function colunasDaTabela(texto, tabela) {
   return colunas
 }
 
+/** Texto entre o parêntese aberto em `inicio - 1` e o que o fecha. */
+function dentroDosParenteses(sql, inicio) {
+  let nivel = 1
+  for (let i = inicio; i < sql.length; i++) {
+    if (sql[i] === '(') nivel++
+    if (sql[i] === ')' && --nivel === 0) return sql.slice(inicio, i)
+  }
+  return sql.slice(inicio)
+}
+
+/**
+ * Checks em vigor de uma tabela, na ordem das migrações: os do `create table` e os de `alter table ... add`, menos os
+ * retirados depois (`drop constraint`). @returns {string[]} o texto de dentro de cada `check (...)`
+ */
+export function checksDaTabela(texto, tabela) {
+  const sql = semComentarios(texto)
+  const emVigor = new Map()
+  let semNome = 0
+  const lerChecks = (trecho) => {
+    const re =
+      /(?:constraint\s+"?([a-z0-9_]+)"?\s+)?check\s*\(|drop\s+constraint\s+(?:if\s+exists\s+)?"?([a-z0-9_]+)"?/gi
+    for (const m of trecho.matchAll(re)) {
+      if (m[2]) emVigor.delete(m[2].toLowerCase())
+      else emVigor.set(m[1]?.toLowerCase() ?? `#${semNome++}`, dentroDosParenteses(trecho, m.index + m[0].length))
+    }
+  }
+  const alvo = `(?:public\\.)?"?${tabela}"?`
+  const criacao = new RegExp(`create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?${alvo}\\s*\\(`, 'i').exec(sql)
+  if (criacao) lerChecks(dentroDosParenteses(sql, criacao.index + criacao[0].length))
+  const alteracoes = new RegExp(`alter\\s+table\\s+(?:if\\s+exists\\s+)?(?:only\\s+)?${alvo}\\s[^;]*;`, 'gi')
+  for (const m of sql.matchAll(alteracoes)) lerChecks(m[0])
+  return [...emVigor.values()]
+}
+
+/** `like` do SQL como expressão regular (só `%` e `_`). */
+const likeParaRegex = (padrao) =>
+  new RegExp(
+    `^${[...padrao].map((c) => (c === '%' ? '.*' : c === '_' ? '.' : c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('')}$`,
+    's',
+  )
+
+/**
+ * Alteração de teste com valor que fere um check (`caso.alteracao`): cada coluna precisa de um check em vigor que a
+ * cite; e, quando o check tem `coluna like '...'`, o valor de teste não pode casar com o padrão (senão gravaria).
+ * @returns {string[]} problemas
+ */
+export function conferirAlteracaoSegura(texto, caso) {
+  const checks = checksDaTabela(texto, caso.tabela)
+  const problemas = []
+  for (const [coluna, valor] of Object.entries(caso.alteracao)) {
+    const citam = checks.filter((c) => new RegExp(`\\b${coluna}\\b`, 'i').test(c))
+    if (!citam.length) {
+      problemas.push(
+        `${caso.tabela}: nenhum check em vigor nas migrações cita "${coluna}"; a alteração de teste GRAVARIA`,
+      )
+      continue
+    }
+    for (const c of citam) {
+      for (const m of c.matchAll(new RegExp(`\\b${coluna}\\s+like\\s+'([^']*)'`, 'gi'))) {
+        if (likeParaRegex(m[1]).test(String(valor))) {
+          problemas.push(
+            `${caso.tabela}: o valor de teste de "${coluna}" passa no check (like '${m[1]}'); a alteração GRAVARIA`,
+          )
+        }
+      }
+    }
+  }
+  return problemas
+}
+
 /**
  * Garante que as escritas do caso NUNCA gravam (a homologação não desfaz escritas):
  *   - `colunaNula` existe, é obrigatória (not null) e não é gerada: pôr nulo falha em vez de gravar;
@@ -187,7 +276,16 @@ export function conferirEscritasSeguras(texto, caso) {
   if (!colunas) return [`${caso.tabela}: não achei o create table nas migrações para conferir a coluna de teste`]
   const problemas = []
   const alvo = colunas.get(caso.colunaNula)
-  if (!alvo) problemas.push(`${caso.tabela}: colunaNula "${caso.colunaNula}" não existe no create table`)
+  if (caso.alteracao) {
+    // Alteração com valor que fere um check da tabela, quando as colunas que se podem alterar aceitam nulo (T-66:
+    // modelos_documento). Exige o motivo escrito, colunas que existem e um check em vigor que recuse o valor. A
+    // colunaNula não é usada na alteração, então não é conferida.
+    if (!String(caso.alteracaoSegura ?? '').trim())
+      problemas.push(`${caso.tabela}: "alteracao" sem "alteracaoSegura" (o motivo de a alteração nunca gravar)`)
+    const inexistentes = Object.keys(caso.alteracao).filter((c) => !colunas.has(c))
+    for (const coluna of inexistentes) problemas.push(`${caso.tabela}: coluna "${coluna}" da alteração não existe`)
+    if (!inexistentes.length) problemas.push(...conferirAlteracaoSegura(texto, caso))
+  } else if (!alvo) problemas.push(`${caso.tabela}: colunaNula "${caso.colunaNula}" não existe no create table`)
   else if (!alvo.naoNula) {
     problemas.push(`${caso.tabela}: colunaNula "${caso.colunaNula}" aceita nulo; a alteração de teste GRAVARIA`)
   } else if (alvo.gerada) problemas.push(`${caso.tabela}: colunaNula "${caso.colunaNula}" é gerada`)
