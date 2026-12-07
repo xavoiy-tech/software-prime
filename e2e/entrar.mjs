@@ -1,10 +1,10 @@
 // Entrada no sistema, igual para todos os testes de tela (T-132).
-// A homologação às vezes demora mais de 5 s (várias execuções do CI ao mesmo tempo). A espera é maior, mas uma
+// Com várias execuções do CI ao mesmo tempo a homologação passa de 20 s por teste. A espera é maior, mas uma
 // recusa do login falha na hora e a falha diz o que o servidor respondeu (429 = limite de tentativas).
 import { expect } from '@playwright/test'
 
 /** Quanto esperar a homologação responder; o playwright.config.mjs usa o mesmo valor em todas as conferências. */
-export const ESPERA = 20_000
+export const ESPERA = 30_000
 
 /** Só preenche e envia a tela de entrada. Para quem espera ser recusado. */
 export async function enviarLogin(page, usuario, senha) {
