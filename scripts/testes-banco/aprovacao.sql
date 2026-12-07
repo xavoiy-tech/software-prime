@@ -372,7 +372,19 @@ begin
   perform public._t_igual('janela: repetir não duplica', public.confirmar_job_criado(v_jB) ->> 'avisos_criados', '0');
   reset role;
   perform public._t_igual('janela: total de avisos', (select count(*) from public.avisos where job_id = v_jB)::text, v_qtd_fin::text);
-  perform public._t_igual('janela: coordenação limpou as observações', (select coalesce(obs, '-') from public.orcamentos where id = v_oB), '-');
+  -- Observação em branco (omitida, vazia ou só espaços) mantém o texto; preenchida substitui só a dela.
+  perform public._t_igual('janela: chamada só com o job mantém as observações',
+    (select obs || '|' || obs_faturamento from public.orcamentos where id = v_oB), 'Observação para a execução|Observação para o financeiro');
+  perform public._t_como('coordenacao');
+  perform public.confirmar_job_criado(v_jB, '', '   ');
+  reset role;
+  perform public._t_igual('janela: observações em branco mantêm o texto',
+    (select obs || '|' || obs_faturamento from public.orcamentos where id = v_oB), 'Observação para a execução|Observação para o financeiro');
+  perform public._t_como('coordenacao');
+  perform public.confirmar_job_criado(v_jB, null, '  Nova para o financeiro ');
+  reset role;
+  perform public._t_igual('janela: preenchida substitui só a dela',
+    (select obs || '|' || obs_faturamento from public.orcamentos where id = v_oB), 'Observação para a execução|Nova para o financeiro');
   perform public._t_como('comercial');
   perform public._t_erra(format('select public.confirmar_job_criado(%L::uuid)', v_jB), 'Depois de fechada a janela');
   perform public._t_erra(format('select public.confirmar_job_criado(%L::uuid)', v_jB), '[42501]');
