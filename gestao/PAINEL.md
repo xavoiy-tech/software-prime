@@ -126,7 +126,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-115 | Janela do orçamento abre com dados antigos guardados no navegador | fix | 2 | media | concluida |  | #71 | 2026-12-07 |
 | T-116 | Botão Alocar agora depois de aprovar o orçamento | feat | 3 | media | concluida |  | #75 | 2026-12-07 |
 | T-117 | Ajustes de aviso e botoes na divisao em partes (4 detalhes da revisao do PR 80, na spec T-71) | fix | 3 | facil | backlog |  |  | 2026-12-07 |
-| T-118 | Certificada sem FIN (TRD, REV, CERT) | fix | 3 | media | em-revisao | [spec](tarefas/T-118.md) | #81 | 2026-12-07 |
+| T-118 | Certificada sem FIN (TRD, REV, CERT) | fix | 3 | media | concluida | [spec](tarefas/T-118.md) | #81 | 2026-12-07 |
 | T-119 | Executor pausa o próprio serviço | feat | 4 | dificil | concluida | [spec](tarefas/T-119.md) | #82 | 2026-12-07 |
 | T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | bloqueada | [spec](tarefas/T-120.md) |  | 2026-12-07 |
 | T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | backlog | [spec](tarefas/T-121.md) |  | 2026-12-07 |
