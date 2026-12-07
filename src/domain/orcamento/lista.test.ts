@@ -33,6 +33,7 @@ const entrada = (validar: OrcamentoParaValidar, resto: Partial<EntradaDaLista> =
   totaisPorOpcao: [10000],
   previa: false,
   documentoFinalEm: null,
+  documentoFinalNoJobEm: null,
   valorRevisto: false,
   ...resto,
 })
@@ -77,6 +78,8 @@ describe('status e aba da linha', () => {
     expect(l?.aguardandoDocumentoFinal).toBe(true)
     const comDocumento = entrada(o, { previa: true, documentoFinalEm: '2026-12-02T10:00:00Z' })
     expect(linhaDaLista(comDocumento, ctx)?.aguardandoDocumentoFinal).toBe(false)
+    const confirmadoNoJob = entrada(o, { previa: true, documentoFinalNoJobEm: '2026-12-03T10:00:00Z' })
+    expect(linhaDaLista(confirmadoNoJob, ctx)?.aguardandoDocumentoFinal).toBe(false)
   })
 
   it('arquivado não aparece na lista', () => {

@@ -51,7 +51,9 @@ export function useOrcamentosDaLista() {
 }
 
 export interface JobDoOrcamento {
+  id: string
   numero: number | null
+  documentoFinalRecebidoEm: string | null
   aprovadoEm: string
 }
 
@@ -67,12 +69,19 @@ export function useJobsDosOrcamentos() {
       for (let de = 0; ; de += TAMANHO_PAGINA) {
         const { data, error } = await supabase
           .from('jobs')
-          .select('id, orcamento_id, numero, aprovado_em')
+          .select('id, orcamento_id, numero, aprovado_em, documento_final_recebido_em')
           .is('aprovacao_desfeita_em', null)
           .order('id')
           .range(de, de + TAMANHO_PAGINA - 1)
         if (error) throw error
-        for (const j of data) porOrcamento.set(j.orcamento_id, { numero: j.numero, aprovadoEm: j.aprovado_em })
+        for (const j of data) {
+          porOrcamento.set(j.orcamento_id, {
+            id: j.id,
+            numero: j.numero,
+            aprovadoEm: j.aprovado_em,
+            documentoFinalRecebidoEm: j.documento_final_recebido_em,
+          })
+        }
         if (data.length < TAMANHO_PAGINA) break
       }
       return porOrcamento

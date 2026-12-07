@@ -29,6 +29,7 @@ import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
 import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { ResumoDoJob } from './ResumoDoJob'
 
 interface LinhaDaTabela {
   job: JobDaLista
@@ -38,7 +39,7 @@ interface LinhaDaTabela {
 /**
  * Aba Jobs (T-68, N-36): lista dos jobs, uma linha por item. Coordenação vê processos e executores; comercial e
  * financeiro veem o status simplificado (docs/03). O executor não lê jobs (RLS) e volta ao início. Sem valores.
- * Abrir o job (alocar, prazo, liberar) é das tarefas N-37 e N-38; aqui as linhas não abrem nada.
+ * Clicar na linha abre o resumo só de leitura (T-69); a janela para alocar da coordenação é da N-38.
  */
 export function Jobs() {
   const { pessoa } = useAuth()
@@ -53,6 +54,7 @@ export function Jobs() {
   const [filtro, setFiltro] = useState<FiltroDeJobs>('andamento')
   const [busca, setBusca] = useState('')
   const [ordem, setOrdem] = useState<OrdemDeJobs | null>(null)
+  const [aberto, setAberto] = useState<string | null>(null)
   const abertos = useJobsDaLista(false)
   // O histórico de liberados só é buscado em "Liberados" e "Todos".
   const liberados = useJobsDaLista(true, filtro === 'liberados' || filtro === 'todos')
@@ -254,6 +256,7 @@ export function Jobs() {
           colunas={colunas}
           linhas={linhas}
           chave={(l) => l.linha.chave}
+          aoClicarLinha={(l) => setAberto(l.job.id)}
           vazio={
             carregandoLiberados
               ? 'Carregando os jobs liberados...'
@@ -261,6 +264,7 @@ export function Jobs() {
           }
         />
       </section>
+      {aberto && <ResumoDoJob jobId={aberto} aoFechar={() => setAberto(null)} />}
     </>
   )
 }
