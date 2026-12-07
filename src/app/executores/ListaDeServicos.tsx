@@ -8,6 +8,8 @@ import { type GrupoDaFila, type LinhaDaTela, ROTULO_DA_SITUACAO } from '@/domain
 
 interface Props {
   grupos: GrupoDaFila[]
+  /** "Seu prazo" na própria lista; "Prazo" na de outra pessoa. */
+  tituloDoPrazo: string
   aoAbrir: (jobId: string) => void
   /** Botão da linha. */
   acao: (linha: LinhaDaTela) => ReactNode
@@ -20,7 +22,7 @@ interface Props {
 // Clique em botão ou campo dentro da linha não a abre.
 const INTERATIVO = 'button, a, input, select, textarea, label'
 
-export function ListaDeServicos({ grupos, aoAbrir, acao, palavras, naSituacao }: Props) {
+export function ListaDeServicos({ grupos, tituloDoPrazo, aoAbrir, acao, palavras, naSituacao }: Props) {
   if (grupos.length === 0) return <p className="vazio">Nenhum serviço atribuído.</p>
 
   const clicar = (jobId: string) => (e: MouseEvent<HTMLTableRowElement>) => {
@@ -48,7 +50,7 @@ export function ListaDeServicos({ grupos, aoAbrir, acao, palavras, naSituacao }:
             <th className="num" scope="col">
               Palavras
             </th>
-            <th scope="col">Seu prazo</th>
+            <th scope="col">{tituloDoPrazo}</th>
             <th scope="col">Situação</th>
             <th scope="col">
               <span className="so-leitor">Ação</span>
@@ -83,7 +85,7 @@ export function ListaDeServicos({ grupos, aoAbrir, acao, palavras, naSituacao }:
                 <td className="num" data-rotulo="Palavras">
                   {palavras(l)}
                 </td>
-                <td data-rotulo="Seu prazo">
+                <td data-rotulo={tituloDoPrazo}>
                   <PrazoDaLinha linha={l} />
                 </td>
                 <td data-rotulo="Situação">

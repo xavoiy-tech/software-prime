@@ -6,15 +6,16 @@ import {
   argumentosDaCoordenacao,
   type BotaoDaCoordenacao,
   botoesDaCoordenacao,
+  confirmacaoDaConclusao,
   mensagemDaCoordenacao,
   type QuemOlha,
+  textosDaLista,
 } from '@/domain/job/filaDaCoordenacao'
 import {
   type AcaoDaLinha,
   argumentosDeConcluir,
   argumentosDeIniciar,
   argumentosDeRetomar,
-  EXPLICACAO_DA_LISTA,
   type LinhaDaTela,
   mensagemDepoisDaAcao,
   mensagemParaQuemOlha,
@@ -38,6 +39,7 @@ import {
   useServicosEmTempoReal,
 } from '@/lib/meusServicos'
 import { HistoricoDoExecutor } from './HistoricoDoExecutor'
+import { JanelaDeConfirmacao } from './JanelaDeConfirmacao'
 import { JanelaDePalavras } from './JanelaDePalavras'
 import { ListaDeServicos } from './ListaDeServicos'
 
@@ -192,6 +194,12 @@ function Servicos({
         return
       }
     }
+    // Serviço de outra pessoa: nada é gravado antes de confirmar na janela.
+    if (acao === 'concluir' && !propria) {
+      setErroDaJanela(null)
+      setJanela(linha.chave)
+      return
+    }
     void executar(acao, linha.chave, false)
   }
 
@@ -199,6 +207,10 @@ function Servicos({
     tela.grupos
       .flatMap((grupo) => grupo.linhas.map((linha) => ({ grupo, linha })))
       .find((x) => x.linha.chave === janela) ?? null
+  const confirmacao = alvo ? confirmacaoDaConclusao(resposta, pessoaId, quemOlhaId, alvo.linha, digitado) : null
+  // A janela de palavras serve à própria lista e, na alheia, ao serviço com mais de um campo.
+  const pedePalavras = propria || alvo?.linha.campos.modo === 'janela'
+  const textos = textosDaLista(propria)
 
   const botoesDaSituacao = (botoes: BotaoDaCoordenacao[], chave: string) =>
     botoes.length > 0 && (
@@ -234,7 +246,7 @@ function Servicos({
       <section className="card bloco">
         <h2>Lista de serviços ({tela.total})</h2>
         <p className="nota">
-          {EXPLICACAO_DA_LISTA.map((e, i) => (
+          {textos.explicacao.map((e, i) => (
             <span key={e.situacao}>
               {i > 0 && ' · '}
               <b>{e.situacao}</b>: {e.texto}
@@ -249,6 +261,7 @@ function Servicos({
         )}
         <ListaDeServicos
           grupos={tela.grupos}
+          tituloDoPrazo={textos.tituloDoPrazo}
           aoAbrir={setAberto}
           naSituacao={(linha) => botoesDaSituacao(daCoordenacao.get(linha.chave) ?? [], linha.chave)}
           palavras={(linha) => {
@@ -269,7 +282,10 @@ function Servicos({
                 value={textoDoCampo(campo, digitado)}
                 onChange={(e) => digitar(campo.chave, e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') acionar(linha)
+                  if (e.key !== 'Enter') return
+                  // Sem isto o mesmo Enter acionaria o botão da janela que abre.
+                  e.preventDefault()
+                  acionar(linha)
                 }}
               />
             )
@@ -292,18 +308,29 @@ function Servicos({
 
       <HistoricoDoExecutor pessoaId={pessoaId} hoje={diaDeHoje} catalogo={catalogo} />
 
-      {janela && (
-        <JanelaDePalavras
-          alvo={alvo}
-          propria={propria}
-          digitado={digitado}
-          aoDigitar={digitar}
-          aoConcluir={() => void executar('concluir', janela, true)}
-          aoFechar={() => setJanela(null)}
-          enviando={enviando}
-          erro={erroDaJanela}
-        />
-      )}
+      {janela &&
+        (pedePalavras ? (
+          <JanelaDePalavras
+            alvo={alvo}
+            propria={propria}
+            confirmacao={confirmacao}
+            digitado={digitado}
+            aoDigitar={digitar}
+            aoConcluir={() => void executar('concluir', janela, true)}
+            aoFechar={() => setJanela(null)}
+            enviando={enviando}
+            erro={erroDaJanela}
+          />
+        ) : (
+          <JanelaDeConfirmacao
+            alvo={alvo}
+            confirmacao={confirmacao}
+            aoConfirmar={() => void executar('concluir', janela, true)}
+            aoFechar={() => setJanela(null)}
+            enviando={enviando}
+            erro={erroDaJanela}
+          />
+        ))}
       {aberto && abrirJob(aberto, () => setAberto(null), { resposta, hoje: diaDeHoje, catalogo })}
     </>
   )

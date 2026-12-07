@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react'
 import { Botao, CampoTexto, GradeFormulario, Janela } from '@/app/ui'
+import type { ConfirmacaoDaConclusao } from '@/domain/job/filaDaCoordenacao'
 import {
   avisoDaJanelaSemCampos,
   type CampoDePalavra,
@@ -12,13 +13,16 @@ import {
 } from '@/domain/job/meusServicos'
 
 // Janela "Concluir <sigla>" (T-79 R9): pede as palavras quando há dois ou mais arquivos, ou um total só. O que foi
-// digitado fica com quem abriu a janela, então a releitura da lista não apaga nada.
+// digitado fica com quem abriu a janela, então a releitura da lista não apaga nada. Na lista de outra pessoa (T-82)
+// a janela avisa o que será gravado e só o botão de confirmar grava: Enter não envia.
 
 interface Props {
   /** Nulo = o serviço saiu da lista enquanto a janela estava aberta; sem campos = mudou (ex.: pausado). */
   alvo: { grupo: GrupoDaFila; linha: LinhaDaTela } | null
   /** Quem olha é a dona da lista (falso = a coordenação, T-82). */
   propria: boolean
+  /** Avisos e texto do botão quando o serviço é de outra pessoa; nulo na própria lista. */
+  confirmacao: ConfirmacaoDaConclusao | null
   digitado: PalavrasDigitadas
   aoDigitar: (chave: string, texto: string) => void
   aoConcluir: () => void
@@ -28,7 +32,7 @@ interface Props {
 }
 
 export function JanelaDePalavras(props: Props) {
-  const { alvo, propria, digitado, aoDigitar, aoConcluir, aoFechar, enviando, erro } = props
+  const { alvo, propria, confirmacao, digitado, aoDigitar, aoConcluir, aoFechar, enviando, erro } = props
   const campos: CampoDePalavra[] = alvo?.linha.campos.modo === 'janela' ? alvo.linha.campos.campos : []
 
   function enviar(e: FormEvent) {
@@ -67,9 +71,12 @@ export function JanelaDePalavras(props: Props) {
               rotulo={c.rotulo}
               inputMode="numeric"
               autoComplete="off"
-              autoFocus={i === 0}
+              autoFocus={propria && i === 0}
               value={textoDoCampo(c, digitado)}
               onChange={(e) => aoDigitar(c.chave, e.target.value)}
+              onKeyDown={(e) => {
+                if (!propria && e.key === 'Enter') e.preventDefault()
+              }}
             />
           ))}
         </GradeFormulario>
@@ -81,6 +88,11 @@ export function JanelaDePalavras(props: Props) {
             <p className="nota">{NOTA_DAS_PALAVRAS}</p>
           </>
         )}
+        {confirmacao?.avisos.map((a) => (
+          <p key={a} className="aviso-texto">
+            {a}
+          </p>
+        ))}
         {erro && (
           <p className="erro" role="alert">
             {erro}
@@ -89,7 +101,7 @@ export function JanelaDePalavras(props: Props) {
         <div className="acoes">
           <Botao onClick={aoFechar}>Cancelar</Botao>
           <Botao type="submit" variante="primario" disabled={enviando}>
-            Concluir
+            {confirmacao?.botao ?? 'Concluir'}
           </Botao>
         </div>
       </form>

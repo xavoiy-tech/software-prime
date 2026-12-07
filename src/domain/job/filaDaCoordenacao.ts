@@ -14,8 +14,18 @@
 import type { Perfil } from '../equipe'
 import { filaDoExecutor, type LinhaDaFila } from '../fila'
 import type { Resultado } from '../partes'
-import { acoesDaParte } from '../trabalho'
-import { chaveDaLinha, localizarLinha, MSG_SAIU_DA_LISTA_DE_OUTRA } from './meusServicos'
+import { acoesDaParte, proximasDepoisDeConcluir } from '../trabalho'
+import {
+  type CampoDePalavra,
+  chaveDaLinha,
+  EXPLICACAO_DA_LISTA,
+  type LinhaDaTela,
+  lerPalavras,
+  localizarLinha,
+  MSG_SAIU_DA_LISTA_DE_OUTRA,
+  type PalavrasDigitadas,
+  textoDoCampo,
+} from './meusServicos'
 import { jobsDasMinhasTarefas, type RespostaMinhasTarefas } from './minhasTarefas'
 
 export type AcaoDaCoordenacao = 'pausar' | 'priorizar' | 'tirar_prioridade'
@@ -113,4 +123,76 @@ export function mensagemDaCoordenacao(
   if (acao === 'pausar') return `${servico} pausado`
   if (acao === 'priorizar') return `${servico} passou na frente`
   return `Prioridade retirada de ${servico}`
+}
+
+// ---------------------------------------------------------------------------
+// Textos da lista de outra pessoa
+
+/** Na lista alheia nada é "seu" nem "você": quem lê não é a dona do serviço. */
+export function textosDaLista(propria: boolean): {
+  tituloDoPrazo: string
+  explicacao: readonly { situacao: string; texto: string }[]
+} {
+  if (propria) return { tituloDoPrazo: 'Seu prazo', explicacao: EXPLICACAO_DA_LISTA }
+  return {
+    tituloDoPrazo: 'Prazo',
+    explicacao: EXPLICACAO_DA_LISTA.map((e) =>
+      e.situacao === 'Em andamento' ? { ...e, texto: 'já foi iniciado; clique em Concluir ao terminar' } : e,
+    ),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Confirmação antes de concluir o serviço de outra pessoa (revisão do PR #76)
+
+export interface ConfirmacaoDaConclusao {
+  avisos: string[]
+  /** "Doc. 01: 750 palavras (sugestão)": o que será gravado do campo que fica na própria linha. */
+  contagens: string[]
+  botao: string
+}
+
+/** O campo ainda mostra o número que o sistema sugeriu. */
+const ehSugestao = (campo: CampoDePalavra, digitado: PalavrasDigitadas): boolean =>
+  campo.sugerido !== '' && textoDoCampo(campo, digitado) === campo.sugerido
+
+function contagemDoCampo(campo: CampoDePalavra, digitado: PalavrasDigitadas): string {
+  const palavras = lerPalavras(textoDoCampo(campo, digitado))
+  const onde = campo.posicao === null ? 'Total' : `Doc. ${campo.posicao}`
+  const sugestao = ehSugestao(campo, digitado) ? ' (sugestão)' : ''
+  return `${onde}: ${palavras === null ? '—' : palavras.toLocaleString('pt-BR')} palavras${sugestao}`
+}
+
+/**
+ * Concluir o serviço de outra pessoa não se desfaz (reabrir é a T-72): a tela pede confirmação antes de gravar.
+ * Nulo = não precisa (é a própria lista, como em "Meus serviços") ou o serviço saiu da lista.
+ */
+export function confirmacaoDaConclusao(
+  r: RespostaMinhasTarefas,
+  pessoaVistaId: string,
+  quemOlhaId: string,
+  linha: LinhaDaTela,
+  digitado: PalavrasDigitadas,
+): ConfirmacaoDaConclusao | null {
+  if (pessoaVistaId === quemOlhaId) return null
+  const x = localizarLinha(r, pessoaVistaId, linha.chave)
+  if (!x) return null
+  const nome = r.pessoas.find((p) => p.id === pessoaVistaId)?.nome ?? 'outra pessoa'
+  const campos =
+    linha.campos.modo === 'nenhum' ? [] : linha.campos.modo === 'linha' ? [linha.campos.campo] : linha.campos.campos
+
+  const avisos = [`Este serviço é de ${nome}. Hoje não dá para desfazer a conclusão.`]
+  if (proximasDepoisDeConcluir(x.job, x.linha.parteId).finConcluida) {
+    avisos.push('A finalização também será concluída.')
+  }
+  if (campos.some((c) => ehSugestao(c, digitado))) {
+    avisos.push('A contagem sugerida será gravada como a contagem real. Confira antes de confirmar.')
+  } else if (campos.length > 0) {
+    avisos.push('A contagem informada será gravada como a contagem real.')
+  }
+  return {
+    avisos,
+    contagens: linha.campos.modo === 'linha' ? [contagemDoCampo(linha.campos.campo, digitado)] : [],
+    botao: `Confirmar: concluir por ${nome}`,
+  }
 }

@@ -12,10 +12,9 @@ import type { DataISO } from '../diasUteis'
 import { type Funcao, type PessoaEquipe, separarEquipe } from '../equipe'
 import {
   cargaDaEquipe,
-  type EtapaDaFila,
   type FaixaDeCarga,
   type JobParaFila,
-  type ParteDaFila,
+  palavrasDaParte,
   partesSemExecutor,
   textoDaRodada,
 } from '../fila'
@@ -26,7 +25,6 @@ export const VAZIO_DO_RESUMO = 'Cadastre a equipe em Executores Internos.'
 export const VAZIO_SEM_EXECUTOR = 'Todos os processos em aberto têm executor.'
 
 const numero = (n: number): string => n.toLocaleString('pt-BR')
-const positivo = (n: number | null): number | null => (n !== null && n > 0 ? n : null)
 
 /** Quem entra no seletor e no resumo: internos ativos que participam da execução, na ordem do cadastro. */
 export function pessoasDaExecucao<T extends PessoaEquipe>(pessoas: readonly T[], funcoes: readonly Funcao[]): T[] {
@@ -114,16 +112,6 @@ export interface LinhaSemExecutor {
   }
 }
 
-/**
- * Palavras da parte como a fila conta (`palavrasDaParte` de fila.ts, R8): etapa dividida usa as da parte; etapa
- * inteira, as da parte e depois as do item.
- */
-function palavrasDa(etapa: EtapaDaFila, parte: ParteDaFila): number | null {
-  const inteira = etapa.partes.length === 1 && parte.arquivoIds.length === 0 && parte.parcialNumero === null
-  if (!inteira) return positivo(parte.palavras)
-  return positivo(parte.palavras) ?? positivo(etapa.palavrasPadrao)
-}
-
 /** Texto nulo por último. */
 const cmpPrazo = (a: string | null, b: string | null): number =>
   a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1
@@ -145,7 +133,7 @@ export function linhasSemExecutor(
       const doJob = dados.get(s.jobId)
       if (!job || !etapa || !parte || !doJob) return []
       const item = doJob.linhas.find((l) => l.itemId === etapa.itemId)
-      const palavras = palavrasDa(etapa, parte)
+      const palavras = palavrasDaParte(etapa, parte)
       const linha: LinhaSemExecutor = {
         chave: parte.id,
         jobId: job.id,
@@ -156,7 +144,7 @@ export function linhasSemExecutor(
         sigla: s.etapaCod,
         rodada: textoDaRodada(etapa.rodada, etapa.correcao),
         rotulo: s.rotulo,
-        palavras: palavras === null ? '—' : numero(palavras),
+        palavras: palavras !== null && palavras > 0 ? numero(palavras) : '—',
         // `row` l. 725: o prazo da parte; sem ele, o de entrega do job; a marca F/I é a do job.
         prazo: {
           data: parte.prazo || job.prazo,

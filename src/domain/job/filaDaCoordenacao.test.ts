@@ -3,13 +3,16 @@ import type { CatalogoIdiomas } from '../orcamento/item'
 import {
   argumentosDaCoordenacao,
   botoesDaCoordenacao,
+  confirmacaoDaConclusao,
   DICA_SERVICO_INTEIRO,
   mensagemDaCoordenacao,
   type QuemOlha,
+  textosDaLista,
 } from './filaDaCoordenacao'
 import {
   argumentosDeRetomar,
   avisoDaJanelaSemCampos,
+  EXPLICACAO_DA_LISTA,
   MSG_SAIU_DA_LISTA,
   MSG_SAIU_DA_LISTA_DE_OUTRA,
   mensagemDepoisDaAcao,
@@ -250,6 +253,83 @@ describe('argumentos e mensagens (T-82 R8)', () => {
     expect(mensagemParaQuemOlha(MSG_SAIU_DA_LISTA, true)).toBe(MSG_SAIU_DA_LISTA)
     expect(avisoDaJanelaSemCampos(null, false)).toBe('Este serviço não está mais na lista.')
     expect(avisoDaJanelaSemCampos(null)).toBe(MSG_SAIU_DA_LISTA)
+  })
+})
+
+describe('confirmação antes de concluir o serviço de outra pessoa', () => {
+  const linhaDe = (r: RespostaMinhasTarefas, chave = 'p1') => {
+    const linha = telaDaFila(r, 'ana', 'coordenacao', HOJE, CATALOGO, 'coord')
+      .grupos.flatMap((g) => g.linhas)
+      .find((l) => l.chave === chave)
+    if (!linha) throw new Error(`linha ${chave} não está na tela`)
+    return linha
+  }
+  const dono = 'Este serviço é de Ana Exemplo. Hoje não dá para desfazer a conclusão.'
+  const preparacao = (): RespostaMinhasTarefas => {
+    const r = resposta(job({ itens: [item([arquivo('a1', 0)])], partes: [parte('p1', 'e1', iniciada)] }))
+    return { ...r, tipos_etapa: r.tipos_etapa.map((t) => ({ ...t, exige_palavras: true })) }
+  }
+
+  it('sem palavras: diz de quem é e que não se desfaz', () => {
+    const r = comParte(iniciada)
+    expect(confirmacaoDaConclusao(r, 'ana', 'coord', linhaDe(r), {})).toEqual({
+      avisos: [dono],
+      contagens: [],
+      botao: 'Confirmar: concluir por Ana Exemplo',
+    })
+  })
+
+  it('na própria lista não pede confirmação', () => {
+    const r = comParte(iniciada)
+    expect(confirmacaoDaConclusao(r, 'ana', 'ana', linhaDe(r), {})).toBeNull()
+  })
+
+  it('preparação: mostra que a contagem sugerida será gravada como real', () => {
+    const r = preparacao()
+    const c = confirmacaoDaConclusao(r, 'ana', 'coord', linhaDe(r), {})
+    expect(c?.contagens).toEqual(['Doc. 01: 100 palavras (sugestão)'])
+    expect(c?.avisos).toEqual([
+      dono,
+      'A contagem sugerida será gravada como a contagem real. Confira antes de confirmar.',
+    ])
+  })
+
+  it('preparação com o número digitado: não chama de sugestão', () => {
+    const r = preparacao()
+    const c = confirmacaoDaConclusao(r, 'ana', 'coord', linhaDe(r), { 'p1:a1': '1250' })
+    expect(c?.contagens).toEqual(['Doc. 01: 1.250 palavras'])
+    expect(c?.avisos).toEqual([dono, 'A contagem informada será gravada como a contagem real.'])
+  })
+
+  it('revisão em que o revisor também finaliza: avisa que a finalização vai junto', () => {
+    const r = resposta(
+      job({
+        etapas: [{ ...etapa('e1', 1, 'REV'), revisor_finaliza: true }, etapa('e2', 2, 'FIN')],
+        partes: [parte('p1', 'e1', iniciada), parte('p2', 'e2')],
+      }),
+    )
+    expect(confirmacaoDaConclusao(r, 'ana', 'coord', linhaDe(r), {})?.avisos).toEqual([
+      dono,
+      'A finalização também será concluída.',
+    ])
+  })
+
+  it('serviço que saiu da lista não tem o que confirmar', () => {
+    const r = comParte(iniciada)
+    expect(confirmacaoDaConclusao(r, 'ana', 'coord', { ...linhaDe(r), chave: 'p9' }, {})).toBeNull()
+  })
+})
+
+describe('textos da lista', () => {
+  it('na própria lista ficam como em "Meus serviços"', () => {
+    expect(textosDaLista(true)).toEqual({ tituloDoPrazo: 'Seu prazo', explicacao: EXPLICACAO_DA_LISTA })
+  })
+
+  it('na lista de outra pessoa não há "seu" nem "você"', () => {
+    const textos = textosDaLista(false)
+    expect(textos.tituloDoPrazo).toBe('Prazo')
+    expect(textos.explicacao.map((e) => e.situacao)).toEqual(EXPLICACAO_DA_LISTA.map((e) => e.situacao))
+    expect(JSON.stringify(textos)).not.toMatch(/você|Seu /)
   })
 })
 
