@@ -755,6 +755,55 @@ describe('preço sugerido pela tabela do cliente', () => {
     expect(r.orc.itens[0].precoSugerido).toBe(400000)
   })
 
+  describe('troca de cliente com dois destinos de preços diferentes', () => {
+    const tabelaPorIdioma = (en: number, es: number | null) => ({
+      moeda: 'BRL' as const,
+      precos: [['en', en], ...(es === null ? [] : [['es', es]])].map(([idiomaDestino, valor]) => ({
+        servico: 'simples',
+        direcao: 'versao',
+        idiomaOrigem: null,
+        idiomaDestino,
+        unidade: 'palavra',
+        valor,
+      })) as PrecoCliente[],
+    })
+    const A = tabelaPorIdioma(1000, 1200)
+    const B = tabelaPorIdioma(2000, 2500)
+    const doisDestinos = () => {
+      const base = bloco('simples', 'pt', 'en')
+      const item: ItemGravavel = {
+        ...base,
+        destinos: [base.destinos[0], { ...base.destinos[0], id: 'd2', idioma: 'es' }],
+      }
+      return estado([item])
+    }
+    const trocar = (e: EstadoDoFormulario, de: typeof A, para: typeof A | null) =>
+      aplicarPrecosDoCliente(e, { cliente: para, catalogo, anterior: { estado: e, cliente: de } }).estado
+
+    it('cada destino que ainda era sugestão recebe o preço do novo cliente', () => {
+      const e1 = aplicar(doisDestinos(), A)
+      expect([preco(e1, 0, 0), preco(e1, 0, 1)]).toEqual([1000, 1200])
+      const e2 = trocar(e1, A, B)
+      expect([preco(e2, 0, 0), preco(e2, 0, 1)]).toEqual([2000, 2500])
+    })
+
+    it('o preço digitado em um dos destinos nunca é trocado', () => {
+      const e1 = aplicar(doisDestinos(), A)
+      const digitado = mudarPrecoDoDestino(e1, 0, 1, 'preco', 1234).estado
+      const e2 = trocar(digitado, A, B)
+      expect([preco(e2, 0, 0), preco(e2, 0, 1)]).toEqual([2000, 1234])
+    })
+
+    it('novo cliente sem preço para o destino: a sugestão antiga sai e o digitado fica', () => {
+      const e1 = aplicar(doisDestinos(), A)
+      const digitado = mudarPrecoDoDestino(e1, 0, 0, 'preco', 777).estado
+      const e2 = trocar(digitado, A, tabelaPorIdioma(2000, null))
+      expect([preco(e2, 0, 0), preco(e2, 0, 1)]).toEqual([777, null])
+      const e3 = trocar(e1, A, null)
+      expect([preco(e3, 0, 0), preco(e3, 0, 1)]).toEqual([null, null])
+    })
+  })
+
   it('tabela do cliente em US$ com orçamento em R$ não sugere', () => {
     const e = estado([bloco('simples', 'en', 'pt')])
     expect(aplicar(e, tabela('USD'))).toBe(e)

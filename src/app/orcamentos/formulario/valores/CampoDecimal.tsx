@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Rotulado } from '@/app/ui/Campos'
 
 interface Leitura {
@@ -35,10 +35,13 @@ export function CampoDecimal({
   const id = useId()
   const [texto, setTexto] = useState(valor === null ? '' : formatar(valor))
   const [erro, setErro] = useState<string | null>(null)
+  const emFoco = useRef(false)
 
   // Valor mudado por fora (sugestão do cliente, carregar): mostra o novo; texto inválido fica como está.
   useEffect(() => {
     setTexto((atual) => {
+      // Apagou tudo para digitar de novo: o campo fica vazio (o estado vazio pode valer um padrão, que não entra aqui).
+      if (emFoco.current && atual.trim() === '') return atual
       const lido = ler(atual)
       if (lido.erro === null && lido.valor === valor) return atual
       if (lido.erro !== null && valor === null) return atual
@@ -63,9 +66,14 @@ export function CampoDecimal({
             setErro(lido.erro)
             if (lido.erro === null) aoMudar(lido.valor)
           }}
+          onFocus={() => {
+            emFoco.current = true
+          }}
           onBlur={() => {
+            emFoco.current = false
             const lido = ler(texto)
             if (lido.erro === null && lido.valor !== null) setTexto(formatar(lido.valor))
+            else if (lido.erro === null) setTexto(valor === null ? '' : formatar(valor))
           }}
           {...resto}
         />

@@ -609,43 +609,91 @@ export function chaveDaSugestao(estado: EstadoDoFormulario): string {
   ])
 }
 
+type TabelaDoCliente = { precos: readonly PrecoCliente[]; moeda: Moeda }
+
+/** O estado e o cliente da última vez em que a sugestão foi conferida (para saber o que a tabela anterior sugeria). */
+export interface SugestaoAnterior {
+  estado: EstadoDoFormulario
+  cliente: TabelaDoCliente | null
+}
+
+/**
+ * O preço que a tabela anterior sugeria para este destino (o mesmo item e destino, por id), ou nulo. É isto que
+ * diz se o preço atual ainda é "sugestão" (intocado) ou foi digitado: cada destino tem a sua, não uma só por item.
+ */
+function sugestaoAnteriorDoDestino(
+  anterior: SugestaoAnterior,
+  itemId: string,
+  destinoId: string,
+  catalogo: CatalogoIdiomas,
+): Dezmilesimos | null {
+  const { estado, cliente } = anterior
+  if (!cliente?.precos.length) return null
+  const it = estado.orc.itens.find((x) => x.id === itemId)
+  const k = it?.destinos.findIndex((d) => d.id === destinoId) ?? -1
+  if (!it || k < 0 || it.servico === 'apostilamento' || it.servico === 'interpretacao') return null
+  const dominio = itemDoDominio(it)
+  if (!alvosDoItem(dominio).some((a) => a.indice === k) || vaiParaCotacao(dominio, k, catalogo)) return null
+  return precoSugerido(dominio, precosDoCliente(cliente), estado.orc.moeda, k)?.valor ?? null
+}
+
+/** O preço da formatação que a tabela anterior sugeria para o item, ou nulo. */
+function sugestaoAnteriorDaFormatacao(anterior: SugestaoAnterior, itemId: string): Dezmilesimos | null {
+  const { estado, cliente } = anterior
+  const it = estado.orc.itens.find((x) => x.id === itemId)
+  if (!cliente?.precos.length || !it || it.origemExtraDe || !cobrancaDaFormatacao(it)) return null
+  return precoSugeridoFormatacao(itemDoDominio(it), precosDoCliente(cliente), estado.orc.moeda)?.valor ?? null
+}
+
 /**
  * V3 (T-36 R19–R23): preenche o preço, a unidade e o preço da formatação com o da tabela do cliente, para cada
- * destino que não vai para cotação. Só substitui o preço vazio ou o que ainda é igual à última sugestão
- * (`precoSugerido` do item): o que a pessoa digitou nunca é sobrescrito. Tabela em outra moeda não sugere (R23).
+ * destino que não vai para cotação. Só substitui o preço vazio ou o que ainda é igual ao que a tabela ANTERIOR
+ * sugeria para aquele mesmo destino (cada destino tem a sua sugestão; com a troca de cliente, a tabela do novo
+ * cliente entra onde o preço ainda era sugestão): o que a pessoa digitou nunca é sobrescrito. Sem `anterior` (a
+ * tela acabou de abrir), vale a última sugestão guardada no item. Se o novo cliente não tem preço para o destino, a
+ * sugestão antiga que sobrou é tirada (o campo volta a vazio). Tabela em outra moeda não sugere (R23).
  * Sem nada para mudar devolve o mesmo estado.
  *
- * O preço da formatação só entra quando está vazio (o item guarda uma única "última sugestão", a do serviço).
+ * O preço da formatação segue a mesma regra: entra quando vazio ou ainda igual ao que a tabela anterior sugeria.
  */
 export function aplicarPrecosDoCliente(
   estado: EstadoDoFormulario,
   {
     cliente,
     catalogo,
-  }: { cliente: { precos: readonly PrecoCliente[]; moeda: Moeda } | null; catalogo: CatalogoIdiomas },
+    anterior = null,
+  }: { cliente: TabelaDoCliente | null; catalogo: CatalogoIdiomas; anterior?: SugestaoAnterior | null },
 ): ResultadoDaAcao {
-  if (!cliente?.precos.length) return resultado(estado)
-  const tabela = precosDoCliente(cliente)
+  if (!cliente?.precos.length && !anterior?.cliente?.precos.length) return resultado(estado)
+  const tabela = cliente ? precosDoCliente(cliente) : []
   const moeda = estado.orc.moeda
   let mudou = false
   const itens = estado.orc.itens.map((it) => {
     if (it.servico === 'apostilamento' || it.servico === 'interpretacao') return it
     const dominio = itemDoDominio(it)
     const campo: CampoDePreco = it.servico === 'video' ? 'precoVideo' : 'preco'
-    const anterior = it.precoSugerido
-    let sugestaoDoItem = anterior
+    const guardada = it.precoSugerido
+    let sugestaoDoItem = guardada
     let unidade: 'palavra' | 'lauda' | null = null
     let primeira = true
     const destinos = it.destinos.map((d, k) => {
       if (!alvosDoItem(dominio).some((a) => a.indice === k) || vaiParaCotacao(dominio, k, catalogo)) return d
       const s = precoSugerido(dominio, tabela, moeda, k)
-      const r = aplicarSugestao(d[campo], anterior, s?.valor ?? null)
-      if (s && primeira) {
-        primeira = false
-        sugestaoDoItem = r.sugestao
-        if (r.preco === s.valor && (d[campo] === null || d[campo] === anterior)) unidade = unidadeDeTexto(s.unidade)
+      const antes = anterior ? sugestaoAnteriorDoDestino(anterior, it.id, d.id, catalogo) : guardada
+      let preco: Dezmilesimos | null
+      if (s) {
+        const r = aplicarSugestao(d[campo], antes, s.valor)
+        preco = r.preco
+        if (primeira) {
+          primeira = false
+          sugestaoDoItem = r.sugestao
+          if (r.preco === s.valor && (d[campo] === null || d[campo] === antes)) unidade = unidadeDeTexto(s.unidade)
+        }
+      } else {
+        // Sem sugestão nova: a sugestão antiga que sobrou sai; o que foi digitado fica.
+        preco = anterior && antes !== null && d[campo] === antes ? null : d[campo]
       }
-      return r.preco === d[campo] ? d : { ...d, [campo]: r.preco }
+      return preco === d[campo] ? d : { ...d, [campo]: preco }
     })
     let novo: ItemGravavel = it
     if (destinos.some((d, k) => d !== it.destinos[k])) novo = { ...novo, destinos }
@@ -654,9 +702,12 @@ export function aplicarPrecosDoCliente(
       if (it.servico === 'video' && it.unidadeVideo !== unidade) novo = { ...novo, unidadeVideo: unidade }
       else if (it.servico !== 'video' && it.unidade !== unidade) novo = { ...novo, unidade }
     }
-    if (it.precoFormatacao === null && !it.origemExtraDe && cobrancaDaFormatacao(it)) {
+    if (!it.origemExtraDe && cobrancaDaFormatacao(it)) {
       const f = precoSugeridoFormatacao(dominio, tabela, moeda)
-      if (f) novo = { ...novo, precoFormatacao: f.valor }
+      const fAntes = anterior ? sugestaoAnteriorDaFormatacao(anterior, it.id) : null
+      if (f && (it.precoFormatacao === null || it.precoFormatacao === fAntes))
+        novo = { ...novo, precoFormatacao: f.valor }
+      else if (!f && fAntes !== null && it.precoFormatacao === fAntes) novo = { ...novo, precoFormatacao: null }
     }
     if (novo !== it) mudou = true
     return novo

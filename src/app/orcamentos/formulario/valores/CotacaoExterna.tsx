@@ -52,10 +52,13 @@ function ValorAoCliente({
   const emFoco = useRef(false)
   const [texto, setTexto] = useState(centavos === null ? '' : formatarValor(centavos))
   const [erro, setErro] = useState<string | null>(null)
+  // Sobe a cada saída do campo: mesmo recusada a ação (valor igual), o texto volta ao que vale, sem quadro intermediário.
+  const [saidas, setSaidas] = useState(0)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `saidas` só força a releitura do valor que vale
   useEffect(() => {
     if (!emFoco.current) setTexto(centavos === null ? '' : formatarValor(centavos))
-  }, [centavos])
+  }, [centavos, saidas])
 
   return (
     <Rotulado rotulo={rotulo} erro={erro} id={id}>
@@ -82,8 +85,7 @@ function ValorAoCliente({
             return
           }
           if (lido.centavos !== centavos) aoAplicar(lido.centavos)
-          // Recusada ou arredondada: mostra o que vale agora.
-          setTexto(centavos === null ? '' : formatarValor(centavos))
+          setSaidas((x) => x + 1)
         }}
         {...resto}
       />
