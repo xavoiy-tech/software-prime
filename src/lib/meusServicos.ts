@@ -23,7 +23,26 @@ export function useMinhasTarefas(pessoaId: string) {
   })
 }
 
-/** `mes` nulo = o mais novo com conclusões. Ao trocar de mês, o anterior fica na tela até o novo chegar. */
+/** Marca da função da própria pessoa para os números do alto da tela; nulo = sem função. */
+export function useMarcaDosIndicadores(pessoaId: string) {
+  return useQuery({
+    queryKey: [CHAVE, 'indicadores', pessoaId],
+    queryFn: async (): Promise<boolean | null> => {
+      const { data, error } = await supabase
+        .from('pessoas')
+        .select('funcoes(ve_indicadores_de_carga)')
+        .eq('id', pessoaId)
+        .single()
+      if (error) throw error
+      return data.funcoes?.ve_indicadores_de_carga ?? null
+    },
+  })
+}
+
+/**
+ * `mes` nulo = o mais novo com conclusões. `atual` falso = `data` é a leitura de outro mês (o escolhido está a
+ * caminho ou falhou): serve só para manter a lista de meses na tela.
+ */
 export function useMeuHistorico(pessoaId: string, mes: string | null) {
   const consulta = useQuery({
     queryKey: [CHAVE, 'historico', pessoaId, mes],
@@ -36,7 +55,7 @@ export function useMeuHistorico(pessoaId: string, mes: string | null) {
   })
   const ultimo = useRef<RespostaHistorico>(undefined)
   if (consulta.data) ultimo.current = consulta.data
-  return { data: consulta.data ?? ultimo.current, isError: consulta.isError }
+  return { data: consulta.data ?? ultimo.current, atual: consulta.data !== undefined, isError: consulta.isError }
 }
 
 /** Relê a fila e o histórico. A releitura não apaga o que está na tela. */

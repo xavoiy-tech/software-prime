@@ -30,21 +30,21 @@ export function HistoricoDoExecutor({
         {historico && historico.meses.length > 0 && (
           <CampoSelecao
             rotulo="Mês"
-            value={mes ?? historico.mes ?? ''}
+            value={(consulta.atual ? historico.mes : mes) ?? ''}
             onChange={(e) => setMes(e.target.value)}
             opcoes={historico.meses}
           />
         )}
       </div>
 
-      {!historico ? (
-        consulta.isError ? (
-          <p className="erro" role="alert">
-            Não foi possível carregar o histórico.
-          </p>
-        ) : (
-          <p className="nota">Carregando…</p>
-        )
+      {consulta.isError && (
+        <p className="erro" role="alert">
+          Não foi possível carregar o histórico.
+        </p>
+      )}
+      {/* Sem a leitura do mês escolhido, nada de lista: a de outro mês apareceria sob o nome deste. */}
+      {!historico || !consulta.atual ? (
+        !consulta.isError && <p className="nota">Carregando…</p>
       ) : historico.meses.length === 0 ? (
         <p className="vazio">Ainda não há tarefas concluídas registradas.</p>
       ) : (

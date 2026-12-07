@@ -768,6 +768,7 @@ export type Database = {
           criado_em: string
           nome: string
           ordem: number
+          ve_indicadores_de_carga: boolean
         }
         ComputedFields: never
         Insert: {
@@ -778,6 +779,7 @@ export type Database = {
           criado_em?: string
           nome: string
           ordem: number
+          ve_indicadores_de_carga?: boolean
         }
         Update: {
           administrativa?: boolean
@@ -787,6 +789,7 @@ export type Database = {
           criado_em?: string
           nome?: string
           ordem?: number
+          ve_indicadores_de_carga?: boolean
         }
         Relationships: []
       }

@@ -1,10 +1,10 @@
 import type { FormEvent } from 'react'
 import { Botao, CampoTexto, GradeFormulario, Janela } from '@/app/ui'
 import {
+  avisoDaJanelaSemCampos,
   type CampoDePalavra,
   type GrupoDaFila,
   type LinhaDaTela,
-  MSG_SAIU_DA_LISTA,
   NOTA_DAS_PALAVRAS,
   type PalavrasDigitadas,
   textoDoCampo,
@@ -15,7 +15,7 @@ import {
 // digitado fica com quem abriu a janela, então a releitura da lista não apaga nada.
 
 interface Props {
-  /** Nulo = o serviço saiu da lista enquanto a janela estava aberta. */
+  /** Nulo = o serviço saiu da lista enquanto a janela estava aberta; sem campos = mudou (ex.: pausado). */
   alvo: { grupo: GrupoDaFila; linha: LinhaDaTela } | null
   digitado: PalavrasDigitadas
   aoDigitar: (chave: string, texto: string) => void
@@ -37,7 +37,7 @@ export function JanelaDePalavras({ alvo, digitado, aoDigitar, aoConcluir, aoFech
     return (
       <Janela aberta aoFechar={aoFechar} titulo="Concluir">
         <p className="erro" role="alert">
-          {erro ?? MSG_SAIU_DA_LISTA}
+          {erro ?? avisoDaJanelaSemCampos(alvo?.linha ?? null)}
         </p>
       </Janela>
     )

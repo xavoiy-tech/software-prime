@@ -63,10 +63,19 @@ for (const perfil of ['comercial', 'financeiro', 'executor']) {
 }
 
 test('executor entra em "Meus serviços" e não vê as outras abas', async ({ page }) => {
+  // Enquanto a marca não chega os números ficam escondidos: sem esperar a leitura, a ausência passaria sempre.
+  const leituraDaMarca = page.waitForResponse(
+    (r) => r.url().includes('ve_indicadores_de_carga') && r.request().method() === 'GET',
+  )
   await entrar(page, 'rls.executor', SENHA)
   await expect(page.getByRole('heading', { name: 'Meus serviços' })).toBeVisible()
+  // rls.executor tem a função Preparador: a marca vem falsa do banco.
+  const marca = await leituraDaMarca
+  expect(marca.status()).toBe(200)
+  expect(await marca.json()).toEqual({ funcoes: { ve_indicadores_de_carga: false } })
   // O login rls.executor nunca tem serviço (os dados de teste são de outras pessoas).
   await expect(page.getByText('Nenhum serviço atribuído.')).toBeVisible()
+  await expect(page.getByText('Esta semana', { exact: true })).toHaveCount(0)
   for (const aba of ['Jobs', 'Orçamentos', 'Visão Geral']) {
     await expect(page.getByRole('link', { name: aba })).toHaveCount(0)
   }
