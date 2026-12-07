@@ -533,3 +533,156 @@ export const ORCAMENTOS_DE_JOBS = [
   // job-10: eventos de trabalho com hora
   simplesParaJob('orc-j10'),
 ]
+
+// Orçamentos prontos para aprovar (T-63, Plano §9): enviados e completos, sem job. O bloco não regrava os que já
+// têm job ativo e não os arquiva na limpeza; para recomeçar, a coordenação desfaz a aprovação. Nada real.
+const paraAprovar = (chave, p) => ({
+  ...orcamento(chave, { obs: 'Orçamento de teste para aprovar', ...p }),
+  enviado: true,
+})
+
+export const ORCAMENTOS_PARA_APROVAR = [
+  // (a) japonês → português com fornecedor externo cotado em 5 dias úteis
+  paraAprovar('orc-ap1', {
+    prazo_tipo: 'ideal',
+    prazo_dias: 7,
+    prazo_cliente_dias: 8,
+    opcoes: [
+      opcao('o1', 1, [
+        item('i1', 0, 'simples', {
+          idioma_origem: 'ja',
+          palavras: 2000,
+          destinos: [
+            destino('d1', 0, 'pt', {
+              preco_unitario: '0.1500',
+              cotacao: cotacao({ fornecedor_id: 'pessoa:ext-03', fornecedor_valor: '400.00', fornecedor_prazo_du: 5 }),
+            }),
+          ],
+          arquivos: [arquivo('a1', 0, { nome: 'manual.docx', paginas: 6, palavras: 2000, palavras_word: 2000 })],
+        }),
+      ]),
+    ],
+  }),
+
+  // (b) 3 opções (inglês, espanhol, japonês); a 3ª sem prazo
+  paraAprovar('orc-ap2', {
+    com_opcoes: true,
+    prazo_tipo: 'ideal',
+    opcoes: [
+      opcao(
+        'o1',
+        1,
+        [
+          item('i1', 0, 'simples', {
+            idioma_origem: 'pt',
+            palavras: 1500,
+            destinos: [destino('d1', 0, 'en', { preco_unitario: '0.0850' })],
+          }),
+        ],
+        { prazo_dias: 3 },
+      ),
+      opcao(
+        'o2',
+        2,
+        [
+          item('i2', 1, 'simples', {
+            idioma_origem: 'pt',
+            palavras: 1500,
+            destinos: [destino('d2', 0, 'es', { preco_unitario: '0.0850' })],
+          }),
+        ],
+        { prazo_dias: 4 },
+      ),
+      opcao('o3', 3, [
+        item('i3', 2, 'simples', {
+          idioma_origem: 'pt',
+          palavras: 1500,
+          destinos: [destino('d3', 0, 'ja', { preco_unitario: '0.1800' })],
+        }),
+      ]),
+    ],
+  }),
+
+  // (c) juramentada em US$ com entrega física e CDT
+  paraAprovar('orc-ap3', {
+    cliente_id: 'cliente:cli-04',
+    solicitante_id: 'solicitante:cli-04:a',
+    moeda: 'USD',
+    documento_fiscal: 'invoice',
+    forma_pagamento: 'wire_swift',
+    prazo_tipo: 'ideal',
+    prazo_dias: 5,
+    opcoes: [
+      opcao('o1', 1, [
+        item('i1', 0, 'juramentada', {
+          idioma_origem: 'pt',
+          unidade: 'lauda',
+          paginas: 4,
+          entrega: 'fisico',
+          destinos: [destino('d1', 0, 'en', { preco_unitario: '30.0000' })],
+          arquivos: [arquivo('a1', 0, { nome: 'certidao.pdf', paginas: 4, digitalizado: true })],
+          extras: [extra('cdt', { valor: '15.00', dias_uteis: 2 })],
+        }),
+      ]),
+    ],
+  }),
+
+  // (d) valor zero
+  paraAprovar('orc-ap4', {
+    cliente_id: 'cliente:cli-02',
+    dispensa_minimo: true,
+    total_manual: '0.00',
+    prazo_tipo: 'ideal',
+    prazo_dias: 2,
+    opcoes: [
+      opcao('o1', 1, [
+        item('i1', 0, 'simples', {
+          idioma_origem: 'pt',
+          palavras: 300,
+          destinos: [destino('d1', 0, 'en', { preco_unitario: '0.0000' })],
+        }),
+      ]),
+    ],
+  }),
+
+  // (e) prévia (documento ainda não definitivo)
+  paraAprovar('orc-ap5', {
+    cliente_id: 'cliente:cli-03',
+    previa: true,
+    prazo_tipo: 'ideal',
+    prazo_dias: 4,
+    opcoes: [
+      opcao('o1', 1, [
+        item('i1', 0, 'juramentada', {
+          idioma_origem: 'pt',
+          unidade: 'lauda',
+          paginas: 2,
+          entrega: 'digital',
+          destinos: [destino('d1', 0, 'en', { preco_unitario: '95.0000' })],
+          paginas_previstas: [{ id: 'pv1', ordem: 0, descricao: 'Diploma (prévia)', paginas: 2, palavras: null }],
+        }),
+      ]),
+    ],
+  }),
+
+  // (f) só interpretação
+  paraAprovar('orc-ap6', {
+    cliente_id: 'cliente:cli-02',
+    opcoes: [
+      opcao('o1', 1, [
+        item('i1', 0, 'interpretacao', {
+          idioma_origem: 'pt',
+          destinos: [
+            destino('d1', 0, 'en', {
+              cotacao: cotacao({
+                acrescimo_pct: '100.00',
+                interpretes: [{ id: 'p1', ordem: 0, pessoa_id: 'pessoa:ext-05', valor: '600.00' }],
+              }),
+            }),
+          ],
+          eventos: [{ id: 'e1', ordem: 0, data: '2026-12-22', inicio: '09:00', fim: '12:00' }],
+        }),
+      ]),
+    ],
+  }),
+]

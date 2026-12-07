@@ -7,7 +7,10 @@
 // Também grava os orçamentos dos jobs de exemplo (T-60, ORCAMENTOS_DE_JOBS). Esses não se arquivam na limpeza: o
 // job deles (cancelado pela limpeza do bloco jobs) continua ligado, e orçamento aprovado arquivado não existe.
 
-import { ORCAMENTOS, ORCAMENTOS_DE_JOBS } from '../fixtures/orcamentos.mjs'
+// E os prontos para aprovar (T-63, ORCAMENTOS_PARA_APROVAR): marcados como enviados; com job ativo não se
+// regravam (a aprovação é de quem testa; para recomeçar, a coordenação desfaz) e não se arquivam na limpeza.
+
+import { ORCAMENTOS, ORCAMENTOS_DE_JOBS, ORCAMENTOS_PARA_APROVAR } from '../fixtures/orcamentos.mjs'
 import { idsDasPessoas, marcador, PREFIXO_MARCADOR } from '../pessoas.mjs'
 import { lancar } from '../sincronia.mjs'
 import { uuidV5 } from '../uuid.mjs'
@@ -18,8 +21,9 @@ export const SELECAO_ARVORE =
   '*, orcamento_opcoes(*, orcamento_itens(*, orcamento_item_destinos(*, orcamento_destino_profissionais(*)), ' +
   'orcamento_item_arquivos(*), orcamento_item_extras(*), orcamento_item_eventos(*), orcamento_item_paginas_previstas(*)))'
 
-const TODOS = [...ORCAMENTOS, ...ORCAMENTOS_DE_JOBS]
+const TODOS = [...ORCAMENTOS, ...ORCAMENTOS_DE_JOBS, ...ORCAMENTOS_PARA_APROVAR]
 const DE_JOBS = new Set(ORCAMENTOS_DE_JOBS.map((f) => marcador(f.chave)))
+const PARA_APROVAR = new Set(ORCAMENTOS_PARA_APROVAR.map((f) => marcador(f.chave)))
 
 const IDS_LOCAIS = new Set(['id', 'item_origem_de_id', 'dupla_grupo'])
 const ORDEM_EXTRAS = ['cdt', 'apostila', 'reconhecimento_firma', 'etiqueta', 'taxa_servico', 'envio']
@@ -151,6 +155,17 @@ export function mesmoConteudo(lido, desejado) {
   return lido === desejado
 }
 
+/** Marca como enviado o orçamento de `f.enviado` que ainda não foi (marcar_enviado, como a tela). */
+async function enviar(ctx, coord, f, id) {
+  if (!f.enviado) return false
+  const { data, error } = await ctx.admin.from('orcamentos').select('enviado_em').eq('id', id).single()
+  if (error) lancar(error, `Ler o orçamento ${f.chave}`)
+  if (data.enviado_em) return false
+  const { error: erroEnvio } = await coord.rpc('marcar_enviado', { p_orcamento_id: id })
+  if (erroEnvio) lancar(erroEnvio, `Marcar o orçamento ${f.chave} como enviado`)
+  return true
+}
+
 async function salvar(coord, dados, atualizadoEm, chave) {
   const { data, error } = await coord.rpc('salvar_orcamento', {
     dados,
@@ -187,6 +202,16 @@ export default {
       )
     if (error) lancar(error, 'Ler os orçamentos de teste')
 
+    // Prontos para aprovar que já têm job ativo: ficam como estão (T-63).
+    const idsParaAprovar = existentes.filter((e) => PARA_APROVAR.has(e.id_legado)).map((e) => e.id)
+    const { data: comJob, error: erroJobs } = await ctx.admin
+      .from('jobs')
+      .select('orcamento_id')
+      .in('orcamento_id', idsParaAprovar)
+      .is('aprovacao_desfeita_em', null)
+    if (erroJobs) lancar(erroJobs, 'Ler os jobs dos orçamentos de teste')
+    const aprovados = new Set(comJob.map((j) => j.orcamento_id))
+
     const total = { criados: 0, atualizados: 0, semMudanca: 0 }
     for (const f of TODOS) {
       const dados = resolverOrcamento(f, pessoas)
@@ -198,7 +223,12 @@ export default {
           .update({ id_legado: marcador(f.chave) })
           .eq('id', gravado.id)
         if (erroMarca) lancar(erroMarca, `Marcar o orçamento ${f.chave} como de teste`)
+        await enviar(ctx, coord, f, gravado.id)
         total.criados++
+        continue
+      }
+      if (aprovados.has(atual.id)) {
+        total.semMudanca++
         continue
       }
       let mudou = false
@@ -221,6 +251,7 @@ export default {
         await salvar(coord, { ...dados, id: atual.id }, lido.atualizado_em, f.chave)
         mudou = true
       }
+      if (await enviar(ctx, coord, f, atual.id)) mudou = true
       if (mudou) total.atualizados++
       else total.semMudanca++
     }
@@ -235,7 +266,7 @@ export default {
     if (error) lancar(error, 'Ler os orçamentos de teste')
     const total = { criados: 0, atualizados: 0, semMudanca: 0 }
     for (const o of data) {
-      if (o.arquivado_em || DE_JOBS.has(o.id_legado)) {
+      if (o.arquivado_em || DE_JOBS.has(o.id_legado) || PARA_APROVAR.has(o.id_legado)) {
         total.semMudanca++
         continue
       }

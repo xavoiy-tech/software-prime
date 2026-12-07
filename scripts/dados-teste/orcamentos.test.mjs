@@ -10,7 +10,7 @@ import { envioDoLido, mesmoConteudo, pessoasCitadas, resolverOrcamento } from '.
 import { CLIENTES } from './fixtures/clientes.mjs'
 import { PESSOAS_EQUIPE } from './fixtures/equipe.mjs'
 import { EXTERNOS } from './fixtures/externos.mjs'
-import { ORCAMENTOS, ORCAMENTOS_DE_JOBS } from './fixtures/orcamentos.mjs'
+import { ORCAMENTOS, ORCAMENTOS_DE_JOBS, ORCAMENTOS_PARA_APROVAR } from './fixtures/orcamentos.mjs'
 import { uuidV5 } from './uuid.mjs'
 
 const PESSOAS = new Map(pessoasCitadas().map((c) => [c, uuidV5(`pessoa-falsa:${c}`)]))
@@ -223,5 +223,39 @@ describe('orçamentos dos jobs de exemplo', () => {
       if (f.dados.solicitante_id) expect(f.dados.solicitante_id.startsWith(`solicitante:${cliente.chave}:`)).toBe(true)
       expect(equipe.has(f.dados.consultor_id.slice('pessoa:'.length))).toBe(true)
     }
+  })
+})
+
+// T-63: orçamentos prontos para aprovar (enviados, sem job).
+describe('orçamentos prontos para aprovar', () => {
+  const resolvidosAp = () =>
+    ORCAMENTOS_PARA_APROVAR.map((f) => ({ chave: f.chave, dados: resolverOrcamento(f, PESSOAS) }))
+
+  it.each(resolvidosAp().map((r) => [r.chave, r.dados]))('%s: é exatamente o envio do domínio', (_c, dados) => {
+    const linhas = linhasDoEnvio(dados, GRAVADO)
+    const novoId = () => {
+      throw new Error('toda opção da fixture já tem id')
+    }
+    expect(paraEnvio(deLinhas(linhas), totais(dados), novoId)).toEqual({ ...dados, id: GRAVADO.id })
+    expect(mesmoConteudo(envioDoLido({ ...linhas, id_legado: 'teste:x' }), dados)).toBe(true)
+  })
+
+  it('os seis casos do plano, todos enviados, com chaves únicas e cadastros que existem', () => {
+    const chaves = [...ORCAMENTOS, ...ORCAMENTOS_DE_JOBS, ...ORCAMENTOS_PARA_APROVAR].map((f) => f.chave)
+    expect(new Set(chaves).size).toBe(chaves.length)
+    expect(ORCAMENTOS_PARA_APROVAR).toHaveLength(6)
+    expect(ORCAMENTOS_PARA_APROVAR.every((f) => f.enviado)).toBe(true)
+    const ativos = new Set(EXTERNOS.filter((e) => e.pessoa.ativo).map((e) => e.chave))
+    for (const f of ORCAMENTOS_PARA_APROVAR) {
+      expect(CLIENTES.some((c) => `cliente:${c.chave}` === f.dados.cliente_id)).toBe(true)
+      for (const m of JSON.stringify(f.dados).matchAll(/"pessoa:(ext-\d+)"/g)) expect(ativos.has(m[1]), m[1]).toBe(true)
+    }
+    const [a, b, c, d, e, s] = ORCAMENTOS_PARA_APROVAR.map((f) => f.dados)
+    expect(a.opcoes[0].itens[0].destinos[0].cotacao.fornecedor_prazo_du).toBe(5)
+    expect(b.opcoes.map((o) => o.prazo_dias)).toEqual([3, 4, null])
+    expect(c.moeda).toBe('USD')
+    expect(d.total_manual).toBe('0.00')
+    expect(e.previa).toBe(true)
+    expect(s.opcoes[0].itens.every((i) => i.servico === 'interpretacao')).toBe(true)
   })
 })
