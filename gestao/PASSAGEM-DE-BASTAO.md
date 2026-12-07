@@ -6,8 +6,8 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm run
 1. `npm.cmd run tarefa -- lista`, `gh pr list`, `git status -sb` (main limpa e igual à origin).
 2. Os agentes do chat antigo não passam para o novo. Um só gerente por vez: não retomar chats das contas anteriores.
 
-## Onde parou (troca de conta por falta de créditos)
-**Nada rodando, nenhum PR aberto, nada sem salvar.** Integradas hoje: T-97, T-117, T-118, T-119, T-122, T-71 e T-72 inteiras, além das anteriores. **T-130 não foi iniciada** (planejada; critério no Registro): é a próxima.
+## Onde parou
+Gerente novo assumiu em 07/12. T-130 e T-131 integradas (PRs #86 e #87). **A 2ª reunião com a Fernanda ainda não aconteceu** (confirmado pelo desenvolvedor): até lá, não mexer no banco de homologação.
 
 ## Reunião com a Fernanda
 - O desenvolvedor reúne com ela para a 2ª rodada. Documento final: `gestao/perguntas/Prime_perguntas_Fernanda_rodada_2_atualizado.docx` (25 perguntas; o sem "atualizado" é o antigo). Roteiro de teste: `gestao/perguntas/Prime_roteiro_teste_Fernanda.docx`.
