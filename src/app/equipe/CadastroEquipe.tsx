@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react'
+import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import { Botao, type Coluna, Etiqueta, EtiquetaEtapa, Tabela, useAviso } from '@/app/ui'
 import { type Capacidade, separarEquipe, type TipoEtapa } from '@/domain/equipe'
 import { useAuth } from '@/lib/auth'
@@ -42,7 +43,8 @@ export function CadastroEquipe({ children, semBlocos = false, processosAbertos }
   const [aberta, setAberta] = useState<PessoaCadastro | null | undefined>(undefined)
 
   const consultas = [pessoas, funcoes, tiposEtapa, capacidades]
-  if (consultas.some((c) => c.isError)) return <p className="erro">Não foi possível carregar a equipe.</p>
+  // Só a falta do dado tira a tela (e a janela do job aberta dentro dela); releitura que falha vira aviso (T-130).
+  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar a equipe.</p>
   if (!pessoas.data || !funcoes.data || !tiposEtapa.data || !capacidades.data || !eu) return null
 
   const listaPessoas = pessoas.data
@@ -133,6 +135,12 @@ export function CadastroEquipe({ children, semBlocos = false, processosAbertos }
           + Novo executor interno
         </Botao>
       </div>
+
+      {consultas.some((c) => c.isError) && (
+        <p className="erro" role="alert">
+          Não foi possível atualizar a equipe.
+        </p>
+      )}
 
       {children}
 

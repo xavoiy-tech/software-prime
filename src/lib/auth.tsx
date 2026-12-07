@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { useQueryClient } from '@tanstack/react-query'
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { supabase, usuarioParaEmail } from './supabase'
 
 export type Perfil = 'coordenacao' | 'comercial' | 'financeiro' | 'executor'
@@ -26,6 +26,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [pessoa, setPessoa] = useState<PessoaLogada | null>(null)
   const queryClient = useQueryClient()
+  /** Login cuja pessoa já foi lida: para ele, falha de releitura não derruba a tela. */
+  const loginLido = useRef<string | null>(null)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -39,19 +41,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) {
       setPessoa(null)
+      loginLido.current = null
       // Ao sair (ou a sessão expirar) nada do que a pessoa viu fica na memória para o próximo login.
       queryClient.clear()
       return
     }
-    const ler = (primeiraVez: boolean) =>
+    const ler = () =>
       supabase
         .from('pessoas')
         .select('id, nome, perfil')
         .eq('user_id', session.user.id)
         .maybeSingle()
         .then(({ data, error }) => {
-          // Na volta à janela, erro de rede não derruba a tela; só a resposta do banco conta.
-          if (error && !primeiraVez) return
+          // Erro de rede não derruba a tela, nem quando a volta à janela renova a sessão (T-130);
+          // só a resposta do banco conta.
+          if (error && loginLido.current === session.user.id) return
+          if (!error) loginLido.current = session.user.id
           const nova = (data as PessoaLogada | null) ?? null
           // Mesmo conteúdo: mantém o objeto, para não redesenhar o sistema a cada volta à janela.
           setPessoa((atual) =>
@@ -60,11 +65,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               : nova,
           )
         })
-    ler(true)
+    ler()
     // Acesso desativado (ou perfil retirado) com a janela aberta: ao voltar à janela, a RLS já não
     // devolve a pessoa e aparece "Seu acesso não está ativo" (T-19).
     const aoVoltar = () => {
-      if (document.visibilityState === 'visible') ler(false)
+      if (document.visibilityState === 'visible') ler()
     }
     window.addEventListener('focus', aoVoltar)
     document.addEventListener('visibilitychange', aoVoltar)

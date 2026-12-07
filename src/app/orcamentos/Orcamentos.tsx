@@ -28,6 +28,7 @@ import {
   useOrcamentosDaLista,
   useParametrosDaLista,
 } from '@/lib/listaOrcamentos'
+import { falhouAoCarregar } from './formulario/carregamento'
 import { IndicadoresDoDia } from './IndicadoresDoDia'
 import { JanelaOrcamento } from './JanelaOrcamento'
 import { NumeracaoOrcamentos, ProximosNumeros } from './NumeracaoOrcamentos'
@@ -125,8 +126,9 @@ export function Orcamentos() {
   }, [linhas, criadoEmPorOrcamento, jobsParaIndicadores, diaDeHoje])
 
   if (pessoa && !permitido) return <Navigate to="/" replace />
-  if ([orcamentos, clientes, pessoas, idiomas, parametros, jobs].some((c) => c.isError))
-    return <p className="erro">Não foi possível carregar os orçamentos.</p>
+  const consultas = [orcamentos, clientes, pessoas, idiomas, parametros, jobs]
+  // Só a falta do dado tira a tela (e as janelas junto); releitura que falha vira aviso (T-130).
+  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar os orçamentos.</p>
   if (!linhas) return null
 
   const contagem = contarPorAba(linhas)
@@ -250,6 +252,11 @@ export function Orcamentos() {
           </Botao>
         )}
       </div>
+      {consultas.some((c) => c.isError) && (
+        <p className="erro" role="alert">
+          Não foi possível atualizar os orçamentos.
+        </p>
+      )}
       <JanelaOrcamento
         orcamentoId={aberto?.id ?? null}
         aberta={aberto !== null}

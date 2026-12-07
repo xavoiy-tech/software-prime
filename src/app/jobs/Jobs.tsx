@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
+import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import {
   Botao,
   CampoSelecao,
@@ -62,25 +63,22 @@ export function Jobs() {
   // O histórico de liberados só é buscado em "Liberados" e "Todos".
   const liberados = useJobsDaLista(true, filtro === 'liberados' || filtro === 'todos')
   const jobs = useMemo(
-    () => ({
-      data: abertos.data ? [...abertos.data, ...(liberados.data ?? [])] : undefined,
-      isError: abertos.isError || liberados.isError,
-    }),
-    [abertos.data, abertos.isError, liberados.data, liberados.isError],
+    () => (abertos.data ? [...abertos.data, ...(liberados.data ?? [])] : undefined),
+    [abertos.data, liberados.data],
   )
   const carregandoLiberados = liberados.isEnabled === false ? false : liberados.isPending
 
   const diaDeHoje = hoje()
 
   const todos = useMemo(() => {
-    if (!jobs.data || !tipos.data || !pessoas.data || !idiomas.data || !clientes.data) return null
+    if (!jobs || !tipos.data || !pessoas.data || !idiomas.data || !clientes.data) return null
     const cliente = new Map(clientes.data.map((c) => [c.id, c.nome]))
     const catalogo = idiomas.data
     const tipoDoExecutor = new Map(
       pessoas.data.map((p) => [p.id, p.tipo === 'EXT' ? ('EXT' as const) : ('INT' as const)]),
     )
     const resultado: JobDaLista[] = []
-    for (const j of jobs.data) {
+    for (const j of jobs) {
       const clienteNome = (j.clienteId && cliente.get(j.clienteId)) || '—'
       const fila = jobParaFila({ ...j.leitura, tiposEtapa: tipos.data, tipoDoExecutor })
       resultado.push(
@@ -99,15 +97,16 @@ export function Jobs() {
       )
     }
     return resultado
-  }, [jobs.data, tipos.data, pessoas.data, idiomas.data, clientes.data])
+  }, [jobs, tipos.data, pessoas.data, idiomas.data, clientes.data])
 
   if (pessoa && !permitido) return <Navigate to="/" replace />
-  if (jobs.isError || [tipos, pessoas, idiomas, clientes].some((c) => c.isError))
-    return <p className="erro">Não foi possível carregar os jobs.</p>
+  const consultas = [abertos, liberados, tipos, pessoas, idiomas, clientes]
+  // Só a falta do dado tira a tela (e a janela do job junto); releitura que falha vira aviso (T-130).
+  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar os jobs.</p>
   if (!todos || !pessoas.data) return null
 
   const nomeDe = new Map(pessoas.data.map((p) => [p.id, p.nome]))
-  const standByDesde = new Map((jobs.data ?? []).map((j) => [j.job.id, j.standByDesde]))
+  const standByDesde = new Map((jobs ?? []).map((j) => [j.job.id, j.standByDesde]))
   // Comercial e financeiro não acompanham a alocação: sem o filtro "A alocar".
   const filtros = ehCoordenacao ? FILTROS_DE_JOBS : FILTROS_DE_JOBS.filter((f) => f.filtro !== 'alocar')
   const naLista = listarJobs(todos, filtro, busca, ordem)
@@ -230,6 +229,12 @@ export function Jobs() {
       <div className="cabecalho-tela">
         <h1>Jobs</h1>
       </div>
+
+      {consultas.some((c) => c.isError) && (
+        <p className="erro" role="alert">
+          Não foi possível atualizar os jobs.
+        </p>
+      )}
 
       <div className="filtros">
         <fieldset className="filtros-etiquetas">
