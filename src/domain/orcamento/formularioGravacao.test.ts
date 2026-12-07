@@ -4,6 +4,7 @@ import type { EstadoDoFormulario } from './formulario'
 import {
   aplicarGravacao,
   aplicarReserva,
+  cadastrarExternosPendentes,
   chaveDoCampo,
   comClienteCadastrado,
   comExternosCadastrados,
@@ -249,6 +250,66 @@ describe('fornecedores e intérpretes digitados (T-56, R27)', () => {
     expect(c.orc.itens[1].destinos[0].cotacao?.interpretes[0]).toMatchObject({ pessoaId: 'p1', pessoaNome: null })
     expect(externosParaCriar(c)).toEqual([])
     expect(comExternosCadastrados(c, {})).toBe(c)
+  })
+})
+
+describe('cadastrar fornecedores digitados ao salvar (V13)', () => {
+  const comNomes = () =>
+    estado([
+      {
+        ...bloco('a', 'simples', { idiomaOrigem: 'ja' }),
+        destinos: [
+          {
+            ...bloco('a', 'simples').destinos[0],
+            idioma: 'pt',
+            cotacao: {
+              fornecedorId: null,
+              fornecedorNome: 'Ana',
+              fornecedorValor: null,
+              fornecedorMoeda: 'BRL',
+              fornecedorPrazoDu: null,
+              acrescimoPct: null,
+              valorClienteManual: null,
+              estimada: false,
+              interpretes: [],
+            },
+          },
+        ],
+      },
+    ])
+
+  it('cria uma vez e guarda o id; a segunda tentativa (clique duplo) não cria de novo', async () => {
+    const chamadas: string[] = []
+    const criar = async (x: { nome: string }) => {
+      chamadas.push(x.nome)
+      return { id: 'f1', tipo: 'EXT' as const }
+    }
+    const vistos: EstadoDoFormulario[] = []
+    const primeira = await cadastrarExternosPendentes(comNomes(), criar, (e) => vistos.push(e))
+    expect(chamadas).toEqual(['Ana'])
+    expect(primeira.cadastrados).toBe(1)
+    expect(primeira.estado.orc.itens[0].destinos[0].cotacao).toMatchObject({ fornecedorId: 'f1', fornecedorNome: null })
+    expect(vistos).toHaveLength(1)
+    const segunda = await cadastrarExternosPendentes(primeira.estado, criar, () => {})
+    expect(chamadas).toEqual(['Ana'])
+    expect(segunda.cadastrados).toBe(0)
+  })
+
+  it('nome de gente da equipe é recusado em português e o id dela não entra no estado', async () => {
+    const vistos: EstadoDoFormulario[] = []
+    await expect(
+      cadastrarExternosPendentes(
+        comNomes(),
+        async () => ({ id: 'p9', tipo: 'INT' as const }),
+        (e) => vistos.push(e),
+      ),
+    ).rejects.toMatchObject({ message: 'Ana é da equipe interna: escolha um fornecedor externo.', codigo: 'P0001' })
+    expect(vistos).toEqual([])
+    // O erro chega à tela como mensagem (sem virar "não foi possível concluir").
+    const erro = Object.assign(new Error('Ana é da equipe interna: escolha um fornecedor externo.'), {
+      codigo: 'P0001',
+    })
+    expect(traduzirErroDaGravacao(erro, false).mensagem).toBe('Ana é da equipe interna: escolha um fornecedor externo.')
   })
 })
 

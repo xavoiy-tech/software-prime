@@ -129,6 +129,18 @@ describe('frases de cobrança', () => {
     expect(r[r.length - 1]).toBe('Os outros idiomas dependem da consulta ao fornecedor.')
   })
 
+  it('Interpretação não conta como idioma fora da lista (só ela: nada de "Idioma fora de…")', () => {
+    const r = frases(estado([bloco('interpretacao', 'en', 'pt')]), clienteComTabela)
+    expect(r.join(' ')).not.toContain('Idioma fora de')
+    expect(r.join(' ')).not.toContain('Os outros idiomas')
+  })
+
+  it('Tradução comum mais Interpretação: sem "os outros idiomas dependem do fornecedor"', () => {
+    const r = frases(estado([bloco('simples', 'en', 'pt'), bloco('interpretacao', 'ja', 'pt')]), clienteComTabela)
+    expect(r[0]).toMatch(/^Tabela de Acme/)
+    expect(r.join(' ')).not.toContain('Os outros idiomas')
+  })
+
   it('tabela em outra moeda não é a do orçamento', () => {
     const r = frases(normal, { ...clienteComTabela, moeda: 'USD' })
     expect(r[0]).toBe('A tabela de Acme está em US$ e este orçamento é em R$: digite o valor de cada linha.')
@@ -203,7 +215,9 @@ describe('fornecedores da lista', () => {
     expect(avisoDoNome({ tipo: 'cadastrado', id: 'a' })).toBeNull()
     expect(avisoDoNome({ tipo: 'vazio' })).toBeNull()
     expect(avisoDoNome({ tipo: 'desativado', nome: 'Duda' })).toMatch(/desativado/)
-    expect(avisoDoNome({ tipo: 'equipe', nome: 'Gabi' })).toMatch(/equipe interna/)
+    expect(avisoDoNome({ tipo: 'equipe', nome: 'Gabi' })).toBe(
+      'Gabi é da equipe interna: escolha um fornecedor externo.',
+    )
   })
 })
 
@@ -461,6 +475,21 @@ describe('extras e apostilamento', () => {
     expect(com(4500).salvarComoPadrao).toBeNull()
     expect(com(0).salvarComoPadrao).toBeNull()
     expect(com(null).salvarComoPadrao).toBeNull()
+  })
+
+  it('orçamento em US$: o padrão do cartório não tem moeda, então "Salvar como padrão" não é oferecido', () => {
+    const e = jur({ ...vazio, apostila: { valorUnitario: 1500, acrescimoPct: null, diasUteis: null } })
+    const emDolar = { ...e, orc: { ...e.orc, moeda: 'USD' as const } }
+    expect(extrasDoItem(emDolar, calc(emDolar), 0, padroes)[0].salvarComoPadrao).toBeNull()
+    const avulso = estado([bloco('apostilamento', null, null)])
+    const item = {
+      ...avulso.orc.itens[0],
+      apostilamento: { quantidade: 2, valorCartorio: 1500, acrescimoPct: null, taxaServico: 0 },
+    }
+    const real = estado([item])
+    const dolar = estado([item], { moeda: 'USD' })
+    expect(apostilamentoDoItem(real, calc(real), 0, padroes)?.salvarComoPadrao).toBe(1500)
+    expect(apostilamentoDoItem(dolar, calc(dolar), 0, padroes)?.salvarComoPadrao).toBeNull()
   })
 
   it('envio ao cliente só quando a entrega pede; "+ idioma" de origem não tem extras', () => {

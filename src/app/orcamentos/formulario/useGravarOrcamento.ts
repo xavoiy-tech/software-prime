@@ -8,11 +8,10 @@ import { clienteDoEstado, faltaParaReservar, tipoDoCliente } from '@/domain/orca
 import {
   aplicarGravacao,
   aplicarReserva,
+  cadastrarExternosPendentes,
   comClienteCadastrado,
-  comExternosCadastrados,
   comSolicitanteCadastrado,
   envioDoFormulario,
-  externosParaCriar,
   type FaltaMostrada,
   formaQueViraDoCliente,
   prepararParaSalvar,
@@ -114,18 +113,13 @@ export function useGravarOrcamento(p: Parametros) {
       }
       // V13: fornecedor e intérprete digitados sem cadastro viram externos pendentes, um de cada vez; cada id fica no
       // estado na hora, então uma nova tentativa (clique duplo, falha no meio) não cria o mesmo externo outra vez.
-      const novos = externosParaCriar(e)
-      for (const x of novos) {
-        const criado = await criarExternoPendente(x.nome, x.categoria, x.par ?? undefined)
-        e = comExternosCadastrados(
-          e,
-          x.onde === 'destino'
-            ? { destinos: [{ id: x.id, fornecedorId: criado.id }] }
-            : { interpretes: [{ id: x.id, pessoaId: criado.id }] },
-        )
-        p.definirEstado(e)
-      }
-      if (novos.length) {
+      const externos = await cadastrarExternosPendentes(
+        e,
+        (x) => criarExternoPendente(x.nome, x.categoria, x.par ?? undefined),
+        p.definirEstado,
+      )
+      e = externos.estado
+      if (externos.cadastrados) {
         void qc.invalidateQueries({ queryKey: ['externos'] })
         void qc.invalidateQueries({ queryKey: ['pessoas'] })
       }

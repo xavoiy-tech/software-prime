@@ -10,14 +10,7 @@
 
 import { type ClienteCadastro, type CondicaoPagamento, resumoTabelaPrecos } from '../clientes'
 import type { Calendario, DataISO } from '../diasUteis'
-import {
-  aplicarPercentual,
-  type Centavos,
-  type Dezmilesimos,
-  formatarDecimalBR,
-  type Moeda,
-  simboloMoeda,
-} from '../dinheiro'
+import { type Centavos, type Dezmilesimos, formatarDecimalBR, type Moeda, simboloMoeda } from '../dinheiro'
 import type { CategoriaExterno, Par } from '../externos'
 import { formatarDinheiro } from '../formato'
 import { infoFornecedor, textoInfoFornecedor } from '../prazo-orcamento'
@@ -56,7 +49,7 @@ import {
   quantidadeDoServico,
   segundosDosVideos,
 } from './quantidade'
-import { type ParametrosDeValor, type TipoDeLinha, taxaDoPar } from './subtotais'
+import { type ParametrosDeValor, partesDoCartorio, type TipoDeLinha, taxaDoPar } from './subtotais'
 import type { DescontoOuBV } from './total'
 import { equivalenteDoDesconto } from './total'
 import { chaveDeNome, deveOferecerSalvarPadrao } from './transicoes'
@@ -97,12 +90,15 @@ function nomesDosIdiomasInternos(catalogo: CatalogoIdiomas): string {
   return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`
 }
 
-/** Quantos destinos (alvos) vão para cotação e quantos não, em todo o orçamento (Apostilamento não conta). */
+/**
+ * Quantos destinos (alvos) vão para cotação e quantos não, em todo o orçamento. Apostilamento e Interpretação não
+ * contam (`updCobr` l. 187): não têm "idioma raro", o valor deles não vem da tabela do cliente.
+ */
 function contarAlvos(calculo: Pick<CalculoDoOrcamento, 'itens'>, catalogo: CatalogoIdiomas) {
   let cotacao = 0
   let preco = 0
   for (const it of calculo.itens) {
-    if (it.servico === 'apostilamento') continue
+    if (it.servico === 'apostilamento' || it.servico === 'interpretacao') continue
     for (const { indice } of alvosDoItem(it)) {
       if (vaiParaCotacao(it, indice, catalogo)) cotacao++
       else preco++
@@ -222,13 +218,16 @@ export function fornecedorDigitado(
   return { tipo: 'novo', nome }
 }
 
+/** Pessoa da equipe interna não pode ser fornecedor nem intérprete da cotação (o banco recusa). */
+export const frasePessoaDaEquipe = (nome: string) => `${nome} é da equipe interna: escolha um fornecedor externo.`
+
 /** V9: a frase sobre o nome digitado; nenhuma para cadastro ativo ou campo vazio. */
 export function avisoDoNome(d: NomeDigitado): string | null {
   if (d.tipo === 'novo')
     return `${d.nome} não está cadastrado: ele será criado como pendente (coordenação completa depois em Executores Externos).`
   if (d.tipo === 'desativado')
     return `${d.nome} está desativado em Executores Externos: peça à coordenação para reativar ou use outro nome.`
-  if (d.tipo === 'equipe') return `${d.nome} é da equipe interna: será usado o cadastro dele.`
+  if (d.tipo === 'equipe') return frasePessoaDaEquipe(d.nome)
   return null
 }
 
@@ -563,6 +562,14 @@ export interface PadroesDoCartorio {
   acrescimoPct: number
 }
 
+/**
+ * "Salvar como padrão": o padrão do cartório não tem moeda e vale para todo orçamento em R$ (o cartório cobra em
+ * reais), então só se oferece o botão com o orçamento em R$ (decisão do gerente; pergunta à Fernanda na T-35).
+ */
+function podeSalvarPadrao(moeda: Moeda, valor: Centavos | null, padrao: Centavos | null): boolean {
+  return moeda === 'BRL' && deveOferecerSalvarPadrao(valor, padrao)
+}
+
 /** Os padrões do cartório (configuração da empresa) no formato que a tela lê. */
 export function padroesDoCartorio(
   p: Pick<ParametrosDeCalculo, 'padraoApostila' | 'padraoReconhecimento' | 'acrescimoCartorioPct'>,
@@ -624,7 +631,7 @@ export function extrasDoItem(
       acrescimoEfetivo: e.acrescimoPct ?? padroes.acrescimoPct,
       arquivos,
       subtotal: sub(tipo),
-      salvarComoPadrao: deveOferecerSalvarPadrao(e.valorUnitario, padrao) ? e.valorUnitario : null,
+      salvarComoPadrao: podeSalvarPadrao(estado.orc.moeda, e.valorUnitario, padrao) ? e.valorUnitario : null,
       falta: tipo,
     })
   }
@@ -682,8 +689,7 @@ export function apostilamentoDoItem(
   const subtotal = acharLinha(calculo, n, 'apostilamento', null)?.centavos ?? 0
   let frase = ''
   try {
-    const base = (quantidade ?? 0) * unitario
-    const comAcrescimo = base + aplicarPercentual(base, pct)
+    const { base, comAcrescimo } = partesDoCartorio(quantidade ?? 0, unitario, pct)
     frase = `Cartório: ${quantidade ?? 0} × ${dinheiro(unitario, moeda)} = ${dinheiro(base, moeda)} · com acréscimo: ${dinheiro(comAcrescimo, moeda)} · + taxa de serviço ${dinheiro(taxa, moeda)}`
   } catch {
     frase = ''
@@ -697,7 +703,7 @@ export function apostilamentoDoItem(
     taxaServico: a?.taxaServico ?? null,
     subtotal,
     frase,
-    salvarComoPadrao: deveOferecerSalvarPadrao(a?.valorCartorio ?? null, padroes.apostila)
+    salvarComoPadrao: podeSalvarPadrao(moeda, a?.valorCartorio ?? null, padroes.apostila)
       ? (a?.valorCartorio ?? null)
       : null,
   }

@@ -18,7 +18,7 @@ import { type DadosSalvarOrcamento, paraEnvio } from './gravacao'
 import { opcoesAtivas } from './item'
 import { mensagemDeErroFuncaoOrcamento } from './transicoes'
 import { type CampoDaFalta, type Falta, soInterpretacao } from './validacao'
-import { categoriaDoServico } from './valoresDaTela'
+import { categoriaDoServico, frasePessoaDaEquipe } from './valoresDaTela'
 
 export const FRASE_JA_SALVO = 'Este orçamento já foi salvo (clique duplo ou outra aba). Feche e abra de novo.'
 
@@ -147,6 +147,39 @@ export function comExternosCadastrados(
     }),
   }))
   return { ...estado, orc: { ...estado.orc, itens } }
+}
+
+/** O que o cadastro de um externo devolve: o id e se a pessoa é externa (EXT) ou da equipe interna (INT). */
+export interface ExternoCadastrado {
+  id: string
+  tipo?: 'EXT' | 'INT'
+}
+
+/**
+ * V13: cadastra, um de cada vez, os fornecedores e intérpretes digitados sem cadastro. Cada id fica no estado na hora
+ * (`aoMudar`), então uma nova tentativa (clique duplo, falha no meio) só cadastra o que ainda não tem id. Nome de
+ * alguém da equipe interna é recusado com frase em português e o id dele não entra no estado (o banco não aceita
+ * pessoa interna como fornecedor).
+ */
+export async function cadastrarExternosPendentes(
+  estado: EstadoDoFormulario,
+  criar: (x: ExternoParaCriar) => Promise<ExternoCadastrado>,
+  aoMudar: (estado: EstadoDoFormulario) => void,
+): Promise<{ estado: EstadoDoFormulario; cadastrados: number }> {
+  let e = estado
+  const novos = externosParaCriar(estado)
+  for (const x of novos) {
+    const criado = await criar(x)
+    if (criado.tipo === 'INT') throw Object.assign(new Error(frasePessoaDaEquipe(x.nome)), { codigo: 'P0001' })
+    e = comExternosCadastrados(
+      e,
+      x.onde === 'destino'
+        ? { destinos: [{ id: x.id, fornecedorId: criado.id }] }
+        : { interpretes: [{ id: x.id, pessoaId: criado.id }] },
+    )
+    aoMudar(e)
+  }
+  return { estado: e, cadastrados: novos.length }
 }
 
 /**
