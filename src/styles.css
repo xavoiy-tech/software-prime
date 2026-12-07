@@ -745,6 +745,10 @@ textarea[aria-invalid="true"] {
   align-items: center;
   gap: 4px 10px;
 }
+.orc-previa .nota,
+.orc-previstas .nota {
+  margin: 0;
+}
 .orc-previstas {
   display: grid;
   gap: 8px;
