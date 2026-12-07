@@ -3,6 +3,7 @@ import { Botao, CaixaMarcar, CampoSelecao, CampoTexto } from '@/app/ui'
 import { Rotulado } from '@/app/ui/Campos'
 import { lerInteiro } from '@/domain/clientes'
 import { formatarDecimalBR } from '@/domain/dinheiro'
+import { palavrasDoBlocoPorArquivo } from '@/domain/orcamento/arquivosDoItem'
 import {
   adicionarDestino,
   adicionarDiaDoEvento,
@@ -43,6 +44,7 @@ import {
 } from '@/domain/orcamento/item'
 import { centesimosDeLaudas } from '@/domain/orcamento/quantidade'
 import type { IdiomaDaLista } from '@/lib/orcamentos'
+import { AvisoDeFormatacao } from './AvisoDeFormatacao'
 import { useFormularioOrcamento } from './ProvedorDoFormulario'
 
 // ---------------------------------------------------------------------------
@@ -59,6 +61,7 @@ export function CampoNumero({
   valor: number | null
   aoMudar: (valor: number | null) => void
   title?: string
+  readOnly?: boolean
   'data-campo'?: string
   'aria-label'?: string
 }) {
@@ -276,6 +279,10 @@ export function CamposDePalavras({ n }: { n: number }) {
   const lista = [n, ...filhosDoBloco(itens, n)]
   const nome = (k: number) => cadastros.catalogo.get(itens[k].idiomaOrigem ?? '')?.nome ?? 'outro idioma'
   const rotulo = (k: number) => (palavrasOpcionais(itens[k], cadastros.catalogo) ? 'Palavras (opcional)' : 'Palavras *')
+  // Com "valor por arquivo" o campo é só a soma das palavras de cada arquivo (T-55, R17).
+  const soma = palavrasDoBlocoPorArquivo(estado.orc, n)
+  const dadosDaSoma = (k: number) =>
+    soma && k === n ? { readOnly: true, title: 'Soma das palavras de cada arquivo' } : {}
 
   if (lista.length === 1) {
     return (
@@ -284,6 +291,7 @@ export function CamposDePalavras({ n }: { n: number }) {
           rotulo={rotulo(n)}
           valor={itens[n].palavras}
           aoMudar={(palavras) => alterarItem(n, { palavras })}
+          {...dadosDaSoma(n)}
           {...registrarCampo({ nome: 'palavras', item: n })}
         />
         <CampoTexto
@@ -305,6 +313,7 @@ export function CamposDePalavras({ n }: { n: number }) {
           rotulo={`${rotulo(k)} · ${nome(k)}`}
           valor={itens[k].palavras}
           aoMudar={(palavras) => alterarItem(k, { palavras })}
+          {...dadosDaSoma(k)}
           {...registrarCampo({ nome: 'palavras', item: k })}
         />
       ))}
@@ -561,16 +570,19 @@ export function CampoDaFormatacao({ n }: { n: number }) {
     rotulo: NOME_DA_FORMATACAO[f],
   }))
   return (
-    <CampoSelecao
-      rotulo="Formatação *"
-      opcoes={[{ valor: '', rotulo: '' }, ...opcoes]}
-      value={it.formatacao ?? ''}
-      onChange={(e) => {
-        const f = (e.target.value || null) as Formatacao | null
-        alterar((x) => mudarFormatacao(x, n, f))
-      }}
-      {...registrarCampo({ nome: 'formatacao', item: n })}
-    />
+    <>
+      <CampoSelecao
+        rotulo="Formatação *"
+        opcoes={[{ valor: '', rotulo: '' }, ...opcoes]}
+        value={it.formatacao ?? ''}
+        onChange={(e) => {
+          const f = (e.target.value || null) as Formatacao | null
+          alterar((x) => mudarFormatacao(x, n, f))
+        }}
+        {...registrarCampo({ nome: 'formatacao', item: n })}
+      />
+      <AvisoDeFormatacao n={n} />
+    </>
   )
 }
 

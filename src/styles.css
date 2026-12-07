@@ -850,6 +850,86 @@ textarea[aria-invalid="true"] {
   }
 }
 
+/* Arquivos do item (T-55) */
+.arq-caixa {
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+.arq-caixa.solto {
+  border-color: var(--brand2);
+  background: color-mix(in srgb, var(--brand2) 8%, var(--bg));
+}
+.arq-caixa .nota {
+  margin: 0;
+}
+.arq-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.arq-topo .espaco {
+  flex: 1;
+}
+.arq-separar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--brand2);
+  background: var(--soft);
+  font-size: 14px;
+}
+.arq-separar .espaco {
+  flex: 1;
+}
+.arq-nome {
+  display: inline-block;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.arq-marcas {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-left: 8px;
+}
+.arq-campo {
+  width: 8.5em;
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 14.5px;
+}
+.arq-campo.curto {
+  width: 5.5em;
+}
+.arq-selecao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.arq-aviso {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, var(--bg));
+  font-size: 14px;
+}
+.arq-aviso p {
+  margin: 0;
+}
+
 /* Orçamentos: prazo (T-57) */
 .orc-prazo {
   display: grid;
