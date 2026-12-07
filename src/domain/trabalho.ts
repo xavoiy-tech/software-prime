@@ -147,7 +147,7 @@ export function acoesDaParte(parte: ParteParaAcoes, contexto: ContextoDaAcao): A
 type PartesDaEtapa = { partes: readonly ArquivosDaParte[] }
 type ArquivosDaParte = { arquivoIds: readonly string[]; parcialNumero: ParteDaFila['parcialNumero'] }
 
-/** Etapa dividida = qualquer coisa diferente de"1 parte, sem arquivos, sem parcial" (docs/14 §6, fila.ts). */
+/** Etapa dividida = qualquer coisa diferente de "1 parte, sem arquivos, sem parcial" (docs/14 §6, fila.ts). */
 export function etapaDividida(etapa: PartesDaEtapa): boolean {
   return !(
     etapa.partes.length === 1 &&

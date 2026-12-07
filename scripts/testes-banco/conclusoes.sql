@@ -121,6 +121,7 @@ begin
     perform public._t_igual('service_role não executa ' || v_f, has_function_privilege('service_role', v_f, 'execute')::text, 'false');
   end loop;
   foreach v_f in array array['public.conferir_palavras_da_parte(uuid, integer, jsonb)',
+      'public.passar_palavras_adiante(uuid, integer)',
       'public.corrigir_palavras_da_parte(uuid, integer, jsonb)'] loop
     perform public._t_igual('interna sem grant: ' || v_f, has_function_privilege('authenticated', v_f, 'execute')::text, 'false');
     perform public._t_igual('interna sem grant (anon): ' || v_f, has_function_privilege('anon', v_f, 'execute')::text, 'false');
@@ -248,8 +249,10 @@ begin
   update public.job_etapa_partes set atualizado_em = v_v where id = v_p3;   -- o gatilho põe now()
   select atualizado_em into v_antes from public.job_etapa_partes where id = v_p3;
   perform public._t_como('coordenacao');
-  v_json := public.salvar_conclusoes(v_job, jsonb_build_array(public._t_a(v_p3, 'concluir', null, null, v_antes)));
-  perform public._t_igual('REV concluída', v_json ->> 'concluidas', '1');
+  v_json := public.salvar_conclusoes(v_job, jsonb_build_array(
+    public._t_a(v_p4, 'concluir', null, null, (select atualizado_em from public.job_etapa_partes where id = v_p4)),
+    public._t_a(v_p3, 'concluir', null, null, v_antes)));
+  perform public._t_igual('REV e FIN pedidas juntas', v_json ->> 'concluidas', '2');
   perform public._t_igual('FIN concluída junto', public._t_parte(v_p4) || '|' || public._t_eventos(v_p4, 'concluir'),
     'true|false|-|330|1');
   reset role;
@@ -330,6 +333,17 @@ begin
   v_json := public.salvar_conclusoes(v_job, jsonb_build_array(public._t_a(v_p2, 'reabrir', null, null, v_antes)));
   perform public._t_igual('desmarcar em stand by', v_json ->> 'reabertas', '1');
 
+  -- desmarcar e concluir de novo: a contagem por arquivo é regravada e o que já foi passado adiante fica
+  reset role;
+  update public.standby_periodos set fim = inicio, dias_uteis_parados = 0 where job_id = v_job and fim is null;
+  select atualizado_em into v_antes from public.job_etapa_partes where id = v_p1;
+  perform public._t_como('coordenacao');
+  perform public.salvar_conclusoes(v_job, jsonb_build_array(public._t_a(v_p1, 'concluir', null, v_arqs_ok, v_antes)));
+  perform public._t_igual('concluída de novo', public._t_parte(v_p1) || '|' || public._t_arqs(v_p1), 'true|true|330|-|110,220');
+  perform public._t_igual('dois eventos de conclusão, um de reabertura',
+    public._t_eventos(v_p1, 'concluir') || public._t_eventos(v_p1, 'reabrir'), '21');
+  perform public._t_igual('quem já tinha número continua com ele', public._t_parte(v_p2), 'false|false|-|330');
+
   -- 10. Job B: palavras faltando; correção antes da conclusão (a soma passada adiante já usa o número corrigido) --------
   perform public._t_erra(public._t_salvar(v_jobb, public._t_a(v_pa, 'concluir')), 'Informe as palavras (maior que zero).');
   perform public._t_erra(public._t_salvar(v_jobb, public._t_a(v_pa, 'concluir', 0)), 'maior que zero');
@@ -352,7 +366,52 @@ begin
   perform public._t_igual('nenhum aviso',
     (select count(*)::text from public.avisos where parte_id in (v_pa, v_pb, v_pt)), '0');
 
-  -- 11. Job liberado, cancelado e desfeito: nada muda --------------------------------------------------------------------
+  -- 11. Contagem informada depois (conclusão antiga sem palavras): passa só a quem está aberto e sem número ----------
+  reset role;
+  v_orc := gen_random_uuid();  v_op := gen_random_uuid();  v_i := gen_random_uuid();  v_d := gen_random_uuid();
+  v_j := gen_random_uuid();
+  insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values (v_orc, 'T72-' || v_orc, v_cli, 'BRL');
+  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op, v_orc, 'BRL', 1);
+  insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico) values (v_i, v_op, 'BRL', 0, 'simples');
+  insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario) values (v_d, v_i, 'BRL', 0, 0.1);
+  insert into public.jobs (id, orcamento_id, opcao_id, numero) values (v_j, v_orc, v_op, 999726);
+  -- ordem 1: preparação sem divisão; 2: preparação dividida; 3: TRD vazia; 4: REV com número; 5: FIN já concluída
+  v_e1 := gen_random_uuid();  v_e2 := gen_random_uuid();  v_e3 := gen_random_uuid();  v_e4 := gen_random_uuid();
+  v_e := gen_random_uuid();
+  v_p1 := gen_random_uuid();  v_pa := gen_random_uuid();  v_pb := gen_random_uuid();
+  v_p2 := gen_random_uuid();  v_p3 := gen_random_uuid();  v_p4 := gen_random_uuid();
+  insert into public.job_etapas (id, job_id, item_id, destino_id, cadeia, ordem, etapa_cod) values
+    (v_e1, v_j, v_i, null, 1, 1, 'PR SIM'), (v_e2, v_j, v_i, null, 1, 2, 'DGR'), (v_e3, v_j, v_i, v_d, 1, 3, 'TRD'),
+    (v_e4, v_j, v_i, v_d, 1, 4, 'REV'), (v_e, v_j, v_i, v_d, 1, 5, 'FIN');
+  insert into public.job_etapa_partes (id, etapa_id, numero, executor_id, concluida_em, concluida_por, palavras, atualizado_em)
+  values
+    (v_p1, v_e1, 1, v_ext, now(), v_coord, null, v_v),
+    (v_pa, v_e2, 1, v_ext, now(), v_coord, null, v_v),
+    (v_pb, v_e2, 2, v_ext, now(), v_coord, null, v_v),
+    (v_p2, v_e3, 1, v_ext, null, null, null, v_v),
+    (v_p3, v_e4, 1, v_ext, null, null, 999, v_v),
+    (v_p4, v_e, 1, v_ext, now(), v_coord, null, v_v);
+  set constraints all immediate;
+  set constraints all deferred;
+  perform public._t_como('coordenacao');
+  -- preparação dividida: a correção não passa nada (protótipo)
+  v_json := public.salvar_conclusoes(v_j, jsonb_build_array(
+    public._t_a(v_pa, 'palavras', 30), public._t_a(v_pb, 'palavras', 40)));
+  perform public._t_igual('dividida: corrigidas', v_json ->> 'corrigidas', '2');
+  perform public._t_igual('dividida: não passa adiante', public._t_parte(v_p2), 'false|false|-|-');
+  v_json := public.salvar_conclusoes(v_j, jsonb_build_array(public._t_a(v_p1, 'palavras', 150)));
+  perform public._t_igual('informada depois', v_json ->> 'corrigidas', '1');
+  perform public._t_igual('TRD sem número recebe', public._t_parte(v_p2), 'false|false|-|150');
+  perform public._t_igual('REV com número não muda', public._t_parte(v_p3), 'false|false|-|999');
+  perform public._t_igual('concluída não recebe', public._t_parte(v_p4), 'true|false|-|-');
+  reset role;
+  select atualizado_em into v_antes from public.job_etapa_partes where id = v_p1;
+  perform public._t_como('coordenacao');
+  perform public.salvar_conclusoes(v_j, jsonb_build_array(public._t_a(v_p1, 'palavras', 175, null, v_antes)));
+  perform public._t_igual('alterada de novo: não sobrescreve a TRD', public._t_parte(v_p2), 'false|false|-|150');
+  reset role;
+
+  -- 12. Job liberado, cancelado e desfeito: nada muda --------------------------------------------------------------------
   perform public._t_como('coordenacao');
   n := 0;
   foreach v_txt in array array['Este job já foi liberado ao cliente.', 'Este job foi cancelado.', 'Este job não está mais ativo.'] loop

@@ -3369,6 +3369,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      passar_palavras_adiante: {
+        Args: { p_etapa_id: string; p_total: number }
+        Returns: undefined
+      }
       pausar_parte: {
         Args: { p_atualizado_em?: string; p_parte_id: string }
         Returns: {

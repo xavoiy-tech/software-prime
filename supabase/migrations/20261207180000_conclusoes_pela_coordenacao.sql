@@ -4,7 +4,8 @@
 --
 -- Nenhuma tabela, coluna, política ou grant de tabela novos, e nada se apaga: só funções.
 --   concluir_parte           redefinida (mesma assinatura e grants): a conferência das palavras passa para a interna
---                            conferir_palavras_da_parte, com as mesmas mensagens. O resto não muda.
+--                            conferir_palavras_da_parte, com as mesmas mensagens, e o repasse às etapas seguintes
+--                            para a interna passar_palavras_adiante. O comportamento não muda.
 --   reabrir_parte            desmarca uma parte concluída (evento reabrir). Só a coordenação.
 --   corrigir_palavras_da_parte (interna) corrige a contagem de uma parte concluída.
 --   salvar_conclusoes        o "Salvar" da janela: várias ações numa transação, tudo ou nada. Só a coordenação.
@@ -98,7 +99,32 @@ comment on function public.conferir_palavras_da_parte(uuid, integer, jsonb) is
 revoke all on function public.conferir_palavras_da_parte(uuid, integer, jsonb)
   from public, anon, authenticated, service_role;
 
--- 2. concluir_parte: mesma assinatura, grants e comentário da T-78; só o passo 1 passou para a interna ----------------
+-- Palavras para as etapas seguintes (o passo 3 de concluir_parte; protótipo propagaPal l. 574): o total vai para as
+-- partes abertas e ainda sem número das etapas seguintes do mesmo item que recebem palavras e não estão divididas.
+-- Nunca sobrescreve um número já informado.
+
+create function public.passar_palavras_adiante(p_etapa_id uuid, p_total integer) returns void
+language sql security definer set search_path = public, pg_temp as $$
+  update public.job_etapa_partes p
+  set palavras = p_total
+  from public.job_etapas origem
+  join public.job_etapas e
+    on e.job_id = origem.job_id and e.item_id = origem.item_id and e.ordem > origem.ordem
+  join public.tipos_etapa t on t.codigo = e.etapa_cod
+  where origem.id = p_etapa_id and p_total > 0
+    and p.etapa_id = e.id
+    and e.removida_em is null and e.desfeita_em is null and t.recebe_palavras
+    and p.concluida_em is null and p.palavras is null
+    and not public.etapa_dividida(e.id)
+$$;
+
+comment on function public.passar_palavras_adiante(uuid, integer) is
+  'T-72 (interna): passa o total de palavras de uma preparação às partes abertas e sem número das etapas seguintes. '
+  'Usada por concluir_parte e corrigir_palavras_da_parte.';
+
+revoke all on function public.passar_palavras_adiante(uuid, integer) from public, anon, authenticated, service_role;
+
+-- 2. concluir_parte: mesma assinatura, grants e comentário da T-78; os passos 1 e 3 passaram para as internas ---------
 
 create or replace function public.concluir_parte(
   p_parte_id uuid,
@@ -183,17 +209,7 @@ begin
     elsif not exists (select 1 from public.job_etapa_partes p where p.etapa_id = v_etapa.id and p.concluida_em is null) then
       select coalesce(sum(p.palavras_contadas), 0) into v_etapa_tot from public.job_etapa_partes p where p.etapa_id = v_etapa.id;
     end if;
-    if v_etapa_tot > 0 then
-      update public.job_etapa_partes p
-      set palavras = v_etapa_tot
-      from public.job_etapas e
-      join public.tipos_etapa t on t.codigo = e.etapa_cod
-      where p.etapa_id = e.id
-        and e.job_id = v_job.id and e.item_id = v_etapa.item_id and e.ordem > v_etapa.ordem
-        and e.removida_em is null and e.desfeita_em is null and t.recebe_palavras
-        and p.concluida_em is null and p.palavras is null
-        and not public.etapa_dividida(e.id);
-    end if;
+    perform public.passar_palavras_adiante(v_etapa.id, v_etapa_tot);
   end if;
 
   -- 4. Revisor finaliza (R9): a REV ficou concluída → a FIN seguinte do grupo conclui no mesmo instante
@@ -338,8 +354,10 @@ comment on function public.reabrir_parte(uuid, timestamptz) is
   'coordenação; vale também com o job em stand by; recusa job desfeito, cancelado ou liberado.';
 
 -- 4. Corrigir a contagem de uma parte concluída (R8, R13) --------------------------------------------------------------
--- Não muda a data nem quem concluiu e não sobrescreve palavras já passadas às etapas seguintes. Sem evento (a
--- auditoria guarda). O update da parte sempre acontece, para a versão dela mudar mesmo quando o total é o mesmo.
+-- Não muda a data nem quem concluiu e não sobrescreve palavras já passadas às etapas seguintes. Como no protótipo
+-- (syncQ l. 1576), na etapa sem divisão o total informado ou alterado depois vai para as seguintes que continuam sem
+-- número (passar_palavras_adiante); na etapa dividida a correção não passa nada. Sem evento (a auditoria guarda). O
+-- update da parte sempre acontece, para a versão dela mudar mesmo quando o total é o mesmo.
 
 create function public.corrigir_palavras_da_parte(p_parte_id uuid, p_palavras integer, p_palavras_arquivos jsonb)
 returns void
@@ -371,11 +389,15 @@ begin
     on conflict (parte_id, arquivo_id) do update set palavras = excluded.palavras
       where public.parte_arquivo_palavras.palavras is distinct from excluded.palavras;
   end if;
+  -- v_parte ainda tem o total antigo: só passa adiante quando ele muda.
+  if v_total is distinct from v_parte.palavras_contadas and not public.etapa_dividida(v_etapa.id) then
+    perform public.passar_palavras_adiante(v_etapa.id, v_total);
+  end if;
 end $$;
 
 comment on function public.corrigir_palavras_da_parte(uuid, integer, jsonb) is
-  'T-72 R8 (interna): corrige a contagem de uma parte concluída de etapa que exige palavras, sem mudar a conclusão '
-  'nem as palavras das etapas seguintes. Chamada só por salvar_conclusoes.';
+  'T-72 R8 (interna): corrige a contagem de uma parte concluída de etapa que exige palavras, sem mudar a conclusão. '
+  'Na etapa sem divisão, o total novo vai para as seguintes ainda sem número. Chamada só por salvar_conclusoes.';
 
 revoke all on function public.corrigir_palavras_da_parte(uuid, integer, jsonb)
   from public, anon, authenticated, service_role;
