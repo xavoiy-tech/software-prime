@@ -997,3 +997,70 @@ textarea[aria-invalid="true"] {
 .orc-prazo-fornecedor p {
   margin: 0;
 }
+
+/* Sino e lista de avisos (T-62) */
+.sino {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+}
+.sino:hover {
+  color: var(--brand2);
+}
+.sino-n {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--late);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.avisos-lista {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.aviso-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.aviso-item.novo {
+  background: var(--soft);
+  border-color: var(--foco);
+}
+.aviso-texto {
+  flex: 1;
+}
+.aviso-urgente {
+  color: var(--late);
+  font-weight: 700;
+}
+.aviso-atencao {
+  color: var(--warn);
+  font-weight: 700;
+}
+.acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

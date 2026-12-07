@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest'
+import {
+  type AvisoLista,
+  contarNaoLidos,
+  explicacaoDaLista,
+  frasePorAviso,
+  haQuantoTempo,
+  idsNaoLidos,
+  marcarComoLidos,
+  mesclarAviso,
+  ordenarAvisos,
+  rotuloContador,
+} from './avisos'
+
+function aviso(p: Partial<AvisoLista> = {}): AvisoLista {
+  return {
+    id: 'a1',
+    tipo: 'aprovado',
+    texto: null,
+    dados: {},
+    valor: null,
+    moeda: null,
+    criadoEm: '2026-12-06T12:00:00Z',
+    lidoEm: null,
+    jobNumero: 1234,
+    clienteNome: 'Acme',
+    etapaCod: null,
+    criadoPorNome: null,
+    ...p,
+  }
+}
+
+describe('contagem', () => {
+  it('conta só os não lidos', () => {
+    expect(contarNaoLidos([aviso(), aviso({ id: 'b', lidoEm: '2026-12-06T13:00:00Z' }), aviso({ id: 'c' })])).toBe(2)
+    expect(contarNaoLidos([])).toBe(0)
+  })
+  it('rótulo do sino', () => {
+    expect(rotuloContador(0)).toBe('')
+    expect(rotuloContador(-3)).toBe('')
+    expect(rotuloContador(7)).toBe('7')
+    expect(rotuloContador(99)).toBe('99')
+    expect(rotuloContador(100)).toBe('99+')
+  })
+  it('ids dos não lidos', () => {
+    expect(idsNaoLidos([aviso({ id: 'x' }), aviso({ id: 'y', lidoEm: '2026-12-06T13:00:00Z' })])).toEqual(['x'])
+  })
+})
+
+describe('ordem e mescla', () => {
+  it('mais novo primeiro, empate pelo id', () => {
+    const l = ordenarAvisos([
+      aviso({ id: 'b', criadoEm: '2026-12-06T10:00:00Z' }),
+      aviso({ id: 'c', criadoEm: '2026-12-06T12:00:00Z' }),
+      aviso({ id: 'a', criadoEm: '2026-12-06T12:00:00Z' }),
+    ])
+    expect(l.map((x) => x.id)).toEqual(['a', 'c', 'b'])
+  })
+  it('mescla troca o mesmo id e respeita o limite', () => {
+    const base = [aviso({ id: 'a' }), aviso({ id: 'b', criadoEm: '2026-12-06T10:00:00Z' })]
+    const r = mesclarAviso(base, aviso({ id: 'b', criadoEm: '2026-12-06T10:00:00Z', lidoEm: '2026-12-06T11:00:00Z' }))
+    expect(r).toHaveLength(2)
+    expect(r[1].lidoEm).not.toBeNull()
+    expect(base[1].lidoEm).toBeNull()
+    expect(mesclarAviso(base, aviso({ id: 'n', criadoEm: '2026-12-07T00:00:00Z' }), 2).map((x) => x.id)).toEqual([
+      'n',
+      'a',
+    ])
+  })
+  it('marca como lidos sem mudar quem já foi lido', () => {
+    const l = [aviso({ id: 'a' }), aviso({ id: 'b', lidoEm: '2026-12-06T09:00:00Z' }), aviso({ id: 'c' })]
+    const todos = marcarComoLidos(l, '2026-12-07T00:00:00Z')
+    expect(todos.map((x) => x.lidoEm)).toEqual(['2026-12-07T00:00:00Z', '2026-12-06T09:00:00Z', '2026-12-07T00:00:00Z'])
+    expect(marcarComoLidos(l, '2026-12-07T00:00:00Z', ['c'])[0].lidoEm).toBeNull()
+  })
+})
+
+describe('há quanto tempo', () => {
+  const agora = new Date('2026-12-06T15:00:00Z')
+  it('minutos, horas e data', () => {
+    expect(haQuantoTempo('2026-12-06T14:59:40Z', agora)).toBe('agora')
+    expect(haQuantoTempo('2026-12-06T14:55:00Z', agora)).toBe('há 5 min')
+    expect(haQuantoTempo('2026-12-06T12:00:00Z', agora)).toBe('há 3 h')
+    expect(haQuantoTempo('2026-12-04T15:30:00Z', agora)).toBe('04/12/2026 12:30')
+    expect(haQuantoTempo('lixo', agora)).toBe('')
+  })
+})
+
+describe('frases', () => {
+  it('aprovado mostra o valor para quem pode ver', () => {
+    const f = frasePorAviso(aviso({ valor: 1234.5, moeda: 'BRL', criadoPorNome: 'Ana' }))
+    expect(f.titulo).toBe('Job 1234 – Acme')
+    expect(f.corpo.replace(/\s/g, ' ')).toBe('foi aprovado · R$ 1.234,50')
+    expect(f.apoio).toBe('por Ana')
+  })
+  it('aprovado nunca mostra valor ao executor', () => {
+    const f = frasePorAviso(aviso({ valor: 99, moeda: 'BRL' }), { ocultarValor: true })
+    expect(f.corpo).toBe('foi aprovado')
+  })
+  it('disponível usa etapa e documentos', () => {
+    const f = frasePorAviso(aviso({ tipo: 'disp', etapaCod: 'TRD', dados: { documentos: ['PC1', 'PC2'] } }))
+    expect(f.corpo).toBe('TRD · Doc. PC1, PC2 disponível para você')
+  })
+  it('prio e pausa trazem tom', () => {
+    expect(frasePorAviso(aviso({ tipo: 'prio', texto: 'Prioridade alta' })).tom).toBe('urgente')
+    expect(frasePorAviso(aviso({ tipo: 'pausa', texto: 'Em pausa' })).tom).toBe('atencao')
+  })
+  it('concluído lê palavras, próximo passo e alocar', () => {
+    const f = frasePorAviso(
+      aviso({
+        tipo: 'concluido',
+        etapaCod: 'TRD',
+        criadoPorNome: 'Bia',
+        dados: { palavras: 12345, prox: 'Próxima: REV', precisaAlocar: true, parte: 'PC1' },
+      }),
+    )
+    expect(f.titulo).toBe('Bia concluiu TRD (PC1)')
+    expect(f.corpo).toBe('· Job 1234 – Acme · 12.345 palavras')
+    expect(f.apoio).toBe('Próxima: REV')
+    expect(f.precisaAlocar).toBe(true)
+  })
+  it('aviso sem job e sem cliente não quebra', () => {
+    const f = frasePorAviso(aviso({ tipo: 'nota', texto: 'Olá', jobNumero: null, clienteNome: null }))
+    expect(f.titulo).toBe('')
+    expect(f.corpo).toBe('Olá')
+  })
+  it('pedido de prazo', () => {
+    expect(frasePorAviso(aviso({ tipo: 'prazo_pedido', texto: 'novo prazo 10/12', criadoPorNome: 'Caio' })).apoio).toBe(
+      'pedido por Caio',
+    )
+  })
+})
+
+describe('explicação da lista', () => {
+  it('uma por perfil', () => {
+    expect(explicacaoDaLista('executor')).toContain('disponíveis para você')
+    expect(explicacaoDaLista('comercial')).toContain('liberar')
+  })
+})
