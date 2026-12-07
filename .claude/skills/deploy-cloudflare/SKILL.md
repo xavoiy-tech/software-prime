@@ -15,7 +15,7 @@ description: Publicar o sistema Prime na Cloudflare (Workers com static assets),
 - O link `https://pr-<n>-prime-sistema.prime-sistema.workers.dev` aparece num comentário do PR (um só, editado a cada push) e no resumo da execução.
 - O job confere por `curl` que `/` e uma rota interna respondem 200.
 - Login na prévia: conta de teste da homologação (nunca a senha de produção). Criar com `npm run criar-usuario:hml -- <usuario> "<Nome>" <perfil>` usando um `.env.homologacao` local (ignorado pelo Git) com `VITE_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `VITE_LOGIN_DOMAIN` da homologação.
-- PR com migração nova: o CI **não** aplica migração na homologação; quem executa a tarefa aplica à mão, com autorização.
+- PR com migração nova: o CI **não** aplica migração na homologação; quem executa a tarefa aplica à mão (homologação já autorizada).
 - Se faltar segredo ou variável, o job `previa` falha dizendo qual configurar; o check `verify` não é afetado.
 - **Risco aceito:** o job roda com `CLOUDFLARE_API_TOKEN` em todo PR do próprio repositório, antes da revisão; um PR que altere o workflow poderia usar o token. Mitigações: token só com "Edit Cloudflare Workers"; PR que mexe em `.github/workflows/` recebe `precisa-revisao` e o revisor confere o workflow; repositório privado, sem PR de fora (forks não recebem segredos). Detalhes em `docs/13` §5.
 
