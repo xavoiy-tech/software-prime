@@ -5,9 +5,9 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { conferirAmbiente } from './ambiente.mjs'
-import { FUNCOES, TABELAS } from './casos/index.mjs'
+import { BUCKETS, FUNCOES, TABELAS } from './casos/index.mjs'
 import { criarFabrica } from './clientes.mjs'
-import { contarAuditoria, criarEstado, rodarEdge, rodarFuncao, rodarTabela } from './motor.mjs'
+import { contarAuditoria, criarEstado, rodarBucket, rodarEdge, rodarFuncao, rodarTabela } from './motor.mjs'
 import { COM_LOGIN, PESSOAS_RLS, usuarioDe } from './perfis.mjs'
 
 const ambiente = conferirAmbiente(process.env)
@@ -65,6 +65,15 @@ describe('permissões por função (homologação)', () => {
   for (const caso of FUNCOES) {
     it(caso.funcao, async () => {
       const problemas = await rodarFuncao(caso, clientes, estado)
+      expect(problemas, `\n${problemas.join('\n')}\n`).toEqual([])
+    })
+  }
+})
+
+describe('permissões por bucket do Storage (homologação)', () => {
+  for (const caso of BUCKETS) {
+    it(caso.bucket, async () => {
+      const problemas = await rodarBucket(caso, clientes, estado)
       expect(problemas, `\n${problemas.join('\n')}\n`).toEqual([])
     })
   }

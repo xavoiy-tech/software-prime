@@ -7,7 +7,7 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm run
 2. Os agentes do chat antigo não passam para o novo.
 
 ## Trabalho em andamento
-Nada. T-65, T-78 e T-113 foram concluídas e integradas em 07/12/2026; nenhum agente ficou rodando e não há PR aberto. O próximo passo é a **T-66 parte A** (fila abaixo).
+07/12/2026 (chat seguinte): T-69 concluída. Abertos: PR #61 (T-66 parte A, revisada; falta liberação do desenvolvedor) e PR #62 (T-70 parte A, em revisão). Os dois são **parte** da tarefa: depois de integrar, voltar o status para `em-andamento` (falta a T-66 parte B e as partes B e C da T-70). O aplicativo bloqueou o gerente de pôr os rótulos de aprovação sem autorização do desenvolvedor na conversa. 1ª rodada de perguntas à Fernanda gerada (T-35, `gestao/perguntas/`): aguardar as respostas e aplicá-las pelo quadro da spec.
 
 ## Fila (ordem combinada)
 1. Fila do banco (uma migração por vez, data posterior à última): **T-66 parte A** (opus/high; plano pronto; PR A = banco, Configurações, dados de teste; PR B = geração do Word e botão) → **T-59** (migração `receber_documento_final`; domínio e tela podem começar antes) → T-93, T-83 e demais.

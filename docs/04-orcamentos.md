@@ -75,6 +75,8 @@ Quando o cliente manda uma versão preliminar do documento:
 
 ### Word e PDF
 - Gerados a partir dos modelos em `prototipo/orcamento_padrao.json` e `orcamento_fernanda.json` (são os .docx de `referencias/modelos-word/` convertidos em JSON: cada chave é um arquivo interno do .docx). O modelo da Fernanda é usado nos orçamentos em que ela é a consultora.
+- No sistema (T-66): os dois modelos ("Padrão" e "Coordenação") ficam guardados no próprio Supabase, e a coordenação os envia e troca em **Configurações > Modelos de Word**. Antes de enviar, o sistema confere se o arquivo é mesmo o modelo de orçamento daquele tipo e recusa com a lista do que falta ("Este arquivo não é o modelo de orçamento. Falta: ..."). O arquivo antigo fica guardado. Em **Configurações > Assinaturas por consultor**, cada consultor tem cargo, modelo de Word e imagem da assinatura (PNG ou JPEG até 1 MB). A escolha do modelo é pelo consultor do orçamento, nunca pelo nome da pessoa.
+- Cada Word gerado fica registrado (número impresso, nome do arquivo, modelo, quem e quando); o banco recusa registrar um número diferente do número do orçamento.
 - Nome do arquivo: **`número - cliente`**, ex.: `34398 - David do Nascimento.docx`.
 - O orçamento só é gerado se estiver completo; se faltar algo, o sistema indica o campo.
 

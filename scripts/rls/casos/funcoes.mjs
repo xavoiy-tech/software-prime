@@ -314,6 +314,22 @@ export const FUNCOES = [
       return proibidas.length ? `devolveu chave de valor: ${proibidas.join(', ')}` : null
     },
   })),
+  // T-66: registro do Word/PDF gerado. Orçamento zerado: a autorização passa (coordenação e comercial) e a função
+  // recusa "Orçamento não encontrado." (P0001) antes de gravar; os demais recebem 42501. O número errado, o número
+  // legado e o registro aceito ficam no teste de banco (scripts/testes-banco/documentos.sql, desfeito no fim).
+  {
+    funcao: 'registrar_documento_orcamento',
+    migracao: '20261207120000_modelos_word.sql',
+    args: {
+      p_orcamento_id: ZERO,
+      p_tipo: 'docx',
+      p_modelo: 'padrao',
+      p_numero_impresso: '0',
+      p_nome_arquivo: 'teste-rls.docx',
+    },
+    executam: ['coordenacao', 'comercial'],
+    semSucesso: true,
+  },
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',

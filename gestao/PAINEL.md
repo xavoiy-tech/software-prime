@@ -43,7 +43,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-32.md) |  | 2026-12-05 |
 | T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | concluida |  | #18 | 2026-12-06 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
-| T-35 | N-03: Perguntas à Fernanda das Fases 1 a 6 (rodada única) | decisao | 2 |  | backlog |  |  | 2026-12-06 |
+| T-35 | N-03: Perguntas à Fernanda (1ª rodada, só o que trava ou gera retrabalho) | decisao | 2 |  | em-andamento | [spec](tarefas/T-35.md) |  | 2026-12-07 |
 | T-36 | N-04: Regras do item, validação e status do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-36.md) | #17 | 2026-12-06 |
 | T-37 | N-05: Prazo do orçamento (regra) | feat | 2 | dificil | concluida | [spec](tarefas/T-37.md) | #16 | 2026-12-06 |
 | T-38 | N-06: Leitura dos arquivos do cliente (páginas, palavras, duração) | feat | 2 | dificil | concluida | [spec](tarefas/T-38.md) | #14 | 2026-12-06 |
@@ -67,18 +67,18 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-56 | N-24: Tela: valores e cotação de fornecedor | feat | 2 | dificil | concluida | [spec](tarefas/T-56.md) | #49 | 2026-12-06 |
 | T-57 | N-25: Tela: prazo do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-57.md) | #47 | 2026-12-06 |
 | T-58 | N-26: Enviar, arquivar e reabrir (botões e motivo) | feat | 2 | media | concluida |  | #50 | 2026-12-06 |
-| T-59 | N-27: Orçamento prévio e "Recebi o documento final" | feat | 2 | dificil | planejada | [spec](tarefas/T-59.md) |  | 2026-12-07 |
+| T-59 | N-27: Orçamento prévio e "Recebi o documento final" | feat | 2 | dificil | em-andamento | [spec](tarefas/T-59.md) |  | 2026-12-07 |
 | T-60 | N-28: Banco do job: jobs, etapas, partes, arquivos da parte, parciais, eventos de trabalho | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-60.md) | #44 | 2026-12-06 |
 | T-61 | N-29: Avisos no banco: tabela, destinatários, leitura e tempo real | feat | 4 | dificil | concluida | [spec](tarefas/T-61.md) | #46 | 2026-12-06 |
 | T-62 | N-30: Sino e lista de avisos | feat | 4 | media | concluida |  | #51 | 2026-12-06 |
 | T-63 | N-31: Aprovação vira job (banco): número, etapas, prazo, cópia congelada, aviso ao financeiro, desfazer | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-63.md) | #54 | 2026-12-06 |
 | T-64 | N-32: Botão Aprovar, escolha da opção e bloqueio por pendência | feat | 2 | media | concluida |  | #55 | 2026-12-06 |
 | T-65 | N-33: Janela "Job criado" e "Cancelar aprovação" | feat | 3 | media | concluida |  | #57 | 2026-12-07 |
-| T-66 | N-34: Word do orçamento | feat | 2 | muito-complexa | em-andamento | [spec](tarefas/T-66.md) |  | 2026-12-07 |
+| T-66 | N-34: Word do orçamento | feat | 2 | muito-complexa | planejada | [spec](tarefas/T-66.md) | #61 | 2026-12-07 |
 | T-67 | N-35: PDF do orçamento | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-67.md) |  | 2026-12-05 |
 | T-68 | N-36: Tela: aba Jobs | feat | 3 | media | concluida |  | #53 | 2026-12-06 |
 | T-69 | N-37: Resumo do job (com "Documento final recebido") | feat | 3 | media | concluida | [spec](tarefas/T-69.md) | #60 | 2026-12-07 |
-| T-70 | N-38: Janela do job: alocar executor, prazo, ordem, revisor finaliza, revisão em paralelo | feat | 3 | muito-complexa | em-andamento | [spec](tarefas/T-70.md) |  | 2026-12-07 |
+| T-70 | N-38: Janela do job: alocar executor, prazo, ordem, revisor finaliza, revisão em paralelo | feat | 3 | muito-complexa | em-revisao | [spec](tarefas/T-70.md) | #62 | 2026-12-07 |
 | T-71 | N-39: Partes e parciais na janela do job | feat | 3 | dificil | backlog | [spec](tarefas/T-71.md) |  | 2026-12-05 |
 | T-72 | N-40: Concluir etapas pela coordenação e palavras obrigatórias | feat | 3 | dificil | backlog | [spec](tarefas/T-72.md) |  | 2026-12-05 |
 | T-73 | N-41: Stand by | feat | 3 | dificil | backlog | [spec](tarefas/T-73.md) |  | 2026-12-05 |

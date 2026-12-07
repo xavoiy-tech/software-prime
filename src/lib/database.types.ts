@@ -44,6 +44,7 @@ export type Database = {
           atualizado_em: string
           cargo: string | null
           criado_em: string
+          imagem_assinatura_path: string | null
           modelo_word: string
           pessoa_id: string
         }
@@ -52,6 +53,7 @@ export type Database = {
           atualizado_em?: string
           cargo?: string | null
           criado_em?: string
+          imagem_assinatura_path?: string | null
           modelo_word?: string
           pessoa_id: string
         }
@@ -59,10 +61,18 @@ export type Database = {
           atualizado_em?: string
           cargo?: string | null
           criado_em?: string
+          imagem_assinatura_path?: string | null
           modelo_word?: string
           pessoa_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "assinaturas_consultores_modelo_fk"
+            columns: ["modelo_word"]
+            isOneToOne: false
+            referencedRelation: "modelos_documento"
+            referencedColumns: ["codigo"]
+          },
           {
             foreignKeyName: "assinaturas_consultores_pessoa_id_fkey"
             columns: ["pessoa_id"]
@@ -1271,6 +1281,54 @@ export type Database = {
           },
         ]
       }
+      modelos_documento: {
+        Row: {
+          arquivo_path: string | null
+          ativo: boolean
+          atualizado_em: string
+          codigo: string
+          criado_em: string
+          enviado_em: string | null
+          enviado_por: string | null
+          id: string
+          nome: string
+          nome_arquivo: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo_path?: string | null
+          ativo?: boolean
+          atualizado_em?: string
+          codigo: string
+          criado_em?: string
+          enviado_em?: string | null
+          enviado_por?: string | null
+          id?: string
+          nome: string
+          nome_arquivo?: string | null
+        }
+        Update: {
+          arquivo_path?: string | null
+          ativo?: boolean
+          atualizado_em?: string
+          codigo?: string
+          criado_em?: string
+          enviado_em?: string | null
+          enviado_por?: string | null
+          id?: string
+          nome?: string
+          nome_arquivo?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "modelos_documento_enviado_por_fkey"
+            columns: ["enviado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       numeros_livres: {
         Row: {
           atualizado_em: string
@@ -1361,6 +1419,65 @@ export type Database = {
             columns: ["pessoa_id"]
             isOneToOne: false
             referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orcamento_documentos: {
+        Row: {
+          gerado_em: string
+          gerado_por: string | null
+          id: string
+          modelo_codigo: string | null
+          nome_arquivo: string
+          numero_impresso: string
+          orcamento_id: string
+          path: string | null
+          tipo: Database["public"]["Enums"]["tipo_documento_gerado"]
+        }
+        ComputedFields: never
+        Insert: {
+          gerado_em?: string
+          gerado_por?: string | null
+          id?: string
+          modelo_codigo?: string | null
+          nome_arquivo: string
+          numero_impresso: string
+          orcamento_id: string
+          path?: string | null
+          tipo: Database["public"]["Enums"]["tipo_documento_gerado"]
+        }
+        Update: {
+          gerado_em?: string
+          gerado_por?: string | null
+          id?: string
+          modelo_codigo?: string | null
+          nome_arquivo?: string
+          numero_impresso?: string
+          orcamento_id?: string
+          path?: string | null
+          tipo?: Database["public"]["Enums"]["tipo_documento_gerado"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_documentos_gerado_por_fkey"
+            columns: ["gerado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamento_documentos_modelo_codigo_fkey"
+            columns: ["modelo_codigo"]
+            isOneToOne: false
+            referencedRelation: "modelos_documento"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "orcamento_documentos_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
             referencedColumns: ["id"]
           },
         ]
@@ -3078,6 +3195,16 @@ export type Database = {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
       }
+      registrar_documento_orcamento: {
+        Args: {
+          p_modelo: string
+          p_nome_arquivo: string
+          p_numero_impresso: string
+          p_orcamento_id: string
+          p_tipo: Database["public"]["Enums"]["tipo_documento_gerado"]
+        }
+        Returns: string
+      }
       registrar_evento: {
         Args: {
           p_parte_id: string
@@ -3245,6 +3372,7 @@ export type Database = {
         | "nota"
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_contador: "orcamento" | "job"
+      tipo_documento_gerado: "docx" | "pdf"
       tipo_pessoa: "INT" | "EXT"
       tipo_valor: "pct" | "valor"
       unidade:
@@ -3457,6 +3585,7 @@ export const Constants = {
       ],
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
       tipo_contador: ["orcamento", "job"],
+      tipo_documento_gerado: ["docx", "pdf"],
       tipo_pessoa: ["INT", "EXT"],
       tipo_valor: ["pct", "valor"],
       unidade: [

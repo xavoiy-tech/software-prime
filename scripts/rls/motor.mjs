@@ -8,6 +8,7 @@ import {
   classificar,
   conferirExclusao,
   conferirIsolamento,
+  conferirRecusaDoStorage,
   funcaoNaoEncontrada,
   NEGADO,
   PERMITIDO,
@@ -48,7 +49,7 @@ async function operar(cliente, caso, operacao, alvo) {
   } else if (operacao === 'update') {
     r = await cliente
       .from(t)
-      .update({ [caso.colunaNula]: null })
+      .update(caso.alteracao ?? { [caso.colunaNula]: null })
       .match({ [chave]: alvo[chave] })
       .select(chave)
   } else {
@@ -205,6 +206,60 @@ async function rodarSoDono(caso, clientes, alvo) {
         `${caso.tabela} | ${NOME_PERFIL[perfil]} | ler a linha de ${NOME_PERFIL[caso.soDono]} | esperado: ${
           perfil === caso.soDono ? 'ver a própria' : 'não ver'
         } | obtido: ${c.detalhe}`,
+      )
+    }
+  }
+  return problemas
+}
+
+/**
+ * Bucket do Storage (T-66). Só leitura e envios que precisam ser recusados: nada é gravado.
+ *   - leitura: cada perfil baixa o objeto-testemunha (achado pela coordenação com `caso.testemunha`); quem está em
+ *     `caso.leitura` precisa conseguir, os outros não;
+ *   - envio: só os perfis FORA de `caso.envio` tentam enviar (num caminho que a política aceitaria). Quem pode enviar
+ *     não é testado aqui (gravaria): fica no teste de banco, numa transação desfeita.
+ * caso = { bucket, migracao, testemunha(coordenacao) => Promise<string|null>, leitura, envio, caminhoEnvio(perfil),
+ *          tipoEnvio }
+ */
+export async function rodarBucket(caso, clientes, estado) {
+  const caminho = await caso.testemunha(clientes.coordenacao)
+  if (!caminho) {
+    return [
+      `bucket ${caso.bucket}: sem objeto de teste na homologação (a coordenação não achou nenhum). Rode "npm run dados-teste" (e aplique a migração ${caso.migracao}, se faltar).`,
+    ]
+  }
+  const problemas = []
+  const leituras = await Promise.all(
+    PERFIS.map(async (perfil) => {
+      const r = await clientes[perfil].storage.from(caso.bucket).download(caminho)
+      return { perfil, leu: !r.error && !!r.data, error: r.error }
+    }),
+  )
+  for (const { perfil, leu, error } of leituras) {
+    const esperado = caso.leitura.includes(perfil)
+    if (leu === esperado) continue
+    problemas.push(
+      `bucket ${caso.bucket} | ${NOME_PERFIL[perfil]} | baixar | esperado: ${esperado ? PERMITIDO : NEGADO} | obtido: ${
+        leu ? PERMITIDO : `${NEGADO} (${error?.statusCode ?? error?.status ?? 'sem código'})`
+      }`,
+    )
+  }
+  if (estado.gravou) return problemas
+  const envios = await Promise.all(
+    PERFIS.filter((p) => !caso.envio.includes(p)).map(async (perfil) => {
+      const corpo = new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], { type: caso.tipoEnvio })
+      const r = await clientes[perfil].storage
+        .from(caso.bucket)
+        .upload(caso.caminhoEnvio(perfil), corpo, { contentType: caso.tipoEnvio, upsert: false })
+      return { perfil, error: r.error }
+    }),
+  )
+  for (const { perfil, error } of envios) {
+    const c = conferirRecusaDoStorage(error)
+    if (!error) estado.gravou = true
+    if (!c.ok) {
+      problemas.push(
+        `bucket ${caso.bucket} | ${NOME_PERFIL[perfil]} | enviar | esperado: ${NEGADO} | obtido: ${c.detalhe}`,
       )
     }
   }
