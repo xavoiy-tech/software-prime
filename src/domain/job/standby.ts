@@ -183,6 +183,68 @@ export function acaoDoStandBy(
 }
 
 // ---------------------------------------------------------------------------
+// Duas pessoas no mesmo job (revisão do PR #78): a janela só mexe no stand by se a pessoa mexeu
+
+/** A caixa e o motivo da janela, e o que estava gravado quando a pessoa os viu. */
+export interface StandByNaJanela {
+  visto: SituacaoDoStandBy
+  marcado: boolean
+  motivo: string
+}
+
+export function standByAoAbrir(gravado: SituacaoDoStandBy): StandByNaJanela {
+  return { visto: gravado, marcado: gravado.emStandBy, motivo: gravado.motivoStandBy ?? '' }
+}
+
+/** Logo depois de o próprio Salvar encerrar o stand by: é o que a pessoa passa a ter visto. */
+export const STANDBY_ENCERRADO: StandByNaJanela = {
+  visto: { emStandBy: false, motivoStandBy: null, desde: null, periodoId: null },
+  marcado: false,
+  motivo: '',
+}
+
+export interface StandByRelido {
+  janela: StandByNaJanela
+  /** O que outra pessoa fez, para mostrar; nulo = nada que a pessoa precise saber. */
+  aviso: string | null
+  /** A pessoa tinha mexido na caixa ou no motivo, e isso foi deixado de lado: o Salvar para. */
+  descartou: boolean
+  /** Outra pessoa deixou o job parado. */
+  passouAParar: boolean
+}
+
+const mesmoStandBy = (a: SituacaoDoStandBy, b: SituacaoDoStandBy): boolean =>
+  a.emStandBy === b.emStandBy && a.periodoId === b.periodoId && a.motivoStandBy === b.motivoStandBy
+
+/**
+ * Depois de reler o job. Sem isto, a caixa antiga comparada com o gravado novo viraria "tirar" ou "recolocar" o stand
+ * by no Salvar seguinte, sem ninguém pedir.
+ * - Nada mudou no banco: fica o que a pessoa editou.
+ * - O gravado já é o que a caixa mostra (foi o próprio Salvar, ou outra pessoa fez o mesmo): adota o gravado.
+ * - Outra pessoa mudou: a caixa e o motivo passam a mostrar o gravado; se a pessoa tinha mexido, avisa e descarta.
+ */
+export function standByDepoisDaLeitura(janela: StandByNaJanela, gravado: SituacaoDoStandBy): StandByRelido {
+  const quieto = { aviso: null, descartou: false, passouAParar: false }
+  if (mesmoStandBy(janela.visto, gravado)) return { ...quieto, janela: { ...janela, visto: gravado } }
+  const novo = standByAoAbrir(gravado)
+  if (acaoDoStandBy(gravado, janela.marcado, janela.motivo) === 'nada') return { ...quieto, janela: novo }
+
+  const descartou = acaoDoStandBy(janela.visto, janela.marcado, janela.motivo) !== 'nada'
+  const passouAParar = gravado.emStandBy && !janela.visto.emStandBy
+  const oQue = passouAParar
+    ? 'Outra pessoa deixou o job em stand by.'
+    : gravado.emStandBy
+      ? 'Outra pessoa mudou o stand by do job.'
+      : 'Outra pessoa tirou o job do stand by.'
+  const meuMotivo =
+    janela.marcado && janela.motivo.trim() ? ` O motivo que você escreveu: "${janela.motivo.trim()}".` : ''
+  const aviso = descartou
+    ? `${oQue} O que você mudou no stand by não foi aplicado: a caixa mostra o que está gravado. Confira antes de salvar de novo.${meuMotivo}`
+    : oQue
+  return { janela: novo, aviso, descartou, passouAParar }
+}
+
+// ---------------------------------------------------------------------------
 // Textos (R7, R8, R10)
 
 /** "1 dia útil", "4 dias úteis". */

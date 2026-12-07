@@ -64,6 +64,7 @@ import { nomeDaPasta } from '@/domain/job/jobCriado'
 import { jobParaFila } from '@/domain/job/leitura'
 import type { PalavrasDigitadas } from '@/domain/job/meusServicos'
 import { blocosDoResumo } from '@/domain/job/resumo'
+import { avisoDaParada, type Parada, parada, pararPeloStandBy, passosDoSalvar } from '@/domain/job/salvarDaJanela'
 import {
   acaoDoStandBy,
   erroDoStandBy,
@@ -72,7 +73,12 @@ import {
   planoDeSaida,
   podeMexerNoStandBy,
   prorrogacaoDisponivel,
+  STANDBY_ENCERRADO,
+  type StandByNaJanela,
+  type StandByRelido,
   situacaoDoStandBy,
+  standByAoAbrir,
+  standByDepoisDaLeitura,
 } from '@/domain/job/standby'
 import { type CatalogoIdiomas, nomeDoIdioma } from '@/domain/orcamento/item'
 import { useAuth } from '@/lib/auth'
@@ -242,6 +248,7 @@ interface Foto {
 interface Releitura {
   lido: JobDoResumo
   foto: Foto
+  standBy: StandByRelido
 }
 
 const MSG_RELEITURA = 'A gravação foi feita, mas não foi possível reler o job. Feche e abra de novo.'
@@ -297,11 +304,17 @@ function Conteudo({
   const cal: Calendario | undefined = calendario.pronto ? calendario.calendario : undefined
   const standBy = situacaoDoStandBy(foto.periodos)
   const periodoAberto = foto.periodos.find((p) => p.id === standBy.periodoId)
-  const [marcado, setMarcado] = useState(standBy.emStandBy)
-  const [motivo, setMotivo] = useState(standBy.motivoStandBy ?? '')
+  // Caixa e motivo com o que a pessoa viu gravado; a cópia em `standByRef` vale no meio de um Salvar.
+  const [naJanela, setNaJanela] = useState(() => standByAoAbrir(standBy))
+  const standByRef = useRef(naJanela)
+  const { marcado, motivo } = naJanela
+  function mudarStandBy(novo: StandByNaJanela) {
+    standByRef.current = novo
+    setNaJanela(novo)
+  }
   const [erroMotivo, setErroMotivo] = useState<string | null>(null)
   const blocoDoStandBy = useRef<HTMLElement>(null)
-  const acao = acaoDoStandBy(standBy, marcado, motivo)
+  const acao = acaoDoStandBy(naJanela.visto, marcado, motivo)
 
   const editavel = podeEditarAlocacao(perfil, base)
   const mexeNoStandBy = podeMexerNoStandBy(perfil, base)
@@ -318,16 +331,16 @@ function Conteudo({
     if (focar) raiz.current?.querySelector<HTMLInputElement>(`[data-chave="${focar.chave}"]`)?.focus()
   }, [focar])
 
-  function contextoDe(f: Foto): ContextoDaConclusao {
+  function contextoDe(f: Foto, caixaMarcada: boolean): ContextoDaConclusao {
     return {
       perfil,
       pessoaId: pessoa?.id ?? null,
       pessoas: pessoasPorId,
-      parado: continuaParado(situacaoDoStandBy(f.periodos).emStandBy, marcado),
+      parado: continuaParado(situacaoDoStandBy(f.periodos).emStandBy, caixaMarcada),
       concluidasEm: f.concluidasEm,
     }
   }
-  const contexto = contextoDe(foto)
+  const contexto = contextoDe(foto, marcado)
   const pedido = acoesDeConclusao(inicial, atual, marcas, digitado, contexto)
 
   // R5: o status e a caixa da etapa já mostram o que o "Salvar" vai deixar.
@@ -429,33 +442,34 @@ function Conteudo({
     setFoto(nova)
     setAtual(nova.aberto)
     setMarcas((m) => marcasDepoisDaLeitura(m, nova.inicial))
-    return { lido, foto: nova }
+    const relido = standByDepoisDaLeitura(standByRef.current, situacaoDoStandBy(nova.periodos))
+    mudarStandBy(relido.janela)
+    return { lido, foto: nova, standBy: relido }
   }
 
-  const quemConcluiu = (f: Foto) => ({ concluidasPor: f.concluidasPor, contexto: contextoDe(f) })
+  const quemConcluiu = (f: Foto) => ({
+    concluidasPor: f.concluidasPor,
+    contexto: contextoDe(f, standByRef.current.marcado),
+  })
 
   /**
-   * Confere se outra pessoa mexeu nas partes entre o que estava na tela e o lido (`f`). Se mexeu, avisa e deixa nos
-   * campos os números que iam ser gravados.
+   * Confere se outra pessoa mexeu nas partes entre o que estava na tela e o lido (`f`). Se mexeu, os números que iam
+   * ser gravados ficam nos campos e o aviso volta para quem chamou.
    */
   function conferirEnvio(naTela: EstadoDaAlocacao, f: Foto, acoes: readonly AcaoDeConclusao[]) {
     const r = conferirAntesDeEnviar(naTela, f.inicial.base, acoes, quemConcluiu(f))
-    if (!r.ok) {
-      setDigitado((d) => ({ ...d, ...digitadoDasAcoes(acoes) }))
-      setErro(r.aviso)
-    }
+    if (!r.ok) setDigitado((d) => ({ ...d, ...digitadoDasAcoes(acoes) }))
     return r
   }
 
-  /** Grava um lote de conclusões (tudo ou nada). Falso = outra pessoa mexeu: já avisado, e o Salvar para aqui. */
+  /** Grava um lote de conclusões (tudo ou nada). Com aviso = outra pessoa mexeu, e o Salvar para aqui. */
   async function enviarConclusoes(
     naTela: EstadoDaAlocacao,
     f: Foto,
     acoes: readonly AcaoDeConclusao[],
-  ): Promise<boolean> {
-    if (acoes.length === 0) return true
+  ): Promise<Parada | null> {
     const conferido = conferirEnvio(naTela, f, acoes)
-    if (!conferido.ok) return false
+    if (!conferido.ok) return { aviso: conferido.aviso, standByDescartado: false }
     let gravadas: { concluidas: number }
     try {
       gravadas = await salvarConclusoes(job.job.id, conferido.acoes)
@@ -464,15 +478,15 @@ function Conteudo({
       // Relê para mostrar o que está gravado; o próximo Salvar leva a versão nova.
       const nova = await reler().catch(() => null)
       if (!nova) throw e
-      if (conferirEnvio(naTela, nova.foto, acoes).ok) setErro(MSG_PARTE_ALTERADA)
-      return false
+      const r = conferirEnvio(naTela, nova.foto, acoes)
+      return parada(r.ok ? MSG_PARTE_ALTERADA : r.aviso, nova)
     }
-    if (gravadas.concluidas >= acoes.filter((a) => a.acao === 'concluir').length) return true
+    if (gravadas.concluidas >= acoes.filter((a) => a.acao === 'concluir').length) return null
     // O banco ignorou o que outra pessoa acabou de concluir: o número daqui não foi gravado.
     const nova = await reler()
     setDigitado((d) => ({ ...d, ...digitadoDasAcoes(acoes) }))
-    setErro(avisoDeJaConcluidas(acoes, gravadas.concluidas, nova.foto.inicial.base, quemConcluiu(nova.foto)))
-    return false
+    const aviso = avisoDeJaConcluidas(acoes, gravadas.concluidas, nova.foto.inicial.base, quemConcluiu(nova.foto))
+    return aviso ? parada(aviso, nova) : null
   }
 
   async function salvar() {
@@ -487,63 +501,66 @@ function Conteudo({
       return
     }
     const mudancas = mudancasDaAlocacao(inicial, atual)
-    const conclusoes = pedido.valor
-    if (semMudancas(mudancas) && acao === 'nada' && conclusoes.length === 0) {
+    // O stand by só entra na lista se a pessoa mexeu nele, a partir do que ela viu. A ordem vem do domínio.
+    const passos = passosDoSalvar(!semMudancas(mudancas), acao, pedido.valor)
+    if (passos.length === 0) {
       aoFechar()
       return
     }
     const { periodoId } = standBy
     const naTela = atual
     await gravar(async () => {
-      // Primeiro a alocação, depois as conclusões e o stand by (T-73 D4, T-72). Se um passo falhar, salvar de novo.
       let releitura: Releitura | null = null
-      if (!semMudancas(mudancas)) {
-        await salvarAlocacao(job.job.id, mudancas)
-        if (acao !== 'nada' || conclusoes.length > 0) releitura = await reler()
-      }
-      let mensagem = MSG_ALOCACAO_SALVA
-      if (acao === 'sair' && cal && periodoId) {
-        // Desmarcar ANTES de sair: a saída só adia o prazo do que está em aberto naquele instante.
-        const desmarcar = conclusoes.filter((a) => a.acao === 'reabrir')
-        if (desmarcar.length > 0) {
-          if (!(await enviarConclusoes(naTela, releitura?.foto ?? foto, desmarcar))) return atualizarTelas()
-          releitura = null
+      let gravou = false
+      let saida: string | null = null
+      for (const [i, passo] of passos.entries()) {
+        const restantes = passos.slice(i)
+        const parar = (p: Parada) => {
+          setErro(avisoDaParada(p, saida, restantes))
+          atualizarTelas()
         }
-        // A conta é sobre o que está gravado agora, inclusive os prazos desta mesma gravação.
-        releitura ??= await reler()
-        const { lido } = releitura
-        const periodo = lido.periodosDeStandBy.find((p) => p.id === periodoId)
-        if (!periodo) throw new Error(MSG_RELEITURA)
-        const dia = hoje()
-        const plano = planoDeSaida({
-          inicio: periodo.inicio,
-          prorrogados: periodo.diasUteisProrrogados,
-          hoje: dia,
-          cal,
-          prazo: lido.job.prazo,
-          prazoCliente: lido.prazoCliente,
-          partes: lido.partesParaStandBy,
-        })
-        mensagem = mensagemDaSaida(await sairStandBy(periodoId, dia, plano))
-        const demais = conclusoes.filter((a) => a.acao !== 'reabrir')
-        if (demais.length > 0) {
-          const depois = await reler()
-          if (!(await enviarConclusoes(naTela, depois.foto, demais))) {
-            avisar(mensagem)
-            return atualizarTelas()
+        try {
+          // Relê o que este Salvar acabou de gravar; a saída do stand by sempre calcula sobre o gravado agora.
+          if (gravou || (passo.tipo === 'sair' && !releitura)) {
+            releitura = await reler()
+            gravou = false
+            const aviso = pararPeloStandBy(releitura.standBy, restantes)
+            if (aviso) return parar({ aviso, standByDescartado: true })
           }
+          if (passo.tipo === 'alocacao') await salvarAlocacao(job.job.id, mudancas)
+          if (passo.tipo === 'conclusoes') {
+            const p = await enviarConclusoes(naTela, releitura?.foto ?? foto, passo.acoes)
+            if (p) return parar(p)
+          }
+          if (passo.tipo === 'sair' && releitura && cal && periodoId) {
+            const { lido } = releitura
+            const periodo = lido.periodosDeStandBy.find((p) => p.id === periodoId)
+            if (!periodo) throw new Error(MSG_RELEITURA)
+            const dia = hoje()
+            const plano = planoDeSaida({
+              inicio: periodo.inicio,
+              prorrogados: periodo.diasUteisProrrogados,
+              hoje: dia,
+              cal,
+              prazo: lido.job.prazo,
+              prazoCliente: lido.prazoCliente,
+              partes: lido.partesParaStandBy,
+            })
+            saida = mensagemDaSaida(await sairStandBy(periodoId, dia, plano))
+            mudarStandBy(STANDBY_ENCERRADO)
+          }
+          if (passo.tipo === 'entrar') await entrarStandBy(job.job.id, motivo, null)
+          if (passo.tipo === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
+          gravou = true
+        } catch (e) {
+          // Com o stand by já encerrado, o erro sozinho esconderia isso.
+          if (!saida || !(e instanceof Error)) throw e
+          throw new Error(avisoDaParada({ aviso: e.message, standByDescartado: false }, saida, restantes))
         }
-      } else {
-        // Concluir vem antes de entrar em stand by: com o job parado o banco recusa.
-        if (!(await enviarConclusoes(naTela, releitura?.foto ?? foto, conclusoes))) return atualizarTelas()
-        // Se o stand by falhar, o próximo Salvar parte do que já foi gravado.
-        if (acao !== 'nada' && conclusoes.length > 0) await reler()
-        if (acao === 'entrar') await entrarStandBy(job.job.id, motivo, null)
-        if (acao === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
       }
       // Ponto único depois do sucesso: a T-80 liga aqui o aviso de "disponível".
       atualizarTelas()
-      avisar(mensagem)
+      avisar(saida ?? MSG_ALOCACAO_SALVA)
       aoFechar()
     })
   }
@@ -560,14 +577,19 @@ function Conteudo({
     await gravar(async () => {
       if (!semMudancas(mudancas)) {
         await salvarAlocacao(job.job.id, mudancas)
-        await reler()
+        const { standBy: relido } = await reler()
+        if (relido.aviso) {
+          setErro(`${relido.aviso} O prazo não foi prorrogado.`)
+          atualizarTelas()
+          return
+        }
       }
       if (acao === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
       await prorrogarStandBy(periodoId, dia, oferta)
-      const { lido, foto: nova } = await reler()
-      setMotivo(situacaoDoStandBy(lido.periodosDeStandBy).motivoStandBy ?? '')
+      const { foto: nova } = await reler()
       // A releitura pode trazer o que outra pessoa fez nos serviços com marca pendente: avisa já.
-      conferirEnvio(naTela, nova, pendentes)
+      const r = conferirEnvio(naTela, nova, pendentes)
+      if (!r.ok) setErro(r.aviso)
       atualizarTelas()
       avisar(`Prazo prorrogado para ${formatarDataCurta(oferta.para)}.`)
     })
@@ -648,12 +670,12 @@ function Conteudo({
             aoMarcar={(v) => {
               limparErro()
               setErroMotivo(null)
-              setMarcado(v)
+              mudarStandBy({ ...naJanela, marcado: v })
             }}
             aoMotivo={(v) => {
               setErro(null)
               setErroMotivo(null)
-              setMotivo(v)
+              mudarStandBy({ ...naJanela, motivo: v })
             }}
             aoProrrogar={() => void prorrogar()}
           />
