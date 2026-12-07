@@ -7,6 +7,7 @@ import { Clientes } from '@/app/clientes/Clientes'
 import { Configuracoes } from '@/app/configuracoes/Configuracoes'
 import { Executores } from '@/app/executores/Executores'
 import { Externos } from '@/app/externos/Externos'
+import { Jobs } from '@/app/jobs/Jobs'
 import { Login } from '@/app/Login'
 import { Orcamentos } from '@/app/orcamentos/Orcamentos'
 import { EmConstrucao, Shell } from '@/app/Shell'
@@ -38,7 +39,8 @@ function Rotas() {
         <Route index element={<EmConstrucao titulo="Visão Geral" />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="orcamentos" element={<Orcamentos />} />
-        <Route path="jobs" element={<EmConstrucao titulo="Jobs" />} />
+        {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
+        <Route path="jobs" element={<Jobs />} />
         <Route path="calendario" element={<EmConstrucao titulo="Calendário" />} />
         <Route path="executores" element={<Executores />} />
         {/* A própria tela devolve quem não é coordenação nem financeiro para o início */}

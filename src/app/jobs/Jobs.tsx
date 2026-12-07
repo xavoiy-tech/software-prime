@@ -1,0 +1,296 @@
+import { useMemo, useState } from 'react'
+import { Navigate } from 'react-router'
+import {
+  Botao,
+  CampoSelecao,
+  CampoTexto,
+  type Coluna,
+  Etiqueta,
+  EtiquetaEtapa,
+  EtiquetaStatus,
+  Prazo,
+  Tabela,
+} from '@/app/ui'
+import { dataDeInstante, hoje } from '@/domain/diasUteis'
+import { formatarDataCurta } from '@/domain/formato'
+import { jobParaFila } from '@/domain/job/leitura'
+import {
+  FILTROS_DE_JOBS,
+  type FiltroDeJobs,
+  type JobDaLista,
+  jobDaLista,
+  type LinhaDeJob,
+  listarJobs,
+  ORDENS_DE_JOBS,
+  type OrdemDeJobs,
+} from '@/domain/job/lista'
+import { useAuth } from '@/lib/auth'
+import { useClientes } from '@/lib/clientes'
+import { usePessoas } from '@/lib/equipe'
+import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
+import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+
+interface LinhaDaTabela {
+  job: JobDaLista
+  linha: LinhaDeJob
+}
+
+/**
+ * Aba Jobs (T-68, N-36): lista dos jobs, uma linha por item. Coordenação vê processos e executores; comercial e
+ * financeiro veem o status simplificado (docs/03). O executor não lê jobs (RLS) e volta ao início. Sem valores.
+ * Abrir o job (alocar, prazo, liberar) é das tarefas N-37 e N-38; aqui as linhas não abrem nada.
+ */
+export function Jobs() {
+  const { pessoa } = useAuth()
+  const perfil = pessoa?.perfil
+  const permitido = perfil === 'coordenacao' || perfil === 'comercial' || perfil === 'financeiro'
+  const ehCoordenacao = perfil === 'coordenacao'
+
+  const jobs = useJobsDaLista()
+  const tipos = useTiposDeEtapa()
+  const clientes = useClientes()
+  const pessoas = usePessoas()
+  const idiomas = useCatalogoDeIdiomas()
+  const [filtro, setFiltro] = useState<FiltroDeJobs>('andamento')
+  const [busca, setBusca] = useState('')
+  const [ordem, setOrdem] = useState<OrdemDeJobs | null>(null)
+
+  const diaDeHoje = hoje()
+
+  const todos = useMemo(() => {
+    if (!jobs.data || !tipos.data || !pessoas.data || !idiomas.data || !clientes.data) return null
+    const cliente = new Map(clientes.data.map((c) => [c.id, c.nome]))
+    const catalogo = idiomas.data
+    const tipoDoExecutor = new Map(
+      pessoas.data.map((p) => [p.id, p.tipo === 'EXT' ? ('EXT' as const) : ('INT' as const)]),
+    )
+    const resultado: JobDaLista[] = []
+    for (const j of jobs.data) {
+      const clienteNome = (j.clienteId && cliente.get(j.clienteId)) || '—'
+      const fila = jobParaFila({ ...j.leitura, tiposEtapa: tipos.data, tipoDoExecutor })
+      resultado.push(
+        jobDaLista(
+          {
+            job: fila,
+            numero: j.numero,
+            clienteNome,
+            itens: j.itensDoOrcamento,
+            prazoTipo: j.prazoTipo === 'data' ? null : j.prazoTipo,
+            liberadoEm: j.job.liberado_em,
+          },
+          catalogo,
+          dataDeInstante,
+        ),
+      )
+    }
+    return resultado
+  }, [jobs.data, tipos.data, pessoas.data, idiomas.data, clientes.data])
+
+  if (pessoa && !permitido) return <Navigate to="/" replace />
+  if ([jobs, tipos, pessoas, idiomas, clientes].some((c) => c.isError))
+    return <p className="erro">Não foi possível carregar os jobs.</p>
+  if (!todos || !pessoas.data) return null
+
+  const nomeDe = new Map(pessoas.data.map((p) => [p.id, p.nome]))
+  // Comercial e financeiro não acompanham a alocação: sem o filtro "A alocar".
+  const filtros = ehCoordenacao ? FILTROS_DE_JOBS : FILTROS_DE_JOBS.filter((f) => f.filtro !== 'alocar')
+  const naLista = listarJobs(todos, filtro, busca, ordem)
+  const linhas: LinhaDaTabela[] = naLista.flatMap((job) => job.linhas.map((linha) => ({ job, linha })))
+  const emLiberados = filtro === 'liberados'
+
+  const colunas: Coluna<LinhaDaTabela>[] = [
+    {
+      id: 'job',
+      titulo: 'Job',
+      celula: ({ job, linha }) => (linha.primeira ? <b>{job.numero}</b> : null),
+    },
+    {
+      id: 'cliente',
+      titulo: 'Cliente',
+      celula: ({ job, linha }) => (linha.primeira ? job.clienteNome : null),
+    },
+    { id: 'servico', titulo: 'Serviço', celula: ({ linha }) => linha.servico || '—' },
+    {
+      id: 'idiomas',
+      titulo: 'Idiomas · palavras',
+      celula: ({ linha }) => (
+        <>
+          {linha.idiomas || '—'}
+          {linha.palavras !== null && linha.palavras > 0 && (
+            <span className="nota-celula"> · {linha.palavras.toLocaleString('pt-BR')}</span>
+          )}
+        </>
+      ),
+    },
+    ...(ehCoordenacao
+      ? [
+          {
+            id: 'processos',
+            titulo: 'Processos',
+            celula: ({ job, linha }: LinhaDaTabela) => (
+              <>
+                <span className="processos">
+                  {linha.etapas.map((e) => (
+                    <span key={e.id} className={`proc ${e.estado}`}>
+                      <EtiquetaEtapa
+                        sigla={e.sigla}
+                        title={
+                          e.estado === 'concluida' ? 'Concluída' : e.estado === 'atual' ? 'Etapa atual' : 'Aguardando'
+                        }
+                      />
+                    </span>
+                  ))}
+                </span>
+                {linha.primeira && job.status.tipo === 'stand_by' && (
+                  <span className="linha-celula">
+                    <Etiqueta tom="mudo" title={job.motivoStandBy ?? undefined}>
+                      Stand by
+                    </Etiqueta>
+                  </span>
+                )}
+                {linha.primeira && job.status.tipo === 'cancelado' && (
+                  <span className="linha-celula">
+                    <Etiqueta tom="mudo">Cancelado</Etiqueta>
+                  </span>
+                )}
+              </>
+            ),
+          },
+          {
+            id: 'executor',
+            titulo: emLiberados ? 'Liberado' : 'Executor · prazo exec.',
+            celula: ({ job, linha }: LinhaDaTabela) => (
+              <>
+                {celulaDoExecutor(job, linha, nomeDe)}
+                {job.status.tipo !== 'liberado' && linha.prazoDaEtapa && (
+                  <>
+                    {' · '}
+                    <Prazo
+                      data={linha.prazoDaEtapa.data}
+                      hora={linha.prazoDaEtapa.hora}
+                      standBy={job.emStandBy}
+                      hoje={diaDeHoje}
+                    />
+                  </>
+                )}
+              </>
+            ),
+          },
+        ]
+      : [
+          {
+            id: 'status',
+            titulo: 'Status',
+            celula: ({ job, linha }: LinhaDaTabela) =>
+              linha.primeira ? (
+                job.statusSimples.rotulo === 'Cancelado' ? (
+                  <Etiqueta tom="mudo">Cancelado</Etiqueta>
+                ) : (
+                  <EtiquetaStatus status={job.statusSimples.rotulo} title={job.statusSimples.dica || undefined} />
+                )
+              ) : null,
+          },
+        ]),
+    {
+      id: 'entrega',
+      titulo: 'Prazo de entrega',
+      celula: ({ job, linha }) =>
+        linha.primeira ? (
+          <Prazo
+            data={job.prazo}
+            hora={job.prazoHora}
+            tipo={job.prazoTipo ?? undefined}
+            concluido={job.status.tipo === 'liberado' || job.status.tipo === 'cancelado'}
+            standBy={job.emStandBy}
+            motivoStandBy={job.motivoStandBy ?? undefined}
+            hoje={diaDeHoje}
+          />
+        ) : null,
+    },
+  ]
+
+  return (
+    <>
+      <div className="cabecalho-tela">
+        <h1>Jobs</h1>
+      </div>
+
+      <div className="filtros">
+        <fieldset className="filtros-etiquetas">
+          <legend className="so-leitor">Mostrar</legend>
+          {filtros.map((f) => (
+            <Botao
+              key={f.filtro}
+              tamanho="pequeno"
+              variante={filtro === f.filtro ? 'primario' : 'neutro'}
+              aria-pressed={filtro === f.filtro}
+              onClick={() => setFiltro(f.filtro)}
+            >
+              {f.rotulo}
+            </Botao>
+          ))}
+        </fieldset>
+        <CampoTexto rotulo="Buscar job ou cliente" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        <CampoSelecao
+          rotulo="Ordenar por"
+          value={ordem ?? 'prazo'}
+          onChange={(e) => setOrdem(e.target.value as OrdemDeJobs)}
+          opcoes={ORDENS_DE_JOBS.map((o) => ({ valor: o.ordem, rotulo: o.rotulo }))}
+        />
+      </div>
+
+      <section className="card bloco">
+        <Tabela
+          colunas={colunas}
+          linhas={linhas}
+          chave={(l) => l.linha.chave}
+          vazio="Nenhum job neste filtro. Os jobs aparecem aqui quando um orçamento é aprovado."
+        />
+      </section>
+    </>
+  )
+}
+
+/** Coluna do executor (docs/05): quem está com a etapa atual, "alocar", "concluído" ou "liberado em DD/MM". */
+function celulaDoExecutor(job: JobDaLista, linha: LinhaDeJob, nomeDe: ReadonlyMap<string, string>) {
+  if (job.status.tipo === 'liberado') {
+    return <b className="exec-ok">{job.liberadoEm ? `liberado em ${formatarDataCurta(job.liberadoEm)}` : 'liberado'}</b>
+  }
+  if (job.status.tipo === 'cancelado') return <span className="nota-celula">cancelado</span>
+  if (linha.situacao === 'em_etapa') {
+    return (
+      <>
+        {linha.executores.map((x, i) => (
+          <span key={`${x.executorId}-${x.situacao}`}>
+            {i > 0 && ', '}
+            <span
+              className={
+                x.situacao === 'em andamento'
+                  ? 'exec-andamento'
+                  : x.situacao === 'pausado'
+                    ? 'exec-pausado'
+                    : 'exec-fila'
+              }
+            >
+              {nomeDe.get(x.executorId) ?? 'Executor'} ({x.situacao})
+            </span>
+          </span>
+        ))}
+        {linha.faltaAlocar && (
+          <>
+            {linha.executores.length > 0 && ', '}
+            <b className="exec-alocar">alocar</b>
+          </>
+        )}
+      </>
+    )
+  }
+  if (linha.situacao === 'aguardando') return <span className="nota-celula">aguardando a etapa anterior</span>
+  if (linha.situacao === 'concluido') {
+    if (job.disponivelParaLiberar) {
+      return linha.primeira ? <Etiqueta tom="ok">Disponível para liberar</Etiqueta> : null
+    }
+    return <b className="exec-ok">concluído</b>
+  }
+  return '—'
+}

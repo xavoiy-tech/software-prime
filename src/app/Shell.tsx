@@ -13,7 +13,7 @@ interface Aba {
 const ABAS: Aba[] = [
   { rota: '/', nome: 'Visão Geral', perfis: ['coordenacao', 'comercial', 'financeiro'] },
   { rota: '/orcamentos', nome: 'Orçamentos', perfis: ['coordenacao', 'comercial', 'financeiro'] },
-  { rota: '/jobs', nome: 'Jobs', perfis: ['coordenacao'] },
+  { rota: '/jobs', nome: 'Jobs', perfis: ['coordenacao', 'comercial', 'financeiro'] },
   { rota: '/calendario', nome: 'Calendário', perfis: ['coordenacao', 'comercial'] },
   { rota: '/executores', nome: 'Executores', perfis: ['coordenacao', 'executor'] },
   { rota: '/externos', nome: 'Externos', perfis: ['coordenacao', 'financeiro'] },

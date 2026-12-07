@@ -1,0 +1,163 @@
+import { useQuery } from '@tanstack/react-query'
+import type {
+  EntradaLeituraJob,
+  ItemDoJob,
+  LinhaEtapa,
+  LinhaJob,
+  LinhaParcial,
+  LinhaParte,
+  LinhaParteArquivo,
+  LinhaTipoEtapa,
+} from '@/domain/job/leitura'
+import type { LinhaOrcamento } from '@/domain/orcamento/gravacao'
+import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
+import type { ItemOrcamento } from '@/domain/orcamento/item'
+import { SELECAO_ARVORE } from './orcamentos'
+import { supabase } from './supabase'
+
+// Leitura da aba Jobs (T-68, N-36). Só leitura: a permissão é a RLS (coordenação, comercial e financeiro leem; o
+// executor não lê jobs). Aqui só se busca e se entrega no formato das regras (`jobParaFila`, em src/domain/job):
+// nenhum status ou cálculo é feito neste arquivo.
+
+const TAMANHO_PAGINA = 100
+
+const SELECAO_JOB =
+  `*, orcamentos(${SELECAO_ARVORE}), ` +
+  'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id))), job_parciais(*)'
+
+export interface JobDoBanco {
+  /** Colunas do job lidas pelas regras, mais o que a lista mostra. */
+  job: LinhaJob
+  numero: number
+  prazoTipo: 'ideal' | 'fatal' | 'data' | null
+  /** Itens da opção aprovada, na ordem do orçamento (para serviço, idiomas e palavras). */
+  itensDoOrcamento: ItemOrcamento[]
+  clienteId: string | null
+  /** Entrada pronta para `jobParaFila`; `tipoDoExecutor` entra na tela (vem das pessoas). */
+  leitura: Omit<EntradaLeituraJob, 'tiposEtapa' | 'tipoDoExecutor'>
+}
+
+interface LinhaDoBanco {
+  id: string
+  numero: number | null
+  opcao_id: string | null
+  prazo: string | null
+  prazo_hora: string | null
+  prazo_tipo: 'ideal' | 'fatal' | 'data' | null
+  liberado_em: string | null
+  cancelado_em: string | null
+  aprovacao_desfeita_em: string | null
+  orcamentos: LinhaOrcamento
+  job_etapas: (LinhaEtapa & {
+    job_etapa_partes: (LinhaParte & { parte_arquivos: { parte_id: string; arquivo_id: string | null }[] })[]
+  })[]
+  job_parciais: LinhaParcial[]
+}
+
+type LinhaDeItem = NonNullable<LinhaOrcamento['orcamento_opcoes']>[number]['orcamento_itens'][number]
+
+function itemDoJob(item: ItemOrcamento, linha: LinhaDeItem): ItemDoJob {
+  const arquivos = [
+    ...((linha as { orcamento_item_arquivos?: ItemDoJob['arquivos'][number][] }).orcamento_item_arquivos ?? []),
+  ]
+  return {
+    id: item.id,
+    palavras: linha.palavras,
+    formatacao: linha.formatacao,
+    imagens: linha.imagens,
+    arquivos: arquivos.map((a) => ({
+      id: a.id,
+      ordem: a.ordem,
+      nome: a.nome,
+      paginas: a.paginas,
+      palavras: a.palavras,
+      palavras_word: a.palavras_word,
+      selecao_paginas: a.selecao_paginas,
+    })),
+  }
+}
+
+function converter(l: LinhaDoBanco): JobDoBanco | null {
+  // Job com a aprovação desfeita não é job; sem opção ou sem número não há o que mostrar.
+  if (l.aprovacao_desfeita_em || l.numero === null || l.opcao_id === null) return null
+  const opcoes = (l.orcamentos.orcamento_opcoes ?? []).filter((o) => o.id === l.opcao_id)
+  // Só a opção aprovada: o resumo do job não mistura as opções que o cliente não escolheu.
+  const orc = deLinhas({ ...l.orcamentos, com_opcoes: false, orcamento_opcoes: opcoes })
+  const linhasDosItens = [...(opcoes[0]?.orcamento_itens ?? [])].sort((a, b) => a.ordem - b.ordem)
+  const itens = linhasDosItens.map((li) => {
+    const gravavel = orc.itens.find((i) => i.id === li.id)
+    const item = gravavel ? itemDoDominio(gravavel) : undefined
+    return item ? { item, linha: li } : null
+  })
+  const validos = itens.filter((x): x is { item: ItemOrcamento; linha: LinhaDeItem } => x !== null)
+
+  const etapas = l.job_etapas
+  const partes = etapas.flatMap((e) => e.job_etapa_partes)
+  const parteArquivos: LinhaParteArquivo[] = partes.flatMap((p) => p.parte_arquivos ?? [])
+  return {
+    job: {
+      id: l.id,
+      prazo: l.prazo,
+      prazo_hora: l.prazo_hora,
+      liberado_em: l.liberado_em,
+      cancelado_em: l.cancelado_em,
+      aprovacao_desfeita_em: l.aprovacao_desfeita_em,
+    },
+    numero: l.numero,
+    prazoTipo: l.prazo_tipo,
+    itensDoOrcamento: validos.map((v) => v.item),
+    clienteId: l.orcamentos.cliente_id,
+    leitura: {
+      job: {
+        id: l.id,
+        prazo: l.prazo,
+        prazo_hora: l.prazo_hora,
+        liberado_em: l.liberado_em,
+        cancelado_em: l.cancelado_em,
+        aprovacao_desfeita_em: l.aprovacao_desfeita_em,
+      },
+      etapas,
+      partes,
+      parteArquivos,
+      parciais: l.job_parciais,
+      itens: validos.map((v) => itemDoJob(v.item, v.linha)),
+    },
+  }
+}
+
+/** Jobs com aprovação em vigor, com etapas, partes, parciais e o orçamento aprovado. Lê em páginas. */
+export function useJobsDaLista() {
+  return useQuery({
+    queryKey: ['jobs', 'lista'],
+    queryFn: async (): Promise<JobDoBanco[]> => {
+      const todos: LinhaDoBanco[] = []
+      for (let de = 0; ; de += TAMANHO_PAGINA) {
+        const { data, error } = await supabase
+          .from('jobs')
+          .select(SELECAO_JOB)
+          .is('aprovacao_desfeita_em', null)
+          .order('id')
+          .range(de, de + TAMANHO_PAGINA - 1)
+        if (error) throw error
+        todos.push(...(data as unknown as LinhaDoBanco[]))
+        if (data.length < TAMANHO_PAGINA) break
+      }
+      return todos.map(converter).filter((x): x is JobDoBanco => x !== null)
+    },
+  })
+}
+
+/** Marcas de cada tipo de etapa (conta como tarefa, mostra imagens, replica parcial). */
+export function useTiposDeEtapa() {
+  return useQuery({
+    queryKey: ['tipos_etapa', 'marcas'],
+    staleTime: 60 * 60 * 1000,
+    queryFn: async (): Promise<LinhaTipoEtapa[]> => {
+      const { data, error } = await supabase
+        .from('tipos_etapa')
+        .select('codigo, conta_como_tarefa, mostra_imagens, replica_parcial')
+      if (error) throw error
+      return data
+    },
+  })
+}
