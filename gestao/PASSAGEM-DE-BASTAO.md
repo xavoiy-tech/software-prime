@@ -4,14 +4,13 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm run
 
 ## Primeiro passo no chat novo
 1. `npm.cmd run tarefa -- lista`, `gh pr list`, `git status -sb` (main limpa e igual à origin).
-2. Os agentes do chat antigo não passam para o novo. Se T-78 ou T-113 não estiverem concluídas, confira a worktree/branch/PR antes de despachar outro executor (nunca dois na mesma branch).
+2. Os agentes do chat antigo não passam para o novo.
 
 ## Trabalho em andamento
-- **T-78** (PR #58, worktree `.claude/worktrees/agent-ad3575fe21335fcc2`): revisão (opus) achou 1 bloqueio (job `rls`: teste de concorrência deixava partes no login do executor de teste) e 1 importante (divisão que deixava documentos de fora). Commits de correção `2c96fad` e `c64732b` feitos; falta confirmar push, CI verde e resumo do executor. Depois: `revisado`, `publicar`, `integrar 58`. Detalhes na seção Revisão da spec.
-- **T-113** (autorizações nas instruções): executor despachado; falta abrir/integrar o PR.
+Nada. T-65, T-78 e T-113 foram concluídas e integradas em 07/12/2026; nenhum agente ficou rodando e não há PR aberto. O próximo passo é a **T-66 parte A** (fila abaixo).
 
 ## Fila (ordem combinada)
-1. Fila do banco (uma migração por vez, data posterior à última): T-78 → **T-66 parte A** (opus/high; plano pronto; PR A = banco, Configurações, dados de teste; PR B = geração do Word e botão) → **T-59** (migração `receber_documento_final`; domínio e tela podem começar antes) → T-93, T-83 e demais.
+1. Fila do banco (uma migração por vez, data posterior à última): **T-66 parte A** (opus/high; plano pronto; PR A = banco, Configurações, dados de teste; PR B = geração do Word e botão) → **T-59** (migração `receber_documento_final`; domínio e tela podem começar antes) → T-93, T-83 e demais.
 2. Telas sem migração podem rodar em paralelo, desde que não mexam nos mesmos arquivos: T-69, T-97, T-70 etc. (conferir dependências na spec).
 3. T-67 (PDF) precisa de decisão do desenvolvedor sobre como gerar o PDF.
 
