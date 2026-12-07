@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useAviso } from '@/app/ui'
 import type { ClienteCadastro } from '@/domain/clientes'
-import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
+import { type CalculoDoOrcamento, type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import type { EstadoDoFormulario } from '@/domain/orcamento/formulario'
 import { clienteDoEstado, faltaParaReservar, tipoDoCliente } from '@/domain/orcamento/formularioCabecalho'
 import {
@@ -17,12 +17,15 @@ import {
   prepararParaSalvar,
   traduzirErroDaGravacao,
 } from '@/domain/orcamento/formularioGravacao'
+import { desfechoDoDocumentoFinal, montarEnvioDocumentoFinal } from '@/domain/orcamento/formularioPrevia'
+import type { DadosSalvarOrcamento } from '@/domain/orcamento/gravacao'
 import { nomeDaPasta } from '@/domain/orcamento/transicoes'
 import type { CampoDaFalta } from '@/domain/orcamento/validacao'
 import {
   acrescentarSolicitante,
   criarClientePendente,
   criarExternoPendente,
+  receberDocumentoFinal,
   reservarNumeroOrcamento,
 } from '@/lib/orcamentoFuncoes'
 import { useSalvarOrcamento } from '@/lib/orcamentos'
@@ -54,6 +57,22 @@ export async function copiarTexto(texto: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+/**
+ * Depois do "Recebi o documento final" (T-59, R7), o "Salvar" grava o orçamento e os marcos numa chamada só.
+ * Devolve o que foi gravado e a frase para a tela ("Valor mudou de…" ou "o valor não mudou").
+ */
+async function gravarDocumentoFinal(e: EstadoDoFormulario, calculo: CalculoDoOrcamento) {
+  const pedido = montarEnvioDocumentoFinal(e, calculo)
+  const g = await receberDocumentoFinal(pedido)
+  const { aviso } = desfechoDoDocumentoFinal({
+    antes: e.documentoFinal?.valorAntes ?? null,
+    depois: calculo.valores.total,
+    enviado: g.reenviar,
+    moeda: e.orc.moeda,
+  })
+  return { g, dados: pedido.p_dados, aviso }
 }
 
 /**
@@ -123,16 +142,28 @@ export function useGravarOrcamento(p: Parametros) {
         void qc.invalidateQueries({ queryKey: ['externos'] })
         void qc.invalidateQueries({ queryKey: ['pessoas'] })
       }
-      const dados = envioDoFormulario(e, calcularOrcamento(e, p.contextoDoCalculo(e)))
-      const g = await salvarOrcamento.mutateAsync({ dados, atualizadoEmLido: e.orc.atualizadoEm })
+      const calculo = calcularOrcamento(e, p.contextoDoCalculo(e))
+      let aviso: string | null = null
+      let dados: DadosSalvarOrcamento
+      let g: { id: string; numero: number | null; atualizadoEm: string }
+      if (e.documentoFinal) {
+        try {
+          ;({ g, dados, aviso } = await gravarDocumentoFinal(e, calculo))
+        } finally {
+          void qc.invalidateQueries({ queryKey: ['orcamentos'] })
+        }
+      } else {
+        dados = envioDoFormulario(e, calculo)
+        g = await salvarOrcamento.mutateAsync({ dados, atualizadoEmLido: e.orc.atualizadoEm })
+      }
       gravado.current = true
-      const salvo = aplicarGravacao(e, g, dados)
+      const salvo = { ...aplicarGravacao(e, g, dados), documentoFinal: null }
       p.definirEstado(salvo)
       p.aoGravarNoBanco(salvo)
       apagarRascunho(p.pessoaId, g.id)
       apagarRascunho(p.pessoaId, null)
       const numero = g.numero ?? e.orc.numeroLegado
-      avisar(numero ? `Orçamento ${numero} salvo` : 'Orçamento salvo')
+      avisar(aviso ?? (numero ? `Orçamento ${numero} salvo` : 'Orçamento salvo'))
       // V24: a forma de pagamento escolhida vira a do cliente. O orçamento já está salvo: se isto falhar, só avisa.
       const cliente = clienteDoEstado(e, p.clientes)
       const forma = formaQueViraDoCliente(e, cliente)

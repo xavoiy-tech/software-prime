@@ -1,7 +1,8 @@
 import type { Centavos } from '@/domain/dinheiro'
 import { paraNumericBanco } from '@/domain/dinheiro'
+import type { EnvioDoDocumentoFinal } from '@/domain/orcamento/formularioPrevia'
 import { type MotivoArquivamento, mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
-import type { Database } from './database.types'
+import type { Database, Json } from './database.types'
 import { supabase } from './supabase'
 
 // As "portas" do orçamento no banco (T-52, N-20): reservar número, enviar, arquivar, reabrir, descartar,
@@ -203,6 +204,47 @@ export async function descartarOrcamento(orcamentoId: string, atualizadoEmEspera
   })
   if (error) falha(error)
   return data
+}
+
+// ---------------------------------------------------------------------------
+// Documento final do orçamento prévio
+
+export interface DocumentoFinalRecebido {
+  id: string
+  numero: number | null
+  /** Novo `atualizado_em`: a próxima gravação manda este valor como o lido. */
+  atualizadoEm: string
+  valorMudou: boolean
+  /** Estava enviado e o valor mudou: voltou a "Pronto para envio". */
+  reenviar: boolean
+}
+
+/** Grava o orçamento sem a prévia e registra o documento final na mesma transação (T-59). */
+export async function receberDocumentoFinal(p: EnvioDoDocumentoFinal): Promise<DocumentoFinalRecebido> {
+  const { data, error } = await supabase.rpc('receber_documento_final', {
+    p_orcamento_id: p.p_orcamento_id,
+    p_dados: p.p_dados as unknown as Json,
+    // O tipo gerado exige `number`; como no padrão do cartório, o JSON leva o decimal exato de 2 casas. O valor
+    // anterior pode ser nulo (sem comparação) e vai mesmo assim, porque o parâmetro não tem padrão.
+    p_valor_antes: (p.p_valor_antes === null ? null : Number(p.p_valor_antes)) as number,
+    p_valor_novo: Number(p.p_valor_novo),
+    ...versao(p.p_atualizado_em_esperado),
+  })
+  if (error) falha(error)
+  const r = data as unknown as {
+    id: string
+    numero: number | null
+    atualizado_em: string
+    valor_mudou: boolean
+    reenviar: boolean
+  }
+  return {
+    id: r.id,
+    numero: r.numero,
+    atualizadoEm: r.atualizado_em,
+    valorMudou: r.valor_mudou,
+    reenviar: r.reenviar,
+  }
 }
 
 // ---------------------------------------------------------------------------
