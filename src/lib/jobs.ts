@@ -1,4 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
+import type { IdiomaRaro } from '@/domain/executores'
+import type { MudancasDaAlocacao } from '@/domain/job/alocacao'
+import type { ItemParaAlocacao } from '@/domain/job/janelaDoJob'
 import type {
   EntradaLeituraJob,
   ItemDoJob,
@@ -12,6 +15,8 @@ import type {
 import type { LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
 import type { ItemOrcamento } from '@/domain/orcamento/item'
+import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
+import { ErroDoOrcamento } from './orcamentoFuncoes'
 import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
 
@@ -24,6 +29,12 @@ const TAMANHO_PAGINA = 100
 const SELECAO_JOB =
   `*, orcamentos(${SELECAO_ARVORE}), ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id))), job_parciais(*)'
+
+/** Um job só (resumo e janela do job): também as palavras por arquivo informadas ao concluir. */
+const SELECAO_JOB_UM =
+  `*, orcamentos(${SELECAO_ARVORE}), ` +
+  'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id))), ' +
+  'job_parciais(*)'
 
 export interface JobDoBanco {
   /** Colunas do job lidas pelas regras, mais o que a lista mostra. */
@@ -161,9 +172,22 @@ export interface JobDoResumo extends JobDoBanco {
   pastaTransferida: boolean
   /** Só a opção aprovada. */
   orcamento: OrcamentoGravavel
+  /** `atualizado_em` de cada etapa e parte: a versão que a janela do job manda ao salvar (T-70). */
+  versoes: Map<string, string>
+  /** Arquivos com palavras informadas ao concluir (`parte_arquivo_palavras`), por parte. */
+  arquivosContados: Map<string, number>
+  /** Itens da opção aprovada com os destinos (id, idioma, fornecedor cotado), para a lista de executores. */
+  itensDaAlocacao: ItemParaAlocacao[]
 }
 
-type LinhaDoResumo = LinhaDoBanco & {
+type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
+  job_etapas: (LinhaDoBanco['job_etapas'][number] & {
+    atualizado_em: string
+    job_etapa_partes: (LinhaDoBanco['job_etapas'][number]['job_etapa_partes'][number] & {
+      atualizado_em: string
+      parte_arquivo_palavras: { arquivo_id: string | null }[]
+    })[]
+  })[]
   aprovado_em: string
   prazo_cliente: string | null
   pedido_compra: string | null
@@ -179,7 +203,7 @@ export function useJob(jobId: string) {
     queryFn: async (): Promise<JobDoResumo | null> => {
       const { data, error } = await supabase
         .from('jobs')
-        .select(SELECAO_JOB)
+        .select(SELECAO_JOB_UM)
         .eq('id', jobId)
         .is('aprovacao_desfeita_em', null)
         .maybeSingle()
@@ -197,9 +221,84 @@ export function useJob(jobId: string) {
         arquivosRenomeados: linha.arquivos_renomeados,
         pastaTransferida: linha.pasta_transferida,
         orcamento: orcamentoAprovado(linha),
+        ...paraAlocacao(linha),
       }
     },
   })
+}
+
+/** O que só a janela do job usa: versões, contagem por arquivo e os destinos dos itens aprovados. */
+function paraAlocacao(l: LinhaDoResumo): Pick<JobDoResumo, 'versoes' | 'arquivosContados' | 'itensDaAlocacao'> {
+  const versoes = new Map<string, string>()
+  const arquivosContados = new Map<string, number>()
+  for (const e of l.job_etapas) {
+    versoes.set(e.id, e.atualizado_em)
+    for (const p of e.job_etapa_partes) {
+      versoes.set(p.id, p.atualizado_em)
+      arquivosContados.set(p.id, (p.parte_arquivo_palavras ?? []).length)
+    }
+  }
+  const opcao = (l.orcamentos.orcamento_opcoes ?? []).find((o) => o.id === l.opcao_id)
+  const itensDaAlocacao = [...(opcao?.orcamento_itens ?? [])]
+    .sort((a, b) => a.ordem - b.ordem)
+    .map(
+      (it): ItemParaAlocacao => ({
+        id: it.id,
+        servico: it.servico,
+        idiomaOrigem: it.idioma_origem,
+        destinos: (it.orcamento_item_destinos ?? []).map((d) => ({
+          id: d.id,
+          ordem: d.ordem,
+          idioma: d.idioma_destino,
+          fornecedorId: d.fornecedor_id,
+        })),
+      }),
+    )
+  return { versoes, arquivosContados, itensDaAlocacao }
+}
+
+/** Códigos dos tipos de etapa que exigem palavras ao concluir (etapas de preparação). */
+export function useEtapasQueExigemPalavras() {
+  return useQuery({
+    queryKey: ['tipos_etapa', 'exige_palavras'],
+    staleTime: 60 * 60 * 1000,
+    queryFn: async (): Promise<Set<string>> => {
+      const { data, error } = await supabase.from('tipos_etapa').select('codigo').eq('exige_palavras', true)
+      if (error) throw error
+      return new Set(data.map((t) => t.codigo))
+    },
+  })
+}
+
+/** Idiomas com as marcas de raro (lista de executores, T-47). */
+export function useIdiomasRaros() {
+  return useQuery({
+    queryKey: ['idiomas', 'raros'],
+    staleTime: 60 * 60 * 1000,
+    queryFn: async (): Promise<IdiomaRaro[]> => {
+      const { data, error } = await supabase.from('idiomas').select('codigo, nome, raro_juramentada, raro_simples')
+      if (error) throw error
+      return data.map((i) => ({
+        codigo: i.codigo,
+        nome: i.nome,
+        raroJuramentada: i.raro_juramentada,
+        raroSimples: i.raro_simples,
+      }))
+    },
+  })
+}
+
+/**
+ * "Salvar" da janela do job (T-70): manda só as linhas que mudaram, com a versão lida. O banco (`salvar_alocacao`)
+ * confere permissão, versão de cada linha e executor; as recusas já vêm em português.
+ */
+export async function salvarAlocacao(jobId: string, mudancas: MudancasDaAlocacao): Promise<void> {
+  const { error } = await supabase.rpc('salvar_alocacao', {
+    p_job_id: jobId,
+    p_etapas: mudancas.etapas as unknown as never,
+    p_partes: mudancas.partes as unknown as never,
+  })
+  if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
 }
 
 /** Marcas de cada tipo de etapa (conta como tarefa, mostra imagens, replica parcial). */
