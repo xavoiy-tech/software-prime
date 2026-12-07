@@ -15,6 +15,7 @@ import {
   somarDias,
   validarData,
 } from './diasUteis'
+import type { Perfil } from './equipe'
 import { formatarData, formatarDataCurta, lerValor } from './formato'
 
 /** Mês no formato 'YYYY-MM'. */
@@ -124,6 +125,13 @@ export interface EstadoCalendario {
   modo: ModoCalendario
   mes: MesISO
   segunda: DataISO
+}
+
+/** Quem vê a aba Calendário (T-99 R1): financeiro e executor não. */
+export const PERFIS_DO_CALENDARIO: readonly Perfil[] = ['coordenacao', 'comercial']
+
+export function podeVerCalendario(perfil: Perfil | null | undefined): boolean {
+  return !!perfil && PERFIS_DO_CALENDARIO.includes(perfil)
 }
 
 const MESES = [
@@ -466,4 +474,80 @@ export function navegar(estado: EstadoCalendario, passo: -1 | 0 | 1, hoje: DataI
 export function verSemana(estado: EstadoCalendario, segunda: DataISO): EstadoCalendario {
   if (diaDaSemana(segunda) !== 1) throw new RangeError(`Não é segunda-feira: "${segunda}"`)
   return { ...estado, modo: 'semana', segunda }
+}
+
+// ---------------------------------------------------------------------------
+// Tela (T-99): o que chega do banco, o período a ler e os textos da célula
+
+/** Job como a consulta da tela entrega, já com o nome do cliente e a situação do stand by. */
+export interface LinhaJobDoCalendario {
+  id: string
+  numero: number | null
+  opcaoId: string | null
+  prazo: string | null
+  prazoHora: string | null
+  prazoTipo: string | null
+  liberadoEm: string | null
+  canceladoEm: string | null
+  aprovacaoDesfeitaEm: string | null
+  orcamentoNumero: number | null
+  cliente: string | null
+  /** Palavras de cada item da opção aprovada. */
+  palavrasDosItens: ReadonlyArray<number | null>
+  standBy: boolean
+}
+
+/**
+ * Jobs no formato de `montarItens`. Aprovação desfeita não é job; sem número ou sem opção não há o que mostrar.
+ * Palavras = soma dos itens (a mesma conta da aba Jobs); nenhum item com palavras = `null`.
+ */
+export function jobsParaCalendario(linhas: ReadonlyArray<LinhaJobDoCalendario>): JobCalendarioEntrada[] {
+  const jobs: JobCalendarioEntrada[] = []
+  for (const l of linhas) {
+    if (l.aprovacaoDesfeitaEm || l.numero === null || l.opcaoId === null) continue
+    const palavras = l.palavrasDosItens.filter((p): p is number => p !== null)
+    jobs.push({
+      id: l.id,
+      jobNumero: l.numero,
+      orcamentoNumero: l.orcamentoNumero,
+      cliente: l.cliente || '—',
+      palavras: palavras.length ? palavras.reduce((s, p) => s + p, 0) : null,
+      prazo: l.prazo,
+      hora: l.prazoHora,
+      tipoPrazo: l.prazoTipo,
+      liberado: l.liberadoEm !== null,
+      cancelado: l.canceladoEm !== null,
+      standBy: l.standBy,
+    })
+  }
+  return jobs
+}
+
+/** Dias que a tela mostra (a grade inteira do mês, ou de segunda a domingo): é só o que se lê do banco. */
+export function intervaloDoEstado(estado: EstadoCalendario): { inicio: DataISO; fim: DataISO } {
+  if (estado.modo === 'mes') return intervaloDaGradeDoMes(estado.mes)
+  return { inicio: validarData(estado.segunda), fim: somarDias(estado.segunda, 6) }
+}
+
+/** "18:00:00" → "18:00"; vazio ou fora do formato volta como veio. */
+export function horaCurta(hora: string): string {
+  const m = FORMATO_HORA.exec(hora.trim())
+  return m ? `${m[1]}:${m[2]}` : hora
+}
+
+/** Texto ao passar o mouse: "21465_37001 – Cliente · 18:00 · Prazo fatal · Liberado". */
+export function dicaDoItem(item: ItemCalendario): string {
+  return [
+    `${item.rotulo} – ${item.cliente}`,
+    horaCurta(item.hora),
+    item.tipoPrazo === 'fatal' ? 'Prazo fatal' : item.tipoPrazo === 'ideal' ? 'Prazo ideal' : '',
+    item.liberado ? 'Liberado' : item.standBy ? 'Stand by' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** "dezembro", de um mês 'YYYY-MM'. */
+export function nomeDoMes(mes: MesISO): string {
+  return MESES[partesDoMes(mes)[1] - 1] as string
 }

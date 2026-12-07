@@ -1,18 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import {
   agruparPorDia,
+  dicaDoItem,
   type EstadoCalendario,
   estadoInicial,
   filtrarItens,
   type HistoricoCalendarioEntrada,
+  horaCurta,
   type ItemCalendario,
   intervaloDaGradeDoMes,
+  intervaloDoEstado,
   type JobCalendarioEntrada,
+  jobsParaCalendario,
+  type LinhaJobDoCalendario,
   mesDe,
   montarDia,
   montarItens,
   navegar,
+  nomeDoMes,
   ordenarPorHora,
+  podeVerCalendario,
   resumir,
   rotuloItem,
   segundaDaSemana,
@@ -456,5 +463,117 @@ describe('célula do dia (R17)', () => {
     })
     expect(d.foraDoMes).toBe(true)
     expect(d.totalPalavras).toBe(100)
+  })
+})
+
+function linha(extra: Partial<LinhaJobDoCalendario> = {}): LinhaJobDoCalendario {
+  return {
+    id: 'l1',
+    numero: 21465,
+    opcaoId: 'o1',
+    prazo: '2026-12-07',
+    prazoHora: '18:00:00',
+    prazoTipo: 'fatal',
+    liberadoEm: null,
+    canceladoEm: null,
+    aprovacaoDesfeitaEm: null,
+    orcamentoNumero: 37001,
+    cliente: 'ACME',
+    palavrasDosItens: [100],
+    standBy: false,
+    ...extra,
+  }
+}
+
+const primeiro = (extra: Partial<LinhaJobDoCalendario>) => jobsParaCalendario([linha(extra)])[0]
+
+describe('quem vê o Calendário (T-99 R1)', () => {
+  it('só coordenação e comercial', () => {
+    expect(podeVerCalendario('coordenacao')).toBe(true)
+    expect(podeVerCalendario('comercial')).toBe(true)
+    expect(podeVerCalendario('financeiro')).toBe(false)
+    expect(podeVerCalendario('executor')).toBe(false)
+    expect(podeVerCalendario(null)).toBe(false)
+  })
+})
+
+describe('jobs do banco (T-99 R3, R4)', () => {
+  it('soma as palavras dos itens, ignorando os sem palavras', () => {
+    expect(primeiro({ palavrasDosItens: [1000, 500] })?.palavras).toBe(1500)
+    expect(primeiro({ palavrasDosItens: [1000, null] })?.palavras).toBe(1000)
+    expect(primeiro({ palavrasDosItens: [0] })?.palavras).toBe(0)
+  })
+
+  it('sem palavras em nenhum item fica nulo e o job aparece somando 0', () => {
+    expect(primeiro({ palavrasDosItens: [null, null] })?.palavras).toBeNull()
+    expect(primeiro({ palavrasDosItens: [] })?.palavras).toBeNull()
+    expect(montarItens(jobsParaCalendario([linha({ palavrasDosItens: [null] })]), [])[0]?.palavras).toBe(0)
+  })
+
+  it('aprovação desfeita, sem número e sem opção ficam fora', () => {
+    const fora = [{ aprovacaoDesfeitaEm: '2026-12-01T12:00:00Z' }, { numero: null }, { opcaoId: null }]
+    expect(jobsParaCalendario(fora.map((x) => linha(x)))).toEqual([])
+  })
+
+  it('marca liberado e cancelado pelos instantes e repassa o stand by', () => {
+    expect(primeiro({})).toMatchObject({ liberado: false, cancelado: false, standBy: false })
+    expect(primeiro({ liberadoEm: '2026-12-01T12:00:00Z' })?.liberado).toBe(true)
+    expect(primeiro({ canceladoEm: '2026-12-01T12:00:00Z' })?.cancelado).toBe(true)
+    expect(primeiro({ standBy: true })?.standBy).toBe(true)
+  })
+
+  it('cliente ausente vira "—" e orçamento sem número deixa o rótulo só com o job', () => {
+    expect(primeiro({ cliente: null })?.cliente).toBe('—')
+    expect(montarItens(jobsParaCalendario([linha({ orcamentoNumero: null })]), [])[0]?.rotulo).toBe('21465')
+    expect(montarItens(jobsParaCalendario([linha()]), [])[0]?.rotulo).toBe('21465_37001')
+  })
+
+  it('prazo do tipo "data" não gera F nem I', () => {
+    expect(montarItens(jobsParaCalendario([linha({ prazoTipo: 'data' })]), [])[0]?.tipoPrazo).toBeNull()
+  })
+
+  it('cancelado e sem prazo não aparecem', () => {
+    const linhas = [linha({ canceladoEm: '2026-12-01T12:00:00Z' }), linha({ prazo: null })]
+    expect(montarItens(jobsParaCalendario(linhas), [])).toEqual([])
+  })
+})
+
+describe('período a ler (T-99)', () => {
+  it('no mês é a grade inteira, atravessando o ano', () => {
+    expect(intervaloDoEstado({ modo: 'mes', mes: '2026-12', segunda: '2026-12-07' })).toEqual({
+      inicio: '2026-11-29',
+      fim: '2027-01-02',
+    })
+  })
+
+  it('na semana é de segunda a domingo', () => {
+    expect(intervaloDoEstado({ modo: 'semana', mes: '2026-12', segunda: '2026-12-28' })).toEqual({
+      inicio: '2026-12-28',
+      fim: '2027-01-03',
+    })
+  })
+})
+
+describe('textos da célula (T-99 R11, R12)', () => {
+  it('hora sem segundos', () => {
+    expect(horaCurta('18:00:00')).toBe('18:00')
+    expect(horaCurta('09:00')).toBe('09:00')
+    expect(horaCurta('')).toBe('')
+    expect(horaCurta('a combinar')).toBe('a combinar')
+  })
+
+  it('dica com o texto inteiro, a hora, o tipo de prazo e a situação', () => {
+    const base = { rotulo: '21465_37001', cliente: 'Cliente' }
+    const dica = (extra: Partial<ItemCalendario>) => dicaDoItem(item('2026-12-07', 1, { ...base, ...extra }))
+    expect(dica({})).toBe('21465_37001 – Cliente')
+    expect(dica({ hora: '18:00:00', tipoPrazo: 'fatal', liberado: true })).toBe(
+      '21465_37001 – Cliente · 18:00 · Prazo fatal · Liberado',
+    )
+    expect(dica({ tipoPrazo: 'ideal', standBy: true })).toBe('21465_37001 – Cliente · Prazo ideal · Stand by')
+  })
+
+  it('nome do mês', () => {
+    expect(nomeDoMes('2027-01')).toBe('janeiro')
+    expect(nomeDoMes('2026-12')).toBe('dezembro')
   })
 })
