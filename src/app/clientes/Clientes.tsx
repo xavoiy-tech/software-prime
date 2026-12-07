@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
+import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import { Botao, CaixaMarcar, CampoTexto, type Coluna, Etiqueta, Tabela, useAviso } from '@/app/ui'
 import {
   type ClienteCadastro,
@@ -76,8 +77,9 @@ export function Clientes() {
   )
 
   if (pessoa && !permitido) return <Navigate to="/" replace />
-  if ([clientes, condicoes, formas, pessoas].some((c) => c.isError))
-    return <p className="erro">Não foi possível carregar os clientes.</p>
+  const consultas = [clientes, condicoes, formas, pessoas]
+  // Só a falta do dado tira a tela (e a janela de cadastro junto); releitura que falha vira aviso (T-131).
+  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar os clientes.</p>
   if (!todos || !condicoes.data || !formas.data || !pessoas.data) return null
 
   async function fizHoje(c: ClienteCadastro) {
@@ -206,6 +208,12 @@ export function Clientes() {
           + Novo cliente
         </Botao>
       </div>
+
+      {consultas.some((c) => c.isError) && (
+        <p className="erro" role="alert">
+          Não foi possível atualizar os clientes.
+        </p>
+      )}
 
       <div className="filtros">
         <CampoTexto rotulo="Buscar" tipo="text" value={busca} onChange={(e) => setBusca(e.target.value)} />

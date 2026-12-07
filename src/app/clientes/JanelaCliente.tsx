@@ -1,4 +1,5 @@
 import { type FormEvent, useId, useMemo, useState } from 'react'
+import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import { Botao, CampoAreaTexto, CampoData, CampoSelecao, CampoTexto, GradeFormulario, Janela, useAviso } from '@/app/ui'
 import { Rotulado } from '@/app/ui/Campos'
 import {
@@ -60,7 +61,9 @@ export function JanelaCliente({ cliente, aoFechar }: Props) {
   const consultores = useConsultores()
   const pessoas = usePessoas()
 
-  const falhou = [condicoes, formas, consultores, pessoas].some((c) => c.isError)
+  const consultas = [condicoes, formas, consultores, pessoas]
+  // Releitura que falha não desmonta o que está sendo preenchido (T-131).
+  const falhou = falhouAoCarregar(consultas)
   const titulo = <>{cliente ? cliente.nome : 'Novo cliente'}</>
 
   return (
@@ -78,6 +81,7 @@ export function JanelaCliente({ cliente, aoFechar }: Props) {
           pessoas={pessoas.data.map((p) => ({ id: p.id, nome: p.nome }))}
           atendentePadraoId={atendentePadrao(consultores.data)}
           aoFechar={aoFechar}
+          desatualizado={consultas.some((c) => c.isError)}
         />
       )}
     </Janela>
@@ -100,6 +104,8 @@ interface FormularioProps {
   pessoas: Array<{ id: string; nome: string }>
   atendentePadraoId: string | null
   aoFechar: () => void
+  /** A última atualização automática falhou: o que está na tela pode estar atrasado. */
+  desatualizado: boolean
 }
 
 const textoPreco = (v: Dezmilesimos | null) => (v === null ? '' : formatarDecimalBR(v, 4, { minimoCasas: 2 }))
@@ -117,6 +123,7 @@ function Formulario({
   pessoas,
   atendentePadraoId,
   aoFechar,
+  desatualizado,
 }: FormularioProps) {
   const { avisar } = useAviso()
   const salvar = useSalvarCliente()
@@ -611,6 +618,12 @@ function Formulario({
           />
         </GradeFormulario>
       </fieldset>
+
+      {desatualizado && (
+        <p className="aviso-texto" role="status">
+          Não foi possível atualizar o cadastro. O que você preencheu continua aqui.
+        </p>
+      )}
 
       {erros.length > 0 && (
         <div role="alert">

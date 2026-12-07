@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { Navigate } from 'react-router'
+import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import { Botao, CampoSelecao, CampoTexto, CampoValor, type Coluna, GradeFormulario, Tabela, useAviso } from '@/app/ui'
 import {
   type CampoConfiguracao,
@@ -48,12 +49,19 @@ export function Configuracoes() {
   const modelos = useModelosWord(habilitada)
 
   if (pessoa && pessoa.perfil !== 'coordenacao') return <Navigate to="/" replace />
-  if ([config, assinaturas, pessoas, modelos].some((c) => c.isError))
-    return <p className="erro">Não foi possível carregar as configurações.</p>
+  const consultas = [config, assinaturas, pessoas, modelos]
+  // Só a falta do dado tira a tela; releitura que falha vira aviso e o digitado fica (T-131).
+  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar as configurações.</p>
   if (!config.data || !assinaturas.data || !pessoas.data || !modelos.data) return null
 
   return (
-    <Formulario inicial={config.data} pessoas={pessoas.data} assinaturas={assinaturas.data} modelos={modelos.data} />
+    <Formulario
+      inicial={config.data}
+      pessoas={pessoas.data}
+      assinaturas={assinaturas.data}
+      modelos={modelos.data}
+      desatualizado={consultas.some((c) => c.isError)}
+    />
   )
 }
 
@@ -65,11 +73,13 @@ function Formulario({
   pessoas,
   assinaturas,
   modelos,
+  desatualizado,
 }: {
   inicial: ConfiguracaoEmpresa
   pessoas: PessoaCadastro[]
   assinaturas: AssinaturaConsultor[]
   modelos: ModeloDocumento[]
+  desatualizado: boolean
 }) {
   const { avisar } = useAviso()
   const salvarConfiguracao = useSalvarConfiguracao()
@@ -151,6 +161,12 @@ function Formulario({
           Salvar
         </Botao>
       </div>
+
+      {desatualizado && (
+        <p className="erro" role="alert">
+          Não foi possível atualizar as configurações. O que você preencheu continua aqui.
+        </p>
+      )}
 
       <section className="card bloco">
         <h3>Empresa e Pix</h3>
