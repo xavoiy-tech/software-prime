@@ -65,7 +65,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-54 | N-22: Tela: formulário do orçamento (cabeçalho, serviços e itens) | feat | 2 | muito-complexa | concluida | [spec](tarefas/T-54.md) | #45 | 2026-12-06 |
 | T-55 | N-23: Tela: arquivos de cada item | feat | 2 | dificil | em-revisao | [spec](tarefas/T-55.md) |  | 2026-12-06 |
 | T-56 | N-24: Tela: valores e cotação de fornecedor | feat | 2 | dificil | em-andamento | [spec](tarefas/T-56.md) |  | 2026-12-06 |
-| T-57 | N-25: Tela: prazo do orçamento | feat | 2 | dificil | em-revisao | [spec](tarefas/T-57.md) |  | 2026-12-06 |
+| T-57 | N-25: Tela: prazo do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-57.md) | #47 | 2026-12-06 |
 | T-58 | N-26: Enviar, arquivar e reabrir (botões e motivo) | feat | 2 | media | backlog |  |  | 2026-12-06 |
 | T-59 | N-27: Orçamento prévio e "Recebi o documento final" | feat | 2 | dificil | backlog | [spec](tarefas/T-59.md) |  | 2026-12-05 |
 | T-60 | N-28: Banco do job: jobs, etapas, partes, arquivos da parte, parciais, eventos de trabalho | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-60.md) | #44 | 2026-12-06 |
