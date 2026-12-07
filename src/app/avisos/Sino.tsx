@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { Botao, Etiqueta, Janela } from '@/app/ui'
 import { contarNaoLidos, explicacaoDaLista, frasePorAviso, haQuantoTempo, rotuloContador } from '@/domain/avisos'
+import { avisoLevaAosServicos } from '@/domain/job/meusServicos'
 import type { PessoaLogada } from '@/lib/auth'
 import { useAvisos, useAvisosEmTempoReal, useContadorAvisos, useMarcarLidos } from '@/lib/avisos'
 
@@ -43,6 +45,7 @@ export function Sino({ pessoa }: { pessoa: PessoaLogada }) {
 function ListaAvisos({ pessoa, novos, aoFechar }: { pessoa: PessoaLogada; novos: number; aoFechar: () => void }) {
   const avisos = useAvisos(true)
   const marcar = useMarcarLidos()
+  const navegar = useNavigate()
   const lista = avisos.data ?? []
   const agora = new Date()
   const ocultarValor = pessoa.perfil === 'executor'
@@ -84,6 +87,18 @@ function ListaAvisos({ pessoa, novos, aoFechar }: { pessoa: PessoaLogada; novos:
                     </>
                   )}
                 </div>
+                {avisoLevaAosServicos(a.tipo, pessoa) && (
+                  <Botao
+                    tamanho="pequeno"
+                    onClick={() => {
+                      if (novo) marcar.mutate([a.id])
+                      aoFechar()
+                      navegar('/executores')
+                    }}
+                  >
+                    Ver
+                  </Botao>
+                )}
                 {novo ? (
                   <Botao tamanho="pequeno" disabled={marcar.isPending} onClick={() => marcar.mutate([a.id])}>
                     Marcar como lido

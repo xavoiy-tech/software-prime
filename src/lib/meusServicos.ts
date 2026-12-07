@@ -1,0 +1,104 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import type { ArgumentosDeConcluir, ArgumentosDeIniciar, ArgumentosDeRetomar } from '@/domain/job/meusServicos'
+import type { RespostaHistorico, RespostaMinhasTarefas } from '@/domain/job/minhasTarefas'
+import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
+import { supabase } from './supabase'
+
+// "Meus serviços" (T-79): só chama o banco (`minhas_tarefas`, `meu_historico`, `iniciar_parte`, `retomar_parte`,
+// `concluir_parte`, T-78). Quem pode cada coisa é o banco que decide; nenhuma regra aqui.
+
+const CHAVE = 'meus-servicos'
+const RELEITURA_MS = 60_000
+
+export function useMinhasTarefas(pessoaId: string) {
+  return useQuery({
+    queryKey: [CHAVE, 'fila', pessoaId],
+    refetchInterval: RELEITURA_MS,
+    queryFn: async (): Promise<RespostaMinhasTarefas> => {
+      const { data, error } = await supabase.rpc('minhas_tarefas', {})
+      if (error) throw error
+      return data as unknown as RespostaMinhasTarefas
+    },
+  })
+}
+
+/** `mes` nulo = o mais novo com conclusões. Ao trocar de mês, o anterior fica na tela até o novo chegar. */
+export function useMeuHistorico(pessoaId: string, mes: string | null) {
+  const consulta = useQuery({
+    queryKey: [CHAVE, 'historico', pessoaId, mes],
+    refetchInterval: RELEITURA_MS,
+    queryFn: async (): Promise<RespostaHistorico> => {
+      const { data, error } = await supabase.rpc('meu_historico', mes ? { p_mes: mes } : {})
+      if (error) throw error
+      return data as unknown as RespostaHistorico
+    },
+  })
+  const ultimo = useRef<RespostaHistorico>(undefined)
+  if (consulta.data) ultimo.current = consulta.data
+  return { data: consulta.data ?? ultimo.current, isError: consulta.isError }
+}
+
+/** Relê a fila e o histórico. A releitura não apaga o que está na tela. */
+export function useReler() {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: [CHAVE] })
+}
+
+/**
+ * Mantém a tela em dia (T-78 D10): mudança numa parte própria, aviso novo, volta à aba e reconexão. Voltar à
+ * janela, voltar a rede e os 60 s já são das consultas acima.
+ */
+export function useServicosEmTempoReal(pessoaId: string) {
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    const atualizar = () => {
+      void queryClient.invalidateQueries({ queryKey: [CHAVE] })
+    }
+    // Nome único por montagem: o canal anterior pode ainda estar sendo removido.
+    const canal = supabase
+      .channel(`meus-servicos-${pessoaId}-${Date.now()}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'job_etapa_partes', filter: `executor_id=eq.${pessoaId}` },
+        atualizar,
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'avisos', filter: `pessoa_id=eq.${pessoaId}` },
+        atualizar,
+      )
+      .subscribe((estado) => {
+        if (estado === 'SUBSCRIBED') atualizar()
+      })
+    const aoVoltar = () => {
+      if (document.visibilityState === 'visible') atualizar()
+    }
+    document.addEventListener('visibilitychange', aoVoltar)
+    window.addEventListener('online', atualizar)
+    return () => {
+      document.removeEventListener('visibilitychange', aoVoltar)
+      window.removeEventListener('online', atualizar)
+      void supabase.removeChannel(canal)
+    }
+  }, [pessoaId, queryClient])
+}
+
+function conferir(error: { code?: string; message?: string } | null): void {
+  if (error) throw new Error(mensagemDeErroFuncaoOrcamento(error))
+}
+
+export async function iniciarParte(args: ArgumentosDeIniciar): Promise<void> {
+  const { error } = await supabase.rpc('iniciar_parte', args)
+  conferir(error)
+}
+
+export async function retomarParte(args: ArgumentosDeRetomar): Promise<void> {
+  const { error } = await supabase.rpc('retomar_parte', args)
+  conferir(error)
+}
+
+export async function concluirParte(args: ArgumentosDeConcluir): Promise<void> {
+  const { error } = await supabase.rpc('concluir_parte', args)
+  conferir(error)
+}

@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router'
 import { Sino } from '@/app/avisos/Sino'
 import { Botao, SeletorTema } from '@/app/ui'
+import { TITULO_MEUS_SERVICOS, temMeusServicos } from '@/domain/job/meusServicos'
 import { type Perfil, useAuth } from '@/lib/auth'
 
 interface Aba {
@@ -25,7 +26,10 @@ const ABAS: Aba[] = [
 
 export function Shell() {
   const { pessoa, sair } = useAuth()
-  const abas = ABAS.filter((a) => pessoa && a.perfis.includes(pessoa.perfil))
+  // Para quem tem "Meus serviços", a aba Executores leva esse nome e é a única (T-79).
+  const abas = ABAS.filter((a) => pessoa && a.perfis.includes(pessoa.perfil)).map((a) =>
+    a.rota === '/executores' && temMeusServicos(pessoa) ? { ...a, nome: TITULO_MEUS_SERVICOS } : a,
+  )
 
   return (
     <>

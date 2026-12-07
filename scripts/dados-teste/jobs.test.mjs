@@ -201,6 +201,28 @@ describe('casos de borda do Plano §10 presentes', () => {
   })
 })
 
+describe('"Meus serviços" (T-79): job 111 do teste.executor', () => {
+  const j = porChave['job-11']
+  const abertas = j.etapas.flatMap((e) => e.partes.map((p) => ({ e, p }))).filter((x) => !x.p.concluida_em)
+  const minhas = abertas.filter((x) => pessoaDe(x.p.executor)?.usuario === 'teste.executor')
+  const arquivosDe = (e) => itemDe(j, e.item).arquivos.length
+  const preparacaoAndando = minhas.filter((x) => x.e.etapa_cod.startsWith('PR') && x.p.iniciada_em)
+
+  it('tem preparação iniciada com 3 arquivos e com 1, tradução inteira com 3, pausada e prioridade', () => {
+    expect(preparacaoAndando.map((x) => arquivosDe(x.e)).sort()).toEqual([1, 3])
+    expect(minhas.some((x) => x.e.etapa_cod === 'TRD' && !x.p.iniciada_em && arquivosDe(x.e) === 3)).toBe(true)
+    expect(minhas.some((x) => x.p.pausada)).toBe(true)
+    expect(minhas.some((x) => x.p.priorizada_em)).toBe(true)
+  })
+
+  it('prazos de hoje e de amanhã; a data acompanha o dia em que se semeia', () => {
+    const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+    const prazos = minhas.map((x) => x.p.prazo)
+    expect(prazos).toContain(hoje)
+    expect(prazos.some((p) => p > hoje)).toBe(true)
+  })
+})
+
 describe('SQL gerado', () => {
   it('uma transação, com o job desfeito antes e protegido por "se ainda não existe"', () => {
     const sql = sqlDosJobs(linhas())
