@@ -83,6 +83,18 @@ test('executor entra em "Meus serviços" e não vê as outras abas', async ({ pa
   await expect(page.getByRole('heading', { name: 'Meus serviços' })).toBeVisible()
 })
 
+test('coordenação vê o resumo da equipe e os processos sem executor na aba Executores', async ({ page }) => {
+  await entrar(page, 'rls.coordenacao', SENHA)
+  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+  await page.goto('/executores')
+  await expect(page.getByRole('heading', { name: 'Executores Internos' })).toBeVisible()
+  await expect(page.getByLabel('Ver trabalho de')).toHaveValue('')
+  await expect(page.getByRole('heading', { name: 'Resumo da equipe interna' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Processos sem executor \(\d+\)$/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cadastro da equipe interna' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Processos abertos' })).toBeVisible()
+})
+
 test('login desativado não consegue usar o sistema', async ({ page }) => {
   await entrar(page, 'rls.inativo', SENHA)
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()

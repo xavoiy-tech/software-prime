@@ -17,6 +17,8 @@ import {
 interface Props {
   /** Nulo = o serviço saiu da lista enquanto a janela estava aberta; sem campos = mudou (ex.: pausado). */
   alvo: { grupo: GrupoDaFila; linha: LinhaDaTela } | null
+  /** Quem olha é a dona da lista (falso = a coordenação, T-82). */
+  propria: boolean
   digitado: PalavrasDigitadas
   aoDigitar: (chave: string, texto: string) => void
   aoConcluir: () => void
@@ -25,7 +27,8 @@ interface Props {
   erro: string | null
 }
 
-export function JanelaDePalavras({ alvo, digitado, aoDigitar, aoConcluir, aoFechar, enviando, erro }: Props) {
+export function JanelaDePalavras(props: Props) {
+  const { alvo, propria, digitado, aoDigitar, aoConcluir, aoFechar, enviando, erro } = props
   const campos: CampoDePalavra[] = alvo?.linha.campos.modo === 'janela' ? alvo.linha.campos.campos : []
 
   function enviar(e: FormEvent) {
@@ -37,7 +40,7 @@ export function JanelaDePalavras({ alvo, digitado, aoDigitar, aoConcluir, aoFech
     return (
       <Janela aberta aoFechar={aoFechar} titulo="Concluir">
         <p className="erro" role="alert">
-          {erro ?? avisoDaJanelaSemCampos(alvo?.linha ?? null)}
+          {erro ?? avisoDaJanelaSemCampos(alvo?.linha ?? null, propria)}
         </p>
       </Janela>
     )
