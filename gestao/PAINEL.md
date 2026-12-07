@@ -77,7 +77,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-66 | N-34: Word do orçamento | feat | 2 | muito-complexa | em-andamento | [spec](tarefas/T-66.md) |  | 2026-12-07 |
 | T-67 | N-35: PDF do orçamento | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-67.md) |  | 2026-12-05 |
 | T-68 | N-36: Tela: aba Jobs | feat | 3 | media | concluida |  | #53 | 2026-12-06 |
-| T-69 | N-37: Resumo do job (com "Documento final recebido") | feat | 3 | media | em-andamento | [spec](tarefas/T-69.md) |  | 2026-12-07 |
+| T-69 | N-37: Resumo do job (com "Documento final recebido") | feat | 3 | media | em-revisao | [spec](tarefas/T-69.md) | #60 | 2026-12-07 |
 | T-70 | N-38: Janela do job: alocar executor, prazo, ordem, revisor finaliza, revisão em paralelo | feat | 3 | muito-complexa | backlog | [spec](tarefas/T-70.md) |  | 2026-12-05 |
 | T-71 | N-39: Partes e parciais na janela do job | feat | 3 | dificil | backlog | [spec](tarefas/T-71.md) |  | 2026-12-05 |
 | T-72 | N-40: Concluir etapas pela coordenação e palavras obrigatórias | feat | 3 | dificil | backlog | [spec](tarefas/T-72.md) |  | 2026-12-05 |
