@@ -1,12 +1,14 @@
 // Teste de permissões por perfil contra a HOMOLOGAÇÃO (T-04). Roda com `npm run teste:rls` e no job `rls` do CI.
 // Nunca roda no `npm run verify` (precisa de rede e de senha): por isso a extensão `.rls.mjs`.
 // Só mostra falhas, sem dado: tabela, perfil, operação, esperado, obtido e código de erro.
-// Nenhuma escrita é gravada (resultado.mjs). No fim, a auditoria dos logins rls.* precisa estar igual ao começo.
+// Nenhuma escrita é gravada (resultado.mjs). No fim, a auditoria dos logins rls.* precisa ficar parada numa janela
+// inteira dos casos (gravacao.mjs explica a repetição).
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { conferirAmbiente } from './ambiente.mjs'
 import { BUCKETS, FUNCOES, TABELAS } from './casos/index.mjs'
 import { criarFabrica } from './clientes.mjs'
+import { conferirNadaGravado, ESPERA_MS, TENTATIVAS } from './gravacao.mjs'
 import { contarAuditoria, criarEstado, rodarBucket, rodarEdge, rodarFuncao, rodarTabela } from './motor.mjs'
 import { COM_LOGIN, PESSOAS_RLS, usuarioDe } from './perfis.mjs'
 
@@ -52,6 +54,17 @@ beforeAll(async () => {
   auditoriaAntes = antes.total
 }, 60000)
 
+const chamarEdge = () =>
+  rodarEdge({ url: ambiente.valores.VITE_SUPABASE_URL, chave: ambiente.valores.VITE_SUPABASE_ANON_KEY, tokens })
+
+/** Todos os casos de novo, só para provar que não gravam (as permissões já foram conferidas nos testes). */
+async function repetirCasos() {
+  for (const caso of TABELAS) await rodarTabela(caso, clientes, estado)
+  for (const caso of FUNCOES) await rodarFuncao(caso, clientes, estado)
+  for (const caso of BUCKETS) await rodarBucket(caso, clientes, estado)
+  await chamarEdge()
+}
+
 describe('permissões por tabela (homologação)', () => {
   for (const caso of TABELAS) {
     it(caso.tabela, async () => {
@@ -81,22 +94,29 @@ describe('permissões por bucket do Storage (homologação)', () => {
 
 describe('Edge Function logins (homologação)', () => {
   it('recusa quem não é da coordenação', async () => {
-    const problemas = await rodarEdge({
-      url: ambiente.valores.VITE_SUPABASE_URL,
-      chave: ambiente.valores.VITE_SUPABASE_ANON_KEY,
-      tokens,
-    })
+    // A função confere se a sessão ainda existe, e um "Sair" de fora com o mesmo login encerra todas (T-114).
+    // Por isso a coordenação entra de novo agora, em vez de usar a sessão aberta no começo do teste.
+    const nova = await fabrica.entrar('coordenacao')
+    expect(nova.erro).toBeUndefined()
+    tokens.coordenacao = nova.token
+    const problemas = await chamarEdge()
     expect(problemas, `\n${problemas.join('\n')}\n`).toEqual([])
   })
 })
 
 describe('nada foi gravado', () => {
-  it('nenhuma escrita de teste foi gravada e a auditoria dos logins rls.* ficou igual', async () => {
-    expect(estado.gravou, 'uma escrita de teste foi GRAVADA (veja os problemas acima)').toBe(false)
-    const depois = await contarAuditoria(clientes.coordenacao, usuariosAuth)
-    expect(depois.erro).toBeUndefined()
-    expect(depois.total, `linhas de auditoria dos logins rls.*: eram ${auditoriaAntes}, agora ${depois.total}`).toBe(
-      auditoriaAntes,
-    )
-  })
+  it(
+    'nenhuma escrita de teste foi gravada e a auditoria dos logins rls.* ficou parada',
+    async () => {
+      const problema = await conferirNadaGravado({
+        antes: auditoriaAntes,
+        contar: () => contarAuditoria(clientes.coordenacao, usuariosAuth),
+        repetir: repetirCasos,
+        gravou: () => estado.gravou,
+        esperar: () => new Promise((pronto) => setTimeout(pronto, ESPERA_MS)),
+      })
+      expect(problema).toBeNull()
+    },
+    TENTATIVAS * 90000,
+  )
 })
