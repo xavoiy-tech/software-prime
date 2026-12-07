@@ -11,6 +11,7 @@ import {
   type EtapaParaReplicar,
   escreverRotuloDeArquivos,
   executorPrincipal,
+  intervaloDaParte,
   lerIntervaloDePaginas,
   lerRotuloDeArquivos,
   moverParte,
@@ -339,8 +340,26 @@ describe('criarParciais (R8, R13)', () => {
     const um = valor(criarParciais(entrada({ linhas: ['1-10', '200'] })))
     expect(um.avisos).toHaveLength(1)
   })
+  it('cada parte guarda o intervalo da sua parcial (T-71 R11)', () => {
+    const r = valor(criarParciais(entrada()))
+    expect(r.partesDaEtapa.map((p) => p.parcial)).toEqual([
+      { arquivoId: 'a1', paginaDe: 1, paginaAte: 69 },
+      { arquivoId: 'a1', paginaDe: 70, paginaAte: 160 },
+    ])
+  })
+  it('página acima do total compara com o total do arquivo, não com a seleção de páginas (T-71 R12)', () => {
+    // Arquivo de 160 páginas com a seleção "1-100": paginas = 100, paginasTotais = 160.
+    const selecionado: ArquivoParaDivisao[] = [
+      { id: 'a1', nome: 'um.pdf', palavras: null, paginas: 100, paginasTotais: 160 },
+    ]
+    expect(valor(criarParciais(entrada({ arquivos: selecionado }))).avisos).toEqual([])
+    const alto = valor(criarParciais(entrada({ arquivos: selecionado, linhas: ['1-69', '70-170'] })))
+    expect(alto.avisos).toEqual(['PC2 vai até a página 170, mas o arquivo um.pdf tem 160 páginas.'])
+  })
   it('recusa com parte iniciada ou concluída e com arquivo desconhecido', () => {
-    expect(criarParciais(entrada({ partes: base({ iniciada: true }) })).ok).toBe(false)
+    expect(erroDe(criarParciais(entrada({ partes: base({ iniciada: true }) })))).toBe(
+      'Esta etapa já tem parte iniciada ou concluída: não dá para criar parciais sem perder o andamento.',
+    )
     expect(criarParciais(entrada({ partes: base({ concluida: true }) })).ok).toBe(false)
     expect(criarParciais(entrada({ arquivoId: 'zzz' })).ok).toBe(false)
   })
@@ -448,6 +467,23 @@ describe('paginasDaParte (R10)', () => {
     expect(paginasDaParte({ arquivoIds: ['a1'], parcialNumero: 1 }, arqs, pc)).toBe(69)
     expect(paginasDaParte({ arquivoIds: ['a1'], parcialNumero: 9 }, arqs, pc)).toBe(0)
   })
+  it('parcial: o intervalo da própria parte vence a busca por número (T-71 R11)', () => {
+    // Duas "PC1" do mesmo arquivo (etapas diferentes, sem replicar): a busca por número acharia a primeira.
+    const pc: ParcialDoItem[] = [
+      { numero: 1, arquivoId: 'a1', paginaDe: 1, paginaAte: 5 },
+      { numero: 1, arquivoId: 'a1', paginaDe: 1, paginaAte: 8 },
+    ]
+    const daRev = { arquivoIds: ['a1'], parcialNumero: 1, parcial: { arquivoId: 'a1', paginaDe: 1, paginaAte: 8 } }
+    expect(paginasDaParte(daRev, arqs, pc)).toBe(8)
+    expect(intervaloDaParte(daRev, pc)).toEqual({ arquivoId: 'a1', paginaDe: 1, paginaAte: 8 })
+    // Sem o intervalo na parte: reserva pelo número e arquivo.
+    expect(intervaloDaParte({ arquivoIds: ['a1'], parcialNumero: 1 }, pc)).toEqual({
+      arquivoId: 'a1',
+      paginaDe: 1,
+      paginaAte: 5,
+    })
+    expect(intervaloDaParte({ arquivoIds: ['a1'], parcialNumero: null }, pc)).toBeNull()
+  })
   it('com arquivos: soma; arquivo sem página vale 0', () => {
     expect(paginasDaParte({ arquivoIds: ['a1', 'a2'], parcialNumero: null }, arqs, [])).toBe(30)
     expect(paginasDaParte({ arquivoIds: ['a3'], parcialNumero: null }, arqs, [])).toBe(0)
@@ -504,5 +540,28 @@ describe('validarPartes (R12)', () => {
     const ps = [parte({ arquivoIds: ['a1'], parcialNumero: 1 }), parte({ arquivoIds: ['a1'], parcialNumero: 2 })]
     const v = validarPartes(ps, arquivos(1, 100), pc)
     expect(v.avisos).toHaveLength(2)
+  })
+  it('sobreposição pelo intervalo de cada parte: duas "PC1" de etapas diferentes no item não geram aviso falso', () => {
+    // O item tem PC1 1-5 (outra etapa) e PC1 1-8 + PC2 9-10 (esta etapa).
+    const pc: ParcialDoItem[] = [
+      { numero: 1, arquivoId: 'a1', paginaDe: 1, paginaAte: 5 },
+      { numero: 1, arquivoId: 'a1', paginaDe: 1, paginaAte: 8 },
+      { numero: 2, arquivoId: 'a1', paginaDe: 9, paginaAte: 10 },
+    ]
+    const ps = [
+      parte({ arquivoIds: ['a1'], parcialNumero: 1, parcial: { arquivoId: 'a1', paginaDe: 1, paginaAte: 8 } }),
+      parte({ arquivoIds: ['a1'], parcialNumero: 2, parcial: { arquivoId: 'a1', paginaDe: 9, paginaAte: 10 } }),
+    ]
+    expect(validarPartes(ps, arquivos(1, 10), pc)).toEqual({ erros: [], avisos: [] })
+    // Parte com o intervalo dispensa a parcial na lista do item.
+    expect(validarPartes(ps, arquivos(1, 10), []).erros).toEqual([])
+  })
+  it('arquivo com seleção de páginas não gera aviso falso de página acima do total', () => {
+    const sel: ArquivoParaDivisao[] = [{ id: 'a1', nome: 'um.pdf', palavras: null, paginas: 4, paginasTotais: 10 }]
+    const ps = [
+      parte({ arquivoIds: ['a1'], parcialNumero: 1, parcial: { arquivoId: 'a1', paginaDe: 1, paginaAte: 5 } }),
+      parte({ arquivoIds: ['a1'], parcialNumero: 2, parcial: { arquivoId: 'a1', paginaDe: 6, paginaAte: 10 } }),
+    ]
+    expect(validarPartes(ps, sel, []).avisos).toEqual([])
   })
 })

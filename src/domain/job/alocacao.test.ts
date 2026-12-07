@@ -7,9 +7,14 @@ import {
   aplicarRevisorFinaliza,
   avisoMesmaPessoa,
   consultaDoExecutor,
+  criarParciaisDaEtapa,
+  definirArquivosDaParte,
   definirExecutor,
   definirHora,
+  definirPalavrasDaParte,
   definirPrazo,
+  desfazerDivisaoDaEtapa,
+  dividirEtapa,
   type EstadoDaAlocacao,
   type EtapaDaAlocacao,
   estadoInicial,
@@ -18,17 +23,22 @@ import {
   etiquetasDeStatus,
   type ItemDaAlocacao,
   type JobDaAlocacao,
+  lerPalavras,
   linhasDaAlocacao,
+  MSG_ARQUIVO_INEXISTENTE,
   MSG_HORA_SEM_PRAZO,
+  MSG_PALAVRAS_INVALIDAS,
   marcarRevisaoParalela,
   marcarRevisorFinaliza,
   moverEtapa,
+  moverParteDaEtapa,
   mudancasDaAlocacao,
   NOTA_A_ALOCAR,
   notaDoStatus,
   type ParteDaAlocacao,
   PERFIS_DA_ALOCACAO,
   podeEditarAlocacao,
+  removerParteDaEtapa,
   rotuloDaAba,
   semMudancas,
   siglaEmDestaque,
@@ -51,6 +61,8 @@ const parte = (id: string, o: Partial<ParteDaAlocacao> = {}): ParteDaAlocacao =>
   concluida: false,
   arquivoIds: [],
   parcialNumero: null,
+  parcialId: null,
+  parcial: null,
   prazo: null,
   hora: null,
   palavras: null,
@@ -72,6 +84,7 @@ const etapa = (id: string, etapaCod: string, ordem: number, o: Partial<EtapaDaAl
   rodada: 1,
   correcao: false,
   exigePalavras: false,
+  replicaParcial: true,
   partes: [parte(`${id}-p1`)],
   ...o,
 })
@@ -319,8 +332,15 @@ describe('linhas', () => {
       }),
       etapa('b', 'REV', 2, {
         partes: [
-          parte('b1', { numero: 1, arquivoIds: ['a1'], parcialNumero: 1, iniciada: true, pausada: true }),
-          parte('b2', { numero: 2, arquivoIds: ['a1'], parcialNumero: 2 }),
+          parte('b1', {
+            numero: 1,
+            arquivoIds: ['a1'],
+            parcialNumero: 1,
+            parcialId: 'pc1',
+            iniciada: true,
+            pausada: true,
+          }),
+          parte('b2', { numero: 2, arquivoIds: ['a1'], parcialNumero: 2, parcialId: 'pc2' }),
         ],
       }),
       etapa('c', 'FIN', 3),
@@ -644,6 +664,7 @@ describe('mudanças', () => {
       partes: [
         { id: 't', atualizado_em: '2026-12-02T09:00:00Z', executor_id: 'p', prazo: '2026-12-10', prazo_hora: '14:30' },
       ],
+      divisoes: { parciais: [], etapas: [] },
     })
   })
 
@@ -672,5 +693,665 @@ describe('mudanças', () => {
     e = definirExecutor(e, 'trd-p1', null)
     e = moverEtapa(moverEtapa(e, 'rev', -1), 'rev', 1)
     expect(semMudancas(mudancasDaAlocacao(ini, e))).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-71: partes e parciais na janela do job
+
+/** Resultado ok de criarParciaisDaEtapa. */
+function parciais(r: ReturnType<typeof criarParciaisDaEtapa>) {
+  if (!r.ok) throw new Error(r.erro)
+  return r.valor
+}
+const partesDa = (estado: EstadoDaAlocacao, id: string) => linha(estado, id).partes
+const comPrazo = (e: EstadoDaAlocacao, parteId: string) =>
+  definirHora(definirPrazo(definirExecutor(e, parteId, 'ana'), parteId, '2026-12-10'), parteId, '14:00')
+
+describe('dividir (R1)', () => {
+  it('3 arquivos: 3 partes com executor, prazo e hora da etapa; a primeira fica com o id original', () => {
+    const ini = estadoInicial(cadeia())
+    expect(linha(ini, 'trd').podeDividir).toBe(true)
+    const e = dividirEtapa(comPrazo(ini, 'trd-p1'), 'trd')
+    const ps = partesDa(e, 'trd')
+    expect(ps.map((p) => p.id)).toEqual(['trd-p1', 'nova:1', 'nova:2'])
+    expect(ps.map((p) => [p.rotulo, p.executorId, p.prazo, p.hora, p.palavras])).toEqual([
+      ['Doc. 01', 'ana', '2026-12-10', '14:00', 100],
+      ['Doc. 02', 'ana', '2026-12-10', '14:00', 200],
+      ['Doc. 03', 'ana', '2026-12-10', '14:00', 300],
+    ])
+    expect(ps.map((p) => p.arquivosTexto)).toEqual(['01', '02', '03'])
+    expect(linha(e, 'trd')).toMatchObject({
+      dividida: true,
+      podeDividir: false,
+      podeParciais: false,
+      podeDesfazer: true,
+      textoDaDivisao: 'Dividido em 3 partes · 600 palavras no total · conclui quando todas as partes estiverem feitas',
+      avisos: [],
+    })
+  })
+
+  it('palavras da preparação: todas, ou só os arquivos contados', () => {
+    const prep = (contagem: [string, number][]) =>
+      job([
+        etapa('pr', 'PR', 1, {
+          destinoId: null,
+          exigePalavras: true,
+          partes: [parte('pr-p1', { concluida: true, palavrasPorArquivo: new Map(contagem) })],
+        }),
+        etapa('trd', 'TRD', 2),
+      ])
+    const todas = dividirEtapa(
+      estadoInicial(
+        prep([
+          ['a1', 110],
+          ['a2', 220],
+          ['a3', 330],
+        ]),
+      ),
+      'trd',
+    )
+    expect(partesDa(todas, 'trd').map((p) => p.palavras)).toEqual([110, 220, 330])
+    const duas = dividirEtapa(
+      estadoInicial(
+        prep([
+          ['a1', 110],
+          ['a3', 330],
+        ]),
+      ),
+      'trd',
+    )
+    expect(partesDa(duas, 'trd').map((p) => [p.arquivosTexto, p.palavras])).toEqual([
+      ['01', 110],
+      ['03', 330],
+    ])
+  })
+
+  it('1 arquivo ou nenhum: sem botão "Dividir" (e dividir não faz nada)', () => {
+    const um = job([etapa('trd', 'TRD', 1)], { itens: [item('i1', { arquivos: [item('i1').arquivos[0]] })] })
+    const e1 = estadoInicial(um)
+    expect(linha(e1, 'trd').podeDividir).toBe(false)
+    expect(linha(e1, 'trd').podeParciais).toBe(true)
+    expect(dividirEtapa(e1, 'trd')).toBe(e1)
+    const zero = estadoInicial(job([etapa('trd', 'TRD', 1)], { itens: [item('i1', { arquivos: [] })] }))
+    expect(linha(zero, 'trd')).toMatchObject({ podeDividir: false, podeParciais: false })
+  })
+
+  it('stand by não impede dividir e o status continua STBY', () => {
+    const e = dividirEtapa(estadoInicial({ ...cadeia(), emStandBy: true }), 'trd')
+    expect(linha(e, 'trd').dividida).toBe(true)
+    expect(statusDoJob(estadoParaAndamento(e)).codigo).toBe('STBY')
+  })
+
+  it('prazo num sábado ou feriado passa para as partes sem conta de dias úteis', () => {
+    const ini = definirPrazo(estadoInicial(cadeia()), 'trd-p1', '2026-12-25')
+    const e = dividirEtapa(ini, 'trd')
+    expect(partesDa(e, 'trd').every((p) => p.prazo === '2026-12-25')).toBe(true)
+    expect(validarAlocacao(e)).toEqual([])
+  })
+})
+
+describe('divisão automática ao escolher o executor (R2)', () => {
+  it('escolher alguém divide um por arquivo com essa pessoa', () => {
+    const e = definirExecutor(estadoInicial(cadeia()), 'trd-p1', 'ana', { dividir: true })
+    expect(partesDa(e, 'trd').map((p) => [p.rotulo, p.executorId])).toEqual([
+      ['Doc. 01', 'ana'],
+      ['Doc. 02', 'ana'],
+      ['Doc. 03', 'ana'],
+    ])
+  })
+
+  it('sem a opção (tela da T-70), não divide', () => {
+    const e = definirExecutor(estadoInicial(cadeia()), 'trd-p1', 'ana')
+    expect(linha(e, 'trd').dividida).toBe(false)
+    expect(executorDa(e, 'trd')).toBe('ana')
+  })
+
+  it('limpar o executor não divide', () => {
+    const ini = estadoInicial(job([etapa('trd', 'TRD', 1, { partes: [parte('t', { executorId: 'ana' })] })]))
+    const e = definirExecutor(ini, 't', null, { dividir: true })
+    expect(linha(e, 'trd').dividida).toBe(false)
+    expect(executorDa(e, 'trd')).toBeNull()
+  })
+
+  it('etapa já dividida, iniciada ou concluída não divide de novo', () => {
+    const dividida = job([
+      etapa('trd', 'TRD', 1, {
+        partes: [parte('t1', { arquivoIds: ['a1', 'a2'] }), parte('t2', { numero: 2, arquivoIds: ['a3'] })],
+      }),
+    ])
+    const e1 = definirExecutor(estadoInicial(dividida), 't1', 'ana', { dividir: true })
+    expect(partesDa(e1, 'trd').map((p) => [p.id, p.executorId])).toEqual([
+      ['t1', 'ana'],
+      ['t2', null],
+    ])
+    for (const andamento of [{ iniciada: true }, { concluida: true }]) {
+      const j = job([etapa('trd', 'TRD', 1, { partes: [parte('t', andamento)] })])
+      const e = definirExecutor(estadoInicial(j), 't', 'ana', { dividir: true })
+      expect(partesDa(e, 'trd')).toHaveLength(1)
+    }
+  })
+
+  it('a FIN preenchida por "o revisor também finaliza" não divide', () => {
+    let e = estadoInicial(cadeia())
+    e = marcarRevisorFinaliza(e, 'rev', true)
+    e = definirExecutor(e, 'rev-p1', 'rv')
+    expect(executorDa(e, 'fin')).toBe('rv')
+    expect(linha(e, 'fin').dividida).toBe(false)
+    expect(definirExecutor(e, 'fin-p1', 'outro', { dividir: true })).toBe(e)
+  })
+
+  it('REV marcada "o revisor também finaliza" e dividida continua preenchendo a FIN aberta', () => {
+    let e = marcarRevisorFinaliza(estadoInicial(cadeia()), 'rev', true)
+    e = definirExecutor(e, 'rev-p1', 'rv', { dividir: true })
+    expect(linha(e, 'rev').dividida).toBe(true)
+    expect(executorDa(e, 'fin')).toBe('rv')
+    expect(linha(e, 'fin')).toMatchObject({ dividida: false, executorTravadoPeloRevisor: true })
+    // trocar o executor de uma parte da REV não muda o principal (2 de 3 continuam com rv)
+    const outra = partesDa(e, 'rev')[2].id
+    e = definirExecutor(e, outra, 'x', { dividir: true })
+    expect(executorDa(e, 'fin')).toBe('rv')
+  })
+})
+
+describe('desfazer, remover e mover partes (R5, R6)', () => {
+  const dividida = () =>
+    job([
+      etapa('trd', 'TRD', 1, {
+        partes: [
+          parte('t1', { arquivoIds: ['a1'], executorId: 'ana', prazo: '2026-12-10', palavras: 100 }),
+          parte('t2', {
+            numero: 2,
+            arquivoIds: ['a2'],
+            executorId: 'bia',
+            prazo: '2026-12-12',
+            hora: '09:00',
+            palavras: 200,
+          }),
+          parte('t3', { numero: 3, arquivoIds: ['a3'], palavras: 300 }),
+        ],
+      }),
+      etapa('rev', 'REV', 2),
+    ])
+
+  it('desfazer: 1 parte sem arquivos, com o primeiro executor, o maior prazo e a soma das palavras', () => {
+    const e = desfazerDivisaoDaEtapa(estadoInicial(dividida()), 'trd')
+    expect(linha(e, 'trd').dividida).toBe(false)
+    expect(partesDa(e, 'trd').map((p) => [p.id, p.executorId, p.prazo, p.hora, p.palavras])).toEqual([
+      ['t1', 'ana', '2026-12-12', '09:00', 600],
+    ])
+  })
+
+  it('remover: com 1 parte não remove; remove a escolhida', () => {
+    const ini = estadoInicial(dividida())
+    expect(partesDa(ini, 'trd').map((p) => p.podeRemover)).toEqual([true, true, true])
+    const e = removerParteDaEtapa(ini, 't2')
+    expect(partesDa(e, 'trd').map((p) => p.id)).toEqual(['t1', 't3'])
+    expect(linha(e, 'trd').avisos).toEqual(['O arquivo dois.pdf não está em nenhuma parte.'])
+    const um = removerParteDaEtapa(removerParteDaEtapa(e, 't1'), 't3')
+    expect(partesDa(um, 'trd').map((p) => p.id)).toEqual(['t3'])
+    expect(partesDa(um, 'trd')[0].podeRemover).toBe(false)
+    // sobrando uma parte com arquivos, a etapa continua dividida
+    expect(linha(um, 'trd').dividida).toBe(true)
+  })
+
+  it('mover: troca com a vizinha; nas pontas não faz nada; a ordem nova vai no envio', () => {
+    const ini = estadoInicial(dividida())
+    expect(partesDa(ini, 'trd').map((p) => [p.podeSubir, p.podeDescer])).toEqual([
+      [false, true],
+      [true, true],
+      [true, false],
+    ])
+    const e = moverParteDaEtapa(ini, 't3', -1)
+    expect(partesDa(e, 'trd').map((p) => [p.id, p.numero])).toEqual([
+      ['t1', 1],
+      ['t3', 2],
+      ['t2', 3],
+    ])
+    expect(moverParteDaEtapa(ini, 't1', -1)).toBe(ini)
+    const m = mudancasDaAlocacao(ini, e)
+    expect(m.partes).toEqual([])
+    expect(m.divisoes.etapas.map((d) => [d.etapa_id, d.partes.map((p) => p.id)])).toEqual([['trd', ['t1', 't3', 't2']]])
+  })
+})
+
+describe('andamento não se perde (R9)', () => {
+  const comecada = () =>
+    job([
+      etapa('trd', 'TRD', 1, {
+        partes: [
+          parte('t1', { arquivoIds: ['a1'], executorId: 'ana', iniciada: true }),
+          parte('t2', { numero: 2, arquivoIds: ['a2'], executorId: 'ana' }),
+          parte('t3', { numero: 3, arquivoIds: ['a3'], concluida: true }),
+        ],
+      }),
+    ])
+
+  it('com parte iniciada ou concluída: sem dividir, desfazer nem parciais', () => {
+    const ini = estadoInicial(comecada())
+    expect(linha(ini, 'trd')).toMatchObject({ podeDividir: false, podeParciais: false, podeDesfazer: false })
+    expect(desfazerDivisaoDaEtapa(ini, 'trd')).toBe(ini)
+    const unica = estadoInicial(job([etapa('trd', 'TRD', 1, { partes: [parte('t', { iniciada: true })] })]))
+    expect(linha(unica, 'trd')).toMatchObject({ podeDividir: false, podeParciais: false })
+    expect(dividirEtapa(unica, 'trd')).toBe(unica)
+    const r = criarParciaisDaEtapa(unica, 'trd', 'a1', ['1-2', '3-4'], false)
+    expect(r.ok).toBe(false)
+  })
+
+  it('parte iniciada ou concluída não sai nem troca arquivos; a não começada sai', () => {
+    const ini = estadoInicial(comecada())
+    expect(partesDa(ini, 'trd').map((p) => [p.podeRemover, p.podeTrocarArquivos])).toEqual([
+      [false, false],
+      [true, true],
+      [false, false],
+    ])
+    expect(removerParteDaEtapa(ini, 't1')).toBe(ini)
+    expect(removerParteDaEtapa(ini, 't3')).toBe(ini)
+    expect(definirArquivosDaParte(ini, 't1', '02')).toBe(ini)
+    expect(partesDa(removerParteDaEtapa(ini, 't2'), 'trd').map((p) => p.id)).toEqual(['t1', 't3'])
+  })
+
+  it('muda executor, prazo, hora e ordem das partes', () => {
+    let e = estadoInicial(comecada())
+    e = definirExecutor(e, 't1', 'bia', { dividir: true })
+    e = definirPrazo(e, 't1', '2026-12-20')
+    e = moverParteDaEtapa(e, 't1', 1)
+    expect(partesDa(e, 'trd').map((p) => [p.id, p.executorId, p.prazo])).toEqual([
+      ['t2', 'ana', null],
+      ['t1', 'bia', '2026-12-20'],
+      ['t3', null, null],
+    ])
+  })
+
+  it('etapa concluída: nenhum botão', () => {
+    const j = job([
+      etapa('trd', 'TRD', 1, {
+        partes: [
+          parte('t1', { arquivoIds: ['a1'], concluida: true }),
+          parte('t2', { numero: 2, arquivoIds: ['a2'], concluida: true }),
+        ],
+      }),
+    ])
+    const l = linha(estadoInicial(j), 'trd')
+    expect([l.podeDividir, l.podeParciais, l.podeDesfazer]).toEqual([false, false, false])
+    expect(
+      l.partes.flatMap((p) => [p.podeSubir, p.podeDescer, p.podeRemover, p.podeTrocarArquivos, p.podeTrocarPalavras]),
+    ).toEqual(Array(10).fill(false))
+  })
+})
+
+describe('arquivos e palavras da parte (R3, R4)', () => {
+  const duas = () =>
+    estadoInicial(
+      job([
+        etapa('trd', 'TRD', 1, {
+          partes: [parte('t1', { arquivoIds: ['a1'] }), parte('t2', { numero: 2, arquivoIds: ['a2', 'a3'] })],
+        }),
+      ]),
+    )
+
+  it('"01-03", "1, 3" e vazio são lidos; a parte mostra o rótulo', () => {
+    let e = definirArquivosDaParte(duas(), 't1', '01-03')
+    expect(partesDa(e, 'trd')[0]).toMatchObject({ arquivosTexto: '01-03', rotulo: 'Doc. 01-03', erroArquivos: null })
+    e = definirArquivosDaParte(e, 't1', '1, 3')
+    expect(partesDa(e, 'trd')[0].arquivosTexto).toBe('01, 03')
+    e = definirArquivosDaParte(e, 't1', '')
+    expect(partesDa(e, 'trd')[0]).toMatchObject({ arquivosTexto: '', rotulo: 'Parte 1' })
+  })
+
+  it('"3-1" e "9" (com 3 arquivos) ficam no campo com o erro e impedem salvar', () => {
+    const e1 = definirArquivosDaParte(duas(), 't1', '3-1')
+    expect(partesDa(e1, 'trd')[0]).toMatchObject({
+      arquivosTexto: '3-1',
+      erroArquivos: 'Arquivos inválidos: "3-1". O fim vem antes do início.',
+      rotulo: 'Doc. 01',
+    })
+    expect(validarAlocacao(e1)).toEqual([
+      { etapaId: 'trd', parteId: 't1', mensagem: 'Arquivos inválidos: "3-1". O fim vem antes do início.' },
+    ])
+    const e2 = definirArquivosDaParte(duas(), 't1', '9')
+    expect(partesDa(e2, 'trd')[0].erroArquivos).toBe('Arquivos inválidos: "9". O item tem 3 arquivos.')
+    // corrigir o texto tira o erro
+    expect(validarAlocacao(definirArquivosDaParte(e2, 't1', '01'))).toEqual([])
+  })
+
+  it('arquivo repetido ou sem parte avisa e deixa salvar', () => {
+    const e = definirArquivosDaParte(duas(), 't1', '01-02')
+    expect(linha(e, 'trd').avisos).toEqual(['O arquivo dois.pdf está em mais de uma parte.'])
+    expect(validarAlocacao(e)).toEqual([])
+    const sem = definirArquivosDaParte(duas(), 't2', '02')
+    expect(linha(sem, 'trd').avisos).toEqual(['O arquivo tres.pdf não está em nenhuma parte.'])
+    expect(validarAlocacao(sem)).toEqual([])
+  })
+
+  it('arquivo que não existe mais no serviço é erro', () => {
+    const j = job([
+      etapa('trd', 'TRD', 1, { partes: [parte('t1', { arquivoIds: ['sumiu'] }), parte('t2', { numero: 2 })] }),
+    ])
+    expect(validarAlocacao(estadoInicial(j))).toEqual([
+      { etapaId: 'trd', parteId: 't1', mensagem: MSG_ARQUIVO_INEXISTENTE },
+    ])
+  })
+
+  it('palavras: inteiro ≥ 0 ou vazio; zero vale', () => {
+    expect(lerPalavras('1200')).toEqual({ ok: true, valor: 1200 })
+    expect(lerPalavras('1.200')).toEqual({ ok: true, valor: 1200 })
+    expect(lerPalavras(' 0 ')).toEqual({ ok: true, valor: 0 })
+    expect(lerPalavras('')).toEqual({ ok: true, valor: null })
+    for (const t of ['-5', '1,5', 'abc', '12.5'])
+      expect(lerPalavras(t)).toEqual({ ok: false, erro: MSG_PALAVRAS_INVALIDAS })
+    let e = definirPalavrasDaParte(duas(), 't1', '0')
+    expect(partesDa(e, 'trd')[0]).toMatchObject({ palavras: 0, palavrasDoCampo: '0' })
+    e = definirPalavrasDaParte(e, 't2', 'muitas')
+    expect(partesDa(e, 'trd')[1]).toMatchObject({ palavrasDoCampo: 'muitas', erroPalavras: MSG_PALAVRAS_INVALIDAS })
+    expect(validarAlocacao(e).map((x) => x.mensagem)).toEqual([MSG_PALAVRAS_INVALIDAS])
+    e = definirPalavrasDaParte(e, 't2', '')
+    expect(partesDa(e, 'trd')[1]).toMatchObject({ palavras: null, palavrasDoCampo: '', erroPalavras: null })
+    expect(validarAlocacao(e)).toEqual([])
+  })
+
+  it('etapa sem divisão: sem campo de arquivos nem de palavras', () => {
+    const e = estadoInicial(cadeia())
+    expect(partesDa(e, 'trd')[0]).toMatchObject({
+      arquivosTexto: '',
+      podeTrocarArquivos: false,
+      podeTrocarPalavras: false,
+    })
+    expect(definirArquivosDaParte(e, 'trd-p1', '01')).toBe(e)
+    expect(definirPalavrasDaParte(e, 'trd-p1', '10')).toBe(e)
+  })
+})
+
+describe('parciais (R7, R8)', () => {
+  /** PR → TRD → REV → ASS → CERT → FIN, um destino; ASS e CERT não replicam. */
+  const completa = (o: Partial<JobDaAlocacao> = {}) =>
+    job(
+      [
+        etapa('pr', 'PR', 1, { destinoId: null, exigePalavras: true }),
+        etapa('trd', 'TRD', 2, { partes: [parte('t', { executorId: 'ana', prazo: '2026-12-10' })] }),
+        etapa('rev', 'REV', 3, { partes: [parte('r', { executorId: 'bia', prazo: '2026-12-11' })] }),
+        etapa('ass', 'ASS', 4, { replicaParcial: false }),
+        etapa('cert', 'CERT', 5, { replicaParcial: false }),
+        etapa('fin', 'FIN', 6),
+      ],
+      o,
+    )
+  /** O arquivo a1 com 10 páginas (sem aviso de página além do total). */
+  const dez = { itens: [item('i1', { arquivos: [{ id: 'a1', nome: 'um.pdf', palavras: 100, paginas: 10 }] })] }
+
+  it('cria PC1 e PC2 e replica em REV e FIN, não em ASS e CERT', () => {
+    const r = parciais(criarParciaisDaEtapa(estadoInicial(completa()), 'trd', 'a1', ['1-69', '70-160'], true))
+    expect(r.mensagem).toBe('2 parciais criadas.')
+    expect(r.puladas.map((p) => [p.etapaId, p.motivo])).toEqual([
+      ['ass', 'nao_replica'],
+      ['cert', 'nao_replica'],
+    ])
+    const e = r.estado
+    expect(partesDa(e, 'trd').map((p) => [p.id, p.rotulo, p.paginasTexto, p.executorId, p.prazo])).toEqual([
+      ['t', 'PC1', 'págs. 1-69', 'ana', '2026-12-10'],
+      ['nova:3', 'PC2', 'págs. 70-160', 'ana', '2026-12-10'],
+    ])
+    expect(partesDa(e, 'rev').map((p) => [p.rotulo, p.executorId])).toEqual([
+      ['PC1', 'bia'],
+      ['PC2', 'bia'],
+    ])
+    expect(partesDa(e, 'fin').map((p) => p.rotulo)).toEqual(['PC1', 'PC2'])
+    expect(linha(e, 'ass').dividida).toBe(false)
+    expect(linha(e, 'cert').dividida).toBe(false)
+    expect(partesDa(e, 'trd').map((p) => [p.arquivosTexto, p.podeTrocarArquivos])).toEqual([
+      ['', false],
+      ['', false],
+    ])
+    // As mesmas parciais (mesma chave) nas três etapas.
+    const m = mudancasDaAlocacao(estadoInicial(completa()), e)
+    expect(m.divisoes.parciais).toEqual([
+      { chave: 'nova:1', item_id: 'i1', arquivo_id: 'a1', numero: 1, pagina_de: 1, pagina_ate: 69 },
+      { chave: 'nova:2', item_id: 'i1', arquivo_id: 'a1', numero: 2, pagina_de: 70, pagina_ate: 160 },
+    ])
+    expect(m.divisoes.etapas.map((d) => [d.etapa_id, d.partes.map((p) => p.parcial_chave)])).toEqual([
+      ['trd', ['nova:1', 'nova:2']],
+      ['rev', ['nova:1', 'nova:2']],
+      ['fin', ['nova:1', 'nova:2']],
+    ])
+  })
+
+  it('replicação desligada: só a etapa de origem', () => {
+    const r = parciais(criarParciaisDaEtapa(estadoInicial(completa()), 'trd', 'a1', ['1-69', '70-160'], false))
+    expect(linha(r.estado, 'rev').dividida).toBe(false)
+    expect(r.puladas).toEqual([])
+  })
+
+  it('recusas: menos de 2, intervalo inválido, "1-5, 8-10", etapa dividida, sem arquivo', () => {
+    const ini = estadoInicial(completa())
+    const erro = (linhas: string[]) => {
+      const r = criarParciaisDaEtapa(ini, 'trd', 'a1', linhas, true)
+      return r.ok ? '' : r.erro
+    }
+    expect(erro(['1-69'])).toBe('Informe pelo menos duas parciais')
+    expect(erro(['1-69', '90-80'])).toBe('Intervalo inválido: 90-80')
+    expect(erro(['1-5, 8-10', '11-20'])).toMatch(/^Intervalo inválido/)
+    const dividida = dividirEtapa(ini, 'trd')
+    expect(criarParciaisDaEtapa(dividida, 'trd', 'a1', ['1-2', '3-4'], true)).toEqual({
+      ok: false,
+      erro: 'Desfaça a divisão antes de criar parciais.',
+    })
+    const semArquivo = estadoInicial(completa({ itens: [item('i1', { arquivos: [] })] }))
+    expect(criarParciaisDaEtapa(semArquivo, 'trd', 'a1', ['1-2', '3-4'], true).ok).toBe(false)
+  })
+
+  it('sobreposição avisa; arquivo com seleção de páginas não dá aviso falso de página além do total', () => {
+    const r = parciais(criarParciaisDaEtapa(estadoInicial(completa(dez)), 'trd', 'a1', ['1-5', '4-8'], false))
+    expect(r.avisos).toEqual(['PC1 e PC2 se sobrepõem nas páginas 4 a 5.'])
+    expect(linha(r.estado, 'trd').avisos).toEqual(['PC1 e PC2 se sobrepõem nas páginas 4 a 5.'])
+    const selecao = item('i1', {
+      arquivos: [{ id: 'a1', nome: 'um.pdf', palavras: 100, paginas: 4, paginasTotais: 10 }],
+    })
+    const s = parciais(
+      criarParciaisDaEtapa(estadoInicial(completa({ itens: [selecao] })), 'trd', 'a1', ['1-5', '6-10'], false),
+    )
+    expect(s.avisos).toEqual([])
+    expect(linha(s.estado, 'trd').avisos).toEqual([])
+  })
+
+  it('etapa seguinte já começada fica de fora e é avisada', () => {
+    const j = completa(dez)
+    const comRevIniciada = {
+      ...j,
+      etapas: j.etapas.map((e) =>
+        e.id === 'rev' ? { ...e, partes: [parte('r', { executorId: 'bia', iniciada: true })] } : e,
+      ),
+    }
+    const r = parciais(criarParciaisDaEtapa(estadoInicial(comRevIniciada), 'trd', 'a1', ['1-5', '6-10'], true))
+    expect(r.puladas.find((p) => p.etapaId === 'rev')?.motivo).toBe('ja_comecou')
+    expect(r.avisos).toEqual(['As parciais não foram usadas em REV: essa etapa já começou.'])
+    expect(linha(r.estado, 'rev').dividida).toBe(false)
+    expect(linha(r.estado, 'fin').dividida).toBe(true)
+  })
+
+  it('destino único: a preparação replica no destino; com dois destinos, só no mesmo destino', () => {
+    const umDestino = job([etapa('pr', 'PR', 1, { destinoId: null }), etapa('trd', 'TRD', 2)])
+    const r1 = parciais(criarParciaisDaEtapa(estadoInicial(umDestino), 'pr', 'a1', ['1-5', '6-10'], true))
+    expect(linha(r1.estado, 'trd').dividida).toBe(true)
+
+    const doisDestinos = job(
+      [etapa('pr', 'PR', 1, { destinoId: null }), etapa('t1', 'TRD', 2), etapa('t2', 'TRD', 3, { destinoId: 'd2' })],
+      {
+        itens: [
+          item('i1', {
+            destinos: [
+              { id: 'd1', idioma: 'pt', fornecedorId: null },
+              { id: 'd2', idioma: 'es', fornecedorId: null },
+            ],
+          }),
+        ],
+      },
+    )
+    const r2 = parciais(criarParciaisDaEtapa(estadoInicial(doisDestinos), 'pr', 'a1', ['1-5', '6-10'], true))
+    expect(linha(r2.estado, 't1').dividida).toBe(false)
+    expect(linha(r2.estado, 't2').dividida).toBe(false)
+    const r3 = parciais(criarParciaisDaEtapa(estadoInicial(doisDestinos), 't1', 'a1', ['1-5', '6-10'], true))
+    expect(linha(r3.estado, 't2').dividida).toBe(false)
+  })
+
+  it('usa a ordem da tela: etapa movida para antes da origem não recebe', () => {
+    let e = estadoInicial(completa())
+    e = moverEtapa(e, 'fin', -1) // FIN antes de CERT
+    e = moverEtapa(e, 'fin', -1) // FIN antes de ASS
+    e = moverEtapa(e, 'fin', -1) // FIN antes de REV
+    e = moverEtapa(e, 'fin', -1) // FIN antes de TRD
+    expect(ordemDas(e)).toEqual(['pr', 'fin', 'trd', 'rev', 'ass', 'cert'])
+    const r = parciais(criarParciaisDaEtapa(e, 'trd', 'a1', ['1-5', '6-10'], true))
+    expect(linha(r.estado, 'fin').dividida).toBe(false)
+    expect(linha(r.estado, 'rev').dividida).toBe(true)
+  })
+
+  it('parcial gravada mantém o id; sem replicar, duas "PC1" do mesmo arquivo mostram cada uma o seu intervalo', () => {
+    const j = job([
+      etapa('trd', 'TRD', 1, {
+        partes: [
+          parte('t1', {
+            arquivoIds: ['a1'],
+            parcialNumero: 1,
+            parcialId: 'x1',
+            parcial: { arquivoId: 'a1', paginaDe: 1, paginaAte: 5 },
+          }),
+          parte('t2', {
+            numero: 2,
+            arquivoIds: ['a1'],
+            parcialNumero: 2,
+            parcialId: 'x2',
+            parcial: { arquivoId: 'a1', paginaDe: 6, paginaAte: 9 },
+          }),
+        ],
+      }),
+      etapa('rev', 'REV', 2),
+    ])
+    const ini = estadoInicial(j)
+    const r = parciais(criarParciaisDaEtapa(ini, 'rev', 'a1', ['1-8', '9-9'], false))
+    expect(partesDa(r.estado, 'trd').map((p) => p.paginasTexto)).toEqual(['págs. 1-5', 'págs. 6-9'])
+    expect(partesDa(r.estado, 'rev').map((p) => p.paginasTexto)).toEqual(['págs. 1-8', 'págs. 9-9'])
+    const m = mudancasDaAlocacao(ini, r.estado)
+    expect(m.divisoes.etapas.map((d) => d.etapa_id)).toEqual(['rev'])
+  })
+})
+
+describe('mudanças com divisão (D2)', () => {
+  it('dividir e desfazer antes de salvar: nada a enviar', () => {
+    const ini = estadoInicial(cadeia())
+    const e = desfazerDivisaoDaEtapa(dividirEtapa(ini, 'trd'), 'trd')
+    expect(partesDa(e, 'trd').map((p) => [p.id, p.palavras])).toEqual([['trd-p1', null]])
+    expect(semMudancas(mudancasDaAlocacao(ini, e))).toBe(true)
+    // com o executor escolhido no meio, só a parte vai (como na T-70)
+    const comExecutor = desfazerDivisaoDaEtapa(definirExecutor(ini, 'trd-p1', 'ana', { dividir: true }), 'trd')
+    const m = mudancasDaAlocacao(ini, comExecutor)
+    expect(m.divisoes.etapas).toEqual([])
+    expect(m.partes.map((p) => [p.id, p.executor_id])).toEqual([['trd-p1', 'ana']])
+  })
+
+  it('parte nova sai com id nulo; a etapa vai inteira com a versão de todas as partes lidas', () => {
+    const j = job([
+      etapa('trd', 'TRD', 1, {
+        partes: [
+          parte('t1', { arquivoIds: ['a1'], atualizadoEm: 'v1' }),
+          parte('t2', { numero: 2, arquivoIds: ['a2'], atualizadoEm: 'v2' }),
+          parte('t3', { numero: 3, arquivoIds: ['a3'], atualizadoEm: 'v3' }),
+        ],
+      }),
+      etapa('rev', 'REV', 2),
+    ])
+    const ini = estadoInicial(j)
+    let e = desfazerDivisaoDaEtapa(ini, 'trd')
+    e = dividirEtapa(e, 'trd')
+    e = definirExecutor(e, 'rev-p1', 'bia')
+    const m = mudancasDaAlocacao(ini, e)
+    expect(m.partes.map((p) => p.id)).toEqual(['rev-p1'])
+    expect(m.divisoes.parciais).toEqual([])
+    expect(m.divisoes.etapas).toEqual([
+      {
+        etapa_id: 'trd',
+        lidas: [
+          { id: 't1', atualizado_em: 'v1' },
+          { id: 't2', atualizado_em: 'v2' },
+          { id: 't3', atualizado_em: 'v3' },
+        ],
+        partes: [
+          {
+            id: 't1',
+            executor_id: null,
+            prazo: null,
+            prazo_hora: null,
+            palavras: 100,
+            arquivo_ids: ['a1'],
+            parcial_id: null,
+            parcial_chave: null,
+          },
+          {
+            id: null,
+            executor_id: null,
+            prazo: null,
+            prazo_hora: null,
+            palavras: 200,
+            arquivo_ids: ['a2'],
+            parcial_id: null,
+            parcial_chave: null,
+          },
+          {
+            id: null,
+            executor_id: null,
+            prazo: null,
+            prazo_hora: null,
+            palavras: 300,
+            arquivo_ids: ['a3'],
+            parcial_id: null,
+            parcial_chave: null,
+          },
+        ],
+      },
+    ])
+    expect(semMudancas(m)).toBe(false)
+  })
+
+  it('parciais criadas e depois desfeitas não vão ao banco', () => {
+    const ini = estadoInicial(cadeia())
+    const r = parciais(criarParciaisDaEtapa(ini, 'trd', 'a1', ['1-5', '6-10'], false))
+    const e = desfazerDivisaoDaEtapa(r.estado, 'trd')
+    expect(semMudancas(mudancasDaAlocacao(ini, e))).toBe(true)
+    expect(mudancasDaAlocacao(ini, e).divisoes.parciais).toEqual([])
+  })
+
+  it('palavras trocadas na parte vão com a estrutura; parcial gravada vai pelo id', () => {
+    const j = job([
+      etapa('trd', 'TRD', 1, {
+        partes: [
+          parte('t1', {
+            arquivoIds: ['a1'],
+            parcialNumero: 1,
+            parcialId: 'x1',
+            parcial: { arquivoId: 'a1', paginaDe: 1, paginaAte: 5 },
+          }),
+          parte('t2', {
+            numero: 2,
+            arquivoIds: ['a1'],
+            parcialNumero: 2,
+            parcialId: 'x2',
+            parcial: { arquivoId: 'a1', paginaDe: 6, paginaAte: 9 },
+          }),
+        ],
+      }),
+    ])
+    const ini = estadoInicial(j)
+    const m = mudancasDaAlocacao(ini, definirPalavrasDaParte(ini, 't2', '450'))
+    expect(m.divisoes.etapas[0].partes.map((p) => [p.id, p.parcial_id, p.parcial_chave, p.palavras])).toEqual([
+      ['t1', 'x1', null, null],
+      ['t2', 'x2', null, 450],
+    ])
+  })
+
+  it('job em USD ou de valor zero: nenhum valor entra, o envio é o mesmo', () => {
+    const ini = estadoInicial(cadeia())
+    const a = mudancasDaAlocacao(ini, dividirEtapa(ini, 'trd'))
+    const b = mudancasDaAlocacao(estadoInicial(cadeia()), dividirEtapa(estadoInicial(cadeia()), 'trd'))
+    expect(a).toEqual(b)
+    expect(JSON.stringify(a)).not.toMatch(/valor|moeda|preco/)
   })
 })

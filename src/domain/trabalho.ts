@@ -250,7 +250,7 @@ export interface DepoisDeConcluir {
   proximas: string[]
 }
 
-function etapasVivasOrdenadas(job: Pick<JobParaFila, 'etapas'>): EtapaDaFila[] {
+function etapasVivasOrdenadas<E extends Pick<EtapaDaFila, 'removida' | 'ordem'>>(job: { etapas: readonly E[] }): E[] {
   return job.etapas
     .filter((e) => !e.removida)
     .map((e, pos) => ({ e, pos }))
@@ -296,13 +296,18 @@ export function proximasDepoisDeConcluir(job: Pick<JobParaFila, 'etapas'>, parte
 /** Palavras informadas por arquivo, por parte (de `parte_arquivo_palavras`; ver `palavrasPorParte`). */
 export type PalavrasPorParte = ReadonlyMap<string, ReadonlyMap<string, number>>
 
+/** O que `palavrasDaPreparacao` lê de cada etapa (a fila e a janela do job, T-71, passam as suas). */
+export type EtapaParaPreparacao = Pick<EtapaDaFila, 'id' | 'itemId' | 'etapaCod' | 'ordem' | 'removida'> & {
+  partes: readonly { id: string }[]
+}
+
 /**
  * `palArqsDe` (l. 570): as palavras por arquivo da preparação anterior. Andando para trás a partir da etapa, a
  * primeira etapa do mesmo item que exige palavras e já tem contagem: a da parte única (etapa sem divisão) ou a de
  * todas as partes juntas, se todas têm. Etapa removida é ignorada. Sem contagem: mapa vazio.
  */
 export function palavrasDaPreparacao(
-  job: Pick<JobParaFila, 'etapas'>,
+  job: { etapas: readonly EtapaParaPreparacao[] },
   palavrasPorParte: PalavrasPorParte,
   etapaId: string,
   exigePalavras: (etapaCod: string) => boolean,

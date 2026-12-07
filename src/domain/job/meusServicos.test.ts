@@ -294,12 +294,16 @@ describe('grupos e linhas', () => {
   it('revisão com finalização do revisor', () => {
     const r = resposta(
       job({
-        etapas: [etapa('e2', 2, 'REV', { revisor_finaliza: true, rodada: 2, origem: 'correcao' })],
-        partes: [parte('p2', 'e2')],
+        etapas: [
+          etapa('e2', 2, 'REV', { revisor_finaliza: true, rodada: 2, origem: 'correcao' }),
+          etapa('e3', 3, 'FIN'),
+        ],
+        partes: [parte('p2', 'e2'), parte('p3', 'e3')],
         itens: [item({ arquivos: [] })],
       }),
     )
-    const [l] = linhas(r)
+    const [l, ...resto] = linhas(r)
+    expect(resto).toEqual([])
     expect(l.etapa).toBe('Revisão + finalização')
     expect(l.rodada).toBe(' · correção · 2ª')
   })

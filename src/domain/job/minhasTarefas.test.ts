@@ -209,7 +209,7 @@ describe('jobsDasMinhasTarefas', () => {
     expect(j).toEqual(direto)
     expect(j.etapas.map((e) => e.etapaCod)).toEqual(['PR JUR', 'TRD', 'FIN'])
     expect(j.itens[0].arquivos.map((a) => a.id)).toEqual(['a1', 'a2'])
-    expect(j.itens[0].arquivos[0]).toEqual({ id: 'a1', nome: 'a.pdf', palavras: 150, paginas: 3 })
+    expect(j.itens[0].arquivos[0]).toEqual({ id: 'a1', nome: 'a.pdf', palavras: 150, paginas: 3, paginasTotais: 6 })
     expect(j.prazoHora).toBe('18:00')
   })
   it('tipoDoExecutor vem de pessoas: externo → executorExterno', () => {
