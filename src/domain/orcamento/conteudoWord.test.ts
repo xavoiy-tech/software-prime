@@ -1,0 +1,361 @@
+import { describe, expect, it } from 'vitest'
+import { item } from '@/testes/orcamento'
+import { entradaDoModelo } from '@/testes/saidas'
+import { CONTEXTO_DO_WORD, conteudoDoWord } from '@/testes/word'
+import { criarCalendario } from '../diasUteis'
+import { diasPrazoLegado } from '../prazo-orcamento'
+import { montarConteudoDoWord, textoDoAvisoDoWord } from './conteudoWord'
+import { montarModeloDasSaidas } from './saidas'
+
+const simples = (resto = {}) => item('simples', 'en', ['pt'], { quantidadeArquivos: 2, ...resto })
+
+describe('cabeçalho (R6)', () => {
+  it('número e data por extenso, com a data ISO para o campo de data', () => {
+    const c = conteudoDoWord({ itens: [simples()], numero: '34398' })
+    expect(c.numero).toBe('34398')
+    expect(c.data).toEqual({ extenso: '5 de dezembro de 2026', iso: '2026-12-05' })
+  })
+
+  it('empresa com contato: solicitante = contato, empresa = cliente; coordenação "contato – cliente"', () => {
+    const c = conteudoDoWord({ itens: [simples()] })
+    expect(c.cliente).toEqual({
+      solicitante: 'Carla Dias',
+      empresa: 'Empresa Fictícia Ltda',
+      nomeDoCliente: 'Carla Dias – Empresa Fictícia Ltda',
+      pessoaFisica: false,
+    })
+  })
+
+  it('empresa sem contato: solicitante vazio; coordenação só o cliente', () => {
+    const c = conteudoDoWord(
+      { itens: [simples()] },
+      { cliente: { tipo: 'pj', nome: 'Empresa Fictícia Ltda', contato: null } },
+    )
+    expect(c.cliente).toMatchObject({
+      solicitante: '',
+      empresa: 'Empresa Fictícia Ltda',
+      nomeDoCliente: 'Empresa Fictícia Ltda',
+    })
+  })
+
+  it('pessoa física: o nome do cliente e sem linha da empresa (ou o contato, se não há nome)', () => {
+    const pf = conteudoDoWord({ itens: [simples()] }, { cliente: { tipo: 'pf', nome: 'João Teste', contato: 'Maria' } })
+    expect(pf.cliente).toEqual({
+      solicitante: 'João Teste',
+      empresa: null,
+      nomeDoCliente: 'João Teste',
+      pessoaFisica: true,
+    })
+    const soContato = conteudoDoWord({ itens: [simples()] }, { cliente: { tipo: 'pf', nome: '', contato: 'Maria' } })
+    expect(soContato.cliente).toMatchObject({ solicitante: 'Maria', nomeDoCliente: 'Maria' })
+  })
+
+  it('sem número: não monta', () => {
+    const e = entradaDoModelo({ itens: [simples()], numero: null })
+    expect(montarConteudoDoWord(montarModeloDasSaidas(e), e, CONTEXTO_DO_WORD)).toEqual({
+      ok: false,
+      motivo: 'sem_numero',
+    })
+  })
+})
+
+describe('serviços (R5, R7)', () => {
+  it('uma linha por serviço com título, origem, destino, quantidade e nomes', () => {
+    const c = conteudoDoWord({ itens: [simples({ nomesArquivos: ['contrato.pdf', ' certidão.pdf '] })] })
+    expect(c.servicos).toEqual([
+      {
+        titulo: 'Tradução Simples',
+        origem: 'Inglês',
+        destino: 'Português',
+        rotuloQuantidade: 'Quantidade de arquivos:',
+        quantidade: '2',
+        nomes: ['contrato.pdf', 'certidão.pdf'],
+        opcao: null,
+      },
+    ])
+  })
+
+  it('versão dupla: uma linha, origem = idioma de origem, destino = "Português → destinos"', () => {
+    const etapa1 = item('simples', 'ja', ['pt'], { dupla: { grupo: 'g', etapa: 1 }, quantidadeArquivos: 1 })
+    const etapa2 = item('simples', 'pt', ['zh'], { dupla: { grupo: 'g', etapa: 2 } })
+    const c = conteudoDoWord({ itens: [etapa1, etapa2] })
+    expect(c.servicos).toHaveLength(1)
+    expect(c.servicos[0]).toMatchObject({
+      titulo: 'Versão dupla Simples',
+      origem: 'Japonês',
+      destino: 'Português → Chinês',
+    })
+  })
+
+  it('"+ idioma": origens unidas por " e ", destinos por vírgula', () => {
+    const principal = item('juramentada', 'en', ['pt', 'fr'], { quantidadeArquivos: 3 })
+    const extra = item('juramentada', 'es', ['pt'], { origemExtraDe: principal.id })
+    const c = conteudoDoWord({ itens: [principal, extra] })
+    expect(c.servicos).toHaveLength(1)
+    expect(c.servicos[0]).toMatchObject({ origem: 'Inglês e Espanhol', destino: 'Português, Francês', quantidade: '3' })
+  })
+
+  it('revisão: só origem; apostilamento: sem idiomas e "Quantidade de apostilas:"', () => {
+    const revisao = item('revisao', 'en', [], { quantidadeArquivos: 1200 })
+    const apostila = item('apostilamento', null, [], {
+      apostilamento: { quantidade: 2, valorCartorio: null, taxaServico: null },
+    })
+    const c = conteudoDoWord({ itens: [revisao, apostila] })
+    expect(c.servicos[0]).toMatchObject({ origem: 'Inglês', destino: '', quantidade: '1.200' })
+    expect(c.servicos[1]).toMatchObject({
+      origem: '',
+      destino: '',
+      rotuloQuantidade: 'Quantidade de apostilas:',
+      quantidade: '2',
+    })
+  })
+
+  it('interpretação: "Evento:" com os dias com data, ou "a definir"; sem prazo', () => {
+    const com = item('interpretacao', 'en', ['pt'], {
+      eventos: [
+        { data: '2026-12-15', inicio: '09:00', fim: '12:00' },
+        { data: null, inicio: '10:00', fim: '11:00' },
+      ],
+    })
+    const c = conteudoDoWord({ itens: [com] })
+    expect(c.servicos[0]).toMatchObject({ rotuloQuantidade: 'Evento:', quantidade: '15/12/2026 das 09:00 às 12:00' })
+    expect(c.prazo).toBeNull()
+    const sem = item('interpretacao', 'en', ['pt'], { eventos: [{ data: null, inicio: null, fim: null }] })
+    expect(conteudoDoWord({ itens: [sem] }).servicos[0].quantidade).toBe('a definir')
+  })
+
+  it('vídeo: número de vídeos e, no padrão, a duração total; legenda SRT marcada', () => {
+    const video = item('video', 'en', ['pt'], {
+      videos: [{ duracaoSeg: 3000 }, { duracaoSeg: 1800 }],
+      legenda: true,
+      legendaTipo: 'srt',
+    })
+    const c = conteudoDoWord({ itens: [video] })
+    expect(c.servicos[0]).toMatchObject({ rotuloQuantidade: 'Quantidade de vídeos:', quantidade: '2 (1h20 no total)' })
+    expect(c.video).toEqual({ srt: true, embutida: false })
+    const coord = conteudoDoWord({ itens: [video] }, { layout: 'coordenacao' })
+    expect(coord.servicos[0].quantidade).toBe('2')
+    expect(coord.video).toBeNull()
+  })
+
+  it('"mesmo arquivo": a quantidade da linha anterior', () => {
+    const a = simples({ quantidadeArquivos: 4 })
+    const b = item('revisao', 'en', [], { mesmoArquivoAnterior: true, quantidadeArquivos: null })
+    const c = conteudoDoWord({ itens: [a, b] })
+    expect(c.servicos[1].quantidade).toBe('4')
+  })
+
+  it('sem número de arquivos: quantidade vazia', () => {
+    expect(conteudoDoWord({ itens: [simples({ quantidadeArquivos: null })] }).servicos[0].quantidade).toBe('')
+  })
+})
+
+describe('formatação (R8)', () => {
+  it('formatações dos itens Simples e Certificada, sem repetir e sem "Não aplicável"', () => {
+    const c = conteudoDoWord({
+      itens: [
+        simples({ formatacao: 'diagramacao' }),
+        item('certificada', 'en', ['pt'], { formatacao: 'editoracao' }),
+        simples({ formatacao: 'diagramacao' }),
+        simples({ formatacao: 'nao_aplicavel' }),
+      ],
+    })
+    expect(c.formatacao).toEqual({ editoracao: 'Diagramação / Editoração' })
+  })
+
+  it('só "Não aplicável": marca "Não aplicável"', () => {
+    expect(conteudoDoWord({ itens: [simples({ formatacao: 'nao_aplicavel' })] }).formatacao).toEqual({
+      editoracao: null,
+    })
+  })
+
+  it('sem Simples nem Certificada: as linhas saem; coordenação nunca tem', () => {
+    expect(conteudoDoWord({ itens: [item('juramentada', 'en', ['pt'])] }).formatacao).toBeNull()
+    expect(
+      conteudoDoWord({ itens: [simples({ formatacao: 'diagramacao' })] }, { layout: 'coordenacao' }).formatacao,
+    ).toBeNull()
+  })
+})
+
+describe('valores (R9)', () => {
+  it('sem desconto: "Valor total:" com o total', () => {
+    expect(conteudoDoWord({ itens: [simples()] }).valores).toEqual([
+      { rotulo: 'Valor total:', valor: 'R$ 100,00', riscado: false },
+    ])
+  })
+
+  it('com desconto: bruto riscado e "Valor total com desconto:"; coordenação "Valor:"/"Valor com desconto:"', () => {
+    const entrada = { itens: [simples()], subtotais: [100000], bruto: 100000, total: 90000, desconto: 10000 }
+    expect(conteudoDoWord(entrada).valores).toEqual([
+      { rotulo: 'Valor total:', valor: 'R$ 1.000,00', riscado: true },
+      { rotulo: 'Valor total com desconto:', valor: 'R$ 900,00', riscado: false },
+    ])
+    expect(conteudoDoWord(entrada, { layout: 'coordenacao' }).valores.map((v) => v.rotulo)).toEqual([
+      'Valor:',
+      'Valor com desconto:',
+    ])
+  })
+
+  it('total digitado à mão: sem desconto', () => {
+    const c = conteudoDoWord({
+      itens: [simples()],
+      subtotais: [100000],
+      bruto: 100000,
+      total: 95000,
+      desconto: 10000,
+      totalManual: true,
+    })
+    expect(c.valores).toEqual([{ rotulo: 'Valor total:', valor: 'R$ 950,00', riscado: false }])
+  })
+
+  it('estimado: acrescenta o aviso ao valor final', () => {
+    const it = simples({
+      destinos: [
+        {
+          idioma: 'pt',
+          preco: null,
+          unidade: null,
+          cotacao: { fornecedor: null, fornecedorValor: 5000, estimada: true },
+        } as never,
+      ],
+    })
+    expect(conteudoDoWord({ itens: [it] }).valores[0].valor).toBe('R$ 100,00 (valor estimado, a confirmar)')
+  })
+
+  it('dólar: US$ em todos os valores, texto em português, sem Pix', () => {
+    const c = conteudoDoWord(
+      { itens: [simples()], moeda: 'USD' },
+      {
+        cliente: { tipo: 'estrangeira', nome: 'Fictional Corp', contato: null },
+        condicao: 'À vista · emissão de invoice',
+      },
+    )
+    expect(c.valores[0].valor).toBe('US$ 100,00')
+    expect(c.condicao).toBe('À vista · emissão de invoice')
+    expect(c.pagamento).toEqual({ rotulo: 'Forma de pagamento:', valor: 'Boleto bancário' })
+    expect(c.avisos).toEqual([])
+  })
+})
+
+describe('opções (R9)', () => {
+  const dois = () => [simples(), item('juramentada', 'en', ['pt'], { quantidadeArquivos: 1 })]
+  const opcoes = [
+    {
+      bruto: 20000,
+      total: 18000,
+      prazo: { tipo: 'ideal' as const, prazoDias: 2, prazo: null, prazoHora: null, soInterpretacao: false },
+    },
+    {
+      bruto: 30000,
+      total: 30000,
+      prazo: {
+        tipo: 'data' as const,
+        prazoDias: null,
+        prazo: '2027-04-21',
+        prazoHora: '18:00',
+        soInterpretacao: false,
+      },
+    },
+  ]
+
+  it('valor e prazo por opção, sem valores gerais nem prazo geral', () => {
+    const c = conteudoDoWord({ itens: dois(), comOpcoes: true, opcoes, descontoAtivo: true })
+    expect(c.comOpcoes).toBe(true)
+    expect(c.valores).toEqual([])
+    expect(c.prazo).toBeNull()
+    expect(c.servicos.map((s) => s.titulo)).toEqual(['Opção 1 – Tradução Simples', 'Opção 2 – Tradução Juramentada'])
+    expect(c.servicos[0].opcao).toEqual({
+      valores: [
+        { rotulo: 'Valor:', valor: 'R$ 200,00', riscado: true },
+        { rotulo: 'Valor com desconto:', valor: 'R$ 180,00', riscado: false },
+      ],
+      prazo: '2-3 dias úteis após a aprovação',
+    })
+    expect(c.servicos[1].opcao).toEqual({
+      valores: [{ rotulo: 'Valor:', valor: 'R$ 300,00', riscado: false }],
+      prazo: 'até 21/04/2027 às 18:00',
+    })
+  })
+
+  it('opções que não batem com as linhas: não monta', () => {
+    const e = entradaDoModelo({ itens: dois(), comOpcoes: true, opcoes: [opcoes[0]] })
+    expect(montarConteudoDoWord(montarModeloDasSaidas(e), e, CONTEXTO_DO_WORD)).toEqual({
+      ok: false,
+      motivo: 'opcoes_nao_batem',
+    })
+  })
+})
+
+describe('prazo (R10)', () => {
+  it('ideal e data', () => {
+    expect(conteudoDoWord({ itens: [simples()] }).prazo).toBe('2-3 dias úteis após a aprovação')
+    const data = conteudoDoWord({
+      itens: [simples()],
+      prazo: { tipo: 'data', prazoDias: null, prazo: '2027-04-21', prazoHora: '18:00', soInterpretacao: false },
+    })
+    expect(data.prazo).toBe('até 21/04/2027 às 18:00')
+  })
+
+  it('orçamento antigo: dias úteis da criação ao prazo, sem contar Tiradentes', () => {
+    const dias = diasPrazoLegado('2027-04-19', '2027-04-23', criarCalendario())
+    expect(dias).toBe(3)
+    const c = conteudoDoWord({
+      itens: [simples()],
+      prazo: { tipo: 'fatal', prazoDias: null, prazo: null, prazoHora: null, soInterpretacao: false, diasLegado: dias },
+    })
+    expect(c.prazo).toBe('3 dias úteis após a aprovação')
+  })
+})
+
+describe('pagamento (R11, R12)', () => {
+  it('padrão, empresa: forma de pagamento do orçamento', () => {
+    expect(conteudoDoWord({ itens: [simples()] }).pagamento).toEqual({
+      rotulo: 'Forma de pagamento:',
+      valor: 'Boleto bancário',
+    })
+  })
+
+  it('pessoa física: a chave Pix da configuração, nos dois layouts', () => {
+    const pf = { cliente: { tipo: 'pf' as const, nome: 'João Teste', contato: null } }
+    expect(conteudoDoWord({ itens: [simples()] }, pf).pagamento).toEqual({
+      rotulo: 'Chave pix (CNPJ):',
+      valor: '11.222.333/0001-81',
+    })
+    expect(
+      conteudoDoWord(
+        { itens: [simples()] },
+        { ...pf, layout: 'coordenacao', pix: { chave: 'pix@ficticio.com', tipo: 'email' } },
+      ).pagamento,
+    ).toEqual({ rotulo: 'Chave pix:', valor: 'pix@ficticio.com' })
+  })
+
+  it('pessoa física sem chave: sem linha e com aviso', () => {
+    const c = conteudoDoWord(
+      { itens: [simples()] },
+      { cliente: { tipo: 'pf', nome: 'João Teste', contato: null }, pix: { chave: null, tipo: null } },
+    )
+    expect(c.pagamento).toBeNull()
+    expect(c.avisos).toEqual(['pix_nao_configurado'])
+    expect(textoDoAvisoDoWord('pix_nao_configurado', c)).toMatch(/^Chave Pix não configurada/)
+  })
+
+  it('coordenação, empresa: sem linha de pagamento', () => {
+    expect(conteudoDoWord({ itens: [simples()] }, { layout: 'coordenacao' }).pagamento).toBeNull()
+  })
+})
+
+describe('prévia e assinatura (R13, R4)', () => {
+  it('a prévia e a assinatura passam como vieram; cargo ausente vira aviso', () => {
+    const c = conteudoDoWord(
+      { itens: [simples()] },
+      {
+        previa: 'Orçamento prévio, considerando 3 páginas previstas.',
+        assinatura: { nome: 'Bruno Lima', cargo: null, temImagem: true, avisos: ['cargo_nao_configurado'] },
+      },
+    )
+    expect(c.previa).toBe('Orçamento prévio, considerando 3 páginas previstas.')
+    expect(c.assinatura).toEqual({ nome: 'Bruno Lima', cargo: null, temImagem: true })
+    expect(c.avisos).toEqual(['cargo_nao_configurado'])
+    expect(textoDoAvisoDoWord('cargo_nao_configurado', c)).toBe('Cargo de Bruno Lima não configurado em Configurações.')
+  })
+})
