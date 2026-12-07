@@ -191,7 +191,8 @@ begin
   -- segundo job ativo do mesmo orçamento; job ativo sem número; opção de outro orçamento
   perform public._t_erra(format('insert into public.jobs (orcamento_id, opcao_id, numero) values (%L, %L, 999903)', v_orc, v_op), '[23505]');
   perform public._t_erra(format('insert into public.jobs (orcamento_id, opcao_id) values (%L, %L)', v_orc2, v_op2), 'jobs_numero_ou_desfeito');
-  perform public._t_erra(format('insert into public.jobs (orcamento_id, opcao_id, numero, aprovacao_desfeita_em) values (%L, %L, 999904, now())', v_orc, v_op2), 'jobs_opcao');
+  perform public._t_erra(format('insert into public.jobs (orcamento_id, opcao_id, numero, aprovacao_desfeita_em) values (%L, %L, 999904, now())', v_orc, v_op2), 'jobs_desfeito_sem_numero');
+  perform public._t_erra(format('insert into public.jobs (orcamento_id, opcao_id, aprovacao_desfeita_em) values (%L, %L, now())', v_orc, v_op2), 'jobs_opcao');
   -- etapa com item de outro orçamento; destino de outro item; correção de outro job, dela mesma ou sem origem certa
   perform public._t_erra(format('insert into public.job_etapas (job_id, item_id, cadeia, ordem, etapa_cod) values (%L, %L, 1, 9, ''TRD'')', v_job, v_i3), 'precisa ser do orçamento do job');
   perform public._t_erra(format('insert into public.job_etapas (job_id, item_id, destino_id, cadeia, ordem, etapa_cod) values (%L, %L, %L, 1, 9, ''TRD'')', v_job, v_i2, v_d1), 'job_etapas_destino');
