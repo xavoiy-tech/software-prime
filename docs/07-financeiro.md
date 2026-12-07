@@ -12,7 +12,7 @@ Regras:
 - **PJ**: conforme combinado (ex.: 15, 60 ou 90 dias após a nota, ou nota mensal).
 - **Empresa estrangeira**: fatura (invoice), em geral em US$.
 - A emissão da nota pode ficar travada aguardando pedido de compra (PC) ou dados do cliente (CNPJ etc.).
-- Quem emite a nota é o comercial (Leonardo), depois da liberação.
+- Quem emite a nota é o comercial (Leonardo), depois da liberação (empresa que paga adiantado: ver "Decisões da 1ª rodada").
 
 ## Situação financeira do job (`finSt`)
 | Situação | Quando |
@@ -37,8 +37,22 @@ Regras:
 - Na aba Orçamentos, "A faturar" lista os jobs PJ liberados que aguardam nota ou invoice.
 
 ## Arquivo
-- Jobs concluídos: liberados e com situação financeira diferente de "A faturar".
+- Jobs concluídos: liberados e com situação financeira diferente de "A faturar". O job sem cobrança (valor zero), entregue, vai para o Arquivo e nunca entra em "A faturar" (07/12/2026; T-120, T-100).
 - Orçamentos arquivados (recusados ou sem resposta), com botão Reabrir. Os enviados há 30 dias ou mais aparecem sinalizados.
+
+## Decisões da 1ª rodada (07/12/2026)
+Respostas da Fernanda (`gestao/tarefas/T-35.md`). O financeiro ainda não foi construído (T-83 em diante); estas regras valem para ele e prevalecem sobre o protótipo.
+
+- **Moedas**: clientes pagam quase sempre em reais (raro em dólar). Fornecedores às vezes em dólar, euro ou dólar canadense (euro e dólar canadense já no cadastro de externos e na cotação, T-122).
+- **Cotação**: informada **por job**, do **dia em que o dinheiro entrou**; margem e totais em reais.
+- **30/60**: duas parcelas, com valores que **variam** conforme o combinado.
+- **Vencimento**: conta conforme o cliente (a maioria a partir da **entrega**, alguns a partir da **nota**); caindo em sábado, domingo ou feriado, passa para o **próximo dia útil**. Vale também para o pagamento dos tradutores.
+- **Empresa que paga adiantado**: a nota é emitida **quando o dinheiro entra**.
+- **Estornar** (recebimento, nota, pagamento a tradutor): coordenação e financeiro. O lançamento não se apaga (T-83, T-86, T-87, T-89).
+- **Interpretação e apostilamento**: depois de marcados como realizados, o pagamento ao externo entra em contas a pagar, com o valor do orçamento.
+- **Desde o começo**: **custo do trabalho da equipe interna** (T-127) e **previsão de entradas e saídas** (T-92).
+
+Em aberto (2ª rodada): quem informa a cotação e o que vale antes do recebimento; quem registra as parcelas e quantas notas; onde se marca a base do vencimento; como calcular o custo interno.
 
 ## Indicadores do painel
 - Orçamentos feitos hoje, aprovados hoje, liberados hoje.

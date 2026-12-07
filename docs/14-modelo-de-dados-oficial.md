@@ -83,6 +83,8 @@ Mapa único das tabelas do sistema (fases 1 a 7). Substitui `docs/08` como refer
 | E | Regra 4: prazos em dias úteis | Vencimentos, follow-up e "sem resposta há 30 dias" são `date` e o modelo não decide a contagem | Contradição #11 (`docs/12` §3), decide na Fase 5; o modelo serve às duas |
 | F | Regra 7: nunca apagar dado real | Na janela do job, a parte de etapa que **ninguém começou a trabalhar** (sem início, conclusão, palavras contadas, evento de trabalho, palavras por arquivo nem histórico de prazo) é apagada ao redividir, desfazer a divisão ou remover a parte, junto com as suas linhas de `parte_arquivos`; só `salvar_alocacao` apaga (ninguém tem `delete`), a auditoria guarda a linha inteira com o autor e o contexto "alocação do job N", os avisos da parte ficam com `parte_id` nulo (§7) e `job_parciais` nunca se apaga. Parte com qualquer histórico nunca sai ("Esta parte já tem histórico e não pode ser removida.") | **Aprovada** pelo desenvolvedor em 07/12/2026 (T-71 D4); alternativa recusada: marcar a parte como removida, o que mexeria em cerca de 12 funções de trabalho |
 
+**1ª rodada com a Fernanda (07/12/2026; `gestao/tarefas/T-35.md`).** O modelo abaixo descreve o que existe; estas decisões ainda o mudam, nas tarefas indicadas: o comercial também corrige arquivo a mais ou a menos depois de aprovado (hoje só a coordenação edita orçamento aprovado, D-13; T-77); o executor vê só a parte dele (hoje `minhas_tarefas()` devolve o job inteiro, D-06; T-124); comercial e financeiro deixam de ler etapas e executores (T-125); preço padrão por idioma (T-123); vencimento, cotação, parcelas e estorno (§17.2; T-83).
+
 ---
 
 ## 2. Mapa de entidades por fase
@@ -201,7 +203,7 @@ Cadeia entre fases: **cliente → orçamento → opção → item → destino �
 
 ### 3.1 Matriz perfil × grupo de tabelas (D32)
 
-Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o protótipo ou a decisão de `docs/`. As células marcadas **(#10)** dependem da T-20 #10 (o que o financeiro vê e grava); a resposta muda **só políticas** (§17.1).
+Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o protótipo ou a decisão de `docs/`. As células marcadas **(#10)** dependem da T-20 #10 (o que o financeiro vê e grava); a resposta muda **só políticas** (§17.1). Decidido em 07/12/2026: o financeiro não tem Calendário nem fila da equipe, altera clientes e só consulta os dados dos externos; ele e o comercial veem do job só a situação (a tabela mostra o banco de hoje; o corte é da T-125).
 
 | Grupo | Coordenação | Comercial | Financeiro | Executor |
 |---|---|---|---|---|
@@ -284,7 +286,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 - Lê a própria fila por `minhas_tarefas()` (T-78, função `security definer`; **sem valores**). Formato: `{pessoa_id, jobs, pessoas, tipos_etapa}`. `jobs`: cada job **ativo** (aprovação não desfeita, não cancelado, não liberado) em que a pessoa tem parte aberta numa etapa não removida, **inteiro** (todas as etapas e partes, para "quem vem antes/depois"), montado coluna a coluna: cabeçalho (`numero`, `orcamento_numero`, `orcamento_numero_legado`, `cliente_nome`, prazos, `pedido_compra`, `previa`, `obs` de execução, marcas de situação, `em_standby`, `motivo_standby`, `atualizado_em`), `itens` com `destinos` e `arquivos`, `etapas`, `partes`, `parte_arquivos`, `parte_arquivo_palavras`, `parciais`. `pessoas`: `{id, nome, tipo}` dos executores citados; `tipos_etapa`: as marcas dos tipos usados. **Nunca entram** preço, total, desconto, BV, mínimo, urgência, moeda, cotação, fornecedor, condição/forma de pagamento, documento fiscal, `obs_faturamento` nem a cópia congelada (o teste de permissão confere com `chavesDeValor`, `src/domain/job/minhasTarefas.ts`). A tela converte com `jobsDasMinhasTarefas` para o formato da fila. `meu_historico(p_pessoa_id, p_mes 'AAAA-MM')`: o mesmo formato mais `meses` (meses com parte concluída, fuso de São Paulo, do mais novo ao mais antigo) e `mes`; os jobs do mês (liberados e cancelados entram; aprovação desfeita e etapa removida não). A lista do executor é refeita ao chegar aviso, ao voltar à aba e a cada 60 s.
 - Lê `job_etapa_partes` direto só para o tempo real (a RLS deixa só as suas).
 - Grava só pelas funções `iniciar_parte`, `pausar_parte`, `retomar_parte`, `concluir_parte` (que conferem `executor_id = pessoa_atual_id()`), nunca por `update` direto; priorizar e tirar a prioridade são só da coordenação (§3.2).
-- Vê "só a sua parte" (`docs/12` §4, Alterações item 26).
+- Vê "só a sua parte" (`docs/12` §4, Alterações item 26; confirmado em 07/12/2026). O banco ainda devolve o job inteiro, como descrito acima; o corte é da T-124.
 
 ---
 
@@ -670,6 +672,7 @@ Acesso igual a `clientes`.
 - Checks de coerência da T-18: `simples`/`juramentada` exigem `direcao` e unidade `lauda`/`palavra`; `revisao` sem direção, `lauda`/`palavra`; `diagramacao_pagina` sem direção, `pagina`; `imagem` sem direção, `imagem`.
 - "Apagar o preço" na tela = `valor = null` (a T-18 já faz assim); `ativo = false` fica para linhas que deixam de existir (ex.: preço por par desfeito, se a T-20 #15 trouxer par).
 - T-20 #15: hoje as colunas de idioma ficam nulas; se houver preço por par, basta preencher (§17.1).
+- Decidido em 07/12/2026: o preço depende do idioma, para todos. Falta a tabela padrão por idioma e a tela do cliente por idioma (T-123).
 - Acesso igual a `clientes`.
 
 ### 4.18 `cliente_dados_fiscais` (T-18, D16)
@@ -914,7 +917,7 @@ Fila e carga da equipe: visões/funções sobre `job_etapa_partes` (`minhas_tare
 
 ## 8. Fase 5: liberação e financeiro (esboço)
 
-Liberação usa os marcos de `jobs` (`pronto_em`, `liberado_em`) e funções (`marcar_disponivel` só coordenação; `liberar_job` comercial e coordenação; #9).
+Liberação usa os marcos de `jobs` (`pronto_em`, `liberado_em`) e funções (`marcar_disponivel` só coordenação; `liberar_job` comercial e coordenação; #9). Decidido em 07/12/2026: o comercial libera só depois de `pronto_em`; a coordenação libera apenas os jobs dos próprios clientes (T-84). Interpretação e apostilamento ficam liberáveis quando a coordenação os marcar como realizados.
 
 **`documentos_fiscais`** (D28): `cliente_id`, `tipo tipo_nota` (`nf`, `invoice`), `numero text`, `emissao date`, `vencimento date`, `valor numeric(14,2)`, `moeda`, `descricao`, `pdf_path`, `emitido_por`, `cancelado_em`. **`documento_fiscal_jobs`**: (`documento_fiscal_id`, `job_id`) PK, `valor numeric(14,2)` (parcela do job). A nota mensal cobre vários jobs.
 
@@ -935,6 +938,8 @@ Acesso: financeiro e coordenação gravam o financeiro; comercial emite nota (gr
 ---
 
 ## 9. Fase 6: painel, calendário, arquivo, histórico (esboço)
+
+> 07/12/2026: o histórico das planilhas **não entra** no sistema. `historico_planilhas` e `siglas_legadas` (aqui, em §2.1, §3.1, §11 e §15.8) não serão criadas.
 
 - Painel, calendário e arquivo são **visões/consultas** sobre as tabelas existentes; sem tabela nova (D30).
 - **`historico_planilhas`** (somente leitura): colunas normalizadas (`job_numero`, `orcamento_numero`, `cliente`, `prazo date`, `servico`, `idioma_origem`, `idioma_destino`, `palavras`, `formatacao`, `processos jsonb` com `[sigla, executor, INT/EXT]`) + `bruto jsonb` (registro original). Profundidade da normalização sensível a T-21. Registro suspeito (job 22933 / orç. 37164) e erros de digitação tratados na importação.
@@ -1356,6 +1361,8 @@ Avisos antigos já lidos podem simplesmente não ser importados (decisão da Fas
 
 ### 15.8 Histórico das planilhas (`dados/historico_planilhas.json`)
 
+> Sem efeito desde 07/12/2026 (ver §9).
+
 | Campo | Destino |
 |---|---|
 | `j` (`job_orçamento - Cliente`) | `historico_planilhas.job_numero`, `orcamento_numero`, `cliente` |
@@ -1403,6 +1410,8 @@ Avisos antigos já lidos podem simplesmente não ser importados (decisão da Fas
 
 ### 17.1 Perguntas da T-20 (Fase 1): as duas saídas
 
+> 07/12/2026: #10 respondida (financeiro sem Calendário nem fila da equipe, altera clientes, só consulta dados dos externos, no job vê só a situação) e #15 respondida (preço por idioma, T-123). #1 e #2 (italiano e alemão) seguem para a 2ª rodada.
+
 | Pergunta | Onde bate | Resposta A | Resposta B | Muda estrutura? |
 |---|---|---|---|---|
 | #1 Italiano é raro? | `idiomas` (linha `it`): `orca_interno`, `raro_juramentada`, `raro_simples` | **Não é raro** (glossário): `orca_interno = true` | **É raro / cota externo** (protótipo, padrão provisório): `orca_interno = false`; se também na juramentada, `raro_juramentada = true` | Não: só dados |
@@ -1430,13 +1439,20 @@ Avisos antigos já lidos podem simplesmente não ser importados (decisão da Fas
 | 14 | "Aguardando informação do cliente" | possível `orcamentos.aguarda_cliente` | 2 | coluna nova se aprovada |
 | 15 | Campos de cliente (preço por par, `regras` texto) | `cliente_precos`, `clientes.particularidades_trabalho` | 1 (T-20) | dado (§17.1) |
 
+Resolvidas em 07/12/2026: #3, #6, #8, #9, #10, #11, #13 e #15 (decisões em `docs/12` §3). Para a Fase 5:
+- **Moedas**: `EUR` e `CAD` já no enum (T-122, fornecedores). Cotação **por job**, do dia em que o dinheiro entrou; margem e totais em reais.
+- **Base do vencimento**: por cliente, a partir da entrega ou da nota; sábado, domingo e feriado passam ao próximo dia útil; vale para tradutores.
+- **30/60**: duas parcelas com valores variáveis.
+
 Outras em aberto:
 - **Fase 1** (rodada pós-migração; provisório indicado): `pessoas.obs`, e-mail e telefone de externos são legíveis por todos os logados, inclusive executores (pergunta 10 da T-16; provisório: mantém a política atual de `pessoas`; alternativa sem mudar outras tabelas: mover contato e observação de externos para `externos`, que o executor não lê). "Vivian e Jeferson só assinam" (`docs/06`) não tem dado próprio: a elegibilidade de externo vem de categorias e pares (T-17); decidir na Fase 3 se vira capacidade do externo.
 - **Fase 2**: reaproveitar números livres de orçamento (orçamento nunca se apaga); canal do orçamento como lista; formatações e entregas do histórico (Editoração com/sem minuta, Bicolunado, Caso especial). Resolvidos ou provisórios na T-51: moeda da cotação quando o orçamento é USD (a cotação tem moeda própria e o valor ao cliente digitado fica na moeda do orçamento, `valor_cliente_manual`); taxa por arquivo removida **por item** (`sem_taxa_arquivo`, como no protótipo); apagar filhos de orçamento não aprovado (§1.10 C, provisório); "+ idioma" de origem e versão dupla conferidos no **mesmo orçamento**, não na mesma opção (com "o cliente vai escolher" cada item é uma opção, então o filho e o principal podem cair em opções diferentes; a tela decide como exibir); #14 (`aguarda_cliente`) não criado.
 - **Fase 3**: colunas `tipos_etapa.recebe_palavras` e `preparacao` criadas na T-60 (com `conta_como_tarefa` e `mostra_imagens`); `idiomas.tj_so_na_assinatura` fica para a tarefa do TJ (por `alter table`). "Cancelar aprovação" **resolvido** (decisão do gerente na T-60): o job fica com `aprovacao_desfeita_em/_por` e libera o número; as etapas não se apagam, ficam com `desfeita_em/_por` e o orçamento deixa de considerá-las (§6); a T-63 aplica. `orcamento_item_arquivos.nome_org` não foi criado (T-60 D6).
-- **Fase 5**: conversão de moeda na margem (receita USD × custo BRL): guardar taxa de câmbio por job ou mostrar margem por moeda; parcelamento "30/60 dias"; se o comercial vê metas.
+- **Fase 5**: conversão de moeda na margem e parcelamento "30/60 dias": decididos em 07/12/2026 (abaixo da tabela de §17.2); os detalhes estão na 2ª rodada. Segue aberto se o comercial vê metas.
 
 ### 17.3 Sensível a ajustes de escopo (T-21)
+
+> 07/12/2026: sem efeito as linhas "Executores externos acessam o sistema" (não vão acessar) e "Histórico das planilhas" (não entra; o Calendário fica sem ele). A linha de custo interno está confirmada (T-127).
 
 | Ajuste possível | Parte do modelo que muda |
 |---|---|

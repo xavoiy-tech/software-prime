@@ -94,6 +94,19 @@ Leitura feita em 05/12/2026 sobre `prototipo/index.html` (1930 linhas, lido por 
 | 14 | "Aguardando informação do cliente" | Pendência sem resposta | Gravado mas nunca exibido |
 | 15 | Campos de cliente | `docF`, `urg`, `regras` = preços | `docFiscal`, `urgPct`, `regras` = texto livre |
 
+### Resolvidas na 1ª rodada com a Fernanda (07/12/2026, `gestao/tarefas/T-35.md`)
+
+| # | Decisão |
+|---|---|
+| 3 | TJ para inglês, espanhol e francês; guardar folha inicial e final; troca de livro à mão. |
+| 6 | A taxa por arquivo é somada, com opção de isentar (no sistema, por item). |
+| 8 | A opção "TRD/REV" fica. |
+| 9 | O comercial libera só depois do clique da coordenação; a coordenação não libera, exceto os jobs dos clientes dela. |
+| 10 | Financeiro sem Calendário nem fila da equipe; altera clientes; só consulta dados dos externos; nos jobs vê só a situação. |
+| 11 | Vencimento conta da entrega ou da nota, conforme o cliente, e passa ao próximo dia útil. Follow-up e "sem resposta há 30 dias" seguem em dias corridos (provisório). |
+| 13 | O custo da equipe interna entra desde o começo (como calcular: 2ª rodada). |
+| 15 | O preço depende do idioma, para todos (organização da tabela: 2ª rodada). |
+
 ## 4. O que está nas referências e não está em `docs/`
 
 - **Tabelas de cobrança por juramentado** (`Calculo_de_Juramentadas_2026.xlsx`), por documento/TJ:
@@ -111,6 +124,8 @@ Leitura feita em 05/12/2026 sobre `prototipo/index.html` (1930 linhas, lido por 
 - Histórico (`historico_planilhas.json`): 4.909 registros, prazos de 07/2024 a 12/2026; alimenta também o **Calendário**; tem registro suspeito (job 22933 / orç. 37164) e erros de digitação a normalizar.
 - Pedidos de alteração 1–28: todos implementados no protótipo; os itens 10, 14, 22, 26 e 27 trazem detalhes de tela que `docs/` resume pouco (histórico com hora de início, botões da CONF EDT, observação de liberação antes do prazo, executor vê só a sua parte, chip "REV+FIN").
 - O exemplo de Word gerado tem número interno (34381) diferente do nome do arquivo (34384): testar que sempre batem.
+
+Decisão de 07/12/2026 sobre esta lista: o histórico das planilhas (e a conversão das siglas antigas), a coluna "Verificado" e a leitura de ficha por foto **não precisam** entrar no sistema.
 
 ## 5. Bugs e dívida técnica a NÃO reproduzir
 
@@ -133,9 +148,9 @@ Leitura feita em 05/12/2026 sobre `prototipo/index.html` (1930 linhas, lido por 
 17. Lista de idiomas com "Chinês" e "Mandarim" duplicados.
 18. Gerador de PDF e conversor DOCX→PDF próprios. → motor de template no servidor.
 19. Janela "Dar baixa" sugere a forma "Pix", que não existe na lista de formas do cliente (`baixaForm`, `FORMAS`). → padrão "Transferência/Pix" em R$ e "Wire/Swift" em US$.
-20. Job de valor zero não tem situação financeira (`finSt`), por isso nunca vai para o Arquivo e fica para sempre em "Liberados" (`arqJob`, filtro `libd`). → decisão da Fernanda (T-29, pergunta 7); até lá, sem situação.
-21. PJ com pagamento antecipado recebe o aviso "emitir nota" na liberação (`savePed`), mas nunca aparece em "A faturar" (`finSt` devolve "Aguardando pagamento"). → decisão da Fernanda (T-29, pergunta 6).
+20. Job de valor zero não tem situação financeira (`finSt`), por isso nunca vai para o Arquivo e fica para sempre em "Liberados" (`arqJob`, filtro `libd`). → decidido (07/12/2026): trabalho sem cobrança vira job e, entregue, vai ao Arquivo (T-120).
+21. PJ com pagamento antecipado recebe o aviso "emitir nota" na liberação (`savePed`), mas nunca aparece em "A faturar" (`finSt` devolve "Aguardando pagamento"). → decidido (07/12/2026): na empresa que paga adiantado, a nota é emitida quando o dinheiro entra (T-86, T-87).
 
 ## 6. Pendências de dados
 
-- **Falta o arquivo `dados/prime-dados-AAAA-MM-DD.json`** (exportação do protótipo). Sem ele não há migração de orçamentos, jobs, clientes e equipe.
+- **Falta o arquivo `dados/prime-dados-AAAA-MM-DD.json`** (exportação do protótipo). Sem ele não há migração de orçamentos, jobs, clientes e equipe. Deixou de ser necessário em 07/12/2026: só os clientes são trazidos, das planilhas (`docs/10`).

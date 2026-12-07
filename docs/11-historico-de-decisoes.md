@@ -41,6 +41,31 @@ Registro do que a Fernanda pediu, mudou ou retirou durante o protótipo. Serve p
 - "Salvar alocação" virou "Salvar".
 - Só a Fernanda edita jobs. Arquivado no lugar de recusado.
 
+## Decisões da 1ª rodada do sistema oficial (07/12/2026)
+Perguntas e respostas completas em `gestao/tarefas/T-35.md`. As regras detalhadas estão no documento de cada módulo.
+
+1. Troca de sistema: o que está em aberto termina onde está; trazem-se só os clientes, das planilhas; executores cadastrados do zero.
+2. Externos não entram no sistema.
+3. Financeiro sem Calendário nem fila da equipe; comercial e financeiro veem só a situação do job; executor vê só a parte dele.
+4. Taxa por arquivo somada, com opção de isentar.
+5. Preço depende do idioma, para todos.
+6. Cotação por job, do dia em que o dinheiro entrou.
+7. 30/60: duas parcelas de valores variáveis.
+8. Vencimento conforme o cliente (entrega ou nota), no próximo dia útil; vale para tradutores.
+9. Arquivo a mais ou a menos: corrige no job; valor muda só com nova aprovação; coordenação e comercial.
+10. Adiantado: nota quando o dinheiro entra.
+11. Estornar: coordenação e financeiro.
+12. Trabalho sem cobrança vira job e vai ao Arquivo.
+13. Comercial libera só depois do clique da coordenação; a coordenação só libera os dos clientes dela.
+14. Interpretação e apostilamento liberáveis quando marcados como realizados; o pagamento ao externo entra em contas a pagar.
+15. Versão dupla: as duas traduções completas. Certificada: TRD, REV, CERT (sem FIN).
+16. "TRD/REV" (revisão em paralelo) fica.
+17. TJ em inglês, espanhol e francês, com folha inicial e final; troca de livro à mão.
+18. Parcial sempre trecho seguido; divisão começada não se refaz.
+19. Executor também pode pausar.
+20. Word: data da geração; Pix a do modelo dela; e-mail e WhatsApp fixos; versão dupla em uma linha; sem guardar cópia; forma de entrega na juramentada e valor por arquivo quando o cliente pede.
+21. Desde o começo: exportar dados, custo da equipe, "Ver como", previsão de entradas e saídas. Depois: PDF. Não precisa: ler print, ficha por foto, histórico das planilhas, trazer job antigo, "Verificado", avisos externos.
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 
