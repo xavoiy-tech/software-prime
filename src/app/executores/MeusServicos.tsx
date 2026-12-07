@@ -9,6 +9,7 @@ import {
   EXPLICACAO_DA_LISTA,
   type LinhaDaTela,
   mensagemDepoisDaAcao,
+  mostraIndicadores,
   type PalavrasDigitadas,
   resumoDoExecutor,
   TITULO_MEUS_SERVICOS,
@@ -24,6 +25,7 @@ import {
   concluirParte,
   iniciarParte,
   retomarParte,
+  useMarcaDosIndicadores,
   useMinhasTarefas,
   useReler,
   useServicosEmTempoReal,
@@ -73,6 +75,7 @@ function Servicos({
 }) {
   const { avisar } = useAviso()
   const reler = useReler()
+  const marcaDosIndicadores = useMarcaDosIndicadores(pessoa.id)
   const diaDeHoje = hoje()
   const tela = useMemo(
     () => telaDaFila(resposta, pessoa.id, pessoa.perfil, diaDeHoje, catalogo),
@@ -165,15 +168,17 @@ function Servicos({
 
   return (
     <>
-      <div className="indicadores">
-        {tela.indicadores.map((i) => (
-          <div key={i.titulo} className="indicador">
-            <span className="indicador-titulo">{i.titulo}</span>
-            <span className="indicador-valor">{i.valor}</span>
-            {i.nota && <span className="indicador-nota">{i.nota}</span>}
-          </div>
-        ))}
-      </div>
+      {mostraIndicadores(marcaDosIndicadores.data) && (
+        <div className="indicadores">
+          {tela.indicadores.map((i) => (
+            <div key={i.titulo} className="indicador">
+              <span className="indicador-titulo">{i.titulo}</span>
+              <span className="indicador-valor">{i.valor}</span>
+              {i.nota && <span className="indicador-nota">{i.nota}</span>}
+            </div>
+          ))}
+        </div>
+      )}
 
       <section className="card bloco">
         <h2>Lista de serviços ({tela.total})</h2>

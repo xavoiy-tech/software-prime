@@ -67,6 +67,8 @@ test('executor entra em "Meus serviços" e não vê as outras abas', async ({ pa
   await expect(page.getByRole('heading', { name: 'Meus serviços' })).toBeVisible()
   // O login rls.executor nunca tem serviço (os dados de teste são de outras pessoas).
   await expect(page.getByText('Nenhum serviço atribuído.')).toBeVisible()
+  // rls.executor tem a função Preparador: não vê os números de hoje, amanhã e da semana.
+  await expect(page.getByText('Esta semana', { exact: true })).toHaveCount(0)
   for (const aba of ['Jobs', 'Orçamentos', 'Visão Geral']) {
     await expect(page.getByRole('link', { name: aba })).toHaveCount(0)
   }

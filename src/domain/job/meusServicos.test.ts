@@ -4,12 +4,15 @@ import {
   argumentosDeConcluir,
   argumentosDeIniciar,
   argumentosDeRetomar,
+  avisoDaJanelaSemCampos,
   avisoLevaAosServicos,
   historicoDaTela,
   type LinhaDaTela,
   lerPalavras,
   MSG_SAIU_DA_LISTA,
+  MSG_SERVICO_MUDOU,
   mensagemDepoisDaAcao,
+  mostraIndicadores,
   nomeDoMes,
   parDaLinha,
   resumoDoExecutor,
@@ -340,6 +343,13 @@ describe('indicadores (R2)', () => {
     expect(textoDaFaixa({ palavras: 0, tarefas: 0 })).toEqual({ valor: '0 palavras', nota: null })
   })
 
+  it('aparecem conforme a marca da função; sem função, aparecem; marca ainda não lida, não', () => {
+    expect(mostraIndicadores(true)).toBe(true)
+    expect(mostraIndicadores(false)).toBe(false)
+    expect(mostraIndicadores(null)).toBe(true)
+    expect(mostraIndicadores(undefined)).toBe(false)
+  })
+
   it('hoje, amanhã e a semana', () => {
     const r = resposta(
       job({
@@ -449,10 +459,28 @@ describe('palavras ao concluir (R9)', () => {
       ok: false,
       erro: 'Informe as palavras do doc. 03',
     })
-    expect(argumentosDeConcluir(preparacao({ arquivos: [] }, {}), 'eu', 'p1', { 'p1:total': '2,5' })).toEqual({
+    expect(argumentosDeConcluir(preparacao({ arquivos: [] }), 'eu', 'p1', { 'p1:total': '' })).toEqual({
       ok: false,
       erro: 'Informe as palavras (maior que zero).',
     })
+  })
+
+  it('número com ponto ou vírgula pede só algarismos, em vez de dizer que o campo está vazio', () => {
+    expect(argumentosDeConcluir(preparacao(), 'eu', 'p1', { 'p1:a2': '1.200' })).toEqual({
+      ok: false,
+      erro: 'Use só números, sem ponto, nas palavras do doc. 02',
+    })
+    expect(argumentosDeConcluir(preparacao({ arquivos: [] }), 'eu', 'p1', { 'p1:total': '2,5' })).toEqual({
+      ok: false,
+      erro: 'Use só números, sem ponto, nas palavras',
+    })
+  })
+
+  it('janela sem campos: serviço pausado continua na lista; o que saiu dela tem a outra frase', () => {
+    const [pausada] = linhas(preparacao({}, { pausada: true }))
+    expect(pausada.botao?.acao).toBe('retomar')
+    expect(avisoDaJanelaSemCampos(pausada)).toBe(MSG_SERVICO_MUDOU)
+    expect(avisoDaJanelaSemCampos(null)).toBe(MSG_SAIU_DA_LISTA)
   })
 
   it('manda uma contagem por arquivo, com o total, ou só o total', () => {

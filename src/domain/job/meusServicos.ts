@@ -104,6 +104,7 @@ export const NOTA_DAS_PALAVRAS =
   'Obrigatório: a contagem por arquivo é usada nas próximas etapas (tradução e revisão) e para dividir o job por arquivo.'
 
 export const MSG_SAIU_DA_LISTA = 'Este serviço não está mais na sua lista.'
+export const MSG_SERVICO_MUDOU = 'Este serviço mudou. Feche e confira a lista.'
 
 /** Etapa cujo botão de concluir tem texto próprio (`lrow` l. 737). */
 const ETAPA_DE_CONFERENCIA = 'CONF EDT'
@@ -118,6 +119,15 @@ export interface Indicador {
   titulo: string
   valor: string
   nota: string | null
+}
+
+/**
+ * Se os números de hoje, amanhã e da semana aparecem (`vExec` l. 738: Preparador não vê). A marca vem da função da
+ * pessoa no banco (`funcoes.ve_indicadores_de_carga`). `undefined` = ainda não lida (esconde, para não aparecer e
+ * sumir); `null` = pessoa sem função (vê).
+ */
+export function mostraIndicadores(marcaDaFuncao: boolean | null | undefined): boolean {
+  return marcaDaFuncao === true || marcaDaFuncao === null
 }
 
 /** "1.200 palavras"; só tarefas: "2 tarefa(s)"; com os dois, as tarefas vão embaixo (`vExec` l. 730). */
@@ -271,6 +281,9 @@ export function lerPalavras(texto: string): number | null {
   const n = Number(t)
   return n > 0 && n <= 2_147_483_647 ? n : null
 }
+
+/** Texto com ponto, vírgula, sinal ou letra ("1.200"): não é campo vazio, e a mensagem precisa dizer isso. */
+const temOutroCaractere = (texto: string): boolean => !/^\d*$/.test(texto.trim())
 
 /** O que foi digitado, por `CampoDePalavra.chave`; campo sem entrada mostra o sugerido. */
 export type PalavrasDigitadas = Readonly<Record<string, string>>
@@ -459,6 +472,10 @@ export function telaDaFila(
   }
 }
 
+/** Janela de palavras aberta sem o que pedir: o serviço saiu da lista, ou continua nela sem poder concluir. */
+export const avisoDaJanelaSemCampos = (linha: LinhaDaTela | null): string =>
+  linha ? MSG_SERVICO_MUDOU : MSG_SAIU_DA_LISTA
+
 // ---------------------------------------------------------------------------
 // Argumentos das funções do banco (R8, R9, R11)
 
@@ -543,8 +560,13 @@ export function argumentosDeConcluir(
 
   const lidos: { campo: CampoDePalavra; palavras: number }[] = []
   for (const campo of lista) {
-    const palavras = lerPalavras(textoDoCampo(campo, digitado))
+    const texto = textoDoCampo(campo, digitado)
+    const palavras = lerPalavras(texto)
     if (palavras === null) {
+      if (temOutroCaractere(texto)) {
+        const onde = campo.posicao === null ? '' : ` do doc. ${campo.posicao}`
+        return erro(`Use só números, sem ponto, nas palavras${onde}`)
+      }
       if (campo.posicao === null) return erro(MSG_TOTAL_OBRIGATORIO)
       const antes = campos.modo === 'linha' ? ' antes de concluir' : ''
       return erro(`Informe as palavras do doc. ${campo.posicao}${antes}`)

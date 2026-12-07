@@ -23,6 +23,22 @@ export function useMinhasTarefas(pessoaId: string) {
   })
 }
 
+/** Marca da função da própria pessoa para os números do alto da tela; nulo = sem função. */
+export function useMarcaDosIndicadores(pessoaId: string) {
+  return useQuery({
+    queryKey: [CHAVE, 'indicadores', pessoaId],
+    queryFn: async (): Promise<boolean | null> => {
+      const { data, error } = await supabase
+        .from('pessoas')
+        .select('funcoes(ve_indicadores_de_carga)')
+        .eq('id', pessoaId)
+        .single()
+      if (error) throw error
+      return data.funcoes?.ve_indicadores_de_carga ?? null
+    },
+  })
+}
+
 /** `mes` nulo = o mais novo com conclusões. Ao trocar de mês, o anterior fica na tela até o novo chegar. */
 export function useMeuHistorico(pessoaId: string, mes: string | null) {
   const consulta = useQuery({
