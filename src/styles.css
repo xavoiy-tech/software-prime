@@ -1354,6 +1354,12 @@ textarea[aria-invalid="true"] {
   flex-wrap: wrap;
   gap: 4px;
 }
+.servicos-coordenacao {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
 .servicos-palavras {
   width: 6.5em;
   min-height: 0;

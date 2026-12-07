@@ -5,8 +5,9 @@ import type { RespostaHistorico, RespostaMinhasTarefas } from '@/domain/job/minh
 import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
 import { supabase } from './supabase'
 
-// "Meus serviços" (T-79): só chama o banco (`minhas_tarefas`, `meu_historico`, `iniciar_parte`, `retomar_parte`,
-// `concluir_parte`, T-78). Quem pode cada coisa é o banco que decide; nenhuma regra aqui.
+// "Meus serviços" (T-79) e o trabalho de uma pessoa visto pela coordenação (T-82): só chama o banco
+// (`minhas_tarefas`, `meu_historico`, `iniciar_parte`, `retomar_parte`, `concluir_parte`, T-78). Quem pode cada coisa
+// é o banco que decide; nenhuma regra aqui.
 
 const CHAVE = 'meus-servicos'
 const RELEITURA_MS = 60_000
@@ -16,14 +17,14 @@ export function useMinhasTarefas(pessoaId: string) {
     queryKey: [CHAVE, 'fila', pessoaId],
     refetchInterval: RELEITURA_MS,
     queryFn: async (): Promise<RespostaMinhasTarefas> => {
-      const { data, error } = await supabase.rpc('minhas_tarefas', {})
+      const { data, error } = await supabase.rpc('minhas_tarefas', { p_pessoa_id: pessoaId })
       if (error) throw error
       return data as unknown as RespostaMinhasTarefas
     },
   })
 }
 
-/** Marca da função da própria pessoa para os números do alto da tela; nulo = sem função. */
+/** Marca da função da pessoa da lista para os números do alto da tela; nulo = sem função. */
 export function useMarcaDosIndicadores(pessoaId: string) {
   return useQuery({
     queryKey: [CHAVE, 'indicadores', pessoaId],
@@ -48,7 +49,8 @@ export function useMeuHistorico(pessoaId: string, mes: string | null) {
     queryKey: [CHAVE, 'historico', pessoaId, mes],
     refetchInterval: RELEITURA_MS,
     queryFn: async (): Promise<RespostaHistorico> => {
-      const { data, error } = await supabase.rpc('meu_historico', mes ? { p_mes: mes } : {})
+      const args = { p_pessoa_id: pessoaId, ...(mes ? { p_mes: mes } : {}) }
+      const { data, error } = await supabase.rpc('meu_historico', args)
       if (error) throw error
       return data as unknown as RespostaHistorico
     },

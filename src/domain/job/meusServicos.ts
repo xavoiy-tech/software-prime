@@ -105,6 +105,12 @@ export const NOTA_DAS_PALAVRAS =
 
 export const MSG_SAIU_DA_LISTA = 'Este serviço não está mais na sua lista.'
 export const MSG_SERVICO_MUDOU = 'Este serviço mudou. Feche e confira a lista.'
+/** A mesma de `MSG_SAIU_DA_LISTA`, para a coordenação olhando a lista de outra pessoa (T-82). */
+export const MSG_SAIU_DA_LISTA_DE_OUTRA = 'Este serviço não está mais na lista.'
+
+/** `propria` = quem olha é a dona da lista. As demais mensagens passam como vieram. */
+export const mensagemParaQuemOlha = (mensagem: string, propria: boolean): string =>
+  !propria && mensagem === MSG_SAIU_DA_LISTA ? MSG_SAIU_DA_LISTA_DE_OUTRA : mensagem
 
 /** Etapa cujo botão de concluir tem texto próprio (`lrow` l. 737). */
 const ETAPA_DE_CONFERENCIA = 'CONF EDT'
@@ -388,14 +394,15 @@ function linhaDaTela(
   perfil: Perfil | null,
   hoje: DataISO,
   catalogo: CatalogoIdiomas,
+  quemOlhaId: string,
 ): LinhaDaTela {
   const job = c.jobs.get(linha.jobId)
   const item = job?.itens.find((i) => i.id === linha.itemId)
   const formatacao = item?.formatacao ? NOME_DA_FORMATACAO[item.formatacao as Formatacao] : undefined
   const pc = linha.intervaloDePaginas
   const botao = botaoDaLinha(c, linha, pessoaId, perfil)
-  // "você" só nas linhas fora da mesa (`bloq` l. 732).
-  const nomeDaPessoa = (id: string) => (id === pessoaId && !linha.etapaAtual ? 'você' : (c.nomes.get(id) ?? '—'))
+  // "você" é quem está olhando, e só nas linhas fora da mesa (`quem` e `bloq` l. 732).
+  const nomeDaPessoa = (id: string) => (id === quemOlhaId && !linha.etapaAtual ? 'você' : (c.nomes.get(id) ?? '—'))
 
   return {
     chave: chaveDaLinha(linha),
@@ -430,13 +437,17 @@ function linhaDaTela(
   }
 }
 
-/** Indicadores, grupos e linhas de "Meus serviços", na ordem de `filaDoExecutor`. */
+/**
+ * Indicadores, grupos e linhas da fila de `pessoaId`, na ordem de `filaDoExecutor`. `perfil` e `quemOlhaId` são de
+ * quem está na tela: a própria pessoa em "Meus serviços" ou a coordenação vendo o trabalho de outra (T-82).
+ */
 export function telaDaFila(
   r: RespostaMinhasTarefas,
   pessoaId: string,
   perfil: Perfil | null,
   hoje: DataISO,
   catalogo: CatalogoIdiomas,
+  quemOlhaId: string = pessoaId,
 ): TelaDaFila {
   const c = contexto(r)
   const fila = filaDoExecutor(c.filas, pessoaId)
@@ -444,7 +455,7 @@ export function telaDaFila(
 
   const grupos: GrupoDaFila[] = []
   fila.forEach((linha, i) => {
-    const daTela = linhaDaTela(c, linha, i + 1, pessoaId, perfil, hoje, catalogo)
+    const daTela = linhaDaTela(c, linha, i + 1, pessoaId, perfil, hoje, catalogo, quemOlhaId)
     const atual = grupos[grupos.length - 1]
     if (atual && atual.jobId === linha.jobId) {
       atual.linhas.push(daTela)
@@ -473,8 +484,8 @@ export function telaDaFila(
 }
 
 /** Janela de palavras aberta sem o que pedir: o serviço saiu da lista, ou continua nela sem poder concluir. */
-export const avisoDaJanelaSemCampos = (linha: LinhaDaTela | null): string =>
-  linha ? MSG_SERVICO_MUDOU : MSG_SAIU_DA_LISTA
+export const avisoDaJanelaSemCampos = (linha: LinhaDaTela | null, propria = true): string =>
+  linha ? MSG_SERVICO_MUDOU : mensagemParaQuemOlha(MSG_SAIU_DA_LISTA, propria)
 
 // ---------------------------------------------------------------------------
 // Argumentos das funções do banco (R8, R9, R11)
@@ -499,7 +510,8 @@ export interface ArgumentosDeConcluir {
   p_palavras_arquivos?: { arquivo_id: string; palavras: number }[]
 }
 
-function localizar(r: RespostaMinhasTarefas, pessoaId: string, chave: string) {
+/** A linha da fila pela chave, com o job e a versão da parte; nulo = saiu da lista. */
+export function localizarLinha(r: RespostaMinhasTarefas, pessoaId: string, chave: string) {
   const c = contexto(r)
   const linha = filaDoExecutor(c.filas, pessoaId).find((l) => chaveDaLinha(l) === chave)
   if (!linha) return null
@@ -514,7 +526,7 @@ export function argumentosDeIniciar(
   pessoaId: string,
   chave: string,
 ): Resultado<ArgumentosDeIniciar> {
-  const x = localizar(r, pessoaId, chave)
+  const x = localizarLinha(r, pessoaId, chave)
   if (!x) return erro(MSG_SAIU_DA_LISTA)
   const base: ArgumentosDeIniciar = { p_parte_id: x.linha.parteId, p_atualizado_em: x.versao }
   if (!x.linha.linhaPorArquivo) return ok(base)
@@ -542,7 +554,7 @@ export function argumentosDeRetomar(
   pessoaId: string,
   chave: string,
 ): Resultado<ArgumentosDeRetomar> {
-  const x = localizar(r, pessoaId, chave)
+  const x = localizarLinha(r, pessoaId, chave)
   if (!x) return erro(MSG_SAIU_DA_LISTA)
   return ok({ p_parte_id: x.linha.parteId, p_atualizado_em: x.versao })
 }
@@ -553,7 +565,7 @@ export function argumentosDeConcluir(
   chave: string,
   digitado: PalavrasDigitadas,
 ): Resultado<ArgumentosDeConcluir> {
-  const x = localizar(r, pessoaId, chave)
+  const x = localizarLinha(r, pessoaId, chave)
   if (!x) return erro(MSG_SAIU_DA_LISTA)
   const campos = camposDaLinha(x.c, x.linha)
   const lista = campos.modo === 'nenhum' ? [] : campos.modo === 'linha' ? [campos.campo] : campos.campos
@@ -605,7 +617,7 @@ export function mensagemDepoisDaAcao(
   chave: string,
   acao: AcaoDaLinha,
 ): string {
-  const x = localizar(r, pessoaId, chave)
+  const x = localizarLinha(r, pessoaId, chave)
   if (!x) return ''
   const { linha, job, c } = x
   const sigla = linha.etapaCod
