@@ -2,9 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useRef, useState } from 'react'
 import { Botao, Etiqueta, EtiquetaEtapa, Janela, Prazo, useAviso } from '@/app/ui'
 import { type StatusJob, statusDoJob } from '@/domain/andamento'
-import { hoje } from '@/domain/diasUteis'
+import { type Calendario, hoje } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
 import { type DadosExecutores, type ListaExecutores, msgSemFornecedor } from '@/domain/executores'
+import { formatarDataCurta } from '@/domain/formato'
 import {
   abaInicial,
   abasDoJob,
@@ -44,13 +45,29 @@ import {
 import { nomeDaPasta } from '@/domain/job/jobCriado'
 import { jobParaFila } from '@/domain/job/leitura'
 import { blocosDoResumo } from '@/domain/job/resumo'
+import {
+  acaoDoStandBy,
+  erroDoStandBy,
+  informacoesDoStandBy,
+  mensagemDaSaida,
+  planoDeSaida,
+  podeMexerNoStandBy,
+  prorrogacaoDisponivel,
+  situacaoDoStandBy,
+} from '@/domain/job/standby'
 import { type CatalogoIdiomas, nomeDoIdioma } from '@/domain/orcamento/item'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { useCapacidades, useFuncoes, usePessoas, useTiposEtapa } from '@/lib/equipe'
 import { useExternos } from '@/lib/externos'
+import { useCalendario } from '@/lib/feriados'
 import {
+  chaveDoJob,
+  entrarStandBy,
   type JobDoResumo,
+  lerJob,
+  prorrogarStandBy,
+  sairStandBy,
   salvarAlocacao,
   useEtapasQueExigemPalavras,
   useIdiomasRaros,
@@ -58,6 +75,7 @@ import {
   useTiposDeEtapa,
 } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { BlocoStandBy } from './BlocoStandBy'
 import { LinhaDaEtapa } from './LinhaDaEtapa'
 import { Bloco, Campo } from './ResumoDoJob'
 import { useFaixasDoJob } from './useFaixasDoJob'
@@ -70,8 +88,8 @@ interface Props {
 /**
  * Janela do job (T-70, N-38): a coordenação escolhe executor, prazo e hora de cada etapa, muda a ordem, marca "o
  * revisor também finaliza" e "revisão em paralelo", e salva só o que mudou (`salvar_alocacao` confere a versão de
- * cada linha: nada de "o último a salvar vence"). Job liberado ou cancelado abre só para ver. As regras ficam em
- * `alocacao.ts`; aqui só se desenha.
+ * cada linha: nada de "o último a salvar vence"). Também deixa o job em stand by e o tira (T-73). Job liberado ou
+ * cancelado abre só para ver. As regras ficam em `alocacao.ts` e `standby.ts`; aqui só se desenha e se chama.
  */
 export function JanelaDoJob({ jobId, aoFechar }: Props) {
   const job = useJob(jobId, true)
@@ -127,20 +145,23 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
   const tipoDoExecutor = new Map(
     pessoas.data.map((p) => [p.id, p.tipo === 'EXT' ? ('EXT' as const) : ('INT' as const)]),
   )
-  const fila = jobParaFila({ ...j.leitura, tiposEtapa: marcas.data, tipoDoExecutor })
+  const tiposEtapa = marcas.data
+  const exigemPalavras = exigem.data
+  const filaDe = (lido: JobDoResumo) => jobParaFila({ ...lido.leitura, tiposEtapa, tipoDoExecutor })
+  const fila = filaDe(j)
   const blocos = blocosDoResumo(j.orcamento.itens, j.numero, catalogo.data)
   const cliente = clientes.data.find((c) => c.id === j.clienteId) ?? null
 
   return (
     <Conteudo
       job={j}
-      lerAlocacao={() =>
+      lerAlocacao={(lido) =>
         jobDaAlocacao({
-          fila,
-          versoes: j.versoes,
-          exigemPalavras: exigem.data,
-          arquivosContados: j.arquivosContados,
-          itens: j.itensDaAlocacao,
+          fila: filaDe(lido),
+          versoes: lido.versoes,
+          exigemPalavras,
+          arquivosContados: lido.arquivosContados,
+          itens: lido.itensDaAlocacao,
           blocos,
         })
       }
@@ -167,8 +188,8 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
 
 interface ConteudoProps {
   job: JobDoResumo
-  /** Lido uma vez ao abrir: atualizações do banco não apagam o que está sendo digitado. */
-  lerAlocacao: () => ReturnType<typeof jobDaAlocacao>
+  /** Lido ao abrir e depois de gravar: atualizações do banco não apagam o que está sendo digitado. */
+  lerAlocacao: (lido: JobDoResumo) => ReturnType<typeof jobDaAlocacao>
   blocos: ReturnType<typeof blocosDoResumo>
   clienteNome: string
   solicitante: string | null
@@ -178,6 +199,20 @@ interface ConteudoProps {
   catalogo: CatalogoIdiomas
   aoFechar: () => void
 }
+
+/** O que a janela leu do job. Só muda quando a própria janela grava e relê. */
+interface Foto {
+  inicial: EstadoDaAlocacao
+  /** A FIN do revisor já aparece com quem vai ser gravado (revisão do PR #62, detalhe 2). */
+  aberto: EstadoDaAlocacao
+  periodos: JobDoResumo['periodosDeStandBy']
+  historico: JobDoResumo['historicoDePrazo']
+  /** Prazo de entrega, para o botão "Prorrogar". */
+  prazo: string | null
+}
+
+const MSG_RELEITURA = 'A gravação foi feita, mas não foi possível reler o job. Feche e abra de novo.'
+const MSG_FERIADOS_CARREGANDO = 'Os feriados ainda estão carregando. Tente de novo.'
 
 function Conteudo({
   job,
@@ -197,10 +232,20 @@ function Conteudo({
   const qc = useQueryClient()
   const { faixas, janelaConferir } = useFaixasDoJob({ job, perfil, clienteNome, aoDesfazer: aoFechar })
 
+  function fotografar(lido: JobDoResumo): Foto {
+    const inicial = estadoInicial(lerAlocacao(lido))
+    return {
+      inicial,
+      aberto: aplicarRevisorFinaliza(inicial),
+      periodos: lido.periodosDeStandBy,
+      historico: lido.historicoDePrazo,
+      prazo: lido.job.prazo,
+    }
+  }
+
   // O lido fica parado enquanto a janela está aberta: é a versão que vai junto ao salvar (R14).
-  const [inicial] = useState<EstadoDaAlocacao>(() => estadoInicial(lerAlocacao()))
-  // A FIN do revisor já aparece com quem vai ser gravado (revisão do PR #62, detalhe 2).
-  const [aberto] = useState<EstadoDaAlocacao>(() => aplicarRevisorFinaliza(inicial))
+  const [foto, setFoto] = useState<Foto>(() => fotografar(job))
+  const { inicial, aberto } = foto
   const [atual, setAtual] = useState<EstadoDaAlocacao>(aberto)
   const lidos = useMemo(
     () => new Map(inicial.etapas.flatMap((e) => e.partes.map((p) => [p.id, p.executorId] as const))),
@@ -213,7 +258,18 @@ function Conteudo({
   const [gravando, setGravando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
+  const calendario = useCalendario()
+  const cal: Calendario | undefined = calendario.pronto ? calendario.calendario : undefined
+  const standBy = situacaoDoStandBy(foto.periodos)
+  const periodoAberto = foto.periodos.find((p) => p.id === standBy.periodoId)
+  const [marcado, setMarcado] = useState(standBy.emStandBy)
+  const [motivo, setMotivo] = useState(standBy.motivoStandBy ?? '')
+  const [erroMotivo, setErroMotivo] = useState<string | null>(null)
+  const blocoDoStandBy = useRef<HTMLElement>(null)
+  const acao = acaoDoStandBy(standBy, marcado, motivo)
+
   const editavel = podeEditarAlocacao(perfil, base)
+  const mexeNoStandBy = podeMexerNoStandBy(perfil, base)
   const vista = estadoParaAndamento(atual)
   const status = statusDoJob(vista)
   const etiquetas = etiquetasDeStatus(vista.etapas, ordemPadrao, base.itens.length)
@@ -222,41 +278,137 @@ function Conteudo({
   const aviso = avisoMesmaPessoa(atual)
   const erros = new Map(validarAlocacao(atual).map((e) => [e.parteId, e.mensagem]))
   // Mudança só por botão (↑↓) também conta: o Esc avisa antes de perder o que não foi salvo.
-  const alterado = !semMudancas(mudancasDaAlocacao(aberto, atual))
+  const alterado = !semMudancas(mudancasDaAlocacao(aberto, atual)) || acao !== 'nada'
   const pessoasPorId = new Map(dados.pessoas.map((p) => [p.id, p]))
   const pasta = nomeDaPasta(job.numero, job.orcamento.numero ?? job.orcamento.numeroLegado ?? '', clienteNome || null)
+
+  /** O que o botão "Prorrogar" faria no dia; nulo = sem botão. */
+  function prorrogacaoNoDia(dia: string) {
+    if (!cal || !periodoAberto) return null
+    const { inicio, diasUteisProrrogados: prorrogados } = periodoAberto
+    return prorrogacaoDisponivel({ inicio, prorrogados, hoje: dia, cal, prazo: foto.prazo })
+  }
 
   function mudar(f: (e: EstadoDaAlocacao) => EstadoDaAlocacao) {
     setErro(null)
     setAtual((e) => f(e))
   }
 
-  async function salvar() {
-    if (ocupado.current || !editavel) return
+  /** Antes de gravar qualquer coisa: os horários da alocação e o motivo do stand by. */
+  function podeGravar(): boolean {
     if (erros.size > 0) {
       setErro([...new Set(erros.values())].join(' '))
-      return
+      return false
     }
-    const mudancas = mudancasDaAlocacao(inicial, atual)
-    if (semMudancas(mudancas)) {
-      aoFechar()
-      return
+    const falta = mexeNoStandBy ? erroDoStandBy(marcado, motivo) : null
+    if (falta) {
+      setErroMotivo(falta)
+      blocoDoStandBy.current?.querySelector<HTMLInputElement>('input[type="text"]')?.focus()
+      return false
     }
+    return true
+  }
+
+  function atualizarTelas() {
+    void qc.invalidateQueries({ queryKey: ['jobs'] })
+    void qc.invalidateQueries({ queryKey: ['orcamentos', 'indicadores'] })
+  }
+
+  async function gravar(passos: () => Promise<void>) {
     ocupado.current = true
     setGravando(true)
     setErro(null)
     try {
-      await salvarAlocacao(job.job.id, mudancas)
-      void qc.invalidateQueries({ queryKey: ['jobs'] })
-      avisar(MSG_ALOCACAO_SALVA)
-      aoFechar()
+      await passos()
     } catch (e) {
       // O que foi digitado fica na tela; a mensagem do banco já vem em português.
       setErro(e instanceof Error ? e.message : 'Não foi possível concluir. Tente de novo.')
-      ocupado.current = false
-      setGravando(false)
+      // Um primeiro passo pode já ter sido gravado: as telas de trás releem.
+      atualizarTelas()
     }
+    ocupado.current = false
+    setGravando(false)
   }
+
+  /** Relê o job depois de gravar e passa a editar sobre o que está no banco (versões novas). */
+  async function reler(): Promise<JobDoResumo> {
+    const lido = await lerJob(job.job.id).catch(() => null)
+    if (!lido) throw new Error(MSG_RELEITURA)
+    qc.setQueryData(chaveDoJob(job.job.id), lido)
+    const nova = fotografar(lido)
+    setFoto(nova)
+    setAtual(nova.aberto)
+    return lido
+  }
+
+  async function salvar() {
+    if (ocupado.current || !editavel || !podeGravar()) return
+    // Sem os feriados não se calcula a saída: nada é gravado.
+    if (acao === 'sair' && !cal) {
+      setErro(calendario.erro ?? MSG_FERIADOS_CARREGANDO)
+      return
+    }
+    const mudancas = mudancasDaAlocacao(inicial, atual)
+    if (semMudancas(mudancas) && acao === 'nada') {
+      aoFechar()
+      return
+    }
+    const { periodoId } = standBy
+    await gravar(async () => {
+      // Primeiro a alocação, depois o stand by (T-73 D4). Se o segundo passo falhar, basta salvar de novo.
+      let lido: JobDoResumo | null = null
+      if (!semMudancas(mudancas)) {
+        await salvarAlocacao(job.job.id, mudancas)
+        if (acao !== 'nada') lido = await reler()
+      }
+      let mensagem = MSG_ALOCACAO_SALVA
+      if (acao === 'entrar') await entrarStandBy(job.job.id, motivo, null)
+      if (acao === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
+      if (acao === 'sair' && cal && periodoId) {
+        // A conta é sobre o que está gravado agora, inclusive os prazos desta mesma gravação.
+        lido ??= await reler()
+        const periodo = lido.periodosDeStandBy.find((p) => p.id === periodoId)
+        if (!periodo) throw new Error(MSG_RELEITURA)
+        const dia = hoje()
+        const plano = planoDeSaida({
+          inicio: periodo.inicio,
+          prorrogados: periodo.diasUteisProrrogados,
+          hoje: dia,
+          cal,
+          prazo: lido.job.prazo,
+          prazoCliente: lido.prazoCliente,
+          partes: lido.partesParaStandBy,
+        })
+        mensagem = mensagemDaSaida(await sairStandBy(periodoId, dia, plano))
+      }
+      atualizarTelas()
+      avisar(mensagem)
+      aoFechar()
+    })
+  }
+
+  /** Adia só o prazo de entrega, na hora; antes grava o que estiver pendente na janela. */
+  async function prorrogar() {
+    const dia = hoje()
+    const oferta = prorrogacaoNoDia(dia)
+    const { periodoId } = standBy
+    if (ocupado.current || !mexeNoStandBy || !oferta || !periodoId || !podeGravar()) return
+    const mudancas = mudancasDaAlocacao(inicial, atual)
+    await gravar(async () => {
+      if (!semMudancas(mudancas)) {
+        await salvarAlocacao(job.job.id, mudancas)
+        await reler()
+      }
+      if (acao === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
+      await prorrogarStandBy(periodoId, dia, oferta)
+      const lido = await reler()
+      setMotivo(situacaoDoStandBy(lido.periodosDeStandBy).motivoStandBy ?? '')
+      atualizarTelas()
+      avisar(`Prazo prorrogado para ${formatarDataCurta(oferta.para)}.`)
+    })
+  }
+
+  const diaDeHoje = hoje()
 
   return (
     <>
@@ -314,6 +466,32 @@ function Conteudo({
             <p className="nota-celula">{FRASE_STATUS_AUTOMATICO}</p>
             {notaStatus && <p className="nota-celula">{notaStatus}</p>}
           </section>
+
+          <BlocoStandBy
+            ref={blocoDoStandBy}
+            editavel={mexeNoStandBy}
+            marcado={marcado}
+            motivo={motivo}
+            erroMotivo={erroMotivo}
+            motivoGravado={standBy.motivoStandBy}
+            informacoes={cal ? informacoesDoStandBy(foto.periodos, diaDeHoje, cal) : []}
+            erroDoCalendario={foto.periodos.length > 0 ? calendario.erro : null}
+            // Com a caixa desmarcada o job está para sair: o Salvar já adia tudo, sem "Prorrogar".
+            prorrogacao={mexeNoStandBy && marcado ? prorrogacaoNoDia(diaDeHoje) : null}
+            historico={foto.historico}
+            gravando={gravando}
+            aoMarcar={(v) => {
+              setErro(null)
+              setErroMotivo(null)
+              setMarcado(v)
+            }}
+            aoMotivo={(v) => {
+              setErro(null)
+              setErroMotivo(null)
+              setMotivo(v)
+            }}
+            aoProrrogar={() => void prorrogar()}
+          />
 
           {abas.length > 0 && (
             <fieldset className="filtros-etiquetas">

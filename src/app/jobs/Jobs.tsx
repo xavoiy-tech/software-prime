@@ -24,6 +24,7 @@ import {
   ORDENS_DE_JOBS,
   type OrdemDeJobs,
 } from '@/domain/job/lista'
+import { dicaDoStandBy } from '@/domain/job/standby'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
@@ -106,6 +107,7 @@ export function Jobs() {
   if (!todos || !pessoas.data) return null
 
   const nomeDe = new Map(pessoas.data.map((p) => [p.id, p.nome]))
+  const standByDesde = new Map((jobs.data ?? []).map((j) => [j.job.id, j.standByDesde]))
   // Comercial e financeiro não acompanham a alocação: sem o filtro "A alocar".
   const filtros = ehCoordenacao ? FILTROS_DE_JOBS : FILTROS_DE_JOBS.filter((f) => f.filtro !== 'alocar')
   const naLista = listarJobs(todos, filtro, busca, ordem)
@@ -157,7 +159,7 @@ export function Jobs() {
                 </span>
                 {linha.primeira && job.status.tipo === 'stand_by' && (
                   <span className="linha-celula">
-                    <Etiqueta tom="mudo" title={job.motivoStandBy ?? undefined}>
+                    <Etiqueta tom="mudo" title={dicaDoStandBy(job.motivoStandBy, standByDesde.get(job.id) ?? null)}>
                       Stand by
                     </Etiqueta>
                   </span>

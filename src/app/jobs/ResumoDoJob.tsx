@@ -12,6 +12,7 @@ import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
 import { type JobDoResumo, useJob, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { RegistroDePrazo } from './BlocoStandBy'
 import { useFaixasDoJob } from './useFaixasDoJob'
 
 interface Props {
@@ -133,9 +134,11 @@ function Conteudo({
               </Campo>
             )}
             {prazoCliente && <Campo rotulo="Prazo para o cliente">{formatarData(prazoCliente)}</Campo>}
-            {situacao.emStandBy && <Campo rotulo="Stand by">{situacao.motivoStandBy || 'sim'}</Campo>}
+            {situacao.motivoStandBy && <Campo rotulo="Motivo do stand by">{situacao.motivoStandBy}</Campo>}
             {job.pedidoCompra && <Campo rotulo="Pedido de compra">{job.pedidoCompra}</Campo>}
           </div>
+
+          <RegistroDePrazo linhas={job.historicoDePrazo} />
 
           {faixas}
 
