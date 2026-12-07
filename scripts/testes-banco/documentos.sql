@@ -247,6 +247,16 @@ begin
   perform public._t_igual('coordenação não apaga objeto', public._t_afeta(
     'delete from storage.objects where bucket_id = ''modelos'' and name = ''word/padrao/t66-teste.docx'''), '0');
   reset role;
+  -- O apagar direto pode falhar por outro motivo (proteção do próprio Storage); a regra "nunca alterar nem apagar"
+  -- do bucket se confere nas políticas: nenhuma de UPDATE, DELETE ou ALL em storage.objects menciona o bucket.
+  perform public._t_igual('nenhuma política de alterar ou apagar no bucket modelos',
+    (select count(*)::text from pg_policies
+     where schemaname = 'storage' and tablename = 'objects' and cmd in ('UPDATE', 'DELETE', 'ALL')
+       and (coalesce(qual, '') like '%modelos%' or coalesce(with_check, '') like '%modelos%')), '0');
+  perform public._t_igual('políticas do bucket modelos: só ler e enviar',
+    (select string_agg(cmd, ',' order by cmd) from pg_policies
+     where schemaname = 'storage' and tablename = 'objects'
+       and (coalesce(qual, '') like '%modelos%' or coalesce(with_check, '') like '%modelos%')), 'INSERT,SELECT');
 end
 $teste$;
 
