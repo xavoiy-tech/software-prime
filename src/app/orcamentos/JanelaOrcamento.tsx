@@ -20,6 +20,7 @@ import { usePessoas } from '@/lib/equipe'
 import { useCalendario } from '@/lib/feriados'
 import { useCatalogoDeIdiomas, useNumeracao } from '@/lib/listaOrcamentos'
 import { useIdiomasDoFormulario, useOrcamento, useParametrosDoOrcamento, useTemJob } from '@/lib/orcamentos'
+import { AcoesDoOrcamento } from './AcoesDoOrcamento'
 import { BlocoDoItem } from './formulario/BlocoDoItem'
 import { Cabecalho } from './formulario/Cabecalho'
 import { falhouAoCarregar, situacaoDaJanela } from './formulario/carregamento'
@@ -203,6 +204,8 @@ function Formulario({
   const [novo] = useState(orcamento === null)
   const [emEdicao, setEmEdicao] = useState(novo)
   const [confirmarRecarga, setConfirmarRecarga] = useState(false)
+  const [conflitoDaAcao, setConflitoDaAcao] = useState<string | null>(null)
+  const { pessoa } = useAuth()
 
   const podeEditar = podeEditarPerfil && !temJob
   const somenteLeitura = !podeEditar || !emEdicao
@@ -437,6 +440,16 @@ function Formulario({
             </div>
           )}
 
+          {conflitoDaAcao && orc.id && (
+            <div className="orc-faixa" role="alert">
+              <span>{conflitoDaAcao}</span>
+              <span className="espaco" />
+              <Botao tamanho="pequeno" onClick={() => void aoRecarregar(orc.id as string)}>
+                Recarregar
+              </Botao>
+            </div>
+          )}
+
           {!novo && somenteLeitura && podeEditar && (
             <p className="nota">
               Orçamento salvo. Para alterar, clique em <b>Editar orçamento</b>.
@@ -483,7 +496,17 @@ function Formulario({
           )}
 
           <div className="ficha-acoes">
-            {/* acoesDoRodape: "Enviado", "Arquivar", "Reabrir", "Descartar" (N-26) e e-mail/Word/PDF (N-18, N-34). */}
+            {/* e-mail/Word/PDF (N-18, N-34) entram aqui, ao lado dos botões de situação. */}
+            {orc.id && somenteLeitura && !temJob && (
+              <AcoesDoOrcamento
+                orcamentoId={orc.id}
+                atualizadoEm={orc.atualizadoEm}
+                status={calculo.status}
+                perfil={pessoa?.perfil ?? null}
+                aoConcluir={() => void aoRecarregar(orc.id as string)}
+                aoConflito={setConflitoDaAcao}
+              />
+            )}
             <span className="espaco" />
             <Botao onClick={aoFechar}>Fechar</Botao>
             {podeEditar && somenteLeitura && (

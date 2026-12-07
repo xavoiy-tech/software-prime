@@ -3,6 +3,7 @@ import type { Perfil } from '../equipe'
 import type { StatusCalculado } from './status'
 import { acoesDaLista } from './status'
 import {
+  acoesDoOrcamento,
   chaveDeNome,
   deveOferecerSalvarPadrao,
   FUNCOES_DO_ORCAMENTO,
@@ -197,5 +198,21 @@ describe('mensagemDeErroFuncaoOrcamento', () => {
       'Não foi possível concluir. Tente de novo.',
     )
     expect(mensagemDeErroFuncaoOrcamento(null)).toBe('Não foi possível concluir. Tente de novo.')
+  })
+})
+
+describe('acoesDoOrcamento (N-26)', () => {
+  it('mostra os botões certos de cada status', () => {
+    expect(acoesDoOrcamento('A completar', 'comercial')).toEqual(['descartar'])
+    expect(acoesDoOrcamento('Aguardando informação do fornecedor', 'coordenacao')).toEqual(['descartar'])
+    expect(acoesDoOrcamento('Pronto para envio', 'coordenacao')).toEqual(['enviado', 'descartar'])
+    expect(acoesDoOrcamento('Aguardando aprovação', 'comercial')).toEqual(['arquivar'])
+    expect(acoesDoOrcamento('Arquivado', 'comercial')).toEqual(['reabrir'])
+    expect(acoesDoOrcamento('Aprovado', 'coordenacao')).toEqual([])
+  })
+  it('financeiro, executor e sem login não têm botões', () => {
+    expect(acoesDoOrcamento('Pronto para envio', 'financeiro')).toEqual([])
+    expect(acoesDoOrcamento('Pronto para envio', 'executor')).toEqual([])
+    expect(acoesDoOrcamento('Pronto para envio', null)).toEqual([])
   })
 })

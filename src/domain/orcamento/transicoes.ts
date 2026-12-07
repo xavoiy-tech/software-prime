@@ -182,3 +182,36 @@ export function mensagemDeErroFuncaoOrcamento(erro: unknown): string {
   if (['P0001', 'PT409', '55P03'].includes(e?.code ?? '') && mensagem) return mensagem
   return 'Não foi possível concluir. Tente de novo.'
 }
+
+// ---------------------------------------------------------------------------
+// Botões do rodapé do formulário (N-26)
+
+export type AcaoDoOrcamento = 'enviado' | 'arquivar' | 'reabrir' | 'descartar'
+
+export const ROTULO_DA_ACAO_DO_ORCAMENTO: Readonly<Record<AcaoDoOrcamento, string>> = {
+  enviado: 'Enviado',
+  arquivar: 'Arquivar',
+  reabrir: 'Reabrir',
+  descartar: 'Descartar',
+}
+
+const FUNCAO_DA_ACAO: Readonly<Record<AcaoDoOrcamento, FuncaoDoOrcamento>> = {
+  enviado: 'marcar_enviado',
+  arquivar: 'arquivar_orcamento',
+  reabrir: 'reabrir_orcamento',
+  descartar: 'descartar_orcamento',
+}
+
+/**
+ * Botões que o orçamento salvo mostra, pelo status e pelo perfil (docs/04 "Fluxo" 2 e 3; protótipo `vOrc` l. 690).
+ * "Enviado" só em "Pronto para envio" (nunca enquanto aguarda o fornecedor); "Arquivar" só depois de enviado;
+ * "Descartar" só antes de enviar; "Reabrir" só no arquivado. "Aprovado" é da N-32.
+ */
+export function acoesDoOrcamento(status: StatusCalculado, perfil: Perfil | null): AcaoDoOrcamento[] {
+  const todas: AcaoDoOrcamento[] = []
+  if (status === 'Pronto para envio') todas.push('enviado')
+  if (podeArquivar(status)) todas.push('arquivar')
+  if (podeReabrir(status)) todas.push('reabrir')
+  if (podeDescartar(status)) todas.push('descartar')
+  return todas.filter((a) => perfilPode(FUNCAO_DA_ACAO[a], perfil))
+}
