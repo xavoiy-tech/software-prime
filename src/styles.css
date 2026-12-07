@@ -849,3 +849,71 @@ textarea[aria-invalid="true"] {
     gap: 6px 8px;
   }
 }
+
+/* Orçamentos: prazo (T-57) */
+.orc-prazo {
+  display: grid;
+  gap: 10px;
+}
+.orc-prazo-tipos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 18px;
+}
+.orc-prazo-tipo {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  max-width: 240px;
+}
+.orc-prazo-sugestao,
+.orc-prazo-cliente,
+.orc-prazo-aviso,
+.orc-prazo-alerta {
+  margin: 0;
+  font-size: 14px;
+}
+.orc-prazo-sugestao {
+  color: var(--mut);
+}
+.orc-prazo-aviso {
+  color: var(--warn);
+}
+.orc-prazo-alerta {
+  color: var(--late);
+  font-weight: 600;
+}
+.orc-prazo-bloco {
+  display: grid;
+  gap: 6px;
+}
+.orc-prazo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 14px;
+}
+.orc-prazo-linha input.num {
+  width: 5.5em;
+}
+.orc-prazo-unidade {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  color: var(--mut);
+}
+.orc-prazo-opcoes {
+  gap: 8px;
+}
+.orc-prazo-confirmar input {
+  border-color: var(--warn);
+}
+.orc-prazo-fornecedor {
+  display: grid;
+  gap: 4px;
+}
+.orc-prazo-fornecedor p {
+  margin: 0;
+}
