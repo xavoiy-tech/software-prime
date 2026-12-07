@@ -7,11 +7,11 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm run
 2. Os agentes do chat antigo não passam para o novo.
 
 ## Trabalho em andamento
-07/12/2026 (fim da tarde): integradas T-69, T-59, T-66, T-70, T-73, T-79, T-82, T-114, T-115, T-116, T-72 (A e B) e T-71 (A e B). **Esperando o desenvolvedor:** T-71 C no PR #80, revisada e com checks ok; com a liberação da tela, rótulo `aprovado-fernanda`, item na T-31 e integrar. O desenvolvedor vai mostrar a versão de teste à Fernanda pela prévia do PR #80. `e2e` falhou duas vezes à toa no login (07/12); se repetir, abrir tarefa. Tarefa em partes: depois de integrar uma, o status volta para planejada. Liberação de tela: pedir ao desenvolvedor a cada vez (o aplicativo bloqueia o rótulo sem isso). Dependência nova na main: rodar `npm.cmd install` na pasta principal se o painel falhar na verificação. Fernanda recebeu a 1ª rodada de perguntas (T-35, aguardando-fernanda): segurar financeiro (T-83 em diante), histórico (T-93/T-94) e recursos da pergunta 21 até a resposta.
+07/12/2026 (fim da tarde): integradas T-69, T-59, T-66, T-70, T-73, T-79, T-82, T-114, T-115, T-116, T-72 e T-71 inteiras. **Em andamento:** planejamento de T-118 e T-119. O desenvolvedor está em reunião com a Fernanda (versão de teste: prévia do PR #80; 2ª rodada de perguntas entregue; respostas da 1ª na T-35). `e2e` falhou duas vezes à toa no login (07/12); se repetir, abrir tarefa. Tarefa em partes: depois de integrar uma, o status volta para planejada. Liberação de tela: pedir ao desenvolvedor a cada vez (o aplicativo bloqueia o rótulo sem isso). Dependência nova na main: rodar `npm.cmd install` na pasta principal se o painel falhar na verificação. Financeiro (T-83 em diante): antes de começar, ler as notas das specs e as perguntas 11 a 14 da 2ª rodada. Histórico das planilhas cancelado.
 
 ## Fila (ordem combinada)
-1. Fila do banco (uma migração por vez, data posterior à última): **T-66 parte A** (opus/high; plano pronto; PR A = banco, Configurações, dados de teste; PR B = geração do Word e botão) → **T-59** (migração `receber_documento_final`; domínio e tela podem começar antes) → T-93, T-83 e demais.
-2. Telas sem migração podem rodar em paralelo, desde que não mexam nos mesmos arquivos: T-69, T-97, T-70 etc. (conferir dependências na spec).
+1. Fila do banco (uma migração por vez, data posterior à última): **T-119** → T-121 → T-122 → T-83 e demais. Bloqueadas pela 2ª rodada: T-120, T-123, T-124, T-126, T-127; T-77 replanejar (pergunta 4); T-125 depois da T-84.
+2. Sem migração, em paralelo se não mexerem nos mesmos arquivos: T-118, T-117, T-97 etc. T-128 (documentos) quando nenhuma outra estiver editando `docs/`.
 3. T-67 (PDF) precisa de decisão do desenvolvedor sobre como gerar o PDF.
 
 ## Autorizações do desenvolvedor
