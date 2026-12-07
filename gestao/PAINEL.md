@@ -72,7 +72,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-61 | N-29: Avisos no banco: tabela, destinatários, leitura e tempo real | feat | 4 | dificil | concluida | [spec](tarefas/T-61.md) | #46 | 2026-12-06 |
 | T-62 | N-30: Sino e lista de avisos | feat | 4 | media | concluida |  | #51 | 2026-12-06 |
 | T-63 | N-31: Aprovação vira job (banco): número, etapas, prazo, cópia congelada, aviso ao financeiro, desfazer | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-63.md) | #54 | 2026-12-06 |
-| T-64 | N-32: Botão Aprovar, escolha da opção e bloqueio por pendência | feat | 2 | media | em-revisao |  |  | 2026-12-06 |
+| T-64 | N-32: Botão Aprovar, escolha da opção e bloqueio por pendência | feat | 2 | media | concluida |  | #55 | 2026-12-06 |
 | T-65 | N-33: Janela "Job criado" e "Cancelar aprovação" | feat | 3 | media | backlog |  |  | 2026-12-05 |
 | T-66 | N-34: Word do orçamento | feat | 2 | muito-complexa | em-andamento | [spec](tarefas/T-66.md) |  | 2026-12-06 |
 | T-67 | N-35: PDF do orçamento | feat | 2 | muito-complexa | backlog | [spec](tarefas/T-67.md) |  | 2026-12-05 |
