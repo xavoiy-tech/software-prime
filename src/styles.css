@@ -1275,6 +1275,9 @@ textarea[aria-invalid="true"] {
 }
 .servicos-palavras {
   width: 6.5em;
+  min-height: 0;
+  padding: 2px 8px;
+  border-radius: 8px;
 }
 .historico-topo {
   display: flex;
