@@ -105,7 +105,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-94 | N-62: Importar o histórico das planilhas (script) | feat | 6 | muito-complexa | cancelada | [spec](tarefas/T-94.md) |  | 2026-12-07 |
 | T-95 | N-63: Tela Histórico e ficha do registro | feat | 6 | media | cancelada |  |  | 2026-12-07 |
 | T-96 | N-64: Regras dos indicadores (Visão Geral e aba Orçamentos) | feat | 6 | dificil | concluida | [spec](tarefas/T-96.md) | #40 | 2026-12-06 |
-| T-97 | N-65: Tela Visão Geral | feat | 6 | media | backlog |  |  | 2026-12-05 |
+| T-97 | N-65: Tela Visão Geral | feat | 6 | media | backlog | [spec](tarefas/T-97.md) |  | 2026-12-07 |
 | T-98 | N-66: Indicadores do dia na aba Orçamentos | feat | 6 | media | concluida |  | #56 | 2026-12-06 |
 | T-99 | N-67: Tela Calendário (mês e semana) | feat | 6 | dificil | backlog | [spec](tarefas/T-99.md) |  | 2026-12-07 |
 | T-100 | N-68: Tela Arquivo (jobs concluídos e orçamentos arquivados) | feat | 6 | dificil | backlog | [spec](tarefas/T-100.md) |  | 2026-12-07 |
@@ -125,12 +125,12 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-114 | Checagem de permissões falha quando duas rodam ao mesmo tempo | fix | 1 | media | concluida |  | #69 | 2026-12-07 |
 | T-115 | Janela do orçamento abre com dados antigos guardados no navegador | fix | 2 | media | concluida |  | #71 | 2026-12-07 |
 | T-116 | Botão Alocar agora depois de aprovar o orçamento | feat | 3 | media | concluida |  | #75 | 2026-12-07 |
-| T-117 | Ajustes de aviso e botoes na divisao em partes (4 detalhes da revisao do PR 80, na spec T-71) | fix | 3 | facil | backlog |  |  | 2026-12-07 |
+| T-117 | Ajustes de aviso e botoes na divisao em partes (4 detalhes da revisao do PR 80, na spec T-71) | fix | 3 | facil | em-andamento |  |  | 2026-12-07 |
 | T-118 | Certificada sem FIN (TRD, REV, CERT) | fix | 3 | media | concluida | [spec](tarefas/T-118.md) | #81 | 2026-12-07 |
 | T-119 | Executor pausa o próprio serviço | feat | 4 | dificil | concluida | [spec](tarefas/T-119.md) | #82 | 2026-12-07 |
 | T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | bloqueada | [spec](tarefas/T-120.md) |  | 2026-12-07 |
 | T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | planejada | [spec](tarefas/T-121.md) |  | 2026-12-07 |
-| T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | planejada | [spec](tarefas/T-122.md) |  | 2026-12-07 |
+| T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | em-andamento | [spec](tarefas/T-122.md) |  | 2026-12-07 |
 | T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | bloqueada | [spec](tarefas/T-123.md) |  | 2026-12-07 |
 | T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | bloqueada | [spec](tarefas/T-124.md) |  | 2026-12-07 |
 | T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | backlog | [spec](tarefas/T-125.md) |  | 2026-12-07 |
