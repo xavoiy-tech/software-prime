@@ -3,8 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { FUNCOES, FUNCOES_ISENTAS, TABELAS, TABELAS_ISENTAS } from './casos/index.mjs'
+import { BUCKETS, FUNCOES, FUNCOES_ISENTAS, TABELAS, TABELAS_ISENTAS } from './casos/index.mjs'
 import {
+  bucketsDasMigracoes,
+  checksDaTabela,
   colunasDaTabela,
   conferirCobertura,
   conferirEscritasSeguras,
@@ -74,6 +76,8 @@ describe('cobertura das migrações do repositório', () => {
       casosFuncoes: FUNCOES.map((c) => c.funcao),
       isentasTabelas: TABELAS_ISENTAS,
       isentasFuncoes: FUNCOES_ISENTAS,
+      buckets: bucketsDasMigracoes(sqlTodo),
+      casosBuckets: BUCKETS.map((c) => c.bucket),
     })
     expect(problemas, `\n${problemas.join('\n')}\n`).toEqual([])
   })
@@ -87,6 +91,24 @@ describe('cobertura das migrações do repositório', () => {
     })
     expect(p).toHaveLength(2)
     expect(p[0]).toMatch(/nova/)
+  })
+
+  it('bucket criado em migração sem caso falha; caso sem bucket também', () => {
+    const sql =
+      "insert into storage.buckets (id, name, public) values ('notas', 'notas', false) on conflict (id) do nothing;"
+    expect(bucketsDasMigracoes(sql)).toEqual(['notas'])
+    expect(bucketsDasMigracoes("-- insert into storage.buckets (id) values ('x');")).toEqual([])
+    const p = conferirCobertura({
+      tabelas: [],
+      funcoes: [],
+      casosTabelas: [],
+      casosFuncoes: [],
+      buckets: ['notas'],
+      casosBuckets: ['modelos'],
+    })
+    expect(p).toHaveLength(2)
+    expect(p[0]).toMatch(/bucket "notas"/)
+    expect(p[1]).toMatch(/caso de bucket "modelos"/)
   })
 
   it('isenção sem motivo escrito falha', () => {
@@ -180,12 +202,53 @@ describe('escritas de teste nunca gravam', () => {
   })
 
   it('alteração com valor que fere restrição exige o motivo escrito e colunas que existem', () => {
-    const caso = { tabela: 't', colunaNula: 'nome', alteracao: { opcional: 'fora' } }
+    const caso = { tabela: 't', colunaNula: 'nome', alteracao: { zzz: 'x' } }
     expect(conferirEscritasSeguras(sql, caso).join(' ')).toMatch(/alteracaoSegura/)
-    expect(conferirEscritasSeguras(sql, { ...caso, alteracaoSegura: 'o check barra' })).toEqual([])
-    expect(
-      conferirEscritasSeguras(sql, { ...caso, alteracao: { zzz: 'x' }, alteracaoSegura: 'o check barra' }).join(' '),
-    ).toMatch(/"zzz" da alteração não existe/)
+    expect(conferirEscritasSeguras(sql, { ...caso, alteracaoSegura: 'o check barra' }).join(' ')).toMatch(
+      /"zzz" da alteração não existe/,
+    )
+  })
+
+  describe('alteração de teste precisa de um check em vigor que recuse o valor', () => {
+    const comCheck = `create table public.m (
+      id uuid primary key,
+      caminho text,
+      nota text,
+      constraint m_caminho check (caminho is null or caminho like 'word/%')
+    );`
+    const caso = { tabela: 'm', colunaNula: 'id', alteracaoSegura: 'o check barra', alteracao: { caminho: 'fora/x' } }
+
+    it('aceita valor que o check recusa (e não confere a colunaNula)', () => {
+      expect(checksDaTabela(comCheck, 'm')).toEqual(["caminho is null or caminho like 'word/%'"])
+      expect(conferirEscritasSeguras(comCheck, { ...caso, colunaNula: 'nota' })).toEqual([])
+    })
+
+    it('recusa coluna sem check (o teste aprovava qualquer coluna antes)', () => {
+      const p = conferirEscritasSeguras(comCheck, { ...caso, alteracao: { nota: 'x' } })
+      expect(p.join(' ')).toMatch(/nenhum check em vigor nas migrações cita "nota"/)
+      expect(
+        conferirEscritasSeguras(sql, {
+          tabela: 't',
+          colunaNula: 'nome',
+          alteracaoSegura: 'x',
+          alteracao: { opcional: 'fora' },
+        }).join(' '),
+      ).toMatch(/GRAVARIA/)
+    })
+
+    it('recusa valor que passa no like do check', () => {
+      const p = conferirEscritasSeguras(comCheck, { ...caso, alteracao: { caminho: 'word/x.docx' } })
+      expect(p.join(' ')).toMatch(/passa no check/)
+    })
+
+    it('check retirado depois (drop constraint) não conta; check novo por alter table conta', () => {
+      const retirado = `${comCheck}\nalter table public.m drop constraint m_caminho;`
+      expect(conferirEscritasSeguras(retirado, caso).join(' ')).toMatch(/nenhum check em vigor/)
+      const afrouxado = `${retirado}\nalter table public.m add constraint m_caminho check (caminho is null or caminho like '%');`
+      expect(conferirEscritasSeguras(afrouxado, caso).join(' ')).toMatch(/passa no check/)
+      const outro = `${retirado}\nalter table m add constraint m_c2 check (caminho like 'word/%');`
+      expect(conferirEscritasSeguras(outro, caso)).toEqual([])
+    })
   })
 
   it('tabela que não está nas migrações é problema', () => {
