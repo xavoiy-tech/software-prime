@@ -1,28 +1,18 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useRef, useState } from 'react'
-import { JanelaJobCriado } from '@/app/orcamentos/JanelaJobCriado'
-import { Botao, Etiqueta, EtiquetaStatus, Janela, Prazo, useAviso } from '@/app/ui'
+import type { ReactNode } from 'react'
+import { Etiqueta, EtiquetaStatus, Janela, Prazo } from '@/app/ui'
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
-import { type DadosDoJobCriado, dadosDoJobCriado, podeUsarAJanelaJobCriado } from '@/domain/job/jobCriado'
 import { jobParaFila } from '@/domain/job/leitura'
 import { type JobDaLista, jobDaLista } from '@/domain/job/lista'
-import {
-  type BlocoDoResumo,
-  blocosDoResumo,
-  faltaConferirJobCriado,
-  mostraFaixaDoDocumentoFinal,
-  podeConfirmarDocumentoFinal,
-  prazoParaCliente,
-} from '@/domain/job/resumo'
+import { type BlocoDoResumo, blocosDoResumo, prazoParaCliente } from '@/domain/job/resumo'
 import { identificacaoPedido } from '@/domain/numeracao'
 import type { CatalogoIdiomas } from '@/domain/orcamento/item'
-import { type JobCriado, marcarDocumentoFinalRecebido } from '@/lib/aprovacao'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
 import { type JobDoResumo, useJob, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { useFaixasDoJob } from './useFaixasDoJob'
 
 interface Props {
   jobId: string
@@ -94,69 +84,20 @@ function Conteudo({
 }) {
   const { pessoa } = useAuth()
   const perfil = pessoa?.perfil ?? null
-  const { avisar } = useAviso()
-  const qc = useQueryClient()
-  const ocupado = useRef(false)
-  const [gravando, setGravando] = useState(false)
-  const [erro, setErro] = useState<string | null>(null)
-  const [conferindo, setConferindo] = useState<{ job: JobCriado; dados: DadosDoJobCriado } | null>(null)
+  const { faixas, janelaConferir } = useFaixasDoJob({
+    job,
+    perfil,
+    clienteNome: situacao.clienteNome,
+    aoDesfazer: aoFechar,
+  })
 
   const orc = job.orcamento
   const liberado = job.job.liberado_em !== null
   const cancelado = job.job.cancelado_em !== null
-  const faixaDoDocumento = mostraFaixaDoDocumentoFinal({
-    previa: orc.previa,
-    recebidoNoJobEm: job.documentoFinalRecebidoEm,
-    recebidoNoOrcamentoEm: orc.marcos.documentoFinalEm,
-    liberado,
-    cancelado,
-  })
-  const faixaDeConferencia =
-    podeUsarAJanelaJobCriado(perfil) &&
-    faltaConferirJobCriado({
-      arquivosRenomeados: job.arquivosRenomeados,
-      pastaTransferida: job.pastaTransferida,
-      liberado,
-      cancelado,
-    })
   const prazoCliente = prazoParaCliente(job.job.prazo, job.prazoCliente)
   const revisto = orc.marcos.valorRevisto
   const blocos = blocosDoResumo(orc.itens, job.numero, catalogo)
   const status = situacao.statusSimples
-
-  async function confirmarDocumentoFinal() {
-    if (ocupado.current) return
-    ocupado.current = true
-    setGravando(true)
-    setErro(null)
-    // Deu certo ou não, recarrega: um erro como "já foi registrado" mostra que a tela estava atrasada.
-    const recarregar = () =>
-      Promise.all([qc.invalidateQueries({ queryKey: ['jobs'] }), qc.invalidateQueries({ queryKey: ['orcamentos'] })])
-    try {
-      await marcarDocumentoFinalRecebido(job.job.id)
-      avisar('Documento final confirmado')
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Não foi possível concluir. Tente de novo.')
-    }
-    try {
-      await recarregar()
-    } finally {
-      ocupado.current = false
-      setGravando(false)
-    }
-  }
-
-  function conferir() {
-    setConferindo({
-      job: {
-        jobId: job.job.id,
-        numero: job.numero,
-        aprovadoEm: job.aprovadoEm,
-        orcamentoAtualizadoEm: orc.atualizadoEm ?? '',
-      },
-      dados: dadosDoJobCriado(job.numero, orc, situacao.clienteNome || null, null),
-    })
-  }
 
   return (
     <>
@@ -196,38 +137,7 @@ function Conteudo({
             {job.pedidoCompra && <Campo rotulo="Pedido de compra">{job.pedidoCompra}</Campo>}
           </div>
 
-          {faixaDoDocumento && (
-            <div className="orc-faixa">
-              <span>
-                Aprovado com base em orçamento prévio · <b>aguardando o documento final</b>. A liberação ao cliente só
-                aparece depois de confirmar.
-              </span>
-              {podeConfirmarDocumentoFinal(perfil) && (
-                <>
-                  <span className="espaco" />
-                  <Botao tamanho="pequeno" disabled={gravando} onClick={() => void confirmarDocumentoFinal()}>
-                    Documento final recebido
-                  </Botao>
-                </>
-              )}
-            </div>
-          )}
-
-          {faixaDeConferencia && (
-            <div className="orc-faixa">
-              <span>Falta conferir os arquivos e a pasta deste job.</span>
-              <span className="espaco" />
-              <Botao tamanho="pequeno" onClick={conferir}>
-                Conferir
-              </Botao>
-            </div>
-          )}
-
-          {erro && (
-            <p className="erro" role="alert">
-              {erro}
-            </p>
-          )}
+          {faixas}
 
           {revisto && (
             <span className="nota-celula">
@@ -248,22 +158,12 @@ function Conteudo({
         </div>
       </Janela>
 
-      {conferindo && (
-        <JanelaJobCriado
-          job={conferindo.job}
-          dados={conferindo.dados}
-          perfil={perfil}
-          aoEncerrar={() => setConferindo(null)}
-          aoAdiar={() => setConferindo(null)}
-          // Sem aprovação não há job: o resumo fecha junto.
-          aoDesfazer={aoFechar}
-        />
-      )}
+      {janelaConferir}
     </>
   )
 }
 
-function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+export function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   return (
     <div>
       <span className="nota-celula linha-celula">{rotulo}</span>
@@ -272,7 +172,7 @@ function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   )
 }
 
-function Bloco({ bloco }: { bloco: BlocoDoResumo }) {
+export function Bloco({ bloco }: { bloco: BlocoDoResumo }) {
   return (
     <section className="card">
       <div className="ficha-campos">
