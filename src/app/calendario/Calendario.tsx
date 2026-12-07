@@ -95,53 +95,36 @@ function Tela({ ehCoordenacao }: { ehCoordenacao: boolean }) {
   const semOsDados = falhouAoCarregar(consultas)
   const semana = estado.modo === 'semana'
 
-  let corpo: ReactNode = null
+  let numeros: ReactNode = null
+  let grade: ReactNode = null
   // Sem os feriados não há grade nem indicadores (T-13): a média por dia útil sairia errada.
   if (itens && feriados.calendario) {
     const filtrados = filtrarItens(itens, filtro)
-    const filtrosELegenda = (
-      <div className="filtros">
-        <Escolha
-          legenda="Visualização"
-          opcoes={MODOS}
-          atual={estado.modo}
-          aoEscolher={(modo) => mudar({ estado: trocarModo(estado, modo, diaDeHoje) })}
-        />
-        <Escolha legenda="Mostrar" opcoes={FILTROS} atual={filtro} aoEscolher={(f) => mudar({ filtro: f })} />
-        <span className="cal-legenda">
-          <i className="ft">F</i>Prazo fatal · <i className="ft id">I</i>Prazo ideal
-        </span>
-      </div>
-    )
     if (semana) {
       const visao = visaoDaSemana(filtrados, estado.segunda, diaDeHoje, feriados.calendario)
-      corpo = (
-        <>
-          <Numeros
-            resumo={visao.resumo}
-            titulo="Palavras na semana"
-            nota={`${visao.resumo.jobs} job(s) com prazo nesta semana`}
-          />
-          {filtrosELegenda}
-          <GradeDaSemana visao={visao} aoAbrir={setAberto} />
-        </>
+      numeros = (
+        <Numeros
+          resumo={visao.resumo}
+          titulo="Palavras na semana"
+          nota={`${visao.resumo.jobs} job(s) com prazo nesta semana`}
+        />
       )
+      grade = <GradeDaSemana visao={visao} aoAbrir={setAberto} />
     } else {
       const visao = visaoDoMes(filtrados, estado.mes, diaDeHoje, feriados.calendario)
-      corpo = (
-        <>
-          <Numeros
-            resumo={visao.resumo}
-            titulo="Palavras no mês"
-            nota={`${visao.resumo.jobs} job(s) com prazo em ${nomeDoMes(estado.mes)}`}
-          />
-          {filtrosELegenda}
-          <GradeDoMes
-            visao={visao}
-            aoAbrir={setAberto}
-            aoVerSemana={(segunda) => mudar({ estado: verSemana(estado, segunda) })}
-          />
-        </>
+      numeros = (
+        <Numeros
+          resumo={visao.resumo}
+          titulo="Palavras no mês"
+          nota={`${visao.resumo.jobs} job(s) com prazo em ${nomeDoMes(estado.mes)}`}
+        />
+      )
+      grade = (
+        <GradeDoMes
+          visao={visao}
+          aoAbrir={setAberto}
+          aoVerSemana={(segunda) => mudar({ estado: verSemana(estado, segunda) })}
+        />
       )
     }
   }
@@ -179,7 +162,21 @@ function Tela({ ehCoordenacao }: { ehCoordenacao: boolean }) {
           {semOsDados ? 'Não foi possível carregar os jobs.' : 'Não foi possível atualizar os jobs.'}
         </p>
       )}
-      {corpo ?? (!semOsDados && !feriados.erro && <p className="nota">Carregando…</p>)}
+      {numeros}
+      {/* Fora das condições de carregamento: não somem ao trocar de período nem quando a leitura falha. */}
+      <div className="filtros">
+        <Escolha
+          legenda="Visualização"
+          opcoes={MODOS}
+          atual={estado.modo}
+          aoEscolher={(modo) => mudar({ estado: trocarModo(estado, modo, diaDeHoje) })}
+        />
+        <Escolha legenda="Mostrar" opcoes={FILTROS} atual={filtro} aoEscolher={(f) => mudar({ filtro: f })} />
+        <span className="cal-legenda">
+          <i className="ft">F</i>Prazo fatal · <i className="ft id">I</i>Prazo ideal
+        </span>
+      </div>
+      {grade ?? (!semOsDados && !feriados.erro && <p className="nota">Carregando…</p>)}
 
       {/* Fora das condições de carregamento: uma releitura que falha não fecha a janela aberta. */}
       {aberto &&

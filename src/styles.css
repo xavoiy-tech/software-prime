@@ -6,7 +6,7 @@
   --brand: #2f2a86;
   --late: #d6402a;
   --foco: #8c84ff;
-  --stby: #92400e;
+  --stby: light-dark(#92400e, #b8927a);
   --cal-aberto: light-dark(#c25e00, #f2a25c);
   --bg: light-dark(#ffffff, #100f1f);
   --body: light-dark(#fafaff, #0b0a18);
@@ -24,7 +24,6 @@ html[data-tema="dia"] {
 }
 html[data-tema="noite"] {
   color-scheme: dark;
-  --stby: #d9a46a;
 }
 
 * {
