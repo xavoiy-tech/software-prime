@@ -17,7 +17,12 @@ import {
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
-import { useCatalogoDeIdiomas, useOrcamentosDaLista, useParametrosDaLista } from '@/lib/listaOrcamentos'
+import {
+  useCatalogoDeIdiomas,
+  useJobsDosOrcamentos,
+  useOrcamentosDaLista,
+  useParametrosDaLista,
+} from '@/lib/listaOrcamentos'
 import { JanelaOrcamento } from './JanelaOrcamento'
 import { NumeracaoOrcamentos, ProximosNumeros } from './NumeracaoOrcamentos'
 
@@ -41,6 +46,7 @@ export function Orcamentos() {
   const pessoas = usePessoas()
   const idiomas = useCatalogoDeIdiomas()
   const parametros = useParametrosDaLista()
+  const jobs = useJobsDosOrcamentos()
   const [aba, setAba] = useState<AbaDoOrcamento>('pendentes')
   /** Formulário aberto: `{ id: null }` = orçamento novo. */
   const [aberto, setAberto] = useState<{ id: string | null } | null>(null)
@@ -48,7 +54,8 @@ export function Orcamentos() {
   const diaDeHoje = hoje()
 
   const linhas = useMemo(() => {
-    if (!orcamentos.data || !clientes.data || !pessoas.data || !idiomas.data || !parametros.data) return null
+    if (!orcamentos.data || !clientes.data || !pessoas.data || !idiomas.data || !parametros.data || !jobs.data)
+      return null
     const cliente = new Map(clientes.data.map((c) => [c.id, c]))
     const consultor = new Map(pessoas.data.map((p) => [p.id, p.nome]))
     const ctx = {
@@ -65,11 +72,10 @@ export function Orcamentos() {
         id: o.id,
         numero: o.numero,
         numeroLegado: o.numeroLegado,
-        // Aprovado só existe com job (N-28/N-31): até lá nenhum orçamento é lido como aprovado.
         validar: paraValidar(o, {
           cliente: c ? { nome: c.nome, tipo: c.tipo } : null,
           nomeDoSolicitante: c?.solicitantes.find((s) => s.id === o.solicitanteId)?.nome ?? null,
-          temJob: false,
+          temJob: jobs.data.has(o.id),
         }),
         consultorNome: o.consultorId ? (consultor.get(o.consultorId) ?? null) : null,
         moeda: o.moeda,
@@ -85,10 +91,10 @@ export function Orcamentos() {
       if (linha) resultado.push(linha)
     }
     return ordenarPorNumero(resultado)
-  }, [orcamentos.data, clientes.data, pessoas.data, idiomas.data, parametros.data, diaDeHoje])
+  }, [orcamentos.data, clientes.data, pessoas.data, idiomas.data, parametros.data, jobs.data, diaDeHoje])
 
   if (pessoa && !permitido) return <Navigate to="/" replace />
-  if ([orcamentos, clientes, pessoas, idiomas, parametros].some((c) => c.isError))
+  if ([orcamentos, clientes, pessoas, idiomas, parametros, jobs].some((c) => c.isError))
     return <p className="erro">Não foi possível carregar os orçamentos.</p>
   if (!linhas) return null
 
