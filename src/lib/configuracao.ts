@@ -23,6 +23,8 @@ export interface AssinaturaConsultor {
   pessoaId: string
   cargo: string | null
   modeloWord: ModeloWord
+  /** Chave da imagem da assinatura no bucket `modelos` (T-66), ou nulo. */
+  imagemAssinaturaPath: string | null
 }
 
 const CHAVE_CONFIGURACAO = ['configuracao_empresa'] as const
@@ -60,12 +62,15 @@ export function useAssinaturas(habilitada = true) {
     enabled: habilitada,
     queryKey: CHAVE_ASSINATURAS,
     queryFn: async (): Promise<AssinaturaConsultor[]> => {
-      const { data, error } = await supabase.from('assinaturas_consultores').select('pessoa_id, cargo, modelo_word')
+      const { data, error } = await supabase
+        .from('assinaturas_consultores')
+        .select('pessoa_id, cargo, modelo_word, imagem_assinatura_path')
       if (error) throw error
       return data.map((a) => ({
         pessoaId: a.pessoa_id,
         cargo: a.cargo,
         modeloWord: ehModeloWord(a.modelo_word) ? a.modelo_word : 'padrao',
+        imagemAssinaturaPath: a.imagem_assinatura_path,
       }))
     },
   })
