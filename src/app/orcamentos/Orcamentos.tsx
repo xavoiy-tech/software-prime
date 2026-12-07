@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
+import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { Botao, type Coluna, Etiqueta, EtiquetaStatus, Prazo, Tabela } from '@/app/ui'
 import { hoje } from '@/domain/diasUteis'
@@ -59,6 +60,8 @@ export function Orcamentos() {
   const [aberto, setAberto] = useState<{ id: string | null } | null>(null)
   /** Job cujo resumo está aberto (linha aprovada). */
   const [resumoDoJob, setResumoDoJob] = useState<string | null>(null)
+  /** Job recém-criado aberto pelo "Alocar agora" (T-116; só a coordenação vê o botão). */
+  const [jobParaAlocar, setJobParaAlocar] = useState<string | null>(null)
 
   const diaDeHoje = hoje()
 
@@ -247,7 +250,15 @@ export function Orcamentos() {
           </Botao>
         )}
       </div>
-      <JanelaOrcamento orcamentoId={aberto?.id ?? null} aberta={aberto !== null} aoFechar={() => setAberto(null)} />
+      <JanelaOrcamento
+        orcamentoId={aberto?.id ?? null}
+        aberta={aberto !== null}
+        aoFechar={() => setAberto(null)}
+        aoAlocarAgora={(jobId) => {
+          setAberto(null)
+          setJobParaAlocar(jobId)
+        }}
+      />
 
       {indicadores && <IndicadoresDoDia indicadores={indicadores} />}
 
@@ -286,6 +297,7 @@ export function Orcamentos() {
 
       {(perfil === 'coordenacao' || perfil === 'comercial') && <NumeracaoOrcamentos />}
       {resumoDoJob && <ResumoDoJob jobId={resumoDoJob} aoFechar={() => setResumoDoJob(null)} />}
+      {jobParaAlocar && <JanelaDoJob jobId={jobParaAlocar} aoFechar={() => setJobParaAlocar(null)} />}
     </>
   )
 }
