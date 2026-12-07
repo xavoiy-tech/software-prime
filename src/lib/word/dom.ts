@@ -113,11 +113,17 @@ export function tiraRisco(raiz: Element | null): void {
 }
 
 /**
- * Números de `w:id` sem repetir e sem `Math.random` (docs/12 §5, bug 15): começa depois do maior que já existe.
+ * Números de `w:id` sem repetir e sem `Math.random` (docs/12 §5, bug 15): 1, 2, 3... pulando os que o modelo já
+ * usa (ficam pequenos, dentro do inteiro de 32 bits que o Word espera).
  */
 export function contadorDeIds(doc: Document): () => string {
-  let n = todos(doc, 'id').reduce((maior, e) => Math.max(maior, Math.abs(Number(e.getAttributeNS(W, 'val')) || 0)), 0)
-  return () => String(++n)
+  const usados = new Set(todos(doc, 'id').map((e) => e.getAttributeNS(W, 'val')))
+  let n = 0
+  return () => {
+    do n++
+    while (usados.has(String(n)))
+    return String(n)
+  }
 }
 
 /** Linha clonada: sem `w14:paraId`/`w14:textId` (o Word recria) e com `w:id` novos. */

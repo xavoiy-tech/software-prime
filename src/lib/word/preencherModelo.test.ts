@@ -4,7 +4,7 @@ import type { ConteudoDoWord } from '@/domain/orcamento/conteudoWord'
 import { item } from '@/testes/orcamento'
 import { conteudoDoWord } from '@/testes/word'
 import { conferirModelo } from './conferirModelo'
-import { lerXml, textoDe, todos, W14 } from './dom'
+import { lerXml, textoDe, todos, W, W14 } from './dom'
 import { dimensoesDaImagem, tamanhoDaAssinatura } from './imagem'
 import type { PartesDoPacote } from './pacote'
 import { paragrafosDoDocumento, preencherModeloWord } from './preencherModelo'
@@ -80,6 +80,10 @@ function conferirTudo(r: Resultado, c: ConteudoDoWord) {
     .map((e) => e.getAttributeNS(W14, 'paraId'))
     .filter(Boolean)
   expect(new Set(ids).size).toBe(ids.length)
+  // `w:id` das caixas de seleção clonadas: sem repetir, inteiros de 32 bits.
+  const wIds = todos(doc, 'id').map((e) => e.getAttributeNS(W, 'val'))
+  expect(new Set(wIds).size).toBe(wIds.length)
+  for (const id of wIds) expect(Math.abs(Number(id))).toBeLessThan(2 ** 31)
   expect(Object.keys(unzipSync(zipSync(r.partes)))).toContain('word/document.xml')
   return doc
 }
