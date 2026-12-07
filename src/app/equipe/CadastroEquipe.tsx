@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Botao, type Coluna, Etiqueta, EtiquetaEtapa, Tabela, useAviso } from '@/app/ui'
 import { type Capacidade, separarEquipe, type TipoEtapa } from '@/domain/equipe'
 import { useAuth } from '@/lib/auth'
@@ -20,8 +20,17 @@ function etapasDa(pessoaId: string, capacidades: Capacidade[], tiposEtapa: TipoE
   return tiposEtapa.filter((t) => minhas.has(t.codigo)).map((t) => t.codigo)
 }
 
+interface Props {
+  /** Conteúdo entre o cabeçalho e os blocos do cadastro. */
+  children?: ReactNode
+  /** Só o cabeçalho e o conteúdo: a coordenação está vendo o trabalho de uma pessoa (T-82). */
+  semBlocos?: boolean
+  /** "Processos abertos" por pessoa; ausente = ainda não lido. */
+  processosAbertos?: ReadonlyMap<string, number>
+}
+
 /** Executores Internos da coordenação: cadastro da equipe (a RLS garante a permissão no banco). */
-export function CadastroEquipe() {
+export function CadastroEquipe({ children, semBlocos = false, processosAbertos }: Props) {
   const { pessoa: eu } = useAuth()
   const { avisar } = useAviso()
   const pessoas = usePessoas()
@@ -80,6 +89,12 @@ export function CadastroEquipe() {
     titulo: 'Acesso',
     celula: (p) => (p.perfil ? ROTULO_PERFIL[p.perfil] : SEM_ACESSO),
   }
+  const colAbertos: Coluna<PessoaCadastro> = {
+    id: 'abertos',
+    titulo: 'Processos abertos',
+    numerica: true,
+    celula: (p) => (processosAbertos ? (processosAbertos.get(p.id) ?? 0) : '…'),
+  }
   const colEditar: Coluna<PessoaCadastro> = {
     id: 'editar',
     titulo: '',
@@ -119,17 +134,21 @@ export function CadastroEquipe() {
         </Botao>
       </div>
 
-      <section className="card bloco">
-        <h3>Cadastro da equipe interna</h3>
-        <Tabela
-          colunas={[colNum, colNome, colFuncao, colEtapas, colAcesso, colEditar]}
-          linhas={execucao}
-          chave={(p) => p.id}
-          vazio="Ninguém cadastrado."
-        />
-      </section>
+      {children}
 
-      {administrativa.length > 0 && (
+      {!semBlocos && (
+        <section className="card bloco">
+          <h3>Cadastro da equipe interna</h3>
+          <Tabela
+            colunas={[colNum, colNome, colFuncao, colEtapas, colAcesso, colAbertos, colEditar]}
+            linhas={execucao}
+            chave={(p) => p.id}
+            vazio="Ninguém cadastrado."
+          />
+        </section>
+      )}
+
+      {!semBlocos && administrativa.length > 0 && (
         <section className="card bloco">
           <h3>Equipe administrativa</h3>
           <p className="nota">Não fazem parte da execução: não recebem processos.</p>
@@ -142,7 +161,7 @@ export function CadastroEquipe() {
         </section>
       )}
 
-      {inativos.length > 0 && (
+      {!semBlocos && inativos.length > 0 && (
         <details className="card bloco recolhido">
           <summary>
             <h3>Inativos</h3>

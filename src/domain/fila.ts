@@ -264,7 +264,7 @@ function rotuloDaParteNaFila(etapa: EtapaDaFila, parte: ParteDaFila, arquivos: r
 }
 
 /** Palavras da parte (R8): etapa dividida usa as da parte; etapa inteira, as da parte, depois `palavrasPadrao`, depois 0. */
-function palavrasDaParte(etapa: EtapaDaFila, parte: ParteDaFila): number | null {
+export function palavrasDaParte(etapa: EtapaDaFila, parte: ParteDaFila): number | null {
   if (etapaDividida(etapa)) return parte.palavras
   return positivo(parte.palavras) ?? positivo(etapa.palavrasPadrao) ?? 0
 }

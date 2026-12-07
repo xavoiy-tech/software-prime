@@ -3,22 +3,26 @@ import { Etiqueta } from '@/app/ui'
 import { COR_PRIORIDADE, CORES_SITUACAO_DA_PARTE } from '@/domain/cores'
 import { type GrupoDaFila, type LinhaDaTela, ROTULO_DA_SITUACAO } from '@/domain/job/meusServicos'
 
-// A lista de serviços (T-79), só de leitura: os botões e o campo de palavras vêm de quem usa (a T-82 reaproveita
-// com os botões da coordenação). Nada é calculado aqui.
+// A lista de serviços (T-79), só de leitura: os botões e o campo de palavras vêm de quem usa (a coordenação
+// acrescenta os dela na coluna Situação, T-82). Nada é calculado aqui.
 
 interface Props {
   grupos: GrupoDaFila[]
+  /** "Seu prazo" na própria lista; "Prazo" na de outra pessoa. */
+  tituloDoPrazo: string
   aoAbrir: (jobId: string) => void
   /** Botão da linha. */
   acao: (linha: LinhaDaTela) => ReactNode
   /** Conteúdo da coluna Palavras (número ou campo). */
   palavras: (linha: LinhaDaTela) => ReactNode
+  /** Botões embaixo da situação. */
+  naSituacao?: (linha: LinhaDaTela) => ReactNode
 }
 
-// Clique em botão ou campo dentro da linha não abre o resumo.
+// Clique em botão ou campo dentro da linha não a abre.
 const INTERATIVO = 'button, a, input, select, textarea, label'
 
-export function ListaDeServicos({ grupos, aoAbrir, acao, palavras }: Props) {
+export function ListaDeServicos({ grupos, tituloDoPrazo, aoAbrir, acao, palavras, naSituacao }: Props) {
   if (grupos.length === 0) return <p className="vazio">Nenhum serviço atribuído.</p>
 
   const clicar = (jobId: string) => (e: MouseEvent<HTMLTableRowElement>) => {
@@ -46,7 +50,7 @@ export function ListaDeServicos({ grupos, aoAbrir, acao, palavras }: Props) {
             <th className="num" scope="col">
               Palavras
             </th>
-            <th scope="col">Seu prazo</th>
+            <th scope="col">{tituloDoPrazo}</th>
             <th scope="col">Situação</th>
             <th scope="col">
               <span className="so-leitor">Ação</span>
@@ -81,11 +85,12 @@ export function ListaDeServicos({ grupos, aoAbrir, acao, palavras }: Props) {
                 <td className="num" data-rotulo="Palavras">
                   {palavras(l)}
                 </td>
-                <td data-rotulo="Seu prazo">
+                <td data-rotulo={tituloDoPrazo}>
                   <PrazoDaLinha linha={l} />
                 </td>
                 <td data-rotulo="Situação">
                   <Situacao linha={l} />
+                  {naSituacao?.(l)}
                 </td>
                 <td data-rotulo="">{acao(l)}</td>
               </tr>
