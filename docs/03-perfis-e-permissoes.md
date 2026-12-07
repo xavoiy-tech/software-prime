@@ -4,11 +4,11 @@ No protótipo, a pessoa logada é ligada ao seu cadastro na equipe (botão "Sou 
 
 | Perfil | Quem | Pode |
 |---|---|---|
-| **Coordenação / Gerente de projetos** (mestre) | Fernanda (Vitor também tem acesso de mestre no protótipo) | Tudo. É a **única que edita jobs e alocação** (botões de alocar, "Disponível para liberar", cancelar aprovação). Exporta dados. Usa "ver como". |
-| **Comercial** | Leonardo | Orçamentos (criar, enviar, aprovar, arquivar), clientes, **marcar job como liberado** ao cliente, emissão de nota fiscal, financeiro do job. Vê o status simplificado dos jobs. |
-| **Financeiro** | Vieira | Financeiro: faturar, receber, pagar fornecedores, financeiro do job. Recebe aviso quando um orçamento é aprovado. |
-| **Executor interno** | André, Bruna, Kaylane, Albert, Ranieri, Vitor | Vê a própria fila ("Meus serviços"), inicia, pausa e conclui as suas etapas/partes, informa palavras contadas. Só marca como concluídas as **próprias** tarefas. |
-| **Executor externo** | Tradutores externos | Não acessam o sistema no protótipo. A coordenação marca as etapas deles. |
+| **Coordenação / Gerente de projetos** (mestre) | Fernanda (Vitor também tem acesso de mestre no protótipo) | Tudo, menos liberar ao cliente jobs que não sejam dos clientes dela. É a **única que edita jobs e alocação** (botões de alocar, "Disponível para liberar", cancelar aprovação; exceção: arquivo a mais ou a menos, ver abaixo). Exporta dados. Usa "ver como". |
+| **Comercial** | Leonardo | Orçamentos (criar, enviar, aprovar, arquivar), clientes, **marcar job como liberado** ao cliente, emissão de nota fiscal, financeiro do job. Vê o status simplificado dos jobs, sem as etapas e sem quem executa. |
+| **Financeiro** | Vieira | Financeiro: faturar, receber, pagar fornecedores, financeiro do job. Recebe aviso quando um orçamento é aprovado. Sem Calendário e sem fila da equipe; altera clientes; só consulta os dados dos externos. Nos jobs vê só a situação, sem as etapas e sem quem executa. |
+| **Executor interno** | André, Bruna, Kaylane, Albert, Ranieri, Vitor | Vê a própria fila ("Meus serviços"), inicia, pausa e conclui as suas etapas/partes, informa palavras contadas. Só marca como concluídas as **próprias** tarefas. Ao abrir um serviço, vê **só a parte dele**. |
+| **Executor externo** | Tradutores externos | Não acessam o sistema (confirmado em 07/12/2026). A coordenação marca as etapas deles. |
 
 ## Regras específicas
 - A equipe administrativa (Comercial e Financeiro) não aparece nas listas de execução nem como opção de executor.
@@ -16,3 +16,12 @@ No protótipo, a pessoa logada é ligada ao seu cadastro na equipe (botão "Sou 
 - Consultor do job é sempre Leonardo ou Fernanda.
 - **Alteração de prazo**: se quem altera é o consultor do job, a mudança vale na hora. Se não, vira um pedido com aviso para o consultor, com botões Autorizar/Recusar, e o resultado volta como aviso para a coordenação. Tudo fica no histórico de prazo do job.
 - Avisos (notificações internas) por destinatário: `exec` (executor), `comercial`, `fin` (financeiro), `consultor`, `coord`.
+
+## Decisões da 1ª rodada (07/12/2026)
+Respostas da Fernanda (`gestao/tarefas/T-35.md`). Entre parênteses, a tarefa que trata de cada ponto. Onde a tabela acima difere do sistema de hoje, vale como regra a aplicar.
+
+- **Liberação ao cliente**: o comercial só libera **depois** do clique "Disponível para liberar" da coordenação. A coordenação **não** libera, exceto os jobs dos próprios clientes dela (T-84). Em aberto (2ª rodada): como identificar "os clientes dela" e quem libera os do comercial quando ele está ausente.
+- **Arquivo a mais ou a menos depois de aprovado**: corrige-se no próprio job, criando ou tirando etapas; o valor só muda depois que o cliente aprovar de novo. Podem fazer a coordenação **e o comercial** (T-77). Detalhes em aberto (2ª rodada).
+- **Executor** também pausa o próprio serviço (T-119, já no sistema) e vê só a parte dele (T-124, ainda não aplicado; falta definir na 2ª rodada o que mais ele pode ver).
+- **Comercial e financeiro** veem só a situação do job; o corte das etapas e de quem executa deve valer também no banco, não só na tela (T-125).
+- **Estornar** (recebimento, nota, pagamento a tradutor): coordenação e financeiro (T-83, T-86, T-87, T-89).

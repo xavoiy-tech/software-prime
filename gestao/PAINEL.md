@@ -107,8 +107,8 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-96 | N-64: Regras dos indicadores (Visão Geral e aba Orçamentos) | feat | 6 | dificil | concluida | [spec](tarefas/T-96.md) | #40 | 2026-12-06 |
 | T-97 | N-65: Tela Visão Geral | feat | 6 | media | concluida | [spec](tarefas/T-97.md) | #85 | 2026-12-07 |
 | T-98 | N-66: Indicadores do dia na aba Orçamentos | feat | 6 | media | concluida |  | #56 | 2026-12-06 |
-| T-99 | N-67: Tela Calendário (mês e semana) | feat | 6 | dificil | em-andamento | [spec](tarefas/T-99.md) |  | 2026-12-07 |
-| T-100 | N-68: Tela Arquivo (jobs concluídos e orçamentos arquivados) | feat | 6 | dificil | backlog | [spec](tarefas/T-100.md) |  | 2026-12-07 |
+| T-99 | N-67: Tela Calendário (mês e semana) | feat | 6 | dificil | aguardando-fernanda | [spec](tarefas/T-99.md) | #89 | 2026-12-07 |
+| T-100 | N-68: Tela Arquivo (jobs concluídos e orçamentos arquivados) | feat | 6 | dificil | planejada | [spec](tarefas/T-100.md) |  | 2026-12-07 |
 | T-101 | N-69: Menu final por perfil, página inicial e mensagens de carregamento | feat | 6 | media | backlog |  |  | 2026-12-07 |
 | T-102 | N-70: "Ver como" (coordenação vê como outra pessoa, sem gravar) | feat | 6 | muito-complexa | backlog | [spec](tarefas/T-102.md) |  | 2026-12-07 |
 | T-103 | N-71: Exportar os dados | feat | 6 | dificil | backlog | [spec](tarefas/T-103.md) |  | 2026-12-07 |
@@ -136,8 +136,10 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | backlog | [spec](tarefas/T-125.md) |  | 2026-12-07 |
 | T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | bloqueada | [spec](tarefas/T-126.md) |  | 2026-12-07 |
 | T-127 | Custo do trabalho da equipe interna | feat | 5 | dificil | bloqueada | [spec](tarefas/T-127.md) |  | 2026-12-07 |
-| T-128 | Registrar nos documentos as decisões da 1ª rodada | doc | 2 | facil | em-andamento | [spec](tarefas/T-128.md) |  | 2026-12-07 |
+| T-128 | Registrar nos documentos as decisões da 1ª rodada | doc | 2 | facil | concluida | [spec](tarefas/T-128.md) | #88 | 2026-12-07 |
 | T-129 | Cartorio em orcamento em dolar: o valor padrao em reais entra como dolar | fix | 2 | dificil | bloqueada | [spec](tarefas/T-129.md) |  | 2026-12-07 |
 | T-130 | Janela do job: falha ao reler (voltar a aba) nao pode apagar o que ainda nao foi salvo | fix | 3 | media | concluida | [spec](tarefas/T-130.md) | #86 | 2026-12-07 |
 | T-131 | Clientes, Externos e Configurações: falha ao atualizar nao pode fechar o cadastro nem apagar o digitado | fix | 1 | media | concluida | [spec](tarefas/T-131.md) | #87 | 2026-12-07 |
+| T-132 | Teste automático das telas falha às vezes no login (estabilizar) | fix | 0 | media | concluida | [spec](tarefas/T-132.md) | #90 | 2026-12-07 |
+| T-133 | Apos o login pisca 'Seu acesso nao esta ativo', e o aviso fica preso se a primeira leitura falhar | fix | 0 | media | backlog |  |  | 2026-12-07 |
 <!-- tabela:fim -->
