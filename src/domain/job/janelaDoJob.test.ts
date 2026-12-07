@@ -130,6 +130,25 @@ describe('jobDaAlocacao', () => {
     expect(linhasDaAlocacao(estadoInicial(j))[0].contagemTexto).toBe('900 palavras · 2 arq.')
   })
 
+  it('parcial da parte, marca replica_parcial e palavras por arquivo chegam à janela (T-71)', () => {
+    const intervalo = { arquivoId: 'a1', paginaDe: 1, paginaAte: 69 }
+    const etapas = [
+      etapa('trd', 'TRD', 1, {
+        replicaParcial: true,
+        partes: [parte('t1', { arquivoIds: ['a1'], parcialNumero: 1, parcialId: 'pc1', parcial: intervalo })],
+      }),
+      etapa('ass', 'ASS', 2, { replicaParcial: false }),
+      etapa('fin', 'FIN', 3),
+    ]
+    const palavras = new Map([['t1', new Map([['a1', 450]])]])
+    const j = jobDaAlocacao(entrada(etapas, { palavrasPorParte: palavras }))
+    expect(j.etapas.map((e) => e.replicaParcial)).toEqual([true, false, false])
+    expect(j.etapas[0].partes[0]).toMatchObject({ parcialNumero: 1, parcialId: 'pc1', parcial: intervalo })
+    expect(j.etapas[0].partes[0].palavrasPorArquivo?.get('a1')).toBe(450)
+    expect(j.etapas[1].partes[0]).toMatchObject({ parcialId: null, parcial: null })
+    expect(j.etapas[1].partes[0].palavrasPorArquivo).toBeUndefined()
+  })
+
   it('itens: rótulo da aba, juramentada, destinos na ordem e arquivos da fila', () => {
     const j = jobDaAlocacao(entrada([etapa('trd', 'TRD', 1), etapa('t2', 'TRD', 2, { itemId: 'i2', destinoId: 'd3' })]))
     expect(j.itens[0]).toMatchObject({
@@ -163,7 +182,11 @@ describe('jobDaAlocacao', () => {
     expect(j).toMatchObject({ liberado: true, cancelado: false, emStandBy: true, motivoStandBy: 'cliente' })
     expect(j.etapas[1].removida).toBe(true)
     const inicial = estadoInicial(j)
-    expect(mudancasDaAlocacao(inicial, inicial)).toEqual({ etapas: [], partes: [] })
+    expect(mudancasDaAlocacao(inicial, inicial)).toEqual({
+      etapas: [],
+      partes: [],
+      divisoes: { parciais: [], etapas: [] },
+    })
   })
 
   it('versão faltando é erro (a tela não manda gravação sem versão)', () => {

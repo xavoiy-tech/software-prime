@@ -17,6 +17,7 @@ import {
 } from '../executores'
 import type { CategoriaExterno, Par } from '../externos'
 import type { JobParaFila } from '../fila'
+import type { PalavrasPorParte } from '../trabalho'
 import { type DestinoDaAlocacao, type JobDaAlocacao, rotuloDaAba } from './alocacao'
 
 // ---------------------------------------------------------------------------
@@ -60,6 +61,8 @@ export interface EntradaDaAlocacao {
   exigemPalavras: ReadonlySet<string>
   /** Arquivos com palavras informadas ao concluir (linhas de `parte_arquivo_palavras`), por parte. */
   arquivosContados: ReadonlyMap<string, number>
+  /** Palavras informadas ao concluir, por arquivo, por parte (`palavrasPorParte`); dividir usa as da preparação (T-71). */
+  palavrasPorParte?: PalavrasPorParte
   /** Itens da opção aprovada, na ordem do orçamento. */
   itens: readonly ItemParaAlocacao[]
   /** Blocos do resumo (`blocosDoResumo`), para o rótulo da aba de cada item. */
@@ -93,6 +96,7 @@ export function jobDaAlocacao(e: EntradaDaAlocacao): JobDaAlocacao {
       rodada: et.rodada,
       correcao: et.correcao,
       exigePalavras: e.exigemPalavras.has(et.etapaCod),
+      replicaParcial: et.replicaParcial ?? false,
       partes: et.partes.map((p) => ({
         id: p.id,
         executorId: p.executorId,
@@ -104,11 +108,14 @@ export function jobDaAlocacao(e: EntradaDaAlocacao): JobDaAlocacao {
         atualizadoEm: versaoDe(e.versoes, p.id),
         arquivoIds: p.arquivoIds,
         parcialNumero: p.parcialNumero,
+        parcialId: p.parcialId ?? null,
+        parcial: p.parcial ?? null,
         prazo: p.prazo,
         hora: p.hora,
         palavras: p.palavras,
         palavrasContadas: p.palavrasContadas,
         arquivosContados: e.arquivosContados.get(p.id) ?? 0,
+        ...(e.palavrasPorParte?.has(p.id) ? { palavrasPorArquivo: e.palavrasPorParte.get(p.id) } : {}),
       })),
     })),
     itens: e.itens.map((it) => {

@@ -20,6 +20,17 @@
  * - A tela manda só as linhas que mudaram, com a versão lida (docs/12 §1: nada de "o último a salvar vence").
  * - Status nunca é clicável nem gravado (bug 3): as etiquetas são só informação.
  *
+ * Partes e parciais (T-71, N-39, PR A; spec gestao/tarefas/T-71.md R1 a R12, D2, D3): dividir, desfazer, remover,
+ * mover, arquivos e palavras da parte, parciais com replicação e a divisão automática ao escolher o executor. As regras
+ * de cada passo são as de partes.ts (`dividirUmPorArquivo`, `desfazerDivisao`, `removerParte`, `moverParte`,
+ * `criarParciais`, `validarPartes`); aqui elas viram estado da janela. Nada vai ao banco antes do "Salvar" (R10): a
+ * etapa cuja estrutura mudou vai inteira em `divisoes`, com a versão de todas as partes lidas (D2). Parte nova tem id
+ * provisório ("nova:1"), que sai nulo no envio; parcial nova tem chave provisória do mesmo jeito.
+ * - Desfazer uma divisão ainda não salva volta às palavras lidas da etapa (como o protótipo, que não mexia nelas); a
+ *   divisão já gravada soma as palavras das partes (T-46 R5).
+ * - A divisão automática (R2) só acontece com `definirExecutor(…, { dividir: true })`: a tela da T-70 ainda não
+ *   manda `divisoes` ao banco (PR B e C), e dividir sem gravar perderia o executor escolhido.
+ *
  * Sem dinheiro (nenhum valor entra nem sai) e sem conta de prazo (datas "AAAA-MM-DD" e horas "HH:MM" passam como
  * texto). Nenhuma sigla fixa além de REV e TRD (constantes de executores.ts); a FIN é achada por `finalizacaoSeguinte`.
  * As funções não alteram a entrada.
@@ -43,7 +54,25 @@ import {
   mesmaPessoaTrdRev,
 } from '../executores'
 import { type SituacaoDaParte, situacaoDaParte, textoDaRodada } from '../fila'
-import { type ArquivoParaDivisao, executorPrincipal, rotuloDaParte } from '../partes'
+import {
+  type ArquivoParaDivisao,
+  arquivoIdsDoRotulo,
+  criarParciais,
+  desfazerDivisao,
+  deveDividirAoEscolherExecutor,
+  dividirUmPorArquivo,
+  type EtapaParaReplicar,
+  executorPrincipal,
+  type IntervaloDaParcial,
+  type MotivoPulada,
+  moverParte,
+  type ParteDaEtapa,
+  type Resultado,
+  removerParte,
+  rotuloDaParte,
+  validarPartes,
+} from '../partes'
+import { palavrasDaPreparacao } from '../trabalho'
 
 // ---------------------------------------------------------------------------
 // Entrada (lida do banco pela tela; nomes de leitura.ts e andamento.ts)
@@ -57,6 +86,10 @@ export interface ParteDaAlocacao extends ParteParaAndamento {
   arquivoIds: string[]
   /** PC1, PC2…; nulo fora de parcial. */
   parcialNumero: number | null
+  /** job_etapa_partes.parcial_id; nulo fora de parcial. */
+  parcialId: string | null
+  /** Arquivo e páginas da parcial desta parte (T-71 R11); nulo fora de parcial. */
+  parcial: IntervaloDaParcial | null
   /** 'AAAA-MM-DD'. */
   prazo: string | null
   /** 'HH:MM'. */
@@ -67,6 +100,8 @@ export interface ParteDaAlocacao extends ParteParaAndamento {
   palavrasContadas: number | null
   /** Arquivos com palavras informadas ao concluir (linhas de parte_arquivo_palavras). */
   arquivosContados: number
+  /** Palavras informadas ao concluir, por arquivo (para dividir com as palavras da preparação, R1). */
+  palavrasPorArquivo?: ReadonlyMap<string, number>
 }
 
 export interface EtapaDaAlocacao extends EtapaParaAndamento {
@@ -79,6 +114,8 @@ export interface EtapaDaAlocacao extends EtapaParaAndamento {
   correcao: boolean
   /** tipos_etapa.exige_palavras (etapas de preparação). */
   exigePalavras: boolean
+  /** tipos_etapa.replica_parcial: recebe as parciais criadas numa etapa anterior (R8). */
+  replicaParcial: boolean
   partes: readonly ParteDaAlocacao[]
 }
 
@@ -117,12 +154,45 @@ export interface JobDaAlocacao {
 // ---------------------------------------------------------------------------
 // Estado editável
 
+/** Texto digitado que não pôde ser lido: fica no campo, com o erro, e impede salvar (`validarAlocacao`). */
+export interface CampoInvalido {
+  texto: string
+  erro: string
+}
+
 export interface ParteEditavel {
+  /** Parte nova: id provisório "nova:1", que vai nulo ao banco. */
   id: string
+  /** Parte nova: vazio. */
   atualizadoEm: string
   executorId: string | null
   prazo: string | null
   hora: string | null
+  /** Vazio = sem divisão por arquivos. */
+  arquivoIds: readonly string[]
+  /** Parcial já gravada (job_parciais.id). */
+  parcialId: string | null
+  /** Parcial nova (`EstadoDaAlocacao.parciaisNovas`). */
+  parcialChave: string | null
+  /** PC1, PC2…; nulo fora de parcial. */
+  parcialNumero: number | null
+  parcial: IntervaloDaParcial | null
+  palavras: number | null
+  /** Criada nesta janela (ainda não existe no banco). */
+  nova: boolean
+  arquivosInvalidos: CampoInvalido | null
+  palavrasInvalidas: CampoInvalido | null
+}
+
+/** Parcial criada nesta janela (ainda não existe em job_parciais). */
+export interface ParcialNova {
+  /** "nova:1"; várias etapas apontam a mesma chave quando a parcial é replicada. */
+  chave: string
+  itemId: string
+  arquivoId: string
+  numero: number
+  paginaDe: number
+  paginaAte: number
 }
 
 export interface EtapaEditavel {
@@ -140,6 +210,8 @@ export interface EstadoDaAlocacao {
   base: JobDaAlocacao
   /** Só etapas vivas (sem removidas e desfeitas), na ordem de `ordem`. */
   etapas: readonly EtapaEditavel[]
+  /** Parciais criadas nesta janela (R7); as que nenhuma parte usa não vão ao banco. */
+  parciaisNovas: readonly ParcialNova[]
 }
 
 // ---------------------------------------------------------------------------
@@ -151,6 +223,8 @@ export const NOTA_REVISOR_FINALIZA = 'O revisor também finaliza.'
 export const MSG_HORA_SEM_PRAZO = 'Informe o prazo antes da hora.'
 export const MSG_ALOCACAO_SALVA = 'Alocação salva.'
 export const MSG_ALOCACAO_ALTERADA = 'A alocação deste job foi alterada por outra pessoa. Feche e abra de novo.'
+export const MSG_PALAVRAS_INVALIDAS = 'Palavras inválidas: use um número inteiro, 0 ou mais.'
+export const MSG_ARQUIVO_INEXISTENTE = 'Esta parte aponta para um arquivo que não existe neste serviço.'
 
 // ---------------------------------------------------------------------------
 // Quem edita (R1, D7)
@@ -192,20 +266,50 @@ function baseDaEtapa(estado: EstadoDaAlocacao, id: string): EtapaDaAlocacao {
   return e
 }
 
-/** As etapas vivas com os valores da tela (ainda não salvos), na ordem atual. */
+/** Parte que ainda não existe no banco: nada começou, nada contado. */
+function parteSemHistorico(id: string): ParteDaAlocacao {
+  return {
+    id,
+    numero: 0,
+    atualizadoEm: '',
+    executorId: null,
+    executorExterno: false,
+    iniciada: false,
+    pausada: false,
+    concluida: false,
+    arquivoIds: [],
+    parcialNumero: null,
+    parcialId: null,
+    parcial: null,
+    prazo: null,
+    hora: null,
+    palavras: null,
+    palavrasContadas: null,
+    arquivosContados: 0,
+  }
+}
+
+/** As etapas vivas com os valores da tela (ainda não salvos), na ordem atual. Partes numeradas pela posição. */
 function etapasDoEstado(estado: EstadoDaAlocacao): EtapaDaAlocacao[] {
   return estado.etapas.map((ed) => {
     const b = baseDaEtapa(estado, ed.id)
-    const partes = ed.partes.map((pe): ParteDaAlocacao => {
-      const p = b.partes.find((x) => x.id === pe.id)
-      if (!p) throw new Error('Parte não encontrada neste job.')
+    const partes = ed.partes.map((pe, k): ParteDaAlocacao => {
+      const p = pe.nova ? undefined : b.partes.find((x) => x.id === pe.id)
+      if (!pe.nova && !p) throw new Error('Parte não encontrada neste job.')
+      const lida = p ?? parteSemHistorico(pe.id)
       return {
-        ...p,
+        ...lida,
+        numero: k + 1,
         executorId: pe.executorId,
         // Executor trocado na tela: o tipo só vem do cadastro; aqui não muda o status (só a coluna do executor).
-        executorExterno: pe.executorId === p.executorId ? p.executorExterno : false,
+        executorExterno: pe.executorId === lida.executorId ? lida.executorExterno : false,
         prazo: pe.prazo,
         hora: pe.hora,
+        arquivoIds: [...pe.arquivoIds],
+        parcialId: pe.parcialId,
+        parcialNumero: pe.parcialNumero,
+        parcial: pe.parcial,
+        palavras: pe.palavras,
       }
     })
     return {
@@ -219,6 +323,38 @@ function etapasDoEstado(estado: EstadoDaAlocacao): EtapaDaAlocacao[] {
 }
 
 const editavel = (e: EtapaDaAlocacao): boolean => !etapaConcluida(e) && !etapaDividida(e)
+
+const comAndamento = (e: { partes: readonly Pick<ParteDaAlocacao, 'iniciada' | 'concluida'>[] }): boolean =>
+  e.partes.some((p) => p.iniciada || p.concluida)
+
+function arquivosDoItem(estado: EstadoDaAlocacao, itemId: string): readonly ArquivoParaDivisao[] {
+  return estado.base.itens.find((i) => i.id === itemId)?.arquivos ?? []
+}
+
+/** R1, R9: etapa aberta, sem divisão, nada começou, item com 2 ou mais arquivos. */
+function podeDividirEtapa(e: EtapaDaAlocacao, arquivos: readonly ArquivoParaDivisao[]): boolean {
+  return !etapaConcluida(e) && !etapaDividida(e) && !comAndamento(e) && arquivos.length >= 2
+}
+
+/** R7, R9: etapa aberta, sem divisão, nada começou, item com pelo menos 1 arquivo. */
+function podeParciaisNaEtapa(e: EtapaDaAlocacao, arquivos: readonly ArquivoParaDivisao[]): boolean {
+  return !etapaConcluida(e) && !etapaDividida(e) && !comAndamento(e) && arquivos.length >= 1
+}
+
+/** R6, R9: etapa dividida, aberta e sem nada começado. */
+function podeDesfazerEtapa(e: EtapaDaAlocacao): boolean {
+  return etapaDividida(e) && !etapaConcluida(e) && !comAndamento(e)
+}
+
+/** Parte de etapa dividida, sem parcial e sem andamento (R3, R9). */
+function podeTrocarArquivosDa(e: EtapaDaAlocacao, p: ParteDaAlocacao): boolean {
+  return etapaDividida(e) && !etapaConcluida(e) && p.parcialNumero === null && !p.iniciada && !p.concluida
+}
+
+/** Parte de etapa dividida ainda não concluída (R3). */
+function podeTrocarPalavrasDa(e: EtapaDaAlocacao, p: ParteDaAlocacao): boolean {
+  return etapaDividida(e) && !etapaConcluida(e) && !p.concluida
+}
 
 /** A vizinha viva do mesmo item, para cima (-1) ou para baixo (1). */
 function vizinhaDoItem(vista: readonly EtapaDaAlocacao[], i: number, direcao: -1 | 1): number | null {
@@ -255,14 +391,26 @@ export function estadoInicial(job: JobDaAlocacao): EstadoDaAlocacao {
       revisaoParalela: e.revisaoParalela,
       partes: [...e.partes]
         .sort((a, b) => a.numero - b.numero)
-        .map((p) => ({
-          id: p.id,
-          atualizadoEm: p.atualizadoEm,
-          executorId: p.executorId,
-          prazo: p.prazo,
-          hora: p.hora,
-        })),
+        .map(
+          (p): ParteEditavel => ({
+            id: p.id,
+            atualizadoEm: p.atualizadoEm,
+            executorId: p.executorId,
+            prazo: p.prazo,
+            hora: p.hora,
+            arquivoIds: [...p.arquivoIds],
+            parcialId: p.parcialId,
+            parcialChave: null,
+            parcialNumero: p.parcialNumero,
+            parcial: p.parcial,
+            palavras: p.palavras,
+            nova: false,
+            arquivosInvalidos: null,
+            palavrasInvalidas: null,
+          }),
+        ),
     })),
+    parciaisNovas: [],
   }
 }
 
@@ -386,6 +534,29 @@ export interface LinhaDaParte {
   prazo: string | null
   hora: string | null
   situacao: SituacaoDaParte | 'concluida'
+  /** Criada nesta janela. */
+  nova: boolean
+  /** Campo "Arquivos" (R3): "01-03", ou o texto digitado que não foi lido; vazio na parcial e fora da divisão. */
+  arquivosTexto: string
+  erroArquivos: string | null
+  /** Parcial: PC1, PC2…; nulo fora de parcial. */
+  parcialNumero: number | null
+  /** Parcial: "págs. 1-69"; nulo fora de parcial. */
+  paginasTexto: string | null
+  /** Palavras previstas da parte. */
+  palavras: number | null
+  /** Campo "Palavras": o número, ou o texto digitado que não foi lido. */
+  palavrasDoCampo: string
+  erroPalavras: string | null
+  /** ↑ ↓ (R5): troca com a vizinha; etapa concluída não mexe. */
+  podeSubir: boolean
+  podeDescer: boolean
+  /** × (R5, R9): mais de 1 parte e esta não começou. */
+  podeRemover: boolean
+  /** Campo "Arquivos" editável (R3, R9). */
+  podeTrocarArquivos: boolean
+  /** Campo "Palavras" editável (R3). */
+  podeTrocarPalavras: boolean
 }
 
 export interface LinhaDaAlocacao {
@@ -413,6 +584,16 @@ export interface LinhaDaAlocacao {
   revisaoParalela: boolean
   /** FIN cujo executor é o da REV anterior (caixa "O revisor também finaliza"): não se escolhe na tela. */
   executorTravadoPeloRevisor: boolean
+  /** Botão "Dividir" (R1). */
+  podeDividir: boolean
+  /** Botão "Parciais" (R7). */
+  podeParciais: boolean
+  /** "Desfazer divisão" (R6). */
+  podeDesfazer: boolean
+  /** "Dividido em 3 partes · 600 palavras no total · conclui quando todas as partes estiverem feitas"; nulo sem divisão. */
+  textoDaDivisao: string | null
+  /** Avisos da divisão (R4): arquivo repetido ou sem parte, parciais sobrepostas ou além do total. Não impedem salvar. */
+  avisos: string[]
   /** Etapa sem divisão: uma parte só, com rótulo vazio. */
   partes: LinhaDaParte[]
 }
@@ -426,6 +607,41 @@ function rotuloDaParteNaLinha(
   const r = rotuloDaParte(parte, arquivos)
   if (!r) return `Parte ${parte.numero}`
   return parte.parcialNumero !== null ? r : `Doc. ${r}`
+}
+
+/** `qPartes` (l. 1573): "Dividido em N partes · X palavras no total · conclui quando todas as partes estiverem feitas". */
+function textoDaDivisaoDa(etapa: EtapaDaAlocacao): string {
+  const n = etapa.partes.length
+  const comPalavras = etapa.partes.filter((p) => p.palavras !== null)
+  const total = comPalavras.reduce((s, p) => s + (p.palavras ?? 0), 0)
+  const palavras = comPalavras.length > 0 ? ` · ${milhar(total)} palavras no total` : ''
+  return `Dividido em ${n} parte${n === 1 ? '' : 's'}${palavras} · conclui quando todas as partes estiverem feitas`
+}
+
+function paginasDoTexto(parcial: IntervaloDaParcial | null): string | null {
+  return parcial ? `págs. ${parcial.paginaDe}-${parcial.paginaAte}` : null
+}
+
+function arquivosDoCampo(pe: ParteEditavel | undefined, p: ParteDaAlocacao, arquivos: readonly ArquivoParaDivisao[]) {
+  if (pe?.arquivosInvalidos) return pe.arquivosInvalidos.texto
+  if (p.parcialNumero !== null) return ''
+  return rotuloDaParte(p, arquivos)
+}
+
+function paraParteDaEtapa(p: ParteDaAlocacao): ParteDaEtapa {
+  return {
+    id: p.id,
+    arquivoIds: [...p.arquivoIds],
+    parcialNumero: p.parcialNumero,
+    parcial: p.parcial,
+    executorId: p.executorId,
+    prazo: p.prazo,
+    hora: p.hora,
+    palavras: p.palavras,
+    iniciada: p.iniciada,
+    pausada: p.pausada,
+    concluida: p.concluida,
+  }
 }
 
 function contagemDaPreparacao(etapa: EtapaDaAlocacao, concluida: boolean): string | null {
@@ -442,6 +658,8 @@ export function linhasDaAlocacao(estado: EstadoDaAlocacao): LinhaDaAlocacao[] {
   const travadas = finsDoRevisor(vista)
   return vista.map((e, i) => {
     const item = estado.base.itens.find((x) => x.id === e.itemId)
+    const arquivos = item?.arquivos ?? []
+    const editaveis = estado.etapas[i].partes
     const concluida = etapaConcluida(e)
     const dividida = etapaDividida(e)
     const movivel = !concluida && !dividida
@@ -468,15 +686,36 @@ export function linhasDaAlocacao(estado: EstadoDaAlocacao): LinhaDaAlocacao[] {
       mostraRevisaoParalela: ehRev && !concluida && etapaAnteriorDoCodigo(vista, e, ETAPA_TRADUCAO) !== null,
       revisaoParalela: e.revisaoParalela,
       executorTravadoPeloRevisor: travadas.has(e.id),
-      partes: e.partes.map((p) => ({
-        id: p.id,
-        numero: p.numero,
-        rotulo: rotuloDaParteNaLinha(dividida, p, item?.arquivos ?? []),
-        executorId: p.executorId,
-        prazo: p.prazo,
-        hora: p.hora,
-        situacao: p.concluida ? 'concluida' : situacaoDaParte(p),
-      })),
+      podeDividir: podeDividirEtapa(e, arquivos),
+      podeParciais: podeParciaisNaEtapa(e, arquivos),
+      podeDesfazer: podeDesfazerEtapa(e),
+      textoDaDivisao: dividida ? textoDaDivisaoDa(e) : null,
+      avisos: dividida ? validarPartes(e.partes.map(paraParteDaEtapa), arquivos, []).avisos : [],
+      partes: e.partes.map((p, k) => {
+        const pe = editaveis[k]
+        return {
+          id: p.id,
+          numero: p.numero,
+          rotulo: rotuloDaParteNaLinha(dividida, p, arquivos),
+          executorId: p.executorId,
+          prazo: p.prazo,
+          hora: p.hora,
+          situacao: p.concluida ? 'concluida' : situacaoDaParte(p),
+          nova: pe?.nova ?? false,
+          arquivosTexto: dividida ? arquivosDoCampo(pe, p, arquivos) : '',
+          erroArquivos: pe?.arquivosInvalidos?.erro ?? null,
+          parcialNumero: p.parcialNumero,
+          paginasTexto: paginasDoTexto(p.parcial),
+          palavras: p.palavras,
+          palavrasDoCampo: pe?.palavrasInvalidas?.texto ?? (p.palavras === null ? '' : String(p.palavras)),
+          erroPalavras: pe?.palavrasInvalidas?.erro ?? null,
+          podeSubir: !concluida && k > 0,
+          podeDescer: !concluida && k < e.partes.length - 1,
+          podeRemover: !concluida && e.partes.length > 1 && !p.iniciada && !p.concluida,
+          podeTrocarArquivos: podeTrocarArquivosDa(e, p),
+          podeTrocarPalavras: podeTrocarPalavrasDa(e, p),
+        }
+      }),
     }
   })
 }
@@ -520,7 +759,7 @@ export function consultaDoExecutor(
 // Edição (R10, R11, R12, R13)
 
 function comEtapas(estado: EstadoDaAlocacao, etapas: readonly EtapaEditavel[]): EstadoDaAlocacao {
-  return { base: estado.base, etapas }
+  return { base: estado.base, etapas, parciaisNovas: estado.parciaisNovas }
 }
 
 /**
@@ -601,16 +840,27 @@ function mudarParte(
   return achou ? aplicarRevisorFinaliza(comEtapas(estado, etapas)) : estado
 }
 
-/** Escolhe o executor da parte. A FIN travada pelo revisor não aceita escolha (fica com o da REV). */
+/**
+ * Escolhe o executor da parte. A FIN travada pelo revisor não aceita escolha (fica com o da REV).
+ * Com `dividir` (R2, l. 1327; docs/12 §2): escolher alguém (não vazio) numa etapa aberta, sem divisão e sem
+ * andamento, de item com 2 ou mais arquivos, divide "um por arquivo" com essa pessoa (`dividirEtapa`).
+ */
 export function definirExecutor(
   estado: EstadoDaAlocacao,
   parteId: string,
   executorId: string | null,
+  opcoes: { dividir?: boolean } = {},
 ): EstadoDaAlocacao {
   const travadas = finsDoRevisor(etapasDoEstado(estado))
   const etapa = estado.etapas.find((e) => e.partes.some((p) => p.id === parteId))
   if (etapa && travadas.has(etapa.id)) return estado
-  return mudarParte(estado, parteId, (p) => ({ ...p, executorId: vazioParaNulo(executorId) }))
+  const novo = mudarParte(estado, parteId, (p) => ({ ...p, executorId: vazioParaNulo(executorId) }))
+  if (!opcoes.dividir || !etapa || vazioParaNulo(executorId) === null) return novo
+  const vista = etapasDoEstado(novo).find((e) => e.id === etapa.id)
+  if (!vista || etapaDividida(vista)) return novo
+  const arquivos = arquivosDoItem(novo, vista.itemId)
+  if (!deveDividirAoEscolherExecutor(vista.partes.map(paraParteDaEtapa), arquivos)) return novo
+  return dividirEtapa(novo, etapa.id)
 }
 
 /** Prazo da parte ('AAAA-MM-DD'; vazio = sem prazo). Sábado, domingo ou feriado são aceitos (pergunta 5). */
@@ -621,6 +871,289 @@ export function definirPrazo(estado: EstadoDaAlocacao, parteId: string, prazo: s
 /** Hora da parte ('HH:MM'; vazio = sem hora). Hora sem prazo é recusada em `validarAlocacao`. */
 export function definirHora(estado: EstadoDaAlocacao, parteId: string, hora: string | null): EstadoDaAlocacao {
   return mudarParte(estado, parteId, (p) => ({ ...p, hora: vazioParaNulo(hora) }))
+}
+
+// ---------------------------------------------------------------------------
+// Divisão e parciais (T-71 R1 a R9)
+
+/** Ids provisórios "nova:N" que não repetem os já usados no estado (partes e parciais novas). */
+function geradorDeIds(estado: EstadoDaAlocacao): () => string {
+  let n = 0
+  const ver = (id: string) => {
+    const m = /^nova:(\d+)$/.exec(id)
+    if (m) n = Math.max(n, Number(m[1]))
+  }
+  for (const e of estado.etapas) for (const p of e.partes) ver(p.id)
+  for (const pc of estado.parciaisNovas) ver(pc.chave)
+  return () => `nova:${++n}`
+}
+
+/**
+ * D3: as partes calculadas reaproveitam, pela posição, os ids das partes atuais (nenhuma começou: quem chama confere);
+ * as que sobram são novas. `chaveDe` dá a chave da parcial nova de cada parte.
+ */
+function reaproveitar(
+  atuais: readonly ParteEditavel[],
+  calculadas: readonly ParteDaEtapa[],
+  gerar: () => string,
+  chaveDe: (p: ParteDaEtapa) => string | null = () => null,
+): ParteEditavel[] {
+  return calculadas.map((c, k) => {
+    const velha = atuais[k]
+    return {
+      id: velha?.id ?? gerar(),
+      atualizadoEm: velha?.atualizadoEm ?? '',
+      nova: velha?.nova ?? true,
+      executorId: c.executorId,
+      prazo: c.prazo,
+      hora: c.hora,
+      arquivoIds: [...c.arquivoIds],
+      parcialId: null,
+      parcialChave: chaveDe(c),
+      parcialNumero: c.parcialNumero,
+      parcial: c.parcial ?? null,
+      palavras: c.palavras,
+      arquivosInvalidos: null,
+      palavrasInvalidas: null,
+    }
+  })
+}
+
+/** Troca as partes das etapas indicadas e reaplica "o revisor também finaliza". */
+function trocarPartes(
+  estado: EstadoDaAlocacao,
+  novas: ReadonlyMap<string, readonly ParteEditavel[]>,
+  parciaisNovas: readonly ParcialNova[] = estado.parciaisNovas,
+): EstadoDaAlocacao {
+  return aplicarRevisorFinaliza({
+    base: estado.base,
+    etapas: estado.etapas.map((e) => {
+      const partes = novas.get(e.id)
+      return partes ? { ...e, partes } : e
+    }),
+    parciaisNovas,
+  })
+}
+
+/** A etapa (com os valores da tela) e a posição da parte nela. */
+function ondeEstaAParte(estado: EstadoDaAlocacao, parteId: string) {
+  const i = estado.etapas.findIndex((e) => e.partes.some((p) => p.id === parteId))
+  if (i < 0) return null
+  const etapa = etapasDoEstado(estado)[i]
+  return { editavel: estado.etapas[i], etapa, k: estado.etapas[i].partes.findIndex((p) => p.id === parteId) }
+}
+
+/** Palavras informadas por arquivo em cada parte lida (para `palavrasDaPreparacao`). */
+function palavrasPorParteLida(base: JobDaAlocacao): Map<string, ReadonlyMap<string, number>> {
+  const m = new Map<string, ReadonlyMap<string, number>>()
+  for (const e of base.etapas) {
+    for (const p of e.partes)
+      if (p.palavrasPorArquivo && p.palavrasPorArquivo.size > 0) m.set(p.id, p.palavrasPorArquivo)
+  }
+  return m
+}
+
+/**
+ * Botão "Dividir" (R1; `qdiv` l. 1670-1671, `dividir` l. 556-558): uma parte por arquivo do item, com o executor, o
+ * prazo e a hora da etapa e as palavras da preparação anterior (`palavrasDaPreparacao`) ou do arquivo
+ * (`dividirUmPorArquivo`). A primeira parte fica com o id da parte atual (D3). Onde a linha não mostra o botão,
+ * devolve o mesmo estado.
+ */
+export function dividirEtapa(estado: EstadoDaAlocacao, etapaId: string): EstadoDaAlocacao {
+  const vista = etapasDoEstado(estado)
+  const i = vista.findIndex((e) => e.id === etapaId)
+  if (i < 0) return estado
+  const e = vista[i]
+  const arquivos = arquivosDoItem(estado, e.itemId)
+  if (!podeDividirEtapa(e, arquivos)) return estado
+  const exigem = new Set(estado.base.etapas.filter((x) => x.exigePalavras).map((x) => x.etapaCod))
+  const preparacao = palavrasDaPreparacao({ etapas: vista }, palavrasPorParteLida(estado.base), e.id, (c) =>
+    exigem.has(c),
+  )
+  const r = dividirUmPorArquivo(e.partes.map(paraParteDaEtapa), arquivos, preparacao)
+  if (!r.ok) return estado
+  return trocarPartes(
+    estado,
+    new Map([[etapaId, reaproveitar(estado.etapas[i].partes, r.valor, geradorDeIds(estado))]]),
+  )
+}
+
+/**
+ * "Desfazer divisão" (R6; `qjunta` l. 1670-1671, `desfazerDivisao`): 1 parte sem arquivos e sem parcial, com o primeiro
+ * executor, o maior prazo e a soma das palavras. Divisão ainda não salva volta às palavras lidas e ao id da parte
+ * lida, para que dividir e desfazer antes de salvar não mande nada ao banco. Mantém o id da primeira parte (D3).
+ */
+export function desfazerDivisaoDaEtapa(estado: EstadoDaAlocacao, etapaId: string): EstadoDaAlocacao {
+  const vista = etapasDoEstado(estado)
+  const i = vista.findIndex((e) => e.id === etapaId)
+  if (i < 0 || !podeDesfazerEtapa(vista[i])) return estado
+  const r = desfazerDivisao(vista[i].partes.map(paraParteDaEtapa))
+  if (!r.ok || r.valor.length === 0) return estado
+  const lida = baseDaEtapa(estado, etapaId)
+  const lidaSemDivisao = etapaDividida(lida) ? null : (lida.partes[0] ?? null)
+  const unica: ParteDaEtapa = {
+    ...r.valor[0],
+    arquivoIds: [],
+    parcialNumero: null,
+    parcial: null,
+    palavras: lidaSemDivisao ? lidaSemDivisao.palavras : r.valor[0].palavras,
+  }
+  const atuais = estado.etapas[i].partes
+  const primeira = atuais.find((p) => p.id === lidaSemDivisao?.id) ?? atuais[0]
+  return trocarPartes(estado, new Map([[etapaId, reaproveitar([primeira], [unica], geradorDeIds(estado))]]))
+}
+
+/** × (R5, R9; `qrmParte` l. 1672): não deixa menos de 1 parte nem remove parte iniciada ou concluída. */
+export function removerParteDaEtapa(estado: EstadoDaAlocacao, parteId: string): EstadoDaAlocacao {
+  const onde = ondeEstaAParte(estado, parteId)
+  if (!onde || etapaConcluida(onde.etapa)) return estado
+  const r = removerParte(onde.etapa.partes.map(paraParteDaEtapa), onde.k)
+  if (!r.ok) return estado
+  return trocarPartes(estado, new Map([[onde.editavel.id, onde.editavel.partes.filter((_, k) => k !== onde.k)]]))
+}
+
+/** ↑ ↓ (R5, R9; `qmvParte` l. 1664): troca com a vizinha, mesmo com parte começada. Etapa concluída não mexe. */
+export function moverParteDaEtapa(estado: EstadoDaAlocacao, parteId: string, direcao: -1 | 1): EstadoDaAlocacao {
+  const onde = ondeEstaAParte(estado, parteId)
+  if (!onde || etapaConcluida(onde.etapa)) return estado
+  const destino = onde.k + direcao
+  if (destino < 0 || destino >= onde.editavel.partes.length) return estado
+  const porId = new Map(onde.editavel.partes.map((p) => [p.id, p]))
+  const ordem = moverParte(onde.etapa.partes.map(paraParteDaEtapa), onde.k, direcao)
+  const partes = ordem.map((p) => porId.get(p.id ?? '')).filter((p): p is ParteEditavel => p !== undefined)
+  return trocarPartes(estado, new Map([[onde.editavel.id, partes]]))
+}
+
+function mudarParteSePuder(
+  estado: EstadoDaAlocacao,
+  parteId: string,
+  pode: (e: EtapaDaAlocacao, p: ParteDaAlocacao) => boolean,
+  mudar: (p: ParteEditavel) => ParteEditavel,
+): EstadoDaAlocacao {
+  const onde = ondeEstaAParte(estado, parteId)
+  if (!onde || !pode(onde.etapa, onde.etapa.partes[onde.k])) return estado
+  return mudarParte(estado, parteId, mudar)
+}
+
+/**
+ * Campo "Arquivos" da parte (R3, R4): "01-03", "1, 3", "1 a 3" (`arquivoIdsDoRotulo`). Texto que não dá para ler
+ * fica no campo com o erro e impede salvar (`validarAlocacao`). Parte de parcial, iniciada ou concluída não muda (R9).
+ */
+export function definirArquivosDaParte(estado: EstadoDaAlocacao, parteId: string, texto: string): EstadoDaAlocacao {
+  const onde = ondeEstaAParte(estado, parteId)
+  if (!onde) return estado
+  const r = arquivoIdsDoRotulo(texto, arquivosDoItem(estado, onde.etapa.itemId))
+  return mudarParteSePuder(estado, parteId, podeTrocarArquivosDa, (p) =>
+    r.ok
+      ? { ...p, arquivoIds: r.valor, arquivosInvalidos: null }
+      : { ...p, arquivosInvalidos: { texto, erro: r.erro } },
+  )
+}
+
+/** Palavras digitadas: inteiro ≥ 0 ("1200" ou "1.200"); vazio = sem palavras (R4). */
+export function lerPalavras(texto: string): Resultado<number | null> {
+  const t = String(texto ?? '').trim()
+  if (t === '') return { ok: true, valor: null }
+  if (/^\d+$/.test(t)) return { ok: true, valor: Number(t) }
+  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return { ok: true, valor: Number(t.replace(/\./g, '')) }
+  return { ok: false, erro: MSG_PALAVRAS_INVALIDAS }
+}
+
+/** Campo "Palavras" da parte (R3, R4). Texto inválido fica no campo com o erro e impede salvar. */
+export function definirPalavrasDaParte(estado: EstadoDaAlocacao, parteId: string, texto: string): EstadoDaAlocacao {
+  const r = lerPalavras(texto)
+  return mudarParteSePuder(estado, parteId, podeTrocarPalavrasDa, (p) =>
+    r.ok ? { ...p, palavras: r.valor, palavrasInvalidas: null } : { ...p, palavrasInvalidas: { texto, erro: r.erro } },
+  )
+}
+
+export interface ResultadoDasParciais {
+  estado: EstadoDaAlocacao
+  /** "2 parciais criadas." */
+  mensagem: string
+  /** Sobreposição, página além do total do arquivo e etapas seguintes que ficaram de fora por já terem começado. */
+  avisos: string[]
+  /** Etapas seguintes do mesmo grupo que não receberam as parciais, e por quê. */
+  puladas: { etapaId: string; motivo: MotivoPulada }[]
+}
+
+/**
+ * Painel "Parciais" (R7, R8; `pcPanel` l. 1546, `qpcGo` l. 1666-1669, `criarParciais`): um trecho seguido de páginas por
+ * linha, pelo menos 2; troca as partes da etapa por PC1, PC2… e, com `replicar`, também as das etapas seguintes (na
+ * ordem da tela) do mesmo item e destino cujo tipo replica parcial e que não começaram. Item com no máximo 1 destino:
+ * preparação e destino contam como o mesmo grupo. As parciais ficam no estado até o "Salvar".
+ */
+export function criarParciaisDaEtapa(
+  estado: EstadoDaAlocacao,
+  etapaId: string,
+  arquivoId: string,
+  linhas: readonly string[],
+  replicar: boolean,
+): Resultado<ResultadoDasParciais> {
+  const vista = etapasDoEstado(estado)
+  const e = vista.find((x) => x.id === etapaId)
+  if (!e) return { ok: false, erro: 'Etapa não encontrada neste job.' }
+  const arquivos = arquivosDoItem(estado, e.itemId)
+  if (etapaConcluida(e)) return { ok: false, erro: 'Esta etapa já foi concluída.' }
+  if (etapaDividida(e)) return { ok: false, erro: 'Desfaça a divisão antes de criar parciais.' }
+  if (arquivos.length === 0) return { ok: false, erro: 'Cadastre o arquivo do serviço antes de criar parciais.' }
+  const item = estado.base.itens.find((x) => x.id === e.itemId)
+  const r = criarParciais({
+    origem: e,
+    partes: e.partes.map(paraParteDaEtapa),
+    arquivoId,
+    linhas,
+    arquivos,
+    etapasSeguintes: vista.map(
+      (x): EtapaParaReplicar => ({
+        id: x.id,
+        itemId: x.itemId,
+        destinoId: x.destinoId,
+        ordem: x.ordem,
+        replicaParcial: x.replicaParcial,
+        partes: x.partes.map(paraParteDaEtapa),
+      }),
+    ),
+    replicar,
+    destinoUnico: (item?.destinos.length ?? 0) <= 1,
+  })
+  if (!r.ok) return r
+
+  const gerar = geradorDeIds(estado)
+  const novas: ParcialNova[] = r.valor.parciais.map((pc) => ({
+    chave: gerar(),
+    itemId: e.itemId,
+    arquivoId: pc.arquivoId,
+    numero: pc.numero,
+    paginaDe: pc.paginaDe,
+    paginaAte: pc.paginaAte,
+  }))
+  const chaveDe = (p: ParteDaEtapa) => novas.find((n) => n.numero === p.parcialNumero)?.chave ?? null
+  const editaveis = new Map(estado.etapas.map((x) => [x.id, x.partes]))
+  const trocas = new Map<string, ParteEditavel[]>()
+  trocas.set(e.id, reaproveitar(editaveis.get(e.id) ?? [], r.valor.partesDaEtapa, gerar, chaveDe))
+  for (const rep of r.valor.replicadas) {
+    trocas.set(rep.etapaId, reaproveitar(editaveis.get(rep.etapaId) ?? [], rep.partes, gerar, chaveDe))
+  }
+
+  const avisos = [...r.valor.avisos]
+  const fora = r.valor.puladas
+    .filter((p) => p.motivo !== 'nao_replica')
+    .map((p) => vista.find((x) => x.id === p.etapaId)?.etapaCod ?? '')
+  if (fora.length > 0) {
+    avisos.push(
+      `As parciais não foram usadas em ${fora.join(', ')}: ${fora.length === 1 ? 'essa etapa já começou' : 'essas etapas já começaram'}.`,
+    )
+  }
+  return {
+    ok: true,
+    valor: {
+      estado: trocarPartes(estado, trocas, [...estado.parciaisNovas, ...novas]),
+      mensagem: `${novas.length} parciais criadas.`,
+      avisos,
+      puladas: r.valor.puladas,
+    },
+  }
 }
 
 function marcar(
@@ -676,12 +1209,20 @@ export interface ErroDaAlocacao {
   mensagem: string
 }
 
-/** Antes de salvar: hora sem prazo. Vazio = pode salvar (o banco confere de novo). */
+/**
+ * Antes de salvar: hora sem prazo, arquivos ou palavras digitados que não foram lidos e arquivo que não existe no
+ * serviço. Vazio = pode salvar (o banco confere de novo). Arquivo repetido ou sem parte só avisa (R4).
+ */
 export function validarAlocacao(estado: EstadoDaAlocacao): ErroDaAlocacao[] {
   const erros: ErroDaAlocacao[] = []
   for (const e of estado.etapas) {
+    const ids = new Set(arquivosDoItem(estado, baseDaEtapa(estado, e.id).itemId).map((a) => a.id))
     for (const p of e.partes) {
-      if (p.hora && !p.prazo) erros.push({ etapaId: e.id, parteId: p.id, mensagem: MSG_HORA_SEM_PRAZO })
+      const erro = (mensagem: string) => erros.push({ etapaId: e.id, parteId: p.id, mensagem })
+      if (p.hora && !p.prazo) erro(MSG_HORA_SEM_PRAZO)
+      if (p.arquivosInvalidos) erro(p.arquivosInvalidos.erro)
+      else if (p.arquivoIds.some((id) => !ids.has(id))) erro(MSG_ARQUIVO_INEXISTENTE)
+      if (p.palavrasInvalidas) erro(p.palavrasInvalidas.erro)
     }
   }
   return erros
@@ -708,17 +1249,82 @@ export interface MudancaDeParte {
   prazo_hora: string | null
 }
 
-export interface MudancasDaAlocacao {
-  etapas: MudancaDeEtapa[]
-  partes: MudancaDeParte[]
+/** Parcial nova de `p_divisoes.parciais` (T-71 Plano §3). */
+export interface ParcialNovaDoEnvio {
+  chave: string
+  item_id: string
+  arquivo_id: string
+  numero: number
+  pagina_de: number
+  pagina_ate: number
 }
 
-/** Só as linhas que mudaram em relação ao que foi lido; voltar ao valor original não conta. */
+/** Parte da lista final de uma etapa em `p_divisoes.etapas`; a posição na lista é o número da parte. */
+export interface ParteDaDivisao {
+  /** Nulo = parte nova. */
+  id: string | null
+  executor_id: string | null
+  prazo: string | null
+  prazo_hora: string | null
+  palavras: number | null
+  arquivo_ids: string[]
+  parcial_id: string | null
+  parcial_chave: string | null
+}
+
+/** Etapa cuja estrutura mudou: vai inteira, com a versão de todas as partes lidas (D2). */
+export interface DivisaoDaEtapa {
+  etapa_id: string
+  lidas: { id: string; atualizado_em: string }[]
+  partes: ParteDaDivisao[]
+}
+
+export interface DivisoesDaAlocacao {
+  parciais: ParcialNovaDoEnvio[]
+  etapas: DivisaoDaEtapa[]
+}
+
+export interface MudancasDaAlocacao {
+  etapas: MudancaDeEtapa[]
+  /** Partes das etapas sem mudança de estrutura (as outras vão em `divisoes`). */
+  partes: MudancaDeParte[]
+  divisoes: DivisoesDaAlocacao
+}
+
+const mesmoConjunto = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x) => b.includes(x)) && b.every((x) => a.includes(x))
+
+/** As mesmas partes, na mesma ordem, com os mesmos arquivos, parcial e palavras (executor, prazo e hora não contam). */
+function mesmaEstrutura(lidas: readonly ParteEditavel[], atuais: readonly ParteEditavel[]): boolean {
+  return (
+    lidas.length === atuais.length &&
+    lidas.every((l, k) => {
+      const a = atuais[k]
+      return (
+        !a.nova &&
+        a.id === l.id &&
+        a.parcialChave === null &&
+        a.parcialId === l.parcialId &&
+        a.parcialNumero === l.parcialNumero &&
+        a.palavras === l.palavras &&
+        mesmoConjunto(a.arquivoIds, l.arquivoIds)
+      )
+    })
+  )
+}
+
+/**
+ * Só as linhas que mudaram em relação ao que foi lido; voltar ao valor original não conta. Etapa com a estrutura
+ * mudada (dividir, desfazer, remover, mover, arquivos, palavras, parciais) vai em `divisoes`, e as suas partes não vão
+ * em `partes`; voltar à estrutura lida não manda nada. Só vão as parciais novas que alguma parte usa.
+ */
 export function mudancasDaAlocacao(inicial: EstadoDaAlocacao, atual: EstadoDaAlocacao): MudancasDaAlocacao {
   const etapasLidas = new Map(inicial.etapas.map((e) => [e.id, e]))
   const partesLidas = new Map(inicial.etapas.flatMap((e) => e.partes.map((p) => [p.id, p] as const)))
   const etapas: MudancaDeEtapa[] = []
   const partes: MudancaDeParte[] = []
+  const divisoes: DivisaoDaEtapa[] = []
+  const chavesUsadas = new Set<string>()
   for (const e of atual.etapas) {
     const lida = etapasLidas.get(e.id)
     if (
@@ -735,6 +1341,25 @@ export function mudancasDaAlocacao(inicial: EstadoDaAlocacao, atual: EstadoDaAlo
         revisao_paralela: e.revisaoParalela,
       })
     }
+    const lidas = etapasLidas.get(e.id)?.partes ?? []
+    if (!mesmaEstrutura(lidas, e.partes)) {
+      divisoes.push({
+        etapa_id: e.id,
+        lidas: lidas.map((p) => ({ id: p.id, atualizado_em: p.atualizadoEm })),
+        partes: e.partes.map((p) => ({
+          id: p.nova ? null : p.id,
+          executor_id: p.executorId,
+          prazo: p.prazo,
+          prazo_hora: p.hora,
+          palavras: p.palavras,
+          arquivo_ids: [...p.arquivoIds],
+          parcial_id: p.parcialChave === null ? p.parcialId : null,
+          parcial_chave: p.parcialChave,
+        })),
+      })
+      for (const p of e.partes) if (p.parcialChave !== null) chavesUsadas.add(p.parcialChave)
+      continue
+    }
     for (const p of e.partes) {
       const lp = partesLidas.get(p.id)
       if (lp && lp.executorId === p.executorId && lp.prazo === p.prazo && lp.hora === p.hora) continue
@@ -747,9 +1372,19 @@ export function mudancasDaAlocacao(inicial: EstadoDaAlocacao, atual: EstadoDaAlo
       })
     }
   }
-  return { etapas, partes }
+  const parciais = atual.parciaisNovas
+    .filter((pc) => chavesUsadas.has(pc.chave))
+    .map((pc) => ({
+      chave: pc.chave,
+      item_id: pc.itemId,
+      arquivo_id: pc.arquivoId,
+      numero: pc.numero,
+      pagina_de: pc.paginaDe,
+      pagina_ate: pc.paginaAte,
+    }))
+  return { etapas, partes, divisoes: { parciais, etapas: divisoes } }
 }
 
 export function semMudancas(m: MudancasDaAlocacao): boolean {
-  return m.etapas.length === 0 && m.partes.length === 0
+  return m.etapas.length === 0 && m.partes.length === 0 && m.divisoes.etapas.length === 0
 }
