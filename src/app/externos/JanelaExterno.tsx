@@ -1,4 +1,5 @@
 import { type FormEvent, useId, useMemo, useState } from 'react'
+import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import {
   Autocompletar,
   Botao,
@@ -72,7 +73,8 @@ export function JanelaExterno({ externo, externos, aoFechar }: Props) {
   const prioridades = usePrioridades(externo?.id ?? null, podeEditar)
 
   const consultas = [idiomas, formas, etapas, sensiveis, prioridades]
-  const falhou = consultas.some((c) => c.isError)
+  // Releitura que falha não desmonta o que está sendo preenchido (T-131).
+  const falhou = falhouAoCarregar(consultas)
   const pronto = !!idiomas.data && !!formas.data && !!etapas.data && !sensiveis.isLoading && !prioridades.isLoading
 
   return (
@@ -93,6 +95,7 @@ export function JanelaExterno({ externo, externos, aoFechar }: Props) {
           podeEditar={podeEditar}
           verSensiveis={verSensiveis}
           aoFechar={aoFechar}
+          desatualizado={consultas.some((c) => c.isError)}
         />
       )}
     </Janela>
@@ -110,6 +113,8 @@ interface FormularioProps {
   podeEditar: boolean
   verSensiveis: boolean
   aoFechar: () => void
+  /** A última atualização automática falhou: o que está na tela pode estar atrasado. */
+  desatualizado: boolean
 }
 
 function SeletorIdioma({
@@ -161,6 +166,7 @@ function Formulario({
   podeEditar,
   verSensiveis,
   aoFechar,
+  desatualizado,
 }: FormularioProps) {
   const { avisar } = useAviso()
   const salvar = useSalvarExterno()
@@ -483,6 +489,12 @@ function Formulario({
 
         <CampoAreaTexto rotulo="Observações" rows={3} value={obs} onChange={(e) => setObs(e.target.value)} />
       </fieldset>
+
+      {desatualizado && (
+        <p className="aviso-texto" role="status">
+          Não foi possível atualizar o cadastro.{podeEditar && ' O que você preencheu continua aqui.'}
+        </p>
+      )}
 
       {erros.length > 0 && (
         <div role="alert">

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ROTULO_PERFIL, SEM_ACESSO } from '@/app/equipe/rotulos'
+import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import { Botao, type Coluna, Etiqueta, Tabela, useAviso } from '@/app/ui'
 import { type SituacaoLogin, situacaoLogin } from '@/domain/logins'
 import { useAuth } from '@/lib/auth'
@@ -28,7 +29,8 @@ export function Acessos() {
   const [aberto, setAberto] = useState<{ modo: ModoFormLogin; pessoa: PessoaAcesso } | null>(null)
   const [reativando, setReativando] = useState<string | null>(null)
 
-  if (pessoas.isError) return <p className="erro">Não foi possível carregar a equipe.</p>
+  // Só a falta do dado tira a tela (e a janela de login junto); releitura que falha vira aviso (T-131).
+  if (falhouAoCarregar([pessoas])) return <p className="erro">Não foi possível carregar a equipe.</p>
   if (!pessoas.data || !eu) return null
 
   async function reativar(p: PessoaAcesso) {
@@ -108,6 +110,11 @@ export function Acessos() {
       <div className="cabecalho-tela">
         <h1>Acessos</h1>
       </div>
+      {pessoas.isError && (
+        <p className="erro" role="alert">
+          Não foi possível atualizar a equipe.
+        </p>
+      )}
       <section className="card bloco">
         <Tabela colunas={colunas} linhas={pessoas.data} chave={(p) => p.id} vazio="Ninguém cadastrado." />
       </section>

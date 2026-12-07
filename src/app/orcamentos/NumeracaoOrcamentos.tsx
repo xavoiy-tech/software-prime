@@ -7,6 +7,7 @@ import {
   type TipoDeNumero,
 } from '@/domain/numeracao'
 import { useAjustarNumeracao, useNumeracao } from '@/lib/listaOrcamentos'
+import { falhouAoCarregar } from './formulario/carregamento'
 
 /** "Próximo orçamento: N · próximo job: M" ao lado das abas (só coordenação e comercial leem a numeração). */
 export function ProximosNumeros() {
@@ -36,7 +37,8 @@ export function NumeracaoOrcamentos() {
   const [digitado, setDigitado] = useState<Partial<Record<TipoDeNumero, string>>>({})
   const [erros, setErros] = useState<Erros>({})
 
-  if (numeracao.isError) return <p className="erro">Não foi possível carregar a numeração.</p>
+  // Releitura que falha não apaga o número digitado (T-131).
+  if (falhouAoCarregar([numeracao])) return <p className="erro">Não foi possível carregar a numeração.</p>
   if (!numeracao.data) return null
   const n = numeracao.data
   const valor = (tipo: TipoDeNumero) => digitado[tipo] ?? String(n.ultimo[tipo])
@@ -78,6 +80,11 @@ export function NumeracaoOrcamentos() {
         O número do orçamento nasce quando ele é criado, e o do job quando o orçamento é aprovado. Ajuste aqui o último
         número usado.
       </p>
+      {numeracao.isError && (
+        <p className="erro" role="alert">
+          Não foi possível atualizar a numeração.
+        </p>
+      )}
       <GradeFormulario>
         <CampoTexto
           rotulo="Último nº de orçamento usado"
