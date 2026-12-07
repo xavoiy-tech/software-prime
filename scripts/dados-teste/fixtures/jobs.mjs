@@ -1,4 +1,4 @@
-// Jobs de teste (T-60, Plano §10): os 10 casos de borda do banco do job, sobre os orçamentos ORCAMENTOS_DE_JOBS
+// Jobs de teste (T-60, Plano §10): os 10 casos de borda do banco do job e o job 111 de "Meus serviços" (T-79), sobre os orçamentos ORCAMENTOS_DE_JOBS
 // (fixtures/orcamentos.mjs). Nada real: pessoas, clientes e orçamentos são os de teste. Referências simbólicas,
 // resolvidas pelo bloco:
 //   orcamento: 'orc-jNN'                        → orçamento de teste (id_legado 'teste:orc-jNN')
@@ -8,6 +8,15 @@
 // Números baixos (101+), longe da numeração real (D11). Instantes em UTC: 12:00 em São Paulo = 15:00Z.
 
 const COORD = 'pessoa:eq-01'
+/** A pessoa do login `teste.executor`. */
+const EXECUTOR = 'pessoa:eq-07'
+
+/** Data de São Paulo a `n` dias de hoje: semear de novo traz os prazos do job 111 para a data atual. */
+function emDias(n) {
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+  const [ano, mes, dia] = hoje.split('-').map(Number)
+  return new Date(Date.UTC(ano, mes - 1, dia + n, 12)).toISOString().slice(0, 10)
+}
 
 function job(chave, numero, orcamento, p = {}) {
   return {
@@ -93,6 +102,15 @@ const feita = (executor, de, ate, p = {}) =>
       { tipo: 'iniciar', em: de },
       { tipo: 'concluir', em: ate },
     ],
+    ...p,
+  })
+
+/** Parte iniciada por `executor` e ainda aberta. */
+const andando = (executor, p = {}) =>
+  parte({
+    executor,
+    iniciada_em: '2026-12-05T13:30:00Z',
+    eventos: [{ tipo: 'iniciar', em: '2026-12-05T13:30:00Z' }],
     ...p,
   })
 
@@ -306,6 +324,63 @@ export const JOBS = [
             eventos: [{ tipo: 'concluir', em: '2026-12-05T15:00:00Z', por: COORD }],
           }),
         ],
+      }),
+    ],
+  }),
+
+  // 11. "Meus serviços" (T-79), tudo do `teste.executor`: preparação iniciada com 3 arquivos (janela de palavras) e
+  //     com 1 arquivo (campo na linha), tradução inteira com 3 arquivos, parte pausada, parte com prioridade e uma
+  //     revisão aguardando. Uma cadeia por serviço, para um não segurar o outro.
+  job('job-11', 111, 'orc-j11', {
+    aprovado_em: '2026-12-05T13:00:00Z',
+    prazo_tipo: 'fatal',
+    prazo: emDias(4),
+    prazo_hora: '18:00',
+    prazo_cliente: emDias(5),
+    etapas: [
+      etapa('e1', 1, 'PR JUR', { destino: null, partes: [andando(EXECUTOR, { prazo: emDias(0) })] }),
+      etapa('e2', 2, 'TRD', { partes: [parte({ executor: 'pessoa:eq-08', prazo: emDias(2) })] }),
+      etapa('e3', 3, 'PR SIM', {
+        item: 'i2',
+        destino: null,
+        cadeia: 2,
+        partes: [andando(EXECUTOR, { prazo: emDias(0), prazo_hora: '17:00' })],
+      }),
+      etapa('e4', 4, 'TRD', {
+        item: 'i3',
+        destino: 'd3',
+        cadeia: 3,
+        partes: [parte({ executor: EXECUTOR, prazo: emDias(1) })],
+      }),
+      etapa('e5', 5, 'REV', {
+        item: 'i3',
+        destino: 'd3',
+        cadeia: 3,
+        partes: [parte({ executor: EXECUTOR, prazo: emDias(3) })],
+      }),
+      etapa('e6', 6, 'TRD', {
+        item: 'i4',
+        destino: 'd4',
+        cadeia: 4,
+        partes: [
+          parte({
+            executor: EXECUTOR,
+            prazo: emDias(1),
+            palavras: 1000,
+            iniciada_em: '2026-12-05T14:00:00Z',
+            pausada: true,
+            eventos: [
+              { tipo: 'iniciar', em: '2026-12-05T14:00:00Z' },
+              { tipo: 'pausar', em: '2026-12-05T16:00:00Z' },
+            ],
+          }),
+        ],
+      }),
+      etapa('e7', 7, 'REV', {
+        item: 'i5',
+        destino: 'd5',
+        cadeia: 5,
+        partes: [parte({ executor: EXECUTOR, prazo: emDias(0), priorizada_em: '2026-12-05T17:00:00Z' })],
       }),
     ],
   }),
