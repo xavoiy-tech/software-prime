@@ -122,4 +122,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-111 | Instruções base: relatórios curtos ao desenvolvedor, só o que tem impacto no negócio | doc | 0 | facil | concluida |  | #36 | 2026-12-06 |
 | T-112 | Botão Orçamento e-mail (texto do e-mail do orçamento na janela do orçamento) | feat | 2 | media | concluida |  | #52 | 2026-12-06 |
 | T-113 | Registrar nas instruções as autorizações permanentes do desenvolvedor | doc |  | facil | concluida | [spec](tarefas/T-113.md) | #59 | 2026-12-07 |
+| T-114 | Checagem de permissões falha quando duas rodam ao mesmo tempo | fix | 1 | media | em-andamento |  |  | 2026-12-07 |
 <!-- tabela:fim -->
