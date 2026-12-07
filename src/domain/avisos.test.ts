@@ -84,6 +84,9 @@ describe('há quanto tempo', () => {
     expect(haQuantoTempo('2026-12-04T15:30:00Z', agora)).toBe('04/12/2026 12:30')
     expect(haQuantoTempo('lixo', agora)).toBe('')
   })
+  it('virada do dia usa o fuso de São Paulo', () => {
+    expect(haQuantoTempo('2026-12-05T02:30:00Z', agora)).toBe('04/12/2026 23:30')
+  })
 })
 
 describe('frases', () => {
@@ -96,6 +99,11 @@ describe('frases', () => {
   it('aprovado nunca mostra valor ao executor', () => {
     const f = frasePorAviso(aviso({ valor: 99, moeda: 'BRL' }), { ocultarValor: true })
     expect(f.corpo).toBe('foi aprovado')
+  })
+  it('aprovado com valor zero não mostra valor; USD usa o símbolo da moeda', () => {
+    expect(frasePorAviso(aviso({ valor: 0, moeda: 'BRL' })).corpo).toBe('foi aprovado')
+    expect(frasePorAviso(aviso({ valor: 10, moeda: 'USD' })).corpo).toContain('10,00')
+    expect(frasePorAviso(aviso({ valor: 10, moeda: 'USD' })).corpo).not.toContain('R$')
   })
   it('disponível usa etapa e documentos', () => {
     const f = frasePorAviso(aviso({ tipo: 'disp', etapaCod: 'TRD', dados: { documentos: ['PC1', 'PC2'] } }))

@@ -35,12 +35,12 @@ export function Sino({ pessoa }: { pessoa: PessoaLogada }) {
         </svg>
         {rotulo && <span className="sino-n">{rotulo}</span>}
       </button>
-      {aberta && <ListaAvisos pessoa={pessoa} aoFechar={() => setAberta(false)} />}
+      {aberta && <ListaAvisos pessoa={pessoa} novos={novos} aoFechar={() => setAberta(false)} />}
     </>
   )
 }
 
-function ListaAvisos({ pessoa, aoFechar }: { pessoa: PessoaLogada; aoFechar: () => void }) {
+function ListaAvisos({ pessoa, novos, aoFechar }: { pessoa: PessoaLogada; novos: number; aoFechar: () => void }) {
   const avisos = useAvisos(true)
   const marcar = useMarcarLidos()
   const lista = avisos.data ?? []
@@ -102,7 +102,10 @@ function ListaAvisos({ pessoa, aoFechar }: { pessoa: PessoaLogada; aoFechar: () 
         </p>
       )}
       <div className="acoes">
-        <Botao disabled={contarNaoLidos(lista) === 0 || marcar.isPending} onClick={() => marcar.mutate(undefined)}>
+        <Botao
+          disabled={(contarNaoLidos(lista) === 0 && novos === 0) || marcar.isPending}
+          onClick={() => marcar.mutate(undefined)}
+        >
           Marcar todos como lidos
         </Botao>
       </div>
