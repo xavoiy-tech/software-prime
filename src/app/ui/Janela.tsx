@@ -7,6 +7,8 @@ export interface JanelaProps {
   aoFechar: () => void
   titulo: ReactNode
   children: ReactNode
+  /** Há mudança não salva que não passou por campo (ex.: botões ↑↓): o Esc avisa antes de fechar. */
+  alterado?: boolean
 }
 
 const CAMPOS = 'input:not([type=hidden]),textarea,select'
@@ -22,7 +24,7 @@ function foraDaCaixa(d: HTMLDialogElement, e: MouseEvent): boolean {
  * Fecha pelo botão "Fechar". Esc fecha, mas se algo foi digitado o primeiro Esc só avisa
  * e o segundo fecha. Clique fora fecha só janela sem formulário.
  */
-export function Janela({ aberta, aoFechar, titulo, children }: JanelaProps) {
+export function Janela({ aberta, aoFechar, titulo, children, alterado: alteradoPorFora = false }: JanelaProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const anterior = useRef<HTMLElement | null>(null)
   const alterado = useRef(false)
@@ -55,7 +57,7 @@ export function Janela({ aberta, aoFechar, titulo, children }: JanelaProps) {
   )
 
   function apertarEsc() {
-    if (esc.current.apertar(alterado.current) === 'fechar') {
+    if (esc.current.apertar(alterado.current || alteradoPorFora) === 'fechar') {
       aoFechar()
       return
     }

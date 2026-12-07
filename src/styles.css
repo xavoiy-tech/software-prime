@@ -1227,6 +1227,65 @@ textarea[aria-invalid="true"] {
   color: var(--late);
 }
 
+/* Janela do job (T-70) */
+.aloc-status {
+  display: grid;
+  gap: 4px;
+}
+.aloc-status p {
+  margin: 0;
+}
+.aloc-linhas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.aloc-item {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.aloc-linha {
+  display: grid;
+  grid-template-columns: minmax(130px, 1.2fr) minmax(180px, 2fr) 10em 7em 4.5em;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 3px 0;
+}
+.aloc-parte {
+  padding-left: 18px;
+}
+.aloc-etapa {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.aloc-resto {
+  grid-column: 2 / -1;
+}
+.aloc-campo {
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 14.5px;
+}
+.aloc-hora {
+  display: grid;
+  gap: 2px;
+}
+.aloc-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  padding-top: 2px;
+  font-size: 14px;
+}
+@media (max-width: 720px) {
+  .aloc-linha {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
 /* Faixa de indicadores do dia (aba Orçamentos) */
 .indicadores {
   display: grid;
