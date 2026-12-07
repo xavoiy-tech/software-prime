@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { IdiomaRaro } from '@/domain/executores'
 import type { MudancasDaAlocacao } from '@/domain/job/alocacao'
+import { type AcaoDeConclusao, acoesParaOEnvio } from '@/domain/job/conclusao'
 import type { ItemParaAlocacao } from '@/domain/job/janelaDoJob'
 import type {
   EntradaLeituraJob,
@@ -44,7 +45,7 @@ const SELECAO_JOB =
 const SELECAO_JOB_UM =
   `*, orcamentos(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
   'prazo_historico(id, de_data, de_hora, para_data, para_hora, motivo, situacao, solicitado_em), ' +
-  'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id))), ' +
+  'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id, palavras))), ' +
   'job_parciais(*)'
 
 export interface JobDoBanco {
@@ -214,6 +215,11 @@ export interface JobDoResumo extends JobDoBanco {
   versoes: Map<string, string>
   /** Arquivos com palavras informadas ao concluir (`parte_arquivo_palavras`), por parte. */
   arquivosContados: Map<string, number>
+  /** Essas palavras, por arquivo, por parte (T-72). */
+  palavrasPorParte: Map<string, Map<string, number>>
+  /** `concluida_em` e `concluida_por` das partes concluídas, por id da parte (T-72). */
+  concluidasEm: Map<string, string>
+  concluidasPor: Map<string, string>
   /** Itens da opção aprovada com os destinos (id, idioma, fornecedor cotado), para a lista de executores. */
   itensDaAlocacao: ItemParaAlocacao[]
   /** Períodos de stand by, abertos e encerrados (T-73). */
@@ -229,7 +235,8 @@ type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
     atualizado_em: string
     job_etapa_partes: (LinhaDoBanco['job_etapas'][number]['job_etapa_partes'][number] & {
       atualizado_em: string
-      parte_arquivo_palavras: { arquivo_id: string | null }[]
+      concluida_por: string | null
+      parte_arquivo_palavras: { arquivo_id: string | null; palavras: number }[]
     })[]
   })[]
   aprovado_em: string
@@ -321,15 +328,28 @@ export async function lerJob(jobId: string): Promise<JobDoResumo | null> {
   }
 }
 
-/** O que só a janela do job usa: versões, contagem por arquivo e os destinos dos itens aprovados. */
-function paraAlocacao(l: LinhaDoResumo): Pick<JobDoResumo, 'versoes' | 'arquivosContados' | 'itensDaAlocacao'> {
+type DaAlocacao = Pick<
+  JobDoResumo,
+  'versoes' | 'arquivosContados' | 'palavrasPorParte' | 'concluidasEm' | 'concluidasPor' | 'itensDaAlocacao'
+>
+
+/** O que só a janela do job usa: versões, contagem por arquivo, conclusões e os destinos dos itens aprovados. */
+function paraAlocacao(l: LinhaDoResumo): DaAlocacao {
   const versoes = new Map<string, string>()
   const arquivosContados = new Map<string, number>()
+  const palavrasPorParte = new Map<string, Map<string, number>>()
+  const concluidasEm = new Map<string, string>()
+  const concluidasPor = new Map<string, string>()
   for (const e of l.job_etapas) {
     versoes.set(e.id, e.atualizado_em)
     for (const p of e.job_etapa_partes) {
       versoes.set(p.id, p.atualizado_em)
-      arquivosContados.set(p.id, (p.parte_arquivo_palavras ?? []).length)
+      const contagens = p.parte_arquivo_palavras ?? []
+      arquivosContados.set(p.id, contagens.length)
+      const porArquivo = new Map(contagens.flatMap((w) => (w.arquivo_id ? [[w.arquivo_id, w.palavras] as const] : [])))
+      if (porArquivo.size > 0) palavrasPorParte.set(p.id, porArquivo)
+      if (p.concluida_em) concluidasEm.set(p.id, p.concluida_em)
+      if (p.concluida_por) concluidasPor.set(p.id, p.concluida_por)
     }
   }
   const opcao = (l.orcamentos.orcamento_opcoes ?? []).find((o) => o.id === l.opcao_id)
@@ -348,7 +368,7 @@ function paraAlocacao(l: LinhaDoResumo): Pick<JobDoResumo, 'versoes' | 'arquivos
         })),
       }),
     )
-  return { versoes, arquivosContados, itensDaAlocacao }
+  return { versoes, arquivosContados, palavrasPorParte, concluidasEm, concluidasPor, itensDaAlocacao }
 }
 
 /** Códigos dos tipos de etapa que exigem palavras ao concluir (etapas de preparação). */
@@ -398,6 +418,22 @@ export async function salvarAlocacao(jobId: string, mudancas: MudancasDaAlocacao
 /** As recusas das funções do banco já vêm em português. */
 function recusar(error: { code?: string; message?: string } | null): void {
   if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
+}
+
+/**
+ * O que a coordenação marcou, desmarcou e corrigiu na janela (T-72): `salvar_conclusoes` grava tudo ou nada e devolve
+ * quantas concluiu (uma parte que outra pessoa acabou de concluir é ignorada e não entra na conta).
+ */
+export async function salvarConclusoes(
+  jobId: string,
+  acoes: readonly AcaoDeConclusao[],
+): Promise<{ concluidas: number }> {
+  const { data, error } = await supabase.rpc('salvar_conclusoes', {
+    p_job_id: jobId,
+    p_acoes: acoesParaOEnvio(acoes) as unknown as never,
+  })
+  recusar(error)
+  return data as unknown as { concluidas: number }
 }
 
 // Stand by (T-73): o banco confere quem, quando e os valores "de"; as datas novas vêm de src/domain/job/standby.ts.

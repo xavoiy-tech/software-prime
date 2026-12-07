@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Botao, Etiqueta, EtiquetaEtapa, Janela, Prazo, useAviso } from '@/app/ui'
 import { type StatusJob, statusDoJob } from '@/domain/andamento'
 import { type Calendario, hoje } from '@/domain/diasUteis'
@@ -17,7 +17,6 @@ import {
   definirPrazo,
   type EstadoDaAlocacao,
   estadoInicial,
-  estadoParaAndamento,
   etapaNaAba,
   etiquetasDeStatus,
   FRASE_STATUS_AUTOMATICO,
@@ -36,6 +35,25 @@ import {
   validarAlocacao,
 } from '@/domain/job/alocacao'
 import {
+  type AcaoDeConclusao,
+  acoesDeConclusao,
+  andamentoComMarcas,
+  avisoDeJaConcluidas,
+  type ContextoDaConclusao,
+  caixaDaEtapaDividida,
+  caixaDaParte,
+  camposDaConclusao,
+  comMarca,
+  conferirAntesDeEnviar,
+  continuaParado,
+  digitadoDasAcoes,
+  type Marcas,
+  MSG_PARTE_ALTERADA,
+  marcasDepoisDaEdicao,
+  marcasDepoisDaLeitura,
+  TEXTO_DAS_CAIXAS,
+} from '@/domain/job/conclusao'
+import {
   dadosDosExecutores,
   jobDaAlocacao,
   listaDaParte,
@@ -44,7 +62,9 @@ import {
 } from '@/domain/job/janelaDoJob'
 import { nomeDaPasta } from '@/domain/job/jobCriado'
 import { jobParaFila } from '@/domain/job/leitura'
+import type { PalavrasDigitadas } from '@/domain/job/meusServicos'
 import { blocosDoResumo } from '@/domain/job/resumo'
+import { avisoDaParada, type Parada, parada, pararPeloStandBy, passosDoSalvar } from '@/domain/job/salvarDaJanela'
 import {
   acaoDoStandBy,
   erroDoStandBy,
@@ -53,7 +73,12 @@ import {
   planoDeSaida,
   podeMexerNoStandBy,
   prorrogacaoDisponivel,
+  STANDBY_ENCERRADO,
+  type StandByNaJanela,
+  type StandByRelido,
   situacaoDoStandBy,
+  standByAoAbrir,
+  standByDepoisDaLeitura,
 } from '@/domain/job/standby'
 import { type CatalogoIdiomas, nomeDoIdioma } from '@/domain/orcamento/item'
 import { useAuth } from '@/lib/auth'
@@ -69,12 +94,15 @@ import {
   prorrogarStandBy,
   sairStandBy,
   salvarAlocacao,
+  salvarConclusoes,
   useEtapasQueExigemPalavras,
   useIdiomasRaros,
   useJob,
   useTiposDeEtapa,
 } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { useReler } from '@/lib/meusServicos'
+import { ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
 import { BlocoStandBy } from './BlocoStandBy'
 import { LinhaDaEtapa } from './LinhaDaEtapa'
 import { Bloco, Campo } from './ResumoDoJob'
@@ -88,8 +116,9 @@ interface Props {
 /**
  * Janela do job (T-70, N-38): a coordenação escolhe executor, prazo e hora de cada etapa, muda a ordem, marca "o
  * revisor também finaliza" e "revisão em paralelo", e salva só o que mudou (`salvar_alocacao` confere a versão de
- * cada linha: nada de "o último a salvar vence"). Também deixa o job em stand by e o tira (T-73). Job liberado ou
- * cancelado abre só para ver. As regras ficam em `alocacao.ts` e `standby.ts`; aqui só se desenha e se chama.
+ * cada linha: nada de "o último a salvar vence"). Também deixa o job em stand by e o tira (T-73) e marca, desmarca e
+ * corrige as etapas concluídas, com as palavras obrigatórias (T-72). Job liberado ou cancelado abre só para ver. As
+ * regras ficam em `alocacao.ts`, `conclusao.ts` e `standby.ts`; aqui só se desenha e se chama.
  */
 export function JanelaDoJob({ jobId, aoFechar }: Props) {
   const job = useJob(jobId, true)
@@ -161,6 +190,7 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
           versoes: lido.versoes,
           exigemPalavras,
           arquivosContados: lido.arquivosContados,
+          palavrasPorParte: lido.palavrasPorParte,
           itens: lido.itensDaAlocacao,
           blocos,
         })
@@ -209,6 +239,16 @@ interface Foto {
   historico: JobDoResumo['historicoDePrazo']
   /** Prazo de entrega, para o botão "Prorrogar". */
   prazo: string | null
+  /** Quando e por quem cada parte foi concluída, por id da parte. */
+  concluidasEm: JobDoResumo['concluidasEm']
+  concluidasPor: JobDoResumo['concluidasPor']
+}
+
+/** O job lido de novo e o que a janela passa a editar. */
+interface Releitura {
+  lido: JobDoResumo
+  foto: Foto
+  standBy: StandByRelido
 }
 
 const MSG_RELEITURA = 'A gravação foi feita, mas não foi possível reler o job. Feche e abra de novo.'
@@ -240,6 +280,8 @@ function Conteudo({
       periodos: lido.periodosDeStandBy,
       historico: lido.historicoDePrazo,
       prazo: lido.job.prazo,
+      concluidasEm: lido.concluidasEm,
+      concluidasPor: lido.concluidasPor,
     }
   }
 
@@ -262,15 +304,47 @@ function Conteudo({
   const cal: Calendario | undefined = calendario.pronto ? calendario.calendario : undefined
   const standBy = situacaoDoStandBy(foto.periodos)
   const periodoAberto = foto.periodos.find((p) => p.id === standBy.periodoId)
-  const [marcado, setMarcado] = useState(standBy.emStandBy)
-  const [motivo, setMotivo] = useState(standBy.motivoStandBy ?? '')
+  // Caixa e motivo com o que a pessoa viu gravado; a cópia em `standByRef` vale no meio de um Salvar.
+  const [naJanela, setNaJanela] = useState(() => standByAoAbrir(standBy))
+  const standByRef = useRef(naJanela)
+  const { marcado, motivo } = naJanela
+  function mudarStandBy(novo: StandByNaJanela) {
+    standByRef.current = novo
+    setNaJanela(novo)
+  }
   const [erroMotivo, setErroMotivo] = useState<string | null>(null)
   const blocoDoStandBy = useRef<HTMLElement>(null)
-  const acao = acaoDoStandBy(standBy, marcado, motivo)
+  const acao = acaoDoStandBy(naJanela.visto, marcado, motivo)
 
   const editavel = podeEditarAlocacao(perfil, base)
   const mexeNoStandBy = podeMexerNoStandBy(perfil, base)
-  const vista = estadoParaAndamento(atual)
+  const pessoasPorId = new Map(dados.pessoas.map((p) => [p.id, p]))
+
+  // Marcas e palavras ficam fora do estado da alocação: sobrevivem à releitura e a um erro ao salvar.
+  const [marcas, setMarcas] = useState<Marcas>(() => new Map())
+  const [digitado, setDigitado] = useState<PalavrasDigitadas>({})
+  const [campoComErro, setCampoComErro] = useState<string | null>(null)
+  const [focar, setFocar] = useState<{ chave: string } | null>(null)
+  const raiz = useRef<HTMLDivElement>(null)
+  const relerServicos = useReler()
+  useEffect(() => {
+    if (focar) raiz.current?.querySelector<HTMLInputElement>(`[data-chave="${focar.chave}"]`)?.focus()
+  }, [focar])
+
+  function contextoDe(f: Foto, caixaMarcada: boolean): ContextoDaConclusao {
+    return {
+      perfil,
+      pessoaId: pessoa?.id ?? null,
+      pessoas: pessoasPorId,
+      parado: continuaParado(situacaoDoStandBy(f.periodos).emStandBy, caixaMarcada),
+      concluidasEm: f.concluidasEm,
+    }
+  }
+  const contexto = contextoDe(foto, marcado)
+  const pedido = acoesDeConclusao(inicial, atual, marcas, digitado, contexto)
+
+  // R5: o status e a caixa da etapa já mostram o que o "Salvar" vai deixar.
+  const vista = andamentoComMarcas(inicial, atual, marcas, contexto)
   const status = statusDoJob(vista)
   const etiquetas = etiquetasDeStatus(vista.etapas, ordemPadrao, base.itens.length)
   const notaStatus = notaDoStatus(status)
@@ -278,8 +352,8 @@ function Conteudo({
   const aviso = avisoMesmaPessoa(atual)
   const erros = new Map(validarAlocacao(atual).map((e) => [e.parteId, e.mensagem]))
   // Mudança só por botão (↑↓) também conta: o Esc avisa antes de perder o que não foi salvo.
-  const alterado = !semMudancas(mudancasDaAlocacao(aberto, atual)) || acao !== 'nada'
-  const pessoasPorId = new Map(dados.pessoas.map((p) => [p.id, p]))
+  const alterado =
+    !semMudancas(mudancasDaAlocacao(aberto, atual)) || acao !== 'nada' || !pedido.ok || pedido.valor.length > 0
   const pasta = nomeDaPasta(job.numero, job.orcamento.numero ?? job.orcamento.numeroLegado ?? '', clienteNome || null)
 
   /** O que o botão "Prorrogar" faria no dia; nulo = sem botão. */
@@ -289,9 +363,36 @@ function Conteudo({
     return prorrogacaoDisponivel({ inicio, prorrogados, hoje: dia, cal, prazo: foto.prazo })
   }
 
-  function mudar(f: (e: EstadoDaAlocacao) => EstadoDaAlocacao) {
+  function limparErro() {
     setErro(null)
-    setAtual((e) => f(e))
+    setCampoComErro(null)
+  }
+
+  function mudar(f: (e: EstadoDaAlocacao) => EstadoDaAlocacao) {
+    limparErro()
+    const novo = f(atual)
+    setAtual(novo)
+    // Trocar o executor descarta a marca ainda não salva.
+    setMarcas((m) => marcasDepoisDaEdicao(m, atual, novo))
+  }
+
+  function marcarConclusao(parteId: string, valor: boolean) {
+    limparErro()
+    setMarcas((m) => comMarca(m, inicial, parteId, valor))
+  }
+
+  function digitar(chave: string, texto: string) {
+    limparErro()
+    setDigitado((d) => ({ ...d, [chave]: texto }))
+  }
+
+  /** Palavras faltando ou inválidas: mostra a aba da etapa e leva ao campo. Nada é gravado (R6). */
+  function apontarCampo(falha: { erro: string; parteId: string; chave: string }) {
+    setErro(falha.erro)
+    setCampoComErro(falha.chave)
+    const etapa = base.etapas.find((e) => e.partes.some((p) => p.id === falha.parteId))
+    if (etapa && !etapaNaAba(etapa.itemId, aba)) setAba(etapa.itemId)
+    setFocar({ chave: falha.chave })
   }
 
   /** Antes de gravar qualquer coisa: os horários da alocação e o motivo do stand by. */
@@ -312,12 +413,14 @@ function Conteudo({
   function atualizarTelas() {
     void qc.invalidateQueries({ queryKey: ['jobs'] })
     void qc.invalidateQueries({ queryKey: ['orcamentos', 'indicadores'] })
+    // O que foi concluído ou desmarcado sai de "Meus serviços" ou volta para lá.
+    void relerServicos()
   }
 
   async function gravar(passos: () => Promise<void>) {
     ocupado.current = true
     setGravando(true)
-    setErro(null)
+    limparErro()
     try {
       await passos()
     } catch (e) {
@@ -331,78 +434,162 @@ function Conteudo({
   }
 
   /** Relê o job depois de gravar e passa a editar sobre o que está no banco (versões novas). */
-  async function reler(): Promise<JobDoResumo> {
+  async function reler(): Promise<Releitura> {
     const lido = await lerJob(job.job.id).catch(() => null)
     if (!lido) throw new Error(MSG_RELEITURA)
     qc.setQueryData(chaveDoJob(job.job.id), lido)
     const nova = fotografar(lido)
     setFoto(nova)
     setAtual(nova.aberto)
-    return lido
+    setMarcas((m) => marcasDepoisDaLeitura(m, nova.inicial))
+    const relido = standByDepoisDaLeitura(standByRef.current, situacaoDoStandBy(nova.periodos))
+    mudarStandBy(relido.janela)
+    return { lido, foto: nova, standBy: relido }
+  }
+
+  const quemConcluiu = (f: Foto) => ({
+    concluidasPor: f.concluidasPor,
+    contexto: contextoDe(f, standByRef.current.marcado),
+  })
+
+  /**
+   * Confere se outra pessoa mexeu nas partes entre o que estava na tela e o lido (`f`). Se mexeu, os números que iam
+   * ser gravados ficam nos campos e o aviso volta para quem chamou.
+   */
+  function conferirEnvio(naTela: EstadoDaAlocacao, f: Foto, acoes: readonly AcaoDeConclusao[]) {
+    const r = conferirAntesDeEnviar(naTela, f.inicial.base, acoes, quemConcluiu(f))
+    if (!r.ok) setDigitado((d) => ({ ...d, ...digitadoDasAcoes(acoes) }))
+    return r
+  }
+
+  /** Grava um lote de conclusões (tudo ou nada). Com aviso = outra pessoa mexeu, e o Salvar para aqui. */
+  async function enviarConclusoes(
+    naTela: EstadoDaAlocacao,
+    f: Foto,
+    acoes: readonly AcaoDeConclusao[],
+  ): Promise<Parada | null> {
+    const conferido = conferirEnvio(naTela, f, acoes)
+    if (!conferido.ok) return { aviso: conferido.aviso, standByDescartado: false }
+    let gravadas: { concluidas: number }
+    try {
+      gravadas = await salvarConclusoes(job.job.id, conferido.acoes)
+    } catch (e) {
+      if (!(e instanceof ErroDoOrcamento && e.alteradoPorOutraPessoa)) throw e
+      // Relê para mostrar o que está gravado; o próximo Salvar leva a versão nova.
+      const nova = await reler().catch(() => null)
+      if (!nova) throw e
+      const r = conferirEnvio(naTela, nova.foto, acoes)
+      return parada(r.ok ? MSG_PARTE_ALTERADA : r.aviso, nova)
+    }
+    if (gravadas.concluidas >= acoes.filter((a) => a.acao === 'concluir').length) return null
+    // O banco ignorou o que outra pessoa acabou de concluir: o número daqui não foi gravado.
+    const nova = await reler()
+    setDigitado((d) => ({ ...d, ...digitadoDasAcoes(acoes) }))
+    const aviso = avisoDeJaConcluidas(acoes, gravadas.concluidas, nova.foto.inicial.base, quemConcluiu(nova.foto))
+    return aviso ? parada(aviso, nova) : null
   }
 
   async function salvar() {
     if (ocupado.current || !editavel || !podeGravar()) return
+    if (!pedido.ok) {
+      apontarCampo(pedido)
+      return
+    }
     // Sem os feriados não se calcula a saída: nada é gravado.
     if (acao === 'sair' && !cal) {
       setErro(calendario.erro ? `${calendario.erro} Nada foi salvo.` : MSG_FERIADOS_CARREGANDO)
       return
     }
     const mudancas = mudancasDaAlocacao(inicial, atual)
-    if (semMudancas(mudancas) && acao === 'nada') {
+    // O stand by só entra na lista se a pessoa mexeu nele, a partir do que ela viu. A ordem vem do domínio.
+    const passos = passosDoSalvar(!semMudancas(mudancas), acao, pedido.valor)
+    if (passos.length === 0) {
       aoFechar()
       return
     }
     const { periodoId } = standBy
+    const naTela = atual
     await gravar(async () => {
-      // Primeiro a alocação, depois o stand by (T-73 D4). Se o segundo passo falhar, basta salvar de novo.
-      let lido: JobDoResumo | null = null
-      if (!semMudancas(mudancas)) {
-        await salvarAlocacao(job.job.id, mudancas)
-        if (acao !== 'nada') lido = await reler()
+      let releitura: Releitura | null = null
+      let gravou = false
+      let saida: string | null = null
+      for (const [i, passo] of passos.entries()) {
+        const restantes = passos.slice(i)
+        const parar = (p: Parada) => {
+          setErro(avisoDaParada(p, saida, restantes))
+          atualizarTelas()
+        }
+        try {
+          // Relê o que este Salvar acabou de gravar; a saída do stand by sempre calcula sobre o gravado agora.
+          if (gravou || (passo.tipo === 'sair' && !releitura)) {
+            releitura = await reler()
+            gravou = false
+            const aviso = pararPeloStandBy(releitura.standBy, restantes)
+            if (aviso) return parar({ aviso, standByDescartado: true })
+          }
+          if (passo.tipo === 'alocacao') await salvarAlocacao(job.job.id, mudancas)
+          if (passo.tipo === 'conclusoes') {
+            const p = await enviarConclusoes(naTela, releitura?.foto ?? foto, passo.acoes)
+            if (p) return parar(p)
+          }
+          if (passo.tipo === 'sair' && releitura && cal && periodoId) {
+            const { lido } = releitura
+            const periodo = lido.periodosDeStandBy.find((p) => p.id === periodoId)
+            if (!periodo) throw new Error(MSG_RELEITURA)
+            const dia = hoje()
+            const plano = planoDeSaida({
+              inicio: periodo.inicio,
+              prorrogados: periodo.diasUteisProrrogados,
+              hoje: dia,
+              cal,
+              prazo: lido.job.prazo,
+              prazoCliente: lido.prazoCliente,
+              partes: lido.partesParaStandBy,
+            })
+            saida = mensagemDaSaida(await sairStandBy(periodoId, dia, plano))
+            mudarStandBy(STANDBY_ENCERRADO)
+          }
+          if (passo.tipo === 'entrar') await entrarStandBy(job.job.id, motivo, null)
+          if (passo.tipo === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
+          gravou = true
+        } catch (e) {
+          // Com o stand by já encerrado, o erro sozinho esconderia isso.
+          if (!saida || !(e instanceof Error)) throw e
+          throw new Error(avisoDaParada({ aviso: e.message, standByDescartado: false }, saida, restantes))
+        }
       }
-      let mensagem = MSG_ALOCACAO_SALVA
-      if (acao === 'entrar') await entrarStandBy(job.job.id, motivo, null)
-      if (acao === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
-      if (acao === 'sair' && cal && periodoId) {
-        // A conta é sobre o que está gravado agora, inclusive os prazos desta mesma gravação.
-        lido ??= await reler()
-        const periodo = lido.periodosDeStandBy.find((p) => p.id === periodoId)
-        if (!periodo) throw new Error(MSG_RELEITURA)
-        const dia = hoje()
-        const plano = planoDeSaida({
-          inicio: periodo.inicio,
-          prorrogados: periodo.diasUteisProrrogados,
-          hoje: dia,
-          cal,
-          prazo: lido.job.prazo,
-          prazoCliente: lido.prazoCliente,
-          partes: lido.partesParaStandBy,
-        })
-        mensagem = mensagemDaSaida(await sairStandBy(periodoId, dia, plano))
-      }
+      // Ponto único depois do sucesso: a T-80 liga aqui o aviso de "disponível".
       atualizarTelas()
-      avisar(mensagem)
+      avisar(saida ?? MSG_ALOCACAO_SALVA)
       aoFechar()
     })
   }
 
-  /** Adia só o prazo de entrega, na hora; antes grava o que estiver pendente na janela. */
+  /** Adia só o prazo de entrega, na hora; antes grava a alocação pendente. As marcas esperam o "Salvar". */
   async function prorrogar() {
     const dia = hoje()
     const oferta = prorrogacaoNoDia(dia)
     const { periodoId } = standBy
     if (ocupado.current || !mexeNoStandBy || !oferta || !periodoId || !podeGravar()) return
     const mudancas = mudancasDaAlocacao(inicial, atual)
+    const pendentes = pedido.ok ? pedido.valor : []
+    const naTela = atual
     await gravar(async () => {
       if (!semMudancas(mudancas)) {
         await salvarAlocacao(job.job.id, mudancas)
-        await reler()
+        const { standBy: relido } = await reler()
+        if (relido.aviso) {
+          setErro(`${relido.aviso} O prazo não foi prorrogado.`)
+          atualizarTelas()
+          return
+        }
       }
       if (acao === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
       await prorrogarStandBy(periodoId, dia, oferta)
-      const lido = await reler()
-      setMotivo(situacaoDoStandBy(lido.periodosDeStandBy).motivoStandBy ?? '')
+      const { foto: nova } = await reler()
+      // A releitura pode trazer o que outra pessoa fez nos serviços com marca pendente: avisa já.
+      const r = conferirEnvio(naTela, nova, pendentes)
+      if (!r.ok) setErro(r.aviso)
       atualizarTelas()
       avisar(`Prazo prorrogado para ${formatarDataCurta(oferta.para)}.`)
     })
@@ -423,7 +610,7 @@ function Conteudo({
           </span>
         }
       >
-        <div className="ficha-campos">
+        <div className="ficha-campos" ref={raiz}>
           {(prazo.data || solicitante) && (
             <div className="grade-form">
               {prazo.data && (
@@ -481,14 +668,14 @@ function Conteudo({
             historico={foto.historico}
             gravando={gravando}
             aoMarcar={(v) => {
-              setErro(null)
+              limparErro()
               setErroMotivo(null)
-              setMarcado(v)
+              mudarStandBy({ ...naJanela, marcado: v })
             }}
             aoMotivo={(v) => {
               setErro(null)
               setErroMotivo(null)
-              setMotivo(v)
+              mudarStandBy({ ...naJanela, motivo: v })
             }}
             aoProrrogar={() => void prorrogar()}
           />
@@ -520,6 +707,13 @@ function Conteudo({
                 .map((l) => {
                   const item = base.itens.find((i) => i.id === l.itemId)
                   const { listas, semFornecedor } = listasDaLinha(l, item, pessoasPorId, dados, lidos)
+                  const caixas = l.partes.flatMap((p) => {
+                    const caixa = caixaDaParte(inicial, atual, marcas, contexto, p.id)
+                    return caixa ? [[p.id, caixa] as const] : []
+                  })
+                  const campos = l.partes.map(
+                    (p) => [p.id, camposDaConclusao(inicial, atual, marcas, contexto, p.id)] as const,
+                  )
                   return (
                     <LinhaDaEtapa
                       key={l.id}
@@ -529,6 +723,16 @@ function Conteudo({
                       semFornecedor={semFornecedor}
                       erros={erros}
                       editavel={editavel}
+                      conclusao={{
+                        caixas: new Map(caixas),
+                        daEtapa: l.dividida ? caixaDaEtapaDividida(inicial, atual, marcas, contexto, l.id) : null,
+                        campos: new Map(campos),
+                        digitado,
+                        comErro: campoComErro,
+                        gravando,
+                        aoMarcar: marcarConclusao,
+                        aoDigitar: digitar,
+                      }}
                       aoExecutor={(parteId, id) => mudar((e) => definirExecutor(e, parteId, id))}
                       aoPrazo={(parteId, v) => mudar((e) => definirPrazo(e, parteId, v))}
                       aoHora={(parteId, v) => mudar((e) => definirHora(e, parteId, v))}
@@ -540,6 +744,8 @@ function Conteudo({
                 })}
             </ul>
           )}
+
+          {editavel && linhas.length > 0 && <p className="nota-celula">{TEXTO_DAS_CAIXAS}</p>}
 
           {aviso && <p className="aviso-texto">{aviso}</p>}
 

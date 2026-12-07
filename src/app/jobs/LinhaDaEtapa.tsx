@@ -1,6 +1,10 @@
+import { Fragment } from 'react'
 import { Botao, CaixaMarcar, EtiquetaEtapa } from '@/app/ui'
 import { type ListaExecutores, rotuloExecutor } from '@/domain/executores'
 import { type LinhaDaAlocacao, type LinhaDaParte, NOTA_REVISOR_FINALIZA } from '@/domain/job/alocacao'
+import type { CaixaDeConclusao } from '@/domain/job/conclusao'
+import type { CampoDePalavra, PalavrasDigitadas } from '@/domain/job/meusServicos'
+import { PalavrasDaConclusao } from './PalavrasDaConclusao'
 
 export interface AcoesDaLinha {
   aoExecutor: (parteId: string, executorId: string | null) => void
@@ -9,6 +13,21 @@ export interface AcoesDaLinha {
   aoMover: (etapaId: string, direcao: -1 | 1) => void
   aoRevisorFinaliza: (etapaId: string, valor: boolean) => void
   aoParalela: (etapaId: string, valor: boolean) => void
+}
+
+/** Caixas "concluído" e palavras da etapa (T-72): tudo calculado em `conclusao.ts`. */
+export interface ConclusaoDaLinha {
+  /** Por id da parte. */
+  caixas: ReadonlyMap<string, CaixaDeConclusao>
+  /** Caixa da etapa dividida; nula na etapa sem divisão. */
+  daEtapa: CaixaDeConclusao | null
+  /** Campos de palavras, por id da parte. */
+  campos: ReadonlyMap<string, readonly CampoDePalavra[]>
+  digitado: PalavrasDigitadas
+  comErro: string | null
+  gravando: boolean
+  aoMarcar: (parteId: string, marcada: boolean) => void
+  aoDigitar: (chave: string, texto: string) => void
 }
 
 interface Props extends AcoesDaLinha {
@@ -22,6 +41,7 @@ interface Props extends AcoesDaLinha {
   /** Erros de validação, por id da parte. */
   erros: ReadonlyMap<string, string>
   editavel: boolean
+  conclusao: ConclusaoDaLinha
 }
 
 const SITUACAO: Record<LinhaDaParte['situacao'], string> = {
@@ -32,10 +52,11 @@ const SITUACAO: Record<LinhaDaParte['situacao'], string> = {
 }
 
 /**
- * Uma etapa da janela do job (R6, R7, R10-R12 da T-70): sigla, executor, prazo e hora; etapa dividida com uma
- * sublinha por parte. O que aparece e o que pode ser mexido vem pronto de `linhasDaAlocacao`.
+ * Uma etapa da janela do job (R6, R7, R10-R12 da T-70): caixa "concluído", sigla, executor, prazo e hora; etapa
+ * dividida com uma sublinha por parte. O que aparece e o que pode ser mexido vem pronto de `linhasDaAlocacao` e das
+ * regras de conclusão (T-72).
  */
-export function LinhaDaEtapa({ linha, destino, listas, semFornecedor, erros, editavel, ...acoes }: Props) {
+export function LinhaDaEtapa({ linha, destino, listas, semFornecedor, erros, editavel, conclusao, ...acoes }: Props) {
   const sigla = linha.etapaCod
   const notas = [
     linha.rotuloRodada.replace(/^ · /, ''),
@@ -81,22 +102,75 @@ export function LinhaDaEtapa({ linha, destino, listas, semFornecedor, erros, edi
     </span>
   )
 
+  const caixaDe = (parteId: string, rotulo: string) => {
+    const caixa = conclusao.caixas.get(parteId)
+    if (!caixa) return <span />
+    return (
+      <Caixa
+        caixa={caixa}
+        rotulo={rotulo}
+        desligada={conclusao.gravando}
+        aoMarcar={(v) => conclusao.aoMarcar(parteId, v)}
+      />
+    )
+  }
+
+  const palavrasDe = (p: LinhaDaParte) => (
+    <PalavrasDaConclusao
+      servico={p.rotulo ? `${sigla} ${p.rotulo}` : sigla}
+      sigla={sigla}
+      campos={conclusao.campos.get(p.id) ?? []}
+      digitado={conclusao.digitado}
+      comErro={conclusao.comErro}
+      desligado={conclusao.gravando}
+      aoDigitar={conclusao.aoDigitar}
+    />
+  )
+
   return (
     <li className="aloc-item">
       {linha.dividida ? (
         <>
           <div className="aloc-linha">
+            {conclusao.daEtapa ? (
+              <Caixa caixa={conclusao.daEtapa} rotulo={`${conclusao.daEtapa.dica}: ${sigla}`} />
+            ) : (
+              <span />
+            )}
             {cabeca}
             {linha.partes.length > 1 && (
               <span className="nota-celula aloc-resto">Dividida em {linha.partes.length} partes</span>
             )}
           </div>
           {linha.partes.map((p) => (
-            <div key={p.id} className="aloc-linha aloc-parte">
-              <span className="aloc-etapa">
-                <span>{p.rotulo}</span>
-                {SITUACAO[p.situacao] && <span className="nota-celula">{SITUACAO[p.situacao]}</span>}
-              </span>
+            <Fragment key={p.id}>
+              <div className="aloc-linha aloc-parte">
+                {caixaDe(p.id, `Concluído: ${sigla} ${p.rotulo}`)}
+                <span className="aloc-etapa">
+                  <span>{p.rotulo}</span>
+                  {SITUACAO[p.situacao] && <span className="nota-celula">{SITUACAO[p.situacao]}</span>}
+                </span>
+                <CamposDaParte
+                  parte={p}
+                  sigla={sigla}
+                  lista={listas.get(p.id)}
+                  editavel={editavel}
+                  travado={linha.executorTravadoPeloRevisor}
+                  erro={erros.get(p.id) ?? null}
+                  acoes={acoes}
+                />
+                <span />
+              </div>
+              {palavrasDe(p)}
+            </Fragment>
+          ))}
+        </>
+      ) : (
+        linha.partes.map((p) => (
+          <Fragment key={p.id}>
+            <div className="aloc-linha">
+              {caixaDe(p.id, `Concluído: ${sigla}`)}
+              {cabeca}
               <CamposDaParte
                 parte={p}
                 sigla={sigla}
@@ -106,25 +180,10 @@ export function LinhaDaEtapa({ linha, destino, listas, semFornecedor, erros, edi
                 erro={erros.get(p.id) ?? null}
                 acoes={acoes}
               />
-              <span />
+              {ordem}
             </div>
-          ))}
-        </>
-      ) : (
-        linha.partes.map((p) => (
-          <div key={p.id} className="aloc-linha">
-            {cabeca}
-            <CamposDaParte
-              parte={p}
-              sigla={sigla}
-              lista={listas.get(p.id)}
-              editavel={editavel}
-              travado={linha.executorTravadoPeloRevisor}
-              erro={erros.get(p.id) ?? null}
-              acoes={acoes}
-            />
-            {ordem}
-          </div>
+            {palavrasDe(p)}
+          </Fragment>
         ))
       )}
 
@@ -151,6 +210,32 @@ export function LinhaDaEtapa({ linha, destino, listas, semFornecedor, erros, edi
         </div>
       )}
     </li>
+  )
+}
+
+/** A caixa "concluído". Sem `aoMarcar` (etapa dividida) nunca se clica. A dica explica quem marca (R3). */
+function Caixa({
+  caixa,
+  rotulo,
+  desligada = false,
+  aoMarcar,
+}: {
+  caixa: CaixaDeConclusao
+  rotulo: string
+  desligada?: boolean
+  aoMarcar?: (marcada: boolean) => void
+}) {
+  return (
+    <span className="aloc-ok" title={caixa.dica}>
+      <input
+        type="checkbox"
+        aria-label={rotulo}
+        title={caixa.dica}
+        checked={caixa.marcada}
+        disabled={!caixa.habilitada || desligada}
+        onChange={(e) => aoMarcar?.(e.target.checked)}
+      />
+    </span>
   )
 }
 
