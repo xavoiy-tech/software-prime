@@ -174,9 +174,18 @@ export function taxaDoPar(
 
 /** Valor digitado do extra por arquivo × arquivos, mais o acréscimo (uma só vez no total). */
 function valorDeCartorio(arquivos: number, unitario: Centavos, pct: number): Centavos {
+  return partesDoCartorio(arquivos, unitario, pct).comAcrescimo
+}
+
+/** O valor do cartório antes e depois do acréscimo (a tela mostra os dois; a conta é a mesma do cálculo). */
+export function partesDoCartorio(
+  arquivos: number,
+  unitario: Centavos,
+  pct: number,
+): { base: Centavos; comAcrescimo: Centavos } {
   exigirPercentual(pct)
   const base = vezes(arquivos, unitario)
-  return base + aplicarPercentual(base, pct)
+  return { base, comAcrescimo: base + aplicarPercentual(base, pct) }
 }
 
 function linhasDeApostilamento(

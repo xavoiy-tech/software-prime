@@ -130,6 +130,9 @@ export interface ExternoPendente {
   id: string
   nome: string
   criado: boolean
+  /** EXT = fornecedor externo; INT = pessoa da equipe (o orçamento não aceita como fornecedor). */
+  tipo?: 'EXT' | 'INT'
+  ativo?: boolean
 }
 
 /** Acha a pessoa de mesmo nome ou cria um fornecedor (ou intérprete) pendente, pago 30 dias após a entrega. */

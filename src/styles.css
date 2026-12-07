@@ -850,6 +850,101 @@ textarea[aria-invalid="true"] {
   }
 }
 
+/* Orçamentos: valores (T-56) */
+.orc-valores {
+  display: grid;
+  gap: 12px;
+}
+.orc-valores-titulo {
+  margin: 0;
+  font-size: 16px;
+}
+.orc-valores .nota {
+  margin: 0;
+}
+.orc-valores-item {
+  display: grid;
+  gap: 10px;
+}
+.orc-valores-item:empty {
+  display: none;
+}
+.orc-valor-linha {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.orc-valor-rotulo {
+  font-size: 14.5px;
+}
+.orc-valor-linha .orc-linha > .campo,
+.orc-valor-linha .orc-linha > .orc-foco > .campo {
+  width: 170px;
+}
+.orc-foco {
+  display: contents;
+}
+.orc-com-sufixo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.orc-com-sufixo input {
+  min-width: 0;
+  flex: 1;
+}
+.orc-cotacao {
+  border-left: 3px solid var(--brand2);
+}
+.orc-interpretes,
+.orc-interprete {
+  display: grid;
+  gap: 6px;
+}
+.orc-ajustes {
+  display: grid;
+  gap: 10px;
+}
+.orc-ajuste {
+  display: grid;
+  gap: 4px;
+}
+.orc-ajuste .campo {
+  width: 170px;
+}
+.orc-total {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 2px solid var(--line);
+}
+.orc-total-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0;
+}
+.orc-total-linha b {
+  font-size: 20px;
+}
+.orc-opcoes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.orc-opcoes li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
 /* Arquivos do item (T-55) */
 .arq-caixa {
   min-width: 0;

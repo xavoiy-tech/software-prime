@@ -57,12 +57,16 @@ export interface InterpreteGravavel {
   id: string
   /** Nulo até escolher (nome novo vira cadastro pendente pela T-52 antes de gravar). */
   pessoaId: string | null
+  /** Nome digitado sem cadastro (T-56): vira externo pendente ao salvar. O envio ao banco o ignora. */
+  pessoaNome?: string | null
   valor: Centavos | null
 }
 
 /** Cotação completa de um destino, na moeda do fornecedor. */
 export interface CotacaoGravavel {
   fornecedorId: string | null
+  /** Nome digitado sem cadastro (T-56): vira externo pendente ao salvar. O envio ao banco o ignora. */
+  fornecedorNome?: string | null
   /** Valor do fornecedor, na moeda dele. Na interpretação fica nulo: vale a soma dos intérpretes. */
   fornecedorValor: Centavos | null
   fornecedorMoeda: Moeda

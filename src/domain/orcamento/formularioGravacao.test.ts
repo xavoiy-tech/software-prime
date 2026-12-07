@@ -4,16 +4,20 @@ import type { EstadoDoFormulario } from './formulario'
 import {
   aplicarGravacao,
   aplicarReserva,
+  cadastrarExternosPendentes,
   chaveDoCampo,
   comClienteCadastrado,
+  comExternosCadastrados,
   comSolicitanteCadastrado,
   envioDoFormulario,
+  externosParaCriar,
   FRASE_JA_SALVO,
   faltaAindaVale,
+  formaQueViraDoCliente,
   prepararParaSalvar,
   traduzirErroDaGravacao,
 } from './formularioGravacao'
-import { type ItemGravavel, itemDoDominio, novoItemGravavel, novoOrcamento } from './gravacao'
+import { type CotacaoGravavel, type ItemGravavel, itemDoDominio, novoItemGravavel, novoOrcamento } from './gravacao'
 import type { Servico } from './item'
 import type { Falta } from './validacao'
 
@@ -172,6 +176,160 @@ describe('depois de gravar ou reservar', () => {
     const c = comSolicitanteCadastrado(comClienteCadastrado(e, 'c1'), 's1')
     expect(c.orc).toMatchObject({ clienteId: 'c1', solicitanteId: 's1', solicitanteNome: null })
     expect(c.clienteTipoNovo).toBeNull()
+  })
+})
+
+describe('fornecedores e intérpretes digitados (T-56, R27)', () => {
+  const cotacao = (resto: Partial<CotacaoGravavel>): CotacaoGravavel => ({
+    fornecedorId: null,
+    fornecedorValor: null,
+    fornecedorMoeda: 'BRL',
+    fornecedorPrazoDu: null,
+    acrescimoPct: null,
+    valorClienteManual: null,
+    estimada: false,
+    interpretes: [],
+    ...resto,
+  })
+  const comCotacao = (id: string, servico: Servico, c: CotacaoGravavel, extra: Partial<ItemGravavel> = {}) => {
+    const base = bloco(id, servico, { idiomaOrigem: 'en', ...extra })
+    return { ...base, destinos: [{ ...base.destinos[0], idioma: 'pt', cotacao: c }] }
+  }
+
+  it('lista o nome digitado com a categoria e o par do destino', () => {
+    const e = estado([
+      comCotacao('a', 'simples', cotacao({ fornecedorNome: '  Ana   Souza ' })),
+      comCotacao('b', 'juramentada', cotacao({ fornecedorNome: 'Beto' })),
+    ])
+    expect(externosParaCriar(e)).toEqual([
+      { onde: 'destino', id: 'a-d', nome: 'Ana Souza', categoria: 'simples', par: { origem: 'en', destino: 'pt' } },
+      { onde: 'destino', id: 'b-d', nome: 'Beto', categoria: 'juramentada', par: { origem: 'en', destino: 'pt' } },
+    ])
+  })
+
+  it('quem já tem cadastro ou não tem nome não entra', () => {
+    const e = estado([
+      comCotacao('a', 'simples', cotacao({ fornecedorId: 'f1', fornecedorNome: 'Ana' })),
+      comCotacao('b', 'simples', cotacao({ fornecedorNome: '   ' })),
+    ])
+    expect(externosParaCriar(e)).toEqual([])
+  })
+
+  it('intérprete digitado entra como intérprete, sem par', () => {
+    const e = estado([
+      comCotacao(
+        'a',
+        'interpretacao',
+        cotacao({
+          interpretes: [
+            { id: 'i1', pessoaId: null, pessoaNome: 'Carla', valor: null },
+            { id: 'i2', pessoaId: 'p9', pessoaNome: null, valor: null },
+          ],
+        }),
+      ),
+    ])
+    expect(externosParaCriar(e)).toEqual([
+      { onde: 'interprete', id: 'i1', nome: 'Carla', categoria: 'interpretacao', par: null },
+    ])
+  })
+
+  it('o id do cadastro criado troca o nome; o segundo envio já não tem o que cadastrar', () => {
+    const e = estado([
+      comCotacao('a', 'simples', cotacao({ fornecedorNome: 'Ana' })),
+      comCotacao(
+        'b',
+        'interpretacao',
+        cotacao({ interpretes: [{ id: 'i1', pessoaId: null, pessoaNome: 'Carla', valor: null }] }),
+      ),
+    ])
+    const c = comExternosCadastrados(e, {
+      destinos: [{ id: 'a-d', fornecedorId: 'f1' }],
+      interpretes: [{ id: 'i1', pessoaId: 'p1' }],
+    })
+    expect(c.orc.itens[0].destinos[0].cotacao).toMatchObject({ fornecedorId: 'f1', fornecedorNome: null })
+    expect(c.orc.itens[1].destinos[0].cotacao?.interpretes[0]).toMatchObject({ pessoaId: 'p1', pessoaNome: null })
+    expect(externosParaCriar(c)).toEqual([])
+    expect(comExternosCadastrados(c, {})).toBe(c)
+  })
+})
+
+describe('cadastrar fornecedores digitados ao salvar (V13)', () => {
+  const comNomes = () =>
+    estado([
+      {
+        ...bloco('a', 'simples', { idiomaOrigem: 'ja' }),
+        destinos: [
+          {
+            ...bloco('a', 'simples').destinos[0],
+            idioma: 'pt',
+            cotacao: {
+              fornecedorId: null,
+              fornecedorNome: 'Ana',
+              fornecedorValor: null,
+              fornecedorMoeda: 'BRL',
+              fornecedorPrazoDu: null,
+              acrescimoPct: null,
+              valorClienteManual: null,
+              estimada: false,
+              interpretes: [],
+            },
+          },
+        ],
+      },
+    ])
+
+  it('cria uma vez e guarda o id; a segunda tentativa (clique duplo) não cria de novo', async () => {
+    const chamadas: string[] = []
+    const criar = async (x: { nome: string }) => {
+      chamadas.push(x.nome)
+      return { id: 'f1', tipo: 'EXT' as const }
+    }
+    const vistos: EstadoDoFormulario[] = []
+    const primeira = await cadastrarExternosPendentes(comNomes(), criar, (e) => vistos.push(e))
+    expect(chamadas).toEqual(['Ana'])
+    expect(primeira.cadastrados).toBe(1)
+    expect(primeira.estado.orc.itens[0].destinos[0].cotacao).toMatchObject({ fornecedorId: 'f1', fornecedorNome: null })
+    expect(vistos).toHaveLength(1)
+    const segunda = await cadastrarExternosPendentes(primeira.estado, criar, () => {})
+    expect(chamadas).toEqual(['Ana'])
+    expect(segunda.cadastrados).toBe(0)
+  })
+
+  it('nome de gente da equipe é recusado em português e o id dela não entra no estado', async () => {
+    const vistos: EstadoDoFormulario[] = []
+    await expect(
+      cadastrarExternosPendentes(
+        comNomes(),
+        async () => ({ id: 'p9', tipo: 'INT' as const }),
+        (e) => vistos.push(e),
+      ),
+    ).rejects.toMatchObject({ message: 'Ana é da equipe interna: escolha um fornecedor externo.', codigo: 'P0001' })
+    expect(vistos).toEqual([])
+    // O erro chega à tela como mensagem (sem virar "não foi possível concluir").
+    const erro = Object.assign(new Error('Ana é da equipe interna: escolha um fornecedor externo.'), {
+      codigo: 'P0001',
+    })
+    expect(traduzirErroDaGravacao(erro, false).mensagem).toBe('Ana é da equipe interna: escolha um fornecedor externo.')
+  })
+})
+
+describe('forma de pagamento que vira a do cliente (V24)', () => {
+  const comForma = (forma: string | null) => {
+    const e = estado([])
+    return { ...e, orc: { ...e.orc, formaPagamento: forma } }
+  }
+  const cliente = (tipo: 'pj' | 'pf', formaPagamento: string | null) => ({ id: 'c1', tipo, formaPagamento })
+
+  it('forma diferente da do cliente (ou cliente sem forma) vira a do cliente', () => {
+    expect(formaQueViraDoCliente(comForma('pix'), cliente('pj', 'ted'))).toBe('pix')
+    expect(formaQueViraDoCliente(comForma('pix'), cliente('pj', null))).toBe('pix')
+  })
+
+  it('igual, vazia, pessoa física ou sem cliente cadastrado: nada a gravar', () => {
+    expect(formaQueViraDoCliente(comForma('pix'), cliente('pj', 'pix'))).toBeNull()
+    expect(formaQueViraDoCliente(comForma(null), cliente('pj', 'ted'))).toBeNull()
+    expect(formaQueViraDoCliente(comForma('pix'), cliente('pf', 'ted'))).toBeNull()
+    expect(formaQueViraDoCliente(comForma('pix'), null)).toBeNull()
   })
 })
 
