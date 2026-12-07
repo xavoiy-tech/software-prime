@@ -8,6 +8,16 @@ test.beforeAll(() => {
   if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
 })
 
+// "Sair" no sistema encerra TODAS as sessões do usuário. Os logins rls.* são compartilhados com o teste de permissões
+// e com outras execuções do CI ao mesmo tempo (T-114): aqui o "Sair" encerra só a sessão deste navegador.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/auth/v1/logout*', (route) => {
+    const url = new URL(route.request().url())
+    url.searchParams.set('scope', 'local')
+    return route.continue({ url: url.href })
+  })
+})
+
 async function entrar(page, usuario, senha) {
   await page.goto('/')
   await page.getByLabel('Usuário').fill(usuario)
@@ -35,7 +45,9 @@ test('coordenação entra, vê a lista de logins na tela Acessos e sai', async (
   await page.getByRole('link', { name: 'Acessos' }).click()
   await expect(page.getByRole('heading', { name: 'Acessos' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'rls.coordenacao', exact: true })).toBeVisible()
+  const saida = page.waitForResponse((r) => r.url().includes('/auth/v1/logout') && r.request().method() === 'POST')
   await page.getByRole('button', { name: 'Sair' }).click()
+  expect((await saida).url()).toContain('scope=local') // sem isto, derrubaria as outras execuções
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
 })
 

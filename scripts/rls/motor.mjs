@@ -370,3 +370,15 @@ export async function contarAuditoria(coordenacao, usuariosAuth) {
   if (error) return { erro: `não consegui contar a auditoria (${error.code ?? 'sem código'})` }
   return { total: count ?? 0 }
 }
+
+/** Tabelas das `quantas` linhas mais novas de auditoria dos logins rls.* (só nomes de tabela, para o aviso). */
+export async function tabelasDaAuditoriaRecente(coordenacao, usuariosAuth, quantas) {
+  const { data, error } = await coordenacao
+    .from('auditoria')
+    .select('tabela')
+    .in('usuario_auth', usuariosAuth)
+    .order('id', { ascending: false })
+    .limit(Math.max(quantas, 1))
+  if (error) return `não consegui ler (${error.code ?? 'sem código'})`
+  return [...new Set(data.map((l) => l.tabela))].join(', ')
+}
