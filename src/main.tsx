@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Acessos } from '@/app/acessos/Acessos'
 import { Clientes } from '@/app/clientes/Clientes'
 import { Configuracoes } from '@/app/configuracoes/Configuracoes'
@@ -13,6 +13,7 @@ import { Orcamentos } from '@/app/orcamentos/Orcamentos'
 import { EmConstrucao, Shell } from '@/app/Shell'
 import { AvisoProvider } from '@/app/ui'
 import { Vitrine } from '@/app/Vitrine'
+import { temMeusServicos } from '@/domain/job/meusServicos'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import './styles.css'
 
@@ -33,22 +34,26 @@ function Rotas() {
     )
   }
 
+  // O executor só tem "Meus serviços": o início e as páginas ainda vazias levam a ela (T-79 R1).
+  const emConstrucao = (titulo: string) =>
+    temMeusServicos(pessoa) ? <Navigate to="/executores" replace /> : <EmConstrucao titulo={titulo} />
+
   return (
     <Routes>
       <Route element={<Shell />}>
-        <Route index element={<EmConstrucao titulo="Visão Geral" />} />
+        <Route index element={emConstrucao('Visão Geral')} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="orcamentos" element={<Orcamentos />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="jobs" element={<Jobs />} />
-        <Route path="calendario" element={<EmConstrucao titulo="Calendário" />} />
+        <Route path="calendario" element={emConstrucao('Calendário')} />
         <Route path="executores" element={<Executores />} />
         {/* A própria tela devolve quem não é coordenação nem financeiro para o início */}
         <Route path="externos" element={<Externos />} />
-        <Route path="financeiro" element={<EmConstrucao titulo="Financeiro" />} />
+        <Route path="financeiro" element={emConstrucao('Financeiro')} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="clientes" element={<Clientes />} />
-        <Route path="arquivo" element={<EmConstrucao titulo="Arquivo" />} />
+        <Route path="arquivo" element={emConstrucao('Arquivo')} />
         {/* A própria tela devolve quem não é coordenação para o início */}
         <Route path="configuracoes" element={<Configuracoes />} />
         {pessoa.perfil === 'coordenacao' && <Route path="vitrine" element={<Vitrine />} />}

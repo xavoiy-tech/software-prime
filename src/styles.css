@@ -1260,3 +1260,53 @@ textarea[aria-invalid="true"] {
   color: var(--late);
   font-weight: 700;
 }
+
+/* Meus serviços e histórico do executor (T-79) */
+.tabela.servicos tr.servicos-grupo td {
+  padding-top: 16px;
+}
+.tabela.servicos tr.espera {
+  opacity: 0.75;
+}
+.servicos-situacao {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.servicos-palavras {
+  width: 6.5em;
+}
+.historico-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.historico-topo h2 {
+  margin: 0;
+}
+.historico-topo .campo {
+  margin-left: auto;
+  min-width: 200px;
+}
+.historico-dia {
+  margin: 14px 0 4px;
+}
+@media (max-width: 640px) {
+  .tabela.servicos.empilhar tr.servicos-grupo td {
+    padding: 8px 0 0;
+  }
+  .tabela.servicos.empilhar tr.servicos-grupo td::before {
+    content: none;
+  }
+  .tabela.historico tr {
+    display: grid;
+    padding-block: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tabela.historico td {
+    border: 0;
+    padding: 1px 0;
+  }
+}
