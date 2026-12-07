@@ -120,5 +120,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-109 | Dados de teste: clientes fictícios (bloco clientes da T-107) | infra | 1 | media | concluida |  | #28 | 2026-12-06 |
 | T-110 | Alinhar o e-mail do orçamento (T-50) com os resultados da T-44 (campo urgência do total, moeda do valor por arquivo) | fix | 2 | media | concluida |  | #35 | 2026-12-06 |
 | T-111 | Instruções base: relatórios curtos ao desenvolvedor, só o que tem impacto no negócio | doc | 0 | facil | concluida |  | #36 | 2026-12-06 |
-| T-112 | Botão Orçamento e-mail (texto do e-mail do orçamento na janela do orçamento) | feat | 2 | media | em-andamento |  |  | 2026-12-06 |
+| T-112 | Botão Orçamento e-mail (texto do e-mail do orçamento na janela do orçamento) | feat | 2 | media | em-revisao |  |  | 2026-12-06 |
 <!-- tabela:fim -->
