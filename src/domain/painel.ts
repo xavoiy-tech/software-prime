@@ -39,6 +39,7 @@ import type { StatusJob, StatusParaConsultor } from './andamento'
 import { jobAtrasado, statusDoJob, statusParaConsultor } from './andamento'
 import { dataDeInstante } from './diasUteis'
 import { type Centavos, MOEDAS, type Moeda, simboloMoeda } from './dinheiro'
+import type { Perfil } from './equipe'
 import { type CargaDoExecutor, cargaDaEquipe, type FaixaDeCarga, type JobParaFila } from './fila'
 import { formatarSomas, type SomasPorMoeda, somarPorMoeda } from './financeiro'
 import { numeroComMilhar } from './orcamento/saidas'
@@ -63,6 +64,9 @@ export interface OrcamentoParaPainel {
   /** `origem` diferente de sistema (importado das planilhas ou do protótipo). */
   importado: boolean
 }
+
+/** O que "Orçamentos feitos hoje" da Visão Geral usa (inclui arquivados; não olha o status). */
+export type OrcamentoFeito = Pick<OrcamentoParaPainel, 'moeda' | 'total' | 'criadoEm' | 'importado'>
 
 export interface JobParaPainel extends JobParaFila {
   /** Número do job; nulo depois de desfeita a aprovação. */
@@ -106,6 +110,39 @@ const porNumero = (a: { numero: number | null }, b: { numero: number | null }): 
 // ---------------------------------------------------------------------------
 // Visão Geral
 
+export interface BlocosDaVisaoGeral {
+  /** Botão "+ Novo orçamento". */
+  novoOrcamento: boolean
+  /** Em "Próximos prazos": etapas, etapa atual e quem está com ela. Sem isso, só a situação. */
+  etapasEExecutores: boolean
+  trabalhoPorExecutor: boolean
+}
+
+/** O que cada perfil vê na Visão Geral (T-97 R2, R6 a R8; docs/03, docs/09 princípio 4). */
+export function blocosDaVisaoGeral(perfil: Perfil): BlocosDaVisaoGeral {
+  const coordenacao = perfil === 'coordenacao'
+  return {
+    novoOrcamento: coordenacao || perfil === 'comercial',
+    etapasEExecutores: coordenacao,
+    trabalhoPorExecutor: coordenacao,
+  }
+}
+
+/**
+ * Junta, pelo id, o job lido com etapas (`jobParaFila`) aos dados de número, valor e datas dos indicadores. O
+ * estado (prazo, stand by, liberado, cancelado) é o da leitura com etapas. Job sem par fica de fora.
+ */
+export function juntarJobsDoPainel(
+  indicadores: readonly JobParaPainel[],
+  filas: readonly JobParaFila[],
+): JobParaPainel[] {
+  const porId = new Map(indicadores.map((j) => [j.id, j]))
+  return filas.flatMap((fila) => {
+    const job = porId.get(fila.id)
+    return job ? [{ ...job, ...fila }] : []
+  })
+}
+
 export interface IndicadoresDaVisaoGeral {
   orcamentosFeitos: { quantidade: number; somas: SomasPorMoeda }
   jobsAprovados: { quantidade: number; somas: SomasPorMoeda }
@@ -117,7 +154,7 @@ const MAXIMO_DE_NUMEROS = 4
 
 /** `vPainel` l.647-662: os 4 indicadores do dia. */
 export function indicadoresDaVisaoGeral(entrada: {
-  orcamentos: readonly OrcamentoParaPainel[]
+  orcamentos: readonly OrcamentoFeito[]
   jobs: readonly JobParaPainel[]
   hoje: string
 }): IndicadoresDaVisaoGeral {

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { EtapaDaFila, ParteDaFila } from './fila'
 import { formatarDinheiro } from './formato'
 import {
+  blocosDaVisaoGeral,
   indicadoresDaAbaOrcamentos,
   indicadoresDaVisaoGeral,
   type JobParaPainel,
+  juntarJobsDoPainel,
   notaDasOutrasMoedas,
   type OrcamentoParaPainel,
   proximosPrazos,
@@ -162,6 +164,46 @@ describe('Visão Geral: orçamentos feitos e jobs aprovados', () => {
     const copia = structuredClone(orcamentos)
     visao(orcamentos)
     expect(orcamentos).toEqual(copia)
+  })
+})
+
+describe('Visão Geral: o que cada perfil vê', () => {
+  it.each([
+    ['coordenacao', true, true, true],
+    ['comercial', true, false, false],
+    ['financeiro', false, false, false],
+    ['executor', false, false, false],
+  ] as const)('%s', (perfil, novoOrcamento, etapasEExecutores, trabalho) => {
+    expect(blocosDaVisaoGeral(perfil)).toEqual({ novoOrcamento, etapasEExecutores, trabalhoPorExecutor: trabalho })
+  })
+})
+
+describe('Visão Geral: orçamento só com o que o número usa', () => {
+  it('conta sem status nem número (arquivado e "A completar" entram) e não mistura as quatro moedas', () => {
+    const feito = (moeda: 'BRL' | 'USD' | 'EUR' | 'CAD', total: number) => ({
+      moeda,
+      total,
+      criadoEm: MEIO_DIA,
+      importado: false,
+    })
+    const r = indicadoresDaVisaoGeral({
+      orcamentos: [feito('BRL', 1_00), feito('USD', 2_00), feito('EUR', 3_00), feito('CAD', 4_00)],
+      jobs: [],
+      hoje: HOJE,
+    })
+    expect(r.orcamentosFeitos).toEqual({ quantidade: 4, somas: { BRL: 1_00, USD: 2_00, EUR: 3_00, CAD: 4_00 } })
+  })
+})
+
+describe('Visão Geral: junção dos jobs', () => {
+  it('une pelo id: valor e número dos indicadores, etapas e estado da leitura com etapas', () => {
+    const indicador = job({ id: 'j1', numero: 10, total: 50_00, etapas: [], emStandBy: false })
+    const { id, prazo, prazoHora, liberado, cancelado, itens } = indicador
+    const fila = { id, prazo, prazoHora, liberado, cancelado, itens, emStandBy: true, etapas: [etapa()] }
+    const r = juntarJobsDoPainel([indicador, job({ id: 'sem-par' })], [fila, { ...fila, id: 'outro' }])
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ id: 'j1', numero: 10, total: 50_00, emStandBy: true })
+    expect(r[0].etapas).toBe(fila.etapas)
   })
 })
 
