@@ -9,13 +9,13 @@ import type {
   LinhaParteArquivo,
   LinhaTipoEtapa,
 } from '@/domain/job/leitura'
-import type { LinhaOrcamento } from '@/domain/orcamento/gravacao'
+import type { LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
 import type { ItemOrcamento } from '@/domain/orcamento/item'
 import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
 
-// Leitura da aba Jobs (T-68, N-36). Só leitura: a permissão é a RLS (coordenação, comercial e financeiro leem; o
+// Leitura da aba Jobs (T-68, N-36) e do resumo do job (T-69, N-37). Só leitura: a permissão é a RLS (coordenação, comercial e financeiro leem; o
 // executor não lê jobs). Aqui só se busca e se entrega no formato das regras (`jobParaFila`, em src/domain/job):
 // nenhum status ou cálculo é feito neste arquivo.
 
@@ -77,12 +77,17 @@ function itemDoJob(item: ItemOrcamento, linha: LinhaDeItem): ItemDoJob {
   }
 }
 
+/** O orçamento do job só com a opção aprovada: o job não mistura as opções que o cliente não escolheu. */
+function orcamentoAprovado(l: LinhaDoBanco): OrcamentoGravavel {
+  const opcoes = (l.orcamentos.orcamento_opcoes ?? []).filter((o) => o.id === l.opcao_id)
+  return deLinhas({ ...l.orcamentos, com_opcoes: false, orcamento_opcoes: opcoes })
+}
+
 function converter(l: LinhaDoBanco): JobDoBanco | null {
   // Job com a aprovação desfeita não é job; sem opção ou sem número não há o que mostrar.
   if (l.aprovacao_desfeita_em || l.numero === null || l.opcao_id === null) return null
   const opcoes = (l.orcamentos.orcamento_opcoes ?? []).filter((o) => o.id === l.opcao_id)
-  // Só a opção aprovada: o resumo do job não mistura as opções que o cliente não escolheu.
-  const orc = deLinhas({ ...l.orcamentos, com_opcoes: false, orcamento_opcoes: opcoes })
+  const orc = orcamentoAprovado(l)
   const linhasDosItens = [...(opcoes[0]?.orcamento_itens ?? [])].sort((a, b) => a.ordem - b.ordem)
   const itens = linhasDosItens.map((li) => {
     const gravavel = orc.itens.find((i) => i.id === li.id)
@@ -143,6 +148,56 @@ export function useJobsDaLista(liberados: boolean, habilitado = true) {
         if (data.length < TAMANHO_PAGINA) break
       }
       return todos.map(converter).filter((x): x is JobDoBanco => x !== null)
+    },
+  })
+}
+
+export interface JobDoResumo extends JobDoBanco {
+  aprovadoEm: string
+  prazoCliente: string | null
+  pedidoCompra: string | null
+  documentoFinalRecebidoEm: string | null
+  arquivosRenomeados: boolean
+  pastaTransferida: boolean
+  /** Só a opção aprovada. */
+  orcamento: OrcamentoGravavel
+}
+
+type LinhaDoResumo = LinhaDoBanco & {
+  aprovado_em: string
+  prazo_cliente: string | null
+  pedido_compra: string | null
+  documento_final_recebido_em: string | null
+  arquivos_renomeados: boolean
+  pasta_transferida: boolean
+}
+
+/** Um job para o resumo; `null` quando não existe, a aprovação foi desfeita ou a pessoa não pode ler. */
+export function useJob(jobId: string) {
+  return useQuery({
+    queryKey: ['jobs', 'resumo', jobId],
+    queryFn: async (): Promise<JobDoResumo | null> => {
+      const { data, error } = await supabase
+        .from('jobs')
+        .select(SELECAO_JOB)
+        .eq('id', jobId)
+        .is('aprovacao_desfeita_em', null)
+        .maybeSingle()
+      if (error) throw error
+      if (!data) return null
+      const linha = data as unknown as LinhaDoResumo
+      const base = converter(linha)
+      if (!base) return null
+      return {
+        ...base,
+        aprovadoEm: linha.aprovado_em,
+        prazoCliente: linha.prazo_cliente,
+        pedidoCompra: linha.pedido_compra,
+        documentoFinalRecebidoEm: linha.documento_final_recebido_em,
+        arquivosRenomeados: linha.arquivos_renomeados,
+        pastaTransferida: linha.pasta_transferida,
+        orcamento: orcamentoAprovado(linha),
+      }
     },
   })
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
+import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { Botao, type Coluna, Etiqueta, EtiquetaStatus, Prazo, Tabela } from '@/app/ui'
 import { hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
@@ -56,6 +57,8 @@ export function Orcamentos() {
   const [aba, setAba] = useState<AbaDoOrcamento>('pendentes')
   /** Formulário aberto: `{ id: null }` = orçamento novo. */
   const [aberto, setAberto] = useState<{ id: string | null } | null>(null)
+  /** Job cujo resumo está aberto (linha aprovada). */
+  const [resumoDoJob, setResumoDoJob] = useState<string | null>(null)
 
   const diaDeHoje = hoje()
 
@@ -91,6 +94,7 @@ export function Orcamentos() {
         totaisPorOpcao,
         previa: o.previa,
         documentoFinalEm: o.marcos.documentoFinalEm,
+        documentoFinalNoJobEm: jobs.data.get(o.id)?.documentoFinalRecebidoEm ?? null,
         valorRevisto: o.marcos.valorRevisto !== null,
       }
       const linha = linhaDaLista(entrada, ctx)
@@ -270,12 +274,18 @@ export function Orcamentos() {
           colunas={colunas}
           linhas={naAba}
           chave={(l) => l.id}
-          aoClicarLinha={(l) => setAberto({ id: l.id })}
+          aoClicarLinha={(l) => {
+            // Orçamento aprovado abre o resumo do job (protótipo `vOrc`); os demais, a ficha do orçamento.
+            const job = l.aba === 'aprovados' ? jobs.data?.get(l.id) : undefined
+            if (job) setResumoDoJob(job.id)
+            else setAberto({ id: l.id })
+          }}
           vazio={VAZIO_POR_ABA[aba]}
         />
       </section>
 
       {(perfil === 'coordenacao' || perfil === 'comercial') && <NumeracaoOrcamentos />}
+      {resumoDoJob && <ResumoDoJob jobId={resumoDoJob} aoFechar={() => setResumoDoJob(null)} />}
     </>
   )
 }
