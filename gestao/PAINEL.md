@@ -136,7 +136,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | backlog | [spec](tarefas/T-125.md) |  | 2026-12-07 |
 | T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | bloqueada | [spec](tarefas/T-126.md) |  | 2026-12-07 |
 | T-127 | Custo do trabalho da equipe interna | feat | 5 | dificil | bloqueada | [spec](tarefas/T-127.md) |  | 2026-12-07 |
-| T-128 | Registrar nos documentos as decisões da 1ª rodada | doc | 2 | facil | em-revisao | [spec](tarefas/T-128.md) | #88 | 2026-12-07 |
+| T-128 | Registrar nos documentos as decisões da 1ª rodada | doc | 2 | facil | concluida | [spec](tarefas/T-128.md) | #88 | 2026-12-07 |
 | T-129 | Cartorio em orcamento em dolar: o valor padrao em reais entra como dolar | fix | 2 | dificil | bloqueada | [spec](tarefas/T-129.md) |  | 2026-12-07 |
 | T-130 | Janela do job: falha ao reler (voltar a aba) nao pode apagar o que ainda nao foi salvo | fix | 3 | media | concluida | [spec](tarefas/T-130.md) | #86 | 2026-12-07 |
 | T-131 | Clientes, Externos e Configurações: falha ao atualizar nao pode fechar o cadastro nem apagar o digitado | fix | 1 | media | concluida | [spec](tarefas/T-131.md) | #87 | 2026-12-07 |
