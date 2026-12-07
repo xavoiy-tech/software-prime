@@ -7,7 +7,7 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm run
 2. Os agentes do chat antigo não passam para o novo.
 
 ## Trabalho em andamento
-07/12/2026 (chat seguinte): T-69 concluída. Abertos: PR #61 (T-66 parte A, revisada; falta liberação do desenvolvedor) e PR #62 (T-70 parte A, em revisão). Os dois são **parte** da tarefa: depois de integrar, voltar o status para `em-andamento` (falta a T-66 parte B e as partes B e C da T-70). O aplicativo bloqueou o gerente de pôr os rótulos de aprovação sem autorização do desenvolvedor na conversa. 1ª rodada de perguntas à Fernanda gerada (T-35, `gestao/perguntas/`): aguardar as respostas e aplicá-las pelo quadro da spec.
+07/12/2026 (chat seguinte): T-69, T-66 parte A (PR #61) e T-70 parte A (PR #62) integradas. **Em andamento: T-59** (executor, fila do banco). Depois dela: T-66 parte B (mesma janela do orçamento) e T-70 partes B (banco) e C (tela). Tarefa em partes: depois de integrar uma, o status volta para `planejada`. O aplicativo bloqueou o gerente de pôr o rótulo de aceite da Fernanda sem o desenvolvedor autorizar na conversa. Perguntas à Fernanda: versão 2 em `gestao/perguntas/` (T-35, 21 perguntas); aguardar o envio e as respostas.
 
 ## Fila (ordem combinada)
 1. Fila do banco (uma migração por vez, data posterior à última): **T-66 parte A** (opus/high; plano pronto; PR A = banco, Configurações, dados de teste; PR B = geração do Word e botão) → **T-59** (migração `receber_documento_final`; domínio e tela podem começar antes) → T-93, T-83 e demais.
