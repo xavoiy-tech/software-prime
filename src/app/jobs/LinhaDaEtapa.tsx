@@ -177,7 +177,7 @@ export function LinhaDaEtapa({
                   erro={erros.get(p.id) ?? null}
                   acoes={acoes}
                 />
-                <OrdemDaParte parte={p} sigla={sigla} editavel={editavel} acoes={acoes} />
+                <OrdemDaParte parte={p} sigla={sigla} editavel={editavel && !linha.concluida} acoes={acoes} />
               </div>
               {palavrasDe(p)}
             </Fragment>
@@ -412,7 +412,7 @@ function OrdemDaParte({
         tamanho="linha"
         disabled={!parte.podeRemover}
         aria-label={`Remover ${nome}`}
-        title={parte.podeRemover ? 'Remover esta parte' : 'Esta parte já foi trabalhada e não pode ser removida'}
+        title={parte.tituloDoRemover}
         onClick={() => acoes.aoRemoverParte(parte.id)}
       >
         ×

@@ -336,8 +336,9 @@ function Conteudo({
   const [digitado, setDigitado] = useState<PalavrasDigitadas>({})
   const [campoComErro, setCampoComErro] = useState<string | null>(null)
   const [focar, setFocar] = useState<{ chave: string } | null>(null)
-  // Painel "Parciais" aberto (T-71 R7) e o aviso das etapas seguintes que ficaram sem as parciais (R8).
-  const [pedidoDeParciais, setPedidoDeParciais] = useState<PedidoDeParciais | null>(null)
+  // Painéis "Parciais" abertos, por etapa (T-71 R7): abrir outro não apaga o que foi digitado. E o aviso das etapas
+  // seguintes que ficaram sem as parciais (R8).
+  const [pedidosDeParciais, setPedidosDeParciais] = useState<ReadonlyMap<string, PedidoDeParciais>>(() => new Map())
   const [avisoDasParciais, setAvisoDasParciais] = useState<string | null>(null)
   const raiz = useRef<HTMLDivElement>(null)
   const relerServicos = useReler()
@@ -372,7 +373,7 @@ function Conteudo({
     acao !== 'nada' ||
     !pedido.ok ||
     pedido.valor.length > 0 ||
-    (pedidoDeParciais?.texto.trim() ?? '') !== ''
+    [...pedidosDeParciais.values()].some((p) => p.texto.trim() !== '')
   const pasta = nomeDaPasta(job.numero, job.orcamento.numero ?? job.orcamento.numeroLegado ?? '', clienteNome || null)
 
   /** O que o botão "Prorrogar" faria no dia; nulo = sem botão. */
@@ -399,23 +400,31 @@ function Conteudo({
   /** Abre o painel "Parciais" da etapa, com o primeiro arquivo do item e "usar nas etapas seguintes" marcado. */
   function abrirParciais(etapaId: string) {
     limparErro()
-    if (pedidoDeParciais?.etapaId === etapaId) return
+    if (pedidosDeParciais.has(etapaId)) return
     const etapa = base.etapas.find((e) => e.id === etapaId)
     const arquivos = base.itens.find((i) => i.id === etapa?.itemId)?.arquivos ?? []
-    setPedidoDeParciais({ etapaId, arquivoId: arquivos[0]?.id ?? '', texto: '', replicar: true, erro: null })
+    guardarPedido({ etapaId, arquivoId: arquivos[0]?.id ?? '', texto: '', replicar: true, erro: null })
+  }
+
+  function guardarPedido(p: PedidoDeParciais) {
+    setPedidosDeParciais((m) => new Map(m).set(p.etapaId, p))
+  }
+
+  function fecharParciais(etapaIds: readonly string[]) {
+    setPedidosDeParciais((m) => new Map([...m].filter(([id]) => !etapaIds.includes(id))))
   }
 
   /** "Criar parciais" (R7, R8): troca as partes na tela; nada vai ao banco antes do "Salvar". */
-  function criarParciais() {
-    if (!pedidoDeParciais) return
-    const { etapaId, arquivoId, texto, replicar } = pedidoDeParciais
-    const r = criarParciaisDaEtapa(atual, etapaId, arquivoId, texto.split('\n'), replicar)
+  function criarParciais(p: PedidoDeParciais) {
+    const { etapaId, arquivoId, texto, replicar } = p
+    const r = criarParciaisDaEtapa(atual, etapaId, arquivoId, texto.split('\n'), replicar, marcas)
     if (!r.ok) {
-      setPedidoDeParciais({ ...pedidoDeParciais, erro: r.erro })
+      guardarPedido({ ...p, erro: r.erro })
       return
     }
     mudar(() => r.valor.estado)
-    setPedidoDeParciais(null)
+    // A etapa que recebeu as parciais não tem mais o que preencher no painel dela.
+    fecharParciais(linhasDaAlocacao(r.valor.estado).flatMap((l) => (l.dividida ? [l.id] : [])))
     setAvisoDasParciais(r.valor.avisoDeFora)
     avisar(r.valor.mensagem)
   }
@@ -758,15 +767,16 @@ function Conteudo({
                   const campos = l.partes.map(
                     (p) => [p.id, camposDaConclusao(inicial, atual, marcas, contexto, p.id)] as const,
                   )
+                  const pedidoDaEtapa = pedidosDeParciais.get(l.id)
                   const painel =
-                    editavel && l.podeParciais && pedidoDeParciais?.etapaId === l.id ? (
+                    editavel && l.podeParciais && pedidoDaEtapa ? (
                       <PainelDeParciais
                         sigla={l.etapaCod}
                         arquivos={item?.arquivos ?? []}
-                        pedido={pedidoDeParciais}
-                        aoMudar={setPedidoDeParciais}
-                        aoCriar={criarParciais}
-                        aoCancelar={() => setPedidoDeParciais(null)}
+                        pedido={pedidoDaEtapa}
+                        aoMudar={guardarPedido}
+                        aoCriar={() => criarParciais(pedidoDaEtapa)}
+                        aoCancelar={() => fecharParciais([l.id])}
                       />
                     ) : null
                   return (

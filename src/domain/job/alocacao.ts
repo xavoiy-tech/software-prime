@@ -569,6 +569,8 @@ export interface LinhaDaParte {
   podeDescer: boolean
   /** × (R5, R9): mais de 1 parte e esta não começou nem tem histórico. */
   podeRemover: boolean
+  /** Título do ×: o que ele faz ou, desligado, por quê. Etapa concluída não mostra os botões (R9). */
+  tituloDoRemover: string
   /** Campo "Arquivos" editável (R3, R9). */
   podeTrocarArquivos: boolean
   /** Campo "Palavras" editável (R3). */
@@ -632,6 +634,12 @@ function textoDaDivisaoDa(etapa: EtapaDaAlocacao): string {
   const total = comPalavras.reduce((s, p) => s + (p.palavras ?? 0), 0)
   const palavras = comPalavras.length > 0 ? ` · ${milhar(total)} palavras no total` : ''
   return `Dividido em ${n} parte${n === 1 ? '' : 's'}${palavras} · conclui quando todas as partes estiverem feitas`
+}
+
+function tituloDoRemover(partes: number, p: ParteDaAlocacao): string {
+  if (comHistorico(p)) return 'Esta parte já foi trabalhada e não pode ser removida'
+  if (partes <= 1) return 'A etapa precisa de pelo menos uma parte'
+  return 'Remover esta parte'
 }
 
 function paginasDoTexto(parcial: IntervaloDaParcial | null): string | null {
@@ -728,6 +736,7 @@ export function linhasDaAlocacao(estado: EstadoDaAlocacao): LinhaDaAlocacao[] {
           podeSubir: !concluida && k > 0,
           podeDescer: !concluida && k < e.partes.length - 1,
           podeRemover: !concluida && e.partes.length > 1 && !comHistorico(p),
+          tituloDoRemover: tituloDoRemover(e.partes.length, p),
           podeTrocarArquivos: podeTrocarArquivosDa(e, p),
           podeTrocarPalavras: podeTrocarPalavrasDa(e, p),
         }
@@ -1101,19 +1110,47 @@ export interface ResultadoDasParciais {
   estado: EstadoDaAlocacao
   /** "2 parciais criadas." */
   mensagem: string
-  /** Sobreposição, página além do total do arquivo e etapas seguintes que ficaram de fora por já terem começado. */
+  /** Sobreposição, página além do total do arquivo e etapas seguintes que ficaram de fora. */
   avisos: string[]
   /** Só o aviso das etapas seguintes que ficaram de fora (os outros a linha já mostra); nulo sem nenhuma. */
   avisoDeFora: string | null
   /** Etapas seguintes do mesmo grupo que não receberam as parciais, e por quê. */
-  puladas: { etapaId: string; motivo: MotivoPulada }[]
+  puladas: { etapaId: string; motivo: MotivoDeFora }[]
+}
+
+/**
+ * Além dos motivos de `replicarParciais`: `com_historico` (mais partes já trabalhadas do que parciais) e
+ * `marca_pendente` ("concluído" marcado e ainda não salvo, que a troca das partes apagaria).
+ */
+export type MotivoDeFora = MotivoPulada | 'com_historico' | 'marca_pendente'
+
+/** Fim do aviso de cada motivo: [uma etapa, várias]. */
+const TEXTO_DE_FORA: Record<Exclude<MotivoDeFora, 'nao_replica'>, readonly [string, string]> = {
+  concluida: ['essa etapa já foi concluída', 'essas etapas já foram concluídas'],
+  ja_comecou: ['essa etapa já começou', 'essas etapas já começaram'],
+  com_historico: ['essa etapa tem partes já trabalhadas', 'essas etapas têm partes já trabalhadas'],
+  marca_pendente: ['essa etapa tem conclusão não salva', 'essas etapas têm conclusão não salva'],
+}
+
+/** Uma frase por motivo, com as etapas dele; nulo sem nenhuma. Etapa que não replica parcial não é avisada. */
+function avisoDasEtapasDeFora(
+  puladas: ResultadoDasParciais['puladas'],
+  siglaDe: (etapaId: string) => string,
+): string | null {
+  const frases = Object.entries(TEXTO_DE_FORA).flatMap(([motivo, [uma, varias]]) => {
+    const siglas = puladas.filter((p) => p.motivo === motivo).map((p) => siglaDe(p.etapaId))
+    if (siglas.length === 0) return []
+    return [`As parciais não foram usadas em ${siglas.join(', ')}: ${siglas.length === 1 ? uma : varias}.`]
+  })
+  return frases.length > 0 ? frases.join(' ') : null
 }
 
 /**
  * Painel "Parciais" (R7, R8; `pcPanel` l. 1546, `qpcGo` l. 1666-1669, `criarParciais`): um trecho seguido de páginas por
  * linha, pelo menos 2; troca as partes da etapa por PC1, PC2… e, com `replicar`, também as das etapas seguintes (na
  * ordem da tela) do mesmo item e destino cujo tipo replica parcial e que não começaram. Item com no máximo 1 destino:
- * preparação e destino contam como o mesmo grupo. As parciais ficam no estado até o "Salvar".
+ * preparação e destino contam como o mesmo grupo. As parciais ficam no estado até o "Salvar". `marcadas` são as partes
+ * com "concluído" marcado ou desmarcado e não salvo: a etapa seguinte que tem uma delas fica de fora.
  */
 export function criarParciaisDaEtapa(
   estado: EstadoDaAlocacao,
@@ -1121,6 +1158,7 @@ export function criarParciaisDaEtapa(
   arquivoId: string,
   linhas: readonly string[],
   replicar: boolean,
+  marcadas: Pick<ReadonlySet<string>, 'has'> = new Set<string>(),
 ): Resultado<ResultadoDasParciais> {
   const vista = etapasDoEstado(estado)
   const e = vista.find((x) => x.id === etapaId)
@@ -1165,24 +1203,22 @@ export function criarParciaisDaEtapa(
   const historico = idsComHistorico(estado)
   const trocas = new Map<string, ParteEditavel[]>()
   trocas.set(e.id, reaproveitar(editaveis.get(e.id) ?? [], r.valor.partesDaEtapa, gerar, chaveDe, historico))
-  const puladas = [...r.valor.puladas]
+  const puladas: ResultadoDasParciais['puladas'] = [...r.valor.puladas]
   for (const rep of r.valor.replicadas) {
     const atuais = editaveis.get(rep.etapaId) ?? []
+    if (atuais.some((p) => marcadas.has(p.id))) {
+      puladas.push({ etapaId: rep.etapaId, motivo: 'marca_pendente' })
+      continue
+    }
     // Mais partes com histórico do que parciais: alguma sairia, e o banco não a apaga (D4).
     if (atuais.filter((p) => historico.has(p.id)).length > rep.partes.length) {
-      puladas.push({ etapaId: rep.etapaId, motivo: 'ja_comecou' })
+      puladas.push({ etapaId: rep.etapaId, motivo: 'com_historico' })
       continue
     }
     trocas.set(rep.etapaId, reaproveitar(atuais, rep.partes, gerar, chaveDe, historico))
   }
 
-  const fora = puladas
-    .filter((p) => p.motivo !== 'nao_replica')
-    .map((p) => vista.find((x) => x.id === p.etapaId)?.etapaCod ?? '')
-  const avisoDeFora =
-    fora.length > 0
-      ? `As parciais não foram usadas em ${fora.join(', ')}: ${fora.length === 1 ? 'essa etapa já começou' : 'essas etapas já começaram'}.`
-      : null
+  const avisoDeFora = avisoDasEtapasDeFora(puladas, (id) => vista.find((x) => x.id === id)?.etapaCod ?? '')
   const avisos = [...r.valor.avisos, ...(avisoDeFora ? [avisoDeFora] : [])]
   return {
     ok: true,
