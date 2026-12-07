@@ -488,14 +488,51 @@ begin
     jsonb_build_array(jsonb_build_object('arquivo_id', v_b1), jsonb_build_object('arquivo_id', v_b3))), 'não está na divisão');
   perform public._t_erra(format('select public.iniciar_parte(%L, null, %L, %L)', v_c1a, v_b1,
     jsonb_build_array(jsonb_build_object('arquivo_id', v_b1))), 'já foi dividida');
-  v_json := jsonb_build_array(jsonb_build_object('arquivo_id', v_b3, 'palavras', 30),
+  -- Revisão do PR #58: divisão que deixa documento de fora é recusada (sem preparação contada: os 3 arquivos).
+  perform public._t_erra(format('select public.iniciar_parte(%L, null, %L, %L)', v_pc2t, v_b2,
+    jsonb_build_array(jsonb_build_object('arquivo_id', v_b2))), 'todos os documentos');
+  perform public._t_erra(format('select public.iniciar_parte(%L, null, %L, %L)', v_pc2t, v_b2,
+    jsonb_build_array(jsonb_build_object('arquivo_id', v_b2), jsonb_build_object('arquivo_id', v_b3))), 'todos os documentos');
+  -- Com a preparação contada por arquivo em todas as partes (Doc. 01 e Doc. 03), a divisão é só desses dois.
+  -- Bloco desfeito no fim (subtransação): o resto do teste segue sem a contagem.
+  reset role;
+  begin
+    insert into public.parte_arquivo_palavras (parte_id, arquivo_id, palavras) values (v_c1a, v_b1, 5), (v_c1b, v_b3, 9);
+    perform public._t_como('executor');
+    perform public._t_erra(format('select public.iniciar_parte(%L, null, %L, %L)', v_pc2t, v_b3,
+      jsonb_build_array(jsonb_build_object('arquivo_id', v_b1), jsonb_build_object('arquivo_id', v_b2),
+        jsonb_build_object('arquivo_id', v_b3))), 'todos os documentos');
+    perform public.iniciar_parte(v_pc2t, null, v_b3,
+      jsonb_build_array(jsonb_build_object('arquivo_id', v_b3, 'palavras', 9), jsonb_build_object('arquivo_id', v_b1, 'palavras', 5)));
+    reset role;
+    perform public._t_igual('divisão pela preparação: só os documentos contados',
+      (select string_agg(p.numero || ':' || a.nome, ' ' order by p.numero) from public.job_etapa_partes p
+       join public.parte_arquivos pa on pa.parte_id = p.id join public.orcamento_item_arquivos a on a.id = pa.arquivo_id
+       where p.etapa_id = v_c2), '1:rg.pdf 2:cnh.pdf');
+    raise exception 'T78_DESFAZ';
+  exception when raise_exception then
+    if sqlerrm <> 'T78_DESFAZ' then
+      raise;
+    end if;
+  end;
+  reset role;
+  -- A parte original volta a ter o número 1 na divisão (D4), mesmo que estivesse com outro.
+  update public.job_etapa_partes set numero = 7 where id = v_pc2t;
+  perform public._t_como('executor');
+  v_json :=jsonb_build_array(jsonb_build_object('arquivo_id', v_b3, 'palavras', 30),
     jsonb_build_object('arquivo_id', v_b1, 'palavras', 10), jsonb_build_object('arquivo_id', v_b2, 'palavras', 20));
   v_linha := public.iniciar_parte(v_pc2t, null, v_b2, v_json);
   v_doc2 := v_linha.id;
   perform public._t_igual('iniciou só o Doc. 02', (v_linha.iniciada_em is not null and v_linha.numero = 2)::text, 'true');
   v_linha := public.iniciar_parte(v_pc2t, null, v_b2, v_json);   -- repetida (o segundo clique chega com o id original)
   perform public._t_igual('repetida devolve a mesma parte', (v_linha.id = v_doc2)::text, 'true');
+  -- Repetida depois que a coordenação passou o documento para outra pessoa: não devolve a parte alheia.
   reset role;
+  update public.job_etapa_partes set executor_id = v_coord where id = v_doc2;
+  perform public._t_como('executor');
+  perform public._t_erra(format('select public.iniciar_parte(%L, null, %L, %L)', v_pc2t, v_b2, v_json), 'já foi dividida');
+  reset role;
+  update public.job_etapa_partes set executor_id = v_exec where id = v_doc2;
   perform public._t_igual('3 partes na ordem do item, herdando executor, prazo, hora e prioridade',
     (select string_agg(format('%s:%s:%s:%s:%s:%s:%s', p.numero, a.nome, p.palavras, p.executor_id = v_exec, p.prazo,
                               p.prazo_hora, p.priorizada_em = '2026-12-01 09:00:00-03'), ' ' order by p.numero)
