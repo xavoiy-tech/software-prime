@@ -321,6 +321,7 @@ Grants de `pessoas` (§1.8): feitos na migração da T-16 (`20261206120000_equip
 | `ordem` | `smallint` | `not null` | ordem do protótipo (`FUNCOES`, l. 369) |
 | `administrativa` | `boolean` | `not null default false` | Comercial, Financeiro: fora da execução (`ADMF`) |
 | `consultor` | `boolean` | `not null default false` | Gerente de projetos, Coordenação, Comercial (`consultores()`) |
+| `ve_indicadores_de_carga` | `boolean` | `not null default true` | T-79 (`20261207170000_funcoes_indicadores_de_carga.sql`): quem tem a função vê os números de hoje, amanhã e da semana em "Meus serviços". Falso nas funções com "Preparador" no nome (`vExec` l. 738); pessoa sem função vê |
 | `ativo` | `boolean` | `not null default true` | |
 | `criado_em`, `atualizado_em` | `timestamptz` | | |
 
