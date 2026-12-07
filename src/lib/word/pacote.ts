@@ -1,8 +1,7 @@
 /**
- * Pacote .docx (zip) aberto no próprio navegador com fflate (T-66, R1). Nada sai do navegador.
- * Parte A: só abrir e ler texto; fechar o pacote (zipSync) entra com o preenchimento (parte B).
+ * Pacote .docx (zip) aberto e fechado no próprio navegador com fflate (T-66, R1). Nada sai do navegador.
  */
-import { strFromU8, unzipSync } from 'fflate'
+import { strFromU8, unzipSync, zipSync } from 'fflate'
 
 /** Partes do pacote: caminho dentro do zip → bytes. */
 export type PartesDoPacote = Record<string, Uint8Array>
@@ -20,4 +19,14 @@ export function abrirPacote(bytes: Uint8Array): PartesDoPacote | null {
 export function textoDaParte(partes: PartesDoPacote, caminho: string): string | null {
   const b = partes[caminho]
   return b ? strFromU8(b) : null
+}
+
+const TIPOS = '[Content_Types].xml'
+
+/** Fecha o pacote: `[Content_Types].xml` primeiro, como o Word grava. */
+export function fecharPacote(partes: PartesDoPacote): Uint8Array {
+  const tipos = partes[TIPOS]
+  if (!tipos) throw new Error('pacote sem [Content_Types].xml')
+  const { [TIPOS]: _, ...resto } = partes
+  return zipSync({ [TIPOS]: tipos, ...resto })
 }
