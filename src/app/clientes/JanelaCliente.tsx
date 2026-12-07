@@ -26,7 +26,14 @@ import {
   type UnidadeTexto,
   validarCliente,
 } from '@/domain/clientes'
-import { type Dezmilesimos, formatarDecimalBR, MOEDAS, type Moeda, simboloMoeda } from '@/domain/dinheiro'
+import {
+  type Dezmilesimos,
+  formatarDecimalBR,
+  MOEDAS_DO_CLIENTE,
+  type Moeda,
+  opcoesDeMoeda,
+  simboloMoeda,
+} from '@/domain/dinheiro'
 import { avisoDocumento } from '@/domain/documentos'
 import { lerCampoPrecoUnitario, lerCampoValor } from '@/domain/formato'
 import {
@@ -514,7 +521,7 @@ function Formulario({
           />
           <CampoSelecao
             rotulo="Moeda"
-            opcoes={MOEDAS.map((m) => ({ valor: m, rotulo: `${m === 'USD' ? 'Dólar' : 'Real'} (${simboloMoeda(m)})` }))}
+            opcoes={opcoesDeMoeda(MOEDAS_DO_CLIENTE)}
             value={moeda}
             onChange={(e) => setMoeda(e.target.value as Moeda)}
           />

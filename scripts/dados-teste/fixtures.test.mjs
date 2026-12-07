@@ -231,8 +231,8 @@ describe('casos de borda presentes', () => {
   const regras = EXTERNOS.flatMap((e) => e.regras)
   const hoje = '2026-12-06'
 
-  it('USD, valor zero, preço de 4 casas, manual, faixas por página e página sem faixas', () => {
-    expect(regras.some((r) => r.moeda === 'USD')).toBe(true)
+  it('USD, EUR, CAD, valor zero, preço de 4 casas, manual, faixas por página e página sem faixas', () => {
+    for (const moeda of ['USD', 'EUR', 'CAD']) expect(regras.some((r) => r.moeda === moeda)).toBe(true)
     expect(regras.some((r) => r.valor === 0)).toBe(true)
     expect(regras.some((r) => r.unidade === 'palavra' && String(r.valor).split('.')[1]?.length >= 3)).toBe(true)
     expect(regras.some((r) => r.unidade === 'manual')).toBe(true)

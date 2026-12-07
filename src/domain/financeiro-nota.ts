@@ -84,7 +84,7 @@ export function agruparNotaMensal<J extends JobParaNotaMensal>(
     const chave = `${job.clienteId}|${mes ?? ''}`
     let grupo = grupos.get(chave)
     if (!grupo) {
-      grupo = { clienteId: job.clienteId, mes, jobs: [], saldos: { BRL: 0, USD: 0 } }
+      grupo = { clienteId: job.clienteId, mes, jobs: [], saldos: somarPorMoeda([]) }
       grupos.set(chave, grupo)
     }
     grupo.jobs.push(job)
@@ -128,7 +128,7 @@ export function agruparAReceber<J extends JobAReceber>(jobs: readonly J[]): Grup
         notaId: job.notaId,
         vencimento: job.vencimento,
         jobs: [],
-        saldos: { BRL: 0, USD: 0 },
+        saldos: somarPorMoeda([]),
       }
       grupos.set(chave, grupo)
     }
@@ -165,7 +165,7 @@ export function rotuloCurtoPendencia(tipo: TipoPendencia, texto?: string | null)
   return TEXTO_PENDENCIA[tipo].split(' (')[0]
 }
 
-/** R8. Forma de pagamento sugerida ao registrar: Transferência/Pix em R$, Wire/Swift em US$. */
+/** R8. Forma de pagamento sugerida ao registrar: Transferência/Pix em R$, Wire/Swift nas outras moedas. */
 export function formaPagamentoPadrao(moeda: Moeda): string {
-  return moeda === 'USD' ? 'Wire/Swift' : 'Transferência/Pix'
+  return moeda === 'BRL' ? 'Transferência/Pix' : 'Wire/Swift'
 }

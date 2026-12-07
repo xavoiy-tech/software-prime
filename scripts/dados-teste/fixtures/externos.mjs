@@ -1,7 +1,7 @@
 // Executores externos de teste (T-17). Tudo inventado: nomes "… Exemplo", documento só com zeros,
 // e-mail em domínio reservado (.invalid), telefone zerado e dados bancários óbvios (banco 000).
 // Nº de cadastro na faixa 9101 em diante. Dinheiro: preço unitário com até 4 casas; faixas em centavos inteiros.
-// Cobre os casos de borda: USD, valor zero, regra vencida e aberta, faixas por página (e página sem faixas),
+// Cobre os casos de borda: USD, EUR, CAD, valor zero, regra vencida e aberta, faixas por página (e página sem faixas),
 // externo pendente e desativado, par raro (japonês), cada modo de pagamento, com e sem direção.
 
 const AVISO_TESTE = 'Cadastro de teste (dados inventados).'
@@ -264,7 +264,7 @@ export const EXTERNOS = [
     sensiveis: { documento: DOC_PF, titular: 'Paulo Exemplo', dados_pagamento: pagamento('07') },
   },
   {
-    // Cobra em dólar (USD) e tem um valor "a combinar" (manual, sem valor). Pagamento antecipado (legado).
+    // Cobra em dólar, euro e dólar canadense; um valor "a combinar" (manual). Pagamento antecipado (legado).
     chave: 'ext-08',
     pessoa: {
       num: '9108',
@@ -291,6 +291,8 @@ export const EXTERNOS = [
     prioridades: { assinatura: false, traducao: true },
     regras: [
       { chave: 'trd-usd', etapa_cod: 'TRD', direcao: 'versao', unidade: 'lauda', valor: 18.5, moeda: 'USD' },
+      { chave: 'trd-eur', etapa_cod: 'TRD', direcao: 'traducao', unidade: 'palavra', valor: 0.08, moeda: 'EUR' },
+      { chave: 'servico-cad', etapa_cod: null, direcao: null, unidade: 'fixo', valor: 200, moeda: 'CAD' },
       { chave: 'rev-manual', etapa_cod: 'REV', direcao: null, unidade: 'manual', valor: null },
     ],
     sensiveis: { documento: DOC_PF, titular: 'Quenia Exemplo', dados_pagamento: pagamento('08') },

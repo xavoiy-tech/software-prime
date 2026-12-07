@@ -868,3 +868,43 @@ describe('preço sugerido pela tabela do cliente', () => {
     ).not.toBe(chave)
   })
 })
+
+describe('fornecedor em euro ou dólar canadense', () => {
+  const total = (e: EstadoDoFormulario) => calcularOrcamento(e, contextoDoCalculo()).total?.total
+
+  it('orçamento em R$ e fornecedor em €: não converte nem soma acréscimo; vale o valor digitado', () => {
+    const c = contexto()
+    let e = estado([bloco('simples', 'ja', 'pt')])
+    e = mudarMoedaDoFornecedor(e, 0, 0, 'EUR', c).estado
+    e = mudarValorDoFornecedor(e, 0, 0, 15000, c).estado
+    expect(total(e)).toBe(0)
+    // Menor que o número do fornecedor é aceito: são moedas diferentes.
+    const r = definirValorAoCliente(e, 0, 0, 9000, c)
+    expect(r.aviso).toBeNull()
+    expect(cotacaoDe(r)).toMatchObject({
+      fornecedorMoeda: 'EUR',
+      fornecedorValor: 15000,
+      valorClienteManual: 9000,
+      acrescimoPct: null,
+    })
+    expect(total(r.estado)).toBe(9000)
+  })
+
+  it('intérpretes em CA$ seguem a moeda da cotação e não entram nos reais', () => {
+    const c = contexto()
+    let e = estado([bloco('interpretacao', 'en', 'pt')])
+    e = mudarMoedaDoFornecedor(e, 0, 0, 'CAD', c).estado
+    e = mudarInterprete(e, 0, 0, 0, { valor: 20000 }, [], c).estado
+    expect(cotacaoDe({ estado: e, aviso: null })?.fornecedorMoeda).toBe('CAD')
+    expect(total(e)).toBe(0)
+    expect(total(definirValorAoCliente(e, 0, 0, 80000, c).estado)).toBe(80000)
+  })
+
+  it('trocar a moeda do orçamento mantém o fornecedor em €', () => {
+    const c = contexto()
+    let e = estado([bloco('simples', 'ja', 'pt')])
+    e = mudarMoedaDoFornecedor(e, 0, 0, 'EUR', c).estado
+    e = mudarValorDoFornecedor(e, 0, 0, 15000, c).estado
+    expect(cotacaoDe(mudarMoeda(e, 'USD'))).toMatchObject({ fornecedorMoeda: 'EUR', fornecedorValor: 15000 })
+  })
+})

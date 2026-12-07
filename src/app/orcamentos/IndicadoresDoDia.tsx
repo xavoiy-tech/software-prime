@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { formatarDinheiro } from '@/domain/formato'
-import type { IndicadoresDaAbaOrcamentos, ValorEmReais } from '@/domain/painel'
+import { type IndicadoresDaAbaOrcamentos, notaDasOutrasMoedas, type ValorEmReais } from '@/domain/painel'
 
 function Indicador({ titulo, valor, nota }: { titulo: string; valor: ReactNode; nota?: ReactNode }) {
   return (
@@ -17,7 +17,7 @@ function Valor({ titulo, valor }: { titulo: string; valor: ValorEmReais }) {
     <Indicador
       titulo={titulo}
       valor={formatarDinheiro(valor.centavos, 'BRL')}
-      nota={valor.temUsd ? 'sem os orçamentos em US$' : undefined}
+      nota={notaDasOutrasMoedas(valor.outrasMoedas)}
     />
   )
 }

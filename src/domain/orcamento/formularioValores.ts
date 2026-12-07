@@ -310,7 +310,7 @@ export function definirValorAoCliente(
   return resultado(mudarCotacao(estado, n, k, ctx, (x) => (x.acrescimoPct === pct ? x : { ...x, acrescimoPct: pct })))
 }
 
-/** Moeda do fornecedor (R$ ou US$): trocar zera o valor ao cliente digitado, que era na moeda do orçamento. */
+/** Moeda do fornecedor (qualquer das `MOEDAS`): trocar zera o valor ao cliente digitado (era na do orçamento). */
 export function mudarMoedaDoFornecedor(
   estado: EstadoDoFormulario,
   n: number,

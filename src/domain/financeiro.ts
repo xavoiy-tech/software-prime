@@ -196,15 +196,17 @@ export function calcularValoresDoJob(entrada: {
 
 export type SomasPorMoeda = Record<Moeda, Centavos>
 
-/** R7. Soma por moeda: R$ e US$ nunca se misturam. */
+/** R7. Soma por moeda: moedas diferentes nunca se misturam. */
 export function somarPorMoeda(valores: readonly Valor[]): SomasPorMoeda {
-  const somas = { BRL: 0, USD: 0 } satisfies SomasPorMoeda
-  for (const m of MOEDAS)
-    somas[m] = somarValores(
-      valores.filter((v) => v.moeda === m),
+  return Object.fromEntries(
+    MOEDAS.map((m) => [
       m,
-    ).centavos
-  return somas
+      somarValores(
+        valores.filter((v) => v.moeda === m),
+        m,
+      ).centavos,
+    ]),
+  ) as SomasPorMoeda
 }
 
 /** R7. "R$ 1.000,00 · US$ 50,00": só moedas com valor maior que zero; tudo zero mostra "R$ 0,00". */
