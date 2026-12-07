@@ -6,6 +6,7 @@
 //   semSucesso a chamada nunca pode terminar com sucesso (se terminar, a função gravou: o teste para)
 // Sem login e todos os não listados em `executam` precisam ser recusados (42501).
 
+import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { chavesDeValor } from '../../../src/domain/job/minhasTarefas'
 import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
@@ -337,6 +338,16 @@ export const FUNCOES = [
       p_nome_arquivo: 'teste-rls.docx',
     },
     executam: ['coordenacao', 'comercial'],
+    semSucesso: true,
+  },
+  // T-70: gravação da alocação. Quem pode vem de PERFIS_DA_ALOCACAO (src/domain/job/alocacao.ts). Job zerado: a
+  // coordenação passa da autorização e recebe "Job não encontrado." (P0001) na trava, antes de gravar; os demais
+  // recebem 42501 antes de qualquer leitura. Recusas e gravações ficam em scripts/testes-banco/alocacao.sql.
+  {
+    funcao: 'salvar_alocacao',
+    migracao: '20261207150000_salvar_alocacao.sql',
+    args: { p_job_id: ZERO },
+    executam: PERFIS_DA_ALOCACAO,
     semSucesso: true,
   },
   {
