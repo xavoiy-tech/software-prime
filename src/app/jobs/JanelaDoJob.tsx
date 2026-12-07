@@ -145,11 +145,15 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
 
   const outras = [marcas, tipos, exigem, clientes, pessoas, externos, capacidades, funcoes, idiomas, catalogo]
   // O job só vale lido nesta abertura (nunca a cópia guardada no navegador); as listas de apoio podem vir da cópia.
+  // Guarda de qual job já houve leitura boa: dali em diante, falha de releitura não desmonta o formulário.
+  const [carregado, setCarregado] = useState<string | null>(null)
   const leitura = situacaoDaLeitura({
     dados: job.data,
     lidaNestaAbertura: job.isFetchedAfterMount,
     erro: job.isError,
+    jaCarregado: carregado === jobId,
   })
+  if (leitura === 'pronta' && carregado !== jobId) setCarregado(jobId)
   const falhou = leitura === 'erro' || outras.some((c) => c.isError && c.data === undefined)
 
   if (
@@ -194,6 +198,7 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
   return (
     <Conteudo
       job={j}
+      desatualizado={job.isError || outras.some((c) => c.isError)}
       lerAlocacao={(lido) =>
         jobDaAlocacao({
           fila: filaDe(lido),
@@ -229,6 +234,8 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
 
 interface ConteudoProps {
   job: JobDoResumo
+  /** A última atualização automática falhou: o que está na tela pode estar atrasado. */
+  desatualizado: boolean
   /** Lido ao abrir e depois de gravar: atualizações do banco não apagam o que está sendo digitado. */
   lerAlocacao: (lido: JobDoResumo) => ReturnType<typeof jobDaAlocacao>
   blocos: ReturnType<typeof blocosDoResumo>
@@ -267,6 +274,7 @@ const MSG_FERIADOS_CARREGANDO = 'Os feriados ainda estão carregando. Tente de n
 
 function Conteudo({
   job,
+  desatualizado,
   lerAlocacao,
   blocos,
   clienteNome,
@@ -824,6 +832,12 @@ function Conteudo({
           {avisoDasParciais && <p className="aviso-texto">{avisoDasParciais}</p>}
 
           {aviso && <p className="aviso-texto">{aviso}</p>}
+
+          {desatualizado && (
+            <p className="aviso-texto" role="status">
+              Não foi possível atualizar o job. O que você preencheu continua aqui.
+            </p>
+          )}
 
           {erro && (
             <p className="erro" role="alert">

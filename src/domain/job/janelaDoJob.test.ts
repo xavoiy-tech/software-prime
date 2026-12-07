@@ -317,15 +317,46 @@ describe('dadosDosExecutores', () => {
 
 describe('situacaoDaLeitura', () => {
   it('cópia guardada no navegador não monta a janela: espera a leitura desta abertura', () => {
-    expect(situacaoDaLeitura({ dados: { id: 'j1' }, lidaNestaAbertura: false, erro: false })).toBe('carregando')
-    expect(situacaoDaLeitura({ dados: undefined, lidaNestaAbertura: false, erro: false })).toBe('carregando')
-    expect(situacaoDaLeitura({ dados: { id: 'j1' }, lidaNestaAbertura: true, erro: false })).toBe('pronta')
+    expect(situacaoDaLeitura({ dados: { id: 'j1' }, lidaNestaAbertura: false, erro: false, jaCarregado: false })).toBe(
+      'carregando',
+    )
+    expect(situacaoDaLeitura({ dados: undefined, lidaNestaAbertura: false, erro: false, jaCarregado: false })).toBe(
+      'carregando',
+    )
+    expect(situacaoDaLeitura({ dados: { id: 'j1' }, lidaNestaAbertura: true, erro: false, jaCarregado: false })).toBe(
+      'pronta',
+    )
   })
 
   it('job inexistente e falha da leitura (mesmo com cópia guardada)', () => {
-    expect(situacaoDaLeitura({ dados: null, lidaNestaAbertura: true, erro: false })).toBe('nao_encontrado')
-    expect(situacaoDaLeitura({ dados: { id: 'j1' }, lidaNestaAbertura: true, erro: true })).toBe('erro')
-    expect(situacaoDaLeitura({ dados: undefined, lidaNestaAbertura: false, erro: true })).toBe('erro')
+    expect(situacaoDaLeitura({ dados: null, lidaNestaAbertura: true, erro: false, jaCarregado: false })).toBe(
+      'nao_encontrado',
+    )
+    expect(situacaoDaLeitura({ dados: { id: 'j1' }, lidaNestaAbertura: true, erro: true, jaCarregado: false })).toBe(
+      'erro',
+    )
+    expect(situacaoDaLeitura({ dados: undefined, lidaNestaAbertura: false, erro: true, jaCarregado: false })).toBe(
+      'erro',
+    )
+  })
+
+  it('releitura que falha com o job já carregado mantém o formulário (T-130)', () => {
+    expect(situacaoDaLeitura({ dados: { id: 'j1' }, lidaNestaAbertura: true, erro: true, jaCarregado: true })).toBe(
+      'pronta',
+    )
+  })
+
+  it('sem o job carregado, a falha mostra a tela de erro (T-130)', () => {
+    expect(situacaoDaLeitura({ dados: undefined, lidaNestaAbertura: true, erro: true, jaCarregado: false })).toBe(
+      'erro',
+    )
+    expect(situacaoDaLeitura({ dados: null, lidaNestaAbertura: true, erro: true, jaCarregado: true })).toBe('erro')
+  })
+
+  it('job que deixou de existir continua "não encontrado", mesmo já carregado antes', () => {
+    expect(situacaoDaLeitura({ dados: null, lidaNestaAbertura: true, erro: false, jaCarregado: true })).toBe(
+      'nao_encontrado',
+    )
   })
 })
 

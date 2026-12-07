@@ -29,12 +29,17 @@ export type SituacaoDaLeitura = 'carregando' | 'erro' | 'nao_encontrado' | 'pron
  * A janela só monta o que se edita com uma leitura do banco feita NESTA abertura. A cópia guardada no navegador (de
  * uma abertura anterior) pode trazer versões antigas, e o primeiro Salvar daria conflito, ou valores já trocados por
  * outra pessoa, que a tela mostraria como atuais. Falha da leitura também não usa a cópia guardada.
+ *
+ * Depois que o job chegou a ser lido nesta abertura (`jaCarregado`), uma releitura que falha (voltar à aba,
+ * reconexão, intervalo) não desmonta o que está sendo preenchido (T-130). Salvar continua conferindo a versão.
  */
 export function situacaoDaLeitura<T>(l: {
   dados: T | null | undefined
   lidaNestaAbertura: boolean
   erro: boolean
+  jaCarregado: boolean
 }): SituacaoDaLeitura {
+  if (l.jaCarregado && l.erro && l.dados) return 'pronta'
   if (l.erro) return 'erro'
   if (!l.lidaNestaAbertura || l.dados === undefined) return 'carregando'
   return l.dados === null ? 'nao_encontrado' : 'pronta'
