@@ -103,16 +103,19 @@ export function situacaoFinanceira(job: JobFinanceiro, hoje: DataISO): SituacaoF
 }
 
 /**
- * R3. Vai para o Arquivo o job liberado cuja situação existe e não é "A faturar".
- * Ficam fora: A faturar, valor zero e não liberado (pergunta 2 da T-49 para o valor zero).
+ * R3. Vai para o Arquivo o job ativo e liberado cuja situação existe e não é "A faturar".
+ * Job sem cobrança (valor zero) liberado também vai: não tem situação e nunca entra em "A faturar"
+ * (decisão de 07/12/2026, docs/07 "Arquivo"; docs/12 §5 item 20).
+ * Ficam fora: A faturar, não liberado e job não ativo.
  */
 export function jobEstaNoArquivo(job: JobFinanceiro, hoje: DataISO): boolean {
-  if (job.liberadoEm === null) return false
   const situacao = situacaoFinanceira(job, hoje)
+  if (!job.ativo || job.liberadoEm === null) return false
+  if (job.total.centavos === 0) return true
   return situacao !== null && situacao !== 'A faturar'
 }
 
-/** R3. "Liberados" da aba Orçamentos: job ativo, liberado e fora do Arquivo (inclui A faturar e valor zero). */
+/** R3. "Liberados" da aba Orçamentos: job ativo, liberado e fora do Arquivo (inclui A faturar). */
 export function jobEstaEmLiberados(job: JobFinanceiro, hoje: DataISO): boolean {
   return job.ativo && job.liberadoEm !== null && !jobEstaNoArquivo(job, hoje)
 }
