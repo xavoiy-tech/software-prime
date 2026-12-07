@@ -14,6 +14,7 @@
 
 import { nomeDeArquivoValido, nomesDeArquivos, palavrasEstimadas } from '../arquivos'
 import { somarDias } from '../diasUteis'
+import type { Centavos } from '../dinheiro'
 import { PALAVRAS_POR_MINUTO } from '../laudas'
 import { normalizarValores } from './formularioValores'
 import {
@@ -43,6 +44,7 @@ import {
   usaArquivosDoAnterior,
 } from './item'
 import { completarPelosArquivos } from './preenchimentoDosArquivos'
+import { itemAceitaPaginasPrevistas } from './previa'
 import type { TipoCliente } from './validacao'
 import { corrigirVersaoDupla, precisaDividir } from './versaoDupla'
 
@@ -59,6 +61,16 @@ export interface EstadoDoFormulario {
   solicitanteTexto: string
   /** Id do cliente cujos padrões já entraram no orçamento novo (R6, R10: uma vez por cliente). */
   padroesDoClienteAplicados: string | null
+  /**
+   * T-59: preenchido entre o clique em "Recebi o documento final" e a gravação (nulo ou ausente = fluxo normal).
+   * Vai junto no rascunho: sem ele o rascunho recuperado salvaria sem registrar o documento final.
+   */
+  documentoFinal?: DocumentoFinalEmEdicao | null
+}
+
+export interface DocumentoFinalEmEdicao {
+  /** Valor do orçamento gravado antes do documento final, em centavos; nulo = não comparar. */
+  valorAntes: Centavos | null
 }
 
 export interface ContextoDoFormulario {
@@ -848,6 +860,8 @@ function espelharOpcoes(orc: OrcamentoGravavel, itens: ItemGravavel[], novoId: (
       quantidadeArquivos: primeira.quantidadeArquivos,
       paginasParciais: primeira.paginasParciais,
       mesmoArquivoAnterior: false,
+      // A opção espelhada não mostra a caixa de páginas previstas (`ESP_KEYS` l. 515 não as copia).
+      paginasPrevistas: [],
     })),
   ]
 }
@@ -886,6 +900,9 @@ function limparCampos(itens: ItemGravavel[], novoId: () => string): ItemGravavel
     } else if (it.arquivos.length && it.quantidadeArquivos !== it.arquivos.length) {
       it = { ...it, quantidadeArquivos: it.arquivos.length }
     }
+    // Páginas previstas só onde a caixa aparece (T-59 R2): nada escondido pode entrar no valor.
+    const semCaixaDePrevistas = herda || (n > 0 && !!it.origemExtraDe) || !itemAceitaPaginasPrevistas(it.servico)
+    if (semCaixaDePrevistas && it.paginasPrevistas.length) it = { ...it, paginasPrevistas: [] }
     if (it.servico !== 'video' && it.videos.length) it = { ...it, videos: [] }
     if (it.servico !== 'interpretacao' && it.eventos.length) it = { ...it, eventos: [] }
     // (6) legenda

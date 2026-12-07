@@ -358,7 +358,10 @@ export function linhasDoItem(
     if (l.tipo === 'servico' && d) {
       let quantidade: string | null = null
       try {
-        quantidade = quantidadeEmTexto(quantidadeDoServico(dominio, complementoDoItem(it), arquivos), it.unidade)
+        quantidade = quantidadeEmTexto(
+          quantidadeDoServico(dominio, complementoDoItem(it, estado.orc.previa), arquivos),
+          it.unidade,
+        )
       } catch {
         quantidade = null
       }

@@ -70,9 +70,9 @@ describe('estados em que cada botão aparece', () => {
 describe('matriz de quem pode (R13)', () => {
   const perfis: Perfil[] = ['coordenacao', 'comercial', 'financeiro', 'executor']
 
-  it('tem as nove funções do banco', () => {
+  it('tem as dez funções do banco', () => {
     expect([...FUNCOES_DO_ORCAMENTO].sort()).toEqual(Object.keys(PERFIS_POR_FUNCAO).sort())
-    expect(FUNCOES_DO_ORCAMENTO).toHaveLength(9)
+    expect(FUNCOES_DO_ORCAMENTO).toHaveLength(10)
   })
 
   it('coordenação e comercial podem tudo; financeiro e executor nada', () => {

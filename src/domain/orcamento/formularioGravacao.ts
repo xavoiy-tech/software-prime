@@ -16,6 +16,7 @@ import type { CalculoDoOrcamento } from './calculo'
 import type { EstadoDoFormulario } from './formulario'
 import { type DadosSalvarOrcamento, paraEnvio } from './gravacao'
 import { opcoesAtivas } from './item'
+import { limparPaginasPrevistasVazias } from './previa'
 import { mensagemDeErroFuncaoOrcamento } from './transicoes'
 import { type CampoDaFalta, type Falta, soInterpretacao } from './validacao'
 import { categoriaDoServico, frasePessoaDaEquipe } from './valoresDaTela'
@@ -54,7 +55,8 @@ export function envioDoFormulario(
   estado: EstadoDoFormulario,
   calculo: Pick<CalculoDoOrcamento, 'totaisPorOpcao'>,
 ): DadosSalvarOrcamento {
-  return paraEnvio(estado.orc, calculo.totaisPorOpcao, () => {
+  // T-59 R4: linha de página prevista em branco não é gravada; sem a prévia, nenhuma é.
+  return paraEnvio(limparPaginasPrevistasVazias(estado.orc), calculo.totaisPorOpcao, () => {
     throw new Error('id de opção não preparado')
   })
 }
