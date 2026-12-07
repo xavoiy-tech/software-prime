@@ -29,6 +29,7 @@ import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
 import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { JanelaDoJob } from './JanelaDoJob'
 import { ResumoDoJob } from './ResumoDoJob'
 
 interface LinhaDaTabela {
@@ -39,7 +40,8 @@ interface LinhaDaTabela {
 /**
  * Aba Jobs (T-68, N-36): lista dos jobs, uma linha por item. Coordenação vê processos e executores; comercial e
  * financeiro veem o status simplificado (docs/03). O executor não lê jobs (RLS) e volta ao início. Sem valores.
- * Clicar na linha abre o resumo só de leitura (T-69); a janela para alocar da coordenação é da N-38.
+ * Clicar na linha abre, para a coordenação, a janela do job para alocar (T-70); para os demais, o resumo só de
+ * leitura (T-69).
  */
 export function Jobs() {
   const { pessoa } = useAuth()
@@ -264,7 +266,12 @@ export function Jobs() {
           }
         />
       </section>
-      {aberto && <ResumoDoJob jobId={aberto} aoFechar={() => setAberto(null)} />}
+      {aberto &&
+        (ehCoordenacao ? (
+          <JanelaDoJob jobId={aberto} aoFechar={() => setAberto(null)} />
+        ) : (
+          <ResumoDoJob jobId={aberto} aoFechar={() => setAberto(null)} />
+        ))}
     </>
   )
 }
