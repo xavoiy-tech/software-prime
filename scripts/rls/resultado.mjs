@@ -77,6 +77,25 @@ export function conferirExclusao({ error, linhas = 0 }) {
 }
 
 /**
+ * Envio ao Storage (T-66) que precisa ser recusado por permissão: a política de `storage.objects` barra com
+ * "new row violates row-level security policy" (HTTP 400 ou 403, conforme a versão do Storage) e o visitante recebe
+ * 4xx de autorização. Erro de tipo de arquivo, tamanho ou rede não prova nada (inconclusivo).
+ * @param {{ message?: string, status?: number, statusCode?: string } | null | undefined} erro
+ * @returns {{ ok: boolean, detalhe: string }}
+ */
+export function conferirRecusaDoStorage(erro) {
+  if (!erro) return { ok: false, detalhe: 'ENVIOU (sem erro)' }
+  const texto = String(erro.message ?? '')
+  if (/row-level security|unauthorized|permission denied|not authorized/i.test(texto)) {
+    return { ok: true, detalhe: 'permissão negada' }
+  }
+  return {
+    ok: false,
+    detalhe: `erro que não diz nada sobre permissão (${erro.statusCode ?? erro.status ?? 'sem código'})`,
+  }
+}
+
+/**
  * Isolamento por dono (T-61, tabelas com `soDono`): a linha-alvo pertence a um perfil. O dono precisa vê-la; qualquer
  * outro (inclusive o desativado e o visitante) vê 0 linhas, ou é barrado por permissão (42501). Não devolve conteúdo.
  * @param {{ ehDono: boolean, error?: object|null, linhas?: number }} p

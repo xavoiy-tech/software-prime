@@ -1,8 +1,30 @@
 // Testes da classificação de resultados do teste de permissões (T-04). Sem rede.
 import { describe, expect, it } from 'vitest'
-import { classificar, conferirExclusao, conferirIsolamento, INCONCLUSIVO, NEGADO, PERMITIDO } from './resultado.mjs'
+import {
+  classificar,
+  conferirExclusao,
+  conferirIsolamento,
+  conferirRecusaDoStorage,
+  INCONCLUSIVO,
+  NEGADO,
+  PERMITIDO,
+} from './resultado.mjs'
 
 const erro = (code, message = 'x') => ({ code, message })
+
+describe('conferirRecusaDoStorage', () => {
+  it('a política do Storage e a falta de login são recusa por permissão', () => {
+    const rls = { message: 'new row violates row-level security policy', statusCode: '403' }
+    expect(conferirRecusaDoStorage(rls).ok).toBe(true)
+    expect(conferirRecusaDoStorage({ message: 'Unauthorized', status: 400 }).ok).toBe(true)
+  })
+
+  it('envio sem erro é falha grave; tipo de arquivo ou rede não provam nada', () => {
+    expect(conferirRecusaDoStorage(null)).toEqual({ ok: false, detalhe: 'ENVIOU (sem erro)' })
+    expect(conferirRecusaDoStorage({ message: 'mime type not supported', statusCode: '415' }).ok).toBe(false)
+    expect(conferirRecusaDoStorage({ message: 'fetch failed' }).ok).toBe(false)
+  })
+})
 
 describe('classificar', () => {
   it('select com linhas é permitido; vazio é negado (a RLS filtrou)', () => {

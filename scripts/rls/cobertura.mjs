@@ -187,6 +187,14 @@ export function conferirEscritasSeguras(texto, caso) {
   if (!colunas) return [`${caso.tabela}: não achei o create table nas migrações para conferir a coluna de teste`]
   const problemas = []
   const alvo = colunas.get(caso.colunaNula)
+  if (caso.alteracao) {
+    // Alteração com valor que fere uma restrição (check) da tabela, quando a única coluna que se pode alterar
+    // aceita nulo (T-66: modelos_documento). Exige o motivo escrito e colunas que existem.
+    if (!String(caso.alteracaoSegura ?? '').trim())
+      problemas.push(`${caso.tabela}: "alteracao" sem "alteracaoSegura" (o motivo de a alteração nunca gravar)`)
+    for (const coluna of Object.keys(caso.alteracao))
+      if (!colunas.has(coluna)) problemas.push(`${caso.tabela}: coluna "${coluna}" da alteração não existe`)
+  }
   if (!alvo) problemas.push(`${caso.tabela}: colunaNula "${caso.colunaNula}" não existe no create table`)
   else if (!alvo.naoNula) {
     problemas.push(`${caso.tabela}: colunaNula "${caso.colunaNula}" aceita nulo; a alteração de teste GRAVARIA`)

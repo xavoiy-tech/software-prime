@@ -179,6 +179,15 @@ describe('escritas de teste nunca gravam', () => {
     expect(conferirEscritasSeguras(sql, { ...caso, insercaoSegura: ' ' }).join(' ')).toMatch(/inserção vazia/)
   })
 
+  it('alteração com valor que fere restrição exige o motivo escrito e colunas que existem', () => {
+    const caso = { tabela: 't', colunaNula: 'nome', alteracao: { opcional: 'fora' } }
+    expect(conferirEscritasSeguras(sql, caso).join(' ')).toMatch(/alteracaoSegura/)
+    expect(conferirEscritasSeguras(sql, { ...caso, alteracaoSegura: 'o check barra' })).toEqual([])
+    expect(
+      conferirEscritasSeguras(sql, { ...caso, alteracao: { zzz: 'x' }, alteracaoSegura: 'o check barra' }).join(' '),
+    ).toMatch(/"zzz" da alteração não existe/)
+  })
+
   it('tabela que não está nas migrações é problema', () => {
     expect(conferirEscritasSeguras(sql, { tabela: 'fantasma', colunaNula: 'x' })[0]).toMatch(/não achei/)
   })
