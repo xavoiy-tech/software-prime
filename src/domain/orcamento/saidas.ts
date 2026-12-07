@@ -24,6 +24,7 @@ import {
   PORTUGUES,
   precisaEnvio,
   rotuloBaseDoServico,
+  type Servico,
   usaArquivosDoAnterior,
   usaSoOrigem,
 } from './item'
@@ -117,6 +118,19 @@ export interface LinhaDasSaidas {
   arquivosComValor: boolean
   /** A linha usa os mesmos arquivos da anterior (os detalhes vão para o fim do grupo). */
   mesmoArquivo: boolean
+  /** Posição do item principal da linha em `aplicarHeranca(itens)` (Word e PDF leem o item). */
+  indiceDoItem: number
+  servico: Servico
+  /**
+   * Idiomas separados para o Word (T-66, R7): origens da família sem repetir, unidas por " e "; na versão dupla, o
+   * idioma de origem. Vazio no Apostilamento.
+   */
+  origem: string
+  /**
+   * Destinos separados por vírgula; na versão dupla, "Português → <destinos da etapa 2>". Vazio no Apostilamento e
+   * nos serviços que só têm origem (revisão, transcrição).
+   */
+  destino: string
 }
 
 export interface OpcaoDasSaidas {
@@ -233,6 +247,25 @@ function textoDoPar(
   return `${origem} → ${destinos}`
 }
 
+/** Origem e destino separados (R7 da T-66), com as mesmas regras de `textoDoPar`. */
+function idiomasSeparados(
+  item: ItemOrcamento,
+  familia: readonly ItemOrcamento[],
+  etapa2: ItemOrcamento | null,
+  catalogo: CatalogoIdiomas,
+): { origem: string; destino: string } {
+  if (item.servico === 'apostilamento') return { origem: '', destino: '' }
+  if (etapa2) {
+    const origem = item.idiomaOrigem ? nomeDoIdioma(catalogo, item.idiomaOrigem) : ''
+    const portugues = catalogo.get(PORTUGUES)?.nome ?? 'Português'
+    const destinos = nomesDosDestinos(etapa2, catalogo)
+    return { origem, destino: destinos ? `${portugues} → ${destinos}` : portugues }
+  }
+  const origem = origensDaFamilia(familia, catalogo)
+  if (usaSoOrigem(item.servico)) return { origem, destino: '' }
+  return { origem, destino: nomesDosDestinos(item, catalogo) }
+}
+
 function textoDoEvento(item: ItemOrcamento): string | null {
   const dias = item.eventos.filter((e) => !!e.data)
   if (!dias.length) return null
@@ -328,6 +361,9 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
       arquivos,
       arquivosComValor,
       mesmoArquivo,
+      indiceDoItem: n,
+      servico: item.servico,
+      ...idiomasSeparados(item, familia, etapa2, catalogo),
     })
   })
 
