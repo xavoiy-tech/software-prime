@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { catalogoDeTeste } from '@/testes/orcamento'
 import { PARAMETROS_DE_PRAZO } from '@/testes/saidas'
+import { criarCalendario } from '../diasUteis'
 import { type ContextoDoCalculo, calcularOrcamento } from './calculo'
 import { AVISO_DO_EMAIL, emailDoFormulario, MOTIVO_SEM_VALOR } from './emailDoFormulario'
 import { definirNomesDosArquivos, type EstadoDoFormulario } from './formulario'
 import { type ItemGravavel, novoItemGravavel, novoOrcamento, type OrcamentoGravavel } from './gravacao'
+
+const CALENDARIO = criarCalendario()
 
 let seq = 0
 const novoId = () => `id-${++seq}`
@@ -63,6 +66,7 @@ function gerar(e: EstadoDoFormulario, chave: string | null = '11999990000') {
     calculo: calcularOrcamento(e, contexto),
     catalogo: contexto.catalogo,
     parametrosPrazo: PARAMETROS_DE_PRAZO,
+    calendario: CALENDARIO,
     condicoes: [{ codigo: 'avista', nome: 'À vista', modo: 'antecipado' }],
     pix: { chave, tipo: 'telefone' },
   })

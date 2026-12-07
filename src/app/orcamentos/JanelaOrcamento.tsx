@@ -32,6 +32,7 @@ import { useCatalogoDeIdiomas, useNumeracao } from '@/lib/listaOrcamentos'
 import { useIdiomasDoFormulario, useOrcamento, useParametrosDoOrcamento, useTemJob } from '@/lib/orcamentos'
 import { AcoesDoOrcamento } from './AcoesDoOrcamento'
 import { BotaoAprovar } from './BotaoAprovar'
+import { BotaoWord } from './BotaoWord'
 import { EmailDoOrcamento } from './EmailDoOrcamento'
 import { BlocoDoItem } from './formulario/BlocoDoItem'
 import { Cabecalho } from './formulario/Cabecalho'
@@ -303,9 +304,9 @@ function Formulario({
   const registrarCampo = useCallback((campo: CampoDaFalta) => ({ 'data-campo': chaveDoCampo(campo) }), [])
 
   const [falta, setFalta] = useState<FaltaMostrada | null>(null)
-  const mostrarFalta = useCallback((f: FaltaMostrada, campo: CampoDaFalta | null) => {
-    setFalta(f)
-    if (!campo || !raiz.current) return
+  /** Leva a tela (e o foco, se o campo está editável) ao campo da falta. */
+  const levarAoCampo = useCallback((campo: CampoDaFalta) => {
+    if (!raiz.current) return
     const chaves = [
       chaveDoCampo(campo),
       chaveDoCampo({ nome: campo.nome, item: campo.item }),
@@ -322,6 +323,13 @@ function Formulario({
       return
     }
   }, [])
+  const mostrarFalta = useCallback(
+    (f: FaltaMostrada, campo: CampoDaFalta | null) => {
+      setFalta(f)
+      if (campo) levarAoCampo(campo)
+    },
+    [levarAoCampo],
+  )
 
   const rascunho = useRascunho(cad.eu, estado, !somenteLeitura)
 
@@ -570,7 +578,23 @@ function Formulario({
           )}
 
           <div className="ficha-acoes">
-            {/* Word/PDF (N-34) entram aqui, ao lado do e-mail e dos botões de situação. */}
+            {/* O PDF (N-35) entra aqui, ao lado do Word, do e-mail e dos botões de situação. */}
+            {orc.id && somenteLeitura && podeEditarPerfil && (
+              <BotaoWord
+                perfil={pessoa?.perfil ?? null}
+                temJob={temJob}
+                aoFaltar={levarAoCampo}
+                entrada={() => ({
+                  estado: atual.current,
+                  calculo,
+                  catalogo: cad.catalogo,
+                  parametrosPrazo: cad.parametros.prazo,
+                  calendario: cad.calendario,
+                  padroes: cad.parametros.calculo,
+                  cadastros: { condicoes: cad.condicoes, formas: cad.formas, hoje: cad.hoje },
+                })}
+              />
+            )}
             {orc.id && somenteLeitura && podeEditarPerfil && (
               <EmailDoOrcamento
                 pronto={config.data !== undefined}
@@ -579,6 +603,7 @@ function Formulario({
                   calculo,
                   catalogo: cad.catalogo,
                   parametrosPrazo: cad.parametros.prazo,
+                  calendario: cad.calendario,
                   condicoes: cad.condicoes,
                   pix: { chave: config.data?.chavePix ?? null, tipo: config.data?.tipoChavePix ?? null },
                 })}

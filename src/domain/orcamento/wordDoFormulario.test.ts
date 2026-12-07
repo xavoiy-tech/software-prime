@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest'
+import { catalogoDeTeste } from '@/testes/orcamento'
+import { PARAMETROS_DE_PRAZO } from '@/testes/saidas'
+import { CNPJ_FICTICIO } from '@/testes/word'
+import { criarCalendario } from '../diasUteis'
+import { type ContextoDoCalculo, calcularOrcamento } from './calculo'
+import { definirNomesDosArquivos, type EstadoDoFormulario } from './formulario'
+import { type ItemGravavel, novoItemGravavel, novoOrcamento, type OrcamentoGravavel } from './gravacao'
+import { type CadastrosDoWord, MOTIVO_SEM_NUMERO, modeloDoFormulario, wordDoFormulario } from './wordDoFormulario'
+
+const CALENDARIO = criarCalendario()
+
+let seq = 0
+const novoId = () => `id-${++seq}`
+
+function simples(): ItemGravavel {
+  const base = novoItemGravavel(novoId(), 'simples', novoId())
+  const it: ItemGravavel = {
+    ...base,
+    idiomaOrigem: 'en',
+    destinos: [{ ...base.destinos[0], idioma: 'pt', preco: 1000 }],
+    palavras: 1000,
+    quantidadeArquivos: 1,
+    formatacao: 'nao_aplicavel',
+  }
+  return definirNomesDosArquivos(it, ['contrato.docx'], novoId)
+}
+
+function estado(
+  resto: Partial<OrcamentoGravavel> = {},
+  clienteTexto = 'Empresa Fictícia / Filial',
+): EstadoDoFormulario {
+  return {
+    orc: {
+      ...novoOrcamento(),
+      numero: 34398,
+      clienteId: 'c1',
+      consultorId: 'p1',
+      solicitanteNome: 'Carla Dias',
+      recebidoEm: '2026-12-03',
+      prazoTipo: 'ideal',
+      prazoDias: 2,
+      prazo: '2026-12-20',
+      prazoCliente: '2026-12-21',
+      condicaoPagamento: 'nota',
+      condicaoDias: null,
+      documentoFiscal: 'invoice',
+      formaPagamento: 'boleto',
+      itens: [simples()],
+      ...resto,
+    },
+    clienteTexto,
+    clienteTipoNovo: null,
+    solicitanteTexto: '',
+    padroesDoClienteAplicados: 'c1',
+  }
+}
+
+const contexto: ContextoDoCalculo = {
+  catalogo: catalogoDeTeste(),
+  parametros: {
+    padraoApostila: 4500,
+    padraoReconhecimento: 1200,
+    acrescimoCartorioPct: 0,
+    acrescimoCotacaoPct: 3000,
+    taxasArquivo: [],
+  },
+  cliente: { nome: 'Empresa Fictícia / Filial', tipo: 'pj', moeda: 'BRL', valorMinimo: null, solicitantes: [] },
+  temJob: false,
+}
+
+const CADASTROS: CadastrosDoWord = {
+  condicoes: [{ codigo: 'nota', nome: 'Na emissão da nota', modo: 'nota', dias: null, foraOMes: false }],
+  formas: [{ codigo: 'boleto', nome: 'Boleto bancário' }],
+  pessoas: [
+    { id: 'p1', nome: 'Bruno', nomeAssinatura: 'Bruno Lima' },
+    { id: 'p2', nome: 'Ana', nomeAssinatura: null },
+  ],
+  assinaturas: [
+    { pessoaId: 'p2', cargo: 'Coordenadora', modeloWord: 'coordenacao', imagemAssinaturaPath: 'assinaturas/p2/a.png' },
+  ],
+  pix: { chave: CNPJ_FICTICIO, tipo: 'cnpj' },
+  hoje: '2026-12-07',
+}
+
+const gerar = (e: EstadoDoFormulario, cadastros = CADASTROS) =>
+  wordDoFormulario({
+    estado: e,
+    calculo: calcularOrcamento(e, contexto),
+    catalogo: contexto.catalogo,
+    parametrosPrazo: PARAMETROS_DE_PRAZO,
+    calendario: CALENDARIO,
+    cadastros,
+  })
+
+describe('Word a partir do formulário', () => {
+  it('consultor sem linha de assinatura: modelo padrão, nome de assinatura, aviso de cargo', () => {
+    const r = gerar(estado())
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.pedido.modelo).toBe('padrao')
+    expect(r.pedido.nomeArquivo).toBe('34398 - Empresa Fictícia Filial.docx')
+    expect(r.pedido.imagemPath).toBeNull()
+    const c = r.pedido.conteudo
+    expect(c.numero).toBe('34398')
+    expect(c.data.extenso).toBe('3 de dezembro de 2026')
+    expect(c.cliente).toMatchObject({ solicitante: 'Carla Dias', empresa: 'Empresa Fictícia / Filial' })
+    expect(c.condicao).toBe('Na emissão da nota · emissão de invoice')
+    expect(c.pagamento).toEqual({ rotulo: 'Forma de pagamento:', valor: 'Boleto bancário' })
+    expect(c.assinatura).toEqual({ nome: 'Bruno Lima', cargo: null, temImagem: false })
+    expect(c.avisos).toEqual(['cargo_nao_configurado'])
+  })
+
+  it('consultor com o modelo da coordenação: modelo, cargo e imagem da configuração', () => {
+    const e = estado({ consultorId: 'p2' })
+    expect(modeloDoFormulario({ estado: e, cadastros: CADASTROS })).toBe('coordenacao')
+    const r = gerar(e)
+    expect(r.ok && r.pedido).toMatchObject({
+      modelo: 'coordenacao',
+      imagemPath: 'assinaturas/p2/a.png',
+      conteudo: { assinatura: { nome: 'Ana', cargo: 'Coordenadora', temImagem: true }, avisos: [] },
+    })
+  })
+
+  it('sem data de recebimento: a data do dia; sem número: não gera', () => {
+    const r = gerar(estado({ recebidoEm: null }))
+    expect(r.ok && r.pedido.conteudo.data.iso).toBe('2026-12-07')
+    expect(gerar(estado({ numero: null }))).toEqual({ ok: false, motivo: MOTIVO_SEM_NUMERO })
+  })
+
+  it('número legado no nome do arquivo e no documento', () => {
+    const r = gerar(estado({ numero: null, numeroLegado: 'U1234' }))
+    expect(r.ok && r.pedido.nomeArquivo).toBe('U1234 - Empresa Fictícia Filial.docx')
+    expect(r.ok && r.pedido.conteudo.numero).toBe('U1234')
+  })
+
+  it('orçamento antigo sem os dias gravados: o mesmo prazo da tela, em dias úteis, sem contar Tiradentes', () => {
+    // Recebido na segunda 19/04/2027, prazo do cliente na sexta 23/04 (21/04 é feriado nacional): 3 dias úteis.
+    const antigo = {
+      prazoTipo: 'fatal' as const,
+      prazoDias: null,
+      recebidoEm: '2027-04-19',
+      prazoCliente: '2027-04-23',
+    }
+    const r = gerar(estado(antigo))
+    expect(r.ok && r.pedido.conteudo.prazo).toBe('3 dias úteis após a aprovação')
+    const ideal = gerar(estado({ ...antigo, prazoTipo: 'ideal' }))
+    expect(ideal.ok && ideal.pedido.conteudo.prazo).toBe('3 dias úteis após a aprovação')
+  })
+
+  it('orçamento novo, com os dias gravados: não usa a contagem do antigo', () => {
+    const r = gerar(estado({ prazoTipo: 'fatal', prazoDias: 5, recebidoEm: '2027-04-19', prazoCliente: '2027-04-23' }))
+    expect(r.ok && r.pedido.conteudo.prazo).toBe('5 dias úteis após a aprovação')
+  })
+})

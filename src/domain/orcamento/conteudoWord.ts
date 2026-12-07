@@ -1,0 +1,283 @@
+/**
+ * Conteúdo do Word do orçamento (T-66, R5 a R13): tudo o que entra no modelo, já em texto. O preenchimento do
+ * .docx (`src/lib/word/preencherModelo.ts`) só troca textos e tira linhas; nenhuma regra fica lá.
+ *
+ * Lê o modelo comum das saídas (T-50): uma linha por serviço (a etapa 2 da versão dupla e os "+ idioma" entram na
+ * linha do principal). Protótipo `orcDocXml` l. 1107-1162, `orcDocXmlF` l. 1168-1199, `opcDocRows` l. 1163-1167.
+ * Nenhum nome de pessoa, CNPJ, chave Pix ou cargo aqui: tudo chega por argumento (docs/12 §5, bug 16).
+ */
+
+import type { ModeloWord } from '../configuracao'
+import type { DataISO } from '../diasUteis'
+import { formatarData, formatarDinheiro } from '../formato'
+import type { AssinaturaNoDocumento, AvisoDaAssinatura } from './documento'
+import { dataPorExtenso, duracaoEmHoras } from './documento'
+import { type ConfiguracaoDoPix, linhaDoPix } from './emailOrcamento'
+import { aplicarHeranca, type ItemOrcamento, NOME_DA_FORMATACAO, temFormatacao } from './item'
+import { type EntradaDoModelo, type LinhaDasSaidas, type ModeloDasSaidas, numeroComMilhar } from './saidas'
+import type { TipoCliente } from './validacao'
+
+// ---------------------------------------------------------------------------
+// Tipos
+
+export interface ContextoDoWord {
+  layout: ModeloWord
+  /** Data em que o pedido chegou (`recebido_em`); sem ela, a data do dia (quem chama decide). */
+  data: DataISO
+  cliente: { tipo: TipoCliente | null; nome: string; contato: string | null }
+  assinatura: AssinaturaNoDocumento
+  pix: ConfiguracaoDoPix
+  /** Texto pronto da condição (`textoCondicaoDoOrcamento`). */
+  condicao: string
+  /** Nome da forma de pagamento do orçamento (`formas_pagamento.nome`); nulo se não há. */
+  formaPagamento: string | null
+  /** `textoOrcamentoPrevio`; vazio se não é prévio. */
+  previa: string
+}
+
+/** Uma linha de valor: rótulo, valor em texto e se sai riscado (o valor antes do desconto). */
+export interface LinhaDeValor {
+  rotulo: string
+  valor: string
+  riscado: boolean
+}
+
+export interface ServicoDoWord {
+  /** "Opção 2 – Tradução Simples" (com opções) ou "Tradução Simples". */
+  titulo: string
+  origem: string
+  /** Vazio = a seta some. */
+  destino: string
+  rotuloQuantidade: string
+  quantidade: string
+  /** Só os nomes, sem valor (protótipo; pergunta 3). */
+  nomes: string[]
+  /** Com opções: valores e prazo desta opção. */
+  opcao: { valores: LinhaDeValor[]; prazo: string | null } | null
+}
+
+/** `imagem_ilegivel`: a imagem da assinatura não pôde ser lida ao gerar (só se sabe depois de baixá-la). */
+export type AvisoDoWord = 'pix_nao_configurado' | 'imagem_ilegivel' | AvisoDaAssinatura
+
+export interface ConteudoDoWord {
+  layout: ModeloWord
+  numero: string
+  data: { extenso: string; iso: DataISO }
+  cliente: {
+    /** Layout padrão: "Nome do Solicitante". */
+    solicitante: string
+    /** Layout padrão: "Nome da Empresa"; nulo = a linha sai (pessoa física). */
+    empresa: string | null
+    /** Layout da coordenação: "Nome do Cliente". */
+    nomeDoCliente: string
+    pessoaFisica: boolean
+  }
+  servicos: ServicoDoWord[]
+  /** Só no padrão. Nulo = sem Simples nem Certificada (as linhas saem). `editoracao` nulo = "Não aplicável". */
+  formatacao: { editoracao: string | null } | null
+  /** Só no padrão. Nulo = sem vídeo (as linhas saem). */
+  video: { srt: boolean; embutida: boolean } | null
+  comOpcoes: boolean
+  /** Valores gerais (vazio com opções): a primeira linha vai para "Valor total:", a segunda para a do desconto. */
+  valores: LinhaDeValor[]
+  /** Nulo = a linha do prazo sai (só interpretação, com opções ou sem texto). */
+  prazo: string | null
+  condicao: string
+  /** Padrão: rótulo e valor da linha "Forma de pagamento:"; coordenação: a linha do Pix. Nulo = a linha sai. */
+  pagamento: { rotulo: string; valor: string } | null
+  previa: string
+  assinatura: { nome: string; cargo: string | null; temImagem: boolean }
+  avisos: AvisoDoWord[]
+}
+
+export type ResultadoDoConteudoDoWord =
+  | { ok: true; conteudo: ConteudoDoWord }
+  /** Sem número, ou com opções sem uma por linha: o Word não é gerado. */
+  | { ok: false; motivo: 'sem_numero' | 'opcoes_nao_batem' }
+
+export const ESTIMADO = ' (valor estimado, a confirmar)'
+
+/** Texto do aviso para a tela (o Word é gerado mesmo assim). */
+export function textoDoAvisoDoWord(aviso: AvisoDoWord, conteudo: Pick<ConteudoDoWord, 'assinatura'>): string {
+  if (aviso === 'pix_nao_configurado') return 'Chave Pix não configurada: o Word saiu sem a linha do Pix.'
+  if (aviso === 'imagem_ilegivel')
+    return `Imagem da assinatura de ${conteudo.assinatura.nome} não pôde ser lida: o Word saiu sem ela. Troque a imagem em Configurações.`
+  return `Cargo de ${conteudo.assinatura.nome} não configurado em Configurações.`
+}
+
+// ---------------------------------------------------------------------------
+// Pedaços
+
+const ROTULOS: Record<ModeloWord, { valor: string; desconto: string }> = {
+  padrao: { valor: 'Valor total:', desconto: 'Valor total com desconto:' },
+  coordenacao: { valor: 'Valor:', desconto: 'Valor com desconto:' },
+}
+
+/** R6: quem aparece no cabeçalho. */
+function clienteDoWord(c: ContextoDoWord['cliente']): ConteudoDoWord['cliente'] {
+  const nome = c.nome.trim()
+  const contato = c.contato?.trim() ?? ''
+  const pessoaFisica = c.tipo === 'pf'
+  if (pessoaFisica) return { solicitante: nome || contato, empresa: null, nomeDoCliente: nome || contato, pessoaFisica }
+  return {
+    solicitante: contato,
+    empresa: nome,
+    nomeDoCliente: contato && nome ? `${contato} – ${nome}` : nome || contato,
+    pessoaFisica,
+  }
+}
+
+function textoDosDias(item: ItemOrcamento): string {
+  const dias = item.eventos.filter((e) => !!e.data)
+  return dias
+    .map((e) => `${formatarData(e.data)}${e.inicio ? ` das ${e.inicio}` : ''}${e.fim ? ` às ${e.fim}` : ''}`)
+    .join('; ')
+}
+
+/** R7: rótulo e texto da quantidade. */
+function quantidadeDoServico(
+  itens: readonly ItemOrcamento[],
+  linha: LinhaDasSaidas,
+  layout: ModeloWord,
+): { rotuloQuantidade: string; quantidade: string } {
+  const item = itens[linha.indiceDoItem]
+  if (item.servico === 'interpretacao')
+    return { rotuloQuantidade: 'Evento:', quantidade: textoDosDias(item) || 'a definir' }
+  if (item.servico === 'apostilamento')
+    return {
+      rotuloQuantidade: 'Quantidade de apostilas:',
+      quantidade: numeroComMilhar(item.apostilamento?.quantidade ?? item.quantidadeArquivos ?? 0),
+    }
+  if (item.servico === 'video') {
+    const videos = item.quantidadeArquivos || item.videos.length || 0
+    const segundos = item.videos.reduce((s, v) => s + (v.duracaoSeg ?? 0), 0)
+    const duracao =
+      layout === 'padrao' && segundos > 0 ? ` (${duracaoEmHoras(Math.round(segundos / 60))} no total)` : ''
+    return { rotuloQuantidade: 'Quantidade de vídeos:', quantidade: `${numeroComMilhar(videos)}${duracao}` }
+  }
+  const arquivos = linha.mesmoArquivo
+    ? (itens[linha.indiceDoItem - 1]?.quantidadeArquivos ?? null)
+    : item.quantidadeArquivos
+  return { rotuloQuantidade: 'Quantidade de arquivos:', quantidade: arquivos ? numeroComMilhar(arquivos) : '' }
+}
+
+/** R8: formatação dos itens Simples e Certificada, sem repetir e sem "Não aplicável". */
+function formatacaoDoWord(itens: readonly ItemOrcamento[]): ConteudoDoWord['formatacao'] {
+  const comFormatacao = itens.filter((it) => temFormatacao(it.servico))
+  if (!comFormatacao.length) return null
+  const nomes = [
+    ...new Set(
+      comFormatacao.flatMap((it) =>
+        it.formatacao && it.formatacao !== 'nao_aplicavel' ? [NOME_DA_FORMATACAO[it.formatacao]] : [],
+      ),
+    ),
+  ]
+  return { editoracao: nomes.length ? nomes.join(' / ') : null }
+}
+
+/** R8: legenda dos itens de vídeo. */
+function videoDoWord(itens: readonly ItemOrcamento[]): ConteudoDoWord['video'] {
+  const videos = itens.filter((it) => it.servico === 'video')
+  if (!videos.length) return null
+  return {
+    srt: videos.some((it) => it.legenda && it.legendaTipo === 'srt'),
+    embutida: videos.some((it) => it.legenda && it.legendaTipo === 'queimada'),
+  }
+}
+
+/** R12: a linha de pagamento de cada layout. */
+function pagamentoDoWord(
+  ctx: ContextoDoWord,
+  pessoaFisica: boolean,
+): { pagamento: ConteudoDoWord['pagamento']; aviso: AvisoDoWord | null } {
+  if (pessoaFisica) {
+    const { linha } = linhaDoPix(ctx.pix, true)
+    if (!linha) return { pagamento: null, aviso: 'pix_nao_configurado' }
+    // "Chave pix (CNPJ): 11.222.333/0001-81" → rótulo e valor (o rótulo termina no primeiro ": ").
+    const i = linha.indexOf(': ')
+    return { pagamento: { rotulo: linha.slice(0, i + 1), valor: linha.slice(i + 2) }, aviso: null }
+  }
+  if (ctx.layout === 'coordenacao') return { pagamento: null, aviso: null }
+  const forma = ctx.formaPagamento?.trim()
+  return { pagamento: forma ? { rotulo: 'Forma de pagamento:', valor: forma } : null, aviso: null }
+}
+
+// ---------------------------------------------------------------------------
+// O conteúdo
+
+/**
+ * Monta o conteúdo do Word a partir do modelo das saídas e da entrada que o gerou (para ler os itens).
+ * Sem número ou com opções que não batem com as linhas, não monta (o Word não é gerado).
+ */
+export function montarConteudoDoWord(
+  modelo: ModeloDasSaidas,
+  entrada: Pick<EntradaDoModelo, 'itens'>,
+  ctx: ContextoDoWord,
+): ResultadoDoConteudoDoWord {
+  if (!modelo.numero) return { ok: false, motivo: 'sem_numero' }
+  if (modelo.comOpcoes && modelo.opcoes.length !== modelo.linhas.length)
+    return { ok: false, motivo: 'opcoes_nao_batem' }
+
+  const itens = aplicarHeranca(entrada.itens)
+  const dinheiro = (centavos: number) => formatarDinheiro(centavos, modelo.moeda)
+  const rotulos = ROTULOS[ctx.layout]
+
+  const servicos: ServicoDoWord[] = modelo.linhas.map((linha, i) => {
+    const opcao = modelo.comOpcoes ? modelo.opcoes[i] : null
+    return {
+      titulo: `${modelo.comOpcoes ? `Opção ${i + 1} – ` : ''}${linha.titulo}`,
+      origem: linha.origem,
+      destino: linha.destino,
+      ...quantidadeDoServico(itens, linha, ctx.layout),
+      nomes: linha.arquivos.map((a) => a.nome),
+      opcao: opcao
+        ? {
+            valores:
+              opcao.desconto > 0
+                ? [
+                    { rotulo: 'Valor:', valor: dinheiro(opcao.bruto), riscado: true },
+                    { rotulo: 'Valor com desconto:', valor: dinheiro(opcao.total), riscado: false },
+                  ]
+                : [{ rotulo: 'Valor:', valor: dinheiro(opcao.total), riscado: false }],
+            prazo: opcao.prazoTexto,
+          }
+        : null,
+    }
+  })
+
+  const estimado = modelo.estimado ? ESTIMADO : ''
+  let valores: LinhaDeValor[] = []
+  if (!modelo.comOpcoes)
+    valores =
+      modelo.descontoValor > 0
+        ? [
+            { rotulo: rotulos.valor, valor: dinheiro(modelo.total + modelo.descontoValor), riscado: true },
+            { rotulo: rotulos.desconto, valor: `${dinheiro(modelo.total)}${estimado}`, riscado: false },
+          ]
+        : [{ rotulo: rotulos.valor, valor: `${dinheiro(modelo.total)}${estimado}`, riscado: false }]
+
+  const cliente = clienteDoWord(ctx.cliente)
+  const { pagamento, aviso } = pagamentoDoWord(ctx, cliente.pessoaFisica)
+  const avisos: AvisoDoWord[] = [...(aviso ? [aviso] : []), ...ctx.assinatura.avisos]
+
+  return {
+    ok: true,
+    conteudo: {
+      layout: ctx.layout,
+      numero: modelo.numero,
+      data: { extenso: dataPorExtenso(ctx.data), iso: ctx.data },
+      cliente,
+      servicos,
+      formatacao: ctx.layout === 'padrao' ? formatacaoDoWord(itens) : null,
+      video: ctx.layout === 'padrao' ? videoDoWord(itens) : null,
+      comOpcoes: modelo.comOpcoes,
+      valores,
+      prazo: modelo.comOpcoes ? null : modelo.prazoTexto,
+      condicao: ctx.condicao,
+      pagamento,
+      previa: ctx.previa,
+      assinatura: { nome: ctx.assinatura.nome, cargo: ctx.assinatura.cargo, temImagem: ctx.assinatura.temImagem },
+      avisos,
+    },
+  }
+}
