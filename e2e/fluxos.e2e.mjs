@@ -1,6 +1,7 @@
 // Fluxos principais que já existem: login, tela Acessos (só coordenação) e acesso sem login.
 // Usa os logins de teste rls.* da homologação. Só leitura e navegação: nada é criado nem alterado.
 import { expect, test } from '@playwright/test'
+import { entrar, enviarLogin } from './entrar.mjs'
 
 const SENHA = process.env.RLS_SENHA_TESTE
 
@@ -18,13 +19,6 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-async function entrar(page, usuario, senha) {
-  await page.goto('/')
-  await page.getByLabel('Usuário').fill(usuario)
-  await page.getByLabel('Senha').fill(senha)
-  await page.getByRole('button', { name: 'Entrar' }).click()
-}
-
 test('sem login, qualquer endereço mostra a tela de entrada', async ({ page }) => {
   for (const rota of ['/', '/acessos', '/clientes']) {
     await page.goto(rota)
@@ -34,14 +28,13 @@ test('sem login, qualquer endereço mostra a tela de entrada', async ({ page }) 
 })
 
 test('senha errada não entra e mostra o aviso', async ({ page }) => {
-  await entrar(page, 'rls.coordenacao', `${SENHA}-errada`)
+  await enviarLogin(page, 'rls.coordenacao', `${SENHA}-errada`)
   await expect(page.getByText('Usuário ou senha incorretos.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sair' })).toHaveCount(0)
 })
 
 test('coordenação entra, vê a lista de logins na tela Acessos e sai', async ({ page }) => {
   await entrar(page, 'rls.coordenacao', SENHA)
-  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
   await page.getByRole('link', { name: 'Acessos' }).click()
   await expect(page.getByRole('heading', { name: 'Acessos' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'rls.coordenacao', exact: true })).toBeVisible()
@@ -54,7 +47,6 @@ test('coordenação entra, vê a lista de logins na tela Acessos e sai', async (
 for (const perfil of ['comercial', 'financeiro', 'executor']) {
   test(`${perfil} entra, não vê o link Acessos e não abre a tela por endereço`, async ({ page }) => {
     await entrar(page, `rls.${perfil}`, SENHA)
-    await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Acessos' })).toHaveCount(0)
     await page.goto('/acessos')
     await expect(page.getByText('Página não encontrada')).toBeVisible()
@@ -85,7 +77,6 @@ test('executor entra em "Meus serviços" e não vê as outras abas', async ({ pa
 
 test('coordenação vê o resumo da equipe e os processos sem executor na aba Executores', async ({ page }) => {
   await entrar(page, 'rls.coordenacao', SENHA)
-  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
   await page.goto('/executores')
   await expect(page.getByRole('heading', { name: 'Executores Internos' })).toBeVisible()
   await expect(page.getByLabel('Ver trabalho de')).toHaveValue('')
@@ -96,7 +87,7 @@ test('coordenação vê o resumo da equipe e os processos sem executor na aba Ex
 })
 
 test('login desativado não consegue usar o sistema', async ({ page }) => {
-  await entrar(page, 'rls.inativo', SENHA)
+  await enviarLogin(page, 'rls.inativo', SENHA)
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sair' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Acessos' })).toHaveCount(0)
