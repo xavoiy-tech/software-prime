@@ -196,10 +196,14 @@ type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
   pasta_transferida: boolean
 }
 
-/** Um job para o resumo; `null` quando não existe, a aprovação foi desfeita ou a pessoa não pode ler. */
-export function useJob(jobId: string) {
+/**
+ * Um job para o resumo; `null` quando não existe, a aprovação foi desfeita ou a pessoa não pode ler.
+ * `lerAoAbrir`: lê do banco toda vez que a tela abre, mesmo com cópia guardada (janela do job, T-70).
+ */
+export function useJob(jobId: string, lerAoAbrir = false) {
   return useQuery({
     queryKey: ['jobs', 'resumo', jobId],
+    ...(lerAoAbrir ? { refetchOnMount: 'always' as const } : {}),
     queryFn: async (): Promise<JobDoResumo | null> => {
       const { data, error } = await supabase
         .from('jobs')

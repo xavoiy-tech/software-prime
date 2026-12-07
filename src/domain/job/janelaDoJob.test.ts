@@ -3,7 +3,14 @@ import type { PessoaEquipe, TipoEtapa } from '../equipe'
 import { listaExecutores } from '../executores'
 import type { EtapaDaFila, JobParaFila, ParteDaFila } from '../fila'
 import { abasDoJob, consultaDoExecutor, estadoInicial, linhasDaAlocacao, mudancasDaAlocacao } from './alocacao'
-import { dadosDosExecutores, type EntradaDaAlocacao, jobDaAlocacao, ordemPadraoDe } from './janelaDoJob'
+import {
+  dadosDosExecutores,
+  type EntradaDaAlocacao,
+  jobDaAlocacao,
+  listaDaParte,
+  ordemPadraoDe,
+  situacaoDaLeitura,
+} from './janelaDoJob'
 
 function parte(id: string, extra: Partial<ParteDaFila> = {}): ParteDaFila {
   return {
@@ -237,5 +244,78 @@ describe('dadosDosExecutores', () => {
       ['trd_externos_par', ['jur']],
       ['atual', ['sem']],
     ])
+  })
+})
+
+describe('situacaoDaLeitura', () => {
+  it('cópia guardada no navegador não monta a janela: espera a leitura desta abertura', () => {
+    expect(situacaoDaLeitura({ dados: { id: 'j1' }, lidaNestaAbertura: false, erro: false })).toBe('carregando')
+    expect(situacaoDaLeitura({ dados: undefined, lidaNestaAbertura: false, erro: false })).toBe('carregando')
+    expect(situacaoDaLeitura({ dados: { id: 'j1' }, lidaNestaAbertura: true, erro: false })).toBe('pronta')
+  })
+
+  it('job inexistente e falha da leitura (mesmo com cópia guardada)', () => {
+    expect(situacaoDaLeitura({ dados: null, lidaNestaAbertura: true, erro: false })).toBe('nao_encontrado')
+    expect(situacaoDaLeitura({ dados: { id: 'j1' }, lidaNestaAbertura: true, erro: true })).toBe('erro')
+    expect(situacaoDaLeitura({ dados: undefined, lidaNestaAbertura: false, erro: true })).toBe('erro')
+  })
+})
+
+describe('listaDaParte', () => {
+  const pessoa = (id: string, ativo = true): PessoaEquipe => ({
+    id,
+    num: null,
+    nome: id,
+    tipo: 'INT',
+    funcao: null,
+    perfil: null,
+    ativo,
+    userId: null,
+  })
+  const dados = dadosDosExecutores({
+    pessoas: [pessoa('ana'), pessoa('bia'), pessoa('saiu', false), pessoa('rev')],
+    externos: [],
+    tiposEtapa: [
+      { codigo: 'TRD', nome: 'Tradução', ordemPadrao: 20, cor: '', regraExecutor: 'capacidade', ativo: true },
+      { codigo: 'FIN', nome: 'Finalização', ordemPadrao: 40, cor: '', regraExecutor: 'capacidade', ativo: true },
+    ],
+    capacidades: [
+      { pessoaId: 'ana', etapaCod: 'TRD', prioridade: 0, parRaro: false, ativo: true },
+      { pessoaId: 'bia', etapaCod: 'TRD', prioridade: 0, parRaro: false, ativo: true },
+      { pessoaId: 'saiu', etapaCod: 'TRD', prioridade: 0, parRaro: false, ativo: true },
+      { pessoaId: 'ana', etapaCod: 'FIN', prioridade: 0, parRaro: false, ativo: true },
+    ],
+    funcoes: [],
+    idiomas: [],
+  })
+  const consulta = { etapaCod: 'TRD', par: null, juramentada: false, externoNoProcesso: false }
+  const ids = (l: ReturnType<typeof listaDaParte>) => l.grupos.map((g) => [g.tipo, g.pessoas.map((p) => p.id)])
+
+  it('desativado trocado na tela continua em "Atual" enquanto a janela está aberta', () => {
+    expect(ids(listaDaParte(consulta, dados, ['saiu', 'saiu']))).toEqual([
+      ['internos', ['ana', 'bia']],
+      ['atual', ['saiu']],
+    ])
+    expect(ids(listaDaParte(consulta, dados, ['ana', 'saiu']))).toEqual([
+      ['internos', ['ana', 'bia']],
+      ['atual', ['saiu']],
+    ])
+  })
+
+  it('quem já está na lista não repete; sem ninguém, igual à lista comum', () => {
+    expect(ids(listaDaParte(consulta, dados, ['bia', 'ana']))).toEqual([['internos', ['ana', 'bia']]])
+    expect(ids(listaDaParte(consulta, dados, [null, null]))).toEqual([['internos', ['ana', 'bia']]])
+  })
+
+  it('FIN travada pelo revisor mostra o revisor mesmo fora da lista da FIN', () => {
+    const fin = { ...consulta, etapaCod: 'FIN' }
+    expect(ids(listaDaParte(fin, dados, ['rev', 'ana']))).toEqual([
+      ['internos', ['ana']],
+      ['atual', ['rev']],
+    ])
+  })
+
+  it('id fora do cadastro vira "atual desconhecido"', () => {
+    expect(listaDaParte(consulta, dados, ['ana', 'sumiu']).atualDesconhecido).toBe('sumiu')
   })
 })

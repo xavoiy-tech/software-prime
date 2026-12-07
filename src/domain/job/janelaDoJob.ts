@@ -7,10 +7,37 @@
  */
 
 import type { Capacidade, Funcao, PessoaEquipe, TipoEtapa } from '../equipe'
-import type { DadosExecutores, IdiomaRaro, PessoaDaLista } from '../executores'
+import {
+  type ConsultaExecutores,
+  type DadosExecutores,
+  type IdiomaRaro,
+  type ListaExecutores,
+  listaExecutores,
+  type PessoaDaLista,
+} from '../executores'
 import type { CategoriaExterno, Par } from '../externos'
 import type { JobParaFila } from '../fila'
 import { type DestinoDaAlocacao, type JobDaAlocacao, rotuloDaAba } from './alocacao'
+
+// ---------------------------------------------------------------------------
+// Leitura ao abrir
+
+export type SituacaoDaLeitura = 'carregando' | 'erro' | 'nao_encontrado' | 'pronta'
+
+/**
+ * A janela só monta o que se edita com uma leitura do banco feita NESTA abertura. A cópia guardada no navegador (de
+ * uma abertura anterior) pode trazer versões antigas, e o primeiro Salvar daria conflito, ou valores já trocados por
+ * outra pessoa, que a tela mostraria como atuais. Falha da leitura também não usa a cópia guardada.
+ */
+export function situacaoDaLeitura<T>(l: {
+  dados: T | null | undefined
+  lidaNestaAbertura: boolean
+  erro: boolean
+}): SituacaoDaLeitura {
+  if (l.erro) return 'erro'
+  if (!l.lidaNestaAbertura || l.dados === undefined) return 'carregando'
+  return l.dados === null ? 'nao_encontrado' : 'pronta'
+}
 
 // ---------------------------------------------------------------------------
 // Job
@@ -145,4 +172,32 @@ export function dadosDosExecutores(e: EntradaDosExecutores): DadosExecutores {
     funcoes: e.funcoes,
     idiomas: e.idiomas,
   }
+}
+
+/**
+ * Lista de executores de uma parte com mais de um "atual": o escolhido agora e o que estava gravado ao abrir. Assim
+ * quem saiu da lista (desativado, importado) continua lá enquanto a janela está aberta, e dá para voltar atrás; e a
+ * FIN travada pelo revisor mostra o revisor mesmo que ele não esteja na lista da FIN. Quem já está num grupo não repete.
+ */
+export function listaDaParte(
+  consulta: Omit<ConsultaExecutores, 'atualId'>,
+  dados: DadosExecutores,
+  atuais: readonly (string | null)[],
+): ListaExecutores {
+  const ids = [...new Set(atuais.filter((x): x is string => x !== null))]
+  const lista = listaExecutores({ ...consulta, atualId: ids[0] ?? null }, dados)
+  const grupos = lista.grupos.map((g) => ({ ...g, pessoas: [...g.pessoas] }))
+  let atualDesconhecido = lista.atualDesconhecido
+  for (const id of ids.slice(1)) {
+    if (grupos.some((g) => g.pessoas.some((p) => p.id === id)) || id === atualDesconhecido) continue
+    const pessoa = dados.pessoas.find((p) => p.id === id)
+    if (!pessoa) {
+      atualDesconhecido ??= id
+      continue
+    }
+    const atual = grupos.find((g) => g.tipo === 'atual')
+    if (atual) atual.pessoas.push(pessoa)
+    else grupos.push({ tipo: 'atual', rotulo: 'Atual', pessoas: [pessoa] })
+  }
+  return { grupos, semFornecedorDoPar: lista.semFornecedorDoPar, atualDesconhecido }
 }

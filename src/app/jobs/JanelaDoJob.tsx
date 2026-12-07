@@ -4,13 +4,7 @@ import { Botao, Etiqueta, EtiquetaEtapa, Janela, Prazo, useAviso } from '@/app/u
 import { type StatusJob, statusDoJob } from '@/domain/andamento'
 import { hoje } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
-import {
-  type DadosExecutores,
-  type IdiomaRaro,
-  type ListaExecutores,
-  listaExecutores,
-  msgSemFornecedor,
-} from '@/domain/executores'
+import { type DadosExecutores, type ListaExecutores, msgSemFornecedor } from '@/domain/executores'
 import {
   abaInicial,
   abasDoJob,
@@ -40,7 +34,13 @@ import {
   siglaEmDestaque,
   validarAlocacao,
 } from '@/domain/job/alocacao'
-import { dadosDosExecutores, jobDaAlocacao, ordemPadraoDe } from '@/domain/job/janelaDoJob'
+import {
+  dadosDosExecutores,
+  jobDaAlocacao,
+  listaDaParte,
+  ordemPadraoDe,
+  situacaoDaLeitura,
+} from '@/domain/job/janelaDoJob'
 import { nomeDaPasta } from '@/domain/job/jobCriado'
 import { jobParaFila } from '@/domain/job/leitura'
 import { blocosDoResumo } from '@/domain/job/resumo'
@@ -74,7 +74,7 @@ interface Props {
  * `alocacao.ts`; aqui só se desenha.
  */
 export function JanelaDoJob({ jobId, aoFechar }: Props) {
-  const job = useJob(jobId)
+  const job = useJob(jobId, true)
   const marcas = useTiposDeEtapa()
   const tipos = useTiposEtapa()
   const exigem = useEtapasQueExigemPalavras()
@@ -86,12 +86,18 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
   const idiomas = useIdiomasRaros()
   const catalogo = useCatalogoDeIdiomas()
 
-  const consultas = [job, marcas, tipos, exigem, clientes, pessoas, externos, capacidades, funcoes, idiomas, catalogo]
-  // Falha numa atualização não apaga o que já está na tela.
-  const falhou = consultas.some((c) => c.isError && c.data === undefined)
+  const outras = [marcas, tipos, exigem, clientes, pessoas, externos, capacidades, funcoes, idiomas, catalogo]
+  // O job só vale lido nesta abertura (nunca a cópia guardada no navegador); as listas de apoio podem vir da cópia.
+  const leitura = situacaoDaLeitura({
+    dados: job.data,
+    lidaNestaAbertura: job.isFetchedAfterMount,
+    erro: job.isError,
+  })
+  const falhou = leitura === 'erro' || outras.some((c) => c.isError && c.data === undefined)
 
   if (
     falhou ||
+    leitura !== 'pronta' ||
     !job.data ||
     !marcas.data ||
     !tipos.data ||
@@ -108,7 +114,7 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
       <Janela aberta aoFechar={aoFechar} titulo="Job">
         {falhou ? (
           <p className="erro">Não foi possível carregar o job.</p>
-        ) : job.data === null ? (
+        ) : leitura === 'nao_encontrado' ? (
           <p className="erro">Job não encontrado.</p>
         ) : (
           <p className="nota">Carregando…</p>
@@ -194,7 +200,12 @@ function Conteudo({
   // O lido fica parado enquanto a janela está aberta: é a versão que vai junto ao salvar (R14).
   const [inicial] = useState<EstadoDaAlocacao>(() => estadoInicial(lerAlocacao()))
   // A FIN do revisor já aparece com quem vai ser gravado (revisão do PR #62, detalhe 2).
-  const [atual, setAtual] = useState<EstadoDaAlocacao>(() => aplicarRevisorFinaliza(inicial))
+  const [aberto] = useState<EstadoDaAlocacao>(() => aplicarRevisorFinaliza(inicial))
+  const [atual, setAtual] = useState<EstadoDaAlocacao>(aberto)
+  const lidos = useMemo(
+    () => new Map(inicial.etapas.flatMap((e) => e.partes.map((p) => [p.id, p.executorId] as const))),
+    [inicial],
+  )
   const base = inicial.base
   const abas = useMemo(() => abasDoJob(base.etapas, base.itens), [base])
   const [aba, setAba] = useState<string | null>(() => abaInicial(abas))
@@ -210,6 +221,8 @@ function Conteudo({
   const linhas = linhasDaAlocacao(atual)
   const aviso = avisoMesmaPessoa(atual)
   const erros = new Map(validarAlocacao(atual).map((e) => [e.parteId, e.mensagem]))
+  // Mudança só por botão (↑↓) também conta: o Esc avisa antes de perder o que não foi salvo.
+  const alterado = !semMudancas(mudancasDaAlocacao(aberto, atual))
   const pessoasPorId = new Map(dados.pessoas.map((p) => [p.id, p]))
   const pasta = nomeDaPasta(job.numero, job.orcamento.numero ?? job.orcamento.numeroLegado ?? '', clienteNome || null)
 
@@ -250,6 +263,7 @@ function Conteudo({
       <Janela
         aberta
         aoFechar={aoFechar}
+        alterado={alterado}
         titulo={
           <span className="orc-titulo">
             {pasta}
@@ -327,7 +341,7 @@ function Conteudo({
                 .filter((l) => etapaNaAba(l.itemId, aba))
                 .map((l) => {
                   const item = base.itens.find((i) => i.id === l.itemId)
-                  const { listas, semFornecedor } = listasDaLinha(l, item, pessoasPorId, dados, dados.idiomas)
+                  const { listas, semFornecedor } = listasDaLinha(l, item, pessoasPorId, dados, lidos)
                   return (
                     <LinhaDaEtapa
                       key={l.id}
@@ -396,15 +410,16 @@ function listasDaLinha(
   item: ItemDaAlocacao | undefined,
   pessoasPorId: ReadonlyMap<string, { tipo: 'INT' | 'EXT' }>,
   dados: DadosExecutores,
-  idiomas: readonly IdiomaRaro[],
+  lidos: ReadonlyMap<string, string | null>,
 ): { listas: Map<string, ListaExecutores>; semFornecedor: string | null } {
-  const consulta = consultaDoExecutor(linha, item, pessoasPorId, null)
+  const { atualId: _, ...consulta } = consultaDoExecutor(linha, item, pessoasPorId, null)
+  // O escolhido agora e o que estava gravado ao abrir: quem saiu da lista continua nela enquanto a janela está aberta.
   const listas = new Map(
-    linha.partes.map((p) => [p.id, listaExecutores({ ...consulta, atualId: p.executorId }, dados)] as const),
+    linha.partes.map((p) => [p.id, listaDaParte(consulta, dados, [p.executorId, lidos.get(p.id) ?? null])] as const),
   )
   const semFornecedor =
     consulta.par && [...listas.values()].some((l) => l.semFornecedorDoPar)
-      ? msgSemFornecedor(consulta.par, idiomas)
+      ? msgSemFornecedor(consulta.par, dados.idiomas)
       : null
   return { listas, semFornecedor }
 }
