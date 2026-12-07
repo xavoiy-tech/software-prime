@@ -9,6 +9,7 @@ import { type EstadoDoFormulario, normalizar } from '@/domain/orcamento/formular
 import { clienteDoEstado, estadoInicial, faltaParaReservar } from '@/domain/orcamento/formularioCabecalho'
 import { chaveDoCampo, type FaltaMostrada, faltaAindaVale } from '@/domain/orcamento/formularioGravacao'
 import {
+  ajustarRascunhoRecuperado,
   iniciarDocumentoFinal,
   instrucaoDoDocumentoFinal,
   podeReceberDocumentoFinal,
@@ -448,16 +449,18 @@ function Formulario({
                   if (!r) return
                   setEmEdicao(true)
                   // O rascunho volta sobre o orçamento atual: id, número e a versão lida continuam os de agora.
-                  definirEstado({
-                    ...r.estado,
-                    orc: {
-                      ...r.estado.orc,
-                      id: atual.current.orc.id,
-                      numero: atual.current.orc.numero,
-                      atualizadoEm: atual.current.orc.atualizadoEm,
-                      marcos: atual.current.orc.marcos,
-                    },
-                  })
+                  definirEstado(
+                    ajustarRascunhoRecuperado({
+                      ...r.estado,
+                      orc: {
+                        ...r.estado.orc,
+                        id: atual.current.orc.id,
+                        numero: atual.current.orc.numero,
+                        atualizadoEm: atual.current.orc.atualizadoEm,
+                        marcos: atual.current.orc.marcos,
+                      },
+                    }),
+                  )
                 }}
               >
                 Recuperar

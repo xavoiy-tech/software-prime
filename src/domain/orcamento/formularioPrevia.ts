@@ -30,11 +30,22 @@ function semPaginasPrevistas(itens: readonly ItemGravavel[]): ItemGravavel[] {
 // A caixa "Orçamento prévio" (R1, R4)
 
 /**
+ * A caixa some entre o "Recebi o documento final" e a gravação e depois de registrado: o botão não voltaria e o
+ * job não esperaria o documento (provisório; um segundo ciclo pede decisão e mudança no banco). Só continua para
+ * desmarcar um orçamento que já venha gravado como prévio e com o documento registrado.
+ */
+export function mostraCaixaDaPrevia(estado: EstadoDoFormulario): boolean {
+  if (estado.documentoFinal) return false
+  return estado.orc.previa || !estado.orc.marcos.documentoFinalEm
+}
+
+/**
  * Marca ou desmarca a prévia. Desmarcar limpa as páginas previstas de todos os itens; marcar não cria linha (a
- * tela mostra uma em branco). Entre o "Recebi o documento final" e a gravação, a caixa não volta.
+ * tela mostra uma em branco). Com o documento final em andamento ou registrado, não se marca de novo.
  */
 export function marcarPrevia(estado: EstadoDoFormulario, marcada: boolean): ResultadoDaAcao {
   if (estado.documentoFinal || estado.orc.previa === marcada) return resultado(estado)
+  if (marcada && estado.orc.marcos.documentoFinalEm) return resultado(estado)
   const itens = marcada ? estado.orc.itens : semPaginasPrevistas(estado.orc.itens)
   return resultado({ ...estado, orc: { ...estado.orc, previa: marcada, itens } })
 }
@@ -162,6 +173,19 @@ export function iniciarDocumentoFinal(estado: EstadoDoFormulario, valorAntes: Ce
     ...estado,
     orc: { ...estado.orc, previa: false, itens: semPaginasPrevistas(estado.orc.itens) },
     documentoFinal: { valorAntes },
+  }
+}
+
+/**
+ * Rascunho recuperado depois que o documento final já foi registrado (por outra pessoa): a prévia, as páginas
+ * previstas e a marca antigas do rascunho não voltam. O estado já vem com os marcos atuais do orçamento.
+ */
+export function ajustarRascunhoRecuperado(estado: EstadoDoFormulario): EstadoDoFormulario {
+  if (!estado.orc.marcos.documentoFinalEm) return estado
+  return {
+    ...estado,
+    orc: { ...estado.orc, previa: false, itens: semPaginasPrevistas(estado.orc.itens) },
+    documentoFinal: null,
   }
 }
 

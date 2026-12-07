@@ -11,6 +11,7 @@ import {
   comSolicitanteCadastrado,
   envioDoFormulario,
   externosParaCriar,
+  FRASE_DOCUMENTO_JA_REGISTRADO,
   FRASE_JA_SALVO,
   faltaAindaVale,
   formaQueViraDoCliente,
@@ -354,6 +355,19 @@ describe('erros da gravação (R28, R29)', () => {
       mensagem: msg,
       alteradoPorOutraPessoa: true,
     })
+  })
+
+  it('outra pessoa salvou antes do documento final (erro já traduzido, com "codigo"): mantém o aviso', () => {
+    const msg = 'Este orçamento foi alterado por outra pessoa. Feche e abra de novo.'
+    expect(traduzirErroDaGravacao({ codigo: 'PT409', message: msg }, false)).toEqual({
+      mensagem: msg,
+      alteradoPorOutraPessoa: true,
+    })
+  })
+
+  it('documento final já registrado por outra pessoa: oferece recarregar', () => {
+    const r = traduzirErroDaGravacao({ codigo: 'P0001', message: FRASE_DOCUMENTO_JA_REGISTRADO }, false)
+    expect(r).toEqual({ mensagem: FRASE_DOCUMENTO_JA_REGISTRADO, alteradoPorOutraPessoa: true })
   })
 
   it('numeração ocupada: a mensagem do banco', () => {

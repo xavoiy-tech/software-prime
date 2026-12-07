@@ -1,14 +1,11 @@
 import { CaixaMarcar } from '@/app/ui'
-import { marcarPrevia } from '@/domain/orcamento/formularioPrevia'
+import { marcarPrevia, mostraCaixaDaPrevia } from '@/domain/orcamento/formularioPrevia'
 import { useFormularioOrcamento } from './ProvedorDoFormulario'
 
-/**
- * "Orçamento prévio" no cabeçalho (T-59, R1). Some entre o "Recebi o documento final" e a gravação, quando a
- * prévia já foi retirada.
- */
+/** "Orçamento prévio" no cabeçalho (T-59, R1). Quando aparece vem do domínio (`mostraCaixaDaPrevia`). */
 export function CaixaDaPrevia() {
   const { estado, alterar } = useFormularioOrcamento()
-  if (estado.documentoFinal) return null
+  if (!mostraCaixaDaPrevia(estado)) return null
   return (
     <div className="orc-previa">
       <CaixaMarcar

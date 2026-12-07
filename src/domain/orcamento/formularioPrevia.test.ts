@@ -6,6 +6,7 @@ import { definirNomesDosArquivos, type EstadoDoFormulario, normalizar } from './
 import { envioDoFormulario } from './formularioGravacao'
 import {
   acrescentarPaginaPrevista,
+  ajustarRascunhoRecuperado,
   alterarPaginaPrevista,
   desfechoDoDocumentoFinal,
   iniciarDocumentoFinal,
@@ -15,6 +16,7 @@ import {
   linhasDePaginasPrevistas,
   marcarPrevia,
   montarEnvioDocumentoFinal,
+  mostraCaixaDaPrevia,
   podeReceberDocumentoFinal,
   removerPaginaPrevista,
   resumoDasPrevistas,
@@ -22,8 +24,10 @@ import {
   TITULO_DAS_LAUDAS,
   valorAntesDoDocumentoFinal,
 } from './formularioPrevia'
+import { AVISO_MOEDA_NO_DOCUMENTO_FINAL, mudarMoeda } from './formularioValores'
 import {
   type ItemGravavel,
+  MARCOS_VAZIOS,
   novoItemGravavel,
   novoOrcamento,
   type OrcamentoGravavel,
@@ -133,6 +137,48 @@ describe('caixa "Orçamento prévio" (R1, R4)', () => {
   it('entre o "Recebi o documento final" e a gravação a prévia não volta', () => {
     const e = iniciarDocumentoFinal(estado([bloco()]), 10000)
     expect(marcarPrevia(e, true).estado).toBe(e)
+  })
+})
+
+describe('depois do documento final registrado', () => {
+  const marcos = { ...MARCOS_VAZIOS, documentoFinalEm: '2026-12-07T15:00:00+00:00' }
+
+  it('a caixa não é oferecida e não se marca a prévia de novo', () => {
+    const e = estado([bloco()], { previa: false, marcos })
+    expect(mostraCaixaDaPrevia(e)).toBe(false)
+    expect(marcarPrevia(e, true).estado).toBe(e)
+  })
+
+  it('antes de registrar a caixa aparece; durante o fluxo, não', () => {
+    const e = estado([bloco()], { previa: false })
+    expect(mostraCaixaDaPrevia(e)).toBe(true)
+    expect(mostraCaixaDaPrevia(iniciarDocumentoFinal(estado([bloco()]), 1))).toBe(false)
+  })
+
+  it('orçamento que já venha prévio com o documento registrado ainda pode ser desmarcado', () => {
+    const e = estado([bloco()], { previa: true, marcos })
+    expect(mostraCaixaDaPrevia(e)).toBe(true)
+    expect(marcarPrevia(e, false).estado.orc.previa).toBe(false)
+  })
+
+  it('rascunho antigo recuperado não traz a prévia de volta', () => {
+    const velho = estado([bloco('simples', { paginasPrevistas: [pagina('Selo', 1, 10)] })], { marcos })
+    const ajustado = ajustarRascunhoRecuperado({ ...velho, documentoFinal: { valorAntes: 100 } })
+    expect(ajustado.orc.previa).toBe(false)
+    expect(previstasDe(ajustado)).toEqual([])
+    expect(ajustado.documentoFinal).toBeNull()
+    const semRegistro = estado([bloco()])
+    expect(ajustarRascunhoRecuperado(semRegistro)).toBe(semRegistro)
+  })
+})
+
+describe('moeda durante o documento final', () => {
+  it('não troca (o valor de antes está na moeda gravada); depois de salvar, troca normal', () => {
+    const f = iniciarDocumentoFinal(estado([bloco()]), 10000)
+    const r = mudarMoeda(f, 'USD')
+    expect(r.estado).toBe(f)
+    expect(r.aviso).toBe(AVISO_MOEDA_NO_DOCUMENTO_FINAL)
+    expect(mudarMoeda(estado([bloco()]), 'USD').estado.orc.moeda).toBe('USD')
   })
 })
 

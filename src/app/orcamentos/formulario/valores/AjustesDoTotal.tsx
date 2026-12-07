@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Botao, CaixaMarcar, CampoSelecao, CampoValor } from '@/app/ui'
 import { type Moeda, simboloMoeda } from '@/domain/dinheiro'
 import {
+  AVISO_MOEDA_NO_DOCUMENTO_FINAL,
   arredondarTotal,
   definirTotalManual,
   dispensarMinimo,
@@ -49,6 +50,8 @@ export function AjustesDoTotal() {
           rotulo="Moeda do orçamento"
           opcoes={MOEDAS}
           value={moeda}
+          disabled={!!estado.documentoFinal}
+          title={estado.documentoFinal ? AVISO_MOEDA_NO_DOCUMENTO_FINAL : undefined}
           onChange={(e) => {
             const nova = e.target.value as Moeda
             alterar((x) => mudarMoeda(x, nova))
