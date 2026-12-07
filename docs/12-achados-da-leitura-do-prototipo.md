@@ -129,7 +129,7 @@ Leitura feita em 05/12/2026 sobre `prototipo/index.html` (1930 linhas, lido por 
 13. Placeholders ainda presentes (contra `docs/09`): "ex.: 119", "ex.: nome@dominio.com", "Arquivos (ex.: 01-03)" etc.
 14. Regras de cobrança com unidade `palavra`/`fixo`/`ff` viram `lauda` ao salvar no editor (perda de dados).
 15. Exclusões físicas sem lixeira; IDs gerados com `Math.random`.
-16. CNPJ, chave Pix, cargos e nomes fixos no código. → tabela de configuração.
+16. CNPJ, chave Pix, cargos e nomes fixos no código. → tabela de configuração. Resolvido no Word do orçamento (T-66): chave Pix, nome de assinatura, cargo, imagem e modelo vêm de Configurações.
 17. Lista de idiomas com "Chinês" e "Mandarim" duplicados.
 18. Gerador de PDF e conversor DOCX→PDF próprios. → motor de template no servidor.
 19. Janela "Dar baixa" sugere a forma "Pix", que não existe na lista de formas do cliente (`baixaForm`, `FORMAS`). → padrão "Transferência/Pix" em R$ e "Wire/Swift" em US$.

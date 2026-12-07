@@ -319,7 +319,7 @@ function Formulario({
         ? alvo
         : alvo.querySelector<HTMLElement>('input,select,textarea,button')
       foco?.focus()
-      ;(foco ?? alvo).scrollIntoView({ block: 'center' })
+      foco?.scrollIntoView({ block: 'center' })
       return
     }
   }, [])
