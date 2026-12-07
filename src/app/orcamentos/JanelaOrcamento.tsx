@@ -36,7 +36,7 @@ import { BotaoWord } from './BotaoWord'
 import { EmailDoOrcamento } from './EmailDoOrcamento'
 import { BlocoDoItem } from './formulario/BlocoDoItem'
 import { Cabecalho } from './formulario/Cabecalho'
-import { falhouAoCarregar, situacaoDaJanela } from './formulario/carregamento'
+import { falhouAoCarregar, lidaNestaAbertura, situacaoDaJanela } from './formulario/carregamento'
 import { type Acao, type CadastrosDoFormulario, ProvedorDoFormulario } from './formulario/ProvedorDoFormulario'
 import { SecaoPrazo } from './formulario/SecaoPrazo'
 import { SecaoServicos } from './formulario/SecaoServicos'
@@ -66,6 +66,7 @@ export function JanelaOrcamento({ orcamentoId, aberta, aoFechar }: JanelaOrcamen
 
 function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: string | null; aoFechar: () => void }) {
   const { pessoa } = useAuth()
+  const { avisar } = useAviso()
   const [id, setId] = useState(orcamentoIdInicial)
   // A chave do formulário só muda no "Recarregar" (alterado por outra pessoa); reservar o número guarda o id
   // sem recriar o formulário.
@@ -90,24 +91,31 @@ function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: stri
   const numeracao = useNumeracao(podeEditarPerfil && id === null)
 
   const consultas = [clientes, pessoas, catalogo, idiomas, parametros, condicoes, formas, consultores]
+  // O orçamento (e se já virou job) só abre lido agora; os cadastros podem vir da cópia guardada (T-115).
+  const orcamentoLido = lidaNestaAbertura(orcamento)
+  const temJobLido = lidaNestaAbertura(temJob)
   // Recarga em segundo plano que falha mantém os dados: só é falha enquanto nada foi lido (R29).
   const falhou =
     falhouAoCarregar(consultas) ||
     (!!calendario.erro && !calendario.calendario) ||
-    (id !== null && falhouAoCarregar([orcamento, temJob]))
+    (id !== null && falhouAoCarregar([orcamentoLido, temJobLido]))
   const pronto =
     consultas.every((c) => c.data !== undefined) &&
     calendario.pronto &&
-    (id === null || (orcamento.data !== undefined && temJob.data !== undefined))
+    (id === null || (orcamentoLido.data !== undefined && temJobLido.data !== undefined))
 
   const { refetch } = orcamento
   const recarregar = useCallback(
     async (novo: string) => {
       setId(novo)
-      await refetch()
+      // Falhou: o formulário fica como está (recriá-lo usaria a cópia antiga e perderia o digitado).
+      if ((await refetch()).isError) {
+        avisar('Não foi possível recarregar o orçamento. Feche e abra de novo.')
+        return
+      }
       setChave(`${novo}-${Date.now()}`)
     },
-    [refetch],
+    [refetch, avisar],
   )
 
   // Montado uma vez por leitura dos cadastros: o cálculo e as ações do formulário dependem dele.
@@ -155,7 +163,7 @@ function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: stri
     jaAbriu,
     falhou,
     pronto: pronto && cad !== null,
-    naoEncontrado: id !== null && orcamento.data === null,
+    naoEncontrado: id !== null && orcamentoLido.data === null,
   })
   useEffect(() => {
     if (situacao === 'formulario') setJaAbriu(true)
