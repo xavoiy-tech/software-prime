@@ -2618,6 +2618,17 @@ export type Database = {
         Args: { p_cliente_id: string; p_email?: string; p_nome: string }
         Returns: string
       }
+      aprovar_orcamento: {
+        Args: {
+          p_atualizado_em_esperado?: string
+          p_etapas: Json
+          p_opcao_id: string
+          p_orcamento_id: string
+          p_prazo: Json
+          p_valor: number
+        }
+        Returns: Json
+      }
       arquivar_orcamento: {
         Args: {
           p_atualizado_em_esperado?: string
@@ -2646,6 +2657,15 @@ export type Database = {
         Returns: number
       }
       chave_de_nome: { Args: { p_texto: string }; Returns: string }
+      confirmar_job_criado: {
+        Args: {
+          p_atualizado_em_esperado?: string
+          p_job_id: string
+          p_obs?: string
+          p_obs_faturamento?: string
+        }
+        Returns: Json
+      }
       criar_cliente_pendente: {
         Args: {
           p_nome: string
@@ -2666,6 +2686,10 @@ export type Database = {
       descartar_orcamento: {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
+      }
+      desfazer_aprovacao: {
+        Args: { p_atualizado_em_esperado?: string; p_job_id: string }
+        Returns: Json
       }
       eh_consultor_do_job: { Args: { p_job_id: string }; Returns: boolean }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }
@@ -2741,6 +2765,10 @@ export type Database = {
         Returns: undefined
       }
       marcar_avisos_lidos: { Args: { p_ids?: string[] }; Returns: number }
+      marcar_documento_final_recebido: {
+        Args: { p_atualizado_em_esperado?: string; p_job_id: string }
+        Returns: string
+      }
       marcar_enviado: {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
@@ -2781,6 +2809,7 @@ export type Database = {
         Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
         Returns: number
       }
+      orcamento_copia: { Args: { p_orcamento_id: string }; Returns: Json }
       orcamento_do_destino: { Args: { p_destino_id: string }; Returns: string }
       orcamento_do_item: { Args: { p_item_id: string }; Returns: string }
       orcamento_tem_job: { Args: { p_orcamento_id: string }; Returns: boolean }
