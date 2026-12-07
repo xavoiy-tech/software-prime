@@ -1168,6 +1168,46 @@ describe('parciais (R7, R8)', () => {
     expect(linha(r.estado, 'fin').dividida).toBe(true)
   })
 
+  it('etapa seguinte com conclusão não salva fica de fora, para a marca não sumir', () => {
+    const ini = estadoInicial(completa(dez))
+    const r = parciais(criarParciaisDaEtapa(ini, 'trd', 'a1', ['1-5', '6-10'], true, new Map([['r', true]])))
+    expect(r.puladas.find((p) => p.etapaId === 'rev')?.motivo).toBe('marca_pendente')
+    expect(r.avisoDeFora).toBe('As parciais não foram usadas em REV: essa etapa tem conclusão não salva.')
+    expect(partesDa(r.estado, 'rev').map((p) => p.id)).toEqual(['r'])
+    expect(linha(r.estado, 'fin').dividida).toBe(true)
+  })
+
+  it('aviso diz o motivo de cada etapa que ficou de fora', () => {
+    const j = completa(dez)
+    const misto = {
+      ...j,
+      etapas: j.etapas.map((e) => {
+        if (e.id === 'rev') return { ...e, partes: [parte('r', { concluida: true })] }
+        if (e.id === 'fin') return { ...e, partes: [parte('f', { iniciada: true })] }
+        return e
+      }),
+    }
+    const r = parciais(criarParciaisDaEtapa(estadoInicial(misto), 'trd', 'a1', ['1-5', '6-10'], true))
+    expect(r.avisoDeFora).toBe(
+      'As parciais não foram usadas em REV: essa etapa já foi concluída. As parciais não foram usadas em FIN: essa etapa já começou.',
+    )
+  })
+
+  it('o título do × desligado diz o motivo', () => {
+    const j = job([
+      etapa('trd', 'TRD', 1, { partes: [parte('t', { arquivoIds: ['a1'] })] }),
+      etapa('rev', 'REV', 2, {
+        partes: [parte('r1', { arquivoIds: ['a1'], iniciada: true }), parte('r2', { numero: 2, arquivoIds: ['a2'] })],
+      }),
+    ])
+    const e = estadoInicial(j)
+    expect(partesDa(e, 'trd').map((p) => p.tituloDoRemover)).toEqual(['A etapa precisa de pelo menos uma parte'])
+    expect(partesDa(e, 'rev').map((p) => p.tituloDoRemover)).toEqual([
+      'Esta parte já foi trabalhada e não pode ser removida',
+      'Remover esta parte',
+    ])
+  })
+
   it('destino único: a preparação replica no destino; com dois destinos, só no mesmo destino', () => {
     const umDestino = job([etapa('pr', 'PR', 1, { destinoId: null }), etapa('trd', 'TRD', 2)])
     const r1 = parciais(criarParciaisDaEtapa(estadoInicial(umDestino), 'pr', 'a1', ['1-5', '6-10'], true))
@@ -1444,8 +1484,8 @@ describe('parte com histórico (revisão do PR #79: concluída e depois desmarca
 
     const todas = estadoInicial(revDividida(['r1', 'r2', 'r3']))
     const fora = parciais(criarParciaisDaEtapa(todas, 'trd', 'a1', ['1-5', '6-10'], true))
-    expect(fora.puladas.find((p) => p.etapaId === 'rev')?.motivo).toBe('ja_comecou')
-    expect(fora.avisoDeFora).toBe('As parciais não foram usadas em REV: essa etapa já começou.')
+    expect(fora.puladas.find((p) => p.etapaId === 'rev')?.motivo).toBe('com_historico')
+    expect(fora.avisoDeFora).toBe('As parciais não foram usadas em REV: essa etapa tem partes já trabalhadas.')
     expect(partesDa(fora.estado, 'rev').map((p) => p.id)).toEqual(['r1', 'r2', 'r3'])
   })
 })
