@@ -1,0 +1,230 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { Botao, CampoData, CampoTexto, useAviso } from '@/app/ui'
+import { hoje } from '@/domain/diasUteis'
+import { formatarDecimalBR, simboloMoeda } from '@/domain/dinheiro'
+import type { Perfil } from '@/domain/equipe'
+import { montarAprovacao } from '@/domain/job/aprovacao'
+import {
+  aceitaHoraNoPrazo,
+  bloqueioDaAprovacao,
+  opcoesParaEscolher,
+  podeAprovar,
+  prazoDaAprovacao,
+} from '@/domain/job/botaoAprovar'
+import type { CalculoDoOrcamento } from '@/domain/orcamento/calculo'
+import type { OrcamentoGravavel } from '@/domain/orcamento/gravacao'
+import { opcoesAtivas } from '@/domain/orcamento/item'
+import type { PrazoTipo } from '@/domain/prazo-orcamento'
+import { aprovarOrcamento, type JobCriado, useDadosParaEtapas } from '@/lib/aprovacao'
+import { ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
+import type { CadastrosDoFormulario } from './formulario/ProvedorDoFormulario'
+
+interface Props {
+  orcamento: OrcamentoGravavel
+  calculo: CalculoDoOrcamento
+  cadastros: Omit<CadastrosDoFormulario, 'cliente'>
+  perfil: Perfil | null
+  /** Depois de aprovar: a janela recarrega o orçamento (agora com job). */
+  aoConcluir: () => void
+  /** Outra pessoa alterou antes: a janela oferece recarregar. */
+  aoConflito: (mensagem: string) => void
+  /**
+   * Ponto de extensão da T-65: recebe o job criado. Sem ele, só aparece o aviso curto "Job N criado". A janela
+   * "Job criado" (pasta, perguntas, nomes ORG, Cancelar aprovação) entra aqui, sem mexer no resto do botão.
+   */
+  aoAprovado?: (job: JobCriado) => void
+}
+
+type Fase = { tipo: 'fechado' } | { tipo: 'opcao' } | { tipo: 'prazo'; indice: number | null }
+
+/**
+ * Botão "Aprovado" do orçamento enviado (N-32): bloqueia pelo que falta (consultor, valor do fornecedor, serviço),
+ * pergunta a opção quando há mais de uma, pede o prazo quando a opção escolhida não tem e chama a aprovação.
+ * As regras estão em `src/domain/job/`; o banco confere tudo de novo.
+ */
+export function BotaoAprovar({
+  orcamento: orc,
+  calculo,
+  cadastros: cad,
+  perfil,
+  aoConcluir,
+  aoConflito,
+  aoAprovado,
+}: Props) {
+  const { avisar } = useAviso()
+  const qc = useQueryClient()
+  const ocupado = useRef(false)
+  const [gravando, setGravando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [fase, setFase] = useState<Fase>({ tipo: 'fechado' })
+  const [dataDigitada, setDataDigitada] = useState('')
+  const [horaDigitada, setHoraDigitada] = useState('')
+  const visivel = podeAprovar(calculo.status, perfil)
+  const dados = useDadosParaEtapas(visivel)
+
+  if (!visivel) return null
+
+  const total = calculo.total
+  const opcoes = total ? opcoesParaEscolher(calculo.itens, orc.comOpcoes, total) : []
+  const comOpcoes = opcoesAtivas(orc.comOpcoes, calculo.itens)
+
+  function fechar() {
+    setFase({ tipo: 'fechado' })
+    setDataDigitada('')
+    setHoraDigitada('')
+  }
+
+  function aoClicar() {
+    setErro(null)
+    if (!total) {
+      setErro('Não foi possível calcular os valores. Reabra o orçamento e tente de novo.')
+      return
+    }
+    if (comOpcoes) {
+      // O resto (valor do fornecedor etc.) é conferido só na opção escolhida.
+      if (!orc.consultorId) {
+        setErro('Informe o consultor antes de aprovar.')
+        return
+      }
+      setFase({ tipo: 'opcao' })
+      return
+    }
+    void tentar(null, null)
+  }
+
+  async function tentar(indice: number | null, prazo: { data: string; hora: string } | null) {
+    if (ocupado.current || !total || !dados.data) {
+      if (!dados.data && !dados.isError) setErro('Ainda carregando. Tente de novo em instantes.')
+      return
+    }
+    const bloqueio = bloqueioDaAprovacao({
+      consultorId: orc.consultorId,
+      itens: calculo.itens,
+      comOpcoes: orc.comOpcoes,
+      indiceDaOpcao: indice,
+      catalogo: cad.catalogo,
+    })
+    if (bloqueio) {
+      fechar()
+      setErro(bloqueio)
+      return
+    }
+    const dataAprovacao = hoje()
+    let prazoInformado = null
+    if (prazo) {
+      const p = prazoDaAprovacao(orc.prazoTipo, prazo, dataAprovacao, cad.parametros.prazo, cad.calendario)
+      if (!p.ok) {
+        setErro(p.mensagem)
+        return
+      }
+      prazoInformado = p.prazo
+    }
+    ocupado.current = true
+    setGravando(true)
+    setErro(null)
+    try {
+      const r = montarAprovacao({
+        orc,
+        indiceDaOpcao: indice,
+        catalogo: cad.catalogo,
+        idiomas: dados.data.idiomas,
+        tiposEtapa: dados.data.tiposEtapa,
+        fornecedoresAtivos: new Set(cad.pessoas.filter((p) => p.ativo).map((p) => p.id)),
+        dataAprovacao,
+        cal: cad.calendario,
+        parametros: cad.parametros.prazo,
+        total,
+        prazoInformado,
+      })
+      if (!r.ok) {
+        // A opção não tem prazo: pede o prazo e chama de novo.
+        setFase({ tipo: 'prazo', indice })
+        return
+      }
+      const job = await aprovarOrcamento(r.envio)
+      void qc.invalidateQueries({ queryKey: ['orcamentos'] })
+      void qc.invalidateQueries({ queryKey: ['jobs'] })
+      fechar()
+      avisar(`Job ${job.numero} criado`)
+      aoAprovado?.(job)
+      aoConcluir()
+    } catch (e) {
+      const mensagem = e instanceof Error ? e.message : 'Não foi possível aprovar. Tente de novo.'
+      if (e instanceof ErroDoOrcamento && e.alteradoPorOutraPessoa) aoConflito(mensagem)
+      else setErro(mensagem)
+    } finally {
+      ocupado.current = false
+      setGravando(false)
+    }
+  }
+
+  const moeda = total ? simboloMoeda(total.moeda) : 'R$'
+  return (
+    <>
+      {fase.tipo === 'opcao' && (
+        <fieldset className="orc-faixa" disabled={gravando} style={{ flexBasis: '100%' }}>
+          <legend className="so-leitor">Opção aprovada</legend>
+          <div style={{ flex: 1 }}>
+            <p>
+              <b>Qual opção o cliente aprovou?</b> Só a opção escolhida vira job.
+            </p>
+            {opcoes.map((o) => (
+              <Botao
+                key={o.indice}
+                style={{ display: 'flex', justifyContent: 'space-between', width: '100%', marginBottom: 6 }}
+                onClick={() => void tentar(o.indice, null)}
+              >
+                <span>{o.rotulo}</span>
+                <span>
+                  {moeda} {formatarDecimalBR(o.valor, 2)}
+                </span>
+              </Botao>
+            ))}
+          </div>
+          <Botao tamanho="pequeno" onClick={fechar}>
+            Cancelar
+          </Botao>
+        </fieldset>
+      )}
+      {fase.tipo === 'prazo' && (
+        <fieldset className="orc-faixa" disabled={gravando} style={{ flexBasis: '100%' }}>
+          <legend className="so-leitor">Prazo do job</legend>
+          <div style={{ flex: 1 }}>
+            <p>
+              <b>Esta opção não tem prazo.</b> Informe o prazo do job
+              {orc.prazoTipo === 'ideal' ? ' (prazo ideal)' : orc.prazoTipo === 'fatal' ? ' (prazo fatal)' : ''}.
+            </p>
+            <CampoData rotulo="Prazo" value={dataDigitada} onChange={(e) => setDataDigitada(e.target.value)} />
+            {aceitaHoraNoPrazo(orc.prazoTipo as PrazoTipo | null) && (
+              <CampoTexto
+                rotulo="Horário (opcional, ex.: 14:30)"
+                value={horaDigitada}
+                maxLength={5}
+                onChange={(e) => setHoraDigitada(e.target.value)}
+              />
+            )}
+          </div>
+          <Botao tamanho="pequeno" onClick={fechar}>
+            Cancelar
+          </Botao>
+          <Botao
+            tamanho="pequeno"
+            variante="primario"
+            onClick={() => void tentar(fase.indice, { data: dataDigitada, hora: horaDigitada })}
+          >
+            Aprovar
+          </Botao>
+        </fieldset>
+      )}
+      {erro && (
+        <p className="erro" role="alert" style={{ flexBasis: '100%' }}>
+          {erro}
+        </p>
+      )}
+      <Botao variante="primario" disabled={gravando || fase.tipo !== 'fechado' || dados.isPending} onClick={aoClicar}>
+        Aprovado
+      </Botao>
+    </>
+  )
+}
