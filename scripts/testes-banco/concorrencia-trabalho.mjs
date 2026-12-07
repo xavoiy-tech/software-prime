@@ -1,7 +1,8 @@
 // Teste de concorrência do trabalho da parte (T-78, plano §8) contra a HOMOLOGAÇÃO: npm run teste:concorrencia-trabalho
 // Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA na homologação:
 // gasta números de orçamento e de job, cria um cliente "T78 ...", eventos de trabalho e avisos "concluído" para a
-// coordenação de teste. Os jobs ficam com etapa concluída (não dá para desfazer a aprovação): no fim são CANCELADOS
+// coordenação de teste. Os jobs ficam com etapa concluída (não dá para desfazer a aprovação): no fim as partes passam
+// para rls.coordenacao (rls.executor não pode ficar com parte: scripts/rls/casos/tabelas.mjs), os jobs são CANCELADOS
 // com o motivo "[TESTE] limpeza" e o cliente é DESATIVADO (nunca apaga). Fora do CI de PR; é passo obrigatório de
 // quem mexer nas funções do trabalho (docs/13 §3). O executor das partes e a trava do job (K4) usam uma sessão do
 // dono (`supabase db query`, comando fixo contra a homologação).
@@ -228,15 +229,28 @@ try {
 } catch (e) {
   falhas.push(`erro inesperado: ${e.message}`)
 } finally {
-  // Limpeza: cancela os jobs (etapa concluída não volta para orçamento) e desativa o cliente (nunca apaga).
+  // Limpeza: passa as partes do executor de teste para a coordenação de teste (o teste de permissões parte do
+  // princípio de que rls.executor não tem parte nenhuma, nem de job cancelado: scripts/rls/casos/tabelas.mjs),
+  // cancela os jobs (etapa concluída não volta para orçamento) e desativa o cliente (nunca apaga).
   try {
     if (jobs.length) {
+      const ids = jobs.map((j) => `'${uuid(j)}'`).join(', ')
       sqlDono(
-        `update public.jobs set cancelado_em = now(), motivo_cancelamento = '[TESTE] limpeza' ` +
-          `where id in (${jobs.map((j) => `'${j}'`).join(', ')}) and cancelado_em is null;`,
+        `begin;\n` +
+          `update public.job_etapa_partes p set executor_id = (select id from public.pessoas where usuario = 'rls.coordenacao') ` +
+          `from public.job_etapas e where e.id = p.etapa_id and e.job_id in (${ids}) ` +
+          `and p.executor_id = (select id from public.pessoas where usuario = 'rls.executor');\n` +
+          `update public.jobs set cancelado_em = now(), motivo_cancelamento = '[TESTE] limpeza' ` +
+          `where id in (${ids}) and cancelado_em is null;\n` +
+          `commit;\n`,
       )
     }
     if (clienteId) await comercial.from('clientes').update({ ativo: false }).eq('id', clienteId)
+    const restantes = contar(
+      `select count(*) from public.job_etapa_partes p join public.pessoas x on x.id = p.executor_id ` +
+        `where x.usuario = 'rls.executor'`,
+    )
+    if (restantes !== 0) falhas.push(`limpeza: o executor de teste ainda tem ${restantes} parte(s)`)
   } catch (e) {
     falhas.push(`limpeza: ${e.message}`)
   }
