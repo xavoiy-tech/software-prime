@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Botao, CampoAreaTexto, Etiqueta, EtiquetaStatus, Janela, useAviso } from '@/app/ui'
 import { hoje } from '@/domain/diasUteis'
 import type { PessoaEquipe } from '@/domain/equipe'
+import type { DadosDoJobCriado } from '@/domain/job/jobCriado'
 import { proximoNumeroPrevisto } from '@/domain/numeracao'
 import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import { type EstadoDoFormulario, normalizar } from '@/domain/orcamento/formulario'
@@ -14,6 +15,7 @@ import { etapasVisiveis } from '@/domain/orcamento/revelacao'
 import { nomeDaPasta, perfilPode } from '@/domain/orcamento/transicoes'
 import type { CampoDaFalta } from '@/domain/orcamento/validacao'
 import { sugerirPrazo } from '@/domain/prazo-orcamento'
+import type { JobCriado } from '@/lib/aprovacao'
 import { useAuth } from '@/lib/auth'
 import { useClientes, useCondicoesPagamento, useConsultores, useFormasPagamento } from '@/lib/clientes'
 import { useConfiguracaoEmpresa } from '@/lib/configuracao'
@@ -33,6 +35,7 @@ import { SecaoServicos } from './formulario/SecaoServicos'
 import { SecaoValores } from './formulario/SecaoValores'
 import { copiarTexto, useGravarOrcamento } from './formulario/useGravarOrcamento'
 import { useRascunho } from './formulario/useRascunho'
+import { JanelaJobCriado } from './JanelaJobCriado'
 
 export interface JanelaOrcamentoProps {
   /** `null` = orçamento novo. */
@@ -60,6 +63,8 @@ function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: stri
   // sem recriar o formulário.
   const [chave, setChave] = useState(`${orcamentoIdInicial ?? 'novo'}-0`)
   const [jaAbriu, setJaAbriu] = useState(false)
+  // A janela "Job criado" (T-65) fica aqui, fora do formulário: o formulário é recriado ao recarregar.
+  const [jobCriado, setJobCriado] = useState<{ job: JobCriado; dados: DadosDoJobCriado } | null>(null)
   // Quem salva orçamento é quem reserva número (coordenação e comercial; o banco garante, T-51/T-52).
   const podeEditarPerfil = perfilPode('reservar_numero_orcamento', pessoa?.perfil ?? null)
 
@@ -154,21 +159,36 @@ function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: stri
   else if (situacao === 'nao-encontrado') conteudo = <p className="erro">Orçamento não encontrado.</p>
   else {
     return (
-      <Formulario
-        key={chave}
-        orcamento={id === null ? null : (orcamento.data ?? null)}
-        temJob={temJob.data ?? false}
-        podeEditarPerfil={podeEditarPerfil}
-        proximoNumero={
-          numeracao.data
-            ? proximoNumeroPrevisto(numeracao.data.ultimo.orcamento, numeracao.data.livres.orcamento)
-            : null
-        }
-        cadastros={cad}
-        aoFechar={aoFechar}
-        aoRecarregar={recarregar}
-        aoReservar={setId}
-      />
+      <>
+        <Formulario
+          key={chave}
+          orcamento={id === null ? null : (orcamento.data ?? null)}
+          temJob={temJob.data ?? false}
+          podeEditarPerfil={podeEditarPerfil}
+          proximoNumero={
+            numeracao.data
+              ? proximoNumeroPrevisto(numeracao.data.ultimo.orcamento, numeracao.data.livres.orcamento)
+              : null
+          }
+          cadastros={cad}
+          aoFechar={aoFechar}
+          aoRecarregar={recarregar}
+          aoReservar={setId}
+          aoAprovado={(job, dados) => setJobCriado({ job, dados })}
+        />
+        {jobCriado && (
+          <JanelaJobCriado
+            job={jobCriado.job}
+            dados={jobCriado.dados}
+            perfil={pessoa?.perfil ?? null}
+            aoEncerrar={() => setJobCriado(null)}
+            aoDesfazer={() => {
+              setJobCriado(null)
+              if (id) void recarregar(id)
+            }}
+          />
+        )}
+      </>
     )
   }
   return (
@@ -187,6 +207,7 @@ interface FormularioProps {
   aoFechar: () => void
   aoRecarregar: (id: string) => Promise<void>
   aoReservar: (id: string) => void
+  aoAprovado: (job: JobCriado, dados: DadosDoJobCriado) => void
 }
 
 function Formulario({
@@ -198,6 +219,7 @@ function Formulario({
   aoFechar,
   aoRecarregar,
   aoReservar,
+  aoAprovado,
 }: FormularioProps) {
   const { avisar } = useAviso()
   const raiz = useRef<HTMLDivElement>(null)
@@ -523,6 +545,7 @@ function Formulario({
                 perfil={pessoa?.perfil ?? null}
                 aoConcluir={() => void aoRecarregar(orc.id as string)}
                 aoConflito={setConflitoDaAcao}
+                aoAprovado={aoAprovado}
               />
             )}
             {orc.id && somenteLeitura && !temJob && (
