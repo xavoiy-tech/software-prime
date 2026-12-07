@@ -312,6 +312,34 @@ export const FUNCOES = [
       semSucesso: true,
     }),
   ),
+  // T-72: desmarcar e salvar as conclusões da janela do job. Só a coordenação (PERFIS_DO_TRABALHO). Ids zerados: a
+  // coordenação passa da autorização e recebe "Parte não encontrada." ou "Job não encontrado." (P0001) antes de
+  // gravar; os demais recebem 42501 antes de qualquer leitura. Recusas e gravações ficam em
+  // scripts/testes-banco/conclusoes.sql.
+  ...[
+    ['reabrir_parte', { p_parte_id: ZERO }],
+    [
+      'salvar_conclusoes',
+      {
+        p_job_id: ZERO,
+        p_acoes: [
+          {
+            parte_id: ZERO,
+            acao: 'concluir',
+            atualizado_em: '2000-01-03T00:00:00Z',
+            palavras: null,
+            palavras_arquivos: null,
+          },
+        ],
+      },
+    ],
+  ].map(([funcao, args]) => ({
+    funcao,
+    migracao: '20261207180000_conclusoes_pela_coordenacao.sql',
+    args,
+    executam: PERFIS_DO_TRABALHO[funcao],
+    semSucesso: true,
+  })),
   // Leitura da fila e do histórico: a de quem chama (comercial e financeiro sem parte recebem jobs vazios), com o job
   // inteiro e nenhuma chave de valor em nenhum nível. Outra pessoa (p_pessoa_id) fica no teste de banco.
   ...['minhas_tarefas', 'meu_historico'].map((funcao) => ({

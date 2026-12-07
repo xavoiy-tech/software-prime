@@ -2978,6 +2978,14 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      conferir_palavras_da_parte: {
+        Args: {
+          p_palavras: number
+          p_palavras_arquivos: Json
+          p_parte_id: string
+        }
+        Returns: number
+      }
       confirmar_job_criado: {
         Args: {
           p_atualizado_em_esperado?: string
@@ -2986,6 +2994,14 @@ export type Database = {
           p_obs_faturamento?: string
         }
         Returns: Json
+      }
+      corrigir_palavras_da_parte: {
+        Args: {
+          p_palavras: number
+          p_palavras_arquivos: Json
+          p_parte_id: string
+        }
+        Returns: undefined
       }
       criar_cliente_pendente: {
         Args: {
@@ -3457,6 +3473,35 @@ export type Database = {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
       }
+      reabrir_parte: {
+        Args: { p_atualizado_em?: string; p_parte_id: string }
+        Returns: {
+          atualizado_em: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          documentos: number | null
+          etapa_id: string
+          executor_id: string | null
+          id: string
+          iniciada_em: string | null
+          numero: number
+          palavras: number | null
+          palavras_contadas: number | null
+          parcial_id: string | null
+          pausada: boolean
+          prazo: string | null
+          prazo_hora: string | null
+          priorizada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "job_etapa_partes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       receber_documento_final: {
         Args: {
           p_atualizado_em_esperado?: string
@@ -3551,6 +3596,10 @@ export type Database = {
       salvar_cliente: {
         Args: { atualizado_em_esperado?: string; dados: Json }
         Returns: string
+      }
+      salvar_conclusoes: {
+        Args: { p_acoes: Json; p_job_id: string }
+        Returns: Json
       }
       salvar_orcamento: {
         Args: { atualizado_em_esperado?: string; dados: Json }
