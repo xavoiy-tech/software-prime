@@ -106,6 +106,17 @@ describe('prazoDaAprovacao', () => {
     const r = p('ideal', '2026-12-11')
     expect(r.ok && r.prazo.prazoCliente).toBe('2026-12-14')
   })
+  it('ideal na véspera de feriado e de fim de semana: um dia útil depois', () => {
+    // 24/12 (quinta): 25/12 é Natal e 26-27 é fim de semana, então o cliente vê segunda 28/12.
+    const natal = p('ideal', '2026-12-24')
+    expect(natal.ok && natal.prazo.prazoCliente).toBe('2026-12-28')
+    // Prazo num sábado conta a partir da segunda (mesma base dos outros prazos): o cliente vê terça.
+    const sabado = p('ideal', '2026-12-12')
+    expect(sabado.ok && sabado.prazo.prazoCliente).toBe('2026-12-15')
+  })
+  it('data que não existe (30/02)', () => {
+    expect(p('fatal', '2026-02-30').ok).toBe(false)
+  })
   it('fatal com horário', () => {
     expect(p('fatal', '2026-12-10', '14:30')).toEqual({
       ok: true,

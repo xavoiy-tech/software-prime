@@ -32,6 +32,7 @@ interface Props {
   /**
    * Ponto de extensão da T-65: recebe o job criado. Sem ele, só aparece o aviso curto "Job N criado". A janela
    * "Job criado" (pasta, perguntas, nomes ORG, Cancelar aprovação) entra aqui, sem mexer no resto do botão.
+   * Quando é chamado, o job JÁ foi criado no banco: não desfaz nada e erros daqui não contam como falha da aprovação.
    */
   aoAprovado?: (job: JobCriado) => void
 }
@@ -77,6 +78,11 @@ export function BotaoAprovar({
 
   function aoClicar() {
     setErro(null)
+    if (dados.isError) {
+      setErro('Não foi possível carregar os dados para aprovar. Tente de novo.')
+      void dados.refetch()
+      return
+    }
     if (!total) {
       setErro('Não foi possível calcular os valores. Reabra o orçamento e tente de novo.')
       return
@@ -94,8 +100,14 @@ export function BotaoAprovar({
   }
 
   async function tentar(indice: number | null, prazo: { data: string; hora: string } | null) {
-    if (ocupado.current || !total || !dados.data) {
-      if (!dados.data && !dados.isError) setErro('Ainda carregando. Tente de novo em instantes.')
+    if (ocupado.current || !total) return
+    if (!dados.data) {
+      setErro(
+        dados.isError
+          ? 'Não foi possível carregar os dados para aprovar. Tente de novo.'
+          : 'Ainda carregando. Tente de novo em instantes.',
+      )
+      if (dados.isError) void dados.refetch()
       return
     }
     const bloqueio = bloqueioDaAprovacao({
@@ -147,7 +159,12 @@ export function BotaoAprovar({
       void qc.invalidateQueries({ queryKey: ['jobs'] })
       fechar()
       avisar(`Job ${job.numero} criado`)
-      aoAprovado?.(job)
+      // O job já existe aqui: um erro da extensão não pode virar "não foi possível aprovar".
+      try {
+        aoAprovado?.(job)
+      } catch {
+        avisar('O job foi criado, mas a janela de conferência não abriu.')
+      }
       aoConcluir()
     } catch (e) {
       const mensagem = e instanceof Error ? e.message : 'Não foi possível aprovar. Tente de novo.'

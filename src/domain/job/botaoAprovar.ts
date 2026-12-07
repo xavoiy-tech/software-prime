@@ -7,7 +7,7 @@
  * O envio para o banco (etapas, valor, prazo) é de `montarAprovacao`, em `aprovacao.ts`.
  */
 
-import { baseDeContagem, type Calendario, type DataISO, somarDiasUteis } from '../diasUteis'
+import { baseDeContagem, type Calendario, type DataISO, dataEhValida, somarDiasUteis } from '../diasUteis'
 import type { Centavos } from '../dinheiro'
 import type { Perfil } from '../equipe'
 import { type CatalogoIdiomas, type ItemOrcamento, opcoesAtivas, rotuloDoBloco } from '../orcamento/item'
@@ -104,7 +104,7 @@ export function prazoDaAprovacao(
   cal: Calendario,
 ): PrazoInformado {
   const data = digitado.data.trim()
-  if (!DATA.test(data) || Number.isNaN(Date.parse(`${data}T12:00:00Z`))) {
+  if (!DATA.test(data) || !dataEhValida(data)) {
     return { ok: false, mensagem: 'Informe o prazo do job.' }
   }
   if (data < hoje) return { ok: false, mensagem: 'O prazo não pode ser uma data que já passou.' }
