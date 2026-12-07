@@ -67,7 +67,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-56 | N-24: Tela: valores e cotação de fornecedor | feat | 2 | dificil | concluida | [spec](tarefas/T-56.md) | #49 | 2026-12-06 |
 | T-57 | N-25: Tela: prazo do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-57.md) | #47 | 2026-12-06 |
 | T-58 | N-26: Enviar, arquivar e reabrir (botões e motivo) | feat | 2 | media | concluida |  | #50 | 2026-12-06 |
-| T-59 | N-27: Orçamento prévio e "Recebi o documento final" | feat | 2 | dificil | em-andamento | [spec](tarefas/T-59.md) |  | 2026-12-07 |
+| T-59 | N-27: Orçamento prévio e "Recebi o documento final" | feat | 2 | dificil | em-revisao | [spec](tarefas/T-59.md) | #63 | 2026-12-07 |
 | T-60 | N-28: Banco do job: jobs, etapas, partes, arquivos da parte, parciais, eventos de trabalho | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-60.md) | #44 | 2026-12-06 |
 | T-61 | N-29: Avisos no banco: tabela, destinatários, leitura e tempo real | feat | 4 | dificil | concluida | [spec](tarefas/T-61.md) | #46 | 2026-12-06 |
 | T-62 | N-30: Sino e lista de avisos | feat | 4 | media | concluida |  | #51 | 2026-12-06 |
