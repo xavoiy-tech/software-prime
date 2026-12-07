@@ -39,7 +39,10 @@ export function useMarcaDosIndicadores(pessoaId: string) {
   })
 }
 
-/** `mes` nulo = o mais novo com conclusões. Ao trocar de mês, o anterior fica na tela até o novo chegar. */
+/**
+ * `mes` nulo = o mais novo com conclusões. `atual` falso = `data` é a leitura de outro mês (o escolhido está a
+ * caminho ou falhou): serve só para manter a lista de meses na tela.
+ */
 export function useMeuHistorico(pessoaId: string, mes: string | null) {
   const consulta = useQuery({
     queryKey: [CHAVE, 'historico', pessoaId, mes],
@@ -52,7 +55,7 @@ export function useMeuHistorico(pessoaId: string, mes: string | null) {
   })
   const ultimo = useRef<RespostaHistorico>(undefined)
   if (consulta.data) ultimo.current = consulta.data
-  return { data: consulta.data ?? ultimo.current, isError: consulta.isError }
+  return { data: consulta.data ?? ultimo.current, atual: consulta.data !== undefined, isError: consulta.isError }
 }
 
 /** Relê a fila e o histórico. A releitura não apaga o que está na tela. */

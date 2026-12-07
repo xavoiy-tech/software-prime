@@ -21,8 +21,6 @@ export function HistoricoDoExecutor({
     () => (consulta.data ? historicoDaTela(consulta.data, pessoaId, hoje, catalogo) : null),
     [consulta.data, pessoaId, hoje, catalogo],
   )
-  // A leitura do mês escolhido falhou e o que há na mão é de outro mês: não mostrar como se fosse o escolhido.
-  const deOutroMes = consulta.isError && mes !== null && historico?.mes !== mes
 
   return (
     <section className="card bloco">
@@ -32,7 +30,7 @@ export function HistoricoDoExecutor({
         {historico && historico.meses.length > 0 && (
           <CampoSelecao
             rotulo="Mês"
-            value={mes ?? historico.mes ?? ''}
+            value={(consulta.atual ? historico.mes : mes) ?? ''}
             onChange={(e) => setMes(e.target.value)}
             opcoes={historico.meses}
           />
@@ -44,9 +42,10 @@ export function HistoricoDoExecutor({
           Não foi possível carregar o histórico.
         </p>
       )}
-      {!historico ? (
+      {/* Sem a leitura do mês escolhido, nada de lista: a de outro mês apareceria sob o nome deste. */}
+      {!historico || !consulta.atual ? (
         !consulta.isError && <p className="nota">Carregando…</p>
-      ) : deOutroMes ? null : historico.meses.length === 0 ? (
+      ) : historico.meses.length === 0 ? (
         <p className="vazio">Ainda não há tarefas concluídas registradas.</p>
       ) : (
         historico.dias.map((d) => (
