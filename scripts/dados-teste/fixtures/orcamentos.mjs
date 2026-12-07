@@ -589,6 +589,8 @@ export const ORCAMENTOS_DE_JOBS = [
       ]),
     ],
   }),
+  // job-12: em stand by, com um período anterior (T-73)
+  simplesParaJob('orc-j12', { cliente_id: 'cliente:cli-02' }),
 ]
 
 // Orçamentos prontos para aprovar (T-63, Plano §9): enviados e completos, sem job. O bloco não regrava os que já

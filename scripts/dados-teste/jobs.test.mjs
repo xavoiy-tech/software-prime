@@ -223,6 +223,30 @@ describe('"Meus serviços" (T-79): job 111 do teste.executor', () => {
   })
 })
 
+describe('stand by (T-73)', () => {
+  const j = porChave['job-12']
+
+  it('(12) job parado desde 01/12 com prazo de entrega, do cliente e partes abertas com prazo, e período anterior', () => {
+    expect(j.standby.filter((s) => s.fim === null).map((s) => s.inicio)).toEqual(['2026-12-01'])
+    expect(j.standby.some((s) => s.fim !== null && s.dias_uteis_parados > 0)).toBe(true)
+    expect(j.prazo && j.prazo_cliente && j.prazo_hora).toBeTruthy()
+    const abertas = j.etapas.flatMap((e) => e.partes).filter((p) => !p.concluida_em)
+    expect(abertas.length).toBeGreaterThan(0)
+    expect(abertas.every((p) => p.prazo)).toBe(true)
+    const linhasDoStandBy = linhasDoJob(j, IDS)
+    expect(linhasDoStandBy.historico[0].standby_id).toBe(linhasDoStandBy.standby[0].id)
+  })
+
+  it('semear de novo encerra o período que outra pessoa abriu antes de reabrir o de teste, sem apagar', () => {
+    const sql = sqlDosJobs([linhasDoJob(j, IDS)])
+    const encerra = sql.indexOf('update public.standby_periodos set fim = ')
+    expect(encerra).toBeGreaterThan(0)
+    expect(encerra).toBeLessThan(sql.indexOf('insert into public.standby_periodos'))
+    expect(sql).not.toMatch(/\bdelete\b/i)
+    expect(upsert('prazo_historico', linhasDoJob(j, IDS).historico[0])).toContain('on conflict (id) do nothing')
+  })
+})
+
 describe('SQL gerado', () => {
   it('uma transação, com o job desfeito antes e protegido por "se ainda não existe"', () => {
     const sql = sqlDosJobs(linhas())

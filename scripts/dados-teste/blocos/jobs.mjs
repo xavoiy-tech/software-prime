@@ -1,4 +1,4 @@
-// Bloco "jobs" (T-60, Plano §10): os 10 jobs de exemplo de fixtures/jobs.mjs, sobre os orçamentos de teste
+// Bloco "jobs" (T-60, Plano §10; stand by da T-73): os jobs de exemplo de fixtures/jobs.mjs, sobre os orçamentos de teste
 // ORCAMENTOS_DE_JOBS (bloco orcamentos). Marcador: jobs.id_legado = 'teste:<chave>'; filhos com id fixo
 // uuidV5('<tabela>:<job>:...').
 //
@@ -10,7 +10,9 @@
 //
 // Idempotente: insere o que falta e atualiza só o que mudou (`on conflict ... where ... is distinct from`); colunas
 // que o banco protege (número, aprovação, aprovação desfeita, origem, ligações) nunca são reescritas. O job com a
-// aprovação desfeita, se já existe, fica como está (não se insere etapa em job desfeito). Eventos nunca mudam.
+// aprovação desfeita, se já existe, fica como está (não se insere etapa em job desfeito). Eventos e linhas do
+// registro de prazo nunca mudam. Semear de novo reabre o stand by de teste; um período aberto por quem testou é
+// encerrado antes (nada se apaga).
 // Limpar = cancelar (cancelado_em, motivo "[TESTE] limpeza") os jobs de teste ativos; nada se apaga. Semear de novo
 // volta aos valores da fixture.
 
@@ -44,10 +46,11 @@ export const idJob = (chave) => uuidV5(`jobs:${chave}`)
 const idEtapa = (job, e) => uuidV5(`job_etapas:${job}:${e}`)
 const idParcial = (job, pc) => uuidV5(`job_parciais:${job}:${pc}`)
 const idParte = (job, e, n) => uuidV5(`job_etapa_partes:${job}:${e}:${n}`)
+const idStandBy = (job, s) => uuidV5(`standby_periodos:${job}:${s}`)
 
 /**
- * Linhas das 7 tabelas de um job. `ids`: { pessoas: Map chave -> id, orcamentos: Map chave -> id }.
- * Devolve { job, parciais, etapas, partes, parteArquivos, palavras, eventos, desfazer }.
+ * Linhas das 9 tabelas de um job. `ids`: { pessoas: Map chave -> id, orcamentos: Map chave -> id }.
+ * Devolve { job, parciais, etapas, partes, parteArquivos, palavras, eventos, standby, historico, desfazer }.
  */
 export function linhasDoJob(f, ids) {
   const pessoa = (ref) => {
@@ -155,8 +158,24 @@ export function linhasDoJob(f, ids) {
       })
     }
   }
+  const standby = f.standby.map(({ chave, iniciado_por, encerrado_por, ...s }) => ({
+    id: idStandBy(f.chave, chave),
+    job_id: jobId,
+    ...s,
+    iniciado_por: pessoa(iniciado_por),
+    encerrado_por: pessoa(encerrado_por),
+  }))
+  const historico = f.prazoHistorico.map(({ chave, standby: periodo, solicitado_por, ...h }) => ({
+    id: uuidV5(`prazo_historico:${f.chave}:${chave}`),
+    job_id: jobId,
+    ...h,
+    origem: 'standby',
+    situacao: 'aplicado',
+    standby_id: idStandBy(f.chave, periodo),
+    solicitado_por: pessoa(solicitado_por),
+  }))
   const desfazer = f.desfeita ? { em: f.desfeita.em, por: pessoa(f.desfeita.por) } : null
-  return { job, parciais, etapas, partes, parteArquivos, palavras, eventos, desfazer }
+  return { job, parciais, etapas, partes, parteArquivos, palavras, eventos, standby, historico, desfazer }
 }
 
 // ---------------------------------------------------------------------------
@@ -218,6 +237,16 @@ const MUTAVEIS = {
   parte_arquivos: [],
   parte_arquivo_palavras: ['palavras'],
   trabalho_eventos: [],
+  standby_periodos: [
+    'inicio',
+    'fim',
+    'motivo',
+    'dias_uteis_parados',
+    'dias_uteis_prorrogados',
+    'prorrogacao_aplicada_em',
+    'encerrado_por',
+  ],
+  prazo_historico: [],
 }
 
 /** Insere a linha ou atualiza só o que mudou; conta em _semeados (criado = true/false). */
@@ -236,6 +265,19 @@ export function upsert(tabela, linha) {
   )
 }
 
+/**
+ * O banco aceita um período aberto por job: antes de reabrir o de teste, encerra (sem dias parados) o que quem
+ * testou tenha aberto. Só em job com stand by na fixture.
+ */
+function encerrarOutrosAbertos(l) {
+  const aberto = l.standby.find((s) => s.fim === null)
+  if (!aberto) return []
+  return [
+    `update public.standby_periodos set fim = greatest(inicio, (now() at time zone 'America/Sao_Paulo')::date), ` +
+      `dias_uteis_parados = 0 where job_id = ${literal(l.job.id)} and fim is null and id <> ${literal(aberto.id)};`,
+  ]
+}
+
 function comandosDoJob(l) {
   const cmds = [
     upsert('jobs', l.job),
@@ -245,6 +287,9 @@ function comandosDoJob(l) {
     ...l.parteArquivos.map((x) => upsert('parte_arquivos', x)),
     ...l.palavras.map((x) => upsert('parte_arquivo_palavras', x)),
     ...l.eventos.map((x) => upsert('trabalho_eventos', x)),
+    ...encerrarOutrosAbertos(l),
+    ...l.standby.map((x) => upsert('standby_periodos', x)),
+    ...l.historico.map((x) => upsert('prazo_historico', x)),
   ]
   if (!l.desfazer) return cmds
   // Aprovação desfeita: grava ativo e desfaz na mesma transação, só na primeira vez (job desfeito não recebe
@@ -261,7 +306,7 @@ function comandosDoJob(l) {
   ]
 }
 
-/** Quantas linhas o job grava nas 7 tabelas (para o "sem mudança" do relatório). */
+/** Quantas linhas o job grava nas 9 tabelas (para o "sem mudança" do relatório). */
 export const linhasNoTotal = (l) =>
   1 +
   l.parciais.length +
@@ -269,7 +314,9 @@ export const linhasNoTotal = (l) =>
   l.partes.length +
   l.parteArquivos.length +
   l.palavras.length +
-  l.eventos.length
+  l.eventos.length +
+  l.standby.length +
+  l.historico.length
 
 /**
  * Script inteiro, numa transação. Os jobs com aprovação desfeita vêm antes dos ativos do mesmo orçamento (o
@@ -338,6 +385,8 @@ export default {
     'parte_arquivos',
     'parte_arquivo_palavras',
     'trabalho_eventos',
+    'standby_periodos',
+    'prazo_historico',
   ],
 
   async semear(ctx) {

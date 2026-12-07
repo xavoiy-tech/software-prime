@@ -1,5 +1,6 @@
-// Jobs de teste (T-60, Plano §10): os 10 casos de borda do banco do job e o job 111 de "Meus serviços" (T-79), sobre os orçamentos ORCAMENTOS_DE_JOBS
-// (fixtures/orcamentos.mjs). Nada real: pessoas, clientes e orçamentos são os de teste. Referências simbólicas,
+// Jobs de teste (T-60, Plano §10): os 10 casos de borda do banco do job, o job 111 de "Meus serviços" (T-79) e o job
+// 112 em stand by (T-73), sobre os orçamentos ORCAMENTOS_DE_JOBS (fixtures/orcamentos.mjs). Nada real: pessoas,
+// clientes e orçamentos são os de teste. Referências simbólicas,
 // resolvidas pelo bloco:
 //   orcamento: 'orc-jNN'                        → orçamento de teste (id_legado 'teste:orc-jNN')
 //   opcao/item/destino/arquivo: 'o1','i1','d1','a1' → ids fixos daquele orçamento (UUID v5, como o bloco orcamentos)
@@ -42,6 +43,9 @@ function job(chave, numero, orcamento, p = {}) {
     desfeita: null,
     parciais: [],
     etapas: [],
+    /** Períodos de stand by (fim nulo = parado) e as linhas do registro de prazo (T-73). */
+    standby: [],
+    prazoHistorico: [],
     ...p,
   }
 }
@@ -382,6 +386,75 @@ export const JOBS = [
         cadeia: 5,
         partes: [parte({ executor: EXECUTOR, prazo: emDias(0), priorizada_em: '2026-12-05T17:00:00Z' })],
       }),
+    ],
+  }),
+
+  // 12. Em stand by desde 01/12 (T-73): prazo de entrega com hora, prazo do cliente e partes abertas com prazo, para
+  //     testar Prorrogar e a saída com dias parados; e um período anterior (23 a 26/11, 3 dias úteis) com a linha do
+  //     registro. Semear de novo reabre o período e volta os prazos. (O job-11 é o de "Meus serviços", T-79.)
+  job('job-12', 112, 'orc-j12', {
+    aprovado_em: '2026-11-19T13:00:00Z',
+    prazo_tipo: 'fatal',
+    prazo: '2026-12-10',
+    prazo_hora: '18:00',
+    prazo_cliente: '2026-12-11',
+    etapas: [
+      etapa('e1', 1, 'PR SIM', {
+        destino: null,
+        partes: [feita('pessoa:eq-05', '2026-11-19T14:00:00Z', '2026-11-19T18:00:00Z', { prazo: '2026-11-19' })],
+      }),
+      etapa('e2', 2, 'TRD', {
+        partes: [
+          parte({
+            executor: 'pessoa:eq-07',
+            prazo: '2026-12-07',
+            palavras: 1200,
+            iniciada_em: '2026-11-30T13:00:00Z',
+            eventos: [{ tipo: 'iniciar', em: '2026-11-30T13:00:00Z' }],
+          }),
+        ],
+      }),
+      etapa('e3', 3, 'REV', {
+        partes: [parte({ executor: 'pessoa:eq-08', prazo: '2026-12-08', prazo_hora: '12:00' })],
+      }),
+      etapa('e4', 4, 'FIN', { partes: [parte({ executor: 'pessoa:eq-07', prazo: '2026-12-09' })] }),
+    ],
+    standby: [
+      {
+        chave: 'sb1',
+        inicio: '2026-11-23',
+        fim: '2026-11-26',
+        motivo: 'Cliente conferindo os arquivos (exemplo)',
+        dias_uteis_parados: 3,
+        dias_uteis_prorrogados: 0,
+        prorrogacao_aplicada_em: '2026-11-26T15:00:00Z',
+        iniciado_por: COORD,
+        encerrado_por: COORD,
+      },
+      {
+        chave: 'sb2',
+        inicio: '2026-12-01',
+        fim: null,
+        motivo: 'Aguardando o cliente confirmar o conteúdo (exemplo)',
+        dias_uteis_parados: null,
+        dias_uteis_prorrogados: 0,
+        prorrogacao_aplicada_em: null,
+        iniciado_por: COORD,
+        encerrado_por: null,
+      },
+    ],
+    prazoHistorico: [
+      {
+        chave: 'h1',
+        standby: 'sb1',
+        de_data: '2026-12-07',
+        de_hora: '18:00',
+        para_data: '2026-12-10',
+        para_hora: '18:00',
+        motivo: 'stand by de 3 dias úteis',
+        solicitado_por: COORD,
+        solicitado_em: '2026-11-26T15:00:00Z',
+      },
     ],
   }),
 ]
