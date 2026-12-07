@@ -67,6 +67,9 @@ const SEM_AUDITORIA = [
   // (aprovação, parte, prazo) e a própria linha guarda criado_por, criado_em e lido_em; auditar cada leitura só
   // geraria ruído. Gatilho avisos_protege recusa qualquer mudança além de lido_em e qualquer exclusão.
   'avisos',
+  // Histórico só de inserção (docs/14 §14; T-66): cada linha já guarda quem gerou, quando, o número e o arquivo;
+  // gatilho orcamento_documentos_imutavel recusa alterar e apagar.
+  'orcamento_documentos',
 ]
 // Tabelas com dados bancários, Pix, CPF/CNPJ: auditoria só no modo sem valores (3º argumento true),
 // para esses dados nunca irem para o histórico (AGENTS.md regra 6, docs/14 §14).
