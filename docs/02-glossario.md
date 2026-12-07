@@ -14,7 +14,7 @@
 | EDT | Editoração | InDesign, editoração no PDF. |
 | CONF EDT | Conferência da editoração | Se achar erro, volta para EDT e CONF EDT de novo até sair certo. |
 | LEG | Legendagem | Pode vir antes ou depois da TRD. |
-| FIN | Finalização | Entra em todo serviço. |
+| FIN | Finalização | Entra em todo serviço, exceto a tradução certificada. |
 | CERT | Certificação | Só Fernanda. Tradução certificada. |
 | ASS | Assinatura | Só tradutor juramentado do par. |
 | RF | Reconhecimento de firma | Entrega com reconhecimento. |

@@ -173,16 +173,19 @@ describe('etapasDoItem: simples com idioma raro', () => {
     expect(etapas({ idiomaOrigem: 'de', formatacao: 'texto_corrido' })).toEqual(['PR SIM', 'TRD', 'REV', 'FIN']))
 })
 
-describe('etapasDoItem: certificada', () => {
-  it('com Diagramação', () =>
-    expect(etapas({ servico: 'certificada', formatacao: 'diagramacao' })).toEqual(['DGR', 'TRD', 'REV', 'FIN', 'CERT']))
+describe('etapasDoItem: certificada (sem FIN)', () => {
+  const cert = (p: Partial<ItemParaEtapas>) => etapas({ servico: 'certificada', ...p })
+  it('sem formatação', () => expect(cert({})).toEqual(['TRD', 'REV', 'CERT']))
+  it('com Diagramação', () => expect(cert({ formatacao: 'diagramacao' })).toEqual(['DGR', 'TRD', 'REV', 'CERT']))
+  it('com texto corrido', () => expect(cert({ formatacao: 'texto_corrido' })).toEqual(['PR SIM', 'TRD', 'REV', 'CERT']))
+  it('com áudio/vídeo', () => expect(cert({ arquivos: av(true) })).toEqual(['TRN', 'TRD', 'REV', 'CERT']))
+  it('com Editoração', () =>
+    expect(cert({ formatacao: 'editoracao' })).toEqual(['PR SIM', 'TRD', 'REV', 'EDT', 'CONF EDT', 'CERT']))
+  it('com legenda antes', () =>
+    expect(cert({ legendagem: true, legendaAntes: true })).toEqual(['LEG', 'TRD', 'REV', 'CERT']))
+  it('com legenda depois', () => expect(cert({ legendagem: true })).toEqual(['TRD', 'REV', 'LEG', 'CERT']))
   it('japonês → PT', () =>
-    expect(etapas({ servico: 'certificada', idiomaOrigem: 'ja', formatacao: 'diagramacao' })).toEqual([
-      'TRD',
-      'REV',
-      'FIN',
-      'CERT',
-    ]))
+    expect(cert({ idiomaOrigem: 'ja', formatacao: 'diagramacao' })).toEqual(['TRD', 'REV', 'CERT']))
 })
 
 describe('etapasDoItem: vídeo e áudio', () => {
@@ -351,7 +354,33 @@ describe('gerarEtapas', () => {
       item({ servico: 'certificada', formatacao: 'diagramacao' }),
     ])
     expect(r.map((e) => e.ordem)).toEqual(Array.from({ length: r.length }, (_, i) => i + 1))
-    expect(r).toHaveLength(9 + 2 + 5)
+    expect(r).toHaveLength(9 + 2 + 4)
+  })
+
+  it('certificada com 2 destinos: nenhuma FIN, CERT por destino', () => {
+    const r = gerar([item({ servico: 'certificada', destinos: [{ id: 'pt' }, { id: 'es' }] })])
+    expect(r.map((e) => [e.etapaCod, e.destinoId])).toEqual([
+      ['TRD', 'pt'],
+      ['REV', 'pt'],
+      ['CERT', 'pt'],
+      ['TRD', 'es'],
+      ['REV', 'es'],
+      ['CERT', 'es'],
+    ])
+  })
+
+  it('job com item simples e item certificado: FIN só no simples', () => {
+    const r = gerar([item(), item({ servico: 'certificada' })])
+    expect(siglas(r)).toEqual(['TRD', 'REV', 'FIN', 'TRD', 'REV', 'CERT'])
+  })
+
+  it('versão dupla certificada: duas traduções sem FIN na mesma cadeia', () => {
+    const r = gerar([
+      item({ servico: 'certificada', duplaGrupo: 'd' }),
+      item({ servico: 'certificada', duplaGrupo: 'd', idiomaOrigem: 'pt', destinos: [{ id: 'es' }] }),
+    ])
+    expect(siglas(r)).toEqual(['TRD', 'REV', 'CERT', 'TRD', 'REV', 'CERT'])
+    expect(r.every((e) => e.cadeia === 1)).toBe(true)
   })
 
   it('idioma de origem fora da lista → erro', () => {

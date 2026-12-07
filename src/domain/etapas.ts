@@ -5,6 +5,9 @@
 // parDif (l. 317), CASA5/NLAT (l. 534-535, aqui substituídos pelas colunas de `idiomas`),
 // avNomes (l. 536) e as cadeias de grupoAtual (l. 578).
 //
+// Diverge do protótipo de propósito (T-118): a certificada não tem FIN, só CERT no fim
+// (modeloIt punha FIN antes da CERT; resposta da Fernanda, T-35 item 15).
+//
 // Fora desta regra: MM nunca é gerada (entra à mão); executor, prazo e custo da cotação
 // ficam na aprovação (N-31). A função é pura: quem chama garante que só gera uma vez.
 
@@ -158,8 +161,8 @@ export function etapasDoItem(
   etapas.push('TRD', 'REV')
   if (!jur && item.formatacao === 'editoracao') etapas.push('EDT', 'CONF EDT')
   if (legDepois) etapas.push('LEG')
-  etapas.push('FIN')
   if (item.servico === 'certificada') etapas.push('CERT')
+  else etapas.push('FIN')
   if (jur) {
     etapas.push('ASS')
     if (item.entrega.reconhecimentoFirma) etapas.push('RF')
