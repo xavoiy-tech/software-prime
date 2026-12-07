@@ -176,11 +176,14 @@ export function aplicarLeituraAoBloco(
     it.servico === 'interpretacao' ||
     usaArquivosDoAnterior(estado.orc.itens.map(itemDoDominio), n)
   if (semArquivos) return { ...resultado(estado), mensagens: [] }
-  const lido = aplicarLeituraAoItem(it, leituras, ctx.novoId, {
-    palavrasPorArquivo: palavrasDoBlocoPorArquivo(estado.orc, n),
-  })
+  const lido = aplicarLeituraAoItem(it, leituras, ctx.novoId)
   if (lido.item === it) return { ...resultado(estado), mensagens: [] }
-  return { ...resultado(trocarItem(estado, n, () => lido.item)), mensagens: mensagensDaLeitura(lido.resumo) }
+  // "Valor por arquivo" vale sobre o bloco já com a lista nova (a primeira leitura de um bloco sem lista também).
+  const novo = acertarPalavras(
+    trocarItem(estado, n, () => lido.item),
+    n,
+  )
+  return { ...resultado(novo), mensagens: mensagensDaLeitura(lido.resumo) }
 }
 
 // ---------------------------------------------------------------------------
@@ -212,6 +215,9 @@ export function trocarListaDeNomes(
   if (mesmaLista(nomesDoItem(it), nomesDoItem(novo))) return resultado(estado)
   if (it.servico === 'video') novo = { ...novo, videos: videosPorNome(it, novo) }
   if (!novo.arquivos.length) novo = { ...novo, quantidadeArquivos: null }
+  // Nome novo na lista: o "Conferi" da formatação volta a ser pedido (R16).
+  const antes = new Set(nomesDoItem(it))
+  if (novo.arquivos.some((a) => !antes.has(a.nome))) novo = { ...novo, formatacaoConferida: false }
   return resultado(
     acertarPalavras(
       trocarItem(estado, n, () => novo),
@@ -285,7 +291,8 @@ export function mudarPaginasDoArquivo(
   paginas: number | null,
 ): ResultadoDaAcao {
   const e = trocarArquivo(estado, n, k, (a) => ({ ...a, paginas }))
-  return resultado(trocarItem(e, n, comPaginasConsideradas))
+  // Só preenche as páginas do bloco se estavam vazias (R13): o que a pessoa digitou lá não é sobrescrito.
+  return resultado(trocarItem(e, n, (it) => (it.paginas ? it : comPaginasConsideradas(it))))
 }
 
 /** "Páginas a considerar" de um arquivo, como "1-3, 6" (R9). */

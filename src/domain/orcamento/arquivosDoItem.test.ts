@@ -254,6 +254,24 @@ describe('aplicarLeituraAoBloco (R20)', () => {
     expect(r.estado.orc.itens[0].palavras).toBe(100)
     expect(e.orc.itens[0].palavras).toBeNull()
   })
+
+  it('primeira leitura com valor por arquivo e palavras já preenchidas: o bloco passa a ser a soma', () => {
+    const e = estadoCom([bloco('simples', { palavras: 500 })], { valorPorArquivo: true })
+    const r = aplicarLeituraAoBloco(
+      e,
+      'i1',
+      [lido('a.docx', { palavrasWord: 90 }), lido('b.pdf', { paginas: 2 })],
+      contexto(),
+    )
+    expect(r.estado.orc.itens[0].palavras).toBe(90)
+    const sem = aplicarLeituraAoBloco(
+      estadoCom([bloco('simples', { palavras: 500 })]),
+      'i1',
+      [lido('a.docx', { palavrasWord: 90 }), lido('b.pdf', { paginas: 2 })],
+      contexto(),
+    )
+    expect(sem.estado.orc.itens[0].palavras).toBe(500)
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -309,6 +327,13 @@ describe('trocarListaDeNomes', () => {
     expect(lista[0].selecaoPaginas).toBe('1')
     expect(lista[1].paginas).toBeNull()
     expect(lista[1].id).toBe('id-1')
+  })
+
+  it('nome novo desmarca o "Conferi"; só tirar nomes não', () => {
+    const e = estadoCom([bloco('simples', { arquivos: [arq('a.pdf'), arq('b.pdf')], formatacaoConferida: true })])
+    expect(trocarListaDeNomes(e, 0, ['a.pdf', 'c.pdf'], contexto()).estado.orc.itens[0].formatacaoConferida).toBe(false)
+    expect(trocarListaDeNomes(e, 0, ['a.pdf'], contexto()).estado.orc.itens[0].formatacaoConferida).toBe(true)
+    expect(colarNomesNaLista(e, 0, 'novo.pdf', contexto()).estado.orc.itens[0].formatacaoConferida).toBe(false)
   })
 
   it('lista igual não muda o estado; lista vazia zera a quantidade', () => {
@@ -450,11 +475,24 @@ describe('páginas por arquivo', () => {
       bloco('simples', {
         formatacao: 'diagramacao',
         arquivos: [arq('a.pdf', { paginas: 4 }), arq('b.pdf')],
-        paginas: 4,
+        paginas: null,
       }),
     ])
     const r = mudarPaginasDoArquivo(e, 0, 1, 6).estado.orc.itens[0]
     expect(r.arquivos[1].paginas).toBe(6)
+    expect(r.paginas).toBe(10)
+  })
+
+  it('"Págs." digitada não sobrescreve as páginas a diagramar que a pessoa já digitou', () => {
+    const e = estadoCom([
+      bloco('simples', {
+        formatacao: 'diagramacao',
+        arquivos: [arq('a.pdf', { paginas: 4 }), arq('b.pdf')],
+        paginas: 10,
+      }),
+    ])
+    const r = mudarPaginasDoArquivo(e, 0, 1, 25).estado.orc.itens[0]
+    expect(r.arquivos[1].paginas).toBe(25)
     expect(r.paginas).toBe(10)
   })
 

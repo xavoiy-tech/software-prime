@@ -3,15 +3,24 @@ import { aplicarLeituraAoBloco, type ResultadoDaLeitura } from '@/domain/orcamen
 import { lerArquivos } from '@/lib/leitura-arquivos'
 import { useFormularioOrcamento } from './ProvedorDoFormulario'
 
+const NENHUMA: string[] = []
+
+/** Os nomes da lista do bloco juntos: muda quando a lista muda. */
+const chaveDaLista = (bloco: { arquivos: { nome: string }[] } | undefined) =>
+  JSON.stringify((bloco?.arquivos ?? []).map((a) => a.nome))
+
 /**
  * Leitura dos arquivos escolhidos para um bloco (T-55, R20). A leitura roda só no navegador; o resultado é
  * aplicado ao bloco **pelo id** e sobre o estado de depois da leitura. Janela fechada ou orçamento só leitura:
  * o resultado é descartado.
  */
 export function useLeituraDeArquivos(idDoBloco: string, soDuracao: boolean) {
-  const { alterar, somenteLeitura } = useFormularioOrcamento()
+  const { estado, alterar, somenteLeitura } = useFormularioOrcamento()
   const [lendo, setLendo] = useState(0)
-  const [mensagens, setMensagens] = useState<string[]>([])
+  // As frases valem para a lista que acabou de ser lida: mexer na lista (×, editar, colar) as faz sumir.
+  const [lida, setLida] = useState<{ mensagens: string[]; lista: string }>({ mensagens: [], lista: '' })
+  const listaAtual = chaveDaLista(estado.orc.itens.find((x) => x.id === idDoBloco))
+  const mensagens = lida.lista === listaAtual ? lida.mensagens : NENHUMA
   const vivo = useRef(true)
   const leituraLiberada = useRef(!somenteLeitura)
   leituraLiberada.current = !somenteLeitura
@@ -28,7 +37,7 @@ export function useLeituraDeArquivos(idDoBloco: string, soDuracao: boolean) {
     async (arquivos: readonly File[]): Promise<boolean> => {
       if (!arquivos.length || !leituraLiberada.current) return false
       setLendo(arquivos.length)
-      setMensagens([])
+      setLida({ mensagens: [], lista: '' })
       try {
         const leituras = await lerArquivos(arquivos, { soDuracao })
         if (!vivo.current || !leituraLiberada.current) return false
@@ -37,7 +46,9 @@ export function useLeituraDeArquivos(idDoBloco: string, soDuracao: boolean) {
           resultado = aplicarLeituraAoBloco(estado, idDoBloco, leituras, ctx)
           return resultado
         })
-        setMensagens((resultado as ResultadoDaLeitura | null)?.mensagens ?? [])
+        const r = resultado as ResultadoDaLeitura | null
+        const depois = r?.estado.orc.itens.find((x) => x.id === idDoBloco)
+        setLida({ mensagens: r?.mensagens ?? [], lista: chaveDaLista(depois) })
         return true
       } finally {
         if (vivo.current) setLendo(0)
@@ -46,5 +57,5 @@ export function useLeituraDeArquivos(idDoBloco: string, soDuracao: boolean) {
     [alterar, idDoBloco, soDuracao],
   )
 
-  return { lendo, mensagens, ler, limparMensagens: useCallback(() => setMensagens([]), []) }
+  return { lendo, mensagens, ler }
 }
