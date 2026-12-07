@@ -102,7 +102,7 @@ describe('preparar para salvar (R27, R28)', () => {
     expect(c.chamadas.total).toBe(0)
   })
 
-  it('só Interpretação: o primeiro dia do evento vira prazo fatal com a hora de início', () => {
+  it('só Interpretação: o primeiro dia do evento vira prazo do tipo data com a hora de início', () => {
     const c = contador()
     const it = bloco('a', 'interpretacao', {
       eventos: [
@@ -112,7 +112,7 @@ describe('preparar para salvar (R27, R28)', () => {
     })
     const e = estado([it])
     const p = prepararParaSalvar(e, semFalta(e), c).estado.orc
-    expect(p).toMatchObject({ prazoTipo: 'fatal', prazo: '2026-12-21', prazoHora: '14:00' })
+    expect(p).toMatchObject({ prazoTipo: 'data', prazo: '2026-12-21', prazoHora: '14:00' })
   })
 })
 

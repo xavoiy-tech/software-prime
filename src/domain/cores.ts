@@ -102,3 +102,24 @@ export const TOM_FINANCEIRO: Readonly<Record<StatusFinanceiro, Tom>> = {
   Vencido: 'atraso',
   'Em produção': 'mudo',
 }
+
+/**
+ * Etiqueta do tipo de arquivo na lista de arquivos do item (T-55; protótipo `tipoArq` l. 1352). Fundo e texto
+ * vêm sempre juntos, por isso leem bem nos modos claro e escuro.
+ */
+export const CORES_TIPO_DE_ARQUIVO: Readonly<Record<string, ParDeCores>> = {
+  PDF: { fundo: '#FEE4E2', texto: '#B42318' },
+  Word: { fundo: '#DBEAFE', texto: '#1D4ED8' },
+  PPT: { fundo: '#FFEDD5', texto: '#C2410C' },
+  Excel: { fundo: '#DCFCE7', texto: '#15803D' },
+  Imagem: { fundo: '#F3E8FF', texto: '#7E22CE' },
+  Vídeo: { fundo: '#CFFAFE', texto: '#0E7490' },
+  Áudio: { fundo: '#CFFAFE', texto: '#0E7490' },
+}
+
+const COR_OUTRO_TIPO: ParDeCores = { fundo: '#E2E8F0', texto: '#334155' }
+
+/** Cores da etiqueta do tipo ("PDF", "Word"...); extensão sem cor própria usa o cinza. */
+export function corDoTipoDeArquivo(tipo: string): ParDeCores {
+  return CORES_TIPO_DE_ARQUIVO[tipo] ?? COR_OUTRO_TIPO
+}

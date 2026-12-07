@@ -42,6 +42,7 @@ import {
   temPar,
   usaArquivosDoAnterior,
 } from './item'
+import { completarPelosArquivos } from './preenchimentoDosArquivos'
 import type { TipoCliente } from './validacao'
 import { corrigirVersaoDupla, precisaDividir } from './versaoDupla'
 
@@ -931,7 +932,8 @@ function limparCampos(itens: ItemGravavel[], novoId: () => string): ItemGravavel
  * aviso de R17, e desfaz com `corrigirVersaoDupla`); (3) espelho das opções; (4) "mesmo arquivo" só onde pode;
  * (5) quantidade de arquivos = número de nomes (vídeo: de vídeos) e palavras do vídeo = estimativa; (6) legenda só
  * onde é possível; (7) entrega, extras e envio só na juramentada, formatação só em Simples e Certificada;
- * (8) valores (T-56): cotação só onde o destino vai para cotação externa, taxa de serviço só com extra de cartório
+ * (8) o que se preenche sozinho pelos arquivos quando algo mudou (T-55: páginas da formatação e minutos a legendar);
+ * (9) valores (T-56): cotação só onde o destino vai para cotação externa, taxa de serviço só com extra de cartório
  * e valor final digitado só sem opções e sem valor por arquivo.
  */
 export function normalizar(
@@ -944,6 +946,7 @@ export function normalizar(
   itens = herdarOrigens(dupla.itens, ctx.novoId)
   itens = espelharOpcoes(estado.orc, itens, ctx.novoId)
   itens = limparCampos(itens, ctx.novoId)
+  itens = completarPelosArquivos(itens, anterior?.orc.itens)
   const limpo = normalizarValores(comItens(estado, itens), ctx.catalogo)
   return resultado(limpo, dupla.dividiu ? AVISO_VERSAO_DUPLA : null)
 }

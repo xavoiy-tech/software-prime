@@ -28,8 +28,8 @@ export function quantidadeDeOpcoes(orc: EstadoDoFormulario['orc']): number {
 }
 
 /**
- * R27, R28: confere a falta; aplica o prazo de "só Interpretação" (primeiro dia do evento, tipo fatal, hora de
- * início, como o `sync0` do protótipo); completa os ids das opções com `novoId` (só os que faltam).
+ * R27, R28: confere a falta; aplica o prazo de "só Interpretação" (primeiro dia do evento, tipo data, hora de
+ * início; a T-37 R15 manda gravar "data", decisão do gerente na T-57); completa os ids das opções com `novoId` (só os que faltam).
  */
 export function prepararParaSalvar(
   estado: EstadoDoFormulario,
@@ -42,7 +42,7 @@ export function prepararParaSalvar(
   let orc = estado.orc
   if (soInterpretacao(calculo.itens)) {
     const p = prazoSoInterpretacao(orc.itens.flatMap((it) => it.eventos))
-    orc = { ...orc, prazoTipo: p ? 'fatal' : null, prazo: p?.prazo ?? null, prazoHora: p?.prazoHora ?? null }
+    orc = { ...orc, prazoTipo: p ? 'data' : null, prazo: p?.prazo ?? null, prazoHora: p?.prazoHora ?? null }
   }
   const faltam = quantidadeDeOpcoes(orc) - orc.idsDasOpcoes.length
   if (faltam > 0) orc = { ...orc, idsDasOpcoes: [...orc.idsDasOpcoes, ...Array.from({ length: faltam }, ctx.novoId)] }
