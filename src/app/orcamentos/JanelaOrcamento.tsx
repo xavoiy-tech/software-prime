@@ -50,6 +50,8 @@ export interface JanelaOrcamentoProps {
   orcamentoId: string | null
   aberta: boolean
   aoFechar: () => void
+  /** "Alocar agora" da janela "Job criado" (T-116): quem chamou fecha o orçamento e abre a janela do job. */
+  aoAlocarAgora: (jobId: string) => void
 }
 
 const novoId = () => crypto.randomUUID()
@@ -59,12 +61,20 @@ const novoId = () => crypto.randomUUID()
  * (salvo, com "Editar orçamento"), e monta as seções pelo `useFormularioOrcamento`. Arquivos, valores e prazo
  * completos são das T-55, T-56 e T-57.
  */
-export function JanelaOrcamento({ orcamentoId, aberta, aoFechar }: JanelaOrcamentoProps) {
+export function JanelaOrcamento({ orcamentoId, aberta, aoFechar, aoAlocarAgora }: JanelaOrcamentoProps) {
   if (!aberta) return null
-  return <Carregador orcamentoIdInicial={orcamentoId} aoFechar={aoFechar} />
+  return <Carregador orcamentoIdInicial={orcamentoId} aoFechar={aoFechar} aoAlocarAgora={aoAlocarAgora} />
 }
 
-function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: string | null; aoFechar: () => void }) {
+function Carregador({
+  orcamentoIdInicial,
+  aoFechar,
+  aoAlocarAgora,
+}: {
+  orcamentoIdInicial: string | null
+  aoFechar: () => void
+  aoAlocarAgora: (jobId: string) => void
+}) {
   const { pessoa } = useAuth()
   const { avisar } = useAviso()
   const [id, setId] = useState(orcamentoIdInicial)
@@ -202,6 +212,7 @@ function Carregador({ orcamentoIdInicial, aoFechar }: { orcamentoIdInicial: stri
               setJobCriado(null)
               if (id) void recarregar(id)
             }}
+            aoAlocarAgora={(job) => aoAlocarAgora(job.jobId)}
           />
         )}
       </>

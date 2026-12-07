@@ -21,8 +21,8 @@ interface Props {
   /** A aprovação foi cancelada: a tela recarrega o orçamento (volta a poder ser editado e aprovado). */
   aoDesfazer: () => void
   /**
-   * Ponto de extensão da T-70 (alocação): "Alocar agora" só aparece, para a coordenação, quando a tela de
-   * alocação existir e passar esta função. Chamada depois de gravar as confirmações.
+   * "Alocar agora" (T-116): só aparece, para a coordenação, quando quem abre passa esta função (logo depois de
+   * aprovar). Chamada depois de gravar as confirmações.
    */
   aoAlocarAgora?: (job: JobCriado) => void
   /**
