@@ -64,6 +64,12 @@ export async function confirmarJobCriado(
   if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
 }
 
+/** "Documento final recebido" do job de orçamento prévio (T-63). O banco recusa a segunda vez. */
+export async function marcarDocumentoFinalRecebido(jobId: string): Promise<void> {
+  const { error } = await supabase.rpc('marcar_documento_final_recebido', { p_job_id: jobId })
+  if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
+}
+
 /** "Cancelar aprovação": o orçamento volta para a lista e o número do job é liberado. */
 export async function desfazerAprovacao(jobId: string): Promise<void> {
   const { error } = await supabase.rpc('desfazer_aprovacao', { p_job_id: jobId })

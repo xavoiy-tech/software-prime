@@ -25,6 +25,11 @@ interface Props {
    * alocação existir e passar esta função. Chamada depois de gravar as confirmações.
    */
   aoAlocarAgora?: (job: JobCriado) => void
+  /**
+   * Janela reaberta pelo resumo do job (T-69): o "Fechar" do topo sai sem gravar. Logo depois de aprovar não é
+   * passada, e a janela só se fecha respondendo ou cancelando a aprovação.
+   */
+  aoAdiar?: () => void
 }
 
 function Pergunta({
@@ -65,7 +70,7 @@ function Pergunta({
  * Janela "Job N criado" (T-65, N-33): pasta, arquivos ORG, as duas perguntas, as observações (já preenchidas) e
  * "Cancelar aprovação". Só se fecha com os dois "Sim" (ou cancelando a aprovação), como no protótipo.
  */
-export function JanelaJobCriado({ job, dados, perfil, aoEncerrar, aoDesfazer, aoAlocarAgora }: Props) {
+export function JanelaJobCriado({ job, dados, perfil, aoEncerrar, aoDesfazer, aoAlocarAgora, aoAdiar }: Props) {
   const { avisar } = useAviso()
   const qc = useQueryClient()
   const ocupado = useRef(false)
@@ -134,8 +139,11 @@ export function JanelaJobCriado({ job, dados, perfil, aoEncerrar, aoDesfazer, ao
     <Janela
       aberta
       titulo={`Job ${job.numero} criado`}
-      // O "Fechar" do topo não pula as perguntas: o job só se fecha pelo botão do rodapé.
-      aoFechar={() => setErro('Para fechar, responda "Sim" às duas perguntas ou cancele a aprovação.')}
+      // Logo após aprovar, o "Fechar" do topo não pula as perguntas: o job só se fecha pelo botão do rodapé.
+      aoFechar={() => {
+        if (!aoAdiar) setErro('Para fechar, responda "Sim" às duas perguntas ou cancele a aprovação.')
+        else if (!ocupado.current) aoAdiar()
+      }}
     >
       <fieldset disabled={gravando} className="ficha-campos">
         <p>Nome da pasta para “Jobs em andamento”:</p>

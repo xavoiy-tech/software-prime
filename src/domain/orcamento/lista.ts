@@ -13,6 +13,7 @@
 
 import { type DataISO, dataDeInstante } from '../diasUteis'
 import type { Centavos, Moeda } from '../dinheiro'
+import { aguardandoDocumentoFinal } from '../job/resumo'
 import { identificacaoPedido } from '../numeracao'
 import { type CatalogoIdiomas, type ItemOrcamento, opcoesAtivas } from './item'
 import { resumoDoOrcamento } from './resumo'
@@ -46,8 +47,10 @@ export interface EntradaDaLista {
   /** `orcamento_opcoes.total_sistema` na ordem das opções; nulo = sem total gravado. */
   totaisPorOpcao: readonly (Centavos | null)[]
   previa: boolean
-  /** Instante ISO em que o documento final chegou. */
+  /** Instante ISO em que o documento final chegou, antes da aprovação. */
   documentoFinalEm: string | null
+  /** Instante ISO em que o documento final foi confirmado no job; nulo ou sem job. */
+  documentoFinalNoJobEm: string | null
   valorRevisto: boolean
 }
 
@@ -188,7 +191,13 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
     previa: e.previa,
     // A marca só vale enquanto é orçamento (protótipo l. 690).
     valorRevisto: e.valorRevisto && status !== 'Aprovado',
-    aguardandoDocumentoFinal: status === 'Aprovado' && e.previa && !e.documentoFinalEm,
+    aguardandoDocumentoFinal:
+      status === 'Aprovado' &&
+      aguardandoDocumentoFinal({
+        previa: e.previa,
+        recebidoNoJobEm: e.documentoFinalNoJobEm,
+        recebidoNoOrcamentoEm: e.documentoFinalEm,
+      }),
     valorEstimado: temCotacaoEstimada(orc.itens),
     semRespostaDias: diasSemResposta(status, enviadoEm, ctx.hoje, ctx.semRespostaDias),
   }
