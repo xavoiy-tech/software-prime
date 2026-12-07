@@ -160,7 +160,9 @@ const RELEITURA_MS = 60_000
 
 /**
  * Mantém a Visão Geral em dia: relê a cada 60 s com a aba visível e devolve a função para reler ao fechar uma
- * janela. Devolve também o dia de hoje, que vira sozinho à meia-noite.
+ * janela. Devolve também o dia de hoje, que vira sozinho à meia-noite e ao voltar para a aba.
+ * A releitura automática nunca toca no job aberto numa janela (`['jobs', 'resumo', id]`): uma falha ali apagaria o
+ * que ainda não foi salvo.
  */
 export function useReleituraDaVisaoGeral() {
   const queryClient = useQueryClient()
@@ -170,12 +172,20 @@ export function useReleituraDaVisaoGeral() {
     void queryClient.invalidateQueries({ queryKey: CHAVE })
   }, [queryClient])
   useEffect(() => {
+    const virarODia = () => {
+      if (document.visibilityState === 'visible') setDia(hoje())
+    }
     const intervalo = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return
       setDia(hoje())
-      reler()
+      void queryClient.invalidateQueries({ queryKey: ['jobs', 'lista', 'abertos'] })
+      void queryClient.invalidateQueries({ queryKey: CHAVE })
     }, RELEITURA_MS)
-    return () => window.clearInterval(intervalo)
-  }, [reler])
+    document.addEventListener('visibilitychange', virarODia)
+    return () => {
+      window.clearInterval(intervalo)
+      document.removeEventListener('visibilitychange', virarODia)
+    }
+  }, [queryClient])
   return { dia, reler }
 }
