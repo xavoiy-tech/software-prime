@@ -138,5 +138,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-127 | Custo do trabalho da equipe interna | feat | 5 | dificil | bloqueada | [spec](tarefas/T-127.md) |  | 2026-12-07 |
 | T-128 | Registrar nos documentos as decisões da 1ª rodada | doc | 2 | facil | backlog | [spec](tarefas/T-128.md) |  | 2026-12-07 |
 | T-129 | Cartorio em orcamento em dolar: o valor padrao em reais entra como dolar | fix | 2 | dificil | bloqueada | [spec](tarefas/T-129.md) |  | 2026-12-07 |
-| T-130 | Janela do job: falha ao reler (voltar a aba) nao pode apagar o que ainda nao foi salvo | fix | 3 | media | em-andamento | [spec](tarefas/T-130.md) |  | 2026-12-07 |
+| T-130 | Janela do job: falha ao reler (voltar a aba) nao pode apagar o que ainda nao foi salvo | fix | 3 | media | em-revisao | [spec](tarefas/T-130.md) | #86 | 2026-12-07 |
 <!-- tabela:fim -->
