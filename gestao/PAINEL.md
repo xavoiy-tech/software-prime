@@ -90,7 +90,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | concluida | [spec](tarefas/T-79.md) | #72 | 2026-12-07 |
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | backlog | [spec](tarefas/T-80.md) |  | 2026-12-05 |
 | T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | media | backlog |  |  | 2026-12-05 |
-| T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | media | backlog |  |  | 2026-12-05 |
+| T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | dificil | em-andamento | [spec](tarefas/T-82.md) |  | 2026-12-07 |
 | T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | backlog | [spec](tarefas/T-83.md) |  | 2026-12-05 |
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | backlog | [spec](tarefas/T-84.md) |  | 2026-12-05 |
 | T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | backlog | [spec](tarefas/T-85.md) |  | 2026-12-05 |
