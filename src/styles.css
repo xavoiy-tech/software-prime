@@ -1400,6 +1400,24 @@ textarea[aria-invalid="true"] {
   font-weight: 700;
 }
 
+/* Visão Geral (T-97): indicador que leva à aba e os blocos lado a lado (um embaixo do outro no celular) */
+a.indicador {
+  color: inherit;
+  text-decoration: none;
+}
+a.indicador:hover {
+  border-color: var(--mut);
+}
+.painel-blocos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  align-items: start;
+  gap: 0 18px;
+}
+.painel-blocos > * {
+  min-width: 0;
+}
+
 /* Meus serviços e histórico do executor (T-79) */
 .tabela.servicos tr.servicos-grupo td {
   padding-top: 16px;

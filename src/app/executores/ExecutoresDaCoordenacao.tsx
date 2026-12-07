@@ -17,6 +17,7 @@ import { jobDaLista } from '@/domain/job/lista'
 import type { PessoaLogada } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { useFuncoes, usePessoas } from '@/lib/equipe'
+import { guardarEscolha, lerEscolha } from '@/lib/escolhaDeExecutor'
 import { useReleituraDaEquipe, useRelerJobs } from '@/lib/executores'
 import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
@@ -24,25 +25,6 @@ import { useReler } from '@/lib/meusServicos'
 import { FilaDaPessoa } from './FilaDaPessoa'
 import { ProcessosSemExecutor } from './ProcessosSemExecutor'
 import { ResumoDaEquipe } from './ResumoDaEquipe'
-
-/** A escolha de "Ver trabalho de", lembrada no navegador (mesmo nome do protótipo). */
-const CHAVE_ESCOLHA = 'gt_me'
-
-function lerEscolha(): string {
-  try {
-    return localStorage.getItem(CHAVE_ESCOLHA) ?? ''
-  } catch {
-    return ''
-  }
-}
-
-function guardarEscolha(id: string): void {
-  try {
-    localStorage.setItem(CHAVE_ESCOLHA, id)
-  } catch {
-    // Sem armazenamento no navegador a escolha só não é lembrada.
-  }
-}
 
 /**
  * Aba Executores da coordenação (T-82, N-50). Sem pessoa escolhida: resumo da equipe, processos sem executor e o

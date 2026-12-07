@@ -848,7 +848,7 @@ function Conteudo({
 }
 
 /** Etiqueta do status no título, com a cor da etapa (mesmas cores da lista de jobs). */
-function EtiquetaDoStatus({ codigo, tipo }: Pick<StatusJob, 'codigo' | 'tipo'>) {
+export function EtiquetaDoStatus({ codigo, tipo }: Pick<StatusJob, 'codigo' | 'tipo'>) {
   if (tipo === 'cancelado') return <Etiqueta tom="mudo">Cancelado</Etiqueta>
   if (tipo === 'sem_etapas') return null
   const dica =

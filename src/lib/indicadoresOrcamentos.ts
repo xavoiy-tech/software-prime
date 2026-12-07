@@ -1,12 +1,18 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useState } from 'react'
+import { hoje } from '@/domain/diasUteis'
 import { deNumericBanco, ehMoeda } from '@/domain/dinheiro'
 import { situacaoDoStandBy } from '@/domain/job/standby'
-import type { JobParaPainel } from '@/domain/painel'
+import type { LinhaOrcamento } from '@/domain/orcamento/gravacao'
+import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
+import { totalDaLinha, valoresDaLista } from '@/domain/orcamento/lista'
+import type { JobParaPainel, OrcamentoFeito } from '@/domain/painel'
 import { type LinhaStandBy, periodosDeStandBy, SELECAO_STANDBY } from './jobs'
+import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
 
-// Leituras da faixa de indicadores do dia da aba Orçamentos (T-98, N-66). Só leitura e conversão de colunas;
-// as contas ficam em `indicadoresDaAbaOrcamentos` (src/domain/painel.ts). Coordenação, comercial e financeiro
+// Leituras dos indicadores do dia: faixa da aba Orçamentos (T-98, N-66) e Visão Geral (T-97, N-65). Só leitura e
+// conversão de colunas; as contas ficam em src/domain/painel.ts. Coordenação, comercial e financeiro
 // leem (RLS). Ficam sob a chave dos orçamentos: invalidar a lista recarrega também os indicadores.
 
 const CHAVE = ['orcamentos', 'indicadores'] as const
@@ -104,4 +110,72 @@ export function useJobsParaIndicadores() {
       return jobs
     },
   })
+}
+
+/**
+ * Orçamentos criados na janela, para "Orçamentos feitos hoje" da Visão Geral: inclui os arquivados. O total segue a
+ * mesma regra da lista (`valoresDaLista` e `totalDaLinha`).
+ */
+export function useOrcamentosFeitosParaVisaoGeral() {
+  return useQuery({
+    queryKey: [...CHAVE, 'feitos'],
+    queryFn: async (): Promise<OrcamentoFeito[]> => {
+      const desde = inicioDaJanela()
+      const feitos: OrcamentoFeito[] = []
+      for (let de = 0; ; de += TAMANHO_PAGINA) {
+        const { data, error } = await supabase
+          .from('orcamentos')
+          .select(SELECAO_ARVORE)
+          .gte('criado_em', desde)
+          .order('id')
+          .range(de, de + TAMANHO_PAGINA - 1)
+        if (error) throw error
+        for (const l of data as unknown as (LinhaOrcamento & { criado_em: string; origem: string })[]) {
+          const o = deLinhas(l)
+          const totaisPorOpcao = [...(l.orcamento_opcoes ?? [])]
+            .sort((a, b) => a.numero - b.numero)
+            .map((x) => deNumericBanco(x.total_sistema, 2))
+          const valores = valoresDaLista(
+            o.itens.map(itemDoDominio),
+            o.comOpcoes,
+            o.valorPorArquivo,
+            o.totalManual,
+            totaisPorOpcao,
+          )
+          feitos.push({
+            moeda: o.moeda,
+            total: totalDaLinha(valores),
+            criadoEm: l.criado_em,
+            importado: l.origem !== 'sistema',
+          })
+        }
+        if (data.length < TAMANHO_PAGINA) break
+      }
+      return feitos
+    },
+  })
+}
+
+const RELEITURA_MS = 60_000
+
+/**
+ * Mantém a Visão Geral em dia: relê a cada 60 s com a aba visível e devolve a função para reler ao fechar uma
+ * janela. Devolve também o dia de hoje, que vira sozinho à meia-noite.
+ */
+export function useReleituraDaVisaoGeral() {
+  const queryClient = useQueryClient()
+  const [dia, setDia] = useState(() => hoje())
+  const reler = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['jobs'] })
+    void queryClient.invalidateQueries({ queryKey: CHAVE })
+  }, [queryClient])
+  useEffect(() => {
+    const intervalo = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      setDia(hoje())
+      reler()
+    }, RELEITURA_MS)
+    return () => window.clearInterval(intervalo)
+  }, [reler])
+  return { dia, reler }
 }
