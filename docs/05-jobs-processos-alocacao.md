@@ -44,6 +44,12 @@ Campos principais: `cod`, `it` (índice do item a que pertence), `exec` (executo
 - A coordenação pode **pausar** a parte de alguém e mandar **aviso de prioridade** ("passe na frente do que estiver fazendo").
 - O executor também **pausa a própria parte** (07/12/2026); com o job em stand by, não.
 
+## Correções
+- **Pedir correção ao tradutor** (só a coordenação): na revisão aberta e sem divisão, quando o tradutor é de fora. A revisão fica concluída "com erros" e entram, logo depois, uma tradução "correção" (mesmo tradutor) e uma revisão "2ª" (mesmo revisor), sem prazo, sem palavras e sem custo. A caixa "o revisor também finaliza" passa para a nova revisão. Com o job em stand by não se pede; enquanto a correção existir, a mesma revisão não pede outra.
+- **Desfazer correção** (só a coordenação): as duas etapas saem (nada se apaga) e a revisão volta a ficar pendente, com a caixa do revisor de volta. Não se desfaz com etapa da correção já concluída; havendo uma correção mais nova, primeiro se desfaz a mais nova.
+- A editoração com erro segue a mesma ideia (nova EDT e CONF EDT "2ª"); o botão de quem confere é da T-81.
+- O banco já faz tudo isso; os botões na janela do job ainda não estão na tela (T-76, parte C).
+
 ## Status do job
 Calculado, não editável: o status não é clicável e muda sozinho conforme as etapas são concluídas.
 - LIB se entregue; STBY se em stand by; ALC se ainda não começou e não está alocado; PRONTO se todas as etapas foram concluídas; senão, as siglas da etapa atual (ex.: `TRD/REV`).

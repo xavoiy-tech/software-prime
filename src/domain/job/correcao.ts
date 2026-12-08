@@ -5,12 +5,15 @@
  * Fontes: docs/12 §2 "Correções"; specs gestao/tarefas/T-76.md (R1 a R5) e T-81.md (R1 a R4). Protótipo: `qExtras`
  * l. 1547-1551, `qdesfaz` l. 1656, `qvolta` l. 1659-1662, `antDe` l. 1541, `lrow` l. 737, `confErro` l. 1800.
  *
- * `planoDaRodada` e `planoDeDesfazer` são o espelho do que o banco fará (T-76, parte B). Toda etapa criada aqui é
- * sem custo (contrato para a T-85) e sem prazo: não há campo para nenhum dos dois.
+ * `planoDaRodada` e `planoDeDesfazer` são o espelho das funções do banco (T-76, parte B; migração
+ * 20261208150000_correcoes.sql: criar_rodada_de_correcao e desfazer_correcao; mudar uma exige mudar a outra,
+ * inclusive as mensagens). Toda etapa criada aqui é sem custo (contrato para a T-85) e sem prazo: não há campo para
+ * nenhum dos dois.
  *
  * Diferenças deliberadas em relação ao protótipo: com o job em stand by não se pede correção (desfazer pode); não se
- * desfaz rodada com etapa já concluída; desfazer devolve à revisão a caixa "o revisor também finaliza"; não se abre
- * segunda rodada a partir da mesma etapa enquanto a primeira existir.
+ * desfaz rodada com etapa já concluída, nem rodada que já gerou outra ainda viva (primeiro a mais nova); desfazer
+ * devolve à revisão a caixa "o revisor também finaliza"; não se abre segunda rodada a partir da mesma etapa enquanto a
+ * primeira existir.
  *
  * Puro: sem Supabase, sem relógio. Nada da entrada é alterado.
  */
@@ -49,6 +52,9 @@ export const mensagemDeDevolvido = (pedido: string, rodada: number): string =>
   `${pedido}: devolvido para EDT (${rodada}ª rodada)`
 
 export const MSG_CORRECAO_JA_ABERTA = 'Já há uma correção aberta para esta revisão. Use Desfazer correção.'
+/** Para quem confere a editoração, que não tem o botão de desfazer. */
+export const MSG_CONFERENCIA_JA_DEVOLVIDA = 'Esta conferência já foi devolvida para a editoração. Avise a coordenação.'
+export const MSG_HA_CORRECAO_MAIS_NOVA = 'Há uma correção mais nova: desfaça primeiro a mais nova.'
 export const MSG_SO_NA_REVISAO = 'A correção ao tradutor é pedida na revisão.'
 export const MSG_SO_NA_CONFERENCIA = 'A volta para a editoração é pedida na conferência.'
 export const MSG_ETAPA_JA_CONCLUIDA = 'Esta etapa já foi concluída.'
@@ -158,7 +164,9 @@ export function planoDaRodada(
   const tradutor = tipo === 'tradutor'
   const conferencia = tradutor ? ETAPA_REVISAO : ETAPA_CONFERENCIA_EDT
   if (pedinte.etapaCod !== conferencia) return erro(tradutor ? MSG_SO_NA_REVISAO : MSG_SO_NA_CONFERENCIA)
-  if (rodadaPedidaPor(ordenadas, pedinte.id).length > 0) return erro(MSG_CORRECAO_JA_ABERTA)
+  if (rodadaPedidaPor(ordenadas, pedinte.id).length > 0) {
+    return erro(tradutor ? MSG_CORRECAO_JA_ABERTA : MSG_CONFERENCIA_JA_DEVOLVIDA)
+  }
   if (etapaConcluida(pedinte)) return erro(MSG_ETAPA_JA_CONCLUIDA)
   if (etapaDividida(pedinte)) return erro(MSG_ETAPA_DIVIDIDA)
 
@@ -262,6 +270,7 @@ export function planoDeDesfazer(etapas: readonly EtapaDaCorrecao[], etapaId: str
   if (!etapa || etapa.removida) return erro(MSG_ETAPA_NAO_ENCONTRADA)
   if (!etapa.correcaoDeId || !abreRodada(etapa)) return erro(MSG_NAO_E_CORRECAO)
   const rodada = rodadaPedidaPor(etapas, etapa.correcaoDeId)
+  if (rodada.some((e) => rodadaPedidaPor(etapas, e.id).length > 0)) return erro(MSG_HA_CORRECAO_MAIS_NOVA)
   if (rodada.some((e) => e.partes.some((p) => p.concluida))) return erro(MSG_CORRECAO_COM_CONCLUSAO)
   if (etapaDividida(etapa)) return erro(MSG_ETAPA_DIVIDIDA)
   const pedinte = etapas.find((e) => e.id === etapa.correcaoDeId)

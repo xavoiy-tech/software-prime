@@ -3649,12 +3649,20 @@ export type Database = {
         }
         Returns: Json
       }
+      criar_rodada_de_correcao: {
+        Args: { p_parte_id: string; p_tipo: string }
+        Returns: Json
+      }
       descartar_orcamento: {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
       }
       desfazer_aprovacao: {
         Args: { p_atualizado_em_esperado?: string; p_job_id: string }
+        Returns: Json
+      }
+      desfazer_correcao: {
+        Args: { p_atualizado_em?: string; p_etapa_id: string }
         Returns: Json
       }
       divisao_esperada: { Args: { p_etapa_id: string }; Returns: string[] }
@@ -4051,6 +4059,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      pedir_correcao_ao_tradutor: {
+        Args: { p_atualizado_em?: string; p_parte_id: string }
+        Returns: Json
       }
       perfil_atual: {
         Args: Record<PropertyKey, never>
