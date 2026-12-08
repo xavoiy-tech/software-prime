@@ -320,6 +320,16 @@ export const TABELAS = [
       provisorio: ['financeiro'], // T-20 #10
     }),
   ),
+  // T-75: TJ. Só se grava por salvar_tj: sem grant de insert/update para ninguém (42501). O executor não lê. A
+  // linha-testemunha vem do job-14 do bloco "jobs" dos dados de teste.
+  base('20261208120000_tj.sql', {
+    tabela: 'tjs',
+    colunaNula: 'numero',
+    leitura: CCF,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
+    provisorio: ['financeiro'], // T-20 #10
+  }),
 ]
 
 /** Tabelas que não precisam de caso, com o motivo (vazio hoje). */

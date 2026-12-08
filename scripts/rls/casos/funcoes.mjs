@@ -406,6 +406,15 @@ export const FUNCOES = [
     executam: PERFIS_DO_STANDBY,
     semSucesso: true,
   })),
+  // T-75: TJ do job. Só a coordenação, que com o job inexistente passa da autorização e recebe "Job não encontrado."
+  // (P0001) antes de gravar. Recusas e gravações ficam em scripts/testes-banco/tj.sql.
+  {
+    funcao: 'salvar_tj',
+    migracao: '20261208120000_tj.sql',
+    args: { p_job_id: ZERO, p_blocos: [{ item_id: ZERO, destino_id: ZERO, esperado: [], tjs: [] }] },
+    executam: C,
+    semSucesso: true,
+  },
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',
