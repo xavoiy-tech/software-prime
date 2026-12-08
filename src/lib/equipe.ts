@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Capacidade, CapacidadeSelecionada, Funcao, Perfil, PessoaEquipe, TipoEtapa } from '@/domain/equipe'
+import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO, type PessoaDoVerComo } from '@/domain/verComo'
 import { supabase } from './supabase'
 
 // Consultas e gravações da equipe interna (T-16). Regras ficam em src/domain/equipe.ts;
@@ -99,6 +100,31 @@ export function useCapacidades(habilitada: boolean) {
   })
 }
 
+/** Equipe interna ativa para o seletor do "Ver como" (T-102); a consulta só é feita para a coordenação real. */
+export function usePessoasDoVerComo(habilitada: boolean) {
+  return useQuery({
+    queryKey: [...CHAVE_PESSOAS, 'ver-como'],
+    enabled: habilitada,
+    queryFn: async (): Promise<PessoaDoVerComo[]> => {
+      const { data, error } = await supabase
+        .from('pessoas')
+        .select('id, nome, tipo, perfil, ativo, user_id, login_desativado_em')
+        .eq('tipo', 'INT')
+        .eq('ativo', true)
+      if (error) throw error
+      return data.map((p) => ({
+        id: p.id,
+        nome: p.nome,
+        tipo: p.tipo,
+        perfil: p.perfil,
+        ativo: p.ativo,
+        userId: p.user_id,
+        loginDesativadoEm: p.login_desativado_em,
+      }))
+    },
+  })
+}
+
 export interface DadosPessoaInterna {
   id?: string
   num: string
@@ -111,6 +137,7 @@ export interface DadosPessoaInterna {
 
 /** Mensagem para a tela: as do banco já vêm em português (raise exception); o resto é genérico. */
 export function mensagemDeErro(erro: unknown): string {
+  if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
   const e = erro as { code?: string; message?: string } | null
   if (e?.code === 'P0001' && e.message) return e.message
   if (e?.code === '42501') return 'Só a coordenação pode alterar a equipe.'

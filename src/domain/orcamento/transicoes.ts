@@ -11,6 +11,7 @@
 
 import { type Centavos, lerDecimalBR, ValorInvalido } from '../dinheiro'
 import type { Perfil } from '../equipe'
+import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '../verComo'
 import type { MotivoArquivamento } from './gravacao'
 import type { StatusCalculado } from './status'
 
@@ -176,6 +177,7 @@ export function nomeDaPasta(p: {
  * um "permission denied ..." do Postgres (em inglês) vira a frase padrão. Qualquer outro erro vira frase genérica.
  */
 export function mensagemDeErroFuncaoOrcamento(erro: unknown): string {
+  if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
   const e = erro as { code?: string; message?: string } | null
   const mensagem = e?.message ?? ''
   if (e?.code === '42501') {

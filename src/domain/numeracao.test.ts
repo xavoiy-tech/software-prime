@@ -44,6 +44,10 @@ describe('mensagemDeSalvoEmParte', () => {
 })
 
 describe('mensagemDeErroNumeracao', () => {
+  it('bloqueio do "Ver como" mostra a frase do modo', () => {
+    expect(mensagemDeErroNumeracao({ code: 'VER_COMO', message: 'x' })).toBe('Modo Ver como: nada é salvo.')
+  })
+
   it('usa a mensagem do banco quando é regra, e frases padrão nos outros casos', () => {
     expect(mensagemDeErroNumeracao({ code: 'P0001', message: 'Não dá para voltar o último número.' })).toBe(
       'Não dá para voltar o último número.',
