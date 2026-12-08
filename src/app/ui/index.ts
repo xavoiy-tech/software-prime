@@ -13,6 +13,7 @@ export {
   GradeFormulario,
   type Largura,
 } from './Campos'
+export { Carregando, FalhaAoCarregar } from './EstadoDaTela'
 export { Etiqueta, EtiquetaEtapa, EtiquetaStatus } from './Etiqueta'
 export { Janela } from './Janela'
 export { Prazo } from './Prazo'

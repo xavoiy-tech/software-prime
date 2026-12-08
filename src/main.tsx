@@ -17,7 +17,7 @@ import { SemCadastro } from '@/app/SemCadastro'
 import { EmConstrucao, Shell } from '@/app/Shell'
 import { AvisoProvider } from '@/app/ui'
 import { Vitrine } from '@/app/Vitrine'
-import { temMeusServicos } from '@/domain/job/meusServicos'
+import { paginaInicial } from '@/domain/menu'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import './styles.css'
 
@@ -25,18 +25,16 @@ const queryClient = new QueryClient()
 
 function Rotas() {
   const { carregando, session, pessoa, cadastro, tentarDeNovo } = useAuth()
-  if (carregando) return null
+  if (carregando) return <SemCadastro estado="carregando" aoTentar={tentarDeNovo} />
   if (!session) return <Login />
   if (!pessoa) return <SemCadastro estado={cadastro} aoTentar={tentarDeNovo} />
 
-  // O executor só tem "Meus serviços": o início e as páginas ainda vazias levam a ela (T-79 R1).
-  const emConstrucao = (titulo: string) =>
-    temMeusServicos(pessoa) ? <Navigate to="/executores" replace /> : <EmConstrucao titulo={titulo} />
+  const inicio = paginaInicial(pessoa.perfil)
 
   return (
     <Routes>
       <Route element={<Shell />}>
-        <Route index element={temMeusServicos(pessoa) ? <Navigate to="/executores" replace /> : <VisaoGeral />} />
+        <Route index element={inicio === '/' ? <VisaoGeral /> : <Navigate to={inicio} replace />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="orcamentos" element={<Orcamentos />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
@@ -46,7 +44,6 @@ function Rotas() {
         <Route path="executores" element={<Executores />} />
         {/* A própria tela devolve quem não é coordenação nem financeiro para o início */}
         <Route path="externos" element={<Externos />} />
-        <Route path="financeiro" element={emConstrucao('Financeiro')} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="clientes" element={<Clientes />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}

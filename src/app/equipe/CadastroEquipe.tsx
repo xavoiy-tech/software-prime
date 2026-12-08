@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
-import { Botao, type Coluna, Etiqueta, EtiquetaEtapa, Tabela, useAviso } from '@/app/ui'
+import { Botao, Carregando, type Coluna, Etiqueta, EtiquetaEtapa, FalhaAoCarregar, Tabela, useAviso } from '@/app/ui'
 import { type Capacidade, separarEquipe, type TipoEtapa } from '@/domain/equipe'
 import { useAuth } from '@/lib/auth'
 import {
@@ -44,8 +44,8 @@ export function CadastroEquipe({ children, semBlocos = false, processosAbertos }
 
   const consultas = [pessoas, funcoes, tiposEtapa, capacidades]
   // Só a falta do dado tira a tela (e a janela do job aberta dentro dela); releitura que falha vira aviso (T-130).
-  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar a equipe.</p>
-  if (!pessoas.data || !funcoes.data || !tiposEtapa.data || !capacidades.data || !eu) return null
+  if (falhouAoCarregar(consultas)) return <FalhaAoCarregar mensagem="Não foi possível carregar a equipe." />
+  if (!pessoas.data || !funcoes.data || !tiposEtapa.data || !capacidades.data || !eu) return <Carregando />
 
   const listaPessoas = pessoas.data
   const listaFuncoes = funcoes.data

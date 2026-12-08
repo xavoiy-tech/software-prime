@@ -5,10 +5,12 @@ import {
   Botao,
   CampoSelecao,
   CampoTexto,
+  Carregando,
   type Coluna,
   Etiqueta,
   EtiquetaEtapa,
   EtiquetaStatus,
+  FalhaAoCarregar,
   Prazo,
   Tabela,
 } from '@/app/ui'
@@ -102,8 +104,8 @@ export function Jobs() {
   if (pessoa && !permitido) return <Navigate to="/" replace />
   const consultas = [abertos, liberados, tipos, pessoas, idiomas, clientes]
   // Só a falta do dado tira a tela (e a janela do job junto); releitura que falha vira aviso (T-130).
-  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar os jobs.</p>
-  if (!todos || !pessoas.data) return null
+  if (falhouAoCarregar(consultas)) return <FalhaAoCarregar mensagem="Não foi possível carregar os jobs." />
+  if (!todos || !pessoas.data) return <Carregando />
 
   const nomeDe = new Map(pessoas.data.map((p) => [p.id, p.nome]))
   const standByDesde = new Map((jobs ?? []).map((j) => [j.job.id, j.standByDesde]))

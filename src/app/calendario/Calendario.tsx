@@ -4,7 +4,7 @@ import { Navigate } from 'react-router'
 import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
-import { Botao } from '@/app/ui'
+import { Botao, Carregando } from '@/app/ui'
 import {
   type EstadoCalendario,
   estadoInicial,
@@ -176,7 +176,7 @@ function Tela({ ehCoordenacao }: { ehCoordenacao: boolean }) {
           <i className="ft">F</i>Prazo fatal · <i className="ft id">I</i>Prazo ideal
         </span>
       </div>
-      {grade ?? (!semOsDados && !feriados.erro && <p className="nota">Carregando…</p>)}
+      {grade ?? (!semOsDados && !feriados.erro && <Carregando />)}
 
       {/* Fora das condições de carregamento: uma releitura que falha não fecha a janela aberta. */}
       {aberto &&

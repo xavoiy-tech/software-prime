@@ -1,7 +1,18 @@
 import { type FormEvent, useState } from 'react'
 import { Navigate } from 'react-router'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
-import { Botao, CampoSelecao, CampoTexto, CampoValor, type Coluna, GradeFormulario, Tabela, useAviso } from '@/app/ui'
+import {
+  Botao,
+  CampoSelecao,
+  CampoTexto,
+  CampoValor,
+  Carregando,
+  type Coluna,
+  FalhaAoCarregar,
+  GradeFormulario,
+  Tabela,
+  useAviso,
+} from '@/app/ui'
 import {
   type CampoConfiguracao,
   formatarCnpj,
@@ -51,8 +62,8 @@ export function Configuracoes() {
   if (pessoa && pessoa.perfil !== 'coordenacao') return <Navigate to="/" replace />
   const consultas = [config, assinaturas, pessoas, modelos]
   // Só a falta do dado tira a tela; releitura que falha vira aviso e o digitado fica (T-131).
-  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar as configurações.</p>
-  if (!config.data || !assinaturas.data || !pessoas.data || !modelos.data) return null
+  if (falhouAoCarregar(consultas)) return <FalhaAoCarregar mensagem="Não foi possível carregar as configurações." />
+  if (!config.data || !assinaturas.data || !pessoas.data || !modelos.data) return <Carregando />
 
   return (
     <Formulario

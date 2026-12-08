@@ -500,6 +500,20 @@ textarea[aria-invalid="true"] {
   background: var(--bg);
   color: var(--brand2);
 }
+/* Número na aba (follow-ups vencidos): tamanho de etiqueta */
+.aba-numero {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--late);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
 .quem {
   display: flex;
   align-items: center;

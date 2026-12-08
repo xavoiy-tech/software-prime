@@ -4,7 +4,7 @@ import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import { JanelaOrcamento } from '@/app/orcamentos/JanelaOrcamento'
-import { Botao, CampoTexto } from '@/app/ui'
+import { Botao, CampoTexto, Carregando, FalhaAoCarregar } from '@/app/ui'
 import {
   filtrarArquivo,
   jobConcluidoDaLista,
@@ -115,8 +115,8 @@ function Tela({ perfil }: { perfil: Perfil }) {
   const consultas = [orcamentos, jobs, clientes, pessoas, idiomas, parametros, condicoes]
   // Só a falta do dado tira a tela; releitura que falha vira aviso (T-130).
   if (falhouAoCarregar(consultas) || (calendario.erro && !calendario.calendario))
-    return <p className="erro">Não foi possível carregar o arquivo.</p>
-  if (!arquivados || !concluidos || !parametros.data) return null
+    return <FalhaAoCarregar mensagem="Não foi possível carregar o arquivo." />
+  if (!arquivados || !concluidos || !parametros.data) return <Carregando />
 
   const jobsDaBusca = filtrarArquivo(concluidos, busca)
   const orcamentosDaBusca = filtrarArquivo(arquivados, busca)

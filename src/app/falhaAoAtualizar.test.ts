@@ -8,6 +8,7 @@ import { Configuracoes } from './configuracoes/Configuracoes'
 import { Externos } from './externos/Externos'
 import { JanelaExterno } from './externos/JanelaExterno'
 import { NumeracaoOrcamentos } from './orcamentos/NumeracaoOrcamentos'
+import { TextoDeCarregamento } from './ui/EstadoDaTela'
 
 // T-131: com os dados já lidos, uma releitura que falha mantém a tela e o formulário; a tela de erro é só para quando
 // os dados nunca chegaram. As telas são as reais; só as leituras do banco são simuladas.
@@ -86,5 +87,35 @@ describe.each(TELAS)('falha ao atualizar: %s', (_nome, desenho, formulario) => {
     const html = desenho()
     expect(html).not.toContain(formulario)
     expect(html).toContain('Não foi possível carregar')
+  })
+})
+
+// T-101: no lugar de tela em branco. As janelas e a numeração ficam de fora: são partes de uma tela.
+const TELAS_INTEIRAS = TELAS.filter(([nome]) => ['Clientes', 'Externos', 'Configurações', 'Acessos'].includes(nome))
+
+describe.each(TELAS_INTEIRAS)('sem dado: %s', (_nome, desenho) => {
+  beforeEach(() => {
+    leitura.falhou = false
+    leitura.comDados = false
+  })
+
+  it('sem dado e sem erro mostra "Carregando…"', () => {
+    const html = desenho()
+    expect(html).toContain('Carregando…')
+    expect(html).not.toContain('Não foi possível')
+  })
+
+  it('falha sem dado tem "Tentar de novo"', () => {
+    leitura.falhou = true
+    expect(desenho()).toContain('Tentar de novo')
+  })
+})
+
+describe('aviso de demora', () => {
+  it('só aparece depois da espera', () => {
+    expect(desenhar(TextoDeCarregamento, { demorou: false })).not.toContain('ainda não responderam')
+    const html = desenhar(TextoDeCarregamento, { demorou: true })
+    expect(html).toContain('Carregando…')
+    expect(html).toContain('Os dados ainda não responderam. Verifique a conexão.')
   })
 })

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router'
-import { type Coluna, Tabela } from '@/app/ui'
+import { Carregando, type Coluna, Tabela } from '@/app/ui'
 import type { PessoaEquipe } from '@/domain/equipe'
 import type { CargaDoExecutor, FaixaDeCarga } from '@/domain/fila'
 import { pessoasDaExecucao, VAZIO_DO_RESUMO } from '@/domain/job/equipeNaExecucao'
@@ -62,7 +62,7 @@ export function TrabalhoPorExecutor({ jobs, pessoas, hoje }: Props) {
           vazio={VAZIO_DO_RESUMO}
         />
       ) : (
-        !funcoes.isError && <p className="nota">Carregando…</p>
+        !funcoes.isError && <Carregando />
       )}
     </section>
   )

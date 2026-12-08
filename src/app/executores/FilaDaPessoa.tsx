@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useRef, useState } from 'react'
-import { Botao, useAviso } from '@/app/ui'
+import { Botao, Carregando, FalhaAoCarregar, useAviso } from '@/app/ui'
 import { hoje } from '@/domain/diasUteis'
 import {
   type AcaoDaCoordenacao,
@@ -74,14 +74,10 @@ export function FilaDaPessoa(props: Props) {
 
   const falhou = (tarefas.isError && !tarefas.data) || (idiomas.isError && !idiomas.data)
   if (falhou) {
-    return (
-      <p className="erro" role="alert">
-        Não foi possível carregar {pessoaId === quemOlha.id ? 'os seus serviços' : 'os serviços'}. Tente de novo em
-        instantes.
-      </p>
-    )
+    const quais = pessoaId === quemOlha.id ? 'os seus serviços' : 'os serviços'
+    return <FalhaAoCarregar mensagem={`Não foi possível carregar ${quais}. Tente de novo em instantes.`} />
   }
-  if (!tarefas.data || !idiomas.data) return <p className="nota">Carregando…</p>
+  if (!tarefas.data || !idiomas.data) return <Carregando />
   return <Servicos {...props} resposta={tarefas.data} catalogo={idiomas.data} />
 }
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CampoSelecao } from '@/app/ui'
+import { CampoSelecao, Carregando } from '@/app/ui'
 import { historicoDaTela } from '@/domain/job/meusServicos'
 import type { CatalogoIdiomas } from '@/domain/orcamento/item'
 import { useMeuHistorico } from '@/lib/meusServicos'
@@ -44,7 +44,7 @@ export function HistoricoDoExecutor({
       )}
       {/* Sem a leitura do mês escolhido, nada de lista: a de outro mês apareceria sob o nome deste. */}
       {!historico || !consulta.atual ? (
-        !consulta.isError && <p className="nota">Carregando…</p>
+        !consulta.isError && <Carregando />
       ) : historico.meses.length === 0 ? (
         <p className="vazio">Ainda não há tarefas concluídas registradas.</p>
       ) : (

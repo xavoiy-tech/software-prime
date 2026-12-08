@@ -4,6 +4,7 @@ import {
   type ClienteDaLista,
   type CondicaoPagamento,
   consultoresDeClientes,
+  contarFollowUpsVencidos,
   type DadosParaValidar,
   filtrarClientes,
   followUpAFazer,
@@ -326,6 +327,29 @@ describe('follow-up (dias corridos)', () => {
   it('conta em dias corridos, atravessando feriado (25/12 conta como dia)', () => {
     const s = situacaoFollowUp('2026-12-20', 10, '2026-12-24')
     expect(s).toMatchObject({ tipo: 'em-breve', dias: 6, proximo: '2026-12-30' })
+  })
+})
+
+describe('contarFollowUpsVencidos (número da aba Clientes)', () => {
+  const com = (followUpUltimo: string | null, ativo = true) => ({ ativo, followUpUltimo, followUpDias: 30 })
+
+  it('conta atrasado e hoje', () => {
+    expect(contarFollowUpsVencidos([com('2026-11-01'), com('2026-11-05')], HOJE)).toBe(2)
+  })
+
+  it('não conta amanhã, em 7 dias, sem registro nem cliente desativado', () => {
+    const lista = [com('2026-11-06'), com('2026-11-12'), com(null), com('2026-11-01', false)]
+    expect(contarFollowUpsVencidos(lista, HOJE)).toBe(0)
+  })
+
+  it('lista vazia = 0', () => {
+    expect(contarFollowUpsVencidos([], HOJE)).toBe(0)
+  })
+
+  it('vira o mês e o ano em dias corridos', () => {
+    // 20/12 + 30 dias = 19/01
+    expect(contarFollowUpsVencidos([com('2026-12-20')], '2027-01-18')).toBe(0)
+    expect(contarFollowUpsVencidos([com('2026-12-20')], '2027-01-19')).toBe(1)
   })
 })
 

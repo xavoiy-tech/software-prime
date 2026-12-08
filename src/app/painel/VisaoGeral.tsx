@@ -4,7 +4,7 @@ import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { JanelaOrcamento } from '@/app/orcamentos/JanelaOrcamento'
 import { EmConstrucao } from '@/app/Shell'
-import { Botao } from '@/app/ui'
+import { Botao, Carregando } from '@/app/ui'
 import { dataDeInstante } from '@/domain/diasUteis'
 import { jobParaFila } from '@/domain/job/leitura'
 import { jobDaLista } from '@/domain/job/lista'
@@ -117,7 +117,12 @@ function Painel({ perfil }: { perfil: PerfilDaVisaoGeral }) {
             : 'Não foi possível carregar os números do dia.'}
         </p>
       )}
-      {indicadores ? <Numeros indicadores={indicadores} /> : !falhaNosNumeros && <p className="nota">Carregando…</p>}
+      {/* Um "Carregando…" só: enquanto os jobs também não chegaram, vale o de baixo. */}
+      {indicadores ? (
+        <Numeros indicadores={indicadores} />
+      ) : (
+        !falhaNosNumeros && (jobs || falhaNosJobs) && <Carregando />
+      )}
 
       {falhaNosJobs && (
         <p className="erro" role="alert">
@@ -137,7 +142,7 @@ function Painel({ perfil }: { perfil: PerfilDaVisaoGeral }) {
           {blocos.trabalhoPorExecutor && <TrabalhoPorExecutor jobs={jobs.painel} pessoas={jobs.pessoas} hoje={dia} />}
         </div>
       ) : (
-        !falhaNosJobs && <p className="nota">Carregando…</p>
+        !falhaNosJobs && <Carregando />
       )}
 
       {blocos.novoOrcamento && (

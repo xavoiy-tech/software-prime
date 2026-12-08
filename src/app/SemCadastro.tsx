@@ -1,4 +1,5 @@
 import { Botao } from '@/app/ui/Botao'
+import { Carregando } from '@/app/ui/EstadoDaTela'
 import type { Cadastro } from '@/lib/cadastro'
 
 /** Tela de quem tem sessão mas ainda não tem o cadastro na mão. */
@@ -6,7 +7,7 @@ export function SemCadastro({ estado, aoTentar }: { estado: Cadastro<unknown>['e
   return (
     <main className="login">
       <section className="card login-card">
-        {estado === 'carregando' && <p className="nota">Carregando…</p>}
+        {estado === 'carregando' && <Carregando />}
         {estado === 'falhou' && (
           <>
             <p className="erro">Falha de conexão. Não foi possível carregar o seu cadastro.</p>

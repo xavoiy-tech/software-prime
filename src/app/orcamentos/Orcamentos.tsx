@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
 import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
-import { Botao, type Coluna, Etiqueta, EtiquetaStatus, Prazo, Tabela } from '@/app/ui'
+import { Botao, Carregando, type Coluna, Etiqueta, EtiquetaStatus, FalhaAoCarregar, Prazo, Tabela } from '@/app/ui'
 import { hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 import { paraValidar } from '@/domain/orcamento/gravacao'
@@ -128,8 +128,8 @@ export function Orcamentos() {
   if (pessoa && !permitido) return <Navigate to="/" replace />
   const consultas = [orcamentos, clientes, pessoas, idiomas, parametros, jobs]
   // Só a falta do dado tira a tela (e as janelas junto); releitura que falha vira aviso (T-130).
-  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar os orçamentos.</p>
-  if (!linhas) return null
+  if (falhouAoCarregar(consultas)) return <FalhaAoCarregar mensagem="Não foi possível carregar os orçamentos." />
+  if (!linhas) return <Carregando />
 
   const contagem = contarPorAba(linhas)
   const naAba = linhas.filter((l) => l.aba === aba)
