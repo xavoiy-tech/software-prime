@@ -3,6 +3,7 @@ import { paraNumericBanco } from '@/domain/dinheiro'
 import type { EnvioDoDocumentoFinal } from '@/domain/orcamento/formularioPrevia'
 import { type MotivoArquivamento, mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
 import type { Database, Json } from './database.types'
+import { jaRegistrado, registrarErro } from './erros'
 import { supabase } from './supabase'
 
 // As "portas" do orçamento no banco (T-52, N-20): reservar número, enviar, arquivar, reabrir, descartar,
@@ -28,8 +29,16 @@ export class ErroDoOrcamento extends Error {
   }
 }
 
+/** Registra a falha original (T-10) e devolve o erro já em português, que não é registrado de novo. */
+export function erroDaFuncao(erro: { code?: string; message?: string }): ErroDoOrcamento {
+  registrarErro(erro, 'gravacao')
+  const traduzido = new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(erro), erro.code ?? null)
+  jaRegistrado(traduzido)
+  return traduzido
+}
+
 function falha(erro: { code?: string; message?: string }): never {
-  throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(erro), erro.code ?? null)
+  throw erroDaFuncao(erro)
 }
 
 // ---------------------------------------------------------------------------

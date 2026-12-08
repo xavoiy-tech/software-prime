@@ -4,6 +4,8 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
+  // Versão publicada, que vai em cada registro de falha (T-10).
+  define: { __VERSAO__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) || 'local') },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

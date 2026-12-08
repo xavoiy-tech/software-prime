@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect } from 'react'
 import type { ArgumentosDaCoordenacao } from '@/domain/job/filaDaCoordenacao'
-import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
+import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
 
 // Botões embaixo da situação (T-82, T-119): `pausar_parte` (coordenação e o executor da parte), `priorizar_parte` e
@@ -11,7 +11,7 @@ import { supabase } from './supabase'
 const RELEITURA_MS = 60_000
 
 function conferir(error: { code?: string; message?: string } | null): void {
-  if (error) throw new Error(mensagemDeErroFuncaoOrcamento(error))
+  if (error) throw erroDaFuncao(error)
 }
 
 export async function pausarParte(args: ArgumentosDaCoordenacao): Promise<void> {

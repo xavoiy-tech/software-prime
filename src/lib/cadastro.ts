@@ -1,5 +1,6 @@
 // Leitura do cadastro de quem entrou (T-133). Fora do React para poder ser testada.
 // "Sem acesso" só vale quando o banco respondeu; falha de conexão é outra coisa e tenta de novo sozinha.
+import { registrarErro } from './erros'
 
 /** `lido` com `pessoa: null` é a resposta do banco: o acesso não está ativo. */
 export type Cadastro<P> = { estado: 'carregando' } | { estado: 'falhou' } | { estado: 'lido'; pessoa: P | null }
@@ -33,7 +34,10 @@ export function acompanharCadastro<P>({ ler, jaLido, aoLer, aoFalhar }: Opcoes<P
     clearTimeout(proxima)
     ler().then(({ data, error }) => {
       if (parado) return
-      if (error) return falhou()
+      if (error) {
+        registrarErro(error, 'leitura')
+        return falhou()
+      }
       lido = true
       clearTimeout(proxima)
       aoLer(data)

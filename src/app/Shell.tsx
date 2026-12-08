@@ -1,5 +1,6 @@
-import { NavLink, Outlet } from 'react-router'
+import { NavLink } from 'react-router'
 import { Sino } from '@/app/avisos/Sino'
+import { TelaAtual } from '@/app/TelaAtual'
 import { Botao, SeletorTema } from '@/app/ui'
 import { contarFollowUpsVencidos } from '@/domain/clientes'
 import { hoje } from '@/domain/diasUteis'
@@ -47,7 +48,7 @@ export function Shell() {
         </div>
       </header>
       <main className="conteudo">
-        <Outlet />
+        <TelaAtual />
       </main>
     </>
   )

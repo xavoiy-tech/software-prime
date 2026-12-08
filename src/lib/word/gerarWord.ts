@@ -8,6 +8,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { ModeloWord } from '@/domain/configuracao'
 import type { AvisoDoWord, ConteudoDoWord } from '@/domain/orcamento/conteudoWord'
+import { registrarErro } from '../erros'
 import { supabase } from '../supabase'
 import { ErroDoWord, FALHA_AO_GERAR } from './erros'
 import { dimensoesDaImagem } from './imagem'
@@ -74,6 +75,7 @@ export async function gerarWord(qc: QueryClient, p: PedidoDoWord): Promise<Aviso
     bytes = preencherModeloWord(partes, p.conteudo, imagem)
   } catch (e) {
     if (e instanceof ErroDoWord) throw e
+    registrarErro(e, 'gravacao')
     throw new ErroDoWord(FALHA_AO_GERAR)
   }
 
