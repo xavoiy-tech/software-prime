@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { etapasAtuais, statusDoJob } from '../andamento'
-import type { EtapaDaFila, ParteDaFila } from '../fila'
+import type { EtapaDaFila, LinhaDaFila, ParteDaFila } from '../fila'
 import {
+  BOTAO_DEVOLVER_PARA_EDT,
+  CONFIRMAR_DEVOLVER_PARA_EDT,
   type ContextoDaCorrecao,
+  DICA_DEVOLVER_PARA_EDT,
   MSG_CORRECAO_COM_CONCLUSAO,
   MSG_CORRECAO_JA_ABERTA,
   MSG_ETAPA_DIVIDIDA,
@@ -12,11 +15,14 @@ import {
   MSG_SEM_TRADUCAO_ANTES,
   MSG_SO_NA_CONFERENCIA,
   MSG_SO_NA_REVISAO,
+  mensagemDeDevolvido,
   type PlanoDaRodada,
   type PlanoDeDesfazer,
+  PRAZO_PARA_CONFIRMAR_MS,
   planoDaRodada,
   planoDeDesfazer,
   podeDesfazerCorrecao,
+  podeDevolverParaEdt,
   podePedirCorrecaoAoTradutor,
   type TipoDeRodada,
 } from './correcao'
@@ -327,6 +333,104 @@ describe('rodada de EDT (R4)', () => {
 
   it('só na conferência', () => {
     expect(planoDaRodada(jobEdt(), 'edt', 'edt')).toEqual({ ok: false, erro: MSG_SO_NA_CONFERENCIA })
+  })
+})
+
+describe('botão "devolver para EDT" (T-81 R1, R2)', () => {
+  type Contexto = Parameters<typeof podeDevolverParaEdt>[3]
+
+  const DONO: Contexto = {
+    pessoaId: REVISORA,
+    perfil: 'executor',
+    jobLiberado: false,
+    jobCancelado: false,
+    emStandBy: false,
+  }
+  const COORDENANDO: Contexto = { ...DONO, pessoaId: 'coordenadora', perfil: 'coordenacao' }
+
+  const conferencia = (p: Partial<ParteDaFila> = {}, e: Partial<EtapaDaFila> = {}) =>
+    etapa('conf', 'CONF EDT', 2, {
+      partes: [parte('p-conf', { executorId: REVISORA, iniciada: true, ...p })],
+      ...e,
+    })
+
+  const pode = (
+    e: EtapaDaFila,
+    contexto: Partial<Contexto> = {},
+    linha: Partial<Pick<LinhaDaFila, 'situacao' | 'linhaPorArquivo'>> = {},
+  ) =>
+    podeDevolverParaEdt(
+      e,
+      e.partes[0],
+      { situacao: 'em_andamento', linhaPorArquivo: false, ...linha },
+      { ...DONO, ...contexto },
+    )
+
+  it('aparece para o dono e para a coordenação na lista dele', () => {
+    expect(pode(conferencia())).toBe(true)
+    expect(pode(conferencia(), COORDENANDO)).toBe(true)
+  })
+
+  it('só com o serviço em andamento', () => {
+    for (const quem of [DONO, COORDENANDO]) {
+      expect(pode(conferencia({ iniciada: false }), quem, { situacao: 'disponivel' })).toBe(false)
+      expect(pode(conferencia({ pausada: true }), quem, { situacao: 'pausado' })).toBe(false)
+      expect(pode(conferencia(), quem, { situacao: 'aguardando' })).toBe(false)
+      expect(pode(conferencia({ concluida: true }), quem)).toBe(false)
+    }
+  })
+
+  it('o executor não devolve parte que não iniciou ou que está pausada', () => {
+    expect(pode(conferencia({ iniciada: false }))).toBe(false)
+    expect(pode(conferencia({ pausada: true }))).toBe(false)
+  })
+
+  it('não aparece em linha por documento nem em etapa dividida', () => {
+    expect(pode(conferencia(), {}, { linhaPorArquivo: true })).toBe(false)
+    expect(pode(conferencia({}, { partes: dividida('conf', [REVISORA, REVISORA]) }))).toBe(false)
+    expect(pode(conferencia({ arquivoIds: ['a1'] }))).toBe(false)
+    expect(pode(conferencia({ parcialNumero: 1 }))).toBe(false)
+  })
+
+  it('só na conferência da editoração', () => {
+    for (const etapaCod of ['REV', 'EDT', 'FIN']) {
+      expect(pode(conferencia({}, { etapaCod }))).toBe(false)
+    }
+  })
+
+  it('não aparece para outro executor, comercial, financeiro ou sem acesso', () => {
+    expect(pode(conferencia(), { pessoaId: EDITOR })).toBe(false)
+    expect(pode(conferencia(), { perfil: 'comercial' })).toBe(false)
+    expect(pode(conferencia(), { perfil: 'financeiro' })).toBe(false)
+    expect(pode(conferencia(), { perfil: null })).toBe(false)
+    expect(pode(conferencia(), { pessoaId: null })).toBe(false)
+    expect(pode(conferencia({ executorId: null }), COORDENANDO)).toBe(false)
+  })
+
+  it('não aparece em stand by, job liberado ou cancelado, nem em etapa removida', () => {
+    for (const quem of [DONO, COORDENANDO]) {
+      expect(pode(conferencia(), { ...quem, emStandBy: true })).toBe(false)
+      expect(pode(conferencia(), { ...quem, jobLiberado: true })).toBe(false)
+      expect(pode(conferencia(), { ...quem, jobCancelado: true })).toBe(false)
+      expect(pode(conferencia({}, { removida: true }), quem)).toBe(false)
+    }
+  })
+})
+
+describe('textos de "devolver para EDT" (T-81 R3, R4)', () => {
+  it('botão, dica, confirmação e o prazo de 5 segundos', () => {
+    expect(BOTAO_DEVOLVER_PARA_EDT).toBe('Correções a fazer → devolver para EDT')
+    expect(DICA_DEVOLVER_PARA_EDT).toBe('A conferência encontrou erros: volta para a editoração')
+    expect(CONFIRMAR_DEVOLVER_PARA_EDT).toBe('Confirmar: devolver para EDT')
+    expect(PRAZO_PARA_CONFIRMAR_MS).toBe(5000)
+  })
+
+  it('a mensagem leva o pedido e a rodada da nova editoração (2ª e depois 3ª)', () => {
+    const um = valor(planoDaRodada(jobEdt(), 'conf', 'edt'))
+    expect(mensagemDeDevolvido('1234', um.novas[0].rodada)).toBe('1234: devolvido para EDT (2ª rodada)')
+    const depois = aplicar(jobEdt(), um, ['edt2', 'conf2'])
+    const dois = valor(planoDaRodada(depois, 'conf2', 'edt'))
+    expect(mensagemDeDevolvido('1234', dois.novas[0].rodada)).toBe('1234: devolvido para EDT (3ª rodada)')
   })
 })
 
