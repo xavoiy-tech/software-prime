@@ -9,10 +9,9 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm run
 ## Onde parou
 Integradas: T-130, T-131, T-132, T-133, T-128, T-99 (Calendário), T-100 (Arquivo) e T-101 (menu por perfil, PR #93, 08/12).
 
-**Próximo passo: T-102** ("Ver como"): planejar; se o plano pedir mudança no banco, a execução espera a reunião. T-103 espera a pergunta 15 e a T-10.
+**Estado em 08/12 (fim do trabalho na ausência):** nada rodando. Partes sem banco integradas: T-75 A (#96), T-76 A (#97), T-80 A (#95), T-81 A (#99), T-83 A1 (#98). Esperam "Libero": T-102 (#94) e T-10 (#100), integrar nessa ordem (ver nota da T-10 sobre `gerarWord.ts`). T-103 espera a pergunta 15 e a T-10.
 
-## Ausência do desenvolvedor (pedida em 08/12/2026)
-Pediu para seguir executando o que der. Fila: T-102 (construção e revisão) → planos de T-75, T-76, T-80, T-81 → planos de T-83, T-67 (opções de PDF para ele decidir) e T-10. Plano que não mexa no banco pode ser executado. Sem migração na homologação, sem produção, sem deploy. Tela pronta espera "Libero", salvo se ele liberar adiantado.
+**Decisões do desenvolvedor pendentes:** caminho do PDF (T-67, recomendado A) e cópia de segurança/erros (T-10, decisões 1 a 5; confirmar se o Supabase está no plano gratuito).
 
 ## Reunião com a Fernanda (2ª rodada): ainda não aconteceu
 - Confirmado pelo desenvolvedor em 07/12. **Até ela, não mexer no banco de homologação** (sem migração nem dados de teste).
