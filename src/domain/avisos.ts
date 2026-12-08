@@ -171,7 +171,8 @@ export function frasePorAviso(a: AvisoLista, opcoes: { ocultarValor?: boolean } 
         apoio: por ? `avisado por ${por}` : '',
       }
     case 'disp': {
-      const docs = lista(dados.documentos)
+      // O mesmo documento de dois serviços ou etapas aparece uma vez só.
+      const docs = [...new Set(lista(dados.documentos))]
       const etapa = a.etapaCod ?? texto(dados.etapa)
       // Parcial se escreve "PC1", sem "Doc." (T-80; T-78 R17-e).
       const parciais = docs.filter((d) => /^PC\d+$/.test(d))

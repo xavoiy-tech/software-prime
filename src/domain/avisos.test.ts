@@ -112,6 +112,7 @@ describe('frases', () => {
     expect(corpo(['PC1', 'PC2'])).toBe('TRD · PC1, PC2 disponível para você')
     expect(corpo(['01', 'PC1'])).toBe('TRD · Doc. 01 · PC1 disponível para você')
     expect(corpo([])).toBe('TRD disponível para você')
+    expect(corpo(['01', '01', 'PC1', 'PC1'])).toBe('TRD · Doc. 01 · PC1 disponível para você')
   })
   it('prio e pausa trazem tom', () => {
     expect(frasePorAviso(aviso({ tipo: 'prio', texto: 'Prioridade alta' })).tom).toBe('urgente')

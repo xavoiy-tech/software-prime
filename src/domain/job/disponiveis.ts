@@ -26,8 +26,8 @@ export interface ItemParaRegistrar {
 }
 
 /**
- * Iniciar e pausar não mudam o que está disponível. Sem essas marcas, a fila abre a etapa sem divisão em um
- * item por arquivo também quando a parte já foi começada, e o mesmo documento mantém a mesma chave.
+ * Sem as marcas de início e pausa, a fila abre a etapa sem divisão em um item por arquivo também quando a parte já
+ * foi começada, e o mesmo documento mantém a mesma chave. Serve só para a chave: quem libera é a fila real.
  */
 function semInicio(job: JobParaFila): JobParaFila {
   return {
@@ -47,11 +47,18 @@ export function servicosDisponiveis(job: JobParaFila): ServicoDisponivel[] {
   const partes = new Map(job.etapas.flatMap((e) => e.partes.map((parte) => [parte.id, { parte, ordem: e.ordem }])))
   const executores = new Set(job.etapas.flatMap((e) => e.partes.flatMap((p) => p.executorId ?? [])))
   const base = semInicio(job)
+  // Parte já começada que "Meus serviços" mostra como "Aguardando": nenhum documento dela é avisado.
+  const aguardando = new Set(
+    [...executores]
+      .flatMap((id) => filaDoExecutor([job], id))
+      .filter((l) => l.situacao === 'aguardando' && partes.get(l.parteId)?.parte.iniciada)
+      .map((l) => l.parteId),
+  )
 
   const posicao = (l: LinhaDaFila) => Number(l.posicaoDoArquivo ?? 0)
   const linhas = [...executores]
     .flatMap((id) => filaDoExecutor([base], id))
-    .filter((l) => l.situacao !== 'aguardando')
+    .filter((l) => l.situacao !== 'aguardando' && !aguardando.has(l.parteId))
     .map((l) => ({ l, ...(partes.get(l.parteId) as NonNullable<ReturnType<typeof partes.get>>) }))
     .sort((a, b) => a.ordem - b.ordem || a.parte.numero - b.parte.numero || posicao(a.l) - posicao(b.l))
 

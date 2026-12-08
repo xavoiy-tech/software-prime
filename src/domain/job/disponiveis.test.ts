@@ -185,6 +185,17 @@ describe('o que é novo', () => {
     expect(novos(j({ iniciada: true }), j({ iniciada: true, pausada: true }))).toEqual([])
   })
 
+  it('revisão inteira já começada, que a lista mostra aguardando, só avisa quando a tradução toda termina', () => {
+    const j = (trd01: Partial<ParteDaFila>, trd02: Partial<ParteDaFila>, rev: Partial<ParteDaFila>) => {
+      const base = porDocumento(trd01, trd02)
+      return { ...base, etapas: [base.etapas[0], etapa('r', 'REV', 2, [parte('r1', BRUNA, rev)])] }
+    }
+    for (const rev of [{ iniciada: true }, { iniciada: true, pausada: true }]) {
+      expect(novos(j({}, {}, rev), j(feita, {}, rev), ANA)).toEqual([])
+      expect(novos(j(feita, {}, rev), j(feita, feita, rev), CAIO)).toEqual(['bruna REV 01', 'bruna REV 02'])
+    }
+  })
+
   it('saída do stand by avisa tudo, inclusive o iniciado e o pausado', () => {
     const etapas = [
       etapa('t', 'TRD', 1, [
