@@ -89,7 +89,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | concluida | [spec](tarefas/T-78.md) | #58 | 2026-12-07 |
 | T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | concluida | [spec](tarefas/T-79.md) | #72 | 2026-12-07 |
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | planejada | [spec](tarefas/T-80.md) | #112 | 2026-12-08 |
-| T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | dificil | em-revisao | [spec](tarefas/T-81.md) | #113 | 2026-12-08 |
+| T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | dificil | concluida | [spec](tarefas/T-81.md) | #113 | 2026-12-08 |
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | dificil | concluida | [spec](tarefas/T-82.md) | #76 | 2026-12-07 |
 | T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | planejada | [spec](tarefas/T-83.md) | #109 | 2026-12-08 |
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | planejada | [spec](tarefas/T-84.md) | #103 | 2026-12-08 |
