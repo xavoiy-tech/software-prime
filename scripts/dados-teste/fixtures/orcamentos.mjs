@@ -465,6 +465,26 @@ const simplesParaJob = (chave, p = {}, doItem = {}) =>
     ],
   })
 
+/** Juramentada do português com um arquivo de uma página por nome (T-75). */
+const juramentadaParaJob = (chave, para, nomes) =>
+  orcamento(chave, {
+    cliente_id: 'cliente:cli-03',
+    obs: 'Orçamento de teste com job',
+    opcoes: [
+      opcao('o1', 1, [
+        item('i1', 0, 'juramentada', {
+          idioma_origem: 'pt',
+          unidade: 'lauda',
+          paginas: nomes.length,
+          palavras: 300 * nomes.length,
+          entrega: 'digital',
+          destinos: [destino('d1', 0, para, { preco_unitario: '95.0000' })],
+          arquivos: nomes.map((nome, n) => arquivo(`a${n + 1}`, n, { nome, paginas: 1, palavras: 300 })),
+        }),
+      ]),
+    ],
+  })
+
 export const ORCAMENTOS_DE_JOBS = [
   // job-01: dois destinos (preparação uma vez, TRD/REV/FIN por destino)
   simplesParaJob(
@@ -591,6 +611,10 @@ export const ORCAMENTOS_DE_JOBS = [
   }),
   // job-12: em stand by, com um período anterior (T-73)
   simplesParaJob('orc-j12', { cliente_id: 'cliente:cli-02' }),
+  // job-13: juramentada de espanhol que ainda não chegou à assinatura (T-75: TJ "na assinatura")
+  juramentadaParaJob('orc-j13', 'es', ['procuracao.pdf', 'contrato-social.pdf']),
+  // job-14: juramentada de francês já liberada, com o TJ preenchido (T-75)
+  juramentadaParaJob('orc-j14', 'fr', ['certidao-nascimento.pdf', 'certidao-casamento.pdf']),
 ]
 
 // Orçamentos prontos para aprovar (T-63, Plano §9): enviados e completos, sem job. O bloco não regrava os que já

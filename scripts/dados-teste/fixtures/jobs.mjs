@@ -1,5 +1,5 @@
-// Jobs de teste (T-60, Plano §10): os 10 casos de borda do banco do job, o job 111 de "Meus serviços" (T-79) e o job
-// 112 em stand by (T-73), sobre os orçamentos ORCAMENTOS_DE_JOBS (fixtures/orcamentos.mjs). Nada real: pessoas,
+// Jobs de teste (T-60, Plano §10): os 10 casos de borda do banco do job, o job 111 de "Meus serviços" (T-79), o job
+// 112 em stand by (T-73) e os jobs 113 e 114 do TJ (T-75), sobre os orçamentos ORCAMENTOS_DE_JOBS (fixtures/orcamentos.mjs). Nada real: pessoas,
 // clientes e orçamentos são os de teste. Referências simbólicas,
 // resolvidas pelo bloco:
 //   orcamento: 'orc-jNN'                        → orçamento de teste (id_legado 'teste:orc-jNN')
@@ -46,6 +46,8 @@ function job(chave, numero, orcamento, p = {}) {
     /** Períodos de stand by (fim nulo = parado) e as linhas do registro de prazo (T-73). */
     standby: [],
     prazoHistorico: [],
+    /** Números de TJ (T-75): um por arquivo do item e destino. */
+    tjs: [],
     ...p,
   }
 }
@@ -91,6 +93,20 @@ function parte(p = {}) {
     palavrasPorArquivo: {},
     /** [{ tipo, em, por? }]; sem `por`, o executor da parte. */
     eventos: [],
+    ...p,
+  }
+}
+
+function tj(ordem, numero, p = {}) {
+  return {
+    item: 'i1',
+    destino: 'd1',
+    ordem,
+    numero,
+    livro: 'A-2026',
+    juramentado: 'pessoa:ext-02',
+    folha_inicial: null,
+    folha_final: null,
     ...p,
   }
 }
@@ -456,5 +472,33 @@ export const JOBS = [
         solicitado_em: '2026-11-26T15:00:00Z',
       },
     ],
+  }),
+
+  // 13. TJ de espanhol (T-75): ainda na tradução, a lista mostra "na assinatura"; concluindo até a ASS, "pendente".
+  job('job-13', 113, 'orc-j13', {
+    etapas: [
+      etapa('e1', 1, 'PR JUR', {
+        destino: null,
+        partes: [feita('pessoa:eq-06', '2026-12-03T12:00:00Z', '2026-12-03T15:00:00Z')],
+      }),
+      etapa('e2', 2, 'TRD', { partes: [parte({ executor: 'pessoa:eq-07', prazo: '2026-12-11', palavras: 600 })] }),
+      etapa('e3', 3, 'REV', { partes: [parte({ executor: 'pessoa:eq-08', prazo: '2026-12-15' })] }),
+      etapa('e4', 4, 'ASS', { partes: [parte({ executor: 'pessoa:ext-02', prazo: '2026-12-16' })] }),
+    ],
+  }),
+
+  // 14. TJ preenchido (T-75): juramentada de francês liberada, 2 arquivos, 2 números com folhas.
+  job('job-14', 114, 'orc-j14', {
+    pasta_transferida: true,
+    pronto_em: '2026-12-04T20:00:00Z',
+    pronto_por: COORD,
+    liberado_em: '2026-12-05T13:00:00Z',
+    liberado_por: COORD,
+    etapas: [
+      etapa('e1', 1, 'TRD', { partes: [feita('pessoa:eq-07', '2026-12-03T12:00:00Z', '2026-12-03T18:00:00Z')] }),
+      etapa('e2', 2, 'REV', { partes: [feita('pessoa:eq-08', '2026-12-04T12:00:00Z', '2026-12-04T15:00:00Z')] }),
+      etapa('e3', 3, 'ASS', { partes: [feita('pessoa:ext-02', '2026-12-04T16:00:00Z', '2026-12-04T19:00:00Z')] }),
+    ],
+    tjs: [tj(1, 412, { folha_inicial: 118, folha_final: 119 }), tj(2, 413, { folha_inicial: 120, folha_final: 120 })],
   }),
 ]
