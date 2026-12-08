@@ -109,7 +109,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-98 | N-66: Indicadores do dia na aba Orçamentos | feat | 6 | media | concluida |  | #56 | 2026-12-06 |
 | T-99 | N-67: Tela Calendário (mês e semana) | feat | 6 | dificil | concluida | [spec](tarefas/T-99.md) | #89 | 2026-12-07 |
 | T-100 | N-68: Tela Arquivo (jobs concluídos e orçamentos arquivados) | feat | 6 | dificil | concluida | [spec](tarefas/T-100.md) | #92 | 2026-12-08 |
-| T-101 | N-69: Menu final por perfil, página inicial e mensagens de carregamento | feat | 6 | media | planejada | [spec](tarefas/T-101.md) |  | 2026-12-08 |
+| T-101 | N-69: Menu final por perfil, página inicial e mensagens de carregamento | feat | 6 | media | em-andamento | [spec](tarefas/T-101.md) |  | 2026-12-08 |
 | T-102 | N-70: "Ver como" (coordenação vê como outra pessoa, sem gravar) | feat | 6 | muito-complexa | backlog | [spec](tarefas/T-102.md) |  | 2026-12-07 |
 | T-103 | N-71: Exportar os dados | feat | 6 | dificil | backlog | [spec](tarefas/T-103.md) |  | 2026-12-07 |
 | T-104 | N-72: Trazer um job do histórico para o sistema (só se a Fernanda pedir) | feat | 6 | muito-complexa | cancelada | [spec](tarefas/T-104.md) |  | 2026-12-07 |
