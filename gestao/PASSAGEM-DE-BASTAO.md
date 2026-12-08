@@ -17,7 +17,8 @@ A cota acabou às 18:24 com agentes no meio. Retomada na mesma noite:
 |---|---|---|
 | T-89 A, T-90 A, T-91 A, T-83 A2 | **integradas** (#108, #107, #106, #109); migração do financeiro já na homologação | — |
 | T-67 (PDF, caminho A) | **integrada** (#110), liberada pelo desenvolvedor; conferência visual na T-31 | — |
-| T-76 B (correções, banco) | executor iniciado em 08/12 à noite, worktree nova; conferir commits, PR e se a migração chegou à homologação | `git worktree list` |
+| T-76 B (correções, banco) | **integrada** (#111), migração na homologação; falta a parte C | — |
+| T-80 B (aviso "disponível para você", banco) | executor iniciado em 08/12 à noite, worktree nova; conferir commits, PR e se a migração chegou à homologação | `git worktree list` |
 
 Tudo o que a interrupção deixou pela metade foi recuperado. A cópia `D:\Software_prime_orcamentos\copia-retomada-08-12\` já não é necessária (pode ser apagada).
 
