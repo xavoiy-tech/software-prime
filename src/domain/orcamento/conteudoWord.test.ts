@@ -512,4 +512,20 @@ describe('prévia e assinatura (R13, R4)', () => {
       'Imagem da assinatura de Bruno Lima não pôde ser lida: o Word saiu sem ela. Troque a imagem em Configurações.',
     )
   })
+
+  it('no PDF (T-67, R9): os mesmos avisos falam do PDF, mais o do cabeçalho', () => {
+    const c = conteudoDoWord({ itens: [simples()] })
+    expect(textoDoAvisoDoWord('pix_nao_configurado', c, 'pdf')).toBe(
+      'Chave Pix não configurada: o PDF saiu sem a linha do Pix.',
+    )
+    expect(textoDoAvisoDoWord('imagem_ilegivel', c, 'pdf')).toBe(
+      'Imagem da assinatura de Ana Souza não pôde ser lida: o PDF saiu sem ela. Troque a imagem em Configurações.',
+    )
+    expect(textoDoAvisoDoWord('cargo_nao_configurado', c, 'pdf')).toBe(
+      'Cargo de Ana Souza não configurado em Configurações.',
+    )
+    expect(textoDoAvisoDoWord('cabecalho_ilegivel', c, 'pdf')).toBe(
+      'Cabeçalho do modelo de Word não pôde ser lido: o PDF saiu sem ele. Troque o modelo em Configurações.',
+    )
+  })
 })
