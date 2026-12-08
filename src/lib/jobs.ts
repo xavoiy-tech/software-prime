@@ -73,6 +73,7 @@ interface LinhaDoBanco {
   prazo: string | null
   prazo_hora: string | null
   prazo_tipo: 'ideal' | 'fatal' | 'data' | null
+  pronto_em: string | null
   liberado_em: string | null
   cancelado_em: string | null
   aprovacao_desfeita_em: string | null
@@ -155,6 +156,7 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
       id: l.id,
       prazo: l.prazo,
       prazo_hora: l.prazo_hora,
+      pronto_em: l.pronto_em,
       liberado_em: l.liberado_em,
       cancelado_em: l.cancelado_em,
       aprovacao_desfeita_em: l.aprovacao_desfeita_em,
@@ -171,6 +173,7 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
         id: l.id,
         prazo: l.prazo,
         prazo_hora: l.prazo_hora,
+        pronto_em: l.pronto_em,
         liberado_em: l.liberado_em,
         cancelado_em: l.cancelado_em,
         aprovacao_desfeita_em: l.aprovacao_desfeita_em,

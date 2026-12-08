@@ -91,6 +91,7 @@ const job = (o: Partial<JobParaFila> = {}): JobParaFila => ({
   cancelado: false,
   emStandBy: false,
   motivoStandBy: null,
+  prontoMarcado: false,
   prazo: null,
   prazoHora: null,
   itens: [item()],

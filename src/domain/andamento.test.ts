@@ -58,7 +58,7 @@ function lista(...es: EtapaParaAndamento[]): EtapaParaAndamento[] {
 const feita = () => parte({ concluida: true })
 const cods = (es: EtapaParaAndamento[]) => es.map((e) => e.etapaCod)
 function job(etapas: EtapaParaAndamento[], o: Partial<JobParaAndamento> = {}): JobParaAndamento {
-  return { etapas, liberado: false, cancelado: false, emStandBy: false, ...o }
+  return { etapas, liberado: false, cancelado: false, emStandBy: false, prontoMarcado: false, ...o }
 }
 
 describe('etapaConcluida e etapaAlocada (R1, R2)', () => {
@@ -223,6 +223,17 @@ describe('statusDoJob (R5, R6)', () => {
     expect(statusDoJob(job([]))).toEqual({ codigo: '—', tipo: 'sem_etapas', etapasAtuais: [] })
     expect(statusDoJob(job([et('TRD', { removida: true })])).tipo).toBe('sem_etapas')
   })
+  it('job sem etapas marcado como "Realizado" fica PRONTO (T-84 R3)', () => {
+    const pronto = { codigo: 'PRONTO', tipo: 'pronto', etapasAtuais: [] }
+    expect(statusDoJob(job([], { prontoMarcado: true }))).toEqual(pronto)
+    expect(statusDoJob(job([et('TRD', { removida: true })], { prontoMarcado: true }))).toEqual(pronto)
+    expect(statusDoJob(job([], { prontoMarcado: true, emStandBy: true })).tipo).toBe('stand_by')
+  })
+  it('etapa aberta depois do clique volta para a sigla (T-84 R11)', () => {
+    const l = lista(et('TRD', { partes: [feita()] }))
+    const s = statusDoJob(job([...l, et('REV', { ordem: 2 })], { prontoMarcado: true }))
+    expect(s.tipo).not.toBe('pronto')
+  })
   it('todas concluídas: PRONTO; correção nova aberta depois volta para a sigla', () => {
     const l = lista(et('TRD', { partes: [feita()] }), et('REV', { partes: [feita()] }))
     expect(statusDoJob(job(l))).toEqual({ codigo: 'PRONTO', tipo: 'pronto', etapasAtuais: [] })
@@ -247,16 +258,23 @@ describe('statusParaConsultor (R7)', () => {
   const st = (tipo: Parameters<typeof statusParaConsultor>[0]['tipo'], codigo = 'X') =>
     ({ codigo, tipo, etapasAtuais: [] }) as Parameters<typeof statusParaConsultor>[0]
   it('traduz cada status', () => {
-    expect(statusParaConsultor(st('liberado'))).toEqual({ rotulo: 'Liberado', dica: '' })
-    expect(statusParaConsultor(st('cancelado'))).toEqual({ rotulo: 'Cancelado', dica: '' })
-    expect(statusParaConsultor(st('pronto'))).toEqual({ rotulo: 'Disponível para liberar', dica: '' })
+    expect(statusParaConsultor(st('liberado'), null, false)).toEqual({ rotulo: 'Liberado', dica: '' })
+    expect(statusParaConsultor(st('cancelado'), null, false)).toEqual({ rotulo: 'Cancelado', dica: '' })
+    expect(statusParaConsultor(st('pronto'), null, true)).toEqual({ rotulo: 'Disponível para liberar', dica: '' })
+  })
+  it('PRONTO sem o clique da coordenação ainda é Em andamento (T-84 R4)', () => {
+    expect(statusParaConsultor(st('pronto'), null, false)).toEqual({ rotulo: 'Em andamento', dica: '' })
+  })
+  it('job sem etapas com o clique é Disponível para liberar (T-84 R3)', () => {
+    const status = statusDoJob(job([], { prontoMarcado: true }))
+    expect(statusParaConsultor(status, null, true).rotulo).toBe('Disponível para liberar')
   })
   it('stand by leva o motivo na dica; sem motivo, dica vazia', () => {
-    expect(statusParaConsultor(st('stand_by'), 'Cliente pediu pausa')).toEqual({
+    expect(statusParaConsultor(st('stand_by'), 'Cliente pediu pausa', false)).toEqual({
       rotulo: 'Stand by',
       dica: 'Cliente pediu pausa',
     })
-    expect(statusParaConsultor(st('stand_by'))).toEqual({ rotulo: 'Stand by', dica: '' })
+    expect(statusParaConsultor(st('stand_by'), undefined, true)).toEqual({ rotulo: 'Stand by', dica: '' })
   })
   it('ALC, siglas e "—" viram Em andamento, sem vazar a sigla', () => {
     for (const [tipo, codigo] of [
@@ -264,7 +282,7 @@ describe('statusParaConsultor (R7)', () => {
       ['em_producao', 'TRD/REV'],
       ['sem_etapas', '—'],
     ] as const) {
-      const r = statusParaConsultor(st(tipo, codigo))
+      const r = statusParaConsultor(st(tipo, codigo), null, false)
       expect(r).toEqual({ rotulo: 'Em andamento', dica: '' })
       expect(r.rotulo).not.toContain(codigo)
     }

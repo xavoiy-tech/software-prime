@@ -108,6 +108,7 @@ const job = (etapas: EtapaDaAlocacao[], o: Partial<JobDaAlocacao> = {}): JobDaAl
   cancelado: false,
   emStandBy: false,
   motivoStandBy: null,
+  prontoMarcado: false,
   etapas,
   itens: [item('i1')],
   ...o,
