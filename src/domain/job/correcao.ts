@@ -1,9 +1,9 @@
 /**
- * Correções (T-76, N-44): a "rodada de correção" (do tradutor e da editoração), "Pedir correção ao tradutor" e
- * "Desfazer correção".
+ * Correções (T-76, N-44; T-81, N-49): a "rodada de correção" (do tradutor e da editoração), "Pedir correção ao
+ * tradutor", "Desfazer correção" e "devolver para EDT" (quem confere a editoração).
  *
- * Fontes: docs/12 §2 "Correções"; spec gestao/tarefas/T-76.md (R1 a R5). Protótipo: `qExtras` l. 1547-1551,
- * `qdesfaz` l. 1656, `qvolta` l. 1659-1662, `antDe` l. 1541.
+ * Fontes: docs/12 §2 "Correções"; specs gestao/tarefas/T-76.md (R1 a R5) e T-81.md (R1 a R4). Protótipo: `qExtras`
+ * l. 1547-1551, `qdesfaz` l. 1656, `qvolta` l. 1659-1662, `antDe` l. 1541, `lrow` l. 737, `confErro` l. 1800.
  *
  * `planoDaRodada` e `planoDeDesfazer` são o espelho do que o banco fará (T-76, parte B). Toda etapa criada aqui é
  * sem custo (contrato para a T-85) e sem prazo: não há campo para nenhum dos dois.
@@ -18,8 +18,9 @@
 import { type EtapaParaAndamento, etapaAnteriorDoCodigo, etapaConcluida, type ParteParaAndamento } from '../andamento'
 import type { Perfil, PessoaEquipe } from '../equipe'
 import { ETAPA_REVISAO, ETAPA_TRADUCAO } from '../executores'
+import type { LinhaDaFila } from '../fila'
 import { executorPrincipal, type Resultado } from '../partes'
-import { etapaDividida } from '../trabalho'
+import { acoesDaParte, type ContextoDaAcao, etapaDividida, type ParteParaAcoes } from '../trabalho'
 
 export const ETAPA_EDITORACAO = 'EDT'
 export const ETAPA_CONFERENCIA_EDT = 'CONF EDT'
@@ -36,6 +37,16 @@ export const CONFIRMAR_DESFAZER_CORRECAO = 'Confirmar: desfazer correção'
 export const MSG_SALVE_ANTES_DA_CORRECAO = 'Salve as alterações antes'
 export const MSG_CORRECAO_CRIADA = 'Etapa de correção do tradutor criada'
 export const MSG_CORRECAO_DESFEITA = 'Correção desfeita'
+
+export const BOTAO_DEVOLVER_PARA_EDT = 'Correções a fazer → devolver para EDT'
+export const DICA_DEVOLVER_PARA_EDT = 'A conferência encontrou erros: volta para a editoração'
+export const CONFIRMAR_DEVOLVER_PARA_EDT = 'Confirmar: devolver para EDT'
+/** Sem o segundo clique neste prazo, o botão volta ao texto normal. */
+export const PRAZO_PARA_CONFIRMAR_MS = 5000
+
+/** `pedido` é o número como aparece na tela; `rodada`, a da nova editoração. */
+export const mensagemDeDevolvido = (pedido: string, rodada: number): string =>
+  `${pedido}: devolvido para EDT (${rodada}ª rodada)`
 
 export const MSG_CORRECAO_JA_ABERTA = 'Já há uma correção aberta para esta revisão. Use Desfazer correção.'
 export const MSG_SO_NA_REVISAO = 'A correção ao tradutor é pedida na revisão.'
@@ -209,6 +220,25 @@ export function podePedirCorrecaoAoTradutor(
   if (!plano.ok) return false
   const tradutorId = plano.valor.novas[0].executorId
   return pessoas.some((p) => p.id === tradutorId && p.tipo === 'EXT')
+}
+
+// ---------------------------------------------------------------------------
+// T-81 R1 e R2: o botão "devolver para EDT"
+
+/**
+ * Só na conferência da editoração em andamento e sem divisão (nem linha por documento, nem parte), e só para quem
+ * veria "Conferência concluída": o executor dono do serviço ou a coordenação na lista dele, fora de stand by.
+ * O que muda ao confirmar é `planoDaRodada(etapas, etapaId, 'edt')`.
+ */
+export function podeDevolverParaEdt(
+  etapa: Pick<EtapaDaCorrecao, 'etapaCod' | 'partes' | 'removida'>,
+  parte: ParteParaAcoes,
+  linha: Pick<LinhaDaFila, 'situacao' | 'linhaPorArquivo'>,
+  contexto: Omit<ContextoDaAcao, 'etapaRemovida'>,
+): boolean {
+  if (etapa.etapaCod !== ETAPA_CONFERENCIA_EDT || etapaDividida(etapa)) return false
+  if (linha.situacao !== 'em_andamento' || linha.linhaPorArquivo) return false
+  return acoesDaParte(parte, { ...contexto, etapaRemovida: etapa.removida ?? false }).concluir
 }
 
 // ---------------------------------------------------------------------------
