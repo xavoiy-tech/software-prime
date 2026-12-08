@@ -1,8 +1,23 @@
 import { NavLink, Outlet } from 'react-router'
 import { Sino } from '@/app/avisos/Sino'
 import { Botao, SeletorTema } from '@/app/ui'
+import { contarFollowUpsVencidos } from '@/domain/clientes'
+import { hoje } from '@/domain/diasUteis'
 import { abasDoPerfil } from '@/domain/menu'
 import { useAuth } from '@/lib/auth'
+import { useClientes } from '@/lib/clientes'
+
+/** Número na aba Clientes. Só monta para quem tem a aba; sem a leitura, ou com zero, não aparece. */
+function ContadorDeFollowUp() {
+  const clientes = useClientes()
+  const vencidos = contarFollowUpsVencidos(clientes.data ?? [], hoje())
+  if (vencidos === 0) return null
+  return (
+    <span className="aba-numero" title="Follow-ups vencidos">
+      {vencidos}
+    </span>
+  )
+}
 
 export function Shell() {
   const { pessoa, sair } = useAuth()
@@ -16,6 +31,7 @@ export function Shell() {
           {abas.map((a) => (
             <NavLink key={a.rota} to={a.rota} end={a.rota === '/'}>
               {a.nome}
+              {a.rota === '/clientes' && <ContadorDeFollowUp />}
             </NavLink>
           ))}
         </nav>

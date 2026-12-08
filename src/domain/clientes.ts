@@ -404,6 +404,18 @@ export function followUpAFazer(ultimo: DataISO | null, intervalo: number, diaDeH
   return t === 'atrasado' || t === 'hoje' || t === 'em-breve'
 }
 
+/** Número da aba Clientes (T-101): ativos com follow-up atrasado ou para hoje, sem os próximos 7 dias. */
+export function contarFollowUpsVencidos(
+  clientes: ReadonlyArray<{ ativo: boolean; followUpUltimo: DataISO | null; followUpDias: number }>,
+  diaDeHoje: DataISO,
+): number {
+  return clientes.filter((c) => {
+    if (!c.ativo) return false
+    const t = situacaoFollowUp(c.followUpUltimo, c.followUpDias, diaDeHoje).tipo
+    return t === 'atrasado' || t === 'hoje'
+  }).length
+}
+
 const plural = (n: number) => (n === 1 ? 'dia' : 'dias')
 
 /** "sem registro", "atrasado há N dias", "fazer hoje", "em N dias". */
