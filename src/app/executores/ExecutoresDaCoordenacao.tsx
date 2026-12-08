@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CadastroEquipe } from '@/app/equipe/CadastroEquipe'
 import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
-import { CampoSelecao } from '@/app/ui'
+import { CampoSelecao, Carregando } from '@/app/ui'
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import {
   abertosPorPessoa,
@@ -124,7 +124,7 @@ export function ExecutoresDaCoordenacao({ eu }: { eu: PessoaLogada }) {
           Não foi possível carregar o trabalho da equipe.
         </p>
       ) : !equipe ? (
-        <p className="nota">Carregando…</p>
+        <Carregando />
       ) : (
         <>
           <ResumoDaEquipe linhas={equipe.resumo} aoEscolher={escolher} />

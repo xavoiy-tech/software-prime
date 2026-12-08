@@ -1,7 +1,17 @@
 import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
-import { Botao, CaixaMarcar, CampoTexto, type Coluna, Etiqueta, Tabela, useAviso } from '@/app/ui'
+import {
+  Botao,
+  CaixaMarcar,
+  CampoTexto,
+  Carregando,
+  type Coluna,
+  Etiqueta,
+  FalhaAoCarregar,
+  Tabela,
+  useAviso,
+} from '@/app/ui'
 import {
   type ClienteCadastro,
   filtrarClientes,
@@ -79,8 +89,8 @@ export function Clientes() {
   if (pessoa && !permitido) return <Navigate to="/" replace />
   const consultas = [clientes, condicoes, formas, pessoas]
   // Só a falta do dado tira a tela (e a janela de cadastro junto); releitura que falha vira aviso (T-131).
-  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar os clientes.</p>
-  if (!todos || !condicoes.data || !formas.data || !pessoas.data) return null
+  if (falhouAoCarregar(consultas)) return <FalhaAoCarregar mensagem="Não foi possível carregar os clientes." />
+  if (!todos || !condicoes.data || !formas.data || !pessoas.data) return <Carregando />
 
   async function fizHoje(c: ClienteCadastro) {
     try {

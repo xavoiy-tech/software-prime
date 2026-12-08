@@ -1,7 +1,17 @@
 import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
-import { Botao, CaixaMarcar, CampoSelecao, CampoTexto, type Coluna, Etiqueta, Tabela } from '@/app/ui'
+import {
+  Botao,
+  CaixaMarcar,
+  CampoSelecao,
+  CampoTexto,
+  Carregando,
+  type Coluna,
+  Etiqueta,
+  FalhaAoCarregar,
+  Tabela,
+} from '@/app/ui'
 import {
   CATEGORIAS_EXTERNO,
   type CategoriaExterno,
@@ -66,8 +76,9 @@ export function Externos() {
   if (pessoa && !permitido) return <Navigate to="/" replace />
   const consultas = [externos, idiomas, etapas]
   // Só a falta do dado tira a tela (e a janela de cadastro junto); releitura que falha vira aviso (T-131).
-  if (falhouAoCarregar(consultas)) return <p className="erro">Não foi possível carregar os executores externos.</p>
-  if (!todos || !idiomas.data || !etapas.data) return null
+  if (falhouAoCarregar(consultas))
+    return <FalhaAoCarregar mensagem="Não foi possível carregar os executores externos." />
+  if (!todos || !idiomas.data || !etapas.data) return <Carregando />
 
   const podeEditar = pessoa?.perfil === 'coordenacao'
 

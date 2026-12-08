@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useRef, useState } from 'react'
-import { Botao, useAviso } from '@/app/ui'
+import { Botao, Carregando, useAviso } from '@/app/ui'
 import { hoje } from '@/domain/diasUteis'
 import {
   type AcaoDaCoordenacao,
@@ -81,7 +81,7 @@ export function FilaDaPessoa(props: Props) {
       </p>
     )
   }
-  if (!tarefas.data || !idiomas.data) return <p className="nota">Carregando…</p>
+  if (!tarefas.data || !idiomas.data) return <Carregando />
   return <Servicos {...props} resposta={tarefas.data} catalogo={idiomas.data} />
 }
 
