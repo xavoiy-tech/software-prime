@@ -196,7 +196,7 @@ export function jobDaLista(
     numero: e.numero,
     clienteNome: e.clienteNome,
     status,
-    statusSimples: statusParaConsultor(status, job.motivoStandBy),
+    statusSimples: statusParaConsultor(status, job.motivoStandBy, job.prontoMarcado),
     prazo: job.prazo,
     prazoHora: job.prazoHora,
     prazoTipo: e.prazoTipo,

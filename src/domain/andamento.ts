@@ -54,6 +54,8 @@ export interface JobParaAndamento {
   /** Existe período aberto em standby_periodos. */
   emStandBy: boolean
   motivoStandBy?: string | null
+  /** pronto_em preenchido: a coordenação clicou "Disponível para liberar" ou "Realizado" (T-84). */
+  prontoMarcado: boolean
 }
 
 export type TipoStatusJob = 'liberado' | 'cancelado' | 'stand_by' | 'a_alocar' | 'sem_etapas' | 'pronto' | 'em_producao'
@@ -167,7 +169,10 @@ function emAlocacao(etapas: readonly EtapaParaAndamento[]): boolean {
   return !etapas.every(etapaAlocada)
 }
 
-/** `stCode` (l.584), com o ALC de docs/05. */
+/**
+ * `stCode` (l.584), com o ALC de docs/05. Job sem etapas (interpretação, apostilamento) fica PRONTO quando a
+ * coordenação marca "Realizado" (T-84 R3).
+ */
 export function statusDoJob(job: JobParaAndamento): StatusJob {
   const sem = (codigo: string, tipo: TipoStatusJob): StatusJob => ({ codigo, tipo, etapasAtuais: [] })
   if (job.liberado) return sem('LIB', 'liberado')
@@ -176,7 +181,7 @@ export function statusDoJob(job: JobParaAndamento): StatusJob {
 
   const etapas = etapasVivas(job.etapas)
   if (emAlocacao(etapas)) return sem('ALC', 'a_alocar')
-  if (etapas.length === 0) return sem('—', 'sem_etapas')
+  if (etapas.length === 0) return job.prontoMarcado ? sem('PRONTO', 'pronto') : sem('—', 'sem_etapas')
   if (etapas.every(etapaConcluida)) return sem('PRONTO', 'pronto')
 
   const atuais = etapasAtuais(etapas)
@@ -190,8 +195,15 @@ export function statusDoJob(job: JobParaAndamento): StatusJob {
 // ---------------------------------------------------------------------------
 // R7: status que o consultor vê
 
-/** `comPill` (l.594): a fase interna (TRD, REV...) nunca aparece para o consultor. */
-export function statusParaConsultor(status: StatusJob, motivoStandBy?: string | null): StatusParaConsultor {
+/**
+ * `comPill` (l.594): a fase interna (TRD, REV...) nunca aparece para o consultor. "Disponível para liberar" só depois
+ * do clique da coordenação; antes dele, o job pronto continua "Em andamento" (T-84 R4).
+ */
+export function statusParaConsultor(
+  status: StatusJob,
+  motivoStandBy: string | null | undefined,
+  prontoMarcado: boolean,
+): StatusParaConsultor {
   switch (status.tipo) {
     case 'liberado':
       return { rotulo: 'Liberado', dica: '' }
@@ -200,7 +212,7 @@ export function statusParaConsultor(status: StatusJob, motivoStandBy?: string | 
     case 'stand_by':
       return { rotulo: 'Stand by', dica: motivoStandBy ?? '' }
     case 'pronto':
-      return { rotulo: 'Disponível para liberar', dica: '' }
+      return { rotulo: prontoMarcado ? 'Disponível para liberar' : 'Em andamento', dica: '' }
     default:
       return { rotulo: 'Em andamento', dica: '' }
   }

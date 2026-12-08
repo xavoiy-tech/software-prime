@@ -69,6 +69,7 @@ const job = (o: Partial<JobParaPainel> = {}): JobParaPainel => ({
   cancelado: false,
   emStandBy: false,
   motivoStandBy: null,
+  prontoMarcado: false,
   prazo: null,
   prazoHora: null,
   itens: [],
@@ -199,7 +200,17 @@ describe('Visão Geral: junção dos jobs', () => {
   it('une pelo id: valor e número dos indicadores, etapas e estado da leitura com etapas', () => {
     const indicador = job({ id: 'j1', numero: 10, total: 50_00, etapas: [], emStandBy: false })
     const { id, prazo, prazoHora, liberado, cancelado, itens } = indicador
-    const fila = { id, prazo, prazoHora, liberado, cancelado, itens, emStandBy: true, etapas: [etapa()] }
+    const fila = {
+      id,
+      prazo,
+      prazoHora,
+      liberado,
+      cancelado,
+      itens,
+      prontoMarcado: false,
+      emStandBy: true,
+      etapas: [etapa()],
+    }
     const r = juntarJobsDoPainel([indicador, job({ id: 'sem-par' })], [fila, { ...fila, id: 'outro' }])
     expect(r).toHaveLength(1)
     expect(r[0]).toMatchObject({ id: 'j1', numero: 10, total: 50_00, emStandBy: true })
@@ -294,6 +305,14 @@ describe('Próximos prazos', () => {
     expect(linha.statusParaConsultor.rotulo).toBe('Em andamento')
     expect(linha.executorIds).toEqual(['ana', 'bruna'])
     expect(linha.prazo.complemento).toBe('2d atraso')
+  })
+
+  it('job pronto só aparece "Disponível para liberar" depois do clique da coordenação', () => {
+    const etapas = [etapa({ partes: [parte({ executorId: 'ana', concluida: true })] })]
+    const rotulo = (prontoMarcado: boolean) =>
+      proximosPrazos([job({ etapas, prontoMarcado })], HOJE)[0].statusParaConsultor.rotulo
+    expect(rotulo(false)).toBe('Em andamento')
+    expect(rotulo(true)).toBe('Disponível para liberar')
   })
 
   it('rótulos "hoje" e "amanhã"', () => {

@@ -58,6 +58,7 @@ const job = (etapas: EtapaDaFila[], x: Partial<JobParaFila> = {}): JobParaFila =
   cancelado: false,
   emStandBy: false,
   motivoStandBy: null,
+  prontoMarcado: false,
   etapas,
   itens: [],
   ...x,
@@ -119,15 +120,15 @@ describe('jobDaLista', () => {
     expect(j.statusSimples.rotulo).toBe('Em andamento')
   })
 
-  it('tudo concluído: disponível para liberar', () => {
-    const j = jobDaLista(
-      entrada(job([etapa('e1', 1, 'TRD', [parte('p1', { executorId: 'x1', concluida: true })])])),
-      catalogo,
-      dia,
-    )
-    expect(j.disponivelParaLiberar).toBe(true)
-    expect(j.linhas[0].situacao).toBe('concluido')
-    expect(j.statusSimples.rotulo).toBe('Disponível para liberar')
+  it('tudo concluído: a coordenação vê pronto; o consultor só depois do clique (T-84 R4)', () => {
+    const etapas = [etapa('e1', 1, 'TRD', [parte('p1', { executorId: 'x1', concluida: true })])]
+    const antes = jobDaLista(entrada(job(etapas)), catalogo, dia)
+    expect(antes.disponivelParaLiberar).toBe(true)
+    expect(antes.linhas[0].situacao).toBe('concluido')
+    expect(antes.statusSimples.rotulo).toBe('Em andamento')
+
+    const depois = jobDaLista(entrada(job(etapas, { prontoMarcado: true })), catalogo, dia)
+    expect(depois.statusSimples.rotulo).toBe('Disponível para liberar')
   })
 
   it('vários itens: uma linha por item, só a primeira é "primeira"', () => {

@@ -159,6 +159,8 @@ export interface JobDaAlocacao {
   cancelado: boolean
   emStandBy: boolean
   motivoStandBy?: string | null
+  /** Clique "Disponível para liberar" ou "Realizado" já gravado (T-84). */
+  prontoMarcado: boolean
   /** `removida` = removida ou desfeita (como em leitura.ts). */
   etapas: readonly EtapaDaAlocacao[]
   itens: readonly ItemDaAlocacao[]
@@ -443,6 +445,7 @@ export function estadoParaAndamento(estado: EstadoDaAlocacao): JobParaAndamento 
     cancelado: estado.base.cancelado,
     emStandBy: estado.base.emStandBy,
     motivoStandBy: estado.base.motivoStandBy ?? null,
+    prontoMarcado: estado.base.prontoMarcado,
     etapas: [...vivas, ...estado.base.etapas.filter((e) => !ids.has(e.id))],
   }
 }

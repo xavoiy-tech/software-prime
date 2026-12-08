@@ -243,7 +243,7 @@ export function proximosPrazos(jobs: readonly JobParaPainel[], hoje: string, lim
     return {
       job,
       status,
-      statusParaConsultor: statusParaConsultor(status, job.motivoStandBy),
+      statusParaConsultor: statusParaConsultor(status, job.motivoStandBy, job.prontoMarcado),
       executorIds,
       prazo: rotuloPrazo({ data: job.prazo, hora: job.prazoHora, hoje, standBy: job.emStandBy }),
     }

@@ -32,6 +32,8 @@ export interface LinhaJob {
   prazo: string | null
   /** time do Postgres: 'HH:MM:SS'. */
   prazo_hora: string | null
+  /** Clique "Disponível para liberar" ou "Realizado" da coordenação (T-84). */
+  pronto_em: string | null
   liberado_em: string | null
   cancelado_em: string | null
   aprovacao_desfeita_em: string | null
@@ -313,6 +315,7 @@ export function jobParaFila(e: EntradaLeituraJob): JobParaFila {
     cancelado: e.job.cancelado_em !== null,
     emStandBy: e.emStandBy ?? false,
     motivoStandBy: e.motivoStandBy ?? null,
+    prontoMarcado: e.job.pronto_em !== null,
     etapas,
     itens,
   }
