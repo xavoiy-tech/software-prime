@@ -16,6 +16,8 @@
 // - Dias úteis pelo calendário do sistema (feriados nacionais e extras).
 // - O percentual da margem é sobre o valor dos mesmos jobs que entram na soma da margem; sem job pendente, é o
 //   "margem ÷ valor aprovado" do protótipo.
+// - A coluna "R$" das aprovações inclui o job em outra moeda já convertido, mas o "% R$" compara só reais com reais
+//   (o orçado não tem os orçamentos em outra moeda).
 
 import { type MesISO, mesDe, somarMeses, ultimoDiaDoMes } from './calendario'
 import { type Calendario, type DataISO, dataDeInstante, ehDiaUtil, somarDias, validarData } from './diasUteis'
@@ -41,6 +43,8 @@ export interface OrcamentoParaResumo {
 }
 
 export interface JobParaResumo {
+  /** Moeda do orçamento deste job. */
+  moeda: Moeda
   /** Valor do job em reais; nulo = job em outra moeda ainda sem valor em reais. */
   valorEmReais: Centavos | null
   /** Margem em reais (T-88 A); nula = ainda não dá para calcular. */
@@ -88,13 +92,17 @@ export function textoDoPercentual(pct: number | null): string {
 export type MetaLida = { ok: true; valor: Centavos | null } | { ok: false; mensagem: string }
 
 const META_INVALIDA = 'Informe a meta em reais.'
+/** R$ 1 bilhão: acima disso é erro de digitação, e a conta da projeção passaria do inteiro seguro. */
+const META_MAXIMA: Centavos = 100_000_000_000
 
 /** Texto do campo "Meta do mês": "125.000" → 12500000; vazio = sem meta (`valor` nulo). */
 export function lerMeta(texto: string): MetaLida {
   // `lerDecimalBR` aceita símbolo de qualquer moeda; a meta é só em reais.
   if (/US\$|CA\$|€/i.test(texto)) return { ok: false, mensagem: META_INVALIDA }
   try {
-    return { ok: true, valor: lerDecimalBR(texto, 2) }
+    const valor = lerDecimalBR(texto, 2)
+    if (valor !== null && valor > META_MAXIMA) return { ok: false, mensagem: META_INVALIDA }
+    return { ok: true, valor }
   } catch {
     return { ok: false, mensagem: META_INVALIDA }
   }
@@ -260,6 +268,7 @@ export function indicadoresDoResumo(entrada: {
 
 export interface TotaisDaTabela {
   orcamentos: Orcado
+  /** `pctValor`: aprovado sobre orçado, só dos orçamentos em reais. */
   aprovacoes: Aprovado & { pctQuantidade: number | null; pctValor: number | null }
   margem: {
     centavos: Centavos
@@ -276,6 +285,7 @@ export interface LinhaMensal extends TotaisDaTabela {
 function totais(orcamentos: readonly OrcamentoDatado[], jobs: readonly JobDatado[]): TotaisDaTabela {
   const orcado = somarOrcado(orcamentos)
   const aprovado = somarAprovado(jobs)
+  const aprovadoEmReais = somarAprovado(jobs.filter((j) => j.moeda === 'BRL')).centavos
   let margem = 0
   let valorComMargem = 0
   let semMargem = 0
@@ -291,7 +301,7 @@ function totais(orcamentos: readonly OrcamentoDatado[], jobs: readonly JobDatado
     aprovacoes: {
       ...aprovado,
       pctQuantidade: percentual(aprovado.quantidade, orcado.quantidade),
-      pctValor: percentual(aprovado.centavos, orcado.valor.centavos),
+      pctValor: percentual(aprovadoEmReais, orcado.valor.centavos),
     },
     margem: { centavos: margem, pct: percentual(margem, valorComMargem), semMargem },
   }

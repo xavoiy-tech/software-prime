@@ -30,6 +30,7 @@ function orcamento(dados: Partial<OrcamentoParaResumo> = {}): OrcamentoParaResum
 
 function job(dados: Partial<JobParaResumo> = {}): JobParaResumo {
   return {
+    moeda: 'BRL',
     valorEmReais: 100_000,
     margemEmReais: 40_000,
     aprovadoEm: '2026-11-10T15:00:00Z',
@@ -88,6 +89,13 @@ describe('lerMeta', () => {
 
   it('vazio é sem meta', () => {
     expect(lerMeta('  ')).toEqual({ ok: true, valor: null })
+  })
+
+  it('aceita até R$ 1 bilhão e recusa acima, para a projeção não quebrar', () => {
+    expect(lerMeta('1.000.000.000')).toEqual({ ok: true, valor: 100_000_000_000 })
+    expect(lerMeta('1.000.000.000,01')).toEqual({ ok: false, mensagem: 'Informe a meta em reais.' })
+    const diasUteis = { total: 23, passados: 23 }
+    expect(() => projecaoDoMes({ meta: 100_000_000_000, realizado: 0, diasUteis })).not.toThrow()
   })
 
   it('recusa negativo, texto, casas demais e outra moeda', () => {
@@ -247,6 +255,27 @@ describe('tabelaMensal', () => {
       aprovacoes: { quantidade: 2, centavos: 160_000, semValorEmReais: 0, pctQuantidade: 6667, pctValor: 4000 },
       margem: { centavos: 34_000, pct: 2125, semMargem: 0 },
     })
+  })
+
+  it('"% R$" compara só reais com reais: job em dólar recebido não entra no percentual', () => {
+    const orcamentos = [orcamento(), orcamento({ moeda: 'USD', total: 40_000 })]
+    // US$ 400,00 recebidos a 5,2000.
+    const emDolar = job({ moeda: 'USD', valorEmReais: 208_000 })
+    const { linhas, geral } = tabelaMensal({ ano: 2026, orcamentos, jobs: [job(), emDolar] })
+    for (const totais of [linhas[10], geral]) {
+      expect(totais?.aprovacoes).toMatchObject({
+        quantidade: 2,
+        centavos: 308_000,
+        pctQuantidade: 10_000,
+        pctValor: 10_000,
+      })
+    }
+    const antes = tabelaMensal({
+      ano: 2026,
+      orcamentos,
+      jobs: [job(), job({ moeda: 'USD', valorEmReais: null, margemEmReais: null })],
+    })
+    expect(antes.geral.aprovacoes.pctValor).toBe(10_000)
   })
 
   it('valor zero conta como aprovação de R$ 0,00', () => {
