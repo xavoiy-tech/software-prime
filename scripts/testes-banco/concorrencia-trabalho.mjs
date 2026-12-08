@@ -1,7 +1,7 @@
 // Teste de concorrência do trabalho da parte (T-78, plano §8) contra a HOMOLOGAÇÃO: npm run teste:concorrencia-trabalho
 // Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA na homologação:
-// gasta números de orçamento e de job, cria um cliente "T78 ...", eventos de trabalho e avisos "concluído" para a
-// coordenação de teste. Os jobs ficam com etapa concluída (não dá para desfazer a aprovação): no fim as partes passam
+// gasta números de orçamento e de job, cria um cliente "T78 ...", eventos de trabalho, avisos "concluído" para a
+// coordenação de teste e um aviso "disponível" para o executor de teste (K6, T-80). Os jobs ficam com etapa concluída (não dá para desfazer a aprovação): no fim as partes passam
 // para rls.coordenacao (rls.executor não pode ficar com parte: scripts/rls/casos/tabelas.mjs), os jobs são CANCELADOS
 // com o motivo "[TESTE] limpeza" e o cliente é DESATIVADO (nunca apaga). Fora do CI de PR; é passo obrigatório de
 // quem mexer nas funções do trabalho (docs/13 §3). O executor das partes e a trava do job (K4) usam uma sessão do
@@ -249,6 +249,25 @@ try {
   const esperado = fim.error ? 0 : 1
   confere(n5 === esperado && concluidas === esperado, `K5 misturado: ${n5} evento(s), ${concluidas} concluída(s)`)
   resumo.K5 = fim.error ? 'stand by venceu (conclusão recusada)' : 'conclusão veio antes do stand by'
+
+  // K6 (T-80). Duas chamadas de registrar_disponiveis ao mesmo tempo para o mesmo serviço: a trava do job as põe em
+  // fila e o executor recebe um aviso só.
+  const d = await novoJob(consultorId, executorId)
+  const k6 = await Promise.all(
+    [1, 2].map(() =>
+      coordenacao.rpc('registrar_disponiveis', {
+        p_job_id: d.jobId,
+        p_itens: [{ parte_id: d.parteId, documento: null }],
+      }),
+    ),
+  )
+  confere(
+    k6.every((r) => !r.error) && k6.reduce((n, r) => n + r.data, 0) === 1,
+    `K6 avisar ao mesmo tempo: ${msgs(k6)} ${JSON.stringify(k6.map((r) => r.data))}`,
+  )
+  const n6 = contar(`select count(*) from public.avisos where tipo = 'disp' and job_id = '${d.jobId}'`)
+  confere(n6 === 1, `K6 avisos "disponível": ${n6}, esperava 1`)
+  resumo.K6 = `${n6} aviso`
 } catch (e) {
   falhas.push(`erro inesperado: ${e.message}`)
 } finally {
