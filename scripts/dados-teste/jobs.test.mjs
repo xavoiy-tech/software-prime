@@ -247,6 +247,38 @@ describe('stand by (T-73)', () => {
   })
 })
 
+describe('TJ (T-75): jobs 113 e 114', () => {
+  const idiomaDe = (j) => itemDe(j, 'i1').destinos[0].idioma_destino
+
+  it('(13) juramentada de espanhol com a ASS por fazer e sem número de TJ', () => {
+    const j = porChave['job-13']
+    expect(itemDe(j, 'i1').servico).toBe('juramentada')
+    expect(idiomaDe(j)).toBe('es')
+    expect(j.tjs).toEqual([])
+    expect(j.etapas.find((e) => e.etapa_cod === 'TRD').partes[0].concluida_em).toBeNull()
+    expect(j.etapas.some((e) => e.etapa_cod === 'ASS')).toBe(true)
+  })
+
+  it('(14) um número por arquivo, do juramentado da ASS; semear de novo retira sem apagar', () => {
+    const j = porChave['job-14']
+    expect(j.tjs.map((t) => t.ordem)).toEqual(itemDe(j, 'i1').arquivos.map((_a, n) => n + 1))
+    const ass = j.etapas.find((e) => e.etapa_cod === 'ASS')
+    expect(j.tjs.every((t) => t.juramentado === ass.partes[0].executor)).toBe(true)
+    const l = linhasDoJob(j, IDS)
+    expect(l.tjs[0].destino_id).toBe(idDoOrcamento('orc-j14', 'd1'))
+    const sql = sqlDosJobs([l])
+    expect(sql).toMatch(/update public\.tjs set removido_em = now\(\)/)
+    expect(sql).not.toMatch(/\bdelete\b/i)
+  })
+
+  it('há juramentada de inglês com 3 arquivos sem TJ (job 102)', () => {
+    const j = porChave['job-02']
+    expect(idiomaDe(j)).toBe('en')
+    expect(itemDe(j, 'i1').arquivos).toHaveLength(3)
+    expect(j.tjs).toEqual([])
+  })
+})
+
 describe('SQL gerado', () => {
   it('uma transação, com o job desfeito antes e protegido por "se ainda não existe"', () => {
     const sql = sqlDosJobs(linhas())

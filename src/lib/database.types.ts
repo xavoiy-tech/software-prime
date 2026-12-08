@@ -809,6 +809,7 @@ export type Database = {
           raro_juramentada: boolean
           raro_simples: boolean
           sigla: string | null
+          tj_so_na_assinatura: boolean
         }
         ComputedFields: never
         Insert: {
@@ -826,6 +827,7 @@ export type Database = {
           raro_juramentada?: boolean
           raro_simples?: boolean
           sigla?: string | null
+          tj_so_na_assinatura?: boolean
         }
         Update: {
           alfabeto_latino?: boolean | null
@@ -842,6 +844,7 @@ export type Database = {
           raro_juramentada?: boolean
           raro_simples?: boolean
           sigla?: string | null
+          tj_so_na_assinatura?: boolean
         }
         Relationships: []
       }
@@ -2851,6 +2854,104 @@ export type Database = {
         }
         Relationships: []
       }
+      tjs: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          destino_id: string | null
+          folha_final: number | null
+          folha_inicial: number | null
+          id: string
+          item_id: string | null
+          juramentado_id: string | null
+          livro: string | null
+          numero: number
+          orcamento_id: string
+          ordem: number
+          removido_em: string | null
+          removido_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          destino_id?: string | null
+          folha_final?: number | null
+          folha_inicial?: number | null
+          id?: string
+          item_id?: string | null
+          juramentado_id?: string | null
+          livro?: string | null
+          numero: number
+          orcamento_id: string
+          ordem: number
+          removido_em?: string | null
+          removido_por?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          destino_id?: string | null
+          folha_final?: number | null
+          folha_inicial?: number | null
+          id?: string
+          item_id?: string | null
+          juramentado_id?: string | null
+          livro?: string | null
+          numero?: number
+          orcamento_id?: string
+          ordem?: number
+          removido_em?: string | null
+          removido_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tjs_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tjs_destino"
+            columns: ["destino_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_item_destinos"
+            referencedColumns: ["id", "item_id"]
+          },
+          {
+            foreignKeyName: "tjs_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_itens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tjs_juramentado_id_fkey"
+            columns: ["juramentado_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tjs_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tjs_removido_por_fkey"
+            columns: ["removido_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trabalho_eventos: {
         Row: {
           criado_em: string
@@ -3636,6 +3737,10 @@ export type Database = {
       salvar_pessoa_interna: {
         Args: { p_capacidades?: Json; p_pessoa: Json }
         Returns: string
+      }
+      salvar_tj: {
+        Args: { p_blocos: Json; p_job_id: string }
+        Returns: undefined
       }
       tem_perfil: {
         Args: { perfis: Database["public"]["Enums"]["perfil"][] }
