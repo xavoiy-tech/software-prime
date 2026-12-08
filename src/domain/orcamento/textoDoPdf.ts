@@ -7,10 +7,14 @@
 /** Setas sem desenho nas letras do PDF, trocadas pela seta simples. */
 const SETAS = /[⇢⇨➔➝➞➙⟶⭢]/g
 
+/** Espaço entre dois algarismos ("55 11 97323 2246"). */
+const ESPACO_ENTRE_ALGARISMOS = /(?<=\d) (?=\d)/g
+
 /**
- * Texto pronto para o PDF: setas tracejadas viram "→" e acentos escritos como letra + sinal (comuns em nomes de
- * arquivo vindos do Mac) viram a letra acentuada.
+ * Texto pronto para o PDF: setas tracejadas viram "→", acentos escritos como letra + sinal (comuns em nomes de
+ * arquivo vindos do Mac) viram a letra acentuada e o espaço entre algarismos vira inseparável (um telefone nunca
+ * se parte no fim da linha).
  */
 export function textoParaOPdf(texto: string): string {
-  return texto.normalize('NFC').replace(SETAS, '→')
+  return texto.normalize('NFC').replace(SETAS, '→').replace(ESPACO_ENTRE_ALGARISMOS, ' ')
 }

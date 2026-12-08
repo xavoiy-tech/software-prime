@@ -131,6 +131,23 @@ function trechoDoModelo(t: TrechoDoModelo): Trecho {
   return trecho(t.texto, estiloDoModelo(t))
 }
 
+/**
+ * Junta os trechos seguidos de mesmo estilo (o Word parte o texto em pedaços por motivos invisíveis, como em
+ * "55 11 " + "98565 6813"): assim o telefone fica inteiro e não se parte no fim da linha.
+ */
+function juntarTrechos(trechos: readonly TrechoDoModelo[]): TrechoDoModelo[] {
+  const juntos: TrechoDoModelo[] = []
+  for (const t of trechos) {
+    const anterior = juntos[juntos.length - 1]
+    const { texto: _a, ...estiloAnterior } = anterior ?? { texto: '' }
+    const { texto: _b, ...estilo } = t
+    if (anterior && JSON.stringify(estiloAnterior) === JSON.stringify(estilo))
+      juntos[juntos.length - 1] = { ...anterior, texto: anterior.texto + t.texto }
+    else juntos.push(t)
+  }
+  return juntos
+}
+
 /** Parágrafo do modelo: imagens em linha (no tamanho do modelo, cabendo na largura) e o texto. */
 function paragrafoDoModelo(p: ParagrafoDoModelo, largura: number): Content {
   const imagens: Content[] = p.imagens.map((img) => {
@@ -138,7 +155,7 @@ function paragrafoDoModelo(p: ParagrafoDoModelo, largura: number): Content {
     return { image: img.dataUrl, width: img.largura * escala, height: img.altura * escala, alignment: p.alinhamento }
   })
   const texto = p.trechos.length
-    ? paragrafo(p.trechos.map(trechoDoModelo), { alignment: p.alinhamento, lineHeight: 1.05 })
+    ? paragrafo(juntarTrechos(p.trechos).map(trechoDoModelo), { alignment: p.alinhamento, lineHeight: 1.05 })
     : imagens.length
       ? null
       : // Parágrafo vazio: a altura de uma linha na letra da marca do parágrafo.

@@ -12,6 +12,11 @@ describe('textoParaOPdf', () => {
     expect(textoParaOPdf(texto)).toBe(texto)
   })
 
+  it('telefone não se parte no fim da linha: espaço inseparável entre algarismos', () => {
+    expect(textoParaOPdf('WhatsApp: 55 11 97323 2246.')).toBe('WhatsApp: 55 11 97323 2246.')
+    expect(textoParaOPdf('2-3 dias úteis')).toBe('2-3 dias úteis')
+  })
+
   it('acento escrito como letra + sinal vira a letra acentuada', () => {
     const decomposto = 'certidão.pdf'
     expect(textoParaOPdf(decomposto)).toBe('certidão.pdf')
