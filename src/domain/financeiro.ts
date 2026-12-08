@@ -5,7 +5,7 @@
 // spec (gestao/tarefas/T-49.md) escolheu um padrão provisório, ele está indicado no comentário da função.
 
 import { mesDe, ultimoDiaDoMes } from './calendario'
-import { type DataISO, somarDias, validarData } from './diasUteis'
+import { type Calendario, type DataISO, ehDiaUtil, proximoDiaUtil, somarDias, validarData } from './diasUteis'
 import { aplicarPercentual, type Centavos, MOEDAS, type Moeda, somarValores, type Valor } from './dinheiro'
 import { formatarDinheiro } from './formato'
 
@@ -48,29 +48,31 @@ export function saldoDoJob(job: Pick<JobFinanceiro, 'ativo' | 'total' | 'pagamen
 }
 
 /**
- * R4. Vencimento do cliente em DIAS CORRIDOS (padrão provisório, pergunta 1 da T-49).
+ * R4. Vencimento do cliente: a contagem é em DIAS CORRIDOS (padrão provisório, pergunta 1 da T-49).
  * - "fora o mês": parte do último dia do mês da emissão e soma os dias (sem dias, vale 30).
  * - sem "fora o mês": emissão + dias; sem dias, vence na própria data.
+ * Se o resultado cair em sábado, domingo ou feriado, passa ao próximo dia útil (T-86 R5; docs/07 "Decisões").
  * Emissão vazia → null. Data inexistente (ex.: 31/02) lança erro.
  */
 export function vencimentoCliente(
   emissao: DataISO | null,
   { dias, foraOMes }: { dias: number | null; foraOMes: boolean },
+  cal: Calendario,
 ): DataISO | null {
   if (emissao === null || emissao === '') return null
   validarData(emissao)
-  if (foraOMes) return somarDias(ultimoDiaDoMes(mesDe(emissao)), dias || 30)
-  return somarDias(emissao, dias || 0)
+  const corrido = foraOMes ? somarDias(ultimoDiaDoMes(mesDe(emissao)), dias || 30) : somarDias(emissao, dias || 0)
+  return ehDiaUtil(corrido, cal) ? corrido : proximoDiaUtil(corrido, cal)
 }
 
 /**
  * Vencimento que vale para o job: o da nota, quando há nota; sem nota, só cliente pessoa física
  * ou "sem emissão" têm vencimento (R4 sobre a liberação); os demais ainda não têm.
  */
-export function vencimentoDoJob(job: JobFinanceiro): DataISO | null {
+export function vencimentoDoJob(job: JobFinanceiro, cal: Calendario): DataISO | null {
   if (job.nota) return job.nota.vencimento
   if (job.clientePessoaFisica || job.documentoFiscal === 'sem') {
-    return vencimentoCliente(job.liberadoEm, job.condicao)
+    return vencimentoCliente(job.liberadoEm, job.condicao, cal)
   }
   return null
 }
@@ -81,21 +83,27 @@ function vencidoOuAReceber(vencimento: DataISO | null, hoje: DataISO): SituacaoF
 
 /**
  * R2. Situação financeira, na ordem em que a primeira regra que servir vale:
- * 1) job não ativo ou total zero → null; 2) saldo zero → Pago; 3) antecipado → Aguardando pagamento;
- * 4 e 5) sem nota e pessoa física ou "sem emissão" → Em produção (não liberado) ou Vencido/A receber;
+ * 1) job não ativo ou total zero → null; 2) antecipado de PJ com nota ou invoice, com recebimento e ainda sem
+ * nota → A faturar, mesmo pago por inteiro e antes da liberação (T-86 R1 e D1; docs/12 §5 bug 21);
+ * 3) saldo zero → Pago; 4) antecipado → Aguardando pagamento;
+ * 5) sem nota e pessoa física ou "sem emissão" → Em produção (não liberado) ou Vencido/A receber;
  * 6) sem nota (PJ) → A faturar (liberado) ou Em produção; 7) com nota → Vencido ou A receber.
  * Stand by não entra na conta (padrão provisório, pergunta 6 da T-49).
  */
-export function situacaoFinanceira(job: JobFinanceiro, hoje: DataISO): SituacaoFinanceira | null {
+export function situacaoFinanceira(job: JobFinanceiro, hoje: DataISO, cal: Calendario): SituacaoFinanceira | null {
   validarData(hoje)
   if (!job.ativo || job.total.centavos === 0) return null
-  if (saldoDoJob(job) === 0) return 'Pago'
-  if (job.condicao.modo === 'antecipado') return 'Aguardando pagamento'
+  const saldo = saldoDoJob(job)
+  const antecipado = job.condicao.modo === 'antecipado'
+  const semEmissao = job.clientePessoaFisica || job.documentoFiscal === 'sem'
+  if (antecipado && !semEmissao && job.nota === null && job.pagamentos.length > 0) return 'A faturar'
+  if (saldo === 0) return 'Pago'
+  if (antecipado) return 'Aguardando pagamento'
   const liberado = job.liberadoEm !== null
   if (job.nota === null) {
-    if (job.clientePessoaFisica || job.documentoFiscal === 'sem') {
+    if (semEmissao) {
       if (!liberado) return 'Em produção'
-      return vencidoOuAReceber(vencimentoCliente(job.liberadoEm, job.condicao), hoje)
+      return vencidoOuAReceber(vencimentoCliente(job.liberadoEm, job.condicao, cal), hoje)
     }
     return liberado ? 'A faturar' : 'Em produção'
   }
@@ -108,16 +116,16 @@ export function situacaoFinanceira(job: JobFinanceiro, hoje: DataISO): SituacaoF
  * (decisão de 07/12/2026, docs/07 "Arquivo"; docs/12 §5 item 20).
  * Ficam fora: A faturar, não liberado e job não ativo.
  */
-export function jobEstaNoArquivo(job: JobFinanceiro, hoje: DataISO): boolean {
-  const situacao = situacaoFinanceira(job, hoje)
+export function jobEstaNoArquivo(job: JobFinanceiro, hoje: DataISO, cal: Calendario): boolean {
+  const situacao = situacaoFinanceira(job, hoje, cal)
   if (!job.ativo || job.liberadoEm === null) return false
   if (job.total.centavos === 0) return true
   return situacao !== null && situacao !== 'A faturar'
 }
 
 /** R3. "Liberados" da aba Orçamentos: job ativo, liberado e fora do Arquivo (inclui A faturar). */
-export function jobEstaEmLiberados(job: JobFinanceiro, hoje: DataISO): boolean {
-  return job.ativo && job.liberadoEm !== null && !jobEstaNoArquivo(job, hoje)
+export function jobEstaEmLiberados(job: JobFinanceiro, hoje: DataISO, cal: Calendario): boolean {
+  return job.ativo && job.liberadoEm !== null && !jobEstaNoArquivo(job, hoje, cal)
 }
 
 export interface EntradaPrevisao {
@@ -136,15 +144,15 @@ export interface EntradaPrevisao {
  * aprovação; senão base = prazo (ou hoje) e, no modo mensal, fim do mês da base + dias (padrão 30), nos
  * demais, R4 sobre a base. Valor de dias 0 ou vazio no mensal vale 30 (pergunta 7 da T-49).
  */
-export function previsaoRecebimento(entrada: EntradaPrevisao, hoje: DataISO): DataISO | null {
+export function previsaoRecebimento(entrada: EntradaPrevisao, hoje: DataISO, cal: Calendario): DataISO | null {
   validarData(hoje)
   if (entrada.manual) return entrada.manual
   if (entrada.vencimentoNota) return entrada.vencimentoNota
   const { condicao } = entrada
   if (condicao.modo === 'antecipado') return entrada.aprovadoEm
   const base = entrada.prazo || hoje
-  if (condicao.modo === 'mensal') return vencimentoCliente(base, { dias: condicao.dias, foraOMes: true })
-  return vencimentoCliente(base, { dias: condicao.dias, foraOMes: condicao.foraOMes })
+  if (condicao.modo === 'mensal') return vencimentoCliente(base, { dias: condicao.dias, foraOMes: true }, cal)
+  return vencimentoCliente(base, { dias: condicao.dias, foraOMes: condicao.foraOMes }, cal)
 }
 
 /** R5. A previsão só é gravada quando difere da automática; igual (ou vazia) → null. */
