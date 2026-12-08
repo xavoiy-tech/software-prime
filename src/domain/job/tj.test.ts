@@ -188,8 +188,7 @@ describe('quantidade de TJs (R2)', () => {
     expect(quantidadeDeTjs(itens, 1)).toBe(3)
   })
 
-  it('documentos previstos valem quando não há outra contagem; zero ou nada vale 1', () => {
-    expect(quantidadeDeTjs([{ ...itemTj('i1', 'pt', ['en']), documentosPrevistos: 4 }], 0)).toBe(4)
+  it('zero ou nada vale 1', () => {
     expect(quantidadeDeTjs([itemTj('i1', 'pt', ['en'], { quantidadeArquivos: 0 })], 0)).toBe(1)
     expect(quantidadeDeTjs([itemTj('i1', 'pt', ['en'])], 0)).toBe(1)
   })

@@ -36,8 +36,6 @@ export interface ItemDoTj {
   item: ItemOrcamento
   /** Destinos gravados do item, na ordem: o TJ é guardado pelo id do destino. */
   destinos: readonly { id: string; idioma: string | null }[]
-  /** Documentos previstos de um orçamento prévio, quando houver. */
-  documentosPrevistos?: number | null
 }
 
 export interface BlocoDeTj {
@@ -105,12 +103,11 @@ interface ArquivosDoBloco {
 }
 
 /** `itens` já com a herança dos "+ idioma" de origem aplicada. */
-function arquivosDoItemTj(itens: readonly ItemOrcamento[], previstos: number | null, n: number) {
-  const it = itens[n]!
+function arquivosDoItemTj(it: ItemOrcamento): ArquivosDoBloco {
   const informada = inteiroPositivo(it.quantidadeArquivos)
   if (informada !== null) return { quantidade: informada, nomes: [...it.nomesArquivos] }
   if (it.nomesArquivos.length > 0) return { quantidade: it.nomesArquivos.length, nomes: [...it.nomesArquivos] }
-  return { quantidade: inteiroPositivo(previstos) ?? 1, nomes: [] }
+  return { quantidade: 1, nomes: [] }
 }
 
 /** De onde o item tira os arquivos quando não tem os seus: o principal ("+ idioma") ou o bloco anterior. */
@@ -127,9 +124,9 @@ function itemDeOndeHerda(itens: readonly ItemOrcamento[], n: number): number | n
 function arquivosDosItens(entrada: readonly ItemDoTj[]): ArquivosDoBloco[] {
   const itens = aplicarHeranca(entrada.map((e) => e.item))
   const saida: ArquivosDoBloco[] = []
-  itens.forEach((_, n) => {
+  itens.forEach((it, n) => {
     const fonte = itemDeOndeHerda(itens, n)
-    saida.push(fonte === null ? arquivosDoItemTj(itens, entrada[n]!.documentosPrevistos ?? null, n) : saida[fonte]!)
+    saida.push(fonte === null ? arquivosDoItemTj(it) : saida[fonte]!)
   })
   return saida
 }
