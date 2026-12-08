@@ -9,13 +9,9 @@ O chat anterior acabou porque a cota de créditos esgotou: **gaste pouco** (agen
 2. Os agentes do chat antigo não passam para o novo. Um só gerente por vez: não retomar chats anteriores.
 
 ## Onde parou
-**Nada rodando, nada sem salvar.** Integradas: até a T-101 (PR #93), mais as partes sem banco T-75 A (#96), T-76 A (#97), T-80 A (#95), T-81 A (#99) e T-83 A1 (#98).
+**Nada rodando, nada sem salvar.** Integradas: até a T-102 (PR #94, "Ver como"), mais as partes sem banco T-75 A (#96), T-76 A (#97), T-80 A (#95), T-81 A (#99) e T-83 A1 (#98).
 
-**Dois PRs abertos, revisados, esperando só o "Libero" do desenvolvedor** (perguntado, ainda sem resposta; ele não liberou adiantado):
-1. #94, T-102 ("Ver como"): https://pr-94-prime-sistema.prime-sistema.workers.dev
-2. #100, T-10 (aviso de tela com falha): https://pr-100-prime-sistema.prime-sistema.workers.dev
-
-Integrar o #94 primeiro. Depois `gh pr update-branch 100`; há conflito em `src/lib/word/gerarWord.ts` (a solução está na nota da T-10; quem resolve é o executor). Conferir `npm.cmd run pr -- situacao 100` (a última verificação ainda rodava).
+**Um PR aberto:** #100, T-10 (aviso de tela com falha). Já revisado, liberado pelo desenvolvedor em 08/12 e sem conflito; falta só a verificação automática terminar. Rodar `npm.cmd run pr -- integrar 100`, voltar a T-10 para planejada (restam cópia de segurança e registro de erros) e publicar.
 
 Depois disso não há mais nada livre sem o banco de teste ou sem decisão.
 
@@ -26,7 +22,7 @@ Depois disso não há mais nada livre sem o banco de teste ou sem decisão.
 ## Reunião com a Fernanda (2ª rodada): ainda não aconteceu
 - **Até ela, não mexer no banco de homologação** (sem migração nem dados de teste).
 - Perguntas: `gestao/perguntas/Prime_perguntas_Fernanda_rodada_2_atualizado.docx` (28, com 7C TJ, 7D correção e 8F PDF; o sem "atualizado" é o antigo). Roteiro: `gestao/perguntas/Prime_roteiro_teste_Fernanda.docx` (não cobre Calendário, Arquivo nem o menu novo).
-- Link para mostrar: o do #94 acima. Logins `teste.*` na homologação.
+- Link para mostrar (já com o "Ver como"): https://pr-100-prime-sistema.prime-sistema.workers.dev . Logins `teste.*` na homologação.
 - Dúvida nova que **trave** ou gere retrabalho vai nesse Word e na T-35 (editar o .docx com script Node e `fflate`).
 - Depois da reunião: registrar as respostas na T-35, destravar as tarefas e rodar `npm.cmd run dados-teste -- --so externos` (exemplos em € e CA$).
 
@@ -58,4 +54,4 @@ Não é programador. Português simples, 1 a 4 linhas, só impacto no negócio e
 - Nada publicado em produção: faltam as migrações desde a Fase 1, a função `logins` + segredos e o deploy. **Banco antes da tela** (T-79 B: sem a coluna nova, os números de carga somem para os executores). Pelas moedas novas, pedir à equipe que recarregue o sistema (F5). Antes de usar em produção: T-129 e a cópia de segurança (T-10).
 - Telas a conferir na T-31 (`npm.cmd run dev:homologacao`), incluindo "Reabrir" do Arquivo e a troca de dia no Calendário, nunca testados clicando.
 - Ações futuras do desenvolvedor: T-07 (endereço próprio), T-21 (ajustes de escopo).
-- Há muitas worktrees antigas em `.claude/worktrees/`: limpar quando nada estiver rodando, só as de tarefas concluídas (manter as dos PRs #94 e #100).
+- Há muitas worktrees antigas em `.claude/worktrees/`: limpar quando nada estiver rodando, só as de tarefas concluídas (manter a do PR #100 até ele entrar).
