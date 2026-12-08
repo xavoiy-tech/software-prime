@@ -1,8 +1,10 @@
 import type { Session } from '@supabase/supabase-js'
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { podeUsarVerComo } from '@/domain/verComo'
 import { acompanharCadastro, type Cadastro } from './cadastro'
 import { supabase, usuarioParaEmail } from './supabase'
+import { desligarVerComo, ligarVerComo } from './verComo'
 
 export type Perfil = 'coordenacao' | 'comercial' | 'financeiro' | 'executor'
 
@@ -15,7 +17,18 @@ export interface PessoaLogada {
 interface AuthState {
   carregando: boolean
   session: Session | null
+  /**
+   * Pessoa EFETIVA da interface: a vista no "Ver como" (T-102), se houver; senão, quem está logado. Menu, telas,
+   * sino e "Meus serviços" usam esta. As permissões continuam sendo as do login (RLS).
+   */
   pessoa: PessoaLogada | null
+  /** Quem está logado de verdade (o perfil real decide quem pode usar o "Ver como"). */
+  eu: PessoaLogada | null
+  /** Pessoa vista no "Ver como"; null fora do modo. */
+  verComo: PessoaLogada | null
+  /** Liga o modo vendo como `p` (só para a coordenação real; para os demais não faz nada). */
+  entrarVerComo: (p: PessoaLogada) => void
+  sairVerComo: () => void
   /** Situação da leitura do cadastro; só com `lido` e sem `pessoa` o acesso está inativo. */
   cadastro: Cadastro<PessoaLogada>['estado']
   tentarDeNovo: () => void
@@ -34,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Login cuja pessoa já foi lida: para ele, falha de releitura não derruba a tela. */
   const loginLido = useRef<string | null>(null)
   const releitura = useRef<() => void>(() => {})
+  const [verComo, setVerComo] = useState<{ userId: string; pessoa: PessoaLogada } | null>(null)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -95,7 +109,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Antes da primeira resposta (inclusive no instante entre entrar e começar a ler) é carregamento.
   const atual: Cadastro<PessoaLogada> =
     session && leitura?.userId === session.user.id ? leitura.cadastro : { estado: 'carregando' }
-  const pessoa = atual.estado === 'lido' ? atual.pessoa : null
+  const eu = atual.estado === 'lido' ? atual.pessoa : null
+
+  // "Ver como" (T-102): só vale para o mesmo login e enquanto ele for coordenação. Trocar de login, sair, perder o
+  // cadastro ou o perfil de coordenação desfaz o modo na hora; recarregar a página também (fica só na memória).
+  const verComoValido =
+    verComo && session && verComo.userId === session.user.id && podeUsarVerComo(eu?.perfil) ? verComo.pessoa : null
+  const pessoa = verComoValido ?? eu
+
+  // O bloqueio de gravação acompanha o modo. Ao entrar ele é ligado antes de mudar a tela (em `entrarVerComo`);
+  // ao sair, só é desligado depois que a tela já voltou ao normal.
+  // Modo que deixou de valer é descartado de vez: não volta se o cadastro for relido depois.
+  useEffect(() => {
+    if (verComoValido) {
+      ligarVerComo()
+      return
+    }
+    desligarVerComo()
+    setVerComo(null)
+  }, [verComoValido])
+
+  function entrarVerComo(p: PessoaLogada) {
+    if (!session || !podeUsarVerComo(eu?.perfil)) return
+    ligarVerComo()
+    setVerComo({ userId: session.user.id, pessoa: p })
+  }
+
+  function sairVerComo() {
+    setVerComo(null)
+  }
 
   function tentarDeNovo() {
     if (!session) return
@@ -112,10 +154,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function sair() {
+    setVerComo(null)
     await supabase.auth.signOut()
   }
 
-  const valor = { carregando, session, pessoa, cadastro: atual.estado, tentarDeNovo, entrar, sair }
+  const valor = {
+    carregando,
+    session,
+    pessoa,
+    eu,
+    verComo: verComoValido,
+    entrarVerComo,
+    sairVerComo,
+    cadastro: atual.estado,
+    tentarDeNovo,
+    entrar,
+    sair,
+  }
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>
 }
 

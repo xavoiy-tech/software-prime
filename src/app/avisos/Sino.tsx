@@ -6,12 +6,16 @@ import { avisoLevaAosServicos } from '@/domain/job/meusServicos'
 import type { PessoaLogada } from '@/lib/auth'
 import { useAvisos, useAvisosEmTempoReal, useContadorAvisos, useMarcarLidos } from '@/lib/avisos'
 
-/** Sino da barra de cima: mostra quantos avisos novos há e abre a lista (protótipo `updBell` e `avisosForm`). */
-export function Sino({ pessoa }: { pessoa: PessoaLogada }) {
+/**
+ * Sino da barra de cima: mostra quantos avisos novos há e abre a lista (protótipo `updBell` e `avisosForm`).
+ * `verComo`: a pessoa é a vista no "Ver como" (T-102): o número sai da lista dela e nada é marcado como lido.
+ */
+export function Sino({ pessoa, verComo = false }: { pessoa: PessoaLogada; verComo?: boolean }) {
   const [aberta, setAberta] = useState(false)
   useAvisosEmTempoReal(pessoa.id)
-  const contador = useContadorAvisos()
-  const novos = contador.data ?? 0
+  const contador = useContadorAvisos(pessoa.id, !verComo)
+  const listaVista = useAvisos(pessoa.id, verComo, true)
+  const novos = verComo ? contarNaoLidos(listaVista.data ?? []) : (contador.data ?? 0)
   const rotulo = rotuloContador(novos)
 
   return (
@@ -37,14 +41,24 @@ export function Sino({ pessoa }: { pessoa: PessoaLogada }) {
         </svg>
         {rotulo && <span className="sino-n">{rotulo}</span>}
       </button>
-      {aberta && <ListaAvisos pessoa={pessoa} novos={novos} aoFechar={() => setAberta(false)} />}
+      {aberta && <ListaAvisos pessoa={pessoa} novos={novos} verComo={verComo} aoFechar={() => setAberta(false)} />}
     </>
   )
 }
 
-function ListaAvisos({ pessoa, novos, aoFechar }: { pessoa: PessoaLogada; novos: number; aoFechar: () => void }) {
-  const avisos = useAvisos(true)
-  const marcar = useMarcarLidos()
+function ListaAvisos({
+  pessoa,
+  novos,
+  verComo,
+  aoFechar,
+}: {
+  pessoa: PessoaLogada
+  novos: number
+  verComo: boolean
+  aoFechar: () => void
+}) {
+  const avisos = useAvisos(pessoa.id, true, verComo)
+  const marcar = useMarcarLidos(pessoa.id)
   const navegar = useNavigate()
   const lista = avisos.data ?? []
   const agora = new Date()
@@ -91,7 +105,8 @@ function ListaAvisos({ pessoa, novos, aoFechar }: { pessoa: PessoaLogada; novos:
                   <Botao
                     tamanho="pequeno"
                     onClick={() => {
-                      if (novo) marcar.mutate([a.id])
+                      // No "Ver como" o "Ver" só navega: nada é marcado como lido.
+                      if (novo && !verComo) marcar.mutate([a.id])
                       aoFechar()
                       navegar('/executores')
                     }}
@@ -99,12 +114,14 @@ function ListaAvisos({ pessoa, novos, aoFechar }: { pessoa: PessoaLogada; novos:
                     Ver
                   </Botao>
                 )}
-                {novo ? (
-                  <Botao tamanho="pequeno" disabled={marcar.isPending} onClick={() => marcar.mutate([a.id])}>
-                    Marcar como lido
-                  </Botao>
-                ) : (
+                {!novo ? (
                   <span className="nota">lido</span>
+                ) : (
+                  !verComo && (
+                    <Botao tamanho="pequeno" disabled={marcar.isPending} onClick={() => marcar.mutate([a.id])}>
+                      Marcar como lido
+                    </Botao>
+                  )
                 )}
               </li>
             )
@@ -116,14 +133,16 @@ function ListaAvisos({ pessoa, novos, aoFechar }: { pessoa: PessoaLogada; novos:
           Não foi possível marcar como lido. Tente de novo.
         </p>
       )}
-      <div className="acoes">
-        <Botao
-          disabled={(contarNaoLidos(lista) === 0 && novos === 0) || marcar.isPending}
-          onClick={() => marcar.mutate(undefined)}
-        >
-          Marcar todos como lidos
-        </Botao>
-      </div>
+      {!verComo && (
+        <div className="acoes">
+          <Botao
+            disabled={(contarNaoLidos(lista) === 0 && novos === 0) || marcar.isPending}
+            onClick={() => marcar.mutate(undefined)}
+          >
+            Marcar todos como lidos
+          </Botao>
+        </div>
+      )}
     </Janela>
   )
 }

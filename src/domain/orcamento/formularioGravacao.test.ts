@@ -345,6 +345,12 @@ describe('erros da gravação (R28, R29)', () => {
     expect(r).toEqual({ mensagem: FRASE_JA_SALVO, alteradoPorOutraPessoa: false })
   })
 
+  it('bloqueio do "Ver como" (do banco ou já traduzido) mostra a frase do modo', () => {
+    const esperado = { mensagem: 'Modo Ver como: nada é salvo.', alteradoPorOutraPessoa: false }
+    expect(traduzirErroDaGravacao({ code: 'VER_COMO', message: 'x' }, false)).toEqual(esperado)
+    expect(traduzirErroDaGravacao({ codigo: 'VER_COMO', message: 'x' }, false)).toEqual(esperado)
+  })
+
   it('erro que chega depois do sucesso não aparece', () => {
     expect(traduzirErroDaGravacao({ code: 'PT409', message: FRASE_JA_SALVO }, true).mensagem).toBeNull()
   })
