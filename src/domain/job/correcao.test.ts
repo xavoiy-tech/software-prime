@@ -6,11 +6,13 @@ import {
   CONFIRMAR_DEVOLVER_PARA_EDT,
   type ContextoDaCorrecao,
   DICA_DEVOLVER_PARA_EDT,
+  MSG_CONFERENCIA_JA_DEVOLVIDA,
   MSG_CORRECAO_COM_CONCLUSAO,
   MSG_CORRECAO_JA_ABERTA,
   MSG_ETAPA_DIVIDIDA,
   MSG_ETAPA_JA_CONCLUIDA,
   MSG_ETAPA_NAO_ENCONTRADA,
+  MSG_HA_CORRECAO_MAIS_NOVA,
   MSG_NAO_E_CORRECAO,
   MSG_SEM_TRADUCAO_ANTES,
   MSG_SO_NA_CONFERENCIA,
@@ -334,6 +336,13 @@ describe('rodada de EDT (R4)', () => {
   it('só na conferência', () => {
     expect(planoDaRodada(jobEdt(), 'edt', 'edt')).toEqual({ ok: false, erro: MSG_SO_NA_CONFERENCIA })
   })
+
+  it('conferência desmarcada com a editoração 2ª aberta: recusa com a mensagem da conferência', () => {
+    const depois = pedir(jobEdt(), 'conf', ['edt2', 'conf2'], 'edt').map((e) =>
+      e.id === 'conf' ? { ...e, partes: e.partes.map((p) => ({ ...p, concluida: false })) } : e,
+    )
+    expect(planoDaRodada(depois, 'conf', 'edt')).toEqual({ ok: false, erro: MSG_CONFERENCIA_JA_DEVOLVIDA })
+  })
 })
 
 describe('botão "devolver para EDT" (T-81 R1, R2)', () => {
@@ -504,11 +513,20 @@ describe('desfazer correção (R5)', () => {
 
   it('com duas rodadas, desfaz só a segunda; a primeira só depois', () => {
     const duas = pedir(comCorrecao(), 'rev2', ['trd3', 'rev3'])
-    expect(planoDeDesfazer(duas, 'trd2')).toEqual({ ok: false, erro: MSG_CORRECAO_COM_CONCLUSAO })
+    expect(planoDeDesfazer(duas, 'trd2')).toEqual({ ok: false, erro: MSG_HA_CORRECAO_MAIS_NOVA })
     const plano = valor(planoDeDesfazer(duas, 'trd3'))
     expect(plano.removidas).toEqual(['trd3', 'rev3'])
     expect(plano.pedinte.etapaId).toBe('rev2')
     const uma = aplicarDesfazer(duas, plano)
     expect(valor(planoDeDesfazer(uma, 'trd2')).removidas).toEqual(['trd2', 'rev2'])
+  })
+
+  it('não solta a rodada mais nova, nem com a 2ª revisão desmarcada', () => {
+    // A segunda correção é pedida na 2ª revisão antes de a primeira ser entregue, e a 2ª revisão é desmarcada.
+    const duas = pedir(comCorrecao(), 'rev2', ['trd3', 'rev3']).map((e) =>
+      e.id === 'rev2' ? { ...e, partes: e.partes.map((p) => ({ ...p, concluida: false })) } : e,
+    )
+    expect(planoDeDesfazer(duas, 'trd2')).toEqual({ ok: false, erro: MSG_HA_CORRECAO_MAIS_NOVA })
+    expect(valor(planoDeDesfazer(duas, 'trd3')).removidas).toEqual(['trd3', 'rev3'])
   })
 })
