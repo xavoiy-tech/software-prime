@@ -7,14 +7,14 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm run
 2. Os agentes do chat antigo não passam para o novo. Um só gerente por vez: não retomar chats anteriores.
 
 ## Onde parou
-**Nada rodando, nenhum PR aberto, nada sem salvar.** O desenvolvedor aposentou o chat anterior por escolha dele. Integradas nesse chat: T-130, T-131, T-132, T-133, T-128, T-99 (Calendário) e T-100 (Arquivo). Nada foi iniciado depois disso.
+Integradas: T-130, T-131, T-132, T-133, T-128, T-99 (Calendário), T-100 (Arquivo) e T-101 (menu por perfil, PR #93, 08/12).
 
-**Próximo passo: T-101** (menu final por perfil, página inicial, mensagens de carregamento; sem banco). Esperava o Calendário e o Arquivo entrarem, o que já aconteceu. Ainda sem spec.
+**Próximo passo: T-102** ("Ver como"): planejar; se o plano pedir mudança no banco, a execução espera a reunião. T-103 espera a pergunta 15 e a T-10.
 
 ## Reunião com a Fernanda (2ª rodada): ainda não aconteceu
 - Confirmado pelo desenvolvedor em 07/12. **Até ela, não mexer no banco de homologação** (sem migração nem dados de teste).
 - Perguntas: `gestao/perguntas/Prime_perguntas_Fernanda_rodada_2_atualizado.docx` (25 perguntas; o sem "atualizado" é o antigo). Roteiro: `gestao/perguntas/Prime_roteiro_teste_Fernanda.docx` (não cobre Calendário nem Arquivo).
-- Link para mostrar: https://pr-92-prime-sistema.prime-sistema.workers.dev (tem Calendário e Arquivo). Logins `teste.*` na homologação.
+- Link para mostrar: https://pr-93-prime-sistema.prime-sistema.workers.dev (tem Calendário, Arquivo e o menu novo). Logins `teste.*` na homologação.
 - Dúvidas novas que **travem** ou gerem retrabalho vão nesse Word (pedido dele) e na T-35; editar o .docx com script Node e `fflate`, não `.ps1`. As perguntas menores da T-99 e da T-100 ficaram só nas specs (valem os padrões provisórios).
 - Depois da reunião: registrar as respostas na T-35, destravar as tarefas e rodar `npm.cmd run dados-teste -- --so externos` (exemplos em € e CA$).
 
