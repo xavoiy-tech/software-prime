@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ehModeloWord, ehTipoChavePix, type ModeloWord, type TipoChavePix } from '@/domain/configuracao'
 import { type Centavos, deNumericBanco, ehMoeda, type Moeda, paraNumericBanco } from '@/domain/dinheiro'
+import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from './supabase'
 
 // Consultas e gravações das configurações da empresa (T-14). Valida em src/domain/configuracao.ts;
@@ -90,6 +91,7 @@ const paraColuna = (escala2: number | null): number | null =>
 
 /** Mensagem para a tela. Erro de regra do banco já vem em português; o resto é genérico. */
 export function mensagemDeErroConfiguracao(erro: unknown): string {
+  if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
   const e = erro as { code?: string; message?: string } | null
   if (e?.code === 'P0001' && e.message) return e.message
   if (e?.code === '42501') return 'Só a coordenação pode alterar as configurações.'

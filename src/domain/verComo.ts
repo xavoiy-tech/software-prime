@@ -99,9 +99,11 @@ function decodificar(s: string): string {
   }
 }
 
-/** Erro devolvido pelo bloqueio (no formato do erro do banco: `code`). */
+/** Erro devolvido pelo bloqueio: o do banco (`code`) ou o já traduzido das funções do orçamento (`codigo`). */
 export function ehBloqueioDoVerComo(erro: unknown): boolean {
-  return typeof erro === 'object' && erro !== null && (erro as { code?: unknown }).code === CODIGO_VER_COMO
+  if (typeof erro !== 'object' || erro === null) return false
+  const e = erro as { code?: unknown; codigo?: unknown }
+  return e.code === CODIGO_VER_COMO || e.codigo === CODIGO_VER_COMO
 }
 
 /** Só quem É coordenação (perfil real do login, não o perfil visto) usa o "Ver como". */

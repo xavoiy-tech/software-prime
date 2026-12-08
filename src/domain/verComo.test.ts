@@ -103,6 +103,7 @@ describe('listas de funções', () => {
 describe('erro do bloqueio', () => {
   it('reconhece o código do bloqueio', () => {
     expect(ehBloqueioDoVerComo({ code: CODIGO_VER_COMO, message: 'x', details: null, hint: null })).toBe(true)
+    expect(ehBloqueioDoVerComo({ codigo: CODIGO_VER_COMO, message: 'x' })).toBe(true)
   })
   it('outros códigos e valores não', () => {
     expect(ehBloqueioDoVerComo({ code: '42501' })).toBe(false)

@@ -8,6 +8,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { ModeloWord } from '@/domain/configuracao'
 import type { AvisoDoWord, ConteudoDoWord } from '@/domain/orcamento/conteudoWord'
+import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from '../supabase'
 import { ErroDoWord, FALHA_AO_GERAR } from './erros'
 import { dimensoesDaImagem } from './imagem'
@@ -84,7 +85,8 @@ export async function gerarWord(qc: QueryClient, p: PedidoDoWord): Promise<Aviso
     p_numero_impresso: p.conteudo.numero,
     p_nome_arquivo: p.nomeArquivo,
   })
-  if (error) throw new ErroDoWord(FALHA_AO_GERAR)
+  // No "Ver como" o registro é bloqueado: o arquivo não é entregue (nada é gravado).
+  if (error) throw new ErroDoWord(ehBloqueioDoVerComo(error) ? MENSAGEM_VER_COMO : FALHA_AO_GERAR)
   entregar(bytes, p.nomeArquivo)
   return avisos
 }

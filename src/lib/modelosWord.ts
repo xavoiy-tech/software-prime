@@ -8,6 +8,7 @@ import {
   mensagemModeloRecusado,
   TIPO_DOCX,
 } from '@/domain/modelosWord'
+import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from './supabase'
 import { conferirModelo } from './word/conferirModelo'
 import { abrirPacote } from './word/pacote'
@@ -33,6 +34,7 @@ export class ArquivoRecusado extends Error {}
 /** Mensagem para a tela: recusa do arquivo, falta de permissão ou genérica. */
 export function mensagemDeErroDoEnvio(erro: unknown): string {
   if (erro instanceof ArquivoRecusado) return erro.message
+  if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
   const e = erro as { code?: string; message?: string; statusCode?: string } | null
   if (e?.code === '42501' || e?.statusCode === '403' || /row-level security/i.test(e?.message ?? ''))
     return 'Só a coordenação pode enviar modelos e assinaturas.'
