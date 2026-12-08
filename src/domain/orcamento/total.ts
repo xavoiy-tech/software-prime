@@ -150,8 +150,7 @@ function separarPelaUrgencia(itens: readonly ItemComSubtotal[], moeda: Moeda): {
       if (itemSemUrgencia || LINHAS_FORA_DA_URGENCIA.includes(l.tipo)) fora = somar(fora, l.centavos)
       else sujeito = somar(sujeito, l.centavos)
     }
-    if (soma !== subtotal.total)
-      throw new Error(`o total do item (${subtotal.total}) não bate com a soma das linhas (${soma})`)
+    if (soma !== subtotal.total) throw new Error('o total do item não bate com a soma das linhas')
   }
   return { sujeito, fora }
 }

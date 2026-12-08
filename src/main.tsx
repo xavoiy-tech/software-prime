@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
@@ -16,12 +16,24 @@ import { VisaoGeral } from '@/app/painel/VisaoGeral'
 import { SemCadastro } from '@/app/SemCadastro'
 import { EmConstrucao, Shell } from '@/app/Shell'
 import { AvisoProvider } from '@/app/ui'
+import { LimiteDeErro } from '@/app/ui/LimiteDeErro'
 import { Vitrine } from '@/app/Vitrine'
 import { paginaInicial } from '@/domain/menu'
 import { AuthProvider, useAuth } from '@/lib/auth'
+import { registrarErro } from '@/lib/erros'
 import './styles.css'
 
-const queryClient = new QueryClient()
+// Toda falha passa por `registrarErro` (T-10): leitura, gravação, desenho da tela e o que ninguém tratou.
+const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: (erro) => registrarErro(erro, 'leitura') }),
+  mutationCache: new MutationCache({ onError: (erro) => registrarErro(erro, 'gravacao') }),
+})
+
+window.addEventListener('error', (evento) => {
+  // Sem o objeto do erro são só avisos do navegador, sem o que corrigir.
+  if (evento.error) registrarErro(evento.error, 'navegador')
+})
+window.addEventListener('unhandledrejection', (evento) => registrarErro(evento.reason, 'navegador'))
 
 function Rotas() {
   const { carregando, session, pessoa, cadastro, tentarDeNovo } = useAuth()
@@ -59,16 +71,22 @@ function Rotas() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById('root')!, {
+  onCaughtError: (erro) => registrarErro(erro, 'tela'),
+  onUncaughtError: (erro) => registrarErro(erro, 'tela'),
+}).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <AvisoProvider>
-          <BrowserRouter>
-            <Rotas />
-          </BrowserRouter>
-        </AvisoProvider>
-      </AuthProvider>
-    </QueryClientProvider>
+    {/* Último recurso, para falha fora das telas (menu, login); cada tela tem o próprio limite no Shell */}
+    <LimiteDeErro>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <AvisoProvider>
+            <BrowserRouter>
+              <Rotas />
+            </BrowserRouter>
+          </AvisoProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    </LimiteDeErro>
   </StrictMode>,
 )

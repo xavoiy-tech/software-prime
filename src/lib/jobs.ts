@@ -23,8 +23,7 @@ import {
 import type { LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
 import type { ItemOrcamento } from '@/domain/orcamento/item'
-import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
-import { ErroDoOrcamento } from './orcamentoFuncoes'
+import { erroDaFuncao } from './orcamentoFuncoes'
 import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
 
@@ -444,7 +443,7 @@ export async function salvarAlocacao(jobId: string, mudancas: MudancasDaAlocacao
 
 /** As recusas das funções do banco já vêm em português. */
 function recusar(error: { code?: string; message?: string } | null): void {
-  if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
+  if (error) throw erroDaFuncao(error)
 }
 
 /**

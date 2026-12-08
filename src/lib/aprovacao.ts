@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { IdiomaParaEtapas, TipoEtapaParaGeracao } from '@/domain/etapas'
 import type { EnvioAprovacao } from '@/domain/job/aprovacao'
-import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
-import { ErroDoOrcamento } from './orcamentoFuncoes'
+import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
 
 // A "porta" do botão Aprovado (T-64, N-32): chama `aprovar_orcamento` (T-63) e lê o que a geração das etapas
@@ -37,7 +36,7 @@ export async function aprovarOrcamento(envio: EnvioAprovacao): Promise<JobCriado
     p_valor: envio.p_valor as unknown as number,
     ...(envio.p_atualizado_em_esperado ? { p_atualizado_em_esperado: envio.p_atualizado_em_esperado } : {}),
   })
-  if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
+  if (error) throw erroDaFuncao(error)
   const r = data as unknown as RespostaAprovar
   return {
     jobId: r.job_id,
@@ -61,19 +60,19 @@ export async function confirmarJobCriado(
     ...(obs !== null ? { p_obs: obs } : {}),
     ...(obsFaturamento !== null ? { p_obs_faturamento: obsFaturamento } : {}),
   })
-  if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
+  if (error) throw erroDaFuncao(error)
 }
 
 /** "Documento final recebido" do job de orçamento prévio (T-63). O banco recusa a segunda vez. */
 export async function marcarDocumentoFinalRecebido(jobId: string): Promise<void> {
   const { error } = await supabase.rpc('marcar_documento_final_recebido', { p_job_id: jobId })
-  if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
+  if (error) throw erroDaFuncao(error)
 }
 
 /** "Cancelar aprovação": o orçamento volta para a lista e o número do job é liberado. */
 export async function desfazerAprovacao(jobId: string): Promise<void> {
   const { error } = await supabase.rpc('desfazer_aprovacao', { p_job_id: jobId })
-  if (error) throw new ErroDoOrcamento(mensagemDeErroFuncaoOrcamento(error), error.code ?? null)
+  if (error) throw erroDaFuncao(error)
 }
 
 export interface DadosParaEtapas {

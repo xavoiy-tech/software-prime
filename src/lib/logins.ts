@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ordenarEquipe } from '@/domain/equipe'
 import type { PerfilLogin } from '@/domain/logins'
+import { registrarErro } from './erros'
 import { supabase } from './supabase'
 
 // Tela Acessos (T-19). A lista vem de `pessoas` (RLS); criar, redefinir senha, desativar e
@@ -54,6 +55,9 @@ export async function chamarLogins(pedido: PedidoLogin): Promise<string | null> 
     if (!error) return (data as { ok?: boolean } | null)?.ok ? null : SEM_SERVIDOR
     const resposta = (error as { context?: unknown }).context
     if (resposta instanceof Response) {
+      // Recusa da função (4xx) já tem frase própria; só defeito do servidor é registrado (T-10).
+      if (resposta.status >= 500)
+        registrarErro({ status: resposta.status, message: 'Função logins falhou' }, 'gravacao')
       try {
         const corpo = (await resposta.json()) as { erro?: unknown }
         if (typeof corpo.erro === 'string' && corpo.erro) return corpo.erro

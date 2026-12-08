@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import type { ArgumentosDeConcluir, ArgumentosDeIniciar, ArgumentosDeRetomar } from '@/domain/job/meusServicos'
 import type { RespostaHistorico, RespostaMinhasTarefas } from '@/domain/job/minhasTarefas'
-import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
+import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
 
 // "Meus serviços" (T-79) e o trabalho de uma pessoa visto pela coordenação (T-82): só chama o banco
@@ -106,7 +106,7 @@ export function useServicosEmTempoReal(pessoaId: string) {
 }
 
 function conferir(error: { code?: string; message?: string } | null): void {
-  if (error) throw new Error(mensagemDeErroFuncaoOrcamento(error))
+  if (error) throw erroDaFuncao(error)
 }
 
 export async function iniciarParte(args: ArgumentosDeIniciar): Promise<void> {

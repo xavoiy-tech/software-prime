@@ -75,7 +75,7 @@ export async function gerarWord(qc: QueryClient, p: PedidoDoWord): Promise<Aviso
     bytes = preencherModeloWord(partes, p.conteudo, imagem)
   } catch (e) {
     if (e instanceof ErroDoWord) throw e
-    throw new ErroDoWord(FALHA_AO_GERAR)
+    throw new ErroDoWord(FALHA_AO_GERAR, { cause: e })
   }
 
   const { error } = await supabase.rpc('registrar_documento_orcamento', {
@@ -86,7 +86,7 @@ export async function gerarWord(qc: QueryClient, p: PedidoDoWord): Promise<Aviso
     p_nome_arquivo: p.nomeArquivo,
   })
   // No "Ver como" o registro é bloqueado: o arquivo não é entregue (nada é gravado).
-  if (error) throw new ErroDoWord(ehBloqueioDoVerComo(error) ? MENSAGEM_VER_COMO : FALHA_AO_GERAR)
+  if (error) throw new ErroDoWord(ehBloqueioDoVerComo(error) ? MENSAGEM_VER_COMO : FALHA_AO_GERAR, { cause: error })
   entregar(bytes, p.nomeArquivo)
   return avisos
 }

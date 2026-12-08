@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ehModeloWord, type ModeloWord } from '@/domain/configuracao'
+import { CODIGO_RECUSA } from '@/domain/erros'
 import {
   caminhoDaAssinatura,
   caminhoDoModelo,
@@ -29,7 +30,10 @@ export interface ModeloDocumento {
 }
 
 /** Erro com texto pronto para a tela (arquivo recusado antes de enviar). */
-export class ArquivoRecusado extends Error {}
+export class ArquivoRecusado extends Error {
+  /** Recusa esperada: não vai para o registro de falhas (T-10). */
+  readonly code = CODIGO_RECUSA
+}
 
 /** Mensagem para a tela: recusa do arquivo, falta de permissão ou genérica. */
 export function mensagemDeErroDoEnvio(erro: unknown): string {

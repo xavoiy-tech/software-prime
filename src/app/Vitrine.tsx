@@ -135,8 +135,14 @@ function TextoExecutor({ situacao }: { situacao: SituacaoExecutor }) {
   return <span style={estilo}>{situacao}</span>
 }
 
+/** Falha de propósito, para conferir o aviso de tela com erro (T-10). */
+function ErroSimulado(): never {
+  throw new Error('Erro simulado na Vitrine')
+}
+
 export function Vitrine() {
   const { avisar } = useAviso()
+  const [simularErro, setSimularErro] = useState(false)
   const [janela, setJanela] = useState(false)
   const [cliente, setCliente] = useState('')
   const [solicitante, setSolicitante] = useState('')
@@ -284,6 +290,12 @@ export function Vitrine() {
           <Botao onClick={() => setJanela(true)}>Abrir ficha</Botao>
           <Botao onClick={() => avisar('Alterações salvas')}>Mostrar aviso</Botao>
         </div>
+      </section>
+
+      <section className="card">
+        <h2>Falha</h2>
+        <Botao onClick={() => setSimularErro(true)}>Simular erro nesta tela</Botao>
+        {simularErro && <ErroSimulado />}
       </section>
 
       <Janela aberta={janela} aoFechar={() => setJanela(false)} titulo="Job 1001/26">
