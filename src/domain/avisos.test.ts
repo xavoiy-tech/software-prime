@@ -105,9 +105,14 @@ describe('frases', () => {
     expect(frasePorAviso(aviso({ valor: 10, moeda: 'USD' })).corpo).toContain('10,00')
     expect(frasePorAviso(aviso({ valor: 10, moeda: 'USD' })).corpo).not.toContain('R$')
   })
-  it('disponível usa etapa e documentos', () => {
-    const f = frasePorAviso(aviso({ tipo: 'disp', etapaCod: 'TRD', dados: { documentos: ['PC1', 'PC2'] } }))
-    expect(f.corpo).toBe('TRD · Doc. PC1, PC2 disponível para você')
+  it('disponível usa etapa e documentos: "Doc." só para arquivo, parcial sem ele', () => {
+    const corpo = (documentos: string[]) =>
+      frasePorAviso(aviso({ tipo: 'disp', etapaCod: 'TRD', dados: { documentos } })).corpo
+    expect(corpo(['01', '02'])).toBe('TRD · Doc. 01, 02 disponível para você')
+    expect(corpo(['PC1', 'PC2'])).toBe('TRD · PC1, PC2 disponível para você')
+    expect(corpo(['01', 'PC1'])).toBe('TRD · Doc. 01 · PC1 disponível para você')
+    expect(corpo([])).toBe('TRD disponível para você')
+    expect(corpo(['01', '01', 'PC1', 'PC1'])).toBe('TRD · Doc. 01 · PC1 disponível para você')
   })
   it('prio e pausa trazem tom', () => {
     expect(frasePorAviso(aviso({ tipo: 'prio', texto: 'Prioridade alta' })).tom).toBe('urgente')

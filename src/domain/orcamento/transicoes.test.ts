@@ -173,6 +173,10 @@ describe('nomeDaPasta', () => {
 })
 
 describe('mensagemDeErroFuncaoOrcamento', () => {
+  it('bloqueio do "Ver como" mostra a frase do modo', () => {
+    expect(mensagemDeErroFuncaoOrcamento({ code: 'VER_COMO', message: 'x' })).toBe('Modo Ver como: nada é salvo.')
+  })
+
   it('usa a mensagem em português do banco para regra, conflito e numeração ocupada', () => {
     expect(mensagemDeErroFuncaoOrcamento({ code: 'P0001', message: 'Este orçamento já foi enviado.' })).toBe(
       'Este orçamento já foi enviado.',

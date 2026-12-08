@@ -4,6 +4,7 @@ import type { CategoriaExterno, ExternoDaLista, IdiomaOpcao, Par } from '@/domai
 import { faixasDeJson, faixasParaJson } from '@/domain/faixas'
 import type { ModoPagamento, PagamentoFornecedor } from '@/domain/pagamentoFornecedor'
 import type { RegraCobranca } from '@/domain/regrasCobranca'
+import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from './supabase'
 
 // Consultas e gravações dos executores externos (T-17). Regras em src/domain; a garantia de permissão
@@ -229,6 +230,7 @@ export interface DadosExterno {
 
 /** Mensagem para a tela: as do banco já vêm em português (raise exception). */
 export function mensagemDeErroExterno(erro: unknown): string {
+  if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
   const e = erro as { code?: string; message?: string } | null
   if ((e?.code === 'P0001' || e?.code === 'PT409') && e.message) return e.message
   if (e?.code === '42501') return 'Só a coordenação pode alterar os executores externos.'

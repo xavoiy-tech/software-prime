@@ -12,6 +12,7 @@
 import type { ClienteCadastro } from '../clientes'
 import type { CategoriaExterno } from '../externos'
 import { prazoSoInterpretacao } from '../prazo-orcamento'
+import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '../verComo'
 import type { CalculoDoOrcamento } from './calculo'
 import type { EstadoDoFormulario } from './formulario'
 import { type DadosSalvarOrcamento, paraEnvio } from './gravacao'
@@ -258,6 +259,7 @@ export interface ErroTraduzido {
  */
 export function traduzirErroDaGravacao(erro: unknown, jaGravado: boolean): ErroTraduzido {
   if (jaGravado) return { mensagem: null, alteradoPorOutraPessoa: false }
+  if (ehBloqueioDoVerComo(erro)) return { mensagem: MENSAGEM_VER_COMO, alteradoPorOutraPessoa: false }
   const e = erro as { code?: string | null; codigo?: string | null; message?: string } | null
   const code = e?.code ?? e?.codigo ?? null
   const mensagem = e?.message ?? ''

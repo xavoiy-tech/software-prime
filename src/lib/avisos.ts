@@ -7,21 +7,29 @@ import { supabase } from './supabase'
 // Avisos da pessoa logada (T-62). A lista vem só de `meus_avisos` (nunca da tabela: o valor do aviso
 // "aprovado" é anulado ali para quem tem perfil de executor). O contador do sino é um `count` direto na
 // tabela, que a RLS já limita aos avisos da própria pessoa e que não expõe valor (docs/14 §7).
+// No "Ver como" (T-102) a lista é a da pessoa vista (`p_pessoa_id`, aceito só da coordenação) e o número do sino
+// sai da própria lista: o `count` na tabela contaria os avisos da coordenação.
 
-const CHAVE_LISTA = ['avisos', 'lista'] as const
-const CHAVE_CONTADOR = ['avisos', 'contador'] as const
+const RELEITURA_VER_COMO_MS = 60_000
+
+const chaveLista = (pessoaId: string) => ['avisos', 'lista', pessoaId] as const
+const chaveContador = (pessoaId: string) => ['avisos', 'contador', pessoaId] as const
 
 function comoObjeto(v: Json): Record<string, unknown> {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
 }
 
-/** Os avisos mais recentes (até 80), do mais novo para o mais antigo. */
-export function useAvisos(ativo: boolean) {
+/**
+ * Os avisos mais recentes (até 80) da pessoa, do mais novo para o mais antigo. `releitura`: relê a cada 60 s (no
+ * "Ver como" o número do sino vem desta lista).
+ */
+export function useAvisos(pessoaId: string, ativo: boolean, releitura = false) {
   return useQuery({
-    queryKey: CHAVE_LISTA,
+    queryKey: chaveLista(pessoaId),
     enabled: ativo,
+    refetchInterval: releitura ? RELEITURA_VER_COMO_MS : false,
     queryFn: async (): Promise<AvisoLista[]> => {
-      const { data, error } = await supabase.rpc('meus_avisos', { p_limite: LIMITE_AVISOS })
+      const { data, error } = await supabase.rpc('meus_avisos', { p_limite: LIMITE_AVISOS, p_pessoa_id: pessoaId })
       if (error) throw error
       return data.map((a) => ({
         id: a.id,
@@ -41,10 +49,11 @@ export function useAvisos(ativo: boolean) {
   })
 }
 
-/** Quantos avisos a pessoa ainda não leu (o número do sino). */
-export function useContadorAvisos() {
+/** Quantos avisos a pessoa logada ainda não leu (o número do sino). Desligado no "Ver como". */
+export function useContadorAvisos(pessoaId: string, ativo: boolean) {
   return useQuery({
-    queryKey: CHAVE_CONTADOR,
+    queryKey: chaveContador(pessoaId),
+    enabled: ativo,
     queryFn: async (): Promise<number> => {
       const { count, error } = await supabase
         .from('avisos')
@@ -92,7 +101,7 @@ export function useAvisosEmTempoReal(pessoaId: string | undefined) {
 }
 
 /** Marca como lidos os ids dados (ou todos, sem ids). A lista e o sino mudam na hora. */
-export function useMarcarLidos() {
+export function useMarcarLidos(pessoaId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (ids?: string[]) => {
@@ -100,10 +109,10 @@ export function useMarcarLidos() {
       if (error) throw error
     },
     onSuccess: (_r, ids) => {
-      queryClient.setQueryData<AvisoLista[]>(CHAVE_LISTA, (atual) =>
+      queryClient.setQueryData<AvisoLista[]>(chaveLista(pessoaId), (atual) =>
         atual ? marcarComoLidos(atual, new Date().toISOString(), ids) : atual,
       )
-      void queryClient.invalidateQueries({ queryKey: CHAVE_CONTADOR })
+      void queryClient.invalidateQueries({ queryKey: chaveContador(pessoaId) })
     },
   })
 }

@@ -13,6 +13,7 @@ import type {
 import { consultoresDeClientes } from '@/domain/clientes'
 import { hoje } from '@/domain/diasUteis'
 import { type Centavos, deNumericBanco, ehMoeda, type Moeda, paraNumericBanco } from '@/domain/dinheiro'
+import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { usePessoas } from './equipe'
 import { supabase } from './supabase'
 
@@ -184,6 +185,7 @@ export interface DadosCliente {
 
 /** Mensagem para a tela: as do banco já vêm em português (raise exception). */
 export function mensagemDeErroCliente(erro: unknown): string {
+  if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
   const e = erro as { code?: string; message?: string } | null
   if ((e?.code === 'P0001' || e?.code === 'PT409') && e.message) return e.message
   if (e?.code === '42501') return 'Você não tem permissão para alterar clientes.'

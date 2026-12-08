@@ -529,6 +529,29 @@ textarea[aria-invalid="true"] {
 .quem a.active {
   color: var(--brand2);
 }
+/* "Ver como" (T-102): faixa amarela fixa no alto, como no protótipo (vcbar), e o seletor compacto */
+.faixa-ver-como {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 24px;
+  background: #fef3c7;
+  color: #92400e;
+  border-bottom: 1px solid #fcd34d;
+  font-weight: 600;
+}
+select.ver-como {
+  width: auto;
+  max-width: 200px;
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 14px;
+}
 /* Mais de um botão na mesma célula (ex.: Acessos) */
 .acoes-linha {
   display: inline-flex;
