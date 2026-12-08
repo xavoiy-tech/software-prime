@@ -139,13 +139,13 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `prazo_historico` | 3 | Histórico e pedidos de alteração de prazo | `id` | jobs, job_etapa_partes, standby_periodos, pessoas | L C, Co, F; G por função | N (é histórico) | não apaga |
 | `tjs` | 3 / T-75 | Um número de TJ (termo da juramentada) por linha, com livro e folhas | `id` | orcamentos, orcamento_itens, orcamento_item_destinos, pessoas (juramentado) | L C, Co, F; G só por `salvar_tj` (C) | S | `removido_em` |
 | `avisos` | 4 | Notificações internas, uma linha por destinatário | `id` | pessoas, jobs, job_etapa_partes (`on delete set null`, T-71) | L o destinatário; G por função | N | não apaga (`lido_em`) |
-| `documentos_fiscais` | 5 | Notas fiscais e invoices emitidas | `id` | clientes, pessoas | L C, Co, F; G C, Co, F | S | `cancelado_em` |
-| `documento_fiscal_jobs` | 5 | Ligação N:N nota × jobs | (`documento_fiscal_id`,`job_id`) | documentos_fiscais, jobs | idem | S | não apaga |
-| `recebimentos` | 5 | Pagamentos recebidos do cliente | `id` | jobs, documentos_fiscais, formas_pagamento | L C, Co, F; G C, F | S | `estornado_em` |
-| `pendencias_faturamento` | 5 | Bloqueios de emissão (PC, dados, aprovação) | `id` | jobs, pessoas | L C, Co, F; G C, Co, F | S | `resolvida_em` |
-| `custos` | 5 | Custo do fornecedor por parte (congela ao pagar) | `id` | job_etapa_partes, pessoas, regras_cobranca, pagamentos_fornecedores | L C, F; G C, F (+ função ao concluir) | S | não apaga |
-| `pagamentos_fornecedores` | 5 | Pagamentos feitos a fornecedores | `id` | pessoas, formas_pagamento | L C, F; G C, F | S | `estornado_em` |
-| `metas_mensais` | 5 | Meta de faturamento por mês | `mes` | — | L C, F (Co a decidir); G C | S | não apaga |
+| `documentos_fiscais` | 5 / T-83 | Notas fiscais e invoices emitidas | `id` (+ `unique (id, moeda)`) | clientes, pessoas (`criado_por`, `estornado_por`) | L C, Co, F; G só por função (T-86: C, Co, F emitem; C, F estornam) | S | `estornado_em/_por` + `motivo_estorno` |
+| `documento_fiscal_jobs` | 5 / T-83 | Ligação N:N nota × jobs, com a parte do job | `id` (+ `unique (documento_fiscal_id, job_id)`) | documentos_fiscais (`id`, `moeda`), jobs | L C, Co, F; G só por função (T-86) | S | não muda nem apaga (segue a nota) |
+| `recebimentos` | 5 / T-83 | Pagamentos recebidos do cliente | `id` | jobs, documentos_fiscais, formas_pagamento | L C, Co, F; G só por função (T-87: C, F) | S | `estornado_em/_por` + `motivo_estorno` |
+| `pendencias_faturamento` | 5 / T-83 | Bloqueios de emissão (PC, dados, aprovação, outro) | `id` | jobs, pessoas | L C, Co, F; G só por função (T-86: C, Co, F) | S | `resolvida_em/_por` |
+| `custos` | 5 / T-83 | Custo do fornecedor externo por parte, destino ou intérprete (congela ao pagar) | `id` | jobs, job_etapa_partes, orcamento_item_destinos, orcamento_destino_profissionais, pessoas, regras_cobranca, pagamentos_fornecedores (`id`, `fornecedor_id`, `moeda`) | L C, F; G só por função (T-85 custo manual, T-89 pagamento) | S | não apaga |
+| `pagamentos_fornecedores` | 5 / T-83 | Pagamentos feitos a fornecedores externos | `id` (+ `unique (id, fornecedor_id, moeda)`) | pessoas, formas_pagamento | L C, F; G só por função (T-89: C, F) | S | `estornado_em/_por` + `motivo_estorno` |
+| `metas_mensais` | 5 / T-83 | Meta de faturamento por mês, em reais | `mes` | pessoas (`criado_por`) | L C, F; G C, F (direto, *upsert*) | S | não apaga |
 | `historico_planilhas` | 6 | Jobs antigos das planilhas (só leitura) | `id` | — | L C, Co, F; G só importação | N | nunca |
 | `siglas_legadas` | 6 | Conversão de siglas antigas | `sigla` | tipos_etapa | L todos; G C | S | — |
 | `importacoes` | 7 | Registro de cada execução de importação | `id` | pessoas | L C; G só script | N | nunca |
@@ -222,9 +222,9 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `standby_periodos`, `prazo_historico` | L G (função) | L (+ autorizar prazo, se consultor) | L | — |
 | `avisos` | os seus | os seus | os seus | os seus |
 | `trabalho_eventos` | L | — | — | os seus |
-| Financeiro do cliente (`documentos_fiscais`, `recebimentos`, `pendencias_faturamento`) | L G | L G (emite nota) | L G | — |
-| Custos e pagamentos a fornecedor | L G | — | L G | — |
-| `metas_mensais` | L G | a decidir (Fase 5) | L | — |
+| Financeiro do cliente (`documentos_fiscais`, `documento_fiscal_jobs`, `recebimentos`, `pendencias_faturamento`) | L G (só por função) | L G (emite nota e resolve pendência, por função; não recebe nem estorna) | L G (só por função) | — |
+| Custos e pagamentos a fornecedor (`custos`, `pagamentos_fornecedores`) | L G (só por função) | — | L G (só por função) | — |
+| `metas_mensais` | L G | — (provisório 6 da T-83) | L G | — |
 | `historico_planilhas` | L | L | L | — |
 
 **G** quer dizer "grava", mas só no que a política da tabela permite: `funcoes` e `tipos_etapa` têm só alteração (criar função ou etapa é por migração, §4; em `tipos_etapa` a coordenação altera nome, cor e ativo), e `configuracao_empresa` é linha única já inserida na migração (só alteração, §4.13). O teste de permissões (T-04) segue a política real.
@@ -913,25 +913,37 @@ Fila e carga da equipe: visões/funções sobre `job_etapa_partes` (`minhas_tare
 
 ---
 
-## 8. Fase 5: liberação e financeiro (esboço)
+## 8. Fase 5: liberação e financeiro
 
 Liberação usa os marcos de `jobs` (`pronto_em`, `liberado_em`) e funções (`marcar_disponivel` só coordenação; `liberar_job` comercial e coordenação; #9). Decidido em 07/12/2026: o comercial libera só depois de `pronto_em`; a coordenação libera apenas os jobs dos próprios clientes (T-84). Interpretação e apostilamento ficam liberáveis quando a coordenação os marcar como realizados.
 
-**`documentos_fiscais`** (D28): `cliente_id`, `tipo tipo_nota` (`nf`, `invoice`), `numero text`, `emissao date`, `vencimento date`, `valor numeric(14,2)`, `moeda`, `descricao`, `pdf_path`, `emitido_por`, `cancelado_em`. **`documento_fiscal_jobs`**: (`documento_fiscal_id`, `job_id`) PK, `valor numeric(14,2)` (parcela do job). A nota mensal cobre vários jobs.
+Banco do financeiro criado na **T-83** (parte A2; migrações `20261208140000_financeiro.sql` e `20261208140100_financeiro_buckets.sql`). Nada antigo migra (tabelas nascem vazias, sem `id_legado`). Todas com `criado_por` (padrão `pessoa_atual_id()`), `criado_em`, `atualizado_em`, FKs `on delete restrict`, auditoria com valores. Gatilhos `security definer` com mensagens em português; sem tempo real (a tela que precisar acrescenta à publicação).
 
-**`recebimentos`**: `job_id`, `documento_fiscal_id`, `valor`, `moeda`, `data date`, `forma_pagamento`, `comprovante_path`, `registrado_por`, `estornado_em`.
+**Gravação só por função (D1).** Nas 6 tabelas de lançamento o app só tem `select`; as funções das telas gravam como `security definer` e conferem o perfil: custo manual (T-85), emissão, pendências e estorno de nota (T-86), recebimento e estorno (T-87), financeiro do job (T-88), pagamento a fornecedor e estorno (T-89). Exceção: `metas_mensais`, gravada direto por coordenação e financeiro.
 
-**`pendencias_faturamento`**: `job_id`, `tipo pendencia_faturamento` (`pc`, `dados`, `aprov`, `outro`), `texto`, `aberta_em`, `aberta_por`, `resolvida_em`, `resolvida_por`. Pendência aberta bloqueia "Registrar emissão".
+**Dinheiro (D2).** `numeric(14,2)` com a moeda na mesma linha. Em `recebimentos` e `pagamentos_fornecedores`, `cotacao numeric(10,4)` (reais por 1 unidade da moeda, 4 casas como a PTAX) e `valor_brl numeric(14,2)`: em reais, as duas nulas; em outra moeda, `valor_brl` obrigatório e, com cotação, `valor_brl = round(valor * cotacao, 2)` (check; igual a `paraReais` de `src/domain/cambio.ts`). Cotação **por recebimento**: job pago de uma vez tem uma só. Recebimento, nota e pagamento `> 0`; custo `>= 0`.
 
-**`custos`** (D29): `parte_id` (`unique`), `fornecedor_id`, `regra_id`, `valor_calculado numeric(14,2)`, `valor_manual numeric(14,2)` (prioridade, ex-`custoMan`), `valor_final numeric(14,2) not null`, `moeda`, `vencimento date`, `verificado boolean`, `verificado_por`, `pagamento_id`, `calculado_em`. Gravado só quando coordenação ou financeiro informa o custo à mão ou quando o pagamento é registrado (o custo calculado vive em `src/domain`, T-32 D-07); **congela** quando `pagamento_id` é preenchido (gatilho recusa alteração). Correção ao tradutor = parte nova com custo 0 (valor zero é válido: `check (valor_final >= 0)`).
+**Estorno (D3, D4).** `estornado_em`, `estornado_por`, `motivo_estorno` (tudo junto ou nada; motivo não vazio) em `documentos_fiscais`, `recebimentos` e `pagamentos_fornecedores`. Só de vazio para preenchido; estornado não muda mais ("Este lançamento já foi estornado."). Lançamento registrado não se edita ("Lançamento registrado não se altera: estorne e registre de novo."), com duas exceções: `documentos_fiscais.pdf_path` (anexar ou trocar o PDF) e `recebimentos.documento_fiscal_id` de vazio para uma nota em vigor que cobre o job (pagamento adiantado, R16).
 
-**`pagamentos_fornecedores`**: `fornecedor_id`, `valor`, `moeda`, `data`, `forma_pagamento`, `comprovante_path`, `registrado_por`, `estornado_em`.
+**Moeda e cliente do job (D5).** Interna `financeiro_job(job)`: moeda = `jobs.orcamento_aprovado->>'moeda'` (cópia congelada), cliente = `orcamentos.cliente_id`. Recusa job inexistente, sem a cópia ou com a aprovação desfeita ("A aprovação deste job foi desfeita."). Vale para inserir vínculo, recebimento, pendência e custo.
 
-**`metas_mensais`**: `mes date` PK (primeiro dia do mês), `valor numeric(14,2)`, `moeda`.
+**`documentos_fiscais`**: `cliente_id`, `tipo tipo_nota`, `numero text` (não vazio), `emissao date`, `vencimento date` (nulo = sem data), `valor numeric(14,2) > 0`, `moeda`, `descricao`, `pdf_path` (chave no bucket `notas`), estorno. Número único entre as não estornadas do mesmo tipo (índice parcial `(tipo, numero) where estornado_em is null`, D10). Gatilho `documentos_fiscais_protege`: só `pdf_path` e o estorno mudam.
 
-No job: `imposto_pct`, `previsao_recebimento`, `pedido_compra`. Situação financeira (`finSt`), saldo e margem **calculados**. Possível `custos_internos` (#13).
+**`documento_fiscal_jobs`** (D9): `id`, `documento_fiscal_id`, `job_id`, `valor > 0` (parte do job na nota), `moeda`; FK `(documento_fiscal_id, moeda)` → `documentos_fiscais (id, moeda)` (D8); `unique (documento_fiscal_id, job_id)`. Um job pode estar em mais de uma nota (estorno e reemissão; parcelas, se a 2ª rodada disser). Gatilho: nota em vigor, job válido, moeda do job igual à da nota, cliente do orçamento do job igual ao da nota; não se altera. A soma dos vínculos = valor da nota fica na função da T-86.
 
-Acesso: financeiro e coordenação gravam o financeiro; comercial emite nota (grava `documentos_fiscais`, `pendencias_faturamento`) e lê recebimentos; custos e pagamentos a fornecedor só coordenação e financeiro.
+**`recebimentos`**: `job_id`, `documento_fiscal_id` (nulo: pessoa física, sem emissão ou adiantado antes da nota), `valor > 0`, `moeda` (a do job), `data`, `forma_pagamento` (com `uso_cliente`), `cotacao`, `valor_brl`, estorno. Com nota: em vigor, cobre o job, mesma moeda. O comprovante do cliente fica no job (`jobs.comprovante_path`), não no recebimento (D11).
+
+**`pendencias_faturamento`** (R9): `job_id`, `tipo pendencia_faturamento`, `texto` (nulo ou não vazio; "outro" sem texto aparece como "Pendência"), `resolvida_em`, `resolvida_por`. Uma aberta por job (índice único parcial). Depois de aberta só se resolve (de vazio para preenchido).
+
+**`custos`** (D-07, D6, D7): `job_id`; exatamente um entre `parte_id` (etapa do próprio job), `destino_id` (destino do orçamento do job sem etapa: cotação, apostilamento) e `profissional_id` (intérprete), cada um `unique` (um custo por origem, bug 5); `fornecedor_id` (sempre `EXT`; custo da equipe é a T-127); `regra_id`; `valor_calculado`, `valor_manual`, `valor_final` (`>= 0`; o manual se houver, senão o calculado, por check); `moeda`; `vencimento`; `calculado_em`; `pagamento_id` com FK `(pagamento_id, fornecedor_id, moeda)` → `pagamentos_fornecedores` (mesmo fornecedor e moeda, D8). Gravado só no custo manual ou no pagamento (o calculado vive em `src/domain`). **Congela** enquanto o pagamento estiver em vigor ("Custo já pago não se altera."); com o pagamento estornado volta ao "a pagar" e pode receber outro pagamento (em vigor). Job e origem não mudam. Sem `verificado` (`docs/12` §4).
+
+**`pagamentos_fornecedores`** (R11): `fornecedor_id` (só `EXT`), `valor > 0`, `moeda`, `data`, `forma_pagamento` (com `uso_fornecedor`; nulo = o cadastro não informa), `cotacao`, `valor_brl`, estorno. Sem comprovante. Só o estorno muda.
+
+**`metas_mensais`** (R10): `mes date` PK (dia 1, check), `valor numeric(14,2) >= 0`, `moeda` (só `BRL`, check: os totais do mês são em reais). Grant `insert (mes, valor)` e `update (mes, valor)` (o *upsert* repete o mês; o gatilho recusa mudá-lo).
+
+**No job**: `comprovante_path` (chave no bucket `comprovantes-recebimento`; grava só a função da T-88). A seguir (T-88): `imposto_pct`, `previsao_recebimento`, `pedido_compra`. Situação financeira, saldo e margem **calculados** (`src/domain/financeiro.ts`, lidos por `src/domain/financeiro-leitura.ts`: só lançamentos em vigor, nota em vigor mais recente, custo pago = pagamento em vigor). Custo interno: T-127.
+
+Acesso (§3.1): coordenação, comercial e financeiro leem o financeiro do cliente; só coordenação e financeiro leem custos, pagamentos e metas; executor e visitante não leem nada; ninguém apaga. Contrato com as T-84 a T-92 na spec da T-83 (Plano §14). Partes B (cotação estimada no job e parcelas, perguntas 11 e 12) e C (base do vencimento, pergunta 13) esperam a 2ª rodada.
 
 ---
 
@@ -988,8 +1000,8 @@ Acesso: financeiro e coordenação gravam o financeiro; comercial emite nota (gr
 | `prazo_situacao` | `pendente`, `autorizado`, `recusado`, `aplicado` | `docs/03` | Fase 3 (T-73) |
 | `tipo_aviso` | `disp`, `prio`, `pausa`, `pronto`, `faturar`, `aprovado`, `prazo_pedido`, `prazo_resposta`, `concluido` (aviso de conclusão à coordenação, sem tipo no protótipo), `nota` (nota de execução) | `docs/08` Aviso; T-28 §4 | Fase 4 (T-61) |
 | `evento_trabalho` | `iniciar`, `pausar`, `retomar`, `concluir`, `reabrir` | `docs/05`; Alterações item 10; T-60 D5 | Fase 3 (T-60) |
-| `tipo_nota` | `nf`, `invoice` | `docs/07` | Fase 5 |
-| `pendencia_faturamento` | `pc`, `dados`, `aprov`, `outro` | `docs/12` §2 (`fatPend`) | Fase 5 |
+| `tipo_nota` | `nf`, `invoice` | `docs/07` | Fase 5 (T-83) |
+| `pendencia_faturamento` | `pc`, `dados`, `aprov`, `outro` | `docs/12` §2 (`fatPend`) | Fase 5 (T-83) |
 
 Os nomes dos enums da T-17 (`direcao_servico`, `unidade_cobranca`, `modo_pagamento_fornecedor` na spec) cedem aos desta tabela, como a própria spec prevê.
 
@@ -1047,9 +1059,9 @@ Implementada na T-42 (N-10), migrações `20261206180000_numeracao.sql`, `202612
 |---|---|---|---|---|
 | `modelos` | modelos .docx (`word/<codigo>/<uuid>.docx`) e imagens de assinatura (`assinaturas/<pessoa_id>/<uuid>.png` ou `.jpg`); privado, até 5 MB, só .docx, PNG e JPEG | coordenação, comercial | coordenação, só em `word/` e `assinaturas/`; ninguém altera nem apaga (cada envio é objeto novo) | criado na T-66 |
 | `orcamentos` | Word/PDF gerados | coordenação, comercial, financeiro | função de geração | 2 |
-| `notas` | PDF de NF/invoice | coordenação, comercial, financeiro | coordenação, comercial, financeiro | 5 |
-| `comprovantes-recebimento` | comprovantes de clientes | coordenação, comercial, financeiro | coordenação, financeiro | 5 |
-| `comprovantes-pagamento` | comprovantes de pagamento a fornecedores (têm dados bancários) | coordenação, financeiro | coordenação, financeiro | 5 |
+| `notas` | PDF de NF/invoice (`AAAA/<uuid>.pdf`); privado, até 10 MB, só PDF | coordenação, comercial, financeiro | coordenação, comercial, financeiro; ninguém altera nem apaga (cada envio é objeto novo) | criado na T-83 |
+| `comprovantes-recebimento` | comprovante de pagamento do cliente, ligado ao job por `jobs.comprovante_path` (`AAAA/<uuid>.<ext>`); privado, até 10 MB, PDF, PNG e JPEG | coordenação, comercial, financeiro | coordenação, comercial (também anexa, T-29 pergunta 8) e financeiro; ninguém altera nem apaga | criado na T-83 |
+| `comprovantes-pagamento` | não criado: o pagamento a fornecedor não guarda comprovante (T-29 pergunta 12, provisório) | — | — | — |
 | `fichas` | ficha de cadastro de executor | coordenação, financeiro | coordenação | só se T-21 decidir guardar |
 
 - Caminhos no banco (`*_path`) guardam a chave do objeto, nunca URL pública. Download por URL assinada de curta duração.
@@ -1065,7 +1077,7 @@ Desenho da T-15:
 - **Tabelas auditadas**: todas as de cadastro, referência, configuração, numeração, orçamento, job, alocação, financeiro (marcadas S ou S\* em §2.1).
 - **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico` (em `SEM_AUDITORIA` desde a T-73; a T-74, que passa a alterar linhas ao responder pedidos, reavalia), `trabalho_eventos` (em `SEM_AUDITORIA` desde a T-60; gatilho recusa alterar e apagar), `avisos` (em `SEM_AUDITORIA` desde a T-61; gatilho recusa tudo além de `lido_em`, §7)); `orcamento_documentos` (em `SEM_AUDITORIA` desde a T-66; gatilho recusa alterar e apagar); tabelas de importação e `historico_planilhas`.
 - **O que se grava**: em `update`, só as colunas que mudaram (em `antes` e `depois`) e a lista `campos_alterados`; `update` que só muda `atualizado_em` não gera linha. Em `insert`, as colunas não nulas.
-- **Tabelas sensíveis** (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`): `sem_valores = true`; grava só `campos_alterados`, com `antes` e `depois` nulos. A auditoria **não** copia CPF, CNPJ, conta, chave Pix.
+- **Tabelas sensíveis** (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`): `sem_valores = true`; grava só `campos_alterados`, com `antes` e `depois` nulos. A auditoria **não** copia CPF, CNPJ, conta, chave Pix. `documentos_fiscais` e `documento_fiscal_jobs` têm "fiscal" no nome mas não guardam documento de pessoa: são auditadas com valores (lista `NAO_SENSIVEIS` da guarda, T-83).
 - **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); sem login (`auth.uid()` nulo), `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`, com o id da coordenação que agiu pela tela Acessos; ignorado quando há login, para ninguém se passar por outra pessoa); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).
 - Leitura: só coordenação (provisório). Sem `insert`/`update`/`delete`/`truncate` pelo app nem pela `service_role` (só `select`); os gatilhos `auditoria_imutavel` e `auditoria_sem_truncate` recusam alterar, apagar e esvaziar até para o dono do banco.
 - **Históricos de negócio** que o usuário vê (`prazo_historico`, `standby_periodos`, `trabalho_eventos`) são tabelas próprias e não substituem a auditoria; a auditoria é a prova técnica de quem mudou o quê.
@@ -1243,8 +1255,8 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `orgRenomeado` | `jobs.arquivos_renomeados` |
 | `pastaTransferida` | `jobs.pasta_transferida` |
 | `pagamentos[]` (`valor`, `data`, `forma`, …) | `recebimentos` |
-| `comprovante` (do recebimento) | `recebimentos.comprovante_path` |
-| `fin.doc` | `documentos_fiscais.numero` (+ `tipo` pela `documento_fiscal` do job) e `documento_fiscal_jobs` |
+| `comprovante` (do recebimento) | `jobs.comprovante_path` (o comprovante fica no job, T-32 D-21) |
+| `fin.doc` | `documentos_fiscais.numero` (+ `tipo` pela `documento_fiscal` do job) e `documento_fiscal_jobs`; nota estornada fica com `estornado_em` |
 | `fin.emissao` | `documentos_fiscais.emissao` |
 | `fin.venc` | `documentos_fiscais.vencimento` |
 | `fin.prevReceb` / `recPrev` | `jobs.previsao_recebimento` (só o manual; as demais regras são calculadas) |
@@ -1326,8 +1338,8 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `comErros` | `job_etapas.com_erros` |
 | `docs` | `job_etapa_partes.documentos` |
 | `custoMan` | `custos.valor_manual` (texto "1.234,56" convertido sem `float`) |
-| `pago` | `custos.pagamento_id` não nulo |
-| `pagoEm` | `pagamentos_fornecedores.data` (um pagamento por fornecedor e data na importação) |
+| `pago` | `custos.pagamento_id` apontando para pagamento em vigor (estornado = volta ao "a pagar") |
+| `pagoEm` | `pagamentos_fornecedores.data` (nada antigo migra, T-35 resposta 1: o financeiro começa vazio) |
 | `par` | `job_etapas.revisao_paralela` |
 | `revFin` | `job_etapas.revisor_finaliza` |
 | `ext` | descartado: derivado de `pessoas.tipo` do executor |
@@ -1375,10 +1387,10 @@ Avisos antigos já lidos podem simplesmente não ser importados (decisão da Fas
 | Bug | Como o modelo impede |
 |---|---|
 | 1. Dinheiro em `float`; `custoMan` como texto | `numeric(14,2)`/`numeric(14,4)` no banco, centavos no domínio, faixas em `jsonb` de centavos inteiros; importação converte "1.234,56" sem `float` |
-| 2. Moedas misturadas | `moeda` em toda linha com valor; cotação com `fornecedor_moeda` própria; nada soma moedas diferentes; margem por moeda até a Fase 5 decidir câmbio |
-| 3. Desmarcar etapa apaga pagamento | etapa tem `removida_em` (não se apaga); `custos` e `pagamentos_fornecedores` são tabelas próprias sem `delete`; FK `restrict` |
-| 4. "A pagar" recalcula com a regra nova | `custos.valor_final` gravado na conclusão e congelado ao pagar; regras com vigência |
-| 5. Partes com fornecedores diferentes | toda etapa tem partes; `custos` é por parte (`parte_id unique`) |
+| 2. Moedas misturadas | `moeda` em toda linha com valor; cotação com `fornecedor_moeda` própria; nada soma moedas diferentes; no financeiro, recebimento e nota na moeda do job (gatilho), vínculo e custo × pagamento por chave composta com a moeda, e o valor em reais gravado ao lado (`valor_brl`, T-83) |
+| 3. Desmarcar etapa apaga pagamento | etapa tem `removida_em` (não se apaga); `custos` e `pagamentos_fornecedores` são tabelas próprias sem `delete`; FK `restrict` (parte com custo não se apaga); pagamento só se estorna |
+| 4. "A pagar" recalcula com a regra nova | `custos.valor_final` gravado no custo manual ou no pagamento e congelado enquanto o pagamento estiver em vigor (gatilho `custos_valida`, T-83); regras com vigência |
+| 5. Partes com fornecedores diferentes | toda etapa tem partes; `custos` é por parte (`parte_id unique`; também `destino_id` e `profissional_id` sem etapa) |
 | 6. ASS gratuita por TRD em qualquer item | custo chega a `job_etapas.item_id`; a regra de domínio compara a TRD **do mesmo item** |
 | 7. Aprovar regenera etapas | etapas geradas uma vez por `aprovar_orcamento`; nenhuma função regenera por cima |
 | 8. Prorrogação de stand by aplicada duas vezes | `standby_periodos.prorrogacao_aplicada_em` + um período aberto por job |
@@ -1438,15 +1450,15 @@ Avisos antigos já lidos podem simplesmente não ser importados (decisão da Fas
 | 15 | Campos de cliente (preço por par, `regras` texto) | `cliente_precos`, `clientes.particularidades_trabalho` | 1 (T-20) | dado (§17.1) |
 
 Resolvidas em 07/12/2026: #3, #6, #8, #9, #10, #11, #13 e #15 (decisões em `docs/12` §3). Para a Fase 5:
-- **Moedas**: `EUR` e `CAD` já no enum (T-122, fornecedores). Cotação **por job**, do dia em que o dinheiro entrou; margem e totais em reais.
+- **Moedas**: `EUR` e `CAD` já no enum (T-122, fornecedores). Cotação do dia em que o dinheiro entrou, guardada **por recebimento** (`recebimentos.cotacao`/`valor_brl`, T-83 D2; job pago de uma vez tem uma só); margem e totais em reais. Cotação estimada antes do dinheiro entrar: T-83 Parte B (pergunta 11).
 - **Base do vencimento**: por cliente, a partir da entrega ou da nota; sábado, domingo e feriado passam ao próximo dia útil; vale para tradutores.
-- **30/60**: duas parcelas com valores variáveis.
+- **30/60**: duas parcelas com valores variáveis (T-83 Parte B, pergunta 12). A base do vencimento por cliente é a T-83 Parte C (pergunta 13).
 
 Outras em aberto:
 - **Fase 1** (rodada pós-migração; provisório indicado): `pessoas.obs`, e-mail e telefone de externos são legíveis por todos os logados, inclusive executores (pergunta 10 da T-16; provisório: mantém a política atual de `pessoas`; alternativa sem mudar outras tabelas: mover contato e observação de externos para `externos`, que o executor não lê). "Vivian e Jeferson só assinam" (`docs/06`) não tem dado próprio: a elegibilidade de externo vem de categorias e pares (T-17); decidir na Fase 3 se vira capacidade do externo.
 - **Fase 2**: reaproveitar números livres de orçamento (orçamento nunca se apaga); canal do orçamento como lista; formatações e entregas do histórico (Editoração com/sem minuta, Bicolunado, Caso especial). Resolvidos ou provisórios na T-51: moeda da cotação quando o orçamento é USD (a cotação tem moeda própria e o valor ao cliente digitado fica na moeda do orçamento, `valor_cliente_manual`); taxa por arquivo removida **por item** (`sem_taxa_arquivo`, como no protótipo); apagar filhos de orçamento não aprovado (§1.10 C, provisório); "+ idioma" de origem e versão dupla conferidos no **mesmo orçamento**, não na mesma opção (com "o cliente vai escolher" cada item é uma opção, então o filho e o principal podem cair em opções diferentes; a tela decide como exibir); #14 (`aguarda_cliente`) não criado.
 - **Fase 3**: colunas `tipos_etapa.recebe_palavras` e `preparacao` criadas na T-60 (com `conta_como_tarefa` e `mostra_imagens`); `idiomas.tj_so_na_assinatura` criada na T-75. "Cancelar aprovação" **resolvido** (decisão do gerente na T-60): o job fica com `aprovacao_desfeita_em/_por` e libera o número; as etapas não se apagam, ficam com `desfeita_em/_por` e o orçamento deixa de considerá-las (§6); a T-63 aplica. `orcamento_item_arquivos.nome_org` não foi criado (T-60 D6).
-- **Fase 5**: conversão de moeda na margem e parcelamento "30/60 dias": decididos em 07/12/2026 (abaixo da tabela de §17.2); os detalhes estão na 2ª rodada. Segue aberto se o comercial vê metas.
+- **Fase 5**: conversão de moeda na margem e parcelamento "30/60 dias": decididos em 07/12/2026 (abaixo da tabela de §17.2); os detalhes estão na 2ª rodada. O comercial não vê metas (provisório 6 da T-83).
 
 ### 17.3 Sensível a ajustes de escopo (T-21)
 
@@ -1493,6 +1505,7 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 | T-72 (N-40) | nenhuma tabela, política ou grant de tabela; `reabrir_parte`, `salvar_conclusoes`, internas `conferir_palavras_da_parte`, `passar_palavras_adiante` e `corrigir_palavras_da_parte`; `concluir_parte` redefinida (§3.2, §6); `src/domain/job/conclusao.ts`; casos de permissão, `scripts/testes-banco/conclusoes.sql`; migração `20261207180000` | a tela (PR B) só chama `salvar_conclusoes`; T-76 usa `reabrir_parte`; T-80 liga o aviso "disponível" depois do salvamento; T-85/T-89 fazem `reabrir_parte` recusar parte com custo pago |
 | T-75 (N-43) | tabela `tjs`, coluna `idiomas.tj_so_na_assinatura`, `salvar_tj` (§3.2, §6); casos de permissão, `scripts/testes-banco/tj.sql`; migração `20261208120000` | a tela (PR C) lê `tjs` ativos (`removido_em` nulo) e grava só por `salvar_tj` |
 | T-71 (N-39) | nenhuma tabela, política ou grant de tabela; `salvar_alocacao()` recriada com `p_divisoes` (a de 3 argumentos sai), interna `conferir_executor_da_parte`; `avisos.parte_id` `on delete set null` e `avisos_protege` redefinida (§3.2, §6, §7); exceção F à regra 7 (§1.10); `src/domain/job/alocacao.ts`, `partes.ts`, `fila.ts` (PR A); `scripts/testes-banco/alocacao.sql`, casos A5 e A6 de `npm run teste:concorrencia-alocacao`; migração `20261207190000` | a tela (PR C) manda `p_divisoes` e liga a divisão automática; T-77 (remover etapa ou arquivo usado por parte ou parcial), T-80 (aviso "disponível" pode ficar sem parte) e T-85/T-89 (`salvar_alocacao` precisa recusar apagar parte com custo) |
+| T-83 (N-51, parte A2) | enums `tipo_nota`, `pendencia_faturamento`; `documentos_fiscais`, `documento_fiscal_jobs`, `recebimentos`, `pendencias_faturamento`, `pagamentos_fornecedores`, `custos`, `metas_mensais` (§8); `jobs.comprovante_path`; buckets `notas` e `comprovantes-recebimento` (§13); internas `financeiro_job`, `financeiro_so_estorno`, `financeiro_confere_nota` e gatilhos de integridade; `src/domain/financeiro-leitura.ts` (com `cambio.ts` e `estorno.ts` da A1); casos de permissão, `scripts/testes-banco/financeiro.sql`, bloco `financeiro` dos dados de teste; migrações `20261208140000` e `20261208140100` | sem funções de gravação: T-85 a T-89 criam as suas (Plano §14 da spec); T-84 faz `desfazer_aprovacao` recusar job com lançamento em vigor ou custo pago |
 | T-59 (N-27) | nenhuma tabela; `receber_documento_final()` (§3.2, §5); `src/domain/orcamento/previa.ts` e `formularioPrevia.ts` | usa `salvar_orcamento` por dentro; casos em `scripts/rls/casos/funcoes.mjs` e `scripts/testes-banco/documento-final.sql` |
 | T-23 (numeração passou para a T-42/N-10, T-32 D-02; a T-23 fica só com a importação dos cadastros) | usa `id_legado`/`origem`; confere e corrige `contadores.ultimo` pelo ajuste auditado e, se a pergunta 4 permitir, importa os livres por `liberar_numero` (chave de serviço); opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
 
