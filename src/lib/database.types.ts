@@ -3665,6 +3665,10 @@ export type Database = {
         Args: { p_atualizado_em?: string; p_etapa_id: string }
         Returns: Json
       }
+      devolver_para_edt: {
+        Args: { p_atualizado_em?: string; p_parte_id: string }
+        Returns: Json
+      }
       divisao_esperada: { Args: { p_etapa_id: string }; Returns: string[] }
       eh_consultor_do_job: { Args: { p_job_id: string }; Returns: boolean }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }

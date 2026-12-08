@@ -7,7 +7,8 @@
  *
  * `planoDaRodada` e `planoDeDesfazer` são o espelho das funções do banco (T-76, parte B; migração
  * 20261208150000_correcoes.sql: criar_rodada_de_correcao e desfazer_correcao; mudar uma exige mudar a outra,
- * inclusive as mensagens). Toda etapa criada aqui é sem custo (contrato para a T-85) e sem prazo: não há campo para
+ * inclusive as mensagens). `podeDevolverParaEdt` é o espelho das conferências de devolver_para_edt (T-81, parte B;
+ * migração 20261208170000_devolver_para_edt.sql). Toda etapa criada aqui é sem custo (contrato para a T-85) e sem prazo: não há campo para
  * nenhum dos dois.
  *
  * Diferenças deliberadas em relação ao protótipo: com o job em stand by não se pede correção (desfazer pode); não se
