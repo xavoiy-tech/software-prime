@@ -32,7 +32,7 @@ import { useCatalogoDeIdiomas, useNumeracao } from '@/lib/listaOrcamentos'
 import { useIdiomasDoFormulario, useOrcamento, useParametrosDoOrcamento, useTemJob } from '@/lib/orcamentos'
 import { AcoesDoOrcamento } from './AcoesDoOrcamento'
 import { BotaoAprovar } from './BotaoAprovar'
-import { BotaoWord } from './BotaoWord'
+import { BotaoPdf, BotaoWord } from './BotaoWord'
 import { EmailDoOrcamento } from './EmailDoOrcamento'
 import { BlocoDoItem } from './formulario/BlocoDoItem'
 import { Cabecalho } from './formulario/Cabecalho'
@@ -431,6 +431,18 @@ function Formulario({
     })
   const erro = (faltaVale ? falta?.mensagem : null) ?? gravar.erro
 
+  /** Word e PDF (T-66, T-67): o orçamento como está na hora do clique. */
+  const entradaDoDocumento = () => ({
+    estado: atual.current,
+    calculo,
+    catalogo: cad.catalogo,
+    parametrosPrazo: cad.parametros.prazo,
+    calendario: cad.calendario,
+    padroes: cad.parametros.calculo,
+    // A data impressa é a do clique, não a da abertura da janela (T-121, R1).
+    cadastros: { condicoes: cad.condicoes, formas: cad.formas, hoje: hoje() },
+  })
+
   return (
     <Janela aberta aoFechar={aoFechar} titulo={titulo}>
       <ProvedorDoFormulario valor={valor}>
@@ -597,22 +609,21 @@ function Formulario({
           )}
 
           <div className="ficha-acoes">
-            {/* O PDF (N-35) entra aqui, ao lado do Word, do e-mail e dos botões de situação. */}
             {orc.id && somenteLeitura && podeEditarPerfil && (
               <BotaoWord
                 perfil={pessoa?.perfil ?? null}
                 temJob={temJob}
                 aoFaltar={levarAoCampo}
-                entrada={() => ({
-                  estado: atual.current,
-                  calculo,
-                  catalogo: cad.catalogo,
-                  parametrosPrazo: cad.parametros.prazo,
-                  calendario: cad.calendario,
-                  padroes: cad.parametros.calculo,
-                  // A data impressa é a do clique, não a da abertura da janela (T-121, R1).
-                  cadastros: { condicoes: cad.condicoes, formas: cad.formas, hoje: hoje() },
-                })}
+                entrada={entradaDoDocumento}
+              />
+            )}
+            {/* O PDF (N-35, T-67) aparece nas mesmas situações do Word, com o mesmo conteúdo. */}
+            {orc.id && somenteLeitura && podeEditarPerfil && (
+              <BotaoPdf
+                perfil={pessoa?.perfil ?? null}
+                temJob={temJob}
+                aoFaltar={levarAoCampo}
+                entrada={entradaDoDocumento}
               />
             )}
             {orc.id && somenteLeitura && podeEditarPerfil && (

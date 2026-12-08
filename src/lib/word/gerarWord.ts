@@ -10,38 +10,13 @@ import type { ModeloWord } from '@/domain/configuracao'
 import type { AvisoDoWord, ConteudoDoWord } from '@/domain/orcamento/conteudoWord'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from '../supabase'
+import { bytesDoBucket, entregarArquivo } from './bucket'
 import { ErroDoWord, FALHA_AO_GERAR } from './erros'
 import { dimensoesDaImagem } from './imagem'
 import { abrirPacote } from './pacote'
 import { preencherModeloWord } from './preencherModelo'
 
-const BUCKET = 'modelos'
 const TIPO_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-
-/** Bytes de um objeto do bucket; guardados na sessão (cada envio é um objeto novo, então nunca ficam velhos). */
-function bytesDoBucket(qc: QueryClient, caminho: string): Promise<Uint8Array> {
-  return qc.fetchQuery({
-    queryKey: ['bucket-modelos', caminho],
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 30 * 60 * 1000,
-    queryFn: async () => {
-      const { data, error } = await supabase.storage.from(BUCKET).download(caminho)
-      if (error) throw error
-      return new Uint8Array(await data.arrayBuffer())
-    },
-  })
-}
-
-function entregar(bytes: Uint8Array, nomeArquivo: string): void {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: TIPO_DOCX }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = nomeArquivo
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 export interface PedidoDoWord {
   orcamentoId: string
@@ -87,6 +62,6 @@ export async function gerarWord(qc: QueryClient, p: PedidoDoWord): Promise<Aviso
   })
   // No "Ver como" o registro é bloqueado: o arquivo não é entregue (nada é gravado).
   if (error) throw new ErroDoWord(ehBloqueioDoVerComo(error) ? MENSAGEM_VER_COMO : FALHA_AO_GERAR, { cause: error })
-  entregar(bytes, p.nomeArquivo)
+  entregarArquivo(bytes, p.nomeArquivo, TIPO_DOCX)
   return avisos
 }
