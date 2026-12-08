@@ -12,8 +12,8 @@
 // (docs/12 §5 bug 1). Aqui o texto é lido em partes (inteira e fração) e as contas são entre inteiros
 // seguros; a única divisão é a de `dividirArredondando`, feita com resto inteiro.
 //
-// Moedas: valor anda sempre com a moeda. Não existe conversão entre moedas e somar moedas diferentes
-// é erro (docs/12 §5 bug 2).
+// Moedas: valor anda sempre com a moeda. Somar moedas diferentes é erro (docs/12 §5 bug 2). A única
+// conversão é para reais, pela cotação gravada no lançamento do financeiro: fica em `cambio.ts`.
 
 export type Moeda = 'BRL' | 'USD' | 'EUR' | 'CAD'
 
