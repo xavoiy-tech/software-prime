@@ -1,8 +1,8 @@
 // Quando o fornecedor externo recebe e quando vence (T-17, docs/06 "Quando o fornecedor recebe").
-// Vencimento em dias CORRIDOS, como o protótipo (`venc`); a contagem é a contradição docs/12 §3 #11,
-// ainda sem resposta: mudar para dias úteis é mudar só `vencimentoFornecedor`.
+// A contagem é em dias CORRIDOS, como o protótipo (`venc`); o vencimento que cai em sábado, domingo ou feriado
+// passa ao próximo dia útil (docs/07 "Decisões da 1ª rodada"; T-89 R4).
 
-import { type DataISO, somarDias, validarData } from './diasUteis'
+import { type Calendario, type DataISO, ehDiaUtil, proximoDiaUtil, somarDias, validarData } from './diasUteis'
 
 export type ModoPagamento = 'aprovacao' | 'dias' | 'mes20' | 'outro' | 'antecipado' | 'combinado'
 
@@ -23,9 +23,23 @@ export interface PagamentoFornecedor {
   texto: string | null
 }
 
-/** Vencimento a partir da conclusão: dia 20 do mês seguinte, conclusão + N dias corridos, ou a própria data. */
-export function vencimentoFornecedor(concluidaEm: DataISO, modo: ModoPagamento, dias: number | null): DataISO {
+/**
+ * Vencimento a partir da conclusão: dia 20 do mês seguinte, conclusão + N dias corridos, ou a própria data.
+ * Em qualquer dos modos, data sem expediente passa ao próximo dia útil.
+ */
+export function vencimentoFornecedor(
+  concluidaEm: DataISO,
+  modo: ModoPagamento,
+  dias: number | null,
+  cal: Calendario,
+): DataISO {
   validarData(concluidaEm)
+  const data = vencimentoNoCalendario(concluidaEm, modo, dias)
+  return ehDiaUtil(data, cal) ? data : proximoDiaUtil(data, cal)
+}
+
+/** A data contada, antes de olhar se há expediente. */
+function vencimentoNoCalendario(concluidaEm: DataISO, modo: ModoPagamento, dias: number | null): DataISO {
   if (modo === 'mes20') {
     const ano = Number(concluidaEm.slice(0, 4))
     const mes = Number(concluidaEm.slice(5, 7))

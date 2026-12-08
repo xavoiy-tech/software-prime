@@ -15,15 +15,13 @@ A cota acabou às 18:24 com agentes no meio. Retomada na mesma noite:
 
 | Tarefa | Situação | Onde está |
 |---|---|---|
-| T-91 A | PR #106 aberto, falta revisão | — |
-| T-90 A | PR #107 aberto, falta revisão | — |
-| T-89 A | 1 commit + `src/domain/contasAPagar.ts` e teste sem commit, sem PR | `.claude/worktrees/agent-aea46c578f7c10643` |
-| T-83 A2 | só a migração `20261208140000_financeiro.sql` escrita, sem commit; **não aplicada** na homologação; faltam testes, casos de permissão e tipos | `.claude/worktrees/agent-a5cc7b5217c30e313` |
-| T-67 (PDF, caminho A) | pela metade, sem commit | `.claude/worktrees/agent-aa3e6654cc3a5ba6c` |
+| T-89 A, T-90 A, T-91 A | **integradas** (#108, #107, #106) | — |
+| T-83 A2 | executor retomou em 08/12 à noite; antes dele só havia a migração `20261208140000_financeiro.sql`. Antes de retomar de novo, conferir se há commit, PR e se a migração chegou à homologação | `.claude/worktrees/agent-a5cc7b5217c30e313` |
+| T-67 (PDF, caminho A) | pela metade, sem commit; ainda não retomado | `.claude/worktrees/agent-aa3e6654cc3a5ba6c` |
 
-Cópia de segurança do que não tem commit: `D:\Software_prime_orcamentos\copia-retomada-08-12\` (apagar quando T-67, T-83 A2 e T-89 forem integradas). **Não limpar essas três worktrees.**
+Cópia de segurança do que não tinha commit: `D:\Software_prime_orcamentos\copia-retomada-08-12\` (apagar quando T-67 e T-83 A2 forem integradas). **Não limpar essas duas worktrees.**
 
-Ordem de retomada: revisões #106 e #107 + T-89 → T-83 A2 (destrava as partes B do financeiro) → T-67. Executor retoma na worktree existente (sem `isolation`).
+Ordem: T-83 A2 (destrava as partes B do financeiro) → T-67. Executor retoma na worktree existente (sem `isolation`).
 
 ## Decisões do desenvolvedor pendentes
 - **T-10:** decisões 1 a 5 da spec (cópia de segurança e registro de erros) e confirmar se o Supabase está no plano gratuito.
