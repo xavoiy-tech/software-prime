@@ -11,6 +11,9 @@ Integradas: T-130, T-131, T-132, T-133, T-128, T-99 (Calendário), T-100 (Arquiv
 
 **Próximo passo: T-102** ("Ver como"): planejar; se o plano pedir mudança no banco, a execução espera a reunião. T-103 espera a pergunta 15 e a T-10.
 
+## Ausência do desenvolvedor (pedida em 08/12/2026)
+Pediu para seguir executando o que der. Fila: T-102 (construção e revisão) → planos de T-75, T-76, T-80, T-81 → planos de T-83, T-67 (opções de PDF para ele decidir) e T-10. Plano que não mexa no banco pode ser executado. Sem migração na homologação, sem produção, sem deploy. Tela pronta espera "Libero", salvo se ele liberar adiantado.
+
 ## Reunião com a Fernanda (2ª rodada): ainda não aconteceu
 - Confirmado pelo desenvolvedor em 07/12. **Até ela, não mexer no banco de homologação** (sem migração nem dados de teste).
 - Perguntas: `gestao/perguntas/Prime_perguntas_Fernanda_rodada_2_atualizado.docx` (25 perguntas; o sem "atualizado" é o antigo). Roteiro: `gestao/perguntas/Prime_roteiro_teste_Fernanda.docx` (não cobre Calendário nem Arquivo).
