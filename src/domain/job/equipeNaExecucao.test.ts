@@ -90,6 +90,7 @@ const job = (id: string, etapas: EtapaDaFila[], x: Partial<JobParaFila> = {}): J
   cancelado: false,
   emStandBy: false,
   motivoStandBy: null,
+  prontoMarcado: false,
   etapas,
   itens: [{ id: 'i1', arquivos: [arquivo('a1'), arquivo('a2')], parciais: [], imagens: null }],
   ...x,

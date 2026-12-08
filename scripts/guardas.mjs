@@ -78,6 +78,13 @@ const SEM_AUDITORIA = [
 // Tabelas com dados bancários, Pix, CPF/CNPJ: auditoria só no modo sem valores (3º argumento true),
 // para esses dados nunca irem para o histórico (AGENTS.md regra 6, docs/14 §14).
 const SENSIVEL = /sensive|bancari|fiscai|fiscal|pix|cpf|cnpj/
+// Nome parece sensível, mas a tabela não guarda CPF, CNPJ nem conta: a auditoria guarda valores. Só com justificativa.
+const NAO_SENSIVEIS = [
+  // T-83 (Plano §7): nota fiscal ou invoice emitida (número, datas, valor) e a parte de cada job nela. O documento
+  // fiscal do cliente (CPF/CNPJ) fica em cliente_dados_fiscais; aqui é o histórico de valores, que precisa ser auditado.
+  'documentos_fiscais',
+  'documento_fiscal_jobs',
+]
 const migs = existsSync(join(RAIZ, PASTA_MIG))
   ? readdirSync(join(RAIZ, PASTA_MIG))
       .filter((f) => f.endsWith('.sql'))
@@ -104,6 +111,7 @@ for (const t of new Set(tabelas)) {
     p(`tabela ${t} sem auditoria (select public.ativar_auditoria('public.${t}'))`)
   else if (
     SENSIVEL.test(t) &&
+    !NAO_SENSIVEIS.includes(t) &&
     !new RegExp(`ativar_auditoria\\('public\\.${t}'\\s*,\\s*'[a-z0-9_]+'\\s*,\\s*true\\s*\\)`).test(sqlSemComentarios)
   )
     p(

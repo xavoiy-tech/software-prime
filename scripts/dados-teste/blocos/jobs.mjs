@@ -1,4 +1,4 @@
-// Bloco "jobs" (T-60, Plano §10; stand by da T-73): os jobs de exemplo de fixtures/jobs.mjs, sobre os orçamentos de teste
+// Bloco "jobs" (T-60, Plano §10; stand by da T-73; TJ da T-75): os jobs de exemplo de fixtures/jobs.mjs, sobre os orçamentos de teste
 // ORCAMENTOS_DE_JOBS (bloco orcamentos). Marcador: jobs.id_legado = 'teste:<chave>'; filhos com id fixo
 // uuidV5('<tabela>:<job>:...').
 //
@@ -12,7 +12,8 @@
 // que o banco protege (número, aprovação, aprovação desfeita, origem, ligações) nunca são reescritas. O job com a
 // aprovação desfeita, se já existe, fica como está (não se insere etapa em job desfeito). Eventos e linhas do
 // registro de prazo nunca mudam. Semear de novo reabre o stand by de teste; um período aberto por quem testou é
-// encerrado antes (nada se apaga).
+// encerrado antes (nada se apaga). O mesmo vale para o TJ de teste: o número digitado por quem testou no
+// mesmo arquivo é retirado (exclusão lógica) antes de o de teste voltar.
 // Limpar = cancelar (cancelado_em, motivo "[TESTE] limpeza") os jobs de teste ativos; nada se apaga. Semear de novo
 // volta aos valores da fixture.
 
@@ -45,12 +46,12 @@ export const idDoOrcamento = (orcamento, local) => uuidV5(`orcamento:${orcamento
 export const idJob = (chave) => uuidV5(`jobs:${chave}`)
 const idEtapa = (job, e) => uuidV5(`job_etapas:${job}:${e}`)
 const idParcial = (job, pc) => uuidV5(`job_parciais:${job}:${pc}`)
-const idParte = (job, e, n) => uuidV5(`job_etapa_partes:${job}:${e}:${n}`)
+export const idParte = (job, e, n) => uuidV5(`job_etapa_partes:${job}:${e}:${n}`)
 const idStandBy = (job, s) => uuidV5(`standby_periodos:${job}:${s}`)
 
 /**
- * Linhas das 9 tabelas de um job. `ids`: { pessoas: Map chave -> id, orcamentos: Map chave -> id }.
- * Devolve { job, parciais, etapas, partes, parteArquivos, palavras, eventos, standby, historico, desfazer }.
+ * Linhas das 10 tabelas de um job. `ids`: { pessoas: Map chave -> id, orcamentos: Map chave -> id }.
+ * Devolve { job, parciais, etapas, partes, parteArquivos, palavras, eventos, standby, historico, tjs, desfazer }.
  */
 export function linhasDoJob(f, ids) {
   const pessoa = (ref) => {
@@ -174,8 +175,18 @@ export function linhasDoJob(f, ids) {
     standby_id: idStandBy(f.chave, periodo),
     solicitado_por: pessoa(solicitado_por),
   }))
+  const tjs = f.tjs.map(({ item, destino, juramentado, ...t }) => ({
+    id: uuidV5(`tjs:${f.chave}:${item}:${destino}:${t.ordem}`),
+    orcamento_id: orcamentoId,
+    item_id: local(item),
+    destino_id: local(destino),
+    ...t,
+    juramentado_id: pessoa(juramentado),
+    removido_em: null,
+    removido_por: null,
+  }))
   const desfazer = f.desfeita ? { em: f.desfeita.em, por: pessoa(f.desfeita.por) } : null
-  return { job, parciais, etapas, partes, parteArquivos, palavras, eventos, standby, historico, desfazer }
+  return { job, parciais, etapas, partes, parteArquivos, palavras, eventos, standby, historico, tjs, desfazer }
 }
 
 // ---------------------------------------------------------------------------
@@ -247,6 +258,7 @@ const MUTAVEIS = {
     'encerrado_por',
   ],
   prazo_historico: [],
+  tjs: ['numero', 'livro', 'juramentado_id', 'folha_inicial', 'folha_final', 'removido_em', 'removido_por'],
 }
 
 /** Insere a linha ou atualiza só o que mudou; conta em _semeados (criado = true/false). */
@@ -278,6 +290,14 @@ function encerrarOutrosAbertos(l) {
   ]
 }
 
+/** O banco aceita um TJ ativo por destino e posição: retira (sem apagar) o que quem testou pôs no lugar. */
+const retirarOutrosTjs = (l) =>
+  l.tjs.map(
+    (t) =>
+      `update public.tjs set removido_em = now() where destino_id = ${literal(t.destino_id)} ` +
+      `and ordem = ${literal(t.ordem)} and removido_em is null and id <> ${literal(t.id)};`,
+  )
+
 function comandosDoJob(l) {
   const cmds = [
     upsert('jobs', l.job),
@@ -290,6 +310,8 @@ function comandosDoJob(l) {
     ...encerrarOutrosAbertos(l),
     ...l.standby.map((x) => upsert('standby_periodos', x)),
     ...l.historico.map((x) => upsert('prazo_historico', x)),
+    ...retirarOutrosTjs(l),
+    ...l.tjs.map((x) => upsert('tjs', x)),
   ]
   if (!l.desfazer) return cmds
   // Aprovação desfeita: grava ativo e desfaz na mesma transação, só na primeira vez (job desfeito não recebe
@@ -306,7 +328,7 @@ function comandosDoJob(l) {
   ]
 }
 
-/** Quantas linhas o job grava nas 9 tabelas (para o "sem mudança" do relatório). */
+/** Quantas linhas o job grava nas 10 tabelas (para o "sem mudança" do relatório). */
 export const linhasNoTotal = (l) =>
   1 +
   l.parciais.length +
@@ -316,7 +338,8 @@ export const linhasNoTotal = (l) =>
   l.palavras.length +
   l.eventos.length +
   l.standby.length +
-  l.historico.length
+  l.historico.length +
+  l.tjs.length
 
 /**
  * Script inteiro, numa transação. Os jobs com aprovação desfeita vêm antes dos ativos do mesmo orçamento (o
@@ -351,9 +374,10 @@ export function lerResultado(saida) {
   }
 }
 
-function rodarNaHomologacao(sql) {
-  const pasta = mkdtempSync(join(tmpdir(), 'jobs-teste-'))
-  const arquivo = join(pasta, 'jobs.sql')
+/** Roda o script numa transação na homologação (ref fixa) e devolve { criados, atualizados }. */
+export function rodarNaHomologacao(sql, oQue = 'os jobs de teste') {
+  const pasta = mkdtempSync(join(tmpdir(), 'dados-teste-'))
+  const arquivo = join(pasta, 'dados.sql')
   try {
     writeFileSync(arquivo, sql)
     // Comando fixo: o alvo é a constante da homologação; o único dado variável é o caminho do arquivo temporário.
@@ -366,7 +390,7 @@ function rodarNaHomologacao(sql) {
     if (!resultado) {
       const erro =
         `${r.stderr ?? ''}${saida}`.match(/ERROR:[^\n]*/)?.[0] ?? `${r.stderr ?? ''}${saida}`.trim().slice(-400)
-      throw new Error(`Gravar os jobs de teste pela CLI do Supabase: ${erro || 'sem resposta'}`)
+      throw new Error(`Gravar ${oQue} pela CLI do Supabase: ${erro || 'sem resposta'}`)
     }
     return resultado
   } finally {
@@ -387,6 +411,7 @@ export default {
     'trabalho_eventos',
     'standby_periodos',
     'prazo_historico',
+    'tjs',
   ],
 
   async semear(ctx) {

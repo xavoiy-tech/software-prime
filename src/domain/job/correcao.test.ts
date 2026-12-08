@@ -149,7 +149,7 @@ const pedir = (etapas: EtapaDaFila[], de: string, ids: [string, string], tipo: T
   aplicar(etapas, valor(planoDaRodada(etapas, de, tipo)), ids)
 
 const status = (etapas: readonly EtapaDaFila[]) =>
-  statusDoJob({ etapas, liberado: false, cancelado: false, emStandBy: false }).codigo
+  statusDoJob({ etapas, liberado: false, cancelado: false, emStandBy: false, prontoMarcado: false }).codigo
 
 // ---------------------------------------------------------------------------
 

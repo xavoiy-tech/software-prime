@@ -121,7 +121,7 @@ export function jobFinanceiroDoArquivo(
 export function jobConcluidoDaLista(e: EntradaJobDoArquivo, ctx: ContextoDosJobs): JobConcluido | null {
   const financeiro = jobFinanceiroDoArquivo(e, ctx.condicoes)
   if (!financeiro || e.numero === null || e.liberadoEm === null) return null
-  if (!jobEstaNoArquivo(financeiro, ctx.hoje)) return null
+  if (!jobEstaNoArquivo(financeiro, ctx.hoje, ctx.calendario)) return null
   const liberadoEm = dataDeInstante(e.liberadoEm)
   const prazo = e.prazoCliente ?? e.prazo
   return {

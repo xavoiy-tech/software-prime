@@ -632,6 +632,260 @@ export type Database = {
           },
         ]
       }
+      custos: {
+        Row: {
+          atualizado_em: string
+          calculado_em: string | null
+          criado_em: string
+          criado_por: string | null
+          destino_id: string | null
+          fornecedor_id: string
+          id: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          pagamento_id: string | null
+          parte_id: string | null
+          profissional_id: string | null
+          regra_id: string | null
+          valor_calculado: number | null
+          valor_final: number
+          valor_manual: number | null
+          vencimento: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          calculado_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          destino_id?: string | null
+          fornecedor_id: string
+          id?: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          pagamento_id?: string | null
+          parte_id?: string | null
+          profissional_id?: string | null
+          regra_id?: string | null
+          valor_calculado?: number | null
+          valor_final: number
+          valor_manual?: number | null
+          vencimento?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          calculado_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          destino_id?: string | null
+          fornecedor_id?: string
+          id?: string
+          job_id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          pagamento_id?: string | null
+          parte_id?: string | null
+          profissional_id?: string | null
+          regra_id?: string | null
+          valor_calculado?: number | null
+          valor_final?: number
+          valor_manual?: number | null
+          vencimento?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "custos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "custos_destino_id_fkey"
+            columns: ["destino_id"]
+            isOneToOne: true
+            referencedRelation: "orcamento_item_destinos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "custos_fornecedor_id_fkey"
+            columns: ["fornecedor_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "custos_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "custos_pagamento"
+            columns: ["pagamento_id", "fornecedor_id", "moeda"]
+            isOneToOne: false
+            referencedRelation: "pagamentos_fornecedores"
+            referencedColumns: ["id", "fornecedor_id", "moeda"]
+          },
+          {
+            foreignKeyName: "custos_parte_id_fkey"
+            columns: ["parte_id"]
+            isOneToOne: true
+            referencedRelation: "job_etapa_partes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "custos_profissional_id_fkey"
+            columns: ["profissional_id"]
+            isOneToOne: true
+            referencedRelation: "orcamento_destino_profissionais"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "custos_regra_id_fkey"
+            columns: ["regra_id"]
+            isOneToOne: false
+            referencedRelation: "regras_cobranca"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      documento_fiscal_jobs: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          documento_fiscal_id: string
+          id: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          documento_fiscal_id: string
+          id?: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          valor: number
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          documento_fiscal_id?: string
+          id?: string
+          job_id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documento_fiscal_jobs_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documento_fiscal_jobs_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documento_fiscal_jobs_nota"
+            columns: ["documento_fiscal_id", "moeda"]
+            isOneToOne: false
+            referencedRelation: "documentos_fiscais"
+            referencedColumns: ["id", "moeda"]
+          },
+        ]
+      }
+      documentos_fiscais: {
+        Row: {
+          atualizado_em: string
+          cliente_id: string
+          criado_em: string
+          criado_por: string | null
+          descricao: string | null
+          emissao: string
+          estornado_em: string | null
+          estornado_por: string | null
+          id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          motivo_estorno: string | null
+          numero: string
+          pdf_path: string | null
+          tipo: Database["public"]["Enums"]["tipo_nota"]
+          valor: number
+          vencimento: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          cliente_id: string
+          criado_em?: string
+          criado_por?: string | null
+          descricao?: string | null
+          emissao: string
+          estornado_em?: string | null
+          estornado_por?: string | null
+          id?: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          motivo_estorno?: string | null
+          numero: string
+          pdf_path?: string | null
+          tipo: Database["public"]["Enums"]["tipo_nota"]
+          valor: number
+          vencimento?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          cliente_id?: string
+          criado_em?: string
+          criado_por?: string | null
+          descricao?: string | null
+          emissao?: string
+          estornado_em?: string | null
+          estornado_por?: string | null
+          id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          motivo_estorno?: string | null
+          numero?: string
+          pdf_path?: string | null
+          tipo?: Database["public"]["Enums"]["tipo_nota"]
+          valor?: number
+          vencimento?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documentos_fiscais_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documentos_fiscais_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documentos_fiscais_estornado_por_fkey"
+            columns: ["estornado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       externos: {
         Row: {
           atualizado_em: string
@@ -809,6 +1063,7 @@ export type Database = {
           raro_juramentada: boolean
           raro_simples: boolean
           sigla: string | null
+          tj_so_na_assinatura: boolean
         }
         ComputedFields: never
         Insert: {
@@ -826,6 +1081,7 @@ export type Database = {
           raro_juramentada?: boolean
           raro_simples?: boolean
           sigla?: string | null
+          tj_so_na_assinatura?: boolean
         }
         Update: {
           alfabeto_latino?: boolean | null
@@ -842,6 +1098,7 @@ export type Database = {
           raro_juramentada?: boolean
           raro_simples?: boolean
           sigla?: string | null
+          tj_so_na_assinatura?: boolean
         }
         Relationships: []
       }
@@ -1140,6 +1397,7 @@ export type Database = {
           arquivos_renomeados: boolean
           atualizado_em: string
           cancelado_em: string | null
+          comprovante_path: string | null
           criado_em: string
           criado_por: string | null
           documento_final_recebido_em: string | null
@@ -1174,6 +1432,7 @@ export type Database = {
           arquivos_renomeados?: boolean
           atualizado_em?: string
           cancelado_em?: string | null
+          comprovante_path?: string | null
           criado_em?: string
           criado_por?: string | null
           documento_final_recebido_em?: string | null
@@ -1207,6 +1466,7 @@ export type Database = {
           arquivos_renomeados?: boolean
           atualizado_em?: string
           cancelado_em?: string | null
+          comprovante_path?: string | null
           criado_em?: string
           criado_por?: string | null
           documento_final_recebido_em?: string | null
@@ -1278,6 +1538,42 @@ export type Database = {
           {
             foreignKeyName: "jobs_pronto_por_fkey"
             columns: ["pronto_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      metas_mensais: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          mes: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          mes: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          valor: number
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          mes?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "metas_mensais_criado_por_fkey"
+            columns: ["criado_por"]
             isOneToOne: false
             referencedRelation: "pessoas"
             referencedColumns: ["id"]
@@ -2167,6 +2463,87 @@ export type Database = {
           },
         ]
       }
+      pagamentos_fornecedores: {
+        Row: {
+          atualizado_em: string
+          cotacao: number | null
+          criado_em: string
+          criado_por: string | null
+          data: string
+          estornado_em: string | null
+          estornado_por: string | null
+          forma_pagamento: string | null
+          fornecedor_id: string
+          id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          motivo_estorno: string | null
+          valor: number
+          valor_brl: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          cotacao?: number | null
+          criado_em?: string
+          criado_por?: string | null
+          data: string
+          estornado_em?: string | null
+          estornado_por?: string | null
+          forma_pagamento?: string | null
+          fornecedor_id: string
+          id?: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          motivo_estorno?: string | null
+          valor: number
+          valor_brl?: number | null
+        }
+        Update: {
+          atualizado_em?: string
+          cotacao?: number | null
+          criado_em?: string
+          criado_por?: string | null
+          data?: string
+          estornado_em?: string | null
+          estornado_por?: string | null
+          forma_pagamento?: string | null
+          fornecedor_id?: string
+          id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          motivo_estorno?: string | null
+          valor?: number
+          valor_brl?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagamentos_fornecedores_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagamentos_fornecedores_estornado_por_fkey"
+            columns: ["estornado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagamentos_fornecedores_forma_pagamento_fkey"
+            columns: ["forma_pagamento"]
+            isOneToOne: false
+            referencedRelation: "formas_pagamento"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "pagamentos_fornecedores_fornecedor_id_fkey"
+            columns: ["fornecedor_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       parte_arquivo_palavras: {
         Row: {
           arquivo_id: string | null
@@ -2246,6 +2623,65 @@ export type Database = {
             columns: ["parte_id"]
             isOneToOne: false
             referencedRelation: "job_etapa_partes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pendencias_faturamento: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          id: string
+          job_id: string
+          resolvida_em: string | null
+          resolvida_por: string | null
+          texto: string | null
+          tipo: Database["public"]["Enums"]["pendencia_faturamento"]
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          job_id: string
+          resolvida_em?: string | null
+          resolvida_por?: string | null
+          texto?: string | null
+          tipo: Database["public"]["Enums"]["pendencia_faturamento"]
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          job_id?: string
+          resolvida_em?: string | null
+          resolvida_por?: string | null
+          texto?: string | null
+          tipo?: Database["public"]["Enums"]["pendencia_faturamento"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pendencias_faturamento_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pendencias_faturamento_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pendencias_faturamento_resolvida_por_fkey"
+            columns: ["resolvida_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
             referencedColumns: ["id"]
           },
         ]
@@ -2612,6 +3048,97 @@ export type Database = {
           },
         ]
       }
+      recebimentos: {
+        Row: {
+          atualizado_em: string
+          cotacao: number | null
+          criado_em: string
+          criado_por: string | null
+          data: string
+          documento_fiscal_id: string | null
+          estornado_em: string | null
+          estornado_por: string | null
+          forma_pagamento: string
+          id: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          motivo_estorno: string | null
+          valor: number
+          valor_brl: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          cotacao?: number | null
+          criado_em?: string
+          criado_por?: string | null
+          data: string
+          documento_fiscal_id?: string | null
+          estornado_em?: string | null
+          estornado_por?: string | null
+          forma_pagamento: string
+          id?: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          motivo_estorno?: string | null
+          valor: number
+          valor_brl?: number | null
+        }
+        Update: {
+          atualizado_em?: string
+          cotacao?: number | null
+          criado_em?: string
+          criado_por?: string | null
+          data?: string
+          documento_fiscal_id?: string | null
+          estornado_em?: string | null
+          estornado_por?: string | null
+          forma_pagamento?: string
+          id?: string
+          job_id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          motivo_estorno?: string | null
+          valor?: number
+          valor_brl?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recebimentos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recebimentos_documento_fiscal_id_fkey"
+            columns: ["documento_fiscal_id"]
+            isOneToOne: false
+            referencedRelation: "documentos_fiscais"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recebimentos_estornado_por_fkey"
+            columns: ["estornado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recebimentos_forma_pagamento_fkey"
+            columns: ["forma_pagamento"]
+            isOneToOne: false
+            referencedRelation: "formas_pagamento"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "recebimentos_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       regras_cobranca: {
         Row: {
           ativo: boolean
@@ -2851,6 +3378,104 @@ export type Database = {
         }
         Relationships: []
       }
+      tjs: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          destino_id: string | null
+          folha_final: number | null
+          folha_inicial: number | null
+          id: string
+          item_id: string | null
+          juramentado_id: string | null
+          livro: string | null
+          numero: number
+          orcamento_id: string
+          ordem: number
+          removido_em: string | null
+          removido_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          destino_id?: string | null
+          folha_final?: number | null
+          folha_inicial?: number | null
+          id?: string
+          item_id?: string | null
+          juramentado_id?: string | null
+          livro?: string | null
+          numero: number
+          orcamento_id: string
+          ordem: number
+          removido_em?: string | null
+          removido_por?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          destino_id?: string | null
+          folha_final?: number | null
+          folha_inicial?: number | null
+          id?: string
+          item_id?: string | null
+          juramentado_id?: string | null
+          livro?: string | null
+          numero?: number
+          orcamento_id?: string
+          ordem?: number
+          removido_em?: string | null
+          removido_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tjs_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tjs_destino"
+            columns: ["destino_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_item_destinos"
+            referencedColumns: ["id", "item_id"]
+          },
+          {
+            foreignKeyName: "tjs_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "orcamento_itens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tjs_juramentado_id_fkey"
+            columns: ["juramentado_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tjs_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tjs_removido_por_fkey"
+            columns: ["removido_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trabalho_eventos: {
         Row: {
           criado_em: string
@@ -3066,6 +3691,25 @@ export type Database = {
       }
       faixas_validas: { Args: { f: Json }; Returns: boolean }
       fin_do_revisor: { Args: { p_etapa_id: string }; Returns: string }
+      financeiro_confere_nota: {
+        Args: {
+          p_documento_fiscal_id: string
+          p_job_id: string
+          p_moeda: Database["public"]["Enums"]["moeda"]
+        }
+        Returns: undefined
+      }
+      financeiro_job: {
+        Args: { p_job_id: string }
+        Returns: {
+          job_cliente_id: string
+          job_moeda: Database["public"]["Enums"]["moeda"]
+        }[]
+      }
+      financeiro_so_estorno: {
+        Args: { p_antes: Json; p_depois: Json; p_outras?: string[] }
+        Returns: boolean
+      }
       iniciar_parte: {
         Args: {
           p_arquivo_id?: string
@@ -3113,6 +3757,7 @@ export type Database = {
           arquivos_renomeados: boolean
           atualizado_em: string
           cancelado_em: string | null
+          comprovante_path: string | null
           criado_em: string
           criado_por: string | null
           documento_final_recebido_em: string | null
@@ -3155,6 +3800,7 @@ export type Database = {
           arquivos_renomeados: boolean
           atualizado_em: string
           cancelado_em: string | null
+          comprovante_path: string | null
           criado_em: string
           criado_por: string | null
           documento_final_recebido_em: string | null
@@ -3637,6 +4283,10 @@ export type Database = {
         Args: { p_capacidades?: Json; p_pessoa: Json }
         Returns: string
       }
+      salvar_tj: {
+        Args: { p_blocos: Json; p_job_id: string }
+        Returns: undefined
+      }
       tem_perfil: {
         Args: { perfis: Database["public"]["Enums"]["perfil"][] }
         Returns: boolean
@@ -3708,6 +4358,7 @@ export type Database = {
         | "outro"
         | "antecipado"
         | "combinado"
+      pendencia_faturamento: "pc" | "dados" | "aprov" | "outro"
       perfil: "coordenacao" | "comercial" | "financeiro" | "executor"
       prazo_origem: "manual" | "standby" | "pedido"
       prazo_situacao: "pendente" | "autorizado" | "recusado" | "aplicado"
@@ -3742,6 +4393,7 @@ export type Database = {
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_contador: "orcamento" | "job"
       tipo_documento_gerado: "docx" | "pdf"
+      tipo_nota: "nf" | "invoice"
       tipo_pessoa: "INT" | "EXT"
       tipo_valor: "pct" | "valor"
       unidade:
@@ -3920,6 +4572,7 @@ export const Constants = {
         "antecipado",
         "combinado",
       ],
+      pendencia_faturamento: ["pc", "dados", "aprov", "outro"],
       perfil: ["coordenacao", "comercial", "financeiro", "executor"],
       prazo_origem: ["manual", "standby", "pedido"],
       prazo_situacao: ["pendente", "autorizado", "recusado", "aplicado"],
@@ -3957,6 +4610,7 @@ export const Constants = {
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
       tipo_contador: ["orcamento", "job"],
       tipo_documento_gerado: ["docx", "pdf"],
+      tipo_nota: ["nf", "invoice"],
       tipo_pessoa: ["INT", "EXT"],
       tipo_valor: ["pct", "valor"],
       unidade: [

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { criarCalendario } from './diasUteis'
 import {
   calcularValoresDoJob,
   formatarSomas,
@@ -17,6 +18,7 @@ import {
 import { formatarDinheiro } from './formato'
 
 const HOJE = '2026-12-10'
+const cal = criarCalendario()
 const brl = (centavos: number) => ({ centavos, moeda: 'BRL' as const })
 const usd = (centavos: number) => ({ centavos, moeda: 'USD' as const })
 
@@ -35,6 +37,10 @@ function job(extra: Partial<JobFinanceiro> = {}): JobFinanceiro {
   }
 }
 
+const situacao = (j: JobFinanceiro, hoje = HOJE) => situacaoFinanceira(j, hoje, cal)
+const noArquivo = (j: JobFinanceiro) => jobEstaNoArquivo(j, HOJE, cal)
+const emLiberados = (j: JobFinanceiro) => jobEstaEmLiberados(j, HOJE, cal)
+
 describe('saldoDoJob (R1)', () => {
   it('sem pagamento o saldo é o total', () => expect(saldoDoJob(job())).toBe(10000))
   it('pagamento parcial', () => expect(saldoDoJob(job({ pagamentos: [brl(3000)] }))).toBe(7000))
@@ -52,131 +58,201 @@ describe('saldoDoJob (R1)', () => {
   })
 })
 
-describe('vencimentoCliente (R4, dias corridos)', () => {
-  it('30 dias a partir de 05/12/2026 atravessa feriados sem deslocar', () => {
-    expect(vencimentoCliente('2026-12-05', { dias: 30, foraOMes: false })).toBe('2027-01-04')
+describe('vencimentoCliente (R4: dias corridos, vencendo em dia útil)', () => {
+  const vence = (emissao: string | null, dias: number | null, foraOMes = false, calendario = cal) =>
+    vencimentoCliente(emissao, { dias, foraOMes }, calendario)
+
+  it('30 dias a partir de 05/12/2026 contam corridos, com os feriados no meio', () => {
+    expect(vence('2026-12-05', 30)).toBe('2027-01-04')
   })
-  it('emissão em feriado ou fim de semana não desloca', () => {
-    expect(vencimentoCliente('2026-12-25', { dias: 7, foraOMes: false })).toBe('2027-01-01')
-    expect(vencimentoCliente('2026-12-05', { dias: 0, foraOMes: false })).toBe('2026-12-05')
+  it('30 dias que caem num sábado passam para a segunda', () => {
+    expect(vence('2026-12-10', 30)).toBe('2027-01-11')
+  })
+  it('caindo num feriado nacional (15/11, segunda em 2027) vai para o próximo dia útil', () => {
+    expect(vence('2027-10-16', 30)).toBe('2027-11-16')
+  })
+  it('feriado na sexta (01/01/2027) pula também o fim de semana', () => {
+    expect(vence('2026-12-25', 7)).toBe('2027-01-04')
+  })
+  it('feriado extra do calendário também é pulado', () => {
+    const comExtra = criarCalendario([{ data: '2027-01-04', nome: 'Feriado de teste' }])
+    expect(vence('2026-12-05', 30, false, comExtra)).toBe('2027-01-05')
+  })
+  it('dia útil fica igual', () => {
+    expect(vence('2026-12-15', 1)).toBe('2026-12-16')
   })
   it('fora o mês em ano bissexto e em ano comum', () => {
-    expect(vencimentoCliente('2028-01-31', { dias: 30, foraOMes: true })).toBe('2028-03-01')
-    expect(vencimentoCliente('2027-01-31', { dias: 30, foraOMes: true })).toBe('2027-03-02')
+    expect(vence('2028-01-31', 30, true)).toBe('2028-03-01')
+    expect(vence('2027-01-31', 30, true)).toBe('2027-03-02')
   })
   it('fora o mês parte do último dia do mês da emissão', () => {
-    expect(vencimentoCliente('2026-12-15', { dias: 10, foraOMes: true })).toBe('2027-01-10')
+    expect(vence('2026-12-15', 12, true)).toBe('2027-01-12')
   })
-  it('fora o mês sem dias vale 30', () => {
-    expect(vencimentoCliente('2026-12-15', { dias: null, foraOMes: true })).toBe('2027-01-30')
+  it('fora o mês que cai no domingo passa para a segunda', () => {
+    expect(vence('2026-12-15', 10, true)).toBe('2027-01-11')
   })
-  it('sem dias e sem fora o mês vence na própria data', () => {
-    expect(vencimentoCliente('2026-12-15', { dias: null, foraOMes: false })).toBe('2026-12-15')
+  it('fora o mês sem dias vale 30 (30/01/2027 é sábado)', () => {
+    expect(vence('2026-12-15', null, true)).toBe('2027-02-01')
+  })
+  it('sem dias e sem fora o mês vence na própria data, ou no dia útil seguinte', () => {
+    expect(vence('2026-12-15', null)).toBe('2026-12-15')
+    expect(vence('2026-12-05', 0)).toBe('2026-12-07')
   })
   it('"30/60 dias" entra como 30 dias', () => {
-    expect(vencimentoCliente('2026-12-01', { dias: 30, foraOMes: false })).toBe('2026-12-31')
+    expect(vence('2026-12-01', 30)).toBe('2026-12-31')
   })
   it('emissão vazia não tem vencimento', () => {
-    expect(vencimentoCliente(null, { dias: 30, foraOMes: false })).toBeNull()
+    expect(vence(null, 30)).toBeNull()
   })
   it('data inexistente lança erro', () => {
-    expect(() => vencimentoCliente('2026-02-31', { dias: 30, foraOMes: false })).toThrow()
+    expect(() => vence('2026-02-31', 30)).toThrow()
   })
 })
 
 describe('situacaoFinanceira (R2)', () => {
+  const antecipado = { modo: 'antecipado' as const, dias: null, foraOMes: false }
+
   it('aprovado e não liberado, PJ = Em produção', () => {
-    expect(situacaoFinanceira(job(), HOJE)).toBe('Em produção')
+    expect(situacao(job())).toBe('Em produção')
   })
-  it('antecipado com saldo = Aguardando pagamento, antes e depois da liberação', () => {
-    const c = { modo: 'antecipado' as const, dias: null, foraOMes: false }
-    expect(situacaoFinanceira(job({ condicao: c }), HOJE)).toBe('Aguardando pagamento')
-    expect(situacaoFinanceira(job({ condicao: c, liberadoEm: '2026-12-08' }), HOJE)).toBe('Aguardando pagamento')
+  it('antecipado sem recebimento = Aguardando pagamento, antes e depois da liberação', () => {
+    expect(situacao(job({ condicao: antecipado }))).toBe('Aguardando pagamento')
+    expect(situacao(job({ condicao: antecipado, liberadoEm: '2026-12-08' }))).toBe('Aguardando pagamento')
   })
-  it('antecipado pago integralmente = Pago', () => {
-    const c = { modo: 'antecipado' as const, dias: null, foraOMes: false }
-    expect(situacaoFinanceira(job({ condicao: c, pagamentos: [brl(10000)] }), HOJE)).toBe('Pago')
+  it('antecipado PJ com recebimento parcial ou total e sem nota = A faturar, mesmo antes da liberação', () => {
+    for (const liberadoEm of [null, '2026-12-08']) {
+      const base = { condicao: antecipado, liberadoEm }
+      expect(situacao(job({ ...base, pagamentos: [brl(4000)] }))).toBe('A faturar')
+      expect(situacao(job({ ...base, pagamentos: [brl(10000)] }))).toBe('A faturar')
+      expect(situacao(job({ ...base, pagamentos: [brl(10000)], documentoFiscal: 'invoice' }))).toBe('A faturar')
+    }
+  })
+  it('antecipado com nota: pago = Pago; com saldo = Aguardando pagamento', () => {
+    const base = { condicao: antecipado, nota: { vencimento: '2026-12-20' } }
+    expect(situacao(job({ ...base, pagamentos: [brl(10000)] }))).toBe('Pago')
+    expect(situacao(job({ ...base, pagamentos: [brl(4000)] }))).toBe('Aguardando pagamento')
+  })
+  it('antecipado de pessoa física ou "sem emissão" não pede nota', () => {
+    const base = { condicao: antecipado, pagamentos: [brl(10000)] }
+    expect(situacao(job({ ...base, clientePessoaFisica: true }))).toBe('Pago')
+    expect(situacao(job({ ...base, documentoFiscal: 'sem' }))).toBe('Pago')
+    expect(situacao(job({ ...base, clientePessoaFisica: true, pagamentos: [brl(4000)] }))).toBe('Aguardando pagamento')
   })
   it('PJ liberado sem nota = A faturar', () => {
-    expect(situacaoFinanceira(job({ liberadoEm: '2026-12-08' }), HOJE)).toBe('A faturar')
+    expect(situacao(job({ liberadoEm: '2026-12-08' }))).toBe('A faturar')
   })
   it('com nota: vence hoje = A receber, ontem = Vencido, sem data = A receber', () => {
     const l = { liberadoEm: '2026-12-01' }
-    expect(situacaoFinanceira(job({ ...l, nota: { vencimento: '2026-12-10' } }), HOJE)).toBe('A receber')
-    expect(situacaoFinanceira(job({ ...l, nota: { vencimento: '2026-12-09' } }), HOJE)).toBe('Vencido')
-    expect(situacaoFinanceira(job({ ...l, nota: { vencimento: '2026-12-20' } }), HOJE)).toBe('A receber')
-    expect(situacaoFinanceira(job({ ...l, nota: { vencimento: null } }), HOJE)).toBe('A receber')
+    expect(situacao(job({ ...l, nota: { vencimento: '2026-12-10' } }))).toBe('A receber')
+    expect(situacao(job({ ...l, nota: { vencimento: '2026-12-09' } }))).toBe('Vencido')
+    expect(situacao(job({ ...l, nota: { vencimento: '2026-12-20' } }))).toBe('A receber')
+    expect(situacao(job({ ...l, nota: { vencimento: null } }))).toBe('A receber')
   })
   it('pessoa física liberada sem nota, 30 dias: A receber até o vencimento e Vencido no dia seguinte', () => {
     const pf = job({ clientePessoaFisica: true, liberadoEm: '2026-12-01' })
-    expect(vencimentoDoJob(pf)).toBe('2026-12-31')
-    expect(situacaoFinanceira(pf, '2026-12-31')).toBe('A receber')
-    expect(situacaoFinanceira(pf, '2027-01-01')).toBe('Vencido')
+    expect(vencimentoDoJob(pf, cal)).toBe('2026-12-31')
+    expect(situacao(pf, '2026-12-31')).toBe('A receber')
+    expect(situacao(pf, '2027-01-01')).toBe('Vencido')
+  })
+  it('vencimento no fim de semana só vence depois do próximo dia útil', () => {
+    // 10/12 + 30 dias = sábado 09/01/2027, que passa para segunda 11/01.
+    const pf = job({ clientePessoaFisica: true, liberadoEm: '2026-12-10' })
+    expect(vencimentoDoJob(pf, cal)).toBe('2027-01-11')
+    expect(situacao(pf, '2027-01-11')).toBe('A receber')
+    expect(situacao(pf, '2027-01-12')).toBe('Vencido')
   })
   it('pessoa física não liberada = Em produção', () => {
-    expect(situacaoFinanceira(job({ clientePessoaFisica: true }), HOJE)).toBe('Em produção')
+    expect(situacao(job({ clientePessoaFisica: true }))).toBe('Em produção')
   })
-  it('"sem emissão" funciona como pessoa física', () => {
+  it('"sem emissão" funciona como pessoa física e nunca é A faturar', () => {
     const sem = job({ documentoFiscal: 'sem', liberadoEm: '2026-12-01' })
-    expect(situacaoFinanceira(sem, '2026-12-31')).toBe('A receber')
-    expect(situacaoFinanceira(sem, '2027-01-01')).toBe('Vencido')
-    expect(situacaoFinanceira(job({ documentoFiscal: 'sem' }), HOJE)).toBe('Em produção')
+    expect(situacao(sem, '2026-12-31')).toBe('A receber')
+    expect(situacao(sem, '2027-01-01')).toBe('Vencido')
+    expect(situacao(job({ documentoFiscal: 'sem' }))).toBe('Em produção')
   })
-  it('PJ já Pago e ainda sem nota = Pago', () => {
-    expect(situacaoFinanceira(job({ pagamentos: [brl(10000)] }), HOJE)).toBe('Pago')
+  it('PJ que pagou antes da nota: A faturar depois de liberado; antes disso, Pago', () => {
+    expect(situacao(job({ pagamentos: [brl(10000)], liberadoEm: '2026-12-08' }))).toBe('A faturar')
+    expect(situacao(job({ pagamentos: [brl(10000)] }))).toBe('Pago')
   })
-  it('valor zero (cortesia) não tem situação', () => {
-    expect(situacaoFinanceira(job({ total: brl(0), liberadoEm: '2026-12-08' }), HOJE)).toBeNull()
+  it('nota paga e depois estornada volta a A faturar', () => {
+    const pago = job({ liberadoEm: '2026-12-01', pagamentos: [brl(10000)], nota: { vencimento: '2026-12-20' } })
+    expect(situacao(pago)).toBe('Pago')
+    expect(situacao({ ...pago, nota: null })).toBe('A faturar')
+    expect(noArquivo({ ...pago, nota: null })).toBe(false)
+  })
+  it('pessoa física e "sem emissão" pagos continuam Pago', () => {
+    const base = { liberadoEm: '2026-12-01', pagamentos: [brl(10000)] }
+    expect(situacao(job({ ...base, clientePessoaFisica: true }))).toBe('Pago')
+    expect(situacao(job({ ...base, documentoFiscal: 'sem' }))).toBe('Pago')
+  })
+  it('vencimento da nota digitado no sábado só vence depois da segunda', () => {
+    const j = job({ liberadoEm: '2026-12-10', nota: { vencimento: '2027-01-09' } })
+    expect(vencimentoDoJob(j, cal)).toBe('2027-01-11')
+    expect(situacao(j, '2027-01-10')).toBe('A receber')
+    expect(situacao(j, '2027-01-11')).toBe('A receber')
+    expect(situacao(j, '2027-01-12')).toBe('Vencido')
+  })
+  it('valor zero (cortesia) não tem situação, nem no antecipado', () => {
+    expect(situacao(job({ total: brl(0), liberadoEm: '2026-12-08' }))).toBeNull()
+    expect(situacao(job({ total: brl(0), condicao: antecipado, pagamentos: [brl(100)] }))).toBeNull()
   })
   it('job cancelado ou com aprovação desfeita não tem situação', () => {
-    expect(situacaoFinanceira(job({ ativo: false }), HOJE)).toBeNull()
+    expect(situacao(job({ ativo: false }))).toBeNull()
   })
   it('job em US$ funciona igual', () => {
     const j = job({ total: usd(5000), pagamentos: [usd(1000)], liberadoEm: '2026-12-08' })
-    expect(situacaoFinanceira(j, HOJE)).toBe('A faturar')
+    expect(situacao(j)).toBe('A faturar')
   })
   it('rejeita "hoje" inválido', () => {
-    expect(() => situacaoFinanceira(job(), '2026-13-01')).toThrow()
+    expect(() => situacao(job(), '2026-13-01')).toThrow()
   })
 })
 
 describe('Arquivo e Liberados (R3)', () => {
   const lib = '2026-12-01'
   it('liberado e Pago, A receber ou Vencido vão para o Arquivo', () => {
-    expect(jobEstaNoArquivo(job({ liberadoEm: lib, pagamentos: [brl(10000)] }), HOJE)).toBe(true)
-    expect(jobEstaNoArquivo(job({ liberadoEm: lib, nota: { vencimento: '2026-12-20' } }), HOJE)).toBe(true)
-    expect(jobEstaNoArquivo(job({ liberadoEm: lib, nota: { vencimento: '2026-12-01' } }), HOJE)).toBe(true)
+    const nota = { vencimento: '2026-12-20' }
+    expect(noArquivo(job({ liberadoEm: lib, pagamentos: [brl(10000)], nota }))).toBe(true)
+    expect(noArquivo(job({ liberadoEm: lib, nota: { vencimento: '2026-12-20' } }))).toBe(true)
+    expect(noArquivo(job({ liberadoEm: lib, nota: { vencimento: '2026-12-01' } }))).toBe(true)
   })
   it('liberado A faturar fica fora do Arquivo e em Liberados', () => {
     const j = job({ liberadoEm: lib })
-    expect(jobEstaNoArquivo(j, HOJE)).toBe(false)
-    expect(jobEstaEmLiberados(j, HOJE)).toBe(true)
+    expect(noArquivo(j)).toBe(false)
+    expect(emLiberados(j)).toBe(true)
+  })
+  it('antecipado pago e sem nota fica em Liberados; com a nota vai para o Arquivo', () => {
+    const condicao = { modo: 'antecipado' as const, dias: null, foraOMes: false }
+    const j = job({ condicao, liberadoEm: lib, pagamentos: [brl(10000)] })
+    expect(noArquivo(j)).toBe(false)
+    expect(emLiberados(j)).toBe(true)
+    expect(noArquivo({ ...j, nota: { vencimento: '2026-12-20' } })).toBe(true)
   })
   it('não liberado fica fora dos dois', () => {
     const j = job({ pagamentos: [brl(10000)] })
-    expect(jobEstaNoArquivo(j, HOJE)).toBe(false)
-    expect(jobEstaEmLiberados(j, HOJE)).toBe(false)
+    expect(noArquivo(j)).toBe(false)
+    expect(emLiberados(j)).toBe(false)
   })
   it('valor zero liberado vai para o Arquivo e sai de Liberados', () => {
     const j = job({ total: brl(0), liberadoEm: lib })
-    expect(jobEstaNoArquivo(j, HOJE)).toBe(true)
-    expect(jobEstaEmLiberados(j, HOJE)).toBe(false)
+    expect(noArquivo(j)).toBe(true)
+    expect(emLiberados(j)).toBe(false)
   })
   it('valor zero não liberado ou cancelado continua fora', () => {
-    expect(jobEstaNoArquivo(job({ total: brl(0) }), HOJE)).toBe(false)
+    expect(noArquivo(job({ total: brl(0) }))).toBe(false)
     const cancelado = job({ total: brl(0), liberadoEm: lib, ativo: false })
-    expect(jobEstaNoArquivo(cancelado, HOJE)).toBe(false)
-    expect(jobEstaEmLiberados(cancelado, HOJE)).toBe(false)
+    expect(noArquivo(cancelado)).toBe(false)
+    expect(emLiberados(cancelado)).toBe(false)
   })
   it('pessoa física liberada "sem emissão" vai para o Arquivo', () => {
     const j = job({ clientePessoaFisica: true, documentoFiscal: 'sem', liberadoEm: lib })
-    expect(jobEstaNoArquivo(j, HOJE)).toBe(true)
-    expect(jobEstaEmLiberados(j, HOJE)).toBe(false)
+    expect(noArquivo(j)).toBe(true)
+    expect(emLiberados(j)).toBe(false)
   })
   it('job cancelado não aparece em nenhum dos dois', () => {
     const j = job({ ativo: false, liberadoEm: lib })
-    expect(jobEstaNoArquivo(j, HOJE)).toBe(false)
-    expect(jobEstaEmLiberados(j, HOJE)).toBe(false)
+    expect(noArquivo(j)).toBe(false)
+    expect(emLiberados(j)).toBe(false)
   })
 })
 
@@ -188,28 +264,29 @@ describe('previsaoRecebimento (R5)', () => {
     aprovadoEm: '2026-11-20',
     prazo: '2026-12-05',
   }
+  const previsao = (resto: Partial<Parameters<typeof previsaoRecebimento>[0]> = {}) =>
+    previsaoRecebimento({ ...base, ...resto }, HOJE, cal)
+
   it('a previsão manual vence tudo', () => {
-    expect(previsaoRecebimento({ ...base, manual: '2027-02-01', vencimentoNota: '2027-01-01' }, HOJE)).toBe(
-      '2027-02-01',
-    )
+    expect(previsao({ manual: '2027-02-01', vencimentoNota: '2027-01-01' })).toBe('2027-02-01')
   })
-  it('sem manual usa o vencimento da nota', () => {
-    expect(previsaoRecebimento({ ...base, vencimentoNota: '2027-01-01' }, HOJE)).toBe('2027-01-01')
+  it('sem manual usa o vencimento da nota, passando o feriado para o próximo dia útil', () => {
+    expect(previsao({ vencimentoNota: '2027-01-15' })).toBe('2027-01-15')
+    expect(previsao({ vencimentoNota: '2027-01-01' })).toBe('2027-01-04')
   })
   it('antecipado usa a data da aprovação', () => {
-    const condicao = { modo: 'antecipado' as const, dias: null, foraOMes: false }
-    expect(previsaoRecebimento({ ...base, condicao }, HOJE)).toBe('2026-11-20')
+    expect(previsao({ condicao: { modo: 'antecipado', dias: null, foraOMes: false } })).toBe('2026-11-20')
   })
   it('individual usa prazo mais dias corridos', () => {
-    expect(previsaoRecebimento(base, HOJE)).toBe('2027-01-04')
+    expect(previsao()).toBe('2027-01-04')
   })
   it('mensal usa o fim do mês do prazo mais dias, e 30 sem dias', () => {
     const mensal = { modo: 'mensal' as const, dias: 15, foraOMes: false }
-    expect(previsaoRecebimento({ ...base, condicao: mensal }, HOJE)).toBe('2027-01-15')
-    expect(previsaoRecebimento({ ...base, condicao: { ...mensal, dias: null } }, HOJE)).toBe('2027-01-30')
+    expect(previsao({ condicao: mensal })).toBe('2027-01-15')
+    expect(previsao({ condicao: { ...mensal, dias: null } })).toBe('2027-02-01')
   })
-  it('sem prazo usa hoje como base', () => {
-    expect(previsaoRecebimento({ ...base, prazo: null }, HOJE)).toBe('2027-01-09')
+  it('sem prazo usa hoje como base, e o sábado passa para a segunda', () => {
+    expect(previsao({ prazo: null })).toBe('2027-01-11')
   })
   it('previsaoParaGravar: igual à automática = null, diferente = a data', () => {
     expect(previsaoParaGravar('2027-01-04', '2027-01-04')).toBeNull()

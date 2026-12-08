@@ -21,6 +21,7 @@ const job = (x: Partial<LinhaJob> = {}): LinhaJob => ({
   id: JOB,
   prazo: '2026-12-20',
   prazo_hora: '14:30:00',
+  pronto_em: null,
   liberado_em: null,
   cancelado_em: null,
   aprovacao_desfeita_em: null,
@@ -417,6 +418,11 @@ describe('jobParaFila: job', () => {
       emStandBy: false,
       motivoStandBy: null,
     })
+  })
+
+  it('o clique da coordenação (pronto_em) chega como `prontoMarcado`', () => {
+    expect(jobParaFila(entrada()).prontoMarcado).toBe(false)
+    expect(jobParaFila(entrada({ job: job({ pronto_em: '2026-12-09T10:00:00Z' }) })).prontoMarcado).toBe(true)
   })
 
   it('liberado, cancelado e stand by (parâmetro) chegam ao status', () => {

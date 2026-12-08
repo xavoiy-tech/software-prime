@@ -61,6 +61,7 @@ const job = (etapas: EtapaDaFila[], nArquivos = 0, o: Partial<JobParaFila> = {})
   cancelado: false,
   emStandBy: false,
   motivoStandBy: null,
+  prontoMarcado: false,
   prazo: null,
   prazoHora: null,
   ...o,
