@@ -15,7 +15,7 @@ O que vem abaixo é uma **sugestão** para discutir com a Fernanda. O Claude Cod
 - **PostgreSQL** gerenciado (ex.: Supabase ou Neon), com **Prisma** ou Drizzle como ORM.
 - Autenticação: Supabase Auth ou Auth.js (opção de login Microsoft).
 - Hospedagem: Vercel (front/back) + Supabase (banco, autenticação, tempo real).
-- Geração de Word: biblioteca `docx` ou preenchimento do modelo .docx (como no protótipo). PDF: gerado no servidor.
+- Geração de Word: biblioteca `docx` ou preenchimento do modelo .docx (como no protótipo). PDF (T-67, decidido em 08/12/2026): desenhado no navegador de quem gera, com biblioteca pronta (pdfmake), a partir do mesmo conteúdo do Word e do cabeçalho do modelo do consultor; sem servidor e sem serviço externo.
 - Feriados nacionais: tabela própria ou biblioteca, com possibilidade de cadastrar feriados locais.
 - Testes: Vitest (regras de cálculo) + Playwright (fluxos principais).
 

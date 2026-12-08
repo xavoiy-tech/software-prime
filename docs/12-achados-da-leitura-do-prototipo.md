@@ -146,7 +146,7 @@ Decisão de 07/12/2026 sobre esta lista: o histórico das planilhas (e a convers
 15. Exclusões físicas sem lixeira; IDs gerados com `Math.random`.
 16. CNPJ, chave Pix, cargos e nomes fixos no código. → tabela de configuração. Resolvido no Word do orçamento (T-66): chave Pix, nome de assinatura, cargo, imagem e modelo vêm de Configurações.
 17. Lista de idiomas com "Chinês" e "Mandarim" duplicados.
-18. Gerador de PDF e conversor DOCX→PDF próprios. → motor de template no servidor.
+18. Gerador de PDF e conversor DOCX→PDF próprios. → resolvido no PDF do orçamento (T-67, 08/12/2026): biblioteca pronta (pdfmake) no navegador, sem conversor próprio, com letras embutidas que desenham acentos, "ç", "US$" e "→" (nada vira "?").
 19. Janela "Dar baixa" sugere a forma "Pix", que não existe na lista de formas do cliente (`baixaForm`, `FORMAS`). → padrão "Transferência/Pix" em R$ e "Wire/Swift" em US$.
 20. Job de valor zero não tem situação financeira (`finSt`), por isso nunca vai para o Arquivo e fica para sempre em "Liberados" (`arqJob`, filtro `libd`). → decidido (07/12/2026): trabalho sem cobrança vira job e, entregue, vai ao Arquivo (T-120).
 21. PJ com pagamento antecipado recebe o aviso "emitir nota" na liberação (`savePed`), mas nunca aparece em "A faturar" (`finSt` devolve "Aguardando pagamento"). → decidido (07/12/2026): na empresa que paga adiantado, a nota é emitida quando o dinheiro entra (T-86, T-87).
