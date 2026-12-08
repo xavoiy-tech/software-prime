@@ -99,7 +99,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | backlog | [spec](tarefas/T-88.md) |  | 2026-12-07 |
 | T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | backlog | [spec](tarefas/T-89.md) |  | 2026-12-07 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | backlog | [spec](tarefas/T-90.md) |  | 2026-12-07 |
-| T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | backlog |  |  | 2026-12-05 |
+| T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | backlog | [spec](tarefas/T-91.md) |  | 2026-12-08 |
 | T-92 | N-60: Fluxo previsto de entradas e saídas | feat | 5 | dificil | backlog | [spec](tarefas/T-92.md) |  | 2026-12-07 |
 | T-93 | N-61: Histórico das planilhas: tabelas, siglas antigas e permissões | feat | 6 | dificil | cancelada | [spec](tarefas/T-93.md) |  | 2026-12-07 |
 | T-94 | N-62: Importar o histórico das planilhas (script) | feat | 6 | muito-complexa | cancelada | [spec](tarefas/T-94.md) |  | 2026-12-07 |
@@ -129,7 +129,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-118 | Certificada sem FIN (TRD, REV, CERT) | fix | 3 | media | concluida | [spec](tarefas/T-118.md) | #81 | 2026-12-07 |
 | T-119 | Executor pausa o próprio serviço | feat | 4 | dificil | concluida | [spec](tarefas/T-119.md) | #82 | 2026-12-07 |
 | T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | bloqueada | [spec](tarefas/T-120.md) |  | 2026-12-07 |
-| T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | em-andamento | [spec](tarefas/T-121.md) |  | 2026-12-08 |
+| T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | aguardando-fernanda | [spec](tarefas/T-121.md) | #101 | 2026-12-08 |
 | T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-07 |
 | T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | bloqueada | [spec](tarefas/T-123.md) |  | 2026-12-07 |
 | T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | bloqueada | [spec](tarefas/T-124.md) |  | 2026-12-07 |
