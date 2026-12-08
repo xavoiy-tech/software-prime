@@ -15,13 +15,13 @@ A cota acabou às 18:24 com agentes no meio. Retomada na mesma noite:
 
 | Tarefa | Situação | Onde está |
 |---|---|---|
-| T-89 A, T-90 A, T-91 A | **integradas** (#108, #107, #106) | — |
-| T-83 A2 | executor retomou em 08/12 à noite; antes dele só havia a migração `20261208140000_financeiro.sql`. Antes de retomar de novo, conferir se há commit, PR e se a migração chegou à homologação | `.claude/worktrees/agent-a5cc7b5217c30e313` |
-| T-67 (PDF, caminho A) | pela metade, sem commit; ainda não retomado | `.claude/worktrees/agent-aa3e6654cc3a5ba6c` |
+| T-89 A, T-90 A, T-91 A, T-83 A2 | **integradas** (#108, #107, #106, #109); migração do financeiro já na homologação | — |
+| T-67 (PDF, caminho A) | executor retomou em 08/12 à noite; antes de retomar de novo, conferir commits e PR | `.claude/worktrees/agent-aa3e6654cc3a5ba6c` |
 
-Cópia de segurança do que não tinha commit: `D:\Software_prime_orcamentos\copia-retomada-08-12\` (apagar quando T-67 e T-83 A2 forem integradas). **Não limpar essas duas worktrees.**
+Cópia de segurança do que não tinha commit: `D:\Software_prime_orcamentos\copia-retomada-08-12\` (apagar quando a T-67 for integrada). **Não limpar essa worktree.**
 
-Ordem: T-83 A2 (destrava as partes B do financeiro) → T-67. Executor retoma na worktree existente (sem `isolation`).
+As partes B do financeiro (T-84 a T-91) estão destravadas pela T-83 A2.
+Fase 7 (migração do protótipo): job ativo importado sem a cópia do orçamento aprovado não consegue receber nota nem recebimento; prever (revisão da T-83).
 
 ## Decisões do desenvolvedor pendentes
 - **T-10:** decisões 1 a 5 da spec (cópia de segurança e registro de erros) e confirmar se o Supabase está no plano gratuito.
