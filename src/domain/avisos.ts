@@ -171,9 +171,15 @@ export function frasePorAviso(a: AvisoLista, opcoes: { ocultarValor?: boolean } 
         apoio: por ? `avisado por ${por}` : '',
       }
     case 'disp': {
-      const docs = lista(dados.documentos)
+      // O mesmo documento de dois serviços ou etapas aparece uma vez só.
+      const docs = [...new Set(lista(dados.documentos))]
       const etapa = a.etapaCod ?? texto(dados.etapa)
-      const partes = [etapa, docs.length ? `Doc. ${docs.join(', ')}` : ''].filter(Boolean).join(' · ')
+      // Parcial se escreve "PC1", sem "Doc." (T-80; T-78 R17-e).
+      const parciais = docs.filter((d) => /^PC\d+$/.test(d))
+      const arquivos = docs.filter((d) => !parciais.includes(d))
+      const partes = [etapa, arquivos.length ? `Doc. ${arquivos.join(', ')}` : '', parciais.join(', ')]
+        .filter(Boolean)
+        .join(' · ')
       return { ...base, titulo, corpo: `${partes ? `${partes} ` : ''}disponível para você`, apoio: '' }
     }
     case 'prio':
