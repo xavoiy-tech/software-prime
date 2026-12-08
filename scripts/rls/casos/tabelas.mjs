@@ -330,6 +330,37 @@ export const TABELAS = [
     permiteAlterar: NINGUEM,
     provisorio: ['financeiro'], // T-20 #10
   }),
+  // T-83: financeiro. Os lançamentos só se gravam pelas funções das telas (T-85 a T-89): sem grant de insert/update
+  // para ninguém (42501). O financeiro do cliente (notas, vínculos, recebimentos, pendências) é lido pela coordenação,
+  // pelo comercial e pelo financeiro; custos e pagamentos a fornecedor, só pela coordenação e pelo financeiro. O
+  // executor não lê nada. As linhas-testemunha vêm do bloco "financeiro" dos dados de teste.
+  ...[
+    ['documentos_fiscais', 'numero', CCF],
+    ['documento_fiscal_jobs', 'valor', CCF],
+    ['recebimentos', 'data', CCF],
+    ['pendencias_faturamento', 'tipo', CCF],
+    ['pagamentos_fornecedores', 'data', CF],
+    ['custos', 'valor_final', CF],
+  ].map(([tabela, colunaNula, leitura]) =>
+    base('20261208140000_financeiro.sql', {
+      tabela,
+      colunaNula,
+      leitura,
+      permiteInserir: NINGUEM,
+      permiteAlterar: NINGUEM,
+    }),
+  ),
+  // T-83 R10: meta do mês, gravada direto (upsert) pela coordenação e pelo financeiro; o comercial não vê
+  // (provisório 6 da spec). A inserção vazia barra no "mês obrigatório" (23502) e a alteração põe o valor em nulo.
+  base('20261208140000_financeiro.sql', {
+    tabela: 'metas_mensais',
+    chave: 'mes',
+    inexistente: '1900-01-01',
+    colunaNula: 'valor',
+    leitura: CF,
+    permiteInserir: CF,
+    permiteAlterar: CF,
+  }),
 ]
 
 /** Tabelas que não precisam de caso, com o motivo (vazio hoje). */
