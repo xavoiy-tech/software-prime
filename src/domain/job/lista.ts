@@ -16,6 +16,7 @@ import {
   type StatusJob,
   type StatusParaConsultor,
   statusParaConsultor,
+  TELA_TEM_O_CLIQUE,
 } from '../andamento'
 import type { JobParaFila } from '../fila'
 import type { CatalogoIdiomas, ItemOrcamento } from '../orcamento/item'
@@ -196,7 +197,7 @@ export function jobDaLista(
     numero: e.numero,
     clienteNome: e.clienteNome,
     status,
-    statusSimples: statusParaConsultor(status, job.motivoStandBy, job.prontoMarcado),
+    statusSimples: statusParaConsultor(status, job.motivoStandBy, job.prontoMarcado || !TELA_TEM_O_CLIQUE),
     prazo: job.prazo,
     prazoHora: job.prazoHora,
     prazoTipo: e.prazoTipo,

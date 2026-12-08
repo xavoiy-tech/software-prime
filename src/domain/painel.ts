@@ -36,7 +36,7 @@
 // `contaEmTarefas`, que a carga já usa.
 
 import type { StatusJob, StatusParaConsultor } from './andamento'
-import { jobAtrasado, statusDoJob, statusParaConsultor } from './andamento'
+import { jobAtrasado, statusDoJob, statusParaConsultor, TELA_TEM_O_CLIQUE } from './andamento'
 import { dataDeInstante } from './diasUteis'
 import { type Centavos, MOEDAS, type Moeda, simboloMoeda } from './dinheiro'
 import type { Perfil } from './equipe'
@@ -243,7 +243,7 @@ export function proximosPrazos(jobs: readonly JobParaPainel[], hoje: string, lim
     return {
       job,
       status,
-      statusParaConsultor: statusParaConsultor(status, job.motivoStandBy, job.prontoMarcado),
+      statusParaConsultor: statusParaConsultor(status, job.motivoStandBy, job.prontoMarcado || !TELA_TEM_O_CLIQUE),
       executorIds,
       prazo: rotuloPrazo({ data: job.prazo, hora: job.prazoHora, hoje, standBy: job.emStandBy }),
     }
