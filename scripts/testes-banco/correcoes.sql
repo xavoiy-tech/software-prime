@@ -1,5 +1,5 @@
 -- Teste de comportamento das correções (T-76: criar_rodada_de_correcao, pedir_correcao_ao_tradutor e
--- desfazer_correcao) contra a HOMOLOGAÇÃO. Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
+-- desfazer_correcao; T-81: devolver_para_edt) contra a HOMOLOGAÇÃO. Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
 --   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/correcoes.sql
 --
@@ -102,6 +102,8 @@ declare
   -- job B: tradutor da equipe; job C: editoração (EDT → CONF EDT → FIN); job D: recusas
   v_jobb uuid;  v_jobc uuid;  v_jobd uuid;  v_job_sem uuid;
   v_mortos uuid[] := '{}';
+  -- devolver_para_edt (T-81): sem editoração antes; conferência dividida; sem executor; a parte que confere
+  v_job_se uuid;  v_job_div uuid;  v_job_nin uuid;  v_pconf uuid;
   v_j uuid;  v_e uuid;
   v_json jsonb;
   v_antes text;
@@ -124,7 +126,7 @@ begin
 
   -- 0. Privilégios --------------------------------------------------------------------------------------------------
   foreach v_f in array array['public.pedir_correcao_ao_tradutor(uuid, timestamptz)',
-      'public.desfazer_correcao(uuid, timestamptz)'] loop
+      'public.desfazer_correcao(uuid, timestamptz)', 'public.devolver_para_edt(uuid, timestamptz)'] loop
     perform public._t_igual('authenticated executa ' || v_f, has_function_privilege('authenticated', v_f, 'execute')::text, 'true');
     perform public._t_igual('anon não executa ' || v_f, has_function_privilege('anon', v_f, 'execute')::text, 'false');
     perform public._t_igual('service_role não executa ' || v_f, has_function_privilege('service_role', v_f, 'execute')::text, 'false');
@@ -394,7 +396,156 @@ begin
   perform public._t_igual('conferência pendente de novo', public._t_job(v_jobc),
     '1.EDT.gerada.1.C 2.CONF EDT.gerada.1. 3.EDT.rodada.2.X 4.CONF EDT.rodada.2.X 5.FIN.gerada.1.');
 
-  -- 8. Nenhum aviso (o "disponível" é da T-80) ------------------------------------------------------------------------
+  -- 8. "Devolver para EDT" (T-81): quem confere a editoração ----------------------------------------------------------
+  -- Três jobs a mais: sem editoração antes da conferência; conferência dividida; conferência sem executor.
+  for n in 9 .. 11 loop
+    v_orc := gen_random_uuid();  v_op := gen_random_uuid();  v_i := gen_random_uuid();  v_d := gen_random_uuid();
+    v_j := gen_random_uuid();
+    insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values (v_orc, 'T81-' || v_orc, v_cli, 'BRL');
+    insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op, v_orc, 'BRL', 1);
+    insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico) values (v_i, v_op, 'BRL', 0, 'simples');
+    insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario) values (v_d, v_i, 'BRL', 0, 0.1);
+    insert into public.jobs (id, orcamento_id, opcao_id, numero) values (v_j, v_orc, v_op, 999760 + n);
+    insert into public.job_etapas (job_id, item_id, destino_id, cadeia, ordem, etapa_cod, atualizado_em) values
+      (v_j, v_i, v_d, 1, 1, 'CONF EDT', v_v), (v_j, v_i, v_d, 1, 2, 'FIN', v_v);
+    insert into public.job_etapa_partes (etapa_id, numero, executor_id, atualizado_em) values
+      (public._t_etapa(v_j, 1), 1, case when n < 11 then v_exec end, v_v),
+      (public._t_etapa(v_j, 2), 1, null, v_v);
+    if n = 9 then
+      v_job_se := v_j;
+    elsif n = 10 then
+      v_job_div := v_j;
+      insert into public.job_etapa_partes (etapa_id, numero, executor_id, atualizado_em)
+        values (public._t_etapa(v_j, 1), 2, v_exec, v_v);
+    else
+      v_job_nin := v_j;
+    end if;
+  end loop;
+  set constraints all immediate;
+  set constraints all deferred;
+
+  -- A conferência do job C voltou a pendente no item 7, sem início.
+  v_pconf := public._t_parte_de(v_jobc, 2);
+  v_antes := public._t_job(v_jobc);
+
+  -- Perfis e dono
+  foreach v_txt in array array['comercial', 'financeiro', 'inativo'] loop
+    perform public._t_como(v_txt);
+    perform public._t_erra(format('select public.devolver_para_edt(%L)', v_pconf), '[42501]');
+    perform public._t_erra(format('select public.devolver_para_edt(%L)', gen_random_uuid()), '[42501]');
+    reset role;
+  end loop;
+  perform public._t_anonimo();
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', v_pconf), '[42501]');
+  reset role;
+  -- Outro executor: a mesma conferência passada para outra pessoa, já iniciada.
+  update public.job_etapa_partes set executor_id = v_coord, iniciada_em = now() where id = v_pconf;
+  perform public._t_como('executor');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', v_pconf), 'Esta parte é de outra pessoa. [42501]');
+  reset role;
+  update public.job_etapa_partes set executor_id = v_exec, iniciada_em = null where id = v_pconf;
+
+  -- Recusas do executor dono
+  perform public._t_como('executor');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', gen_random_uuid()), 'Parte não encontrada.');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', v_pconf),
+    'Clique em Iniciar antes de devolver para a editoração.');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', public._t_parte_de(v_jobc, 1)),
+    'Esta etapa já foi concluída.');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', public._t_parte_de(v_job_div, 1)),
+    'A correção não vale para etapa dividida.');
+  reset role;
+  update public.job_etapa_partes set iniciada_em = now(), pausada = true where id = v_pconf;
+  perform public._t_como('executor');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', v_pconf),
+    'Retome a parte antes de devolver para a editoração.');
+  perform public._t_erra(format('select public.devolver_para_edt(%L, %L)', v_pconf, v_velha), '[PT409]');
+  reset role;
+  update public.job_etapa_partes set pausada = false where id = v_pconf;
+  -- Recusas da coordenação (outra etapa, sem executor e job morto)
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', public._t_parte_de(v_job_se, 2)),
+    'A volta para a editoração é pedida na conferência.');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', public._t_parte_de(v_job_nin, 1)),
+    'Esta parte está sem executor.');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', public._t_parte_de(v_mortos[1], 2)),
+    'Este job já foi liberado ao cliente.');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', public._t_parte_de(v_mortos[2], 2)),
+    'Este job foi cancelado.');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', public._t_parte_de(v_mortos[3], 2)),
+    'Este job não está mais ativo.');
+  reset role;
+  -- Stand by: nem o executor nem a coordenação devolvem.
+  insert into public.standby_periodos (job_id, inicio, motivo, iniciado_por)
+    values (v_jobc, date '2026-12-03', '[TESTE] correção', v_coord);
+  foreach v_txt in array array['executor', 'coordenacao'] loop
+    perform public._t_como(v_txt);
+    perform public._t_erra(format('select public.devolver_para_edt(%L)', v_pconf),
+      'Job em stand by: não dá para devolver para a editoração.');
+    reset role;
+  end loop;
+  update public.standby_periodos set fim = date '2026-12-03', dias_uteis_parados = 0, encerrado_por = v_coord
+  where job_id = v_jobc and fim is null;
+  perform public._t_igual('nada gravado depois das recusas (devolver)', public._t_job(v_jobc), v_antes);
+
+  -- O executor dono devolve, com a versão que leu; o clique repetido não cria outra rodada.
+  update public.jobs set pronto_em = now(), pronto_por = v_coord where id = v_jobc;
+  select atualizado_em into v_lida from public.job_etapa_partes where id = v_pconf;
+  n := public._t_eventos(v_pconf, 'concluir')::integer;
+  perform public._t_como('executor');
+  v_json := public.devolver_para_edt(v_pconf, v_lida);
+  perform public._t_igual('devolvida', v_json ->> 'criada', 'true');
+  perform public._t_igual('2ª rodada de editoração', v_json ->> 'rodada', '2');
+  perform public._t_igual('clique repetido não cria (devolver)',
+    public.devolver_para_edt(v_pconf, v_v) ->> 'criada', 'false');
+  perform public._t_igual('clique repetido devolve a mesma rodada (devolver)',
+    (public.devolver_para_edt(v_pconf, v_v) -> 'etapas')::text, (v_json -> 'etapas')::text);
+  reset role;
+  set constraints all immediate;
+  set constraints all deferred;
+  perform public._t_igual('depois de devolver, a FIN continua pendente', public._t_job(v_jobc),
+    '1.EDT.gerada.1.C 2.CONF EDT.gerada.1.EC 3.EDT.rodada.2. 4.CONF EDT.rodada.2. 5.EDT.rodada.2.X '
+    '6.CONF EDT.rodada.2.X 7.FIN.gerada.1.');
+  perform public._t_igual('nova editoração com o editorador', public._t_dados(v_jobc, 3), v_exec || '|-|-');
+  perform public._t_igual('nova conferência com quem conferiu', public._t_dados(v_jobc, 4), v_exec || '|-|-');
+  perform public._t_igual('um evento concluir a mais', public._t_eventos(v_pconf, 'concluir'), (n + 1)::text);
+  perform public._t_igual('sai o disponível para liberar (devolver)',
+    (select (pronto_em is null and pronto_por is null)::text from public.jobs where id = v_jobc), 'true');
+
+  -- Conferência desmarcada com a editoração 2ª aberta: não abre segunda rodada a partir dela.
+  perform public._t_como('coordenacao');
+  perform public.reabrir_parte(v_pconf);
+  reset role;
+  perform public._t_como('executor');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', v_pconf),
+    'Esta conferência já foi devolvida para a editoração. Avise a coordenação.');
+  reset role;
+  perform public._t_como('coordenacao');
+  perform public.concluir_parte(v_pconf);
+  perform public._t_igual('desfazer a rodada devolvida',
+    public.desfazer_correcao(public._t_etapa(v_jobc, 3)) ->> 'desfeita', 'true');
+  reset role;
+  perform public._t_igual('conferência pendente depois de desfazer',
+    (select (p.concluida_em is null and not e.com_erros)::text
+     from public.job_etapa_partes p join public.job_etapas e on e.id = p.etapa_id where p.id = v_pconf), 'true');
+  -- Conferência concluída sem erros (gravada direto, para não criar o aviso "concluído"): recusa.
+  update public.job_etapa_partes set concluida_em = now(), concluida_por = v_exec where id = v_pconf;
+  perform public._t_como('executor');
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', v_pconf), 'Esta etapa já foi concluída.');
+  reset role;
+
+  -- A coordenação devolve direto (sem início); sem editoração antes, a nova EDT nasce sem executor.
+  perform public._t_como('coordenacao');
+  v_json := public.devolver_para_edt(public._t_parte_de(v_job_se, 1));
+  perform public._t_igual('a coordenação devolve', v_json ->> 'criada', 'true');
+  reset role;
+  set constraints all immediate;
+  set constraints all deferred;
+  perform public._t_igual('rodada sem editoração antes', public._t_job(v_job_se),
+    '1.CONF EDT.gerada.1.EC 2.EDT.rodada.2. 3.CONF EDT.rodada.2. 4.FIN.gerada.1.');
+  perform public._t_igual('nova editoração sem executor', public._t_dados(v_job_se, 2), '-|-|-');
+
+  -- 9. Nenhum aviso (o "disponível" é da T-80) ------------------------------------------------------------------------
   perform public._t_igual('nenhum aviso criado', (select count(*)::text from public.avisos), v_avisos::text);
 end
 $teste$;

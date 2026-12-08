@@ -47,8 +47,9 @@ Campos principais: `cod`, `it` (índice do item a que pertence), `exec` (executo
 ## Correções
 - **Pedir correção ao tradutor** (só a coordenação): na revisão aberta e sem divisão, quando o tradutor é de fora. A revisão fica concluída "com erros" e entram, logo depois, uma tradução "correção" (mesmo tradutor) e uma revisão "2ª" (mesmo revisor), sem prazo, sem palavras e sem custo. A caixa "o revisor também finaliza" passa para a nova revisão. Com o job em stand by não se pede; enquanto a correção existir, a mesma revisão não pede outra.
 - **Desfazer correção** (só a coordenação): as duas etapas saem (nada se apaga) e a revisão volta a ficar pendente, com a caixa do revisor de volta. Não se desfaz com etapa da correção já concluída; havendo uma correção mais nova, primeiro se desfaz a mais nova.
-- A editoração com erro segue a mesma ideia (nova EDT e CONF EDT "2ª"); o botão de quem confere é da T-81.
-- O banco já faz tudo isso; os botões na janela do job ainda não estão na tela (T-76, parte C).
+- A editoração com erro segue a mesma ideia (nova EDT e CONF EDT "2ª").
+- **Devolver para EDT**: quem confere a editoração (o executor dono, com o serviço iniciado e não pausado) ou a coordenação, na conferência aberta e sem divisão e fora de stand by. A conferência fica concluída "com erros", sem aviso de "concluído" à coordenação e sem campo para descrever os erros. Só a coordenação desfaz.
+- O banco já faz tudo isso; os botões ainda não estão na tela (T-76 e T-81, partes C).
 
 ## Status do job
 Calculado, não editável: o status não é clicável e muda sozinho conforme as etapas são concluídas.
