@@ -117,7 +117,12 @@ function Painel({ perfil }: { perfil: PerfilDaVisaoGeral }) {
             : 'Não foi possível carregar os números do dia.'}
         </p>
       )}
-      {indicadores ? <Numeros indicadores={indicadores} /> : !falhaNosNumeros && <Carregando />}
+      {/* Um "Carregando…" só: enquanto os jobs também não chegaram, vale o de baixo. */}
+      {indicadores ? (
+        <Numeros indicadores={indicadores} />
+      ) : (
+        !falhaNosNumeros && (jobs || falhaNosJobs) && <Carregando />
+      )}
 
       {falhaNosJobs && (
         <p className="erro" role="alert">
