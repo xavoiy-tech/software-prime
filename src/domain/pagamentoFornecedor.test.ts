@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { criarCalendario } from './diasUteis'
 import {
   opcaoQuandoPagar,
   opcoesQuandoPagar,
@@ -8,34 +9,55 @@ import {
   vencimentoFornecedor,
 } from './pagamentoFornecedor'
 
+const cal = criarCalendario()
+
 describe('vencimentoFornecedor', () => {
   it('mes20: dia 20 do mês seguinte', () => {
-    expect(vencimentoFornecedor('2027-03-15', 'mes20', null)).toBe('2027-04-20')
-    expect(vencimentoFornecedor('2026-12-25', 'mes20', null)).toBe('2027-01-20')
-    expect(vencimentoFornecedor('2027-01-20', 'mes20', null)).toBe('2027-02-20')
+    expect(vencimentoFornecedor('2027-03-15', 'mes20', null, cal)).toBe('2027-04-20')
+    expect(vencimentoFornecedor('2026-12-25', 'mes20', null, cal)).toBe('2027-01-20')
+  })
+
+  it('mes20 num sábado passa para a segunda', () => {
+    expect(vencimentoFornecedor('2027-01-20', 'mes20', null, cal)).toBe('2027-02-22')
+  })
+
+  it('mes20 em dezembro: dia 20 de janeiro do ano seguinte', () => {
+    expect(vencimentoFornecedor('2027-12-10', 'mes20', null, cal)).toBe('2028-01-20')
   })
 
   it('dias: conclusão + N dias corridos, com fevereiro bissexto e não bissexto', () => {
-    expect(vencimentoFornecedor('2027-01-31', 'dias', 30)).toBe('2027-03-02')
-    expect(vencimentoFornecedor('2028-01-31', 'dias', 30)).toBe('2028-03-01')
+    expect(vencimentoFornecedor('2027-01-31', 'dias', 30, cal)).toBe('2027-03-02')
+    expect(vencimentoFornecedor('2028-01-31', 'dias', 30, cal)).toBe('2028-03-01')
   })
 
-  it('dias cruzando o Natal: feriado não desloca (dias corridos, provisório)', () => {
-    expect(vencimentoFornecedor('2026-12-10', 'dias', 30)).toBe('2027-01-09')
-    expect(vencimentoFornecedor('2026-11-25', 'dias', 30)).toBe('2026-12-25')
+  it('30 dias caindo num domingo passa para a segunda', () => {
+    expect(vencimentoFornecedor('2027-03-05', 'dias', 30, cal)).toBe('2027-04-05')
+  })
+
+  it('caindo no Natal (sexta) passa para a segunda', () => {
+    expect(vencimentoFornecedor('2026-11-25', 'dias', 30, cal)).toBe('2026-12-28')
+  })
+
+  it('feriado extra do calendário também pula', () => {
+    const comExtra = criarCalendario([{ data: '2027-03-02', nome: 'Recesso' }])
+    expect(vencimentoFornecedor('2027-01-31', 'dias', 30, comExtra)).toBe('2027-03-03')
   })
 
   it('dias sem número usa 30', () => {
-    expect(vencimentoFornecedor('2027-01-01', 'dias', null)).toBe('2027-01-31')
+    expect(vencimentoFornecedor('2027-01-01', 'dias', null, cal)).toBe('2027-02-01')
   })
 
-  it('aprovação, outro, antecipado e combinado: a própria data', () => {
+  it('aprovação, outro, antecipado e combinado: a própria data da conclusão', () => {
     for (const modo of ['aprovacao', 'outro', 'antecipado', 'combinado'] as const)
-      expect(vencimentoFornecedor('2027-05-10', modo, null)).toBe('2027-05-10')
+      expect(vencimentoFornecedor('2027-05-14', modo, null, cal)).toBe('2027-05-14')
+  })
+
+  it('conclusão num sábado vence na segunda', () => {
+    expect(vencimentoFornecedor('2027-05-15', 'aprovacao', null, cal)).toBe('2027-05-17')
   })
 
   it('data inválida é erro', () => {
-    expect(() => vencimentoFornecedor('2027-02-30', 'mes20', null)).toThrow(RangeError)
+    expect(() => vencimentoFornecedor('2027-02-30', 'mes20', null, cal)).toThrow(RangeError)
   })
 })
 
