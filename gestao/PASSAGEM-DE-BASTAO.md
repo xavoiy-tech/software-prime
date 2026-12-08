@@ -16,7 +16,7 @@ Pediu para seguir executando o que der. Fila: T-102 (construção e revisão) �
 
 ## Reunião com a Fernanda (2ª rodada): ainda não aconteceu
 - Confirmado pelo desenvolvedor em 07/12. **Até ela, não mexer no banco de homologação** (sem migração nem dados de teste).
-- Perguntas: `gestao/perguntas/Prime_perguntas_Fernanda_rodada_2_atualizado.docx` (25 perguntas; o sem "atualizado" é o antigo). Roteiro: `gestao/perguntas/Prime_roteiro_teste_Fernanda.docx` (não cobre Calendário nem Arquivo).
+- Perguntas: `gestao/perguntas/Prime_perguntas_Fernanda_rodada_2_atualizado.docx` (28 perguntas, com 7C TJ, 7D correção e 8F PDF; o sem "atualizado" é o antigo). Roteiro: `gestao/perguntas/Prime_roteiro_teste_Fernanda.docx` (não cobre Calendário nem Arquivo).
 - Link para mostrar: https://pr-93-prime-sistema.prime-sistema.workers.dev (tem Calendário, Arquivo e o menu novo). Logins `teste.*` na homologação.
 - Dúvidas novas que **travem** ou gerem retrabalho vão nesse Word (pedido dele) e na T-35; editar o .docx com script Node e `fflate`, não `.ps1`. As perguntas menores da T-99 e da T-100 ficaram só nas specs (valem os padrões provisórios).
 - Depois da reunião: registrar as respostas na T-35, destravar as tarefas e rodar `npm.cmd run dados-teste -- --so externos` (exemplos em € e CA$).
