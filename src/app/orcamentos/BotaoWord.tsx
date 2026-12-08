@@ -13,6 +13,7 @@ import {
 } from '@/domain/orcamento/wordDoFormulario'
 import { useAssinaturas, useConfiguracaoEmpresa } from '@/lib/configuracao'
 import { usePessoas } from '@/lib/equipe'
+import { registrarErro } from '@/lib/erros'
 import { useModelosWord } from '@/lib/modelosWord'
 import { ErroDoWord, FALHA_AO_GERAR } from '@/lib/word/erros'
 
@@ -101,6 +102,8 @@ export function BotaoWord({ perfil, temJob, entrada, aoFaltar }: Props) {
       avisar('Orçamento em Word gerado')
       setAvisos([...r.pedido.conteudo.avisos, ...naGeracao].map((a) => textoDoAvisoDoWord(a, r.pedido.conteudo)))
     } catch (erro) {
+      // O motivo original, quando houver, é o que ajuda a corrigir (T-10).
+      registrarErro((erro as Error).cause ?? erro, 'gravacao')
       setMensagem(erro instanceof ErroDoWord ? erro.message : FALHA_AO_GERAR)
     } finally {
       ocupado.current = false
