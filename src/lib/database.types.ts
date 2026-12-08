@@ -4178,6 +4178,10 @@ export type Database = {
         }
         Returns: Json
       }
+      registrar_disponiveis: {
+        Args: { p_itens: Json; p_job_id: string }
+        Returns: number
+      }
       registrar_documento_orcamento: {
         Args: {
           p_modelo: string

@@ -429,6 +429,16 @@ export const FUNCOES = [
     executam: C,
     semSucesso: true,
   },
+  // T-80: aviso "disponível para você". Coordenação e executor; com o job inexistente os dois passam da autorização e
+  // recebem "Job não encontrado." (P0001) antes de gravar; os demais recebem 42501 antes de qualquer leitura. Executor
+  // sem parte no job, recusas e gravações ficam em scripts/testes-banco/disponiveis.sql.
+  {
+    funcao: 'registrar_disponiveis',
+    migracao: '20261208160000_registrar_disponiveis.sql',
+    args: { p_job_id: ZERO, p_itens: [] },
+    executam: ['coordenacao', 'executor'],
+    semSucesso: true,
+  },
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',
