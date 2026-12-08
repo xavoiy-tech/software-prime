@@ -67,6 +67,23 @@ describe('prepararRegistro', () => {
     })
   })
 
+  it.each([
+    ['o total do item (45000) não bate com a soma das linhas (44000)', ['45000', '44000']],
+    ['valor não pode ser negativo: -500', ['500']],
+    ['preço unitário 0.1234 recusado', ['1234']],
+    ['resultado fora do limite seguro: 99.999', ['999']],
+  ])('não leva valor solto na mensagem: %s', (mensagem, proibidos) => {
+    const r = prepararRegistro(new Error(mensagem), 'tela', '/', 'local')
+    for (const p of proibidos) expect(r.mensagem).not.toContain(p)
+  })
+
+  it('mantém o código do erro, o do React e números que fazem parte de nomes', () => {
+    const erro = { code: '42501', message: 'Minified React error #185 em "ordem_200_check" com sha256' }
+    const r = prepararRegistro(erro, 'tela', '/', 'local')
+    expect(r.codigo).toBe('42501')
+    expect(r.mensagem).toBe('Minified React error #185 em "ordem_200_check" com sha256')
+  })
+
   it('nunca leva details nem hint do banco', () => {
     const erro = { code: '23514', message: 'violates check', details: 'Fulano de Tal', hint: 'Beltrano' }
     const texto = JSON.stringify(prepararRegistro(erro, 'gravacao', '/', 'local'))

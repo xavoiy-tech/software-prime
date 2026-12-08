@@ -57,6 +57,16 @@ const CHAVE_LONGA = /\b(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{24,}\b/g
 
 const cortar = (texto: string, maximo: number) => texto.slice(0, maximo)
 
+// Número solto: não faz parte de um nome ("sha256", "ordem_2_check") nem é o código de erro do React.
+const NUMERO_SOLTO = /(?<![\p{L}\p{N}_]|React error #)\d+(?:[.,]\d+)*/gu
+
+/**
+ * Só para a mensagem: valor em centavos ("45000") não tem cara de dinheiro, então todo número solto de 3 dígitos ou
+ * mais sai. O código do erro e a posição na pilha ficam.
+ */
+const semNumeros = (texto: string) =>
+  texto.replace(NUMERO_SOLTO, (n) => (n.replace(/\D/g, '').length < 3 ? n : '[número]'))
+
 /** Tira do texto tudo que pode ser dado de pessoa, de cliente ou segredo. Nomes técnicos (`snake_case`) ficam. */
 export function limparTexto(texto: unknown): string {
   if (typeof texto !== 'string') return ''
@@ -118,7 +128,7 @@ function partes(erro: unknown): PartesDoErro {
 export function prepararRegistro(erro: unknown, origem: OrigemDoErro, rota: string, versao: string): RegistroDeErro {
   const { nome, mensagem, codigo, pilha } = partes(erro)
   const prefixo = nome && nome !== 'Error' ? `${nome}: ` : ''
-  const limpa = limparTexto(mensagem).trim()
+  const limpa = semNumeros(limparTexto(mensagem)).trim()
   return {
     origem,
     rota: cortar(limparTexto(rota.split(/[?#]/)[0]), LIMITES.rota),

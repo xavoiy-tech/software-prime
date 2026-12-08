@@ -84,7 +84,7 @@ export async function gerarWord(qc: QueryClient, p: PedidoDoWord): Promise<Aviso
     p_numero_impresso: p.conteudo.numero,
     p_nome_arquivo: p.nomeArquivo,
   })
-  if (error) throw new ErroDoWord(FALHA_AO_GERAR)
+  if (error) throw new ErroDoWord(FALHA_AO_GERAR, { cause: error })
   entregar(bytes, p.nomeArquivo)
   return avisos
 }
