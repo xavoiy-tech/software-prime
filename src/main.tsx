@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Acessos } from '@/app/acessos/Acessos'
+import { Arquivo } from '@/app/arquivo/Arquivo'
 import { Calendario } from '@/app/calendario/Calendario'
 import { Clientes } from '@/app/clientes/Clientes'
 import { Configuracoes } from '@/app/configuracoes/Configuracoes'
@@ -48,7 +49,8 @@ function Rotas() {
         <Route path="financeiro" element={emConstrucao('Financeiro')} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="clientes" element={<Clientes />} />
-        <Route path="arquivo" element={emConstrucao('Arquivo')} />
+        {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
+        <Route path="arquivo" element={<Arquivo />} />
         {/* A própria tela devolve quem não é coordenação para o início */}
         <Route path="configuracoes" element={<Configuracoes />} />
         {pessoa.perfil === 'coordenacao' && <Route path="vitrine" element={<Vitrine />} />}

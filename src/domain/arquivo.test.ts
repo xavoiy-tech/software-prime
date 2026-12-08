@@ -1,0 +1,260 @@
+import { describe, expect, it } from 'vitest'
+import { catalogoDeTeste, item } from '@/testes/orcamento'
+import {
+  type ContextoDosJobs,
+  type EntradaJobDoArquivo,
+  type EntradaOrcamentoArquivado,
+  filtrarArquivo,
+  jobConcluidoDaLista,
+  jobFinanceiroDoArquivo,
+  orcamentoArquivadoDaLista,
+  ordenarJobsConcluidos,
+  ordenarOrcamentosArquivados,
+  podeVerArquivo,
+  textoAntesDoPrazo,
+} from './arquivo'
+import { criarCalendario } from './diasUteis'
+
+const cal = criarCalendario()
+
+const ctx: ContextoDosJobs = {
+  condicoes: new Map([
+    ['avista', { modo: 'antecipado', dias: 0, foraOMes: false }],
+    ['d30', { modo: 'nota', dias: 30, foraOMes: false }],
+    ['dfm30', { modo: 'nota', dias: 30, foraOMes: true }],
+  ]),
+  catalogo: catalogoDeTeste(),
+  calendario: cal,
+  hoje: '2026-12-15',
+}
+
+/** Job base: PJ com nota fiscal, 30 dias, R$ 100,00, liberado em 07/12 (segunda) com prazo em 09/12. */
+const entradaJob = (resto: Partial<EntradaJobDoArquivo> = {}): EntradaJobDoArquivo => ({
+  id: 'j1',
+  numero: 21466,
+  orcamentoNumero: 34396,
+  numeroLegado: null,
+  clienteNome: 'Acme Ltda',
+  itens: [item('simples', 'pt', ['en'])],
+  aprovadoEm: '2026-12-01T15:00:00Z',
+  liberadoEm: '2026-12-07T15:00:00Z',
+  canceladoEm: null,
+  aprovacaoDesfeitaEm: null,
+  prazo: '2026-12-09',
+  prazoCliente: null,
+  valor: 10000,
+  moeda: 'BRL',
+  condicaoCodigo: 'd30',
+  condicaoDias: null,
+  documentoFiscal: 'nf',
+  clientePessoaFisica: false,
+  ...resto,
+})
+
+const entradaOrcamento = (resto: Partial<EntradaOrcamentoArquivado> = {}): EntradaOrcamentoArquivado => ({
+  id: 'o1',
+  numero: 34396,
+  numeroLegado: null,
+  atualizadoEm: '2026-12-02T12:00:00Z',
+  clienteNome: 'Acme Ltda',
+  consultorNome: 'Pessoa Consultora',
+  itens: [item('simples', 'pt', ['en'])],
+  comOpcoes: false,
+  valorPorArquivo: false,
+  totalManual: null,
+  totaisPorOpcao: [15000],
+  moeda: 'BRL',
+  enviadoEm: '2026-11-01T15:00:00Z',
+  arquivadoEm: '2026-12-02T15:00:00Z',
+  motivo: 'recusado',
+  ...resto,
+})
+
+describe('quem vê o Arquivo', () => {
+  it('coordenação, comercial e financeiro veem; executor e sem perfil não', () => {
+    expect(podeVerArquivo('coordenacao')).toBe(true)
+    expect(podeVerArquivo('comercial')).toBe(true)
+    expect(podeVerArquivo('financeiro')).toBe(true)
+    expect(podeVerArquivo('executor')).toBe(false)
+    expect(podeVerArquivo(null)).toBe(false)
+  })
+})
+
+describe('liberado antes do prazo (R6)', () => {
+  it('dois dias úteis', () => {
+    expect(textoAntesDoPrazo('2026-12-07', '2026-12-09', cal)).toBe('liberado 2 dias úteis antes do prazo')
+  })
+  it('de sexta para segunda é 1 dia útil, no singular', () => {
+    expect(textoAntesDoPrazo('2026-12-04', '2026-12-07', cal)).toBe('liberado 1 dia útil antes do prazo')
+  })
+  it('de sábado para domingo não há dia útil no meio', () => {
+    expect(textoAntesDoPrazo('2026-12-05', '2026-12-06', cal)).toBe('liberado antes do prazo')
+  })
+  it('feriado nacional (25/12) não conta', () => {
+    expect(textoAntesDoPrazo('2026-12-24', '2026-12-28', cal)).toBe('liberado 1 dia útil antes do prazo')
+  })
+  it('feriado extra não conta', () => {
+    const comExtra = criarCalendario([{ data: '2026-12-08', nome: 'Feriado de teste' }])
+    expect(textoAntesDoPrazo('2026-12-07', '2026-12-09', comExtra)).toBe('liberado 1 dia útil antes do prazo')
+  })
+  it('no dia do prazo, depois ou sem prazo não mostra nada', () => {
+    expect(textoAntesDoPrazo('2026-12-09', '2026-12-09', cal)).toBe('')
+    expect(textoAntesDoPrazo('2026-12-10', '2026-12-09', cal)).toBe('')
+    expect(textoAntesDoPrazo('2026-12-07', null, cal)).toBe('')
+    expect(textoAntesDoPrazo(null, '2026-12-09', cal)).toBe('')
+  })
+})
+
+describe('jobs concluídos (R2, R3, R5)', () => {
+  const entra = (resto: Partial<EntradaJobDoArquivo>) => jobConcluidoDaLista(entradaJob(resto), ctx) !== null
+
+  it('PJ com nota fiscal liberado sem nota ("A faturar") fica fora', () => {
+    expect(entra({})).toBe(false)
+    expect(entra({ documentoFiscal: 'invoice' })).toBe(false)
+  })
+  it('pessoa física, "sem emissão", à vista e valor zero liberados entram', () => {
+    expect(entra({ clientePessoaFisica: true })).toBe(true)
+    expect(entra({ documentoFiscal: 'sem' })).toBe(true)
+    expect(entra({ condicaoCodigo: 'avista' })).toBe(true)
+    expect(entra({ valor: 0 })).toBe(true)
+  })
+  it('sem valor gravado, sem número, cancelado, desfeito e não liberado ficam fora', () => {
+    const base = { clientePessoaFisica: true }
+    expect(entra({ ...base, valor: null })).toBe(false)
+    expect(entra({ ...base, numero: null })).toBe(false)
+    expect(entra({ ...base, canceladoEm: '2026-12-08T12:00:00Z' })).toBe(false)
+    expect(entra({ ...base, aprovacaoDesfeitaEm: '2026-12-08T12:00:00Z' })).toBe(false)
+    expect(entra({ ...base, liberadoEm: null })).toBe(false)
+  })
+  it('sem condição de pagamento vale cobrança por nota, sem dias', () => {
+    expect(jobFinanceiroDoArquivo(entradaJob({ condicaoCodigo: null }), ctx.condicoes)?.condicao).toEqual({
+      modo: 'nota',
+      dias: null,
+      foraOMes: false,
+    })
+    expect(entra({ condicaoCodigo: null })).toBe(false)
+    expect(entra({ condicaoCodigo: null, clientePessoaFisica: true })).toBe(true)
+  })
+  it('os dias do orçamento prevalecem sobre os da condição', () => {
+    const dias = (resto: Partial<EntradaJobDoArquivo>) =>
+      jobFinanceiroDoArquivo(entradaJob(resto), ctx.condicoes)?.condicao
+    expect(dias({ condicaoDias: 45 })).toEqual({ modo: 'nota', dias: 45, foraOMes: false })
+    expect(dias({ condicaoCodigo: 'dfm30' })).toEqual({ modo: 'nota', dias: 30, foraOMes: true })
+  })
+  it('monta a linha com "job_orçamento", datas, antes do prazo e valor na moeda', () => {
+    const linha = jobConcluidoDaLista(entradaJob({ clientePessoaFisica: true, moeda: 'USD' }), ctx)
+    expect(linha).toMatchObject({
+      numero: '21466_34396',
+      clienteNome: 'Acme Ltda',
+      aprovadoEm: '2026-12-01',
+      prazo: '2026-12-09',
+      liberadoEm: '2026-12-07',
+      antesDoPrazo: 'liberado 2 dias úteis antes do prazo',
+      moeda: 'USD',
+      valor: 10000,
+    })
+    expect(linha?.servico).not.toBe('')
+  })
+  it('o prazo ao cliente prevalece sobre o do job', () => {
+    const linha = jobConcluidoDaLista(entradaJob({ valor: 0, prazoCliente: '2026-12-11' }), ctx)
+    expect(linha?.prazo).toBe('2026-12-11')
+    expect(linha?.antesDoPrazo).toBe('liberado 4 dias úteis antes do prazo')
+  })
+  it('a data de liberação é a de São Paulo (02h UTC conta no dia anterior)', () => {
+    const linha = jobConcluidoDaLista(entradaJob({ valor: 0, liberadoEm: '2026-12-08T02:00:00Z' }), ctx)
+    expect(linha?.liberadoEm).toBe('2026-12-07')
+  })
+  it('liberação mais recente primeiro, desempate pelo número', () => {
+    const linha = (numero: number, liberadoEm: string) => {
+      const l = jobConcluidoDaLista(entradaJob({ id: `j${numero}`, numero, liberadoEm, valor: 0 }), ctx)
+      if (!l) throw new Error('deveria estar no Arquivo')
+      return l
+    }
+    const ordem = ordenarJobsConcluidos([
+      linha(1, '2026-12-01T12:00:00Z'),
+      linha(2, '2026-12-09T12:00:00Z'),
+      linha(3, '2026-12-01T12:00:00Z'),
+    ])
+    expect(ordem.map((l) => l.numeroOrdem)).toEqual([2, 3, 1])
+  })
+})
+
+describe('orçamentos arquivados (R8)', () => {
+  const catalogo = catalogoDeTeste()
+  const linha = (resto: Partial<EntradaOrcamentoArquivado> = {}) => {
+    const l = orcamentoArquivadoDaLista(entradaOrcamento(resto), catalogo)
+    if (!l) throw new Error('deveria estar no Arquivo')
+    return l
+  }
+
+  it('monta número, cliente, consultor, datas, motivo e valor', () => {
+    expect(linha()).toMatchObject({
+      numero: '34396',
+      clienteNome: 'Acme Ltda',
+      consultorNome: 'Pessoa Consultora',
+      enviadoEm: '2026-11-01',
+      arquivadoEm: '2026-12-02',
+      motivo: 'O cliente recusou',
+      moeda: 'BRL',
+      valores: [{ opcao: null, valor: 15000 }],
+    })
+  })
+  it('não arquivado não entra', () => {
+    expect(orcamentoArquivadoDaLista(entradaOrcamento({ arquivadoEm: null }), catalogo)).toBeNull()
+  })
+  it('os três motivos', () => {
+    expect(linha({ motivo: 'sem_resposta' }).motivo).toBe('O cliente não respondeu')
+    expect(linha({ motivo: 'descartado' }).motivo).toBe('Descartado')
+  })
+  it('nunca enviado (descartado) fica sem a data de envio', () => {
+    expect(linha({ enviadoEm: null, motivo: 'descartado' }).enviadoEm).toBeNull()
+  })
+  it('com opções mostra um valor por opção; sem valor fica vazio', () => {
+    const itens = [item('simples', 'pt', ['en']), item('juramentada', 'pt', ['en'])]
+    expect(linha({ itens, comOpcoes: true, totaisPorOpcao: [10000, null], moeda: 'USD' })).toMatchObject({
+      moeda: 'USD',
+      valores: [
+        { opcao: 1, valor: 10000 },
+        { opcao: 2, valor: null },
+      ],
+    })
+    expect(linha({ totaisPorOpcao: [] }).valores).toEqual([{ opcao: null, valor: null }])
+  })
+  it('só com número antigo "U"', () => {
+    expect(linha({ numero: null, numeroLegado: 'U123' }).numero).toBe('U123')
+  })
+  it('arquivado mais recente primeiro, desempate pelo número', () => {
+    const ordem = ordenarOrcamentosArquivados([
+      linha({ numero: 1, arquivadoEm: '2026-12-01T12:00:00Z' }),
+      linha({ numero: 2, arquivadoEm: '2026-12-09T12:00:00Z' }),
+      linha({ numero: null, numeroLegado: 'U9', arquivadoEm: '2026-12-01T12:00:00Z' }),
+      linha({ numero: 3, arquivadoEm: '2026-12-01T12:00:00Z' }),
+    ])
+    expect(ordem.map((l) => l.numero)).toEqual(['2', '3', '1', 'U9'])
+  })
+})
+
+describe('busca (R11)', () => {
+  const linhas = [
+    { numero: '21466_34396', clienteNome: 'Fundação Exemplo', servico: 'Tradução Juramentada' },
+    { numero: '34400', clienteNome: 'Acme Ltda', servico: 'Revisão' },
+  ]
+  const achados = (busca: string) => filtrarArquivo(linhas, busca).map((l) => l.numero)
+
+  it('busca vazia devolve tudo', () => {
+    expect(achados('')).toHaveLength(2)
+    expect(achados('   ')).toHaveLength(2)
+  })
+  it('número do job, do orçamento e "job_orçamento"', () => {
+    expect(achados('21466')).toEqual(['21466_34396'])
+    expect(achados('34396')).toEqual(['21466_34396'])
+    expect(achados('21466_34396')).toEqual(['21466_34396'])
+    expect(achados('34400')).toEqual(['34400'])
+  })
+  it('cliente e serviço, sem diferenciar acento nem maiúscula', () => {
+    expect(achados('FUNDACAO')).toEqual(['21466_34396'])
+    expect(achados('tradução jur')).toEqual(['21466_34396'])
+    expect(achados('revisao')).toEqual(['34400'])
+    expect(achados('inexistente')).toEqual([])
+  })
+})

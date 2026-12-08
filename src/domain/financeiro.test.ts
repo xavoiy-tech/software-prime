@@ -157,10 +157,16 @@ describe('Arquivo e Liberados (R3)', () => {
     expect(jobEstaNoArquivo(j, HOJE)).toBe(false)
     expect(jobEstaEmLiberados(j, HOJE)).toBe(false)
   })
-  it('valor zero liberado fica fora do Arquivo e em Liberados', () => {
+  it('valor zero liberado vai para o Arquivo e sai de Liberados', () => {
     const j = job({ total: brl(0), liberadoEm: lib })
-    expect(jobEstaNoArquivo(j, HOJE)).toBe(false)
-    expect(jobEstaEmLiberados(j, HOJE)).toBe(true)
+    expect(jobEstaNoArquivo(j, HOJE)).toBe(true)
+    expect(jobEstaEmLiberados(j, HOJE)).toBe(false)
+  })
+  it('valor zero não liberado ou cancelado continua fora', () => {
+    expect(jobEstaNoArquivo(job({ total: brl(0) }), HOJE)).toBe(false)
+    const cancelado = job({ total: brl(0), liberadoEm: lib, ativo: false })
+    expect(jobEstaNoArquivo(cancelado, HOJE)).toBe(false)
+    expect(jobEstaEmLiberados(cancelado, HOJE)).toBe(false)
   })
   it('pessoa física liberada "sem emissão" vai para o Arquivo', () => {
     const j = job({ clientePessoaFisica: true, documentoFiscal: 'sem', liberadoEm: lib })
