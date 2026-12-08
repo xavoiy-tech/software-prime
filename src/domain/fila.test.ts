@@ -1055,3 +1055,39 @@ describe('histórico (R14)', () => {
     expect(horaCurta('lixo')).toBe('—')
   })
 })
+
+describe('correção sem palavras (T-76 R6)', () => {
+  const hoje = '2026-12-08'
+  const comZero = (o: Partial<EtapaDaFila>) =>
+    etapa({ partes: [parte({ executorId: ANA, palavras: 0, prazo: hoje })], palavrasPadrao: 5000, ...o })
+  const carga = (e: EtapaDaFila) => cargaDoExecutor([job({ etapas: [e] })], ANA, hoje).hoje.palavras
+
+  it('a correção e a rodada 2 com 0 não somam as palavras do documento', () => {
+    expect(carga(comZero({ correcao: true }))).toBe(0)
+    expect(carga(comZero({ etapaCod: 'REV', rodada: 2 }))).toBe(0)
+    expect(filaDoExecutor([job({ etapas: [comZero({ correcao: true })] })], ANA)[0].palavras).toBe(0)
+  })
+
+  it('etapa normal com 0 continua caindo no documento', () => {
+    expect(carga(comZero({}))).toBe(5000)
+  })
+
+  it('rodada de EDT em branco continua caindo no documento', () => {
+    const edt = comZero({ etapaCod: 'EDT', rodada: 2, partes: [parte({ executorId: ANA, prazo: hoje })] })
+    expect(carga(edt)).toBe(5000)
+  })
+
+  it('item com vários documentos: cada linha da correção mostra 0', () => {
+    const linhas = filaDoExecutor(
+      [job({ etapas: [comZero({ correcao: true })], itens: [item({ arquivos: tresArquivos })] })],
+      ANA,
+    )
+    expect(linhas.map((l) => l.palavras)).toEqual([0, 0, 0])
+  })
+
+  it('no histórico, a correção concluída não soma palavras', () => {
+    const concluida = parte({ executorId: ANA, palavras: 0, concluida: true, concluidaEm: '2026-12-08T15:00:00Z' })
+    const registros = historicoDoExecutor([job({ etapas: [comZero({ correcao: true, partes: [concluida] })] })], ANA)
+    expect(agruparHistorico(registros).dias[0].palavras).toBe(0)
+  })
+})

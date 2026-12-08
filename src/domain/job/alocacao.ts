@@ -121,6 +121,10 @@ export interface EtapaDaAlocacao extends EtapaParaAndamento {
   rodada: number
   /** origem = 'correcao'. */
   correcao: boolean
+  /** job_etapas.correcao_de_id: a etapa que pediu a correção (T-76). */
+  correcaoDeId?: string | null
+  /** job_etapas.com_erros (T-76). */
+  comErros?: boolean
   /** tipos_etapa.exige_palavras (etapas de preparação). */
   exigePalavras: boolean
   /** tipos_etapa.replica_parcial: recebe as parciais criadas numa etapa anterior (R8). */

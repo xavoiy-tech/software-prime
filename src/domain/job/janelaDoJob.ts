@@ -122,6 +122,8 @@ export function jobDaAlocacao(e: EntradaDaAlocacao): JobDaAlocacao {
       revisorFinaliza: et.revisorFinaliza,
       rodada: et.rodada,
       correcao: et.correcao,
+      correcaoDeId: et.correcaoDeId ?? null,
+      comErros: et.comErros ?? false,
       exigePalavras: e.exigemPalavras.has(et.etapaCod),
       replicaParcial: et.replicaParcial ?? false,
       partes: et.partes.map((p) => ({

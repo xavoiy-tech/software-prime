@@ -26,7 +26,7 @@
 
 import { etapaConcluida, etapasAtuais, finalizacaoSeguinte } from './andamento'
 import type { Perfil } from './equipe'
-import type { EtapaDaFila, ItemDaFila, JobParaFila, ParteDaFila } from './fila'
+import { correcaoSemPalavras, type EtapaDaFila, type ItemDaFila, type JobParaFila, type ParteDaFila } from './fila'
 import { dividirUmPorArquivo, type ParteDaEtapa, type Resultado } from './partes'
 
 const ok = <T>(valor: T): Resultado<T> => ({ ok: true, valor })
@@ -382,7 +382,9 @@ export function divisaoParaIniciar(
   }
   const r = dividirUmPorArquivo([base], item.arquivos, palavrasDaPreparacaoDoItem)
   if (!r.ok) return r
-  const lista = r.valor.map((p) => ({ arquivoId: p.arquivoIds[0], palavras: p.palavras }))
+  // T-76 R6: dividir uma correção sem palavras não traz as palavras dos documentos.
+  const zerada = correcaoSemPalavras(etapa, parte)
+  const lista = r.valor.map((p) => ({ arquivoId: p.arquivoIds[0], palavras: zerada ? 0 : p.palavras }))
   if (!lista.some((x) => x.arquivoId === arquivoId)) return erro('O arquivo escolhido não está na divisão.')
   return ok(lista)
 }
