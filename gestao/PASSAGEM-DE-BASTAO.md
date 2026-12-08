@@ -20,7 +20,7 @@ Não há mais nada livre sem o banco de teste ou sem decisão.
 - **T-10:** decisões 1 a 5 da spec (cópia de segurança e registro de erros) e confirmar se o Supabase está no plano gratuito.
 
 ## Reunião com a Fernanda (2ª rodada): ainda não aconteceu
-- **Até ela, não mexer no banco de homologação** (sem migração nem dados de teste).
+- **Banco de homologação liberado pelo desenvolvedor em 08/12** (antes estava congelado para a demonstração). Preferir mudanças que não quebrem a versão que ela vai ver (só acrescentar). Os dados de teste em € e CA$ continuam para depois da reunião.
 - Perguntas: `gestao/perguntas/Prime_perguntas_Fernanda_rodada_2_atualizado.docx` (28, com 7C TJ, 7D correção e 8F PDF; o sem "atualizado" é o antigo). Roteiro: `gestao/perguntas/Prime_roteiro_teste_Fernanda.docx` (não cobre Calendário, Arquivo nem o menu novo).
 - Link para mostrar (já com o "Ver como"): https://pr-100-prime-sistema.prime-sistema.workers.dev . Logins `teste.*` na homologação.
 - Dúvida nova que **trave** ou gere retrabalho vai nesse Word e na T-35 (editar o .docx com script Node e `fflate`).
