@@ -75,7 +75,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-64 | N-32: Botão Aprovar, escolha da opção e bloqueio por pendência | feat | 2 | media | concluida |  | #55 | 2026-12-06 |
 | T-65 | N-33: Janela "Job criado" e "Cancelar aprovação" | feat | 3 | media | concluida |  | #57 | 2026-12-07 |
 | T-66 | N-34: Word do orçamento | feat | 2 | muito-complexa | concluida | [spec](tarefas/T-66.md) | #66 | 2026-12-07 |
-| T-67 | N-35: PDF do orçamento | feat | 2 | muito-complexa | em-revisao | [spec](tarefas/T-67.md) | #110 | 2026-12-08 |
+| T-67 | N-35: PDF do orçamento | feat | 2 | muito-complexa | aguardando-fernanda | [spec](tarefas/T-67.md) | #110 | 2026-12-08 |
 | T-68 | N-36: Tela: aba Jobs | feat | 3 | media | concluida |  | #53 | 2026-12-06 |
 | T-69 | N-37: Resumo do job (com "Documento final recebido") | feat | 3 | media | concluida | [spec](tarefas/T-69.md) | #60 | 2026-12-07 |
 | T-70 | N-38: Janela do job: alocar executor, prazo, ordem, revisor finaliza, revisão em paralelo | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-70.md) | #68 | 2026-12-07 |

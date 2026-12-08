@@ -16,7 +16,7 @@ A cota acabou às 18:24 com agentes no meio. Retomada na mesma noite:
 | Tarefa | Situação | Onde está |
 |---|---|---|
 | T-89 A, T-90 A, T-91 A, T-83 A2 | **integradas** (#108, #107, #106, #109); migração do financeiro já na homologação | — |
-| T-67 (PDF, caminho A) | executor retomou em 08/12 à noite; antes de retomar de novo, conferir commits e PR | `.claude/worktrees/agent-aa3e6654cc3a5ba6c` |
+| T-67 (PDF, caminho A) | PR #110 pronto e revisado, **esperando o "Libero" do desenvolvedor** (https://pr-110-prime-sistema.prime-sistema.workers.dev). Depois de integrar: `npm.cmd install` na pasta principal | `.claude/worktrees/agent-aa3e6654cc3a5ba6c` |
 
 Cópia de segurança do que não tinha commit: `D:\Software_prime_orcamentos\copia-retomada-08-12\` (apagar quando a T-67 for integrada). **Não limpar essa worktree.**
 
