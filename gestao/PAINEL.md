@@ -83,7 +83,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-72 | N-40: Concluir etapas pela coordenação e palavras obrigatórias | feat | 3 | dificil | concluida | [spec](tarefas/T-72.md) | #78 | 2026-12-07 |
 | T-73 | N-41: Stand by | feat | 3 | dificil | concluida | [spec](tarefas/T-73.md) | #73 | 2026-12-07 |
 | T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | backlog | [spec](tarefas/T-74.md) |  | 2026-12-07 |
-| T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | em-andamento | [spec](tarefas/T-75.md) | #96 | 2026-12-08 |
+| T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | em-revisao | [spec](tarefas/T-75.md) | #102 | 2026-12-08 |
 | T-76 | N-44: Correções: pedir ao tradutor e desfazer | feat | 3 | dificil | planejada | [spec](tarefas/T-76.md) | #97 | 2026-12-08 |
 | T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | backlog | [spec](tarefas/T-77.md) |  | 2026-12-07 |
 | T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | concluida | [spec](tarefas/T-78.md) | #58 | 2026-12-07 |
@@ -92,8 +92,8 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | dificil | planejada | [spec](tarefas/T-81.md) | #99 | 2026-12-08 |
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | dificil | concluida | [spec](tarefas/T-82.md) | #76 | 2026-12-07 |
 | T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | planejada | [spec](tarefas/T-83.md) | #98 | 2026-12-08 |
-| T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | em-andamento | [spec](tarefas/T-84.md) |  | 2026-12-08 |
-| T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | em-andamento | [spec](tarefas/T-85.md) |  | 2026-12-08 |
+| T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | em-revisao | [spec](tarefas/T-84.md) | #103 | 2026-12-08 |
+| T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | em-revisao | [spec](tarefas/T-85.md) | #104 | 2026-12-08 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | em-andamento | [spec](tarefas/T-86.md) |  | 2026-12-08 |
 | T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | planejada | [spec](tarefas/T-87.md) |  | 2026-12-08 |
 | T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | planejada | [spec](tarefas/T-88.md) |  | 2026-12-08 |
