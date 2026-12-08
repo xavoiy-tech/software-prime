@@ -34,7 +34,8 @@ const erro = (mensagem: string): Resultado<never> => ({ ok: false, erro: mensage
 
 // ---------------------------------------------------------------------------
 // Quem pode: o executor inicia, pausa, retoma e conclui a própria parte (docs/03; T-35, 1ª rodada, item 19);
-// prioridade, desmarcar, salvar conclusões e pedir ou desfazer correção são só da coordenação.
+// prioridade, desmarcar, salvar conclusões e pedir ou desfazer correção são só da coordenação. Devolver a
+// conferência da editoração para a EDT é da coordenação e do executor dono (T-81).
 
 /** As funções do banco desta tarefa, com o nome que têm lá. */
 export const FUNCOES_DO_TRABALHO = [
@@ -48,6 +49,7 @@ export const FUNCOES_DO_TRABALHO = [
   'salvar_conclusoes',
   'pedir_correcao_ao_tradutor',
   'desfazer_correcao',
+  'devolver_para_edt',
   'minhas_tarefas',
   'meu_historico',
 ] as const
@@ -75,6 +77,8 @@ export const PERFIS_DO_TRABALHO: Readonly<Record<FuncaoDoTrabalho, readonly Perf
   // T-76: pedir e desfazer correção na janela do job (job/correcao.ts).
   pedir_correcao_ao_tradutor: SO_COORDENACAO,
   desfazer_correcao: SO_COORDENACAO,
+  // T-81: quem confere a editoração e encontra erros (job/correcao.ts, podeDevolverParaEdt).
+  devolver_para_edt: COORDENACAO_E_EXECUTOR,
   minhas_tarefas: TODOS,
   meu_historico: TODOS,
 }

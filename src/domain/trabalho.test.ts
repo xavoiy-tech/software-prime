@@ -104,6 +104,7 @@ describe('PERFIS_DO_TRABALHO', () => {
     expect(PERFIS_DO_TRABALHO.pausar_parte).toEqual(['coordenacao', 'executor'])
     expect(PERFIS_DO_TRABALHO.priorizar_parte).toEqual(['coordenacao'])
     expect(PERFIS_DO_TRABALHO.tirar_prioridade).toEqual(['coordenacao'])
+    expect(PERFIS_DO_TRABALHO.devolver_para_edt).toEqual(['coordenacao', 'executor'])
     expect(PERFIS_DO_TRABALHO.minhas_tarefas).toEqual(['coordenacao', 'comercial', 'financeiro', 'executor'])
     expect(PERFIS_DO_TRABALHO.meu_historico).toEqual(['coordenacao', 'comercial', 'financeiro', 'executor'])
   })
