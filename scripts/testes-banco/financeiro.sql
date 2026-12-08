@@ -324,8 +324,8 @@ begin
   insert into public.pendencias_faturamento (job_id, tipo) values (v_job, 'pc') returning id into v_pend;
   perform public._t_erra(format('insert into public.pendencias_faturamento (job_id, tipo) values (%L, ''dados'')', v_job),
     'pendencias_faturamento_aberta');
-  perform public._t_erra(format('insert into public.pendencias_faturamento (job_id, tipo, texto) values (%L, ''outro'', '
-    ''  '')', v_jobu), 'pendencias_faturamento_texto');
+  perform public._t_erra(format('insert into public.pendencias_faturamento (job_id, tipo, texto) '
+    'values (%L, ''outro'', ''  '')', v_jobu), 'pendencias_faturamento_texto');
   perform public._t_erra(format('insert into public.pendencias_faturamento (job_id, tipo) values (%L, ''pc'')', v_jobd),
     'A aprovação deste job foi desfeita.');
   perform public._t_erra(format('insert into public.pendencias_faturamento (job_id, tipo, resolvida_por) values (%L, '
