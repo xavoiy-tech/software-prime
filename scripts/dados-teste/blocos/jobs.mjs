@@ -46,7 +46,7 @@ export const idDoOrcamento = (orcamento, local) => uuidV5(`orcamento:${orcamento
 export const idJob = (chave) => uuidV5(`jobs:${chave}`)
 const idEtapa = (job, e) => uuidV5(`job_etapas:${job}:${e}`)
 const idParcial = (job, pc) => uuidV5(`job_parciais:${job}:${pc}`)
-const idParte = (job, e, n) => uuidV5(`job_etapa_partes:${job}:${e}:${n}`)
+export const idParte = (job, e, n) => uuidV5(`job_etapa_partes:${job}:${e}:${n}`)
 const idStandBy = (job, s) => uuidV5(`standby_periodos:${job}:${s}`)
 
 /**
@@ -374,9 +374,10 @@ export function lerResultado(saida) {
   }
 }
 
-function rodarNaHomologacao(sql) {
-  const pasta = mkdtempSync(join(tmpdir(), 'jobs-teste-'))
-  const arquivo = join(pasta, 'jobs.sql')
+/** Roda o script numa transação na homologação (ref fixa) e devolve { criados, atualizados }. */
+export function rodarNaHomologacao(sql, oQue = 'os jobs de teste') {
+  const pasta = mkdtempSync(join(tmpdir(), 'dados-teste-'))
+  const arquivo = join(pasta, 'dados.sql')
   try {
     writeFileSync(arquivo, sql)
     // Comando fixo: o alvo é a constante da homologação; o único dado variável é o caminho do arquivo temporário.
@@ -389,7 +390,7 @@ function rodarNaHomologacao(sql) {
     if (!resultado) {
       const erro =
         `${r.stderr ?? ''}${saida}`.match(/ERROR:[^\n]*/)?.[0] ?? `${r.stderr ?? ''}${saida}`.trim().slice(-400)
-      throw new Error(`Gravar os jobs de teste pela CLI do Supabase: ${erro || 'sem resposta'}`)
+      throw new Error(`Gravar ${oQue} pela CLI do Supabase: ${erro || 'sem resposta'}`)
     }
     return resultado
   } finally {
