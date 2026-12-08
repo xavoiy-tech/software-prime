@@ -27,7 +27,7 @@ export interface CadastrosDoWord {
   pessoas: readonly { id: string; nome: string; nomeAssinatura: string | null }[]
   assinaturas: readonly (AssinaturaDoConsultor & { pessoaId: string })[]
   pix: ConfiguracaoDoPix
-  /** Data do dia, usada só quando o orçamento não tem a data de recebimento. */
+  /** Dia da geração em São Paulo (`hoje()`), lido no clique: é a data impressa (T-121, R1). */
   hoje: DataISO
 }
 
@@ -86,7 +86,7 @@ export function wordDoFormulario(e: EntradaDoWordDoFormulario): ResultadoDoWordD
   const cliente = calculo.paraValidar.cliente
   const r = montarConteudoDoWord(montarModeloDasSaidas(entrada), entrada, {
     layout,
-    data: orc.recebidoEm ?? cadastros.hoje,
+    data: cadastros.hoje,
     cliente: { tipo: cliente.tipo, nome: cliente.nome, contato: calculo.paraValidar.solicitante },
     assinatura: assinaturaDoConsultor(pessoa, linha),
     pix: cadastros.pix,

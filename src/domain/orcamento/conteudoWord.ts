@@ -22,7 +22,7 @@ import type { TipoCliente } from './validacao'
 
 export interface ContextoDoWord {
   layout: ModeloWord
-  /** Data em que o pedido chegou (`recebido_em`); sem ela, a data do dia (quem chama decide). */
+  /** Dia em que o Word é gerado (T-121, R1). */
   data: DataISO
   cliente: { tipo: TipoCliente | null; nome: string; contato: string | null }
   assinatura: AssinaturaNoDocumento
@@ -50,8 +50,12 @@ export interface ServicoDoWord {
   destino: string
   rotuloQuantidade: string
   quantidade: string
-  /** Só os nomes, sem valor (protótipo; pergunta 3). */
-  nomes: string[]
+  /** Um texto por arquivo: o nome, ou "nome: R$ 120,00" com "valor por arquivo" (T-121, R3). */
+  arquivos: string[]
+  /** "R$ 300,00" do parágrafo "Valor:", no "valor por arquivo" sem o valor de cada arquivo; nulo = sem parágrafo. */
+  valorDoServico: string | null
+  /** Texto do parágrafo "Forma de entrega:" (T-121, R2); nulo = sem parágrafo. */
+  formaDeEntrega: string | null
   /** Com opções: valores e prazo desta opção. */
   opcao: { valores: LinhaDeValor[]; prazo: string | null } | null
 }
@@ -202,6 +206,29 @@ function pagamentoDoWord(
   return { pagamento: forma ? { rotulo: 'Forma de pagamento:', valor: forma } : null, aviso: null }
 }
 
+/**
+ * T-121, R3: textos dos arquivos e o "Valor:" do serviço, com os mesmos valores do e-mail. Linha com mais de um
+ * idioma sai só com os nomes. Se algum arquivo da tabela não tem nome, não sai o valor de cada um (nada de
+ * "• : R$"): vale o valor do serviço. Com opções, o valor do serviço já é o da opção.
+ */
+function arquivosDoServico(
+  modelo: ModeloDasSaidas,
+  linha: LinhaDasSaidas,
+): Pick<ServicoDoWord, 'arquivos' | 'valorDoServico'> {
+  const nomes = linha.arquivos.map((a) => a.nome.trim()).filter(Boolean)
+  if (!modelo.valorPorArquivo || linha.tabelaParcial) return { arquivos: nomes, valorDoServico: null }
+  if (linha.arquivosComValor && nomes.length === linha.arquivos.length)
+    return {
+      arquivos: linha.arquivos.map((a, k) => `${nomes[k]}: ${formatarDinheiro(a.valor ?? 0, modelo.moeda)}`),
+      valorDoServico: null,
+    }
+  const estimado = linha.estimado ? ' (estimado)' : ''
+  return {
+    arquivos: nomes,
+    valorDoServico: modelo.comOpcoes ? null : `${formatarDinheiro(linha.valor, modelo.moeda)}${estimado}`,
+  }
+}
+
 // ---------------------------------------------------------------------------
 // O conteúdo
 
@@ -229,7 +256,8 @@ export function montarConteudoDoWord(
       origem: linha.origem,
       destino: linha.destino,
       ...quantidadeDoServico(itens, linha, ctx.layout),
-      nomes: linha.arquivos.map((a) => a.nome),
+      ...arquivosDoServico(modelo, linha),
+      formaDeEntrega: linha.entrega,
       opcao: opcao
         ? {
             valores:
