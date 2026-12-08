@@ -103,7 +103,7 @@ describe('Word a partir do formulário', () => {
     expect(r.pedido.imagemPath).toBeNull()
     const c = r.pedido.conteudo
     expect(c.numero).toBe('34398')
-    expect(c.data.extenso).toBe('3 de dezembro de 2026')
+    expect(c.data.extenso).toBe('7 de dezembro de 2026')
     expect(c.cliente).toMatchObject({ solicitante: 'Carla Dias', empresa: 'Empresa Fictícia / Filial' })
     expect(c.condicao).toBe('Na emissão da nota · emissão de invoice')
     expect(c.pagamento).toEqual({ rotulo: 'Forma de pagamento:', valor: 'Boleto bancário' })
@@ -119,6 +119,36 @@ describe('Word a partir do formulário', () => {
       modelo: 'coordenacao',
       imagemPath: 'assinaturas/p2/a.png',
       conteudo: { assinatura: { nome: 'Ana', cargo: 'Coordenadora', temImagem: true }, avisos: [] },
+    })
+  })
+
+  it('a data é a do dia da geração, não a do recebimento, nos dois modelos (T-121)', () => {
+    const cadastros = { ...CADASTROS, hoje: '2027-03-05' }
+    for (const consultorId of ['p1', 'p2']) {
+      const r = gerar(estado({ consultorId, recebidoEm: '2027-03-01' }), cadastros)
+      expect(r.ok && r.pedido.conteudo.data).toEqual({ extenso: '5 de março de 2027', iso: '2027-03-05' })
+      expect(r.ok && r.pedido.conteudo.prazo).toBe('2-3 dias úteis após a aprovação')
+    }
+  })
+
+  it('valor por arquivo: os valores calculados pelo formulário; sem palavras, o valor do serviço (T-121)', () => {
+    const doisArquivos = definirNomesDosArquivos(simples(), ['contrato.docx', 'anexo.docx'], novoId)
+    const item: ItemGravavel = {
+      ...doisArquivos,
+      quantidadeArquivos: 2,
+      arquivos: doisArquivos.arquivos.map((a, k) => ({ ...a, palavras: k === 0 ? 400 : 600 })),
+    }
+    const r = gerar(estado({ valorPorArquivo: true, itens: [item] }))
+    expect(r.ok && r.pedido.conteudo.servicos[0]).toMatchObject({
+      arquivos: ['contrato.docx: R$ 40,00', 'anexo.docx: R$ 60,00'],
+      valorDoServico: null,
+    })
+    expect(r.ok && r.pedido.conteudo.valores[0].valor).toBe('R$ 100,00')
+
+    const semPalavras = gerar(estado({ valorPorArquivo: true }))
+    expect(semPalavras.ok && semPalavras.pedido.conteudo.servicos[0]).toMatchObject({
+      arquivos: ['contrato.docx'],
+      valorDoServico: 'R$ 100,00',
     })
   })
 

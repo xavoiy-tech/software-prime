@@ -5,6 +5,7 @@ import { CONTEXTO_DO_WORD, conteudoDoWord } from '@/testes/word'
 import { criarCalendario } from '../diasUteis'
 import { diasPrazoLegado } from '../prazo-orcamento'
 import { montarConteudoDoWord, textoDoAvisoDoWord } from './conteudoWord'
+import { montarEmailDoOrcamento } from './emailOrcamento'
 import { montarModeloDasSaidas } from './saidas'
 
 const simples = (resto = {}) => item('simples', 'en', ['pt'], { quantidadeArquivos: 2, ...resto })
@@ -69,7 +70,9 @@ describe('serviços (R5, R7)', () => {
         destino: 'Português',
         rotuloQuantidade: 'Quantidade de arquivos:',
         quantidade: '2',
-        nomes: ['contrato.pdf', 'certidão.pdf'],
+        arquivos: ['contrato.pdf', 'certidão.pdf'],
+        valorDoServico: null,
+        formaDeEntrega: null,
         opcao: null,
       },
     ])
@@ -341,6 +344,154 @@ describe('pagamento (R11, R12)', () => {
 
   it('coordenação, empresa: sem linha de pagamento', () => {
     expect(conteudoDoWord({ itens: [simples()] }, { layout: 'coordenacao' }).pagamento).toBeNull()
+  })
+})
+
+describe('forma de entrega (T-121, R2)', () => {
+  const juramentada = (resto = {}) => item('juramentada', 'en', ['pt'], { quantidadeArquivos: 1, ...resto })
+  const entrega = (resto: object) => conteudoDoWord({ itens: [juramentada(resto)] }).servicos[0].formaDeEntrega
+
+  it('via física com apostilamento e Correios', () => {
+    expect(entrega({ entrega: 'fisico', extras: { apostila: true, envio: { meio: 'correios' } } })).toBe(
+      'Via física + apostilamento · envio por Correios',
+    )
+  })
+
+  it('digital; CDT, apostilamento e reconhecimento; Motoboy; nada marcado', () => {
+    expect(entrega({ entrega: 'digital', extras: {} })).toBe('Digital')
+    expect(
+      entrega({
+        entrega: 'digital',
+        extras: { cdt: true, apostila: true, reconhecimento: true, envio: { meio: 'motoboy' } },
+      }),
+    ).toBe('Digital + CDT + apostilamento + reconhecimento de firma · envio por Motoboy')
+    expect(entrega({ entrega: null, extras: {} })).toBeNull()
+  })
+
+  it('serviço não juramentado não mostra', () => {
+    const c = conteudoDoWord({ itens: [simples({ entrega: 'fisico', extras: { apostila: true } })] })
+    expect(c.servicos[0].formaDeEntrega).toBeNull()
+  })
+
+  it('com opções, cada opção mostra a sua', () => {
+    const prazo = { tipo: 'ideal' as const, prazoDias: 2, prazo: null, prazoHora: null, soInterpretacao: false }
+    const c = conteudoDoWord({
+      itens: [juramentada({ entrega: 'fisico', extras: {} }), juramentada({ entrega: 'digital', extras: {} })],
+      comOpcoes: true,
+      opcoes: [
+        { bruto: 100, total: 100, prazo },
+        { bruto: 200, total: 200, prazo },
+      ],
+    })
+    expect(c.servicos.map((s) => s.formaDeEntrega)).toEqual(['Via física', 'Digital'])
+  })
+
+  it('versão dupla com entregas diferentes: a da 1ª etapa, como o e-mail', () => {
+    const etapa1 = juramentada({ dupla: { grupo: 'g', etapa: 1 }, entrega: 'fisico', extras: {} })
+    const etapa2 = item('juramentada', 'pt', ['zh'], { dupla: { grupo: 'g', etapa: 2 }, entrega: 'digital' })
+    expect(conteudoDoWord({ itens: [etapa1, etapa2] }).servicos.map((s) => s.formaDeEntrega)).toEqual(['Via física'])
+  })
+})
+
+describe('valor por arquivo (T-121, R3)', () => {
+  const tabela = [
+    { nome: 'contrato.pdf', valor: 12000 },
+    { nome: 'certidão.pdf', valor: 18000 },
+  ]
+  const comValor = { valorPorArquivo: true, arquivosComValor: [tabela], subtotais: [30000] }
+  const nomesArquivos = ['contrato.pdf', 'certidão.pdf']
+  const comOsValores = ['contrato.pdf: R$ 120,00', 'certidão.pdf: R$ 180,00']
+  const prazo = { tipo: 'ideal' as const, prazoDias: 2, prazo: null, prazoHora: null, soInterpretacao: false }
+  const servico = (entrada: Parameters<typeof conteudoDoWord>[0]) => conteudoDoWord(entrada).servicos[0]
+
+  it('um idioma: cada arquivo com o seu valor, igual ao do e-mail, sem "Valor:" no serviço', () => {
+    const entrada = entradaDoModelo({ itens: [simples({ nomesArquivos })], ...comValor })
+    const s = servico(entrada)
+    expect(s).toMatchObject({ arquivos: comOsValores, valorDoServico: null })
+    const email = montarEmailDoOrcamento(montarModeloDasSaidas(entrada), {
+      pix: { chave: null, tipo: null },
+      clientePessoaFisica: false,
+      aVista: false,
+      previa: '',
+    }).texto
+    for (const a of s.arquivos) expect(email).toContain(`• ${a}`)
+  })
+
+  it('sem a marca: só os nomes, como hoje', () => {
+    const s = servico({ itens: [simples({ nomesArquivos })], ...comValor, valorPorArquivo: false })
+    expect(s).toMatchObject({ arquivos: nomesArquivos, valorDoServico: null })
+  })
+
+  it('dólar e arquivo de valor zero', () => {
+    const s = servico({
+      itens: [simples({ nomesArquivos })],
+      ...comValor,
+      moeda: 'USD',
+      arquivosComValor: [[tabela[0], { nome: 'vazio.pdf', valor: 0 }]],
+    })
+    expect(s.arquivos).toEqual(['contrato.pdf: US$ 120,00', 'vazio.pdf: US$ 0,00'])
+  })
+
+  it('sem tabela por arquivo: nomes e "Valor:" do serviço', () => {
+    const s = servico({ itens: [simples({ nomesArquivos })], valorPorArquivo: true, subtotais: [30000] })
+    expect(s).toMatchObject({ arquivos: nomesArquivos, valorDoServico: 'R$ 300,00' })
+    const apostila = item('apostilamento', null, [], {
+      apostilamento: { quantidade: 2, valorCartorio: null, taxaServico: null },
+    })
+    expect(servico({ itens: [apostila], valorPorArquivo: true }).valorDoServico).toBe('R$ 100,00')
+  })
+
+  it('cotação estimada: "(estimado)"', () => {
+    const cotacao = { fornecedor: null, fornecedorValor: 1, estimada: true }
+    const cotado = simples({ destinos: [{ idioma: 'pt', preco: null, unidade: null, cotacao } as never] })
+    expect(servico({ itens: [cotado], valorPorArquivo: true }).valorDoServico).toBe('R$ 100,00 (estimado)')
+  })
+
+  it('versão dupla: uma linha com o valor do serviço somado', () => {
+    const etapa1 = item('simples', 'ja', ['pt'], { dupla: { grupo: 'g', etapa: 1 }, nomesArquivos })
+    const etapa2 = item('simples', 'pt', ['zh'], { dupla: { grupo: 'g', etapa: 2 } })
+    const s = servico({ itens: [etapa1, etapa2], valorPorArquivo: true, arquivosComValor: [tabela] })
+    expect(s).toMatchObject({ arquivos: nomesArquivos, valorDoServico: 'R$ 200,00' })
+  })
+
+  it('2 idiomas de destino ou "+ idioma": só os nomes (aguarda resposta da Fernanda)', () => {
+    const dois = item('simples', 'pt', ['en', 'es'], { nomesArquivos })
+    expect(servico({ itens: [dois], ...comValor })).toMatchObject({ arquivos: nomesArquivos, valorDoServico: null })
+    const principal = simples({ nomesArquivos })
+    const extra = item('simples', 'es', ['pt'], { origemExtraDe: principal.id })
+    const s = servico({ itens: [principal, extra], ...comValor, subtotais: [30000, 100] })
+    expect(s).toMatchObject({ arquivos: nomesArquivos, valorDoServico: null })
+  })
+
+  it('com opções: os arquivos com valor; o serviço sem tabela não repete o valor da opção', () => {
+    const c = conteudoDoWord({
+      itens: [simples({ nomesArquivos }), item('juramentada', 'en', ['pt'])],
+      ...comValor,
+      subtotais: [30000, 40000],
+      comOpcoes: true,
+      opcoes: [
+        { bruto: 30000, total: 30000, prazo },
+        { bruto: 40000, total: 40000, prazo },
+      ],
+    })
+    expect(c.servicos[0].arquivos).toEqual(comOsValores)
+    expect(c.servicos.map((s) => s.valorDoServico)).toEqual([null, null])
+  })
+
+  it('com desconto: total riscado e com desconto como hoje; os arquivos sem desconto', () => {
+    const entrada = { bruto: 30000, total: 27000, desconto: 3000 }
+    const c = conteudoDoWord({ itens: [simples({ nomesArquivos })], ...comValor, ...entrada })
+    expect(c.servicos[0].arquivos).toEqual(comOsValores)
+    expect(c.valores.map((v) => v.valor)).toEqual(['R$ 300,00', 'R$ 270,00'])
+  })
+
+  it('arquivo sem nome: nunca "• : R$"; sai o valor do serviço', () => {
+    const s = servico({
+      itens: [simples({ nomesArquivos: ['contrato.pdf'] })],
+      ...comValor,
+      arquivosComValor: [[tabela[0], { nome: '  ', valor: 18000 }]],
+    })
+    expect(s).toMatchObject({ arquivos: ['contrato.pdf'], valorDoServico: 'R$ 300,00' })
   })
 })
 

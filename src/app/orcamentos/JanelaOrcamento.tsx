@@ -610,7 +610,8 @@ function Formulario({
                   parametrosPrazo: cad.parametros.prazo,
                   calendario: cad.calendario,
                   padroes: cad.parametros.calculo,
-                  cadastros: { condicoes: cad.condicoes, formas: cad.formas, hoje: cad.hoje },
+                  // A data impressa é a do clique, não a da abertura da janela (T-121, R1).
+                  cadastros: { condicoes: cad.condicoes, formas: cad.formas, hoje: hoje() },
                 })}
               />
             )}

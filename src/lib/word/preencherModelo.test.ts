@@ -398,6 +398,56 @@ describe('modelo da coordenação', () => {
   })
 })
 
+describe('forma de entrega e valor por arquivo (T-121)', () => {
+  const nomesArquivos = ['contrato.pdf', 'certidão.pdf']
+  const juramentada = (resto = {}) =>
+    item('juramentada', 'en', ['pt'], {
+      quantidadeArquivos: 2,
+      nomesArquivos,
+      entrega: 'fisico',
+      extras: { apostila: true, envio: { meio: 'correios' } } as never,
+      ...resto,
+    })
+  const ENTREGA = 'Forma de entrega: Via física + apostilamento · envio por Correios'
+  const comValor = {
+    valorPorArquivo: true,
+    arquivosComValor: [
+      [
+        { nome: 'contrato.pdf', valor: 12000 },
+        { nome: 'certidão.pdf', valor: 18000 },
+      ],
+    ],
+  }
+
+  for (const layout of ['padrao', 'coordenacao'] as const) {
+    it(`${layout}: arquivos com valor e a entrega logo depois deles`, () => {
+      const c = conteudoDoWord({ itens: [juramentada()], ...comValor }, { layout })
+      const r = gerar(c)
+      conferirTudo(r, c)
+      const i = r.paragrafos.indexOf('• contrato.pdf: R$ 120,00')
+      expect(r.paragrafos.slice(i - 1, i + 3)).toEqual([
+        'Quantidade de arquivos: 2',
+        '• contrato.pdf: R$ 120,00',
+        '• certidão.pdf: R$ 180,00',
+        ENTREGA,
+      ])
+    })
+
+    it(`${layout}: sem nomes, entrega e "Valor:" depois da quantidade, nesta ordem`, () => {
+      const c = conteudoDoWord({ itens: [juramentada({ nomesArquivos: [] })], valorPorArquivo: true }, { layout })
+      const r = gerar(c)
+      conferirTudo(r, c)
+      const i = r.paragrafos.indexOf('Quantidade de arquivos: 2')
+      expect(r.paragrafos.slice(i, i + 3)).toEqual(['Quantidade de arquivos: 2', ENTREGA, 'Valor: R$ 100,00'])
+    })
+
+    it(`${layout}: serviço não juramentado sem "Forma de entrega"`, () => {
+      const c = conteudoDoWord({ itens: [simples()] }, { layout })
+      expect(gerar(c).texto).not.toContain('Forma de entrega')
+    })
+  }
+})
+
 describe('instantâneos do texto', () => {
   it('empresa com um serviço no padrão', () => {
     const c = conteudoDoWord({ itens: [simples({ formatacao: 'diagramacao' })], numero: '34398' })

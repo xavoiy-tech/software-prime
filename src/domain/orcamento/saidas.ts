@@ -20,6 +20,7 @@ import {
   idiomasDeDestino,
   NOME_CURTO_DO_SERVICO,
   nomeDoIdioma,
+  numeroDeAlvos,
   opcoesAtivas,
   PORTUGUES,
   precisaEnvio,
@@ -116,6 +117,13 @@ export interface LinhaDasSaidas {
   arquivos: ArquivoDaLinha[]
   /** Os `arquivos` trazem o valor de cada um. */
   arquivosComValor: boolean
+  /**
+   * 2 ou mais idiomas de destino, ou "+ idioma" de origem: o valor por arquivo só cobre o primeiro idioma e o Word
+   * não o mostra (T-121, R3).
+   */
+  tabelaParcial: boolean
+  /** Forma de entrega da juramentada, sem prefixo; nulo se não é juramentada ou nada foi marcado. */
+  entrega: string | null
   /** A linha usa os mesmos arquivos da anterior (os detalhes vão para o fim do grupo). */
   mesmoArquivo: boolean
   /** Posição do item principal da linha em `aplicarHeranca(itens)` (Word e PDF leem o item). */
@@ -288,7 +296,7 @@ function textoDaEntrega(item: ItemOrcamento): string | null {
   if (!partes.length) return null
   const meio = x.envio?.meio
   const envio = precisaEnvio(item) && meio ? ` · envio por ${meio === 'correios' ? 'Correios' : 'Motoboy'}` : ''
-  return `Entrega: ${partes.join(' + ')}${envio}`
+  return `${partes.join(' + ')}${envio}`
 }
 
 function detalheDoItem(item: ItemOrcamento, usaArquivosAnteriores: boolean, versaoDupla: boolean): string {
@@ -309,7 +317,7 @@ function detalheDoItem(item: ItemOrcamento, usaArquivosAnteriores: boolean, vers
     }
   }
   const entrega = textoDaEntrega(item)
-  if (entrega) det.push(entrega)
+  if (entrega) det.push(`Entrega: ${entrega}`)
   return det.join(' · ')
 }
 
@@ -360,6 +368,8 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
       estimado,
       arquivos,
       arquivosComValor,
+      tabelaParcial: familia.length > 1 || numeroDeAlvos(item) > 1,
+      entrega: textoDaEntrega(item),
       mesmoArquivo,
       indiceDoItem: n,
       servico: item.servico,

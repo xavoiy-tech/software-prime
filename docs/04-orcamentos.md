@@ -82,18 +82,18 @@ Quando o cliente manda uma versão preliminar do documento:
 - Conteúdo igual ao do e-mail (T-50): uma linha por serviço (a versão dupla e os "+ idioma" entram na linha do principal), com idiomas, quantidade (arquivos, apostilas, vídeos com a duração total no modelo padrão, ou os dias do evento na interpretação) e os nomes dos arquivos; formatação e legenda de vídeo marcadas só no modelo padrão; valor total (riscado + "com desconto" quando há desconto; "(valor estimado, a confirmar)" com cotação estimada), prazo, condição de pagamento (com "sem emissão de nota fiscal" ou "emissão de invoice") e, com opções, valor e prazo de cada opção no lugar do total. Moeda do orçamento em todos os valores; texto sempre em português. Orçamento prévio: o texto do prévio logo depois das condições.
 - Pagamento: no modelo padrão, a forma de pagamento do orçamento (empresa) ou a chave Pix da empresa (pessoa física); no modelo da coordenação, só a linha do Pix para pessoa física. A chave escrita no modelo nunca aparece: vale a de **Configurações**. Sem chave configurada, a linha sai e a tela avisa.
 - Assinatura: nome de assinatura do consultor (ou o nome), cargo e imagem de **Configurações** (nos dois modelos são os dois parágrafos depois de "Atenciosamente,"). Sem cargo, a linha do cargo sai e a tela avisa "Cargo de <nome> não configurado em Configurações". A imagem que vier no modelo sai sempre.
-- Data: a data em que o pedido chegou, por extenso ("5 de dezembro de 2026").
+- Data (T-121): o **dia em que o Word é gerado** (horário de São Paulo), por extenso ("5 de dezembro de 2026"). A data em que o pedido chegou não aparece.
+- Forma de entrega (T-121): cada serviço juramentado ganha, depois dos nomes dos arquivos (ou da quantidade, sem nomes), "Forma de entrega: ..." com o mesmo texto do e-mail (ex.: "Via física + apostilamento · envio por Correios"). Sem valores nem prazo de cartório; sem nada marcado, não sai.
+- Valor por arquivo (T-121), com a marca "valor por arquivo" no orçamento, com os mesmos valores do e-mail e na moeda do orçamento: "• nome: R$ 120,00". Onde não há valor de cada arquivo (versão dupla, vídeo, interpretação, apostilamento, cotação de fornecedor, arquivo sem palavras ou sem nome), sai "Valor: ..." no serviço, com "(estimado)" se for o caso; com opções não sai, porque a opção já tem o valor. Total, desconto e prazo não mudam; a diferença entre a soma dos arquivos e o total não é explicada (pergunta aberta). Serviço com 2 ou mais idiomas de destino, ou com "+ idioma" de origem, sai só com os nomes até a Fernanda decidir.
 - Cada Word gerado fica registrado (número impresso, nome do arquivo, modelo, quem e quando); o banco recusa registrar um número diferente do número do orçamento. Se o registro falhar, o arquivo não é entregue. O arquivo gerado não é guardado.
 - Nome do arquivo: **`número - cliente`**, ex.: `34398 - David do Nascimento.docx` (caracteres que o Windows não aceita viram espaço; sem cliente, só `34398.docx`).
 - O orçamento só é gerado se estiver completo; se faltar algo (inclusive a forma de pagamento de empresa no modelo padrão), aparece "Orçamento incompleto, não foi gerado. Falta: ..." e a tela vai ao campo. Modelo ainda não enviado: "O modelo de Word ainda não foi enviado. A coordenação envia em Configurações."
 
 #### Decidido em 07/12/2026, a aplicar no Word (T-121)
-Os itens acima descrevem o sistema como está. A 1ª rodada decidiu:
-- data impressa = **dia da geração** do Word (substitui a data em que o pedido chegou);
+Os itens acima descrevem o sistema como está (data da geração, forma de entrega e valor por arquivo já aplicados). Da 1ª rodada, falta a chave Pix; o restante fica como está:
 - chave Pix = a que está escrita no modelo da coordenação. No sistema será uma **chave Pix por consultor**, em Configurações (nunca lida do modelo nem ligada ao nome da pessoa);
 - e-mail e WhatsApp continuam fixos;
-- versão dupla continua em uma linha; não se guarda cópia do arquivo gerado;
-- mostrar a **forma de entrega** na juramentada e o **valor por arquivo** quando o cliente pede.
+- versão dupla continua em uma linha; não se guarda cópia do arquivo gerado.
 
 Dúvidas sobre esses pontos (inclusive o que muda no e-mail) estão na 2ª rodada.
 

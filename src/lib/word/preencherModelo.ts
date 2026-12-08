@@ -43,8 +43,8 @@ const linhaDe = (raiz: Document | Element, teste: Teste) => acima(achaTexto(raiz
 /** Os `w:t` da linha com um destes textos exatos (sobras do modelo: ", se aplicável", "]", "2"). */
 const sobras = (raiz: Element, ...lixo: string[]) => textos(raiz).filter((t) => lixo.includes(t.textContent ?? ''))
 
-/** Nomes dos arquivos: um parágrafo "• nome" por arquivo, a partir do parágrafo do modelo. */
-function poeNomes(paragrafo: Element, nomes: readonly string[]): void {
+/** Arquivos: um parágrafo "• texto" por arquivo, a partir do parágrafo do modelo. Devolve o último. */
+function poeNomes(paragrafo: Element, nomes: readonly string[]): Element {
   const molde = paragrafo.cloneNode(true) as Element
   let anterior = paragrafo
   nomes.forEach((nome, k) => {
@@ -55,6 +55,30 @@ function poeNomes(paragrafo: Element, nomes: readonly string[]): void {
     if (k > 0) insereDepois(p, anterior)
     anterior = p
   })
+  return anterior
+}
+
+/**
+ * "Forma de entrega:" e "Valor:" do serviço (T-121), nesta ordem, logo depois de `depoisDe`. Cada um copia o
+ * parágrafo da quantidade já preenchido: rótulo em negrito (o primeiro `w:t`) e texto (o último).
+ */
+function poeDetalhes(molde: Element | null, depoisDe: Element | null, s: ServicoDoWord): void {
+  if (!molde || !depoisDe) return
+  let anterior = depoisDe
+  for (const [rotulo, texto] of [
+    ['Forma de entrega:', s.formaDeEntrega],
+    ['Valor:', s.valorDoServico],
+  ] as const) {
+    if (texto === null) continue
+    const p = molde.cloneNode(true) as Element
+    const [primeiro, ...resto] = textos(p)
+    const ultimo = resto.pop()
+    poe(primeiro, rotulo)
+    poe(ultimo ?? null, ` ${texto}`)
+    tiraTrechos(resto)
+    insereDepois(p, anterior)
+    anterior = p
+  }
 }
 
 /** Linha de valor clonada do modelo: rótulo, valor e risco (com opções; `opcDocRows`). */
@@ -172,12 +196,16 @@ function preencherPadrao(doc: Document, c: ConteudoDoWord): void {
     if (!s.destino) tiraTrechos(sobras(r1, '⇢'))
     const tRotulo = achaTexto(r2, 'Quantidade de arquivos:')
     if (tRotulo) tRotulo.textContent = s.rotuloQuantidade
-    poe(achaTexto(r2, '[informar quantidade de arquivos]'), s.quantidade)
+    const tQuantidade = achaTexto(r2, '[informar quantidade de arquivos]')
+    const pQuantidade = acima(tQuantidade, 'p')
+    poe(tQuantidade, s.quantidade)
     const pNomes = acima(achaTexto(r2, '[colocar os nomes dos arquivos'), 'p')
+    let fim = pQuantidade
     if (pNomes) {
-      if (s.nomes.length) poeNomes(pNomes, s.nomes)
+      if (s.arquivos.length) fim = poeNomes(pNomes, s.arquivos)
       else tira(pNomes)
     }
+    poeDetalhes(pQuantidade, fim, s)
     linhaServico.parentNode?.insertBefore(r1, linhaServico)
     linhaServico.parentNode?.insertBefore(r2, linhaServico)
     for (const x of linhasDaOpcaoPadrao(s, linhaValor, linhaDesconto, linhaPrazo, proximoId))
@@ -305,13 +333,16 @@ function preencherCoordenacao(doc: Document, c: ConteudoDoWord): void {
     if (!s.destino) tiraTrechos(sobras(r1, '⇢'))
     const tRotulo = achaTexto(r2, 'Quantidade de arquivos:')
     if (tRotulo) tRotulo.textContent = s.rotuloQuantidade
-    poe(achaTexto(r2, '[NÚMERO DE ARQUIVOS]'), s.quantidade)
+    const tQuantidade = achaTexto(r2, '[NÚMERO DE ARQUIVOS]')
+    const pQuantidade = acima(tQuantidade, 'p')
+    poe(tQuantidade, s.quantidade)
     const pNomes = acima(achaTexto(r3, '[NOMES DOS ARQUIVO ORÇADOS EM LISTA]'), 'p')
-    if (pNomes && s.nomes.length) poeNomes(pNomes, s.nomes)
+    const fim = pNomes && s.arquivos.length ? poeNomes(pNomes, s.arquivos) : pQuantidade
+    poeDetalhes(pQuantidade, fim, s)
     const antes = (x: Element) => linhaServico.parentNode?.insertBefore(x, linhaServico)
     antes(r1)
     antes(r2)
-    if (s.nomes.length) antes(r3)
+    if (s.arquivos.length) antes(r3)
     if (s.opcao) {
       for (const v of s.opcao.valores)
         antes(linhaDeValor(linhaValor, (t) => /Valor:\s*$/.test(t), valorDe, v, proximoId))
