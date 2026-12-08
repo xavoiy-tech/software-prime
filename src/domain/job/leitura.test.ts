@@ -346,6 +346,22 @@ describe('jobParaFila: etapa', () => {
     ])
   })
 
+  it('leva quem pediu a correção e a marca "com erros" (T-76)', () => {
+    const r = jobParaFila(
+      entrada({
+        etapas: [
+          etapa('e1', { etapa_cod: 'REV', com_erros: true }),
+          etapa('e2', { ordem: 2, origem: 'correcao', correcao_de_id: 'e1' }),
+        ],
+        partes: ['e1', 'e2'].map((e) => parte(`p-${e}`, e)),
+      }),
+    )
+    expect(r.etapas.map((e) => [e.comErros, e.correcaoDeId])).toEqual([
+      [true, null],
+      [false, 'e1'],
+    ])
+  })
+
   it('marcas vêm do tipo de etapa; palavras padrão do item; preparação sem destino', () => {
     const r = jobParaFila(
       entrada({

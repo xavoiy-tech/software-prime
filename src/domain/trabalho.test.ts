@@ -432,6 +432,12 @@ describe('divisaoParaIniciar', () => {
       })
     }
   })
+  it('correção sem palavras continua com 0 ao dividir (T-76 R6)', () => {
+    const trd = etapa({ correcao: true, partes: [parte({ executorId: 'eu', palavras: 0 })] })
+    const j = job([trd])
+    const r = divisaoParaIniciar(j, j.itens[0], trd.partes[0].id, 'a1', new Map([['a1', 15]]))
+    expect(r.ok && r.valor.map((x) => x.palavras)).toEqual([0])
+  })
   it('arquivo fora → erro; item com menos de 2 arquivos → erro', () => {
     const trd = comExecutor()
     const j = job([trd])

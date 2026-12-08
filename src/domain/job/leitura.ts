@@ -49,6 +49,8 @@ export interface LinhaEtapa {
   revisor_finaliza: boolean
   rodada: number
   origem: OrigemEtapa
+  correcao_de_id?: string | null
+  com_erros?: boolean
   removida_em: string | null
   desfeita_em: string | null
 }
@@ -286,6 +288,8 @@ export function jobParaFila(e: EntradaLeituraJob): JobParaFila {
       revisorFinaliza: etapa.revisor_finaliza,
       rodada: etapa.rodada,
       correcao: etapa.origem === 'correcao',
+      correcaoDeId: etapa.correcao_de_id ?? null,
+      comErros: etapa.com_erros ?? false,
       contaEmTarefas: tipo.conta_como_tarefa,
       mostraImagens: tipo.mostra_imagens,
       replicaParcial: tipo.replica_parcial,

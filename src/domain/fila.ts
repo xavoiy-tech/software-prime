@@ -85,6 +85,10 @@ export interface EtapaDaFila extends EtapaParaAndamento {
   rodada: number
   /** origem = 'correcao'. */
   correcao: boolean
+  /** job_etapas.correcao_de_id: a etapa que pediu a correção (T-76). */
+  correcaoDeId?: string | null
+  /** job_etapas.com_erros: concluída pedindo correção (T-76). */
+  comErros?: boolean
   /** Marca de tipos_etapa: conta como tarefa na carga (hoje a lista NAOPAL). */
   contaEmTarefas: boolean
   /** Marca de tipos_etapa: mostra a quantidade de imagens (hoje PR, DGR e EDT). */
@@ -263,9 +267,21 @@ function rotuloDaParteNaFila(etapa: EtapaDaFila, parte: ParteDaFila, arquivos: r
   return parte.parcialNumero !== null ? r : `Doc. ${r}`
 }
 
+/**
+ * Correção ou rodada 2 em diante gravada com 0 palavras (T-76 R6): conta 0, sem cair nas palavras do documento
+ * (`palBase` l.358 usa `??`). Em branco continua caindo no documento.
+ */
+export function correcaoSemPalavras(
+  etapa: Pick<EtapaDaFila, 'correcao' | 'rodada'>,
+  parte: Pick<ParteDaFila, 'palavras'>,
+): boolean {
+  return parte.palavras === 0 && (etapa.correcao || etapa.rodada > 1)
+}
+
 /** Palavras da parte (R8): etapa dividida usa as da parte; etapa inteira, as da parte, depois `palavrasPadrao`, depois 0. */
 export function palavrasDaParte(etapa: EtapaDaFila, parte: ParteDaFila): number | null {
   if (etapaDividida(etapa)) return parte.palavras
+  if (correcaoSemPalavras(etapa, parte)) return 0
   return positivo(parte.palavras) ?? positivo(etapa.palavrasPadrao) ?? 0
 }
 
@@ -596,7 +612,10 @@ function montarLinha(
   const pc = intervaloDaParte(parte, item.parciais)
   const intervaloDePaginas = pc ? { de: pc.paginaDe, ate: pc.paginaAte } : null
 
-  const palavras = doc.linhaPorArquivo && arquivo ? arquivo.palavras : palavrasDaParte(etapa, parte)
+  const palavras =
+    doc.linhaPorArquivo && arquivo && !correcaoSemPalavras(etapa, parte)
+      ? arquivo.palavras
+      : palavrasDaParte(etapa, parte)
 
   let palavrasSugeridas: number | null = null
   if (parte.parcialNumero === null) {
