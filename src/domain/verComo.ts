@@ -57,28 +57,42 @@ export interface PedidoDeRede {
   baseSupabase: string
 }
 
-/** Caminho do pedido relativo ao Supabase; null se o pedido não for para o Supabase (ou a URL não abrir). */
-function caminhoNoSupabase(url: string, base: string): string | null {
+/**
+ * Caminho do pedido relativo ao Supabase e a consulta (`?...`); null se o pedido não for para o Supabase (ou a URL
+ * não abrir).
+ */
+function lerNoSupabase(url: string, base: string): { caminho: string; consulta: URLSearchParams } | null {
   try {
     const b = new URL(base)
     const u = new URL(url, b)
     if (u.origin !== b.origin) return null
     const prefixo = b.pathname.replace(/\/+$/, '')
     if (prefixo && !u.pathname.startsWith(`${prefixo}/`)) return null
-    return u.pathname.slice(prefixo.length)
+    return { caminho: u.pathname.slice(prefixo.length), consulta: u.searchParams }
   } catch {
     return null
   }
 }
 
+/** Tipos de pedido de sessão que passam: entrar com usuário e senha e renovar a sessão. */
+const SESSAO_PERMITIDA = new Set(['password', 'refresh_token'])
+
+/** Só entrar, renovar a sessão e sair. Trocar senha, cadastro, MFA e demais pedidos do login são bloqueados. */
+function loginPermitido(m: string, caminho: string, consulta: URLSearchParams): boolean {
+  if (m !== 'POST') return false
+  if (caminho === '/auth/v1/logout') return true
+  return caminho === '/auth/v1/token' && SESSAO_PERMITIDA.has(consulta.get('grant_type') ?? '')
+}
+
 /**
  * O pedido pode sair do navegador com o modo ligado? Padrão: não.
- * Passam: leituras (GET, HEAD, OPTIONS) fora das Edge Functions; o login (`/auth/v1/`: entrar, renovar, sair); e as
+ * Passam: leituras (GET, HEAD, OPTIONS) fora das Edge Functions; do login, só entrar, renovar a sessão e sair; e as
  * funções do banco de `FUNCOES_DE_LEITURA`. Todo o resto é gravação.
  */
 export function pedidoPermitidoNoVerComo({ metodo, url, baseSupabase }: PedidoDeRede): boolean {
   const m = metodo.toUpperCase()
-  const caminho = caminhoNoSupabase(url, baseSupabase)
+  const lido = lerNoSupabase(url, baseSupabase)
+  const caminho = lido?.caminho ?? null
   // Edge Function (criar login, redefinir senha...) nunca passa, em método nenhum.
   if (caminho?.startsWith('/functions/v1/')) return false
   // Função do banco, em qualquer método: só as de leitura.
@@ -87,8 +101,8 @@ export function pedidoPermitidoNoVerComo({ metodo, url, baseSupabase }: PedidoDe
     return (m === 'POST' || METODOS_DE_LEITURA.has(m)) && nome !== undefined && LEITURA.has(decodificar(nome))
   }
   if (METODOS_DE_LEITURA.has(m)) return true
-  if (caminho === null) return false
-  return caminho.startsWith('/auth/v1/')
+  if (lido === null) return false
+  return loginPermitido(m, lido.caminho, lido.consulta)
 }
 
 function decodificar(s: string): string {

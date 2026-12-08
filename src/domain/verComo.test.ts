@@ -54,7 +54,23 @@ describe('pedidos permitidos no Ver como', () => {
     expect(pode('POST', '/auth/v1/token?grant_type=refresh_token')).toBe(true)
     expect(pode('POST', '/auth/v1/token?grant_type=password')).toBe(true)
     expect(pode('POST', '/auth/v1/logout')).toBe(true)
+    expect(pode('POST', '/auth/v1/logout?scope=global')).toBe(true)
     expect(pode('GET', '/auth/v1/user')).toBe(true)
+  })
+
+  it('demais gravações do login são bloqueadas (trocar senha, cadastro, MFA, outros tipos de sessão)', () => {
+    expect(pode('PUT', '/auth/v1/user')).toBe(false)
+    expect(pode('POST', '/auth/v1/signup')).toBe(false)
+    expect(pode('POST', '/auth/v1/recover')).toBe(false)
+    expect(pode('POST', '/auth/v1/otp')).toBe(false)
+    expect(pode('POST', '/auth/v1/factors')).toBe(false)
+    expect(pode('DELETE', '/auth/v1/factors/x')).toBe(false)
+    expect(pode('POST', '/auth/v1/token')).toBe(false)
+    expect(pode('POST', '/auth/v1/token?grant_type=pkce')).toBe(false)
+    expect(pode('POST', '/auth/v1/token?grant_type=id_token')).toBe(false)
+    expect(pode('PUT', '/auth/v1/token?grant_type=refresh_token')).toBe(false)
+    expect(pode('DELETE', '/auth/v1/logout')).toBe(false)
+    expect(pode('POST', '/auth/v1/logout/x')).toBe(false)
   })
 
   it('Edge Functions nunca passam', () => {
