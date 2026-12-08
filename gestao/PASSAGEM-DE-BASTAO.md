@@ -11,9 +11,9 @@ O chat anterior acabou porque a cota de créditos esgotou: **gaste pouco** (agen
 ## Onde parou
 **Nada rodando, nada sem salvar.** Integradas: até a T-102 (PR #94, "Ver como"), mais as partes sem banco T-75 A (#96), T-76 A (#97), T-80 A (#95), T-81 A (#99) e T-83 A1 (#98).
 
-**Um PR aberto:** #100, T-10 (aviso de tela com falha). Já revisado, liberado pelo desenvolvedor em 08/12 e sem conflito; falta só a verificação automática terminar. Rodar `npm.cmd run pr -- integrar 100`, voltar a T-10 para planejada (restam cópia de segurança e registro de erros) e publicar.
+**Nenhum PR aberto.** A parte sem banco da T-10 (aviso de tela com falha, #100) entrou em 08/12; a tarefa voltou para planejada (restam cópia de segurança e registro de erros).
 
-Depois disso não há mais nada livre sem o banco de teste ou sem decisão.
+Não há mais nada livre sem o banco de teste ou sem decisão.
 
 ## Decisões do desenvolvedor pendentes
 - **T-67 (PDF):** caminho A (recomendado: gerado no computador, grátis, parecido com o Word), B ou C. Pode esperar a pergunta 8F da Fernanda.
@@ -54,4 +54,4 @@ Não é programador. Português simples, 1 a 4 linhas, só impacto no negócio e
 - Nada publicado em produção: faltam as migrações desde a Fase 1, a função `logins` + segredos e o deploy. **Banco antes da tela** (T-79 B: sem a coluna nova, os números de carga somem para os executores). Pelas moedas novas, pedir à equipe que recarregue o sistema (F5). Antes de usar em produção: T-129 e a cópia de segurança (T-10).
 - Telas a conferir na T-31 (`npm.cmd run dev:homologacao`), incluindo "Reabrir" do Arquivo e a troca de dia no Calendário, nunca testados clicando.
 - Ações futuras do desenvolvedor: T-07 (endereço próprio), T-21 (ajustes de escopo).
-- Há muitas worktrees antigas em `.claude/worktrees/`: limpar quando nada estiver rodando, só as de tarefas concluídas (manter a do PR #100 até ele entrar).
+- Há muitas worktrees antigas em `.claude/worktrees/`: limpar quando nada estiver rodando, só as de tarefas concluídas.
