@@ -49,6 +49,7 @@ const job = (o: Partial<ParteDaAlocacao> = {}): JobDaAlocacao => ({
   cancelado: false,
   emStandBy: false,
   motivoStandBy: null,
+  prontoMarcado: false,
   etapas: [
     {
       id: 'pr',

@@ -162,6 +162,8 @@ export function entradasDasMinhasTarefas(r: Pick<RespostaMinhasTarefas, 'jobs' |
         id: j.id,
         prazo: j.prazo,
         prazo_hora: j.prazo_hora,
+        // `minhas_tarefas` não entrega o clique: o executor só vê job com etapas, onde ele não muda o status.
+        pronto_em: null,
         liberado_em: j.liberado_em,
         cancelado_em: j.cancelado_em,
         aprovacao_desfeita_em: j.aprovacao_desfeita_em,

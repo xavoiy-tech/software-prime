@@ -25,6 +25,7 @@ interface LinhaDoIndicador {
   numero: number | null
   aprovado_em: string
   aprovacao_desfeita_em: string | null
+  pronto_em: string | null
   liberado_em: string | null
   cancelado_em: string | null
   prazo: string | null
@@ -77,7 +78,7 @@ export function useJobsParaIndicadores() {
         const { data, error } = await supabase
           .from('jobs')
           .select(
-            `id, numero, aprovado_em, aprovacao_desfeita_em, liberado_em, cancelado_em, prazo, prazo_hora, prazo_cliente, valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ${SELECAO_STANDBY}`,
+            `id, numero, aprovado_em, aprovacao_desfeita_em, pronto_em, liberado_em, cancelado_em, prazo, prazo_hora, prazo_cliente, valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ${SELECAO_STANDBY}`,
           )
           .is('aprovacao_desfeita_em', null)
           .or(`and(liberado_em.is.null,cancelado_em.is.null),aprovado_em.gte.${desde},liberado_em.gte.${desde}`)
@@ -98,6 +99,7 @@ export function useJobsParaIndicadores() {
             prazo: j.prazo,
             prazoHora: j.prazo_hora,
             liberado: j.liberado_em !== null,
+            prontoMarcado: j.pronto_em !== null,
             cancelado: j.cancelado_em !== null,
             emStandBy: situacaoDoStandBy(periodosDeStandBy(j.standby_periodos)).emStandBy,
             // Os indicadores do dia não olham etapas nem itens.

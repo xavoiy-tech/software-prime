@@ -109,6 +109,7 @@ export function jobDaAlocacao(e: EntradaDaAlocacao): JobDaAlocacao {
     cancelado: e.fila.cancelado,
     emStandBy: e.fila.emStandBy,
     motivoStandBy: e.fila.motivoStandBy ?? null,
+    prontoMarcado: e.fila.prontoMarcado,
     etapas: e.fila.etapas.map((et) => ({
       id: et.id,
       etapaCod: et.etapaCod,

@@ -64,6 +64,7 @@ function fila(etapas: EtapaDaFila[], extra: Partial<JobParaFila> = {}): JobParaF
     cancelado: false,
     emStandBy: false,
     motivoStandBy: null,
+    prontoMarcado: false,
     etapas,
     itens: [
       { id: 'i1', arquivos: [{ id: 'a1', nome: 'carta.pdf', palavras: 100, paginas: 1 }], parciais: [], imagens: null },
