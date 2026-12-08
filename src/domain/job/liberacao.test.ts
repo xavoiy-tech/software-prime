@@ -8,6 +8,7 @@ import {
   type EntradaDoDisponivel,
   ehJobDaCoordenadora,
   jobDisponivelParaLiberar,
+  PERFIS_DA_LIBERACAO,
   podeLiberar,
   podeMarcarDisponivel,
   podeReabrir,
@@ -216,5 +217,22 @@ describe('avisoNaLiberacao (R9)', () => {
       expect(texto(caso)).toBeNull()
       if (!caso.modo) expect(texto({ modo: 'mensal', ...caso })).toBeNull()
     }
+  })
+})
+
+describe('PERFIS_DA_LIBERACAO (quem chama cada função do banco)', () => {
+  const todos: Perfil[] = ['coordenacao', 'comercial', 'financeiro', 'executor']
+  const quem = (pode: (perfil: Perfil) => boolean) => todos.filter(pode)
+
+  it('liberar e reabrir seguem podeLiberar e podeReabrir no job da coordenadora', () => {
+    expect(quem((perfil) => podeLiberar({ perfil, disponivel: true, daCoordenadora: true }))).toEqual(
+      PERFIS_DA_LIBERACAO.liberar_job,
+    )
+    const reabrir = { liberado: true, cancelado: false, desfeito: false, daCoordenadora: false }
+    expect(quem((perfil) => podeReabrir({ perfil, ...reabrir }))).toEqual(PERFIS_DA_LIBERACAO.reabrir_job)
+  })
+
+  it('marcar disponível: só a coordenação', () => {
+    expect(PERFIS_DA_LIBERACAO.marcar_disponivel_para_liberar).toEqual(['coordenacao'])
   })
 })
