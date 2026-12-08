@@ -108,7 +108,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-97 | N-65: Tela Visão Geral | feat | 6 | media | concluida | [spec](tarefas/T-97.md) | #85 | 2026-12-07 |
 | T-98 | N-66: Indicadores do dia na aba Orçamentos | feat | 6 | media | concluida |  | #56 | 2026-12-06 |
 | T-99 | N-67: Tela Calendário (mês e semana) | feat | 6 | dificil | concluida | [spec](tarefas/T-99.md) | #89 | 2026-12-07 |
-| T-100 | N-68: Tela Arquivo (jobs concluídos e orçamentos arquivados) | feat | 6 | dificil | aguardando-fernanda | [spec](tarefas/T-100.md) | #92 | 2026-12-07 |
+| T-100 | N-68: Tela Arquivo (jobs concluídos e orçamentos arquivados) | feat | 6 | dificil | concluida | [spec](tarefas/T-100.md) | #92 | 2026-12-08 |
 | T-101 | N-69: Menu final por perfil, página inicial e mensagens de carregamento | feat | 6 | media | backlog |  |  | 2026-12-07 |
 | T-102 | N-70: "Ver como" (coordenação vê como outra pessoa, sem gravar) | feat | 6 | muito-complexa | backlog | [spec](tarefas/T-102.md) |  | 2026-12-07 |
 | T-103 | N-71: Exportar os dados | feat | 6 | dificil | backlog | [spec](tarefas/T-103.md) |  | 2026-12-07 |
