@@ -101,11 +101,24 @@ export type ResultadoDoConteudoDoWord =
 
 export const ESTIMADO = ' (valor estimado, a confirmar)'
 
-/** Texto do aviso para a tela (o Word é gerado mesmo assim). */
-export function textoDoAvisoDoWord(aviso: AvisoDoWord, conteudo: Pick<ConteudoDoWord, 'assinatura'>): string {
-  if (aviso === 'pix_nao_configurado') return 'Chave Pix não configurada: o Word saiu sem a linha do Pix.'
+/**
+ * Avisos do PDF (T-67, R9): os do Word e, só no PDF, `cabecalho_ilegivel` (o cabeçalho do modelo de Word não pôde
+ * ser lido; o PDF sai sem ele).
+ */
+export type AvisoDoDocumento = AvisoDoWord | 'cabecalho_ilegivel'
+
+/** Texto do aviso para a tela (o documento é gerado mesmo assim). O PDF usa os mesmos avisos do Word (T-67, R9). */
+export function textoDoAvisoDoWord(
+  aviso: AvisoDoDocumento,
+  conteudo: Pick<ConteudoDoWord, 'assinatura'>,
+  formato: 'docx' | 'pdf' = 'docx',
+): string {
+  const documento = formato === 'pdf' ? 'o PDF' : 'o Word'
+  if (aviso === 'pix_nao_configurado') return `Chave Pix não configurada: ${documento} saiu sem a linha do Pix.`
   if (aviso === 'imagem_ilegivel')
-    return `Imagem da assinatura de ${conteudo.assinatura.nome} não pôde ser lida: o Word saiu sem ela. Troque a imagem em Configurações.`
+    return `Imagem da assinatura de ${conteudo.assinatura.nome} não pôde ser lida: ${documento} saiu sem ela. Troque a imagem em Configurações.`
+  if (aviso === 'cabecalho_ilegivel')
+    return 'Cabeçalho do modelo de Word não pôde ser lido: o PDF saiu sem ele. Troque o modelo em Configurações.'
   return `Cargo de ${conteudo.assinatura.nome} não configurado em Configurações.`
 }
 

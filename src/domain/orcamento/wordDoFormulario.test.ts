@@ -6,7 +6,13 @@ import { criarCalendario } from '../diasUteis'
 import { type ContextoDoCalculo, calcularOrcamento } from './calculo'
 import { definirNomesDosArquivos, type EstadoDoFormulario } from './formulario'
 import { type ItemGravavel, novoItemGravavel, novoOrcamento, type OrcamentoGravavel } from './gravacao'
-import { type CadastrosDoWord, MOTIVO_SEM_NUMERO, modeloDoFormulario, wordDoFormulario } from './wordDoFormulario'
+import {
+  type CadastrosDoWord,
+  type FormatoDoDocumento,
+  MOTIVO_SEM_NUMERO,
+  modeloDoFormulario,
+  wordDoFormulario,
+} from './wordDoFormulario'
 
 const CALENDARIO = criarCalendario()
 
@@ -83,15 +89,18 @@ const CADASTROS: CadastrosDoWord = {
   hoje: '2026-12-07',
 }
 
-const gerar = (e: EstadoDoFormulario, cadastros = CADASTROS) =>
-  wordDoFormulario({
-    estado: e,
-    calculo: calcularOrcamento(e, contexto),
-    catalogo: contexto.catalogo,
-    parametrosPrazo: PARAMETROS_DE_PRAZO,
-    calendario: CALENDARIO,
-    cadastros,
-  })
+const gerar = (e: EstadoDoFormulario, cadastros = CADASTROS, formato: FormatoDoDocumento = 'docx') =>
+  wordDoFormulario(
+    {
+      estado: e,
+      calculo: calcularOrcamento(e, contexto),
+      catalogo: contexto.catalogo,
+      parametrosPrazo: PARAMETROS_DE_PRAZO,
+      calendario: CALENDARIO,
+      cadastros,
+    },
+    formato,
+  )
 
 describe('Word a partir do formulário', () => {
   it('consultor sem linha de assinatura: modelo padrão, nome de assinatura, aviso de cargo', () => {
@@ -156,6 +165,17 @@ describe('Word a partir do formulário', () => {
     const r = gerar(estado({ recebidoEm: null }))
     expect(r.ok && r.pedido.conteudo.data.iso).toBe('2026-12-07')
     expect(gerar(estado({ numero: null }))).toEqual({ ok: false, motivo: MOTIVO_SEM_NUMERO })
+  })
+
+  it('PDF (T-67, R2 e R5): o mesmo conteúdo do Word, arquivo .pdf e mensagens que falam do PDF', () => {
+    const word = gerar(estado())
+    const pdf = gerar(estado(), CADASTROS, 'pdf')
+    expect(pdf.ok && pdf.pedido.nomeArquivo).toBe('34398 - Empresa Fictícia Filial.pdf')
+    expect(pdf.ok && pdf.pedido.conteudo).toEqual(word.ok && word.pedido.conteudo)
+    expect(gerar(estado({ numero: null }), CADASTROS, 'pdf')).toEqual({
+      ok: false,
+      motivo: 'Reserve o número do orçamento para gerar o PDF.',
+    })
   })
 
   it('número legado no nome do arquivo e no documento', () => {

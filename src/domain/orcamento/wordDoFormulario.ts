@@ -44,9 +44,23 @@ export interface PedidoDoWordDoFormulario {
 
 export type ResultadoDoWordDoFormulario = { ok: true; pedido: PedidoDoWordDoFormulario } | { ok: false; motivo: string }
 
-export const MOTIVO_SEM_NUMERO = 'Reserve o número do orçamento para gerar o Word.'
-export const MOTIVO_OPCOES = 'Não foi possível montar o Word: confira se há uma opção de valor para cada serviço.'
-export const MOTIVO_SEM_CONSULTOR = 'Escolha o consultor do orçamento para gerar o Word.'
+/** Formato do documento: o Word (T-66) ou o PDF (T-67), com o mesmo conteúdo. */
+export type FormatoDoDocumento = 'docx' | 'pdf'
+
+const NOME_DO_DOCUMENTO: Record<FormatoDoDocumento, string> = { docx: 'o Word', pdf: 'o PDF' }
+
+const motivos = (formato: FormatoDoDocumento) => {
+  const doc = NOME_DO_DOCUMENTO[formato]
+  return {
+    semNumero: `Reserve o número do orçamento para gerar ${doc}.`,
+    opcoes: `Não foi possível montar ${doc}: confira se há uma opção de valor para cada serviço.`,
+    semConsultor: `Escolha o consultor do orçamento para gerar ${doc}.`,
+  }
+}
+
+export const MOTIVO_SEM_NUMERO = motivos('docx').semNumero
+export const MOTIVO_OPCOES = motivos('docx').opcoes
+export const MOTIVO_SEM_CONSULTOR = motivos('docx').semConsultor
 
 /** Linha de assinatura do consultor do orçamento (nula se não há). */
 function assinaturaDe(e: Pick<EntradaDoWordDoFormulario, 'estado' | 'cadastros'>) {
@@ -72,14 +86,21 @@ export function contextoDoFormulario(
   }
 }
 
-/** Monta o pedido do Word do orçamento aberto, ou o motivo (em português) de não ser possível. */
-export function wordDoFormulario(e: EntradaDoWordDoFormulario): ResultadoDoWordDoFormulario {
+/**
+ * Monta o pedido do Word do orçamento aberto, ou o motivo (em português) de não ser possível. O PDF (T-67, R2 e R5)
+ * usa o mesmo pedido: muda só a extensão do arquivo e o nome do documento nas mensagens.
+ */
+export function wordDoFormulario(
+  e: EntradaDoWordDoFormulario,
+  formato: FormatoDoDocumento = 'docx',
+): ResultadoDoWordDoFormulario {
   const { estado, calculo, cadastros } = e
   const { orc } = estado
+  const m = motivos(formato)
   const entrada = entradaDasSaidas(e)
   if (!entrada) return { ok: false, motivo: 'Este orçamento ainda não tem valor.' }
   const pessoa = cadastros.pessoas.find((p) => p.id === orc.consultorId)
-  if (!pessoa) return { ok: false, motivo: MOTIVO_SEM_CONSULTOR }
+  if (!pessoa) return { ok: false, motivo: m.semConsultor }
 
   const linha = assinaturaDe(e)
   const layout = modeloDoConsultor(linha)
@@ -98,14 +119,14 @@ export function wordDoFormulario(e: EntradaDoWordDoFormulario): ResultadoDoWordD
     formaPagamento: cadastros.formas.find((f) => f.codigo === orc.formaPagamento)?.nome ?? null,
     previa: textoOrcamentoPrevio(dadosDaPrevia(orc)),
   })
-  if (!r.ok) return { ok: false, motivo: r.motivo === 'sem_numero' ? MOTIVO_SEM_NUMERO : MOTIVO_OPCOES }
+  if (!r.ok) return { ok: false, motivo: r.motivo === 'sem_numero' ? m.semNumero : m.opcoes }
   return {
     ok: true,
     pedido: {
       conteudo: r.conteudo,
       modelo: layout,
       imagemPath: linha?.imagemAssinaturaPath ?? null,
-      nomeArquivo: nomeDoArquivoDoOrcamento(r.conteudo.numero, cliente.nome || null, 'docx'),
+      nomeArquivo: nomeDoArquivoDoOrcamento(r.conteudo.numero, cliente.nome || null, formato),
     },
   }
 }

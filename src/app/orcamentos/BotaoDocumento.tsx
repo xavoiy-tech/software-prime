@@ -1,0 +1,177 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { Botao, useAviso } from '@/app/ui'
+import type { Perfil } from '@/domain/equipe'
+import { estadoDoBotaoWord, PREFIXO_DA_FALTA_DO_WORD } from '@/domain/orcamento/botaoWord'
+import { type AvisoDoDocumento, textoDoAvisoDoWord } from '@/domain/orcamento/conteudoWord'
+import type { CampoDaFalta } from '@/domain/orcamento/validacao'
+import {
+  contextoDoFormulario,
+  type EntradaDoWordDoFormulario,
+  type FormatoDoDocumento,
+  modeloDoFormulario,
+  type PedidoDoWordDoFormulario,
+  wordDoFormulario,
+} from '@/domain/orcamento/wordDoFormulario'
+import { useAssinaturas, useConfiguracaoEmpresa } from '@/lib/configuracao'
+import { usePessoas } from '@/lib/equipe'
+import { registrarErro } from '@/lib/erros'
+import { useModelosWord } from '@/lib/modelosWord'
+import { ErroDoPdf, FALHA_AO_GERAR_PDF } from '@/lib/pdf/erros'
+import { ErroDoWord, FALHA_AO_GERAR } from '@/lib/word/erros'
+
+/** O PDF usa o cabeçalho do modelo de Word: sem modelo, nenhum dos dois é gerado (T-67, R4). */
+export const MODELO_NAO_ENVIADO = 'O modelo de Word ainda não foi enviado. A coordenação envia em Configurações.'
+
+export interface PropsDoBotaoDocumento {
+  perfil: Perfil | null
+  temJob: boolean
+  /** Montada na hora do clique (sem os cadastros do Word, que o botão lê): reflete o orçamento como está. */
+  entrada: () => Omit<EntradaDoWordDoFormulario, 'cadastros'> & {
+    cadastros: Omit<EntradaDoWordDoFormulario['cadastros'], 'pessoas' | 'assinaturas' | 'pix'>
+    padroes: { padraoApostila: number | null; padraoReconhecimento: number | null }
+  }
+  /** Leva a tela ao campo que falta. */
+  aoFaltar: (campo: CampoDaFalta) => void
+}
+
+interface Formato {
+  rotulo: string
+  sucesso: string
+  falha: string
+  /** Carrega o código da geração só no clique. */
+  gerar: (
+    qc: ReturnType<typeof useQueryClient>,
+    pedido: PedidoDoWordDoFormulario & { orcamentoId: string; modeloPath: string },
+  ) => Promise<AvisoDoDocumento[]>
+  ehErroComTexto: (erro: unknown) => boolean
+}
+
+const FORMATOS: Record<FormatoDoDocumento, Formato> = {
+  docx: {
+    rotulo: 'Orçamento Word',
+    sucesso: 'Orçamento em Word gerado',
+    falha: FALHA_AO_GERAR,
+    gerar: async (qc, p) => (await import('@/lib/word/gerarWord')).gerarWord(qc, p),
+    ehErroComTexto: (e) => e instanceof ErroDoWord,
+  },
+  pdf: {
+    rotulo: 'Orçamento PDF',
+    sucesso: 'Orçamento em PDF gerado',
+    falha: FALHA_AO_GERAR_PDF,
+    gerar: async (qc, p) => (await import('@/lib/pdf/gerarPdf')).gerarPdf(qc, p),
+    ehErroComTexto: (e) => e instanceof ErroDoPdf,
+  },
+}
+
+/**
+ * Botões "Orçamento Word" (N-34, T-66 R14) e "Orçamento PDF" (N-35, T-67 R4): baixam o documento no modelo do
+ * consultor. Quando aparecem, o que falta e o conteúdo vêm do domínio (os mesmos para os dois); aqui só se lê o que
+ * o documento precisa e se chama a geração (carregada só no clique).
+ */
+export function BotaoDocumento({
+  formato,
+  perfil,
+  temJob,
+  entrada,
+  aoFaltar,
+}: PropsDoBotaoDocumento & { formato: FormatoDoDocumento }) {
+  const { avisar } = useAviso()
+  const qc = useQueryClient()
+  const pessoas = usePessoas()
+  const assinaturas = useAssinaturas()
+  const config = useConfiguracaoEmpresa()
+  const modelos = useModelosWord()
+  const ocupado = useRef(false)
+  const [gerando, setGerando] = useState(false)
+  const [mensagem, setMensagem] = useState<string | null>(null)
+  const [avisos, setAvisos] = useState<string[]>([])
+  const f = FORMATOS[formato]
+
+  const pronto = !!pessoas.data && !!assinaturas.data && !!config.data && !!modelos.data
+  if (!pronto) return null
+
+  function montar() {
+    const e = entrada()
+    const cadastros = {
+      ...e.cadastros,
+      pessoas: pessoas.data ?? [],
+      assinaturas: assinaturas.data ?? [],
+      pix: { chave: config.data?.chavePix ?? null, tipo: config.data?.tipoChavePix ?? null },
+    }
+    return { ...e, cadastros }
+  }
+
+  const inicial = montar()
+  const modelo = modeloDoFormulario(inicial)
+  const estado = estadoDoBotaoWord({
+    perfil,
+    temJob,
+    orcamento: inicial.calculo.paraValidar,
+    contexto: contextoDoFormulario(inicial.calculo, inicial.catalogo, inicial.padroes),
+    modelo,
+  })
+  if (estado.tipo === 'oculto') return null
+
+  async function gerar() {
+    if (ocupado.current) return
+    setMensagem(null)
+    setAvisos([])
+    if (estado.tipo === 'falta') {
+      setMensagem(`${PREFIXO_DA_FALTA_DO_WORD}${estado.falta.mensagem}`)
+      aoFaltar(estado.falta.campo)
+      return
+    }
+    const e = montar()
+    const r = wordDoFormulario(e, formato)
+    if (!r.ok) {
+      setMensagem(r.motivo)
+      return
+    }
+    const arquivo = modelos.data?.find((m) => m.codigo === r.pedido.modelo)?.arquivoPath
+    if (!arquivo) {
+      setMensagem(MODELO_NAO_ENVIADO)
+      return
+    }
+    const orcamentoId = e.estado.orc.id
+    if (!orcamentoId) return
+    ocupado.current = true
+    setGerando(true)
+    try {
+      const naGeracao = await f.gerar(qc, { orcamentoId, ...r.pedido, modeloPath: arquivo })
+      avisar(f.sucesso)
+      setAvisos(
+        [...r.pedido.conteudo.avisos, ...naGeracao].map((a) => textoDoAvisoDoWord(a, r.pedido.conteudo, formato)),
+      )
+    } catch (erro) {
+      // O motivo original, quando houver, é o que ajuda a corrigir (T-10).
+      registrarErro((erro as Error).cause ?? erro, 'gravacao')
+      setMensagem(f.ehErroComTexto(erro) ? (erro as Error).message : f.falha)
+    } finally {
+      ocupado.current = false
+      setGerando(false)
+    }
+  }
+
+  return (
+    <>
+      {(mensagem || avisos.length > 0) && (
+        <div className="orc-faixa" style={{ flexBasis: '100%', flexDirection: 'column', alignItems: 'stretch' }}>
+          {mensagem && (
+            <p className="erro" role="alert">
+              {mensagem}
+            </p>
+          )}
+          {avisos.map((a) => (
+            <p key={a} className="nota">
+              {a}
+            </p>
+          ))}
+        </div>
+      )}
+      <Botao disabled={gerando} onClick={() => void gerar()}>
+        {f.rotulo}
+      </Botao>
+    </>
+  )
+}
