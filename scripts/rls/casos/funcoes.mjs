@@ -341,6 +341,20 @@ export const FUNCOES = [
     executam: PERFIS_DO_TRABALHO[funcao],
     semSucesso: true,
   })),
+  // T-76: pedir e desfazer correção. Só a coordenação (PERFIS_DO_TRABALHO). Ids zerados: ela passa da autorização e
+  // recebe "Parte não encontrada." ou "Etapa não encontrada." (P0001) antes de gravar; os demais recebem 42501 antes
+  // de qualquer leitura. A interna (criar_rodada_de_correcao) não tem grant. Recusas e gravações ficam em
+  // scripts/testes-banco/correcoes.sql.
+  ...[
+    ['pedir_correcao_ao_tradutor', { p_parte_id: ZERO }],
+    ['desfazer_correcao', { p_etapa_id: ZERO }],
+  ].map(([funcao, args]) => ({
+    funcao,
+    migracao: '20261208150000_correcoes.sql',
+    args,
+    executam: PERFIS_DO_TRABALHO[funcao],
+    semSucesso: true,
+  })),
   // Leitura da fila e do histórico: a de quem chama (comercial e financeiro sem parte recebem jobs vazios), com o job
   // inteiro e nenhuma chave de valor em nenhum nível. Outra pessoa (p_pessoa_id) fica no teste de banco.
   ...['minhas_tarefas', 'meu_historico'].map((funcao) => ({
