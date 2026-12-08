@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { type ContextoDoCusto, type CustoGravado, custoDaParte, type ParteParaCusto } from './custos'
+import {
+  type ContextoDoCusto,
+  type Custo,
+  type CustoGravado,
+  custoDaParte,
+  custoDoRealizado,
+  lerCustoManual,
+  type ParteParaCusto,
+  PERFIS_DO_CUSTO,
+  podeInformarCusto,
+  situacaoDoCusto,
+} from './custos'
 import type { RegraCobranca } from './regrasCobranca'
 
 const HOJE = '2026-12-08'
@@ -229,5 +240,80 @@ describe('custoDaParte sem custo', () => {
     const outraPessoa = ctx({ partesDoJob: [{ ...trd, executorId: 'ext2' }] })
     expect(custoDaParte(assinatura, outroItem)).toMatchObject({ origem: 'regra' })
     expect(custoDaParte(assinatura, outraPessoa)).toMatchObject({ origem: 'regra' })
+  })
+})
+
+describe('custoDoRealizado (interpretação e apostilamento)', () => {
+  const realizado = {
+    prontoMarcado: true,
+    valor: { centavos: 90000, moeda: 'USD' as const },
+    fornecedorId: 'ext1',
+    gravado: null,
+  }
+
+  it('antes do "Realizado" não há custo', () => {
+    expect(custoDoRealizado({ ...realizado, prontoMarcado: false })).toEqual({ tipo: 'nao_se_aplica' })
+  })
+
+  it('depois, vale o valor do orçamento, na moeda dele', () => {
+    expect(custoDoRealizado(realizado)).toEqual(peloValor(90000, 'cotacao', 'USD'))
+  })
+
+  it('sem fornecedor externo não há custo; sem valor no orçamento fica a informar', () => {
+    expect(custoDoRealizado({ ...realizado, fornecedorId: null })).toEqual({ tipo: 'nao_se_aplica' })
+    expect(custoDoRealizado({ ...realizado, valor: null })).toEqual({ tipo: 'sem_valor', motivo: 'sem_dados' })
+  })
+
+  it('o valor informado vence o do orçamento, e o pago não muda', () => {
+    expect(custoDoRealizado({ ...realizado, gravado: gravado() })).toEqual(peloValor(12000, 'manual'))
+    expect(custoDoRealizado({ ...realizado, gravado: gravado({ fornecedorId: 'ext9' }) })).toMatchObject({
+      origem: 'cotacao',
+    })
+    expect(custoDoRealizado({ ...realizado, gravado: gravado({ pago: true }) })).toEqual(peloValor(12000, 'pago'))
+  })
+})
+
+describe('situacaoDoCusto', () => {
+  const comValor: Custo = { tipo: 'valor', valor: { centavos: 100, moeda: 'BRL' }, origem: 'regra' }
+  const semValor: Custo = { tipo: 'sem_valor', motivo: 'sem_regra' }
+
+  it('em produção, a informar, a pagar e pago', () => {
+    expect(situacaoDoCusto({ concluida: false, pago: false, custo: comValor })).toBe('em produção')
+    expect(situacaoDoCusto({ concluida: false, pago: false, custo: semValor })).toBe('em produção')
+    expect(situacaoDoCusto({ concluida: true, pago: false, custo: semValor })).toBe('a informar')
+    expect(situacaoDoCusto({ concluida: true, pago: false, custo: comValor })).toBe('a pagar')
+    expect(situacaoDoCusto({ concluida: true, pago: true, custo: comValor })).toBe('pago')
+  })
+
+  it('sem custo de fornecedor ou com custo zero não há situação', () => {
+    const zerado: Custo = { tipo: 'valor', valor: { centavos: 0, moeda: 'BRL' }, origem: 'correcao' }
+    expect(situacaoDoCusto({ concluida: true, pago: false, custo: { tipo: 'nao_se_aplica' } })).toBeNull()
+    expect(situacaoDoCusto({ concluida: true, pago: false, custo: zerado })).toBeNull()
+  })
+})
+
+describe('lerCustoManual', () => {
+  it('lê com vírgula e ponto de milhar; zero vale', () => {
+    expect(lerCustoManual('1.234,56')).toEqual({ ok: true, centavos: 123456 })
+    expect(lerCustoManual('0')).toEqual({ ok: true, centavos: 0 })
+  })
+
+  it('recusa vazio, negativo, texto e casas a mais', () => {
+    const negativoOuVazio = { ok: false, mensagem: 'Informe um valor maior ou igual a zero.' }
+    expect(lerCustoManual('-5')).toEqual(negativoOuVazio)
+    expect(lerCustoManual('  ')).toEqual(negativoOuVazio)
+    expect(lerCustoManual('abc')).toEqual({ ok: false, mensagem: 'Valor inválido' })
+    expect(lerCustoManual('1,234')).toEqual({ ok: false, mensagem: 'Use no máximo 2 casas decimais' })
+  })
+})
+
+describe('podeInformarCusto', () => {
+  it('só coordenação e financeiro', () => {
+    expect(PERFIS_DO_CUSTO).toEqual(['coordenacao', 'financeiro'])
+    expect(podeInformarCusto('coordenacao')).toBe(true)
+    expect(podeInformarCusto('financeiro')).toBe(true)
+    expect(podeInformarCusto('comercial')).toBe(false)
+    expect(podeInformarCusto('executor')).toBe(false)
+    expect(podeInformarCusto(null)).toBe(false)
   })
 })

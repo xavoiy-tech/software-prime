@@ -11,7 +11,8 @@
  */
 
 import type { DataISO } from './diasUteis'
-import type { Moeda, Valor } from './dinheiro'
+import { type Centavos, lerDecimalBR, type Moeda, type Valor, ValorInvalido } from './dinheiro'
+import type { Perfil } from './equipe'
 import type { ServicoItem } from './etapas'
 import type { Par } from './externos'
 import type { OrigemEtapa } from './job/leitura'
@@ -154,4 +155,69 @@ export function custoDaParte(parte: ParteParaCusto, ctx: ContextoDoCusto): Custo
   }
 
   return custoPelaRegra(parte, ctx)
+}
+
+export interface RealizadoParaCusto {
+  /** Job marcado como "Realizado" (T-84). */
+  prontoMarcado: boolean
+  /** Valor do orçamento: do intérprete ou da cotação do destino; nulo = sem valor. */
+  valor: Valor | null
+  /** Fornecedor externo; nulo quando não há fornecedor ou é da equipe. */
+  fornecedorId: string | null
+  gravado: CustoGravado | null
+}
+
+/** Interpretação e apostilamento não têm etapas: o custo nasce com o "Realizado" (R7). */
+export function custoDoRealizado({ prontoMarcado, valor, fornecedorId, gravado }: RealizadoParaCusto): Custo {
+  if (gravado?.pago) return { tipo: 'valor', valor: gravado.valorFinal, origem: 'pago' }
+  if (!prontoMarcado || fornecedorId === null) return NAO_SE_APLICA
+  const manual = manualDoFornecedor(gravado, fornecedorId)
+  if (manual) return manual
+  return valor ? { tipo: 'valor', valor, origem: 'cotacao' } : semValor('sem_dados')
+}
+
+export type SituacaoDoCusto = 'em produção' | 'a informar' | 'a pagar' | 'pago'
+
+/**
+ * Situação do custo na tela. Nulo = nada a mostrar: não há custo de fornecedor, ou o trabalho terminou com
+ * custo zero, que não entra no "A pagar" (T-83 R14). `concluida` = parte concluída ou job "Realizado".
+ */
+export function situacaoDoCusto({
+  concluida,
+  pago,
+  custo,
+}: {
+  concluida: boolean
+  pago: boolean
+  custo: Custo
+}): SituacaoDoCusto | null {
+  if (pago) return 'pago'
+  if (custo.tipo === 'nao_se_aplica') return null
+  if (!concluida) return 'em produção'
+  if (custo.tipo === 'sem_valor') return 'a informar'
+  return custo.valor.centavos === 0 ? null : 'a pagar'
+}
+
+export const MSG_CUSTO_MAIOR_OU_IGUAL_A_ZERO = 'Informe um valor maior ou igual a zero.'
+
+export type LeituraCustoManual = { ok: true; centavos: Centavos } | { ok: false; mensagem: string }
+
+/** Lê o custo digitado ("1.234,56" → 123456). Zero vale; vazio e negativo são recusados (R9). */
+export function lerCustoManual(texto: string): LeituraCustoManual {
+  let centavos: Centavos | null
+  try {
+    centavos = lerDecimalBR(texto, 2, { permitirNegativo: true })
+  } catch (e) {
+    if (!(e instanceof ValorInvalido)) throw e
+    return { ok: false, mensagem: e.message }
+  }
+  if (centavos === null || centavos < 0) return { ok: false, mensagem: MSG_CUSTO_MAIOR_OU_IGUAL_A_ZERO }
+  return { ok: true, centavos }
+}
+
+export const PERFIS_DO_CUSTO: readonly Perfil[] = ['coordenacao', 'financeiro']
+
+/** Quem informa ou corrige o custo (R9; docs/14 §3.1). A garantia é o banco. */
+export function podeInformarCusto(perfil: Perfil | null): boolean {
+  return perfil !== null && PERFIS_DO_CUSTO.includes(perfil)
 }
