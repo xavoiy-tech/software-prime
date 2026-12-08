@@ -129,7 +129,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-118 | Certificada sem FIN (TRD, REV, CERT) | fix | 3 | media | concluida | [spec](tarefas/T-118.md) | #81 | 2026-12-07 |
 | T-119 | Executor pausa o próprio serviço | feat | 4 | dificil | concluida | [spec](tarefas/T-119.md) | #82 | 2026-12-07 |
 | T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | bloqueada | [spec](tarefas/T-120.md) |  | 2026-12-07 |
-| T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | aguardando-fernanda | [spec](tarefas/T-121.md) | #101 | 2026-12-08 |
+| T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | concluida | [spec](tarefas/T-121.md) | #101 | 2026-12-08 |
 | T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-07 |
 | T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | bloqueada | [spec](tarefas/T-123.md) |  | 2026-12-07 |
 | T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | bloqueada | [spec](tarefas/T-124.md) |  | 2026-12-07 |
