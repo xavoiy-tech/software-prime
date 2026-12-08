@@ -83,6 +83,10 @@ describe('listas a faturar (R1, R2)', () => {
     expect(porJob.map((j) => j.id)).toEqual(['pago'])
     expect(porJob[0].saldo).toEqual(brl(10000))
   })
+  it('empresa que pagou antes da nota (ou teve a nota paga estornada) continua na lista', () => {
+    const { porJob } = listas([job('pago', { pagamentos: [brl(10000)] })])
+    expect(porJob.map((j) => [j.id, j.saldo])).toEqual([['pago', brl(10000)]])
+  })
   it('mensal agrupa por cliente e mês da liberação', () => {
     const { mensais, porJob } = listas([
       job('a', { condicao: mensal, liberadoEm: '2026-11-10' }),

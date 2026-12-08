@@ -47,11 +47,16 @@ export function saldoDoJob(job: Pick<JobFinanceiro, 'ativo' | 'total' | 'pagamen
   return Math.max(0, job.total.centavos - pago)
 }
 
+/** Vencimento em sábado, domingo ou feriado passa ao próximo dia útil (T-86 R5; docs/07 "Decisões"). */
+function emDiaUtil(data: DataISO, cal: Calendario): DataISO {
+  return ehDiaUtil(data, cal) ? data : proximoDiaUtil(data, cal)
+}
+
 /**
  * R4. Vencimento do cliente: a contagem é em DIAS CORRIDOS (padrão provisório, pergunta 1 da T-49).
  * - "fora o mês": parte do último dia do mês da emissão e soma os dias (sem dias, vale 30).
  * - sem "fora o mês": emissão + dias; sem dias, vence na própria data.
- * Se o resultado cair em sábado, domingo ou feriado, passa ao próximo dia útil (T-86 R5; docs/07 "Decisões").
+ * O resultado passa por `emDiaUtil`.
  * Emissão vazia → null. Data inexistente (ex.: 31/02) lança erro.
  */
 export function vencimentoCliente(
@@ -62,15 +67,16 @@ export function vencimentoCliente(
   if (emissao === null || emissao === '') return null
   validarData(emissao)
   const corrido = foraOMes ? somarDias(ultimoDiaDoMes(mesDe(emissao)), dias || 30) : somarDias(emissao, dias || 0)
-  return ehDiaUtil(corrido, cal) ? corrido : proximoDiaUtil(corrido, cal)
+  return emDiaUtil(corrido, cal)
 }
 
 /**
  * Vencimento que vale para o job: o da nota, quando há nota; sem nota, só cliente pessoa física
  * ou "sem emissão" têm vencimento (R4 sobre a liberação); os demais ainda não têm.
+ * O vencimento da nota é digitável: caindo em dia não útil, vale o próximo dia útil.
  */
 export function vencimentoDoJob(job: JobFinanceiro, cal: Calendario): DataISO | null {
-  if (job.nota) return job.nota.vencimento
+  if (job.nota) return job.nota.vencimento ? emDiaUtil(job.nota.vencimento, cal) : null
   if (job.clientePessoaFisica || job.documentoFiscal === 'sem') {
     return vencimentoCliente(job.liberadoEm, job.condicao, cal)
   }
@@ -83,11 +89,13 @@ function vencidoOuAReceber(vencimento: DataISO | null, hoje: DataISO): SituacaoF
 
 /**
  * R2. Situação financeira, na ordem em que a primeira regra que servir vale:
- * 1) job não ativo ou total zero → null; 2) antecipado de PJ com nota ou invoice, com recebimento e ainda sem
- * nota → A faturar, mesmo pago por inteiro e antes da liberação (T-86 R1 e D1; docs/12 §5 bug 21);
+ * 1) job não ativo ou total zero → null;
+ * 2) PJ com nota ou invoice e sem nota em vigor → A faturar, mesmo pago por inteiro (T-86 R1 e R7): no antecipado,
+ *    a partir do primeiro recebimento (docs/12 §5 bug 21); nos demais, a partir da liberação. Assim a nota paga e
+ *    depois estornada volta a ser pedida;
  * 3) saldo zero → Pago; 4) antecipado → Aguardando pagamento;
- * 5) sem nota e pessoa física ou "sem emissão" → Em produção (não liberado) ou Vencido/A receber;
- * 6) sem nota (PJ) → A faturar (liberado) ou Em produção; 7) com nota → Vencido ou A receber.
+ * 5) sem nota em vigor: Em produção (não liberado) ou, para pessoa física e "sem emissão", Vencido/A receber;
+ * 6) com nota → Vencido ou A receber.
  * Stand by não entra na conta (padrão provisório, pergunta 6 da T-49).
  */
 export function situacaoFinanceira(job: JobFinanceiro, hoje: DataISO, cal: Calendario): SituacaoFinanceira | null {
@@ -96,18 +104,14 @@ export function situacaoFinanceira(job: JobFinanceiro, hoje: DataISO, cal: Calen
   const saldo = saldoDoJob(job)
   const antecipado = job.condicao.modo === 'antecipado'
   const semEmissao = job.clientePessoaFisica || job.documentoFiscal === 'sem'
-  if (antecipado && !semEmissao && job.nota === null && job.pagamentos.length > 0) return 'A faturar'
+  const liberado = job.liberadoEm !== null
+  const pedeNota = antecipado ? job.pagamentos.length > 0 : liberado
+  if (!semEmissao && job.nota === null && pedeNota) return 'A faturar'
   if (saldo === 0) return 'Pago'
   if (antecipado) return 'Aguardando pagamento'
-  const liberado = job.liberadoEm !== null
-  if (job.nota === null) {
-    if (semEmissao) {
-      if (!liberado) return 'Em produção'
-      return vencidoOuAReceber(vencimentoCliente(job.liberadoEm, job.condicao, cal), hoje)
-    }
-    return liberado ? 'A faturar' : 'Em produção'
-  }
-  return vencidoOuAReceber(job.nota.vencimento, hoje)
+  if (job.nota === null && !liberado) return 'Em produção'
+  // Aqui só chega job com nota, ou liberado de pessoa física ou "sem emissão".
+  return vencidoOuAReceber(vencimentoDoJob(job, cal), hoje)
 }
 
 /**
@@ -147,7 +151,7 @@ export interface EntradaPrevisao {
 export function previsaoRecebimento(entrada: EntradaPrevisao, hoje: DataISO, cal: Calendario): DataISO | null {
   validarData(hoje)
   if (entrada.manual) return entrada.manual
-  if (entrada.vencimentoNota) return entrada.vencimentoNota
+  if (entrada.vencimentoNota) return emDiaUtil(entrada.vencimentoNota, cal)
   const { condicao } = entrada
   if (condicao.modo === 'antecipado') return entrada.aprovadoEm
   const base = entrada.prazo || hoje
