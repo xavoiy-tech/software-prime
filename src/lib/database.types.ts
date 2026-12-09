@@ -3528,6 +3528,10 @@ export type Database = {
         Args: { p_cliente_id: string; p_email?: string; p_nome: string }
         Returns: string
       }
+      anexar_pdf_nota: {
+        Args: { p_nota_id: string; p_pdf_path: string }
+        Returns: Json
+      }
       aprovar_orcamento: {
         Args: {
           p_atualizado_em_esperado?: string
@@ -3711,12 +3715,27 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      estornar_nota: {
+        Args: { p_motivo: string; p_nota_id: string }
+        Returns: Json
+      }
       etapa_dividida: { Args: { p_etapa_id: string }; Returns: boolean }
       executor_principal_da_etapa: {
         Args: { p_etapa_id: string }
         Returns: string
       }
       faixas_validas: { Args: { f: Json }; Returns: boolean }
+      faturamento_job: {
+        Args: { p_job_id: string }
+        Returns: {
+          fj_antecipado: boolean
+          fj_cliente_id: string
+          fj_documento: string
+          fj_moeda: Database["public"]["Enums"]["moeda"]
+          fj_pessoa_fisica: boolean
+          fj_valor: number
+        }[]
+      }
       fin_do_revisor: { Args: { p_etapa_id: string }; Returns: string }
       financeiro_confere_nota: {
         Args: {
@@ -4297,6 +4316,18 @@ export type Database = {
         }
         Returns: string
       }
+      registrar_emissao: {
+        Args: {
+          p_descricao?: string
+          p_emissao: string
+          p_job_ids: string[]
+          p_numero: string
+          p_pdf_path?: string
+          p_tipo: Database["public"]["Enums"]["tipo_nota"]
+          p_vencimento?: string
+        }
+        Returns: Json
+      }
       registrar_evento: {
         Args: {
           p_parte_id: string
@@ -4304,7 +4335,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      registrar_pendencia: {
+        Args: {
+          p_job_ids: string[]
+          p_texto?: string
+          p_tipo: Database["public"]["Enums"]["pendencia_faturamento"]
+        }
+        Returns: Json
+      }
       reservar_numero_orcamento: { Args: { p_dados: Json }; Returns: Json }
+      resolver_pendencia: { Args: { p_job_ids: string[] }; Returns: Json }
       retomar_parte: {
         Args: { p_atualizado_em?: string; p_parte_id: string }
         Returns: {

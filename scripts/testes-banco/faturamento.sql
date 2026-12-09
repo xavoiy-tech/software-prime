@@ -98,7 +98,8 @@ declare
   v_cli2 uuid := gen_random_uuid();
   v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
   v_a uuid;  v_b uuid;  v_c uuid;  v_d uuid;  v_u uuid;  v_x uuid;  v_m1 uuid;  v_m2 uuid;  v_m3 uuid;
-  v_ant uuid;  v_o uuid;
+  v_ant uuid;  v_o uuid;  v_cancel uuid;  v_desf uuid;
+  v_nfin integer := cardinality(public.pessoas_por_perfil('{financeiro}'));   -- quem recebe o aviso "nota"
   v_r jsonb;
   v_nota uuid;
   v_f text;
@@ -179,8 +180,10 @@ begin
   reset role;
   v_x := public._t_job(v_n + 15, v_cli, v_com);
   update public.jobs set cancelado_em = now() where id = v_x;
+  v_cancel := v_x;
   v_o := public._t_job(v_n + 16, v_cli, v_com);
-  update public.jobs set aprovacao_desfeita_em = now() where id = v_o;
+  update public.jobs set aprovacao_desfeita_em = now(), numero = null where id = v_o;
+  v_desf := v_o;
   perform public._t_como('comercial');
   perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''X'', current_date)', v_x),
     'Este job foi cancelado.');
@@ -219,10 +222,10 @@ begin
   reset role;
   v_nota := (v_r ->> 'documento_fiscal_id')::uuid;
   perform public._t_igual('resposta', (v_r ->> 'valor') || ' ' || (v_r ->> 'moeda') || ' ' || (v_r ->> 'avisos_criados')
-    || ' ' || (v_r ->> 'recebimentos_ligados'), '250.00 BRL 1 0');
+    || ' ' || (v_r ->> 'recebimentos_ligados'), '250.00 BRL ' || v_nfin || ' 0');
   perform public._t_igual('nota gravada', (select concat_ws(' ', d.numero, d.tipo, d.valor, d.moeda, d.emissao = v_hoje,
     d.vencimento = v_venc, d.descricao, d.pdf_path is null, d.estornado_em is null, d.criado_por = v_com, d.cliente_id = v_cli)
-    from public.documentos_fiscais d where d.id = v_nota), '1001 nf 250.00 BRL true true Tradução de documentos true true true true');
+    from public.documentos_fiscais d where d.id = v_nota), '1001 nf 250.00 BRL t t Tradução de documentos t t t t');
   perform public._t_igual('vínculo com o valor do job', (select concat_ws(' ', v.valor, v.moeda)
     from public.documento_fiscal_jobs v where v.documento_fiscal_id = v_nota and v.job_id = v_a), '250.00 BRL');
   perform public._t_igual('o job tem a nota', public._t_nota_do_job(v_a), '1001');
@@ -247,14 +250,14 @@ begin
   reset role;
   perform public._t_igual('financeiro: nenhum aviso', (v_r ->> 'avisos_criados') || ' ' || public._t_avisos(v_b, 'nota', v_fin), '0 0');
   perform public._t_igual('sem vencimento nem descrição', (select concat_ws(' ', vencimento is null, descricao is null)
-    from public.documentos_fiscais where id = (v_r ->> 'documento_fiscal_id')::uuid), 'true true');
+    from public.documentos_fiscais where id = (v_r ->> 'documento_fiscal_id')::uuid), 't t');
 
   -- Coordenação, com PDF e com um aviso sem vencimento.
   perform public._t_como('coordenacao');
   v_r := public.registrar_emissao(array[v_c], 'nf', '1003', v_hoje, null, '   ', '2026/teste-t86.pdf');
   reset role;
   perform public._t_igual('descrição em branco vira nula e o PDF fica', (select concat_ws(' ', descricao is null, pdf_path)
-    from public.documentos_fiscais where id = (v_r ->> 'documento_fiscal_id')::uuid), 'true 2026/teste-t86.pdf');
+    from public.documentos_fiscais where id = (v_r ->> 'documento_fiscal_id')::uuid), 't 2026/teste-t86.pdf');
   perform public._t_igual('aviso sem vencimento', public._t_texto_nota(v_c, v_fin), 'Nota 1003 emitida');
 
   -- 4. Nota do mês: três jobs, a soma, uma nota só (R4) ------------------------------------------------------------------
@@ -309,7 +312,7 @@ begin
   v_r := public.estornar_nota(v_nota, '  número errado  ');
   reset role;
   perform public._t_igual('nota estornada', (select concat_ws(' ', estornado_em is not null, estornado_por = v_coord, motivo_estorno)
-    from public.documentos_fiscais where id = v_nota), 'true true número errado');
+    from public.documentos_fiscais where id = v_nota), 't t número errado');
   perform public._t_igual('o job volta a não ter nota em vigor', public._t_nota_do_job(v_ant), '-');
   perform public._t_igual('o recebimento segue apontando para a nota estornada (D3)', (select count(*)::text
     from public.recebimentos where job_id = v_ant and documento_fiscal_id = v_nota), '2');
@@ -338,7 +341,7 @@ begin
   perform public._t_igual('duas pendências', v_r ->> 'registradas', '2');
   reset role;
   perform public._t_igual('aberta com o texto sem espaços', (select concat_ws(' ', tipo, texto, criado_por = v_com)
-    from public.pendencias_faturamento where job_id = v_d and resolvida_em is null), 'dados falta o CNPJ true');
+    from public.pendencias_faturamento where job_id = v_d and resolvida_em is null), 'dados falta o CNPJ t');
   -- Igual à aberta: nada muda. Diferente: substitui (a antiga é resolvida, uma só aberta).
   perform public._t_como('financeiro');
   v_r := public.registrar_pendencia(array[v_d], 'dados', 'falta o CNPJ');
@@ -375,9 +378,9 @@ begin
   perform public._t_erra(format('select public.resolver_pendencia(array[%L]::uuid[])', gen_random_uuid()), 'Job não encontrado.');
   reset role;
   perform public._t_como('comercial');
-  perform public._t_erra(format('select public.registrar_pendencia(array[%L]::uuid[], ''pc'')', (select id from public.jobs where numero = v_n + 15)),
+  perform public._t_erra(format('select public.registrar_pendencia(array[%L]::uuid[], ''pc'')', v_cancel),
     'Este job foi cancelado.');
-  perform public._t_erra(format('select public.registrar_pendencia(array[%L]::uuid[], ''pc'')', (select id from public.jobs where numero = v_n + 16)),
+  perform public._t_erra(format('select public.registrar_pendencia(array[%L]::uuid[], ''pc'')', v_desf),
     'Este job não está mais ativo.');
   reset role;
 
@@ -394,7 +397,7 @@ begin
   reset role;
   perform public._t_igual('PDF trocado', (select pdf_path from public.documentos_fiscais where id = v_nota), '2026/b.pdf');
   perform public._t_igual('o resto da nota não mudou', (select concat_ws(' ', numero, valor, estornado_em is null)
-    from public.documentos_fiscais where id = v_nota), '4001 500.00 true');
+    from public.documentos_fiscais where id = v_nota), '4001 500.00 t');
   perform public._t_como('coordenacao');
   perform public.estornar_nota(v_nota, 'teste');
   perform public._t_erra(format('select public.anexar_pdf_nota(%L, ''2026/c.pdf'')', v_nota), 'Esta nota foi estornada.');
