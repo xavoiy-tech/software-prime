@@ -37,9 +37,6 @@ import { type CampoDePalavra, lerPalavras, type PalavrasDigitadas, textoDoCampo 
 // ---------------------------------------------------------------------------
 // Textos
 
-/** R4: texto abaixo das etapas. */
-export const TEXTO_DAS_CAIXAS =
-  'As caixas são marcadas pelo próprio executor ao concluir em Meus serviços. Você só marca as suas tarefas e as de executores externos.'
 export const ROTULO_DA_CAIXA_DA_ETAPA = 'Concluído (todas as partes)'
 export const MSG_SALVE_A_DIVISAO = 'Salve a divisão antes de concluir'
 export const MSG_PARADO_NAO_CONCLUI = 'Job em stand by: não dá para concluir.'

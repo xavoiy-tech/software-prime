@@ -12,7 +12,6 @@ import {
 import {
   argumentosDeRetomar,
   avisoDaJanelaSemCampos,
-  EXPLICACAO_DA_LISTA,
   MSG_SAIU_DA_LISTA,
   MSG_SAIU_DA_LISTA_DE_OUTRA,
   mensagemDepoisDaAcao,
@@ -264,12 +263,6 @@ describe('"Pausar" na própria lista (T-119)', () => {
     })
     expect(mensagemDaCoordenacao(r, 'ana', 'p1', 'pausar')).toBe('TRD pausado')
   })
-
-  it('a explicação do alto da lista conta que a própria pessoa pausa', () => {
-    const textos = Object.fromEntries(EXPLICACAO_DA_LISTA.map((e) => [e.situacao, e.texto]))
-    expect(textos['Em andamento']).toBe('você iniciou; clique em Concluir ao terminar ou em Pausar se precisar parar')
-    expect(textos.Pausado).toBe('serviço parado; clique em Retomar quando voltar a ele')
-  })
 })
 
 describe('argumentos e mensagens (T-82 R8)', () => {
@@ -382,13 +375,12 @@ describe('confirmação antes de concluir o serviço de outra pessoa', () => {
 
 describe('textos da lista', () => {
   it('na própria lista ficam como em "Meus serviços"', () => {
-    expect(textosDaLista(true)).toEqual({ tituloDoPrazo: 'Seu prazo', explicacao: EXPLICACAO_DA_LISTA })
+    expect(textosDaLista(true)).toEqual({ tituloDoPrazo: 'Seu prazo' })
   })
 
   it('na lista de outra pessoa não há "seu" nem "você"', () => {
     const textos = textosDaLista(false)
     expect(textos.tituloDoPrazo).toBe('Prazo')
-    expect(textos.explicacao.map((e) => e.situacao)).toEqual(EXPLICACAO_DA_LISTA.map((e) => e.situacao))
     expect(JSON.stringify(textos)).not.toMatch(/você|Seu /)
   })
 })

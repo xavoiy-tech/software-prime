@@ -28,7 +28,6 @@ import {
   MSG_SALVE_A_DIVISAO,
   marcasDepoisDaEdicao,
   mensagemDePalavras,
-  TEXTO_DAS_CAIXAS,
 } from './conclusao'
 import type { PalavrasDigitadas } from './meusServicos'
 
@@ -320,10 +319,6 @@ describe('caixa "concluído"', () => {
     const duas = caixaDaEtapaDividida(e, e, marcas(['p1', true], ['p2', true]), contexto(), 'trd')
     expect(uma).toMatchObject({ marcada: false, habilitada: false })
     expect(duas).toMatchObject({ marcada: true, habilitada: false })
-  })
-
-  it('texto abaixo das etapas', () => {
-    expect(TEXTO_DAS_CAIXAS).toContain('Meus serviços')
   })
 })
 

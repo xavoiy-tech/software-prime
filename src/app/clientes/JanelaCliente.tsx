@@ -344,12 +344,6 @@ function Formulario({
   return (
     <form className="ficha" onSubmit={aoSalvar} noValidate>
       <fieldset className="ficha-campos">
-        {cliente?.pendente && (
-          <p className="nota">
-            Cliente criado a partir de um orçamento. Complete os dados e salve para tirar a pendência.
-          </p>
-        )}
-
         <GradeFormulario>
           <CampoTexto
             rotulo="Nome / razão social"
@@ -380,7 +374,7 @@ function Formulario({
             onChange={(e) => setAtendente(e.target.value)}
           />
         </GradeFormulario>
-        {aviso && <p className="nota">{`${aviso}: confira o número (o cadastro pode ser salvo assim).`}</p>}
+        {aviso && <p className="nota">{`${aviso}: confira o número.`}</p>}
 
         {regrasComoPJ(tipo) && (
           <>

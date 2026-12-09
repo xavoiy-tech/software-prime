@@ -27,7 +27,7 @@ async function abrirPrimeiroJob(page, usuario) {
 
 test('coordenação abre a janela do job com status e etapas, e fecha sem salvar', async ({ page }) => {
   const janela = await abrirPrimeiroJob(page, 'rls.coordenacao')
-  await expect(janela.getByText('O status muda sozinho conforme os executores concluem as etapas.')).toBeVisible()
+  await expect(janela.locator('.aloc-status')).toBeVisible()
   await expect(janela.locator('.aloc-item').first()).toBeVisible()
   await expect(janela.getByRole('button', { name: 'Salvar' })).toBeVisible()
   await janela.getByRole('button', { name: 'Fechar' }).first().click()
@@ -37,6 +37,6 @@ test('coordenação abre a janela do job com status e etapas, e fecha sem salvar
 test('comercial abre o resumo do job, sem a alocação', async ({ page }) => {
   const janela = await abrirPrimeiroJob(page, 'rls.comercial')
   await expect(janela.locator('.ficha-campos').first()).toBeVisible()
-  await expect(janela.getByText('O status muda sozinho conforme os executores concluem as etapas.')).toHaveCount(0)
+  await expect(janela.locator('.aloc-status')).toHaveCount(0)
   await expect(janela.getByRole('button', { name: 'Salvar' })).toHaveCount(0)
 })
