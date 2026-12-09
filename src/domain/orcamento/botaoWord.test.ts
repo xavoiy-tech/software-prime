@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contexto, itemCompleto, orcamento } from '@/testes/orcamento'
-import { type EntradaDoBotaoWord, estadoDoBotaoWord } from './botaoWord'
+import { type EntradaDoBotaoWord, estadoDoBotaoWord, saidasDoOrcamento } from './botaoWord'
 import type { OrcamentoParaValidar } from './validacao'
 
 function entrada(orc: OrcamentoParaValidar, resto: Partial<EntradaDoBotaoWord> = {}, valores = {}): EntradaDoBotaoWord {
@@ -77,5 +77,84 @@ describe('estadoDoBotaoWord (R14)', () => {
     expect(estadoDoBotaoWord(entrada(semForma, { modelo: 'coordenacao' }))).toEqual({ tipo: 'pode-gerar' })
     const pf = orcamento(completo().itens, { formaPagamento: null, cliente: { id: 'c2', nome: 'João', tipo: 'pf' } })
     expect(estadoDoBotaoWord(entrada(pf))).toEqual({ tipo: 'pode-gerar' })
+  })
+})
+
+describe('saidasDoOrcamento (T-136)', () => {
+  const todas = { word: true, pdf: true, email: true }
+  const nenhuma = { word: false, pdf: false, email: false }
+  const prazoVazio = { tipo: null, data: null, dataCliente: null }
+
+  it('orçamento completo, mesmo ainda não salvo: as três saídas aparecem para coordenação e comercial', () => {
+    expect(saidasDoOrcamento(entrada(completo()))).toEqual(todas)
+    expect(saidasDoOrcamento(entrada(completo(), { perfil: 'coordenacao' }))).toEqual(todas)
+  })
+
+  it('financeiro, executor e sem login: nenhuma', () => {
+    for (const perfil of ['financeiro', 'executor', null] as const)
+      expect(saidasDoOrcamento(entrada(completo(), { perfil }))).toEqual(nenhuma)
+  })
+
+  it('faltando um campo obrigatório: nenhuma; preenchido de novo, voltam', () => {
+    const itens = completo().itens
+    const semCliente = orcamento(itens, { cliente: { id: null, nome: '', tipo: null } })
+    expect(saidasDoOrcamento(entrada(semCliente))).toEqual(nenhuma)
+    expect(saidasDoOrcamento(entrada(orcamento(itens, { consultorId: null })))).toEqual(nenhuma)
+    expect(saidasDoOrcamento(entrada(orcamento(itens, { solicitante: '' })))).toEqual(nenhuma)
+    expect(saidasDoOrcamento(entrada(orcamento([])))).toEqual(nenhuma)
+    expect(saidasDoOrcamento(entrada(orcamento(itens, { prazo: prazoVazio })))).toEqual(nenhuma)
+    const semTipo = { tipo: null, data: '2026-12-10', dataCliente: null }
+    expect(saidasDoOrcamento(entrada(orcamento(itens, { prazo: semTipo })))).toEqual(nenhuma)
+    expect(saidasDoOrcamento(entrada(orcamento(itens, { condicaoPagamento: null })))).toEqual(nenhuma)
+    expect(saidasDoOrcamento(entrada(orcamento(itens)))).toEqual(todas)
+  })
+
+  it('valor zerado: nenhuma', () => {
+    expect(saidasDoOrcamento(entrada(completo(), {}, { subtotais: [0] }))).toEqual(nenhuma)
+    expect(saidasDoOrcamento(entrada(completo(), {}, { total: 0, totalCalculado: 0 }))).toEqual(nenhuma)
+  })
+
+  it('só Interpretação dispensa o prazo', () => {
+    const evento = [{ data: '2026-12-07', inicio: '09:00', fim: '17:00' }]
+    const destinos = [
+      {
+        idioma: 'pt',
+        preco: null,
+        unidade: null,
+        cotacao: { fornecedor: 'f1', fornecedorValor: 10000, estimada: false },
+      },
+    ] as never
+    const item = itemCompleto('interpretacao', 'en', ['pt'], { eventos: evento, destinos })
+    const interpretacao = orcamento([item], { prazo: prazoVazio })
+    expect(saidasDoOrcamento(entrada(interpretacao))).toEqual(todas)
+  })
+
+  it('empresa sem forma de pagamento: Word e PDF só no modelo da coordenação; o e-mail não depende dela', () => {
+    const semForma = orcamento(completo().itens, { formaPagamento: null })
+    expect(saidasDoOrcamento(entrada(semForma))).toEqual({ word: false, pdf: false, email: true })
+    expect(saidasDoOrcamento(entrada(semForma, { modelo: 'coordenacao' }))).toEqual(todas)
+    const pf = orcamento(completo().itens, { formaPagamento: null, cliente: { id: 'c2', nome: 'João', tipo: 'pf' } })
+    expect(saidasDoOrcamento(entrada(pf))).toEqual(todas)
+  })
+
+  it('aprovado (com job): nenhuma; arquivado e enviado: as três', () => {
+    expect(saidasDoOrcamento(entrada(completo(), { temJob: true }))).toEqual(nenhuma)
+    expect(saidasDoOrcamento(entrada(orcamento(completo().itens, { temJob: true })))).toEqual(nenhuma)
+    expect(saidasDoOrcamento(entrada(orcamento(completo().itens, { arquivadoEm: '2026-12-01' })))).toEqual(todas)
+    expect(saidasDoOrcamento(entrada(orcamento(completo().itens, { enviadoEm: '2026-12-01' })))).toEqual(todas)
+  })
+
+  it('aguardando o fornecedor: nenhuma', () => {
+    const cotacao = itemCompleto('simples', 'ja', ['pt'], {
+      destinos: [
+        {
+          idioma: 'pt',
+          preco: null,
+          unidade: null,
+          cotacao: { fornecedor: 'f1', fornecedorValor: null, estimada: false },
+        } as never,
+      ],
+    })
+    expect(saidasDoOrcamento(entrada(orcamento([cotacao])))).toEqual(nenhuma)
   })
 })

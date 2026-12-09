@@ -107,14 +107,19 @@ export function useGravarOrcamento(p: Parametros) {
     if (t.alteradoPorOutraPessoa) setAlteradoPorOutraPessoa(true)
   }
 
-  async function salvar() {
-    if (!comecar()) return
+  /**
+   * Grava o orçamento. Devolve se gravou. Com `manterAberta` (T-136: os botões Word, PDF e e-mail salvam antes de
+   * gerar) a janela não fecha: só passa a conhecer o id do orçamento novo, como na reserva do número.
+   */
+  async function salvar({ manterAberta = false }: { manterAberta?: boolean } = {}): Promise<boolean> {
+    if (!comecar()) return false
     try {
       const atual = p.lerEstado()
+      const eraNovo = atual.orc.id === null
       const preparo = prepararParaSalvar(atual, calcularOrcamento(atual, p.contextoDoCalculo(atual)), p)
       if (preparo.falta) {
         p.mostrarFalta({ mensagem: preparo.falta.mensagem, origem: 'salvar' }, preparo.falta.campo)
-        return
+        return false
       }
       let e = preparo.estado
       p.definirEstado(e)
@@ -175,9 +180,13 @@ export function useGravarOrcamento(p: Parametros) {
           avisar('Não foi possível atualizar a forma de pagamento do cliente.')
         }
       }
-      p.aoSalvar()
+      if (manterAberta) {
+        if (eraNovo) p.aoReservar(g.id)
+      } else p.aoSalvar()
+      return true
     } catch (e) {
       falhou(e)
+      return false
     } finally {
       terminar()
     }

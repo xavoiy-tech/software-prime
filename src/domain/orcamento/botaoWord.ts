@@ -52,3 +52,21 @@ export function estadoDoBotaoWord(e: EntradaDoBotaoWord): EstadoDoBotaoWord {
   const falta = faltaParaEnvio(e.orcamento, e.contexto, { exigeFormaPagamento })
   return falta ? { tipo: 'falta', falta } : { tipo: 'pode-gerar' }
 }
+
+export interface SaidasDoOrcamento {
+  word: boolean
+  pdf: boolean
+  email: boolean
+}
+
+/**
+ * T-136: quais saídas ("Orçamento Word", "Orçamento PDF", "Orçamento e-mail") aparecem para o orçamento como está na
+ * tela, salvo ou não (também orçamento novo). Só aparecem quando não falta nada para enviar (`faltaParaEnvio`): quem
+ * quer saber o que falta usa "Salvar". Perfil, aprovado e aguardando o fornecedor ocultam como antes. A forma de
+ * pagamento de empresa só é exigida no Word e no PDF do modelo padrão; o e-mail não a usa.
+ */
+export function saidasDoOrcamento(e: EntradaDoBotaoWord): SaidasDoOrcamento {
+  const documento = estadoDoBotaoWord(e).tipo === 'pode-gerar'
+  const email = estadoDoBotaoWord({ ...e, modelo: 'coordenacao' }).tipo === 'pode-gerar'
+  return { word: documento, pdf: documento, email }
+}
