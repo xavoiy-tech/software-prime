@@ -149,4 +149,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-138 | Tipo de cliente: tirar Agência e Empresa estrangeira | fix | 1 | media | concluida | [spec](tarefas/T-138.md) | #122 | 2026-12-09 |
 | T-139 | Orçamento: tirar a opção US$ da moeda | decisao | 2 | dificil | concluida | [spec](tarefas/T-139.md) | #124 | 2026-12-09 |
 | T-140 | Dólar em lugar nenhum: retirar o suporte a US$ (ordem do desenvolvedor, 09/12) | feat | 2 | dificil | planejada | [spec](tarefas/T-140.md) |  | 2026-12-09 |
+| T-141 | Testes de tela e permissões em fila única no GitHub (sem colisão entre PRs) | infra | 0 | dificil | planejada | [spec](tarefas/T-141.md) |  | 2026-12-09 |
 <!-- tabela:fim -->
