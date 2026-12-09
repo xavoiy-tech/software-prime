@@ -6,7 +6,6 @@ import {
   type CampoDePalavra,
   type GrupoDaFila,
   type LinhaDaTela,
-  NOTA_DAS_PALAVRAS,
   type PalavrasDigitadas,
   textoDoCampo,
   totalDigitado,
@@ -81,12 +80,9 @@ export function JanelaDePalavras(props: Props) {
           ))}
         </GradeFormulario>
         {porArquivo && (
-          <>
-            <p>
-              <b>{totalDigitado(campos, digitado)}</b>
-            </p>
-            <p className="nota">{NOTA_DAS_PALAVRAS}</p>
-          </>
+          <p>
+            <b>{totalDigitado(campos, digitado)}</b>
+          </p>
         )}
         {confirmacao?.avisos.map((a) => (
           <p key={a} className="aviso-texto">

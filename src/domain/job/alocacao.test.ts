@@ -33,8 +33,6 @@ import {
   moverEtapa,
   moverParteDaEtapa,
   mudancasDaAlocacao,
-  NOTA_A_ALOCAR,
-  notaDoStatus,
   type ParteDaAlocacao,
   PERFIS_DA_ALOCACAO,
   podeEditarAlocacao,
@@ -209,7 +207,7 @@ describe('etiquetas de status', () => {
     expect(etiquetasDeStatus(j.etapas, ordemPadrao, 1)).toEqual(['ALC', 'REV', 'TRD'])
   })
 
-  it('destaque e nota do ALC', () => {
+  it('destaque da sigla do status', () => {
     expect(siglaEmDestaque('TRD', { codigo: 'TRD/REV' })).toBe(true)
     expect(siglaEmDestaque('REV', { codigo: 'TRD/REV' })).toBe(true)
     expect(siglaEmDestaque('TRD/REV', { codigo: 'TRD/REV' })).toBe(true)
@@ -217,8 +215,6 @@ describe('etiquetas de status', () => {
     expect(siglaEmDestaque('TRD/REV', { codigo: 'TRD/FIN' })).toBe(false)
     expect(siglaEmDestaque('FIN', { codigo: 'TRD/REV' })).toBe(false)
     expect(siglaEmDestaque('ALC', { codigo: 'ALC' })).toBe(true)
-    expect(notaDoStatus({ tipo: 'a_alocar' })).toBe(NOTA_A_ALOCAR)
-    expect(notaDoStatus({ tipo: 'em_producao' })).toBeNull()
   })
 })
 

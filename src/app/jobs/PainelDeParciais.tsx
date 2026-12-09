@@ -31,9 +31,6 @@ export function PainelDeParciais({ sigla, arquivos, pedido, aoMudar, aoCriar, ao
   return (
     <section className="aloc-parciais" aria-label={`Parciais de ${sigla}`}>
       <b>Parciais (PC) de {sigla}</b>
-      <p className="nota-celula">
-        Uma parcial por linha, com o intervalo de páginas: 1-69 na 1ª linha (PC1), 70-160 na 2ª (PC2)…
-      </p>
       <div className="grade-form">
         {arquivos.length > 1 && (
           <CampoSelecao

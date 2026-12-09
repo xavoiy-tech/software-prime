@@ -100,9 +100,6 @@ export const ROTULO_DA_SITUACAO: Readonly<Record<Exclude<SituacaoDaLinha, 'aguar
   pausado: 'Pausado',
 }
 
-export const NOTA_DAS_PALAVRAS =
-  'Obrigatório: a contagem por arquivo é usada nas próximas etapas (tradução e revisão) e para dividir o job por arquivo.'
-
 export const MSG_SAIU_DA_LISTA = 'Este serviço não está mais na sua lista.'
 export const MSG_SERVICO_MUDOU = 'Este serviço mudou. Feche e confira a lista.'
 /** A mesma de `MSG_SAIU_DA_LISTA`, para a coordenação olhando a lista de outra pessoa (T-82). */

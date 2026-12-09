@@ -232,8 +232,6 @@ export interface EstadoDaAlocacao {
 // ---------------------------------------------------------------------------
 // Textos
 
-export const FRASE_STATUS_AUTOMATICO = 'O status muda sozinho conforme os executores concluem as etapas.'
-export const NOTA_A_ALOCAR = 'Quando todas as etapas em aberto tiverem executor, o job sai de A alocar.'
 export const NOTA_REVISOR_FINALIZA = 'O revisor também finaliza.'
 export const MSG_HORA_SEM_PRAZO = 'Informe o prazo antes da hora.'
 export const MSG_ALOCACAO_SALVA = 'Alocação salva.'
@@ -486,11 +484,6 @@ export function etiquetasDeStatus(
 export function siglaEmDestaque(sigla: string, status: Pick<StatusJob, 'codigo'>): boolean {
   const noStatus = status.codigo.split('/')
   return sigla.split('/').every((s) => noStatus.includes(s))
-}
-
-/** Nota abaixo das etiquetas: só com o job "A alocar". */
-export function notaDoStatus(status: Pick<StatusJob, 'tipo'>): string | null {
-  return status.tipo === 'a_alocar' ? NOTA_A_ALOCAR : null
 }
 
 // ---------------------------------------------------------------------------
