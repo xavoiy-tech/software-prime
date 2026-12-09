@@ -24,6 +24,7 @@ import {
   situacaoFollowUp,
   textoCondicao,
   textoFollowUp,
+  tiposParaEscolha,
   validarCliente,
 } from './clientes'
 import type { PessoaEquipe } from './equipe'
@@ -494,5 +495,16 @@ describe('filtrarClientes', () => {
   })
   it('ordenar pelo próximo follow-up deixa "sem registro" no fim', () => {
     expect(ids({ ordenarPorFollowUp: true })).toEqual(['3', '1', '2'])
+  })
+})
+
+describe('tipos de cliente oferecidos (T-138)', () => {
+  it('oferece só pessoa física e jurídica', () => {
+    expect(tiposParaEscolha()).toEqual(['pf', 'pj'])
+    expect(tiposParaEscolha('pj')).toEqual(['pf', 'pj'])
+  })
+  it('cliente com tipo antigo mantém esse tipo na lista', () => {
+    expect(tiposParaEscolha('agencia')).toEqual(['pf', 'pj', 'agencia'])
+    expect(tiposParaEscolha('estrangeira')).toEqual(['pf', 'pj', 'estrangeira'])
   })
 })

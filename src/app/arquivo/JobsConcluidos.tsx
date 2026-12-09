@@ -25,9 +25,6 @@ const COLUNAS: Coluna<JobConcluido>[] = [
 export function JobsConcluidos({ jobs, aoAbrir }: { jobs: JobConcluido[]; aoAbrir: (jobId: string) => void }) {
   return (
     <>
-      {jobs.length > 0 && (
-        <p className="nota">Jobs liberados ao cliente e já faturados ou sem emissão (pessoa física).</p>
-      )}
       <section className="card bloco">
         <Tabela
           colunas={COLUNAS}

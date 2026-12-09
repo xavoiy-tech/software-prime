@@ -9,8 +9,6 @@ import { reabrirOrcamento } from '@/lib/orcamentoFuncoes'
 
 interface Props {
   orcamentos: OrcamentoArquivado[]
-  /** `configuracao_empresa.sem_resposta_dias`. */
-  semRespostaDias: number
   perfil: Perfil | null
   aoAbrir: (orcamentoId: string) => void
 }
@@ -19,7 +17,7 @@ interface Props {
  * Orçamentos arquivados (T-100). A linha abre a ficha; "Reabrir" (coordenação e comercial; o banco confere de novo)
  * devolve o orçamento para a aba Orçamentos.
  */
-export function OrcamentosArquivados({ orcamentos, semRespostaDias, perfil, aoAbrir }: Props) {
+export function OrcamentosArquivados({ orcamentos, perfil, aoAbrir }: Props) {
   const { avisar } = useAviso()
   const queryClient = useQueryClient()
   const ocupado = useRef(false)
@@ -98,12 +96,6 @@ export function OrcamentosArquivados({ orcamentos, semRespostaDias, perfil, aoAb
       {erro && (
         <p className="erro" role="alert">
           {erro}
-        </p>
-      )}
-      {orcamentos.length > 0 && (
-        <p className="nota">
-          Orçamentos que o cliente recusou ou não respondeu. Orçamentos enviados há mais de {semRespostaDias} dias sem
-          resposta aparecem marcados em Orçamentos para você arquivar.
         </p>
       )}
       <section className="card bloco">

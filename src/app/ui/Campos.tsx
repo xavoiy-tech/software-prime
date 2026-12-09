@@ -11,6 +11,7 @@ import { formatarValor, lerCampoValor } from '@/domain/formato'
 
 // Campos com rótulo obrigatório e sem placeholder (docs/09 Princípio 2): o tipo das props
 // recusa `placeholder`, então passar um é erro de compilação.
+// Tampouco há propriedade de dica ou explicação sob o campo (docs/09 Princípio 11): a tela não ganha uma.
 
 export type Largura = 'normal' | 'dupla' | 'linha'
 

@@ -19,6 +19,16 @@ export type TipoCliente = 'pf' | 'pj' | 'agencia' | 'estrangeira'
 
 export const TIPOS_CLIENTE: readonly TipoCliente[] = ['pf', 'pj', 'agencia', 'estrangeira']
 
+/** Tipos oferecidos para escolha na tela (T-138). Agência e empresa estrangeira seguem válidas no banco. */
+export const TIPOS_CLIENTE_OFERECIDOS: readonly TipoCliente[] = ['pf', 'pj']
+
+/** Opções da lista de tipo: as oferecidas e, se o cliente já tem um tipo antigo, esse também (para não perdê-lo). */
+export function tiposParaEscolha(atual?: TipoCliente | null): readonly TipoCliente[] {
+  return atual && !TIPOS_CLIENTE_OFERECIDOS.includes(atual)
+    ? [...TIPOS_CLIENTE_OFERECIDOS, atual]
+    : TIPOS_CLIENTE_OFERECIDOS
+}
+
 export const ROTULO_TIPO_CLIENTE: Record<TipoCliente, string> = {
   pf: 'Pessoa física',
   pj: 'Pessoa jurídica',

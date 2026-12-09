@@ -20,9 +20,9 @@ import {
   ROTULO_UNIDADE_TEXTO,
   regrasComoPJ,
   type Solicitante,
-  TIPOS_CLIENTE,
   type TipoCliente,
   type TipoValor,
+  tiposParaEscolha,
   UNIDADES_TEXTO,
   type UnidadeTexto,
   validarCliente,
@@ -360,7 +360,7 @@ function Formulario({
           />
           <CampoSelecao
             rotulo="Tipo"
-            opcoes={TIPOS_CLIENTE.map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] }))}
+            opcoes={tiposParaEscolha(tipo).map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] }))}
             value={tipo}
             onChange={(e) => mudarTipo(e.target.value as TipoCliente)}
           />
