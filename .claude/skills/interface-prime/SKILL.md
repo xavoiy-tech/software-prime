@@ -10,6 +10,7 @@ Fonte completa: `docs/09-interface-e-preferencias.md` e `docs/11-historico-de-de
 ## Checklist antes de entregar uma tela
 - [ ] Tudo em português do Brasil, textos curtos ("Salvar", não "Salvar alocação").
 - [ ] **Nenhum placeholder ou exemplo** dentro de campos ("ex.: …").
+- [ ] **Nenhum texto explicativo** sob ou ao lado de campo, botão de escolha ou caixa de marcar; só rótulo curto. Dúvida de uso vai para o rótulo ou para a documentação, não para a tela. Ficam só erro, bloqueio e resultado de cálculo.
 - [ ] Nenhuma etiqueta repetindo informação de outra coluna. Na dúvida, mostre menos.
 - [ ] **Status é calculado e não clicável.** Ações são botões claros.
 - [ ] Botão dentro de linha de tabela tem formato de etiqueta, do mesmo tamanho do texto da tabela.
@@ -28,4 +29,4 @@ Fonte completa: `docs/09-interface-e-preferencias.md` e `docs/11-historico-de-de
 "Arquivado" (não "recusado") · "Criado em" (não "Recebido em") · "Disponível para liberar" · "Liberado" · "Stand by". Não mostrar cargos na tela da equipe.
 
 ## Nunca reintroduzir
-Detecção automática de idioma; lista suspensa de status do orçamento; etiquetas "atrasado / a alocar / stand by / liberado" embaixo dos processos; "enviado em" embaixo de "Aguardando aprovação"; botões Enviado/Aprovado enquanto falta cotação do fornecedor.
+Detecção automática de idioma; lista suspensa de status do orçamento; etiquetas "atrasado / a alocar / stand by / liberado" embaixo dos processos; "enviado em" embaixo de "Aguardando aprovação"; botões Enviado/Aprovado enquanto falta cotação do fornecedor; dicas fixas sob os botões do tipo de prazo e frases como "Pode deixar em branco..." sob os campos.
