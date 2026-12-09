@@ -1460,6 +1460,31 @@ select.ver-como {
   padding: 2px 0 6px 30px;
   font-size: 14px;
 }
+.aloc-custo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 2px 0 6px 30px;
+  font-size: 14px;
+}
+.aloc-custo .aloc-a-informar {
+  color: var(--late);
+  font-weight: 600;
+}
+.aloc-custos-servicos {
+  display: grid;
+  gap: 6px;
+}
+.aloc-custos-servico {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.aloc-custos-servico .aloc-custo {
+  padding: 0;
+}
 .aloc-arquivo {
   display: inline-flex;
   align-items: center;

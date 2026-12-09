@@ -5,6 +5,7 @@ import { type StatusJob, statusDoJob } from '@/domain/andamento'
 import { type Calendario, hoje } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
 import { type DadosExecutores, type ListaExecutores, msgSemFornecedor } from '@/domain/executores'
+import type { JobParaFila } from '@/domain/fila'
 import { formatarDataCurta } from '@/domain/formato'
 import {
   abaInicial,
@@ -112,6 +113,7 @@ import { BlocoStandBy } from './BlocoStandBy'
 import { LinhaDaEtapa } from './LinhaDaEtapa'
 import { PainelDeParciais, type PedidoDeParciais } from './PainelDeParciais'
 import { Bloco, Campo } from './ResumoDoJob'
+import { useCustosDaJanela } from './useCustosDaJanela'
 import { useFaixasDoJob } from './useFaixasDoJob'
 
 interface Props {
@@ -195,6 +197,7 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
   return (
     <Conteudo
       job={j}
+      fila={fila}
       desatualizado={job.isError || outras.some((c) => c.isError)}
       lerAlocacao={(lido) =>
         jobDaAlocacao({
@@ -231,6 +234,8 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
 
 interface ConteudoProps {
   job: JobDoResumo
+  /** O job lido, no formato da fila (o custo do fornecedor lê daqui). */
+  fila: JobParaFila
   /** A última atualização automática falhou: o que está na tela pode estar atrasado. */
   desatualizado: boolean
   /** Lido ao abrir e depois de gravar: atualizações do banco não apagam o que está sendo digitado. */
@@ -271,6 +276,7 @@ const MSG_FERIADOS_CARREGANDO = 'Os feriados ainda estão carregando. Tente de n
 
 function Conteudo({
   job,
+  fila,
   desatualizado,
   lerAlocacao,
   blocos,
@@ -335,6 +341,13 @@ function Conteudo({
   const editavel = podeEditarAlocacao(perfil, base)
   const mexeNoStandBy = podeMexerNoStandBy(perfil, base)
   const pessoasPorId = new Map(dados.pessoas.map((p) => [p.id, p]))
+  const custos = useCustosDaJanela({
+    job,
+    fila,
+    pessoas: dados.pessoas,
+    perfil,
+    executoresNaTela: new Map(atual.etapas.flatMap((e) => e.partes.map((p) => [p.id, p.executorId] as const))),
+  })
 
   // Marcas e palavras ficam fora do estado da alocação: sobrevivem à releitura e a um erro ao salvar.
   const [marcas, setMarcas] = useState<Marcas>(() => new Map())
@@ -800,6 +813,7 @@ function Conteudo({
                         aoMarcar: marcarConclusao,
                         aoDigitar: digitar,
                       }}
+                      custos={custos.naLinha}
                       painel={painel}
                       // R2: escolher o executor de etapa com 2 ou mais arquivos já divide por documento.
                       aoExecutor={(parteId, id) => mudar((e) => definirExecutor(e, parteId, id, { dividir: true }))}
@@ -820,6 +834,8 @@ function Conteudo({
                 })}
             </ul>
           )}
+
+          {custos.dosServicos}
 
           {avisoDasParciais && <p className="aviso-texto">{avisoDasParciais}</p>}
 
