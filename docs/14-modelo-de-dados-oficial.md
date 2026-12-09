@@ -27,7 +27,7 @@ Mapa único das tabelas do sistema (fases 1 a 7). Substitui `docs/08` como refer
 ### 1.2 Dinheiro e moeda (D2, D3)
 - **Totais, valores a receber e a pagar**: `numeric(14,2)`.
 - **Preço unitário** (preço por palavra/lauda do cliente e regra do fornecedor): `numeric(14,4)`, porque preço por palavra tem fração de centavo (ex.: R$ 0,0850). Decisão D3, aprovada pelo desenvolvedor em 06/12/2026; a regra 3 do `AGENTS.md` foi atualizada neste PR.
-- **Sempre** uma coluna `moeda` (enum `moeda`: `BRL`, `USD`, `EUR`, `CAD`; euro e dólar canadense só para fornecedor, o orçamento e o cliente seguem em `BRL`/`USD`) na mesma linha do valor. Nunca somar moedas diferentes, nem no banco nem no domínio.
+- **Sempre** uma coluna `moeda` (enum `moeda`: `BRL`, `USD`, `EUR`, `CAD`; euro e dólar canadense só para fornecedor; cliente e orçamento novos só em `BRL`. Desde a T-139 (09/12/2026) o `USD` não é mais oferecido em tela nenhuma, mas o enum o mantém para ler registros antigos, para a importação das planilhas e para a volta atrás; nada é apagado ou convertido) na mesma linha do valor. Nunca somar moedas diferentes, nem no banco nem no domínio.
 - No domínio (`src/domain`): totais em **centavos inteiros**; preço unitário em decimal exato (inteiro na escala 4, `lerDecimalBR(texto, 4)` de `src/domain/dinheiro.ts`, planejado nas T-17/T-18). Nunca `float`.
 - Valores dentro de `jsonb` (faixas de cobrança) são **centavos inteiros**, nunca número decimal (o JSON vira `float` no JavaScript).
 
@@ -987,7 +987,7 @@ Acesso (§3.1): coordenação, comercial e financeiro leem o financeiro do clien
 |---|---|---|---|
 | `perfil` | `coordenacao`, `comercial`, `financeiro`, `executor` | fundação; `docs/03` | existe |
 | `tipo_pessoa` | `INT`, `EXT` | fundação; `docs/06` | existe |
-| `moeda` | `BRL`, `USD`, `EUR`, `CAD` | `docs/08`; protótipo `MOEDA_OPTS` l. 145 (cliente e orçamento só em `BRL`/`USD`); `EUR` e `CAD` para fornecedor (T-122, resposta 6 da Fernanda) | T-17 (primeira a usar; a T-14 usa `text`); `EUR` e `CAD` na T-122 |
+| `moeda` | `BRL`, `USD`, `EUR`, `CAD` | `docs/08`; protótipo `MOEDA_OPTS` l. 145 (T-139: cliente e orçamento novos só em `BRL`; `USD` só em registros antigos); `EUR` e `CAD` para fornecedor (T-122, resposta 6 da Fernanda) | T-17 (primeira a usar; a T-14 usa `text`); `EUR` e `CAD` na T-122 |
 | `origem_registro` | `sistema`, `prototipo`, `planilha` | D8 | T-16 |
 | `regra_executor` | `capacidade`, `qualquer_executor`, `juramentado_do_par` | T-16 (R6, R7); protótipo `podeFazer` l. 916, `EXEC_FIX` l. 899 | T-16 |
 | `tipo_contador` | `orcamento`, `job` (a ordem é a ordem de travamento, §12) | `docs/04`; D19 | T-42 |

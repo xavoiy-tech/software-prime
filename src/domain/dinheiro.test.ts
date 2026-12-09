@@ -12,7 +12,10 @@ import {
   lerDecimalBR,
   MOEDAS,
   MOEDAS_DO_CLIENTE,
+  MOEDAS_DO_FORNECEDOR,
   type MotivoValorInvalido,
+  moedasParaEscolha,
+  mostraEscolhaDeMoeda,
   multiplicarPreco,
   opcoesDeMoeda,
   paraNumericBanco,
@@ -38,8 +41,27 @@ describe('moedas', () => {
     expect(ehMoeda(null)).toBe(false)
   })
 
-  it('o cliente continua só em real e dólar', () => {
-    expect(MOEDAS_DO_CLIENTE).toEqual(['BRL', 'USD'])
+  it('cliente e orçamento novos só em real; fornecedor sem o dólar (T-139), mas o dólar continua válido para ler', () => {
+    expect(MOEDAS_DO_CLIENTE).toEqual(['BRL'])
+    expect(MOEDAS_DO_FORNECEDOR).toEqual(['BRL', 'EUR', 'CAD'])
+    expect(MOEDAS).toContain('USD')
+    expect(ehMoeda('USD')).toBe(true)
+  })
+
+  it('a moeda retirada só entra na lista quando é a gravada', () => {
+    expect(moedasParaEscolha(MOEDAS_DO_CLIENTE, null)).toEqual(['BRL'])
+    expect(moedasParaEscolha(MOEDAS_DO_CLIENTE, 'BRL')).toEqual(['BRL'])
+    expect(moedasParaEscolha(MOEDAS_DO_CLIENTE, 'USD')).toEqual(['BRL', 'USD'])
+    expect(moedasParaEscolha(MOEDAS_DO_CLIENTE, 'EUR')).toEqual(['BRL', 'EUR'])
+    expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, null)).toEqual(['BRL', 'EUR', 'CAD'])
+    expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, 'USD')).toEqual(['BRL', 'USD', 'EUR', 'CAD'])
+    expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, 'EUR')).toEqual(['BRL', 'EUR', 'CAD'])
+  })
+
+  it('lista com uma única opção não aparece', () => {
+    expect(mostraEscolhaDeMoeda(moedasParaEscolha(MOEDAS_DO_CLIENTE, null))).toBe(false)
+    expect(mostraEscolhaDeMoeda(moedasParaEscolha(MOEDAS_DO_CLIENTE, 'USD'))).toBe(true)
+    expect(mostraEscolhaDeMoeda(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, null))).toBe(true)
   })
 
   it('símbolo e opções de cada moeda, iguais aos do Intl em português', () => {

@@ -83,7 +83,7 @@ const JOBS: JobFicticio[] = [
     prazo: '2026-12-01',
     standBy: true,
     centavos: 45050,
-    moeda: 'USD',
+    moeda: 'EUR',
   },
   {
     id: '4',
@@ -271,7 +271,7 @@ export function Vitrine() {
             rotulo="Moeda"
             opcoes={[
               { valor: 'BRL', rotulo: 'Real' },
-              { valor: 'USD', rotulo: 'Dólar' },
+              { valor: 'EUR', rotulo: 'Euro' },
             ]}
           />
           <CampoTexto rotulo="Referência" erro="Preencha a referência" />

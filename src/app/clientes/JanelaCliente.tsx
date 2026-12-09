@@ -32,6 +32,8 @@ import {
   formatarDecimalBR,
   MOEDAS_DO_CLIENTE,
   type Moeda,
+  moedasParaEscolha,
+  mostraEscolhaDeMoeda,
   opcoesDeMoeda,
   simboloMoeda,
 } from '@/domain/dinheiro'
@@ -187,6 +189,8 @@ function Formulario({
   const [confirmando, setConfirmando] = useState(false)
 
   const simbolo = simboloMoeda(moeda)
+  // T-139: o US$ não é mais oferecido; só aparece (com o Real) para o cliente que já está gravado em US$.
+  const moedasDoCampo = moedasParaEscolha(MOEDAS_DO_CLIENTE, cliente?.moeda ?? null)
   const ocupado = salvar.isPending || alterarAtivo.isPending
   const aviso = avisoDocumento(tipo, documento)
 
@@ -526,12 +530,14 @@ function Formulario({
             value={valorMinimo}
             onChange={(e) => setValorMinimo(e.target.value)}
           />
-          <CampoSelecao
-            rotulo="Moeda"
-            opcoes={opcoesDeMoeda(MOEDAS_DO_CLIENTE)}
-            value={moeda}
-            onChange={(e) => setMoeda(e.target.value as Moeda)}
-          />
+          {mostraEscolhaDeMoeda(moedasDoCampo) && (
+            <CampoSelecao
+              rotulo="Moeda"
+              opcoes={opcoesDeMoeda(moedasDoCampo)}
+              value={moeda}
+              onChange={(e) => setMoeda(e.target.value as Moeda)}
+            />
+          )}
           <CampoTexto
             rotulo="Urgência (%)"
             className="num"

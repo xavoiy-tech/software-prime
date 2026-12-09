@@ -7,7 +7,7 @@
 - Último número em 05/12/2026: orçamento 34395, job 21465.
 
 ## Estrutura de um orçamento
-Cabeçalho: cliente (cadastrado ou digitado), tipo de cliente, solicitante (contato, para PJ), consultor (Leonardo ou Fernanda), canal, "Criado em", moeda (R$ ou US$), condição e forma de pagamento, observações, observações para faturamento.
+Cabeçalho: cliente (cadastrado ou digitado), tipo de cliente, solicitante (contato, para PJ), consultor (Leonardo ou Fernanda), canal, "Criado em", moeda (R$; o US$ deixou de ser oferecido em 09/12/2026, T-139, e só aparece em orçamento antigo), condição e forma de pagamento, observações, observações para faturamento.
 
 **Itens** (um por serviço/arquivo/par). Cada item tem:
 - serviço: Tradução Simples, Juramentada, Certificada, Revisão, Tradução de Vídeo (áudio/vídeo), Interpretação, Apostilamento;
