@@ -41,7 +41,6 @@ export function EditorRegras({ linhas, aoMudar, nomesEtapas, erros = [] }: Props
 
   return (
     <div className="regras">
-      {linhas.length === 0 && <p className="nota">Sem valores cadastrados: o custo é informado a cada job.</p>}
       {linhas.map((l, i) => {
         const chave = chaveServico(l)
         const conhecido = OPCOES_SERVICO.some((o) => o.chave === chave)
