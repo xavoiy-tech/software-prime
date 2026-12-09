@@ -3,6 +3,7 @@ import { dataDeInstante } from '../diasUteis'
 import type { EtapaDaFila, JobParaFila, ParteDaFila } from '../fila'
 import type { CatalogoIdiomas } from '../orcamento/item'
 import { novoItem } from '../orcamento/item'
+import { acoesDaLiberacao } from './liberacao'
 import { type EntradaJobDaLista, jobDaLista, listarJobs } from './lista'
 
 const catalogo: CatalogoIdiomas = new Map([
@@ -79,6 +80,12 @@ const entrada = (j: JobParaFila, x: Partial<EntradaJobDaLista> = {}): EntradaJob
   itens: [item('i1', 500)],
   prazoTipo: 'fatal',
   liberadoEm: null,
+  paraLiberar: {
+    consultorDoOrcamentoId: 'leo',
+    previa: false,
+    documentoFinalNoJobEm: null,
+    documentoFinalNoOrcamentoEm: null,
+  },
   ...x,
 })
 
@@ -120,15 +127,86 @@ describe('jobDaLista', () => {
     expect(j.statusSimples.rotulo).toBe('Em andamento')
   })
 
-  it('tudo concluído: disponível para liberar', () => {
+  it('tudo concluído sem o clique da coordenação: o comercial ainda vê "Em andamento" (R4)', () => {
     const j = jobDaLista(
       entrada(job([etapa('e1', 1, 'TRD', [parte('p1', { executorId: 'x1', concluida: true })])])),
       catalogo,
       dia,
     )
-    expect(j.disponivelParaLiberar).toBe(true)
+    expect(j.status.tipo).toBe('pronto')
+    expect(j.disponivelParaLiberar).toBe(false)
     expect(j.linhas[0].situacao).toBe('concluido')
+    expect(j.statusSimples.rotulo).toBe('Em andamento')
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'c1', job: j.liberacao }).marcar).toBe(
+      'Disponível para liberar',
+    )
+  })
+
+  it('depois do clique: disponível para liberar, e o botão some', () => {
+    const j = jobDaLista(
+      entrada(
+        job([etapa('e1', 1, 'TRD', [parte('p1', { executorId: 'x1', concluida: true })])], { prontoMarcado: true }),
+      ),
+      catalogo,
+      dia,
+    )
+    expect(j.disponivelParaLiberar).toBe(true)
     expect(j.statusSimples.rotulo).toBe('Disponível para liberar')
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'c1', job: j.liberacao }).marcar).toBeNull()
+  })
+
+  it('job sem etapas (interpretação): o botão se chama "Realizado"', () => {
+    const j = jobDaLista(entrada(job([])), catalogo, dia)
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'c1', job: j.liberacao }).marcar).toBe('Realizado')
+    const marcado = jobDaLista(entrada(job([], { prontoMarcado: true })), catalogo, dia)
+    expect(marcado.status.tipo).toBe('pronto')
+    expect(marcado.disponivelParaLiberar).toBe(true)
+  })
+
+  it('orçamento prévio sem documento final: marcado, mas ainda não disponível para liberar (R6)', () => {
+    const concluido = job([etapa('e1', 1, 'TRD', [parte('p1', { executorId: 'x1', concluida: true })])], {
+      prontoMarcado: true,
+    })
+    const sem = jobDaLista(
+      entrada(concluido, {
+        paraLiberar: {
+          consultorDoOrcamentoId: 'leo',
+          previa: true,
+          documentoFinalNoJobEm: null,
+          documentoFinalNoOrcamentoEm: null,
+        },
+      }),
+      catalogo,
+      dia,
+    )
+    expect(sem.liberacao.aguardandoDocumentoFinal).toBe(true)
+    expect(sem.disponivelParaLiberar).toBe(false)
+    // O documento final chegou depois: o estado de agora vale, não a foto do aviso.
+    const com = jobDaLista(
+      entrada(concluido, {
+        paraLiberar: {
+          consultorDoOrcamentoId: 'leo',
+          previa: true,
+          documentoFinalNoJobEm: '2026-12-09T12:00:00Z',
+          documentoFinalNoOrcamentoEm: null,
+        },
+      }),
+      catalogo,
+      dia,
+    )
+    expect(com.disponivelParaLiberar).toBe(true)
+  })
+
+  it('job parado pode ser marcado (D4), e continua "Stand by" para o comercial', () => {
+    const j = jobDaLista(
+      entrada(job([etapa('e1', 1, 'TRD', [parte('p1', { executorId: 'x1', concluida: true })])], { emStandBy: true })),
+      catalogo,
+      dia,
+    )
+    expect(j.statusSimples.rotulo).toBe('Stand by')
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'c1', job: j.liberacao }).marcar).toBe(
+      'Disponível para liberar',
+    )
   })
 
   it('vários itens: uma linha por item, só a primeira é "primeira"', () => {

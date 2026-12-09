@@ -16,11 +16,12 @@ import {
   type StatusJob,
   type StatusParaConsultor,
   statusParaConsultor,
-  TELA_TEM_O_CLIQUE,
 } from '../andamento'
 import type { JobParaFila } from '../fila'
 import type { CatalogoIdiomas, ItemOrcamento } from '../orcamento/item'
 import { resumoDoOrcamento } from '../orcamento/resumo'
+import { type JobParaLiberacao, jobDisponivelParaLiberar, jobParaLiberacao } from './liberacao'
+import { aguardandoDocumentoFinal } from './resumo'
 
 export type FiltroDeJobs = 'alocar' | 'andamento' | 'stand_by' | 'liberados' | 'todos'
 export type OrdemDeJobs = 'prazo' | 'etapa' | 'numero' | 'cliente'
@@ -40,6 +41,17 @@ export const ORDENS_DE_JOBS: readonly { ordem: OrdemDeJobs; rotulo: string }[] =
   { ordem: 'cliente', rotulo: 'Cliente (A–Z)' },
 ]
 
+/** O que a liberação precisa do orçamento e do job, além das etapas (T-84). */
+export interface DadosParaLiberar {
+  /** `orcamentos.consultor_id` (D1). */
+  consultorDoOrcamentoId: string | null
+  previa: boolean
+  /** Instante ISO de `jobs.documento_final_recebido_em`. */
+  documentoFinalNoJobEm: string | null
+  /** Instante ISO de `orcamentos.documento_final_em`. */
+  documentoFinalNoOrcamentoEm: string | null
+}
+
 export interface EntradaJobDaLista {
   /** Job no formato da fila (`jobParaFila`); `itens` na ordem do orçamento. */
   job: JobParaFila
@@ -50,6 +62,7 @@ export interface EntradaJobDaLista {
   prazoTipo: 'fatal' | 'ideal' | null
   /** Instante ISO de `liberado_em`. */
   liberadoEm: string | null
+  paraLiberar: DadosParaLiberar
 }
 
 export interface EtapaDaLinha {
@@ -104,13 +117,27 @@ export interface JobDaLista {
   motivoStandBy: string | null
   /** "AAAA-MM-DD" do dia da liberação (fuso de São Paulo); só em job liberado. */
   liberadoEm: string | null
-  /** Todas as etapas feitas e ainda não liberado: aparece "Disponível para liberar". */
+  /** A coordenação já clicou "Disponível para liberar" e o job espera o comercial (R4). Não é o mesmo que "tudo concluído". */
   disponivelParaLiberar: boolean
+  /** Para o botão e a etiqueta da liberação: `acoesDaLiberacao`. */
+  liberacao: JobParaLiberacao
   /** Menor prazo de etapa entre as etapas atuais do job (para ordenar). */
   prazoDaEtapaAtual: string | null
   linhas: LinhaDeJob[]
   /** Texto de busca: número, cliente e serviços. */
   busca: string
+}
+
+/** O job com o que a liberação precisa dele (botões, etiquetas, faixas). */
+export function liberacaoDoJob(job: JobParaFila, p: DadosParaLiberar): JobParaLiberacao {
+  return jobParaLiberacao(job, {
+    aguardandoDocumentoFinal: aguardandoDocumentoFinal({
+      previa: p.previa,
+      recebidoNoJobEm: p.documentoFinalNoJobEm,
+      recebidoNoOrcamentoEm: p.documentoFinalNoOrcamentoEm,
+    }),
+    consultorDoOrcamentoId: p.consultorDoOrcamentoId,
+  })
 }
 
 const chavePrazo = (data: string | null, hora: string | null): string => `${data ?? '9999'}${hora ?? ''}`
@@ -192,19 +219,22 @@ export function jobDaLista(
     .map((x) => chavePrazo(x.data, x.hora))
     .sort()
 
+  const liberacao = liberacaoDoJob(job, e.paraLiberar)
+
   return {
     id: job.id,
     numero: e.numero,
     clienteNome: e.clienteNome,
     status,
-    statusSimples: statusParaConsultor(status, job.motivoStandBy, job.prontoMarcado || !TELA_TEM_O_CLIQUE),
+    statusSimples: statusParaConsultor(status, job.motivoStandBy, job.prontoMarcado),
     prazo: job.prazo,
     prazoHora: job.prazoHora,
     prazoTipo: e.prazoTipo,
     emStandBy: job.emStandBy,
     motivoStandBy: job.motivoStandBy ?? null,
     liberadoEm: e.liberadoEm ? dataDeInstante(e.liberadoEm) : null,
-    disponivelParaLiberar: status.tipo === 'pronto',
+    disponivelParaLiberar: jobDisponivelParaLiberar({ ...liberacao, desfeito: false }),
+    liberacao,
     prazoDaEtapaAtual: prazosAtuais[0] ?? null,
     linhas,
     busca: [String(e.numero), e.clienteNome, ...linhas.map((l) => l.servico)].join(' ').toLowerCase(),

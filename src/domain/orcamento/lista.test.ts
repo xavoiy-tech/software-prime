@@ -35,8 +35,19 @@ const entrada = (validar: OrcamentoParaValidar, resto: Partial<EntradaDaLista> =
   documentoFinalEm: null,
   documentoFinalNoJobEm: null,
   valorRevisto: false,
+  consultorId: 'leo',
+  job: null,
   ...resto,
 })
+
+const jobAberto = {
+  id: 'j1',
+  prontoMarcado: false,
+  liberadoEm: null,
+  cancelado: false,
+  standByDesde: null,
+  motivoStandBy: null,
+}
 
 const pronto = () => orcamento([itemCompleto('simples', 'en', ['pt'])])
 
@@ -80,6 +91,75 @@ describe('status e aba da linha', () => {
     expect(linhaDaLista(comDocumento, ctx)?.aguardandoDocumentoFinal).toBe(false)
     const confirmadoNoJob = entrada(o, { previa: true, documentoFinalNoJobEm: '2026-12-03T10:00:00Z' })
     expect(linhaDaLista(confirmadoNoJob, ctx)?.aguardandoDocumentoFinal).toBe(false)
+  })
+
+  it('job em andamento: "Aprovados", sem botão; só depois do clique da coordenação vai para "Disponível para liberar"', () => {
+    const o = { ...pronto(), temJob: true, enviadoEm: '2026-12-01' }
+    const andamento = linhaDaLista(entrada(o, { job: jobAberto }), ctx)
+    expect(andamento?.abas).toEqual(['aprovados'])
+    expect(andamento?.statusNaLista).toBe('Em andamento')
+    expect(andamento?.disponivelParaLiberar).toBe(false)
+
+    const marcado = linhaDaLista(entrada(o, { job: { ...jobAberto, prontoMarcado: true } }), ctx)
+    expect(marcado?.abas).toEqual(['aprovados', 'disponiveis'])
+    expect(marcado?.aba).toBe('aprovados')
+    expect(marcado?.statusNaLista).toBe('Disponível para liberar')
+    expect(marcado?.disponivelParaLiberar).toBe(true)
+    expect(marcado?.jobId).toBe('j1')
+  })
+
+  it('marcado, mas aguardando o documento final: não está em "Disponível para liberar" (R6)', () => {
+    const o = { ...pronto(), temJob: true, enviadoEm: '2026-12-01' }
+    const l = linhaDaLista(entrada(o, { previa: true, job: { ...jobAberto, prontoMarcado: true } }), ctx)
+    expect(l?.abas).toEqual(['aprovados'])
+    expect(l?.aguardandoDocumentoFinal).toBe(true)
+    expect(l?.statusNaLista).toBe('Disponível para liberar')
+    const chegou = linhaDaLista(
+      entrada(o, {
+        previa: true,
+        documentoFinalNoJobEm: '2026-12-09T10:00:00Z',
+        job: { ...jobAberto, prontoMarcado: true },
+      }),
+      ctx,
+    )
+    expect(chegou?.abas).toEqual(['aprovados', 'disponiveis'])
+  })
+
+  it('liberado sai de "Aprovados" e fica só em "Liberados", com a data', () => {
+    const o = { ...pronto(), temJob: true, enviadoEm: '2026-12-01' }
+    const l = linhaDaLista(
+      entrada(o, { job: { ...jobAberto, prontoMarcado: true, liberadoEm: '2026-12-09T15:00:00Z' } }),
+      ctx,
+    )
+    expect(l?.aba).toBe('liberados')
+    expect(l?.abas).toEqual(['liberados'])
+    expect(l?.statusNaLista).toBe('Liberado')
+    expect(l?.liberadoEm).toBe('2026-12-09T15:00:00Z')
+    expect(l?.disponivelParaLiberar).toBe(false)
+  })
+
+  it('job parado mostra "Stand by", mas continua podendo ser liberado (D4)', () => {
+    const o = { ...pronto(), temJob: true, enviadoEm: '2026-12-01' }
+    const l = linhaDaLista(
+      entrada(o, { job: { ...jobAberto, prontoMarcado: true, standByDesde: '2026-12-03', motivoStandBy: 'cliente' } }),
+      ctx,
+    )
+    expect(l?.statusNaLista).toBe('Stand by')
+    expect(l?.disponivelParaLiberar).toBe(true)
+    expect(l?.standByDesde).toBe('2026-12-03')
+  })
+
+  it('a contagem de cada aba conta o que a aba mostra', () => {
+    const o = { ...pronto(), temJob: true, enviadoEm: '2026-12-01' }
+    const linhas = [
+      linhaDaLista(entrada(o, { id: 'a', job: jobAberto }), ctx),
+      linhaDaLista(entrada(o, { id: 'b', job: { ...jobAberto, prontoMarcado: true } }), ctx),
+      linhaDaLista(
+        entrada(o, { id: 'c', job: { ...jobAberto, prontoMarcado: true, liberadoEm: '2026-12-09T15:00:00Z' } }),
+        ctx,
+      ),
+    ].filter((x) => x !== null)
+    expect(contarPorAba(linhas)).toEqual({ pendentes: 0, aguardando: 0, aprovados: 2, disponiveis: 1, liberados: 1 })
   })
 
   it('arquivado não aparece na lista', () => {
@@ -194,6 +274,6 @@ describe('ordem e contagem', () => {
     const a = linhaDaLista(entrada(pronto()), ctx)
     const enviado = entrada({ ...pronto(), enviadoEm: '2026-12-01' }, { enviadoEm: '2026-12-01T12:00:00Z' })
     const linhas = [a, a, linhaDaLista(enviado, ctx)].filter((x) => x !== null)
-    expect(contarPorAba(linhas)).toEqual({ pendentes: 2, aguardando: 1, aprovados: 0 })
+    expect(contarPorAba(linhas)).toEqual({ pendentes: 2, aguardando: 1, aprovados: 0, disponiveis: 0, liberados: 0 })
   })
 })

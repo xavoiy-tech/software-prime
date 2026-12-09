@@ -45,6 +45,19 @@ export function textoAntesDoPrazo(liberadoEm: DataISO | null, prazo: DataISO | n
   return `liberado ${n} ${n === 1 ? 'dia útil' : 'dias úteis'} antes do prazo`
 }
 
+/**
+ * O mesmo texto no resumo do job (T-84 R13). Job que já ficou em stand by não mostra: o prazo não anda na liberação, e
+ * os dias parados fariam o job parecer "liberado depois do prazo".
+ */
+export function textoDaLiberacaoNoPrazo(e: {
+  liberadoEm: DataISO | null
+  prazo: DataISO | null
+  houveStandBy: boolean
+  cal: Calendario
+}): string {
+  return e.houveStandBy ? '' : textoAntesDoPrazo(e.liberadoEm, e.prazo, e.cal)
+}
+
 // ---------------------------------------------------------------------------
 // Jobs concluídos
 

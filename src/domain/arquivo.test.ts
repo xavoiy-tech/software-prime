@@ -12,6 +12,7 @@ import {
   ordenarOrcamentosArquivados,
   podeVerArquivo,
   textoAntesDoPrazo,
+  textoDaLiberacaoNoPrazo,
 } from './arquivo'
 import { criarCalendario } from './diasUteis'
 import type { Valor } from './dinheiro'
@@ -81,6 +82,25 @@ describe('quem vê o Arquivo', () => {
     expect(podeVerArquivo('financeiro')).toBe(true)
     expect(podeVerArquivo('executor')).toBe(false)
     expect(podeVerArquivo(null)).toBe(false)
+  })
+})
+
+describe('liberado antes do prazo no resumo do job (T-84 R13)', () => {
+  it('mostra o texto quando o job nunca ficou parado', () => {
+    expect(textoDaLiberacaoNoPrazo({ liberadoEm: '2026-12-07', prazo: '2026-12-09', houveStandBy: false, cal })).toBe(
+      'liberado 2 dias úteis antes do prazo',
+    )
+  })
+  it('job que ficou em stand by não mostra: o prazo não anda e a parada distorce a conta', () => {
+    expect(textoDaLiberacaoNoPrazo({ liberadoEm: '2026-12-07', prazo: '2026-12-09', houveStandBy: true, cal })).toBe('')
+  })
+  it('liberado no prazo ou depois dele: nada', () => {
+    expect(textoDaLiberacaoNoPrazo({ liberadoEm: '2026-12-09', prazo: '2026-12-09', houveStandBy: false, cal })).toBe(
+      '',
+    )
+    expect(textoDaLiberacaoNoPrazo({ liberadoEm: '2026-12-10', prazo: '2026-12-09', houveStandBy: false, cal })).toBe(
+      '',
+    )
   })
 })
 

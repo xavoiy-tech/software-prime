@@ -196,12 +196,6 @@ export function statusDoJob(job: JobParaAndamento): StatusJob {
 // R7: status que o consultor vê
 
 /**
- * Chave de transição (T-84): enquanto nenhuma tela grava o clique da coordenação, as listas tratam o job pronto como
- * marcado, para o comercial não perder o "Disponível para liberar". A parte C apaga a chave junto com o botão.
- */
-export const TELA_TEM_O_CLIQUE: boolean = false
-
-/**
  * `comPill` (l.594): a fase interna (TRD, REV...) nunca aparece para o consultor. "Disponível para liberar" só depois
  * do clique da coordenação; antes dele, o job pronto continua "Em andamento" (T-84 R4).
  */

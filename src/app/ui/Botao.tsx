@@ -1,8 +1,8 @@
 import type { ButtonHTMLAttributes } from 'react'
 
 export interface BotaoProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** Neutro (padrão), primário (ação principal) ou perigo (excluir, arquivar). */
-  variante?: 'neutro' | 'primario' | 'perigo'
+  /** Neutro (padrão), primário (ação principal), perigo (excluir, arquivar) ou ok (avançar o job: liberar). */
+  variante?: 'neutro' | 'primario' | 'perigo' | 'ok'
   /** `linha`: dentro de linha de tabela, com o formato e o tamanho de uma etiqueta (docs/09 Princípio 5). */
   tamanho?: 'normal' | 'pequeno' | 'linha'
 }

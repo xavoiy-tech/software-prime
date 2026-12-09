@@ -21,6 +21,7 @@ function aviso(p: Partial<AvisoLista> = {}): AvisoLista {
     moeda: null,
     criadoEm: '2026-12-06T12:00:00Z',
     lidoEm: null,
+    jobId: 'j1',
     jobNumero: 1234,
     clienteNome: 'Acme',
     etapaCod: null,
@@ -28,6 +29,18 @@ function aviso(p: Partial<AvisoLista> = {}): AvisoLista {
     ...p,
   }
 }
+
+describe('aviso "pronto" (T-84)', () => {
+  it('diz que o job está disponível para liberar', () => {
+    const f = frasePorAviso(aviso({ tipo: 'pronto' }))
+    expect(f.corpo).toBe('está disponível para liberar ao cliente')
+  })
+
+  it('job de orçamento prévio que ainda espera o documento final não diz que já pode ser entregue', () => {
+    const f = frasePorAviso(aviso({ tipo: 'pronto' }), { aguardandoDocumentoFinal: true })
+    expect(f.corpo).toBe('está marcado como disponível, mas aguarda o documento final')
+  })
+})
 
 describe('contagem', () => {
   it('conta só os não lidos', () => {

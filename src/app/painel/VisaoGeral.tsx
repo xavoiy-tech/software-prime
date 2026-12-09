@@ -86,6 +86,7 @@ function Painel({ perfil }: { perfil: PerfilDaVisaoGeral }) {
             itens: j.itensDoOrcamento,
             prazoTipo: j.prazoTipo === 'data' ? null : j.prazoTipo,
             liberadoEm: j.job.liberado_em,
+            paraLiberar: j.paraLiberar,
           },
           idiomas.data,
           dataDeInstante,
