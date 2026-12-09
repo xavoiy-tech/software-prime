@@ -97,7 +97,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | planejada | [spec](tarefas/T-86.md) | #121 | 2026-12-09 |
 | T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | planejada | [spec](tarefas/T-87.md) | #126 | 2026-12-09 |
 | T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | planejada | [spec](tarefas/T-88.md) |  | 2026-12-09 |
-| T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | em-revisao | [spec](tarefas/T-89.md) | #131 | 2026-12-09 |
+| T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | planejada | [spec](tarefas/T-89.md) | #131 | 2026-12-09 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | planejada | [spec](tarefas/T-90.md) | #107 | 2026-12-09 |
 | T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | planejada | [spec](tarefas/T-91.md) | #106 | 2026-12-09 |
 | T-92 | N-60: Fluxo previsto de entradas e saídas | feat | 5 | dificil | backlog | [spec](tarefas/T-92.md) |  | 2026-12-07 |
@@ -150,5 +150,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-139 | Orçamento: tirar a opção US$ da moeda | decisao | 2 | dificil | concluida | [spec](tarefas/T-139.md) | #124 | 2026-12-09 |
 | T-140 | Dólar em lugar nenhum: retirar o suporte a US$ (ordem do desenvolvedor, 09/12) | feat | 2 | dificil | planejada | [spec](tarefas/T-140.md) |  | 2026-12-09 |
 | T-141 | Testes de tela e permissões em fila única no GitHub (sem colisão entre PRs) | infra | 0 | dificil | planejada | [spec](tarefas/T-141.md) |  | 2026-12-09 |
-| T-142 | Auditoria das regras de negócio: regra, fonte, código e teste (o que é claro, o que é provisório, o que depende da Fernanda) | pesquisa | 0 | muito-complexa | em-andamento | [spec](tarefas/T-142.md) |  | 2026-12-09 |
+| T-142 | Auditoria das regras de negócio: regra, fonte, código e teste (o que é claro, o que é provisório, o que depende da Fernanda) | pesquisa | 0 | muito-complexa | concluida | [spec](tarefas/T-142.md) |  | 2026-12-09 |
 <!-- tabela:fim -->
