@@ -886,6 +886,54 @@ export type Database = {
           },
         ]
       }
+      erros_sistema: {
+        Row: {
+          codigo: string | null
+          criado_em: string
+          id: string
+          mensagem: string
+          navegador: string | null
+          origem: string
+          pessoa_id: string
+          pilha: string | null
+          rota: string | null
+          versao: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          codigo?: string | null
+          criado_em?: string
+          id?: string
+          mensagem: string
+          navegador?: string | null
+          origem: string
+          pessoa_id: string
+          pilha?: string | null
+          rota?: string | null
+          versao?: string | null
+        }
+        Update: {
+          codigo?: string | null
+          criado_em?: string
+          id?: string
+          mensagem?: string
+          navegador?: string | null
+          origem?: string
+          pessoa_id?: string
+          pilha?: string | null
+          rota?: string | null
+          versao?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "erros_sistema_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       externos: {
         Row: {
           atualizado_em: string
@@ -3719,6 +3767,10 @@ export type Database = {
         Args: { p_motivo: string; p_nota_id: string }
         Returns: Json
       }
+      estornar_recebimento: {
+        Args: { p_id: string; p_motivo: string }
+        Returns: Json
+      }
       etapa_dividida: { Args: { p_etapa_id: string }; Returns: boolean }
       executor_principal_da_etapa: {
         Args: { p_etapa_id: string }
@@ -4328,6 +4380,18 @@ export type Database = {
         }
         Returns: Json
       }
+      registrar_erro: {
+        Args: {
+          p_codigo?: string
+          p_mensagem: string
+          p_navegador?: string
+          p_origem: string
+          p_pilha?: string
+          p_rota: string
+          p_versao?: string
+        }
+        Returns: undefined
+      }
       registrar_evento: {
         Args: {
           p_parte_id: string
@@ -4340,6 +4404,15 @@ export type Database = {
           p_job_ids: string[]
           p_texto?: string
           p_tipo: Database["public"]["Enums"]["pendencia_faturamento"]
+        }
+        Returns: Json
+      }
+      registrar_recebimentos: {
+        Args: {
+          p_cotacao?: number
+          p_data: string
+          p_forma: string
+          p_itens: Json
         }
         Returns: Json
       }

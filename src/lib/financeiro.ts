@@ -1,0 +1,240 @@
+import type { PostgrestError } from '@supabase/supabase-js'
+import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
+import { type DataISO, dataDeInstante } from '@/domain/diasUteis'
+import { deNumericBanco, ehMoeda } from '@/domain/dinheiro'
+import {
+  type LinhaNota,
+  type LinhaRecebimento,
+  type LinhaVinculoNota,
+  type NotaDoJob,
+  notaDoJob,
+} from '@/domain/financeiro-leitura'
+import { condicaoDoJob, type EntradaJobDoReceber } from '@/domain/recebimentos'
+import { useCondicoesPagamento } from './clientes'
+import { supabase } from './supabase'
+
+// Leitura do financeiro do cliente (T-87, parte B): recebimentos e notas em vigor por job, e os jobs ativos com o que as
+// listas da aba Financeiro e o Arquivo precisam. Só leitura; a permissão é a RLS (coordenação, comercial e financeiro).
+// Nenhuma regra fica aqui: saldo, situação, filtros e a montagem segura por job estão em src/domain/.
+//
+// O RECEBIDO É DO JOB, não da nota: lê-se `recebimentos` por `job_id`. O pagamento ligado a uma nota estornada não passa
+// para a nota nova (T-86, revisão da parte B), então contar pela nota deixaria a nota nova com R$ 0 recebido.
+
+const PAGINA = 1000
+const LOTE_DE_IDS = 100
+const PAGINA_DE_JOBS = 100
+
+type Pagina<T> = PromiseLike<{ data: T[] | null; error: PostgrestError | null }>
+
+/** Lê todas as linhas de uma consulta, em páginas (o servidor devolve no máximo 1000 por vez). A consulta precisa ordenar. */
+async function todasAsLinhas<T>(consulta: (de: number, ate: number) => Pagina<T>): Promise<T[]> {
+  const todas: T[] = []
+  for (let de = 0; ; de += PAGINA) {
+    const { data, error } = await consulta(de, de + PAGINA - 1)
+    if (error) throw error
+    todas.push(...(data ?? []))
+    if ((data ?? []).length < PAGINA) return todas
+  }
+}
+
+function emLotes<T>(itens: readonly T[], tamanho = LOTE_DE_IDS): T[][] {
+  const lotes: T[][] = []
+  for (let i = 0; i < itens.length; i += tamanho) lotes.push(itens.slice(i, i + tamanho))
+  return lotes
+}
+
+/** Linha de `recebimentos` como o financeiro a lê (as estornadas vêm, com `estornado_em`; as regras as ignoram). */
+export interface RecebimentoLido extends LinhaRecebimento {
+  job_id: string
+  data: DataISO
+  forma_pagamento: string
+  cotacao: number | string | null
+  valor_brl: number | string | null
+  documento_fiscal_id: string | null
+  motivo_estorno: string | null
+  criado_em: string
+}
+
+export interface FinanceiroDoJob {
+  /** Todos os recebimentos do job, da data mais recente para a mais antiga (inclui os estornados). */
+  recebimentos: RecebimentoLido[]
+  /** Nota ou invoice em vigor do job (a mais recente); nulo = sem nota. */
+  nota: NotaDoJob | null
+}
+
+const COLUNAS_DO_RECEBIMENTO =
+  'id, job_id, valor, moeda, data, forma_pagamento, cotacao, valor_brl, documento_fiscal_id, estornado_em, motivo_estorno, criado_em'
+const COLUNAS_DA_NOTA = 'id, tipo, numero, emissao, vencimento, valor, moeda, criado_em, estornado_em'
+
+/**
+ * Recebimentos e nota em vigor de cada job dado. Todo job pedido volta no mapa, mesmo sem nada (recebimentos vazios,
+ * sem nota). Os recebimentos vêm por `job_id`, nunca pela nota.
+ */
+export async function lerFinanceiroDosJobs(jobIds: readonly string[]): Promise<Map<string, FinanceiroDoJob>> {
+  const porJob = new Map<string, FinanceiroDoJob>()
+  for (const id of jobIds) porJob.set(id, { recebimentos: [], nota: null })
+
+  for (const lote of emLotes([...new Set(jobIds)])) {
+    const recebimentos = await todasAsLinhas<RecebimentoLido>(
+      (de, ate) =>
+        supabase
+          .from('recebimentos')
+          .select(COLUNAS_DO_RECEBIMENTO)
+          .in('job_id', lote)
+          .order('id')
+          .range(de, ate) as unknown as Pagina<RecebimentoLido>,
+    )
+    for (const r of recebimentos) porJob.get(r.job_id)?.recebimentos.push(r)
+
+    const vinculos = await todasAsLinhas<LinhaVinculoNota>(
+      (de, ate) =>
+        supabase
+          .from('documento_fiscal_jobs')
+          .select('documento_fiscal_id, job_id')
+          .in('job_id', lote)
+          .order('id')
+          .range(de, ate) as unknown as Pagina<LinhaVinculoNota>,
+    )
+    const idsDasNotas = [...new Set(vinculos.map((v) => v.documento_fiscal_id))]
+    const notas: LinhaNota[] = []
+    for (const loteDeNotas of emLotes(idsDasNotas)) {
+      const { data, error } = await supabase
+        .from('documentos_fiscais')
+        .select(COLUNAS_DA_NOTA)
+        .in('id', loteDeNotas)
+        .is('estornado_em', null)
+      if (error) throw error
+      notas.push(...(data as unknown as LinhaNota[]))
+    }
+    for (const id of lote) {
+      const atual = porJob.get(id)
+      if (atual)
+        atual.nota = notaDoJob(
+          vinculos.filter((v) => v.job_id === id),
+          notas,
+        )
+    }
+  }
+
+  for (const f of porJob.values()) f.recebimentos.sort((a, b) => b.data.localeCompare(a.data))
+  return porJob
+}
+
+// ---------------------------------------------------------------------------
+// Jobs ativos para as listas do financeiro
+
+// Valor, moeda, condição, documento fiscal e tipo do cliente vêm da cópia congelada na aprovação (como o Arquivo lê).
+const SELECAO_JOB_FINANCEIRO =
+  'id, numero, aprovado_em, liberado_em, valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
+  'condicao_pagamento:orcamento_aprovado->orcamento->>condicao_pagamento, ' +
+  'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
+  'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
+  'cliente_tipo:orcamento_aprovado->cliente->>tipo, orcamentos(cliente_id, numero, numero_legado)'
+
+interface LinhaDoJobFinanceiro {
+  id: string
+  numero: number | null
+  aprovado_em: string
+  liberado_em: string | null
+  valor: string | null
+  moeda: string | null
+  condicao_pagamento: string | null
+  condicao_dias: string | null
+  documento_fiscal: string | null
+  cliente_tipo: string | null
+  orcamentos: { cliente_id: string | null; numero: number | null; numero_legado: string | null }
+}
+
+/** O job como a lista o mostra, com o que a tela precisa para o rótulo (número do pedido, cliente) e o recebimento lido. */
+export interface JobDoFinanceiro {
+  entrada: EntradaJobDoReceber
+  numero: number | null
+  orcamentoNumero: number | null
+  numeroLegado: string | null
+  aprovadoEm: string
+  /** Recebimentos do job, com forma, cotação e estorno, para a janela do financeiro do job. */
+  recebimentos: RecebimentoLido[]
+  /** Nota em vigor, com número, emissão e vencimento. */
+  nota: NotaDoJob | null
+}
+
+interface JobBruto {
+  linha: LinhaDoJobFinanceiro
+  financeiro: FinanceiroDoJob
+}
+
+/**
+ * Jobs aprovados e ativos (sem cancelamento nem aprovação desfeita) com valor gravado, e o recebimento e a nota de cada
+ * um. Job sem valor na cópia congelada fica de fora (não há o que cobrar). Sob a chave `jobs`: registrar, estornar ou
+ * emitir nota em qualquer tela relê.
+ */
+export function useJobsDoFinanceiro() {
+  const brutos = useQuery({
+    queryKey: ['jobs', 'financeiro'],
+    queryFn: async (): Promise<JobBruto[]> => {
+      const linhas: LinhaDoJobFinanceiro[] = []
+      for (let de = 0; ; de += PAGINA_DE_JOBS) {
+        const { data, error } = await supabase
+          .from('jobs')
+          .select(SELECAO_JOB_FINANCEIRO)
+          .is('aprovacao_desfeita_em', null)
+          .is('cancelado_em', null)
+          .order('id')
+          .range(de, de + PAGINA_DE_JOBS - 1)
+        if (error) throw error
+        linhas.push(...(data as unknown as LinhaDoJobFinanceiro[]))
+        if (data.length < PAGINA_DE_JOBS) break
+      }
+      const comValor = linhas.filter((l) => l.valor !== null && ehMoeda(l.moeda))
+      const financeiro = await lerFinanceiroDosJobs(comValor.map((l) => l.id))
+      return comValor.map((linha) => ({ linha, financeiro: financeiro.get(linha.id) as FinanceiroDoJob }))
+    },
+  })
+  const condicoes = useCondicoesPagamento()
+
+  const jobs = useMemo((): JobDoFinanceiro[] | undefined => {
+    if (!brutos.data || !condicoes.data) return undefined
+    const porCodigo = new Map(condicoes.data.map((c) => [c.codigo, c]))
+    return brutos.data.flatMap(({ linha: l, financeiro }): JobDoFinanceiro[] => {
+      const moeda = l.moeda
+      const clienteId = l.orcamentos.cliente_id
+      const valor = deNumericBanco(l.valor, 2)
+      if (!ehMoeda(moeda) || valor === null || clienteId === null) return []
+      return [
+        {
+          entrada: {
+            id: l.id,
+            clienteId,
+            notaId: financeiro.nota?.id ?? null,
+            ativo: true,
+            total: { centavos: valor, moeda },
+            condicao: condicaoDoJob(
+              l.condicao_pagamento,
+              l.condicao_dias === null ? null : Number(l.condicao_dias),
+              porCodigo,
+            ),
+            documentoFiscal:
+              l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
+            clientePessoaFisica: l.cliente_tipo === 'pf',
+            liberadoEm: l.liberado_em === null ? null : dataDeInstante(l.liberado_em),
+            nota: financeiro.nota ? { vencimento: financeiro.nota.vencimento as DataISO | null } : null,
+            recebimentos: financeiro.recebimentos,
+          },
+          numero: l.numero,
+          orcamentoNumero: l.orcamentos.numero,
+          numeroLegado: l.orcamentos.numero_legado,
+          aprovadoEm: l.aprovado_em,
+          recebimentos: financeiro.recebimentos,
+          nota: financeiro.nota,
+        },
+      ]
+    })
+  }, [brutos.data, condicoes.data])
+
+  return {
+    jobs,
+    isLoading: brutos.isLoading || condicoes.isLoading,
+    error: brutos.error ?? condicoes.error,
+  }
+}

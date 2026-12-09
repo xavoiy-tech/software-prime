@@ -30,6 +30,13 @@ describe('limparTexto', () => {
     ['chave do projeto', "chave 'sb_secret_Ab12Cd34' recusada", 'Ab12'],
     ['texto entre aspas', 'invalid input syntax for type numeric: "Fulano de Tal"', 'Fulano'],
     ['texto entre apóstrofos', "can't find 'Maria D'Exemplo' here", 'Maria'],
+    ['aspas dentro de aspas', 'valor inválido: "Empresa "Alfa" Ltda"', 'Alfa'],
+    ['aspas dentro de aspas, só o começo', 'valor inválido: "Empresa "Alfa Ltda', 'Alfa'],
+    ['aspas sem fechar', 'valor inválido: "Fulano de Tal', 'Fulano'],
+    ['dois textos entre aspas', 'campo "Fulano" e "Beltrano" juntos', 'Beltrano'],
+    ['aspas curvas dentro de aspas curvas', 'valor “Empresa “Alfa” Ltda” recusado', 'Alfa'],
+    ['aspas curvas sem fechar', 'valor “Fulano de Tal recusado', 'Fulano'],
+    ['crase dentro de crase', 'valor `Empresa `Alfa` Ltda`', 'Alfa'],
     ['consulta do endereço', 'GET https://x.exemplo.co/rest/v1/clientes?nome=eq.Fulano falhou', 'Fulano'],
     ['âncora do endereço', 'em /orcamentos#cliente=Fulano', 'Fulano'],
     ['linha do banco', 'new row\nFailing row contains (1, Fulano de Tal, 99).', 'Fulano'],
@@ -37,6 +44,13 @@ describe('limparTexto', () => {
     ['chave repetida cortada', 'Key (cpf)=(Fulano', 'Fulano'],
   ])('apaga %s', (_nome, texto, proibido) => {
     expect(limparTexto(texto)).not.toContain(proibido)
+  })
+
+  it('vários nomes técnicos entre aspas ficam; mistura com texto digitado sai', () => {
+    expect(limparTexto('column "ordem_check" of relation "orcamento_itens"')).toBe(
+      'column "ordem_check" of relation "orcamento_itens"',
+    )
+    expect(limparTexto('"ordem_check" e "Maria Souza"')).not.toContain('ordem_check')
   })
 
   it('mantém o nome técnico da restrição e a parte útil da mensagem', () => {

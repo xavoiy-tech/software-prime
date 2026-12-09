@@ -74,6 +74,10 @@ const SEM_AUDITORIA = [
   // mudança do prazo em si é auditada em jobs; ninguém grava direto pelo app. A T-74 (resposta a pedido altera
   // linhas) reavalia auditar.
   'prazo_historico',
+  // Histórico só de inserção (docs/14 §14; T-10 B): cada linha é uma falha vista no navegador, com quem, quando e a
+  // versão; ninguém altera nem apaga (sem grant) e ninguém grava direto (só registrar_erro). O texto já vem limpo de
+  // dado de pessoa; auditar cada falha só duplicaria o registro.
+  'erros_sistema',
 ]
 // Tabelas com dados bancários, Pix, CPF/CNPJ: auditoria só no modo sem valores (3º argumento true),
 // para esses dados nunca irem para o histórico (AGENTS.md regra 6, docs/14 §14).

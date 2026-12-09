@@ -284,6 +284,15 @@ export const TABELAS = [
     permiteAlterar: NINGUEM,
     soDono: 'coordenacao',
   }),
+  // T-10 B: falhas do sistema. Só a coordenação lê; ninguém insere, altera ou apaga direto (só registrar_erro, que o
+  // caso em funcoes.mjs confere). A linha-testemunha vem do `rls:preparar` (uma falha de teste, texto inventado).
+  base('20261209170000_erros_sistema.sql', {
+    tabela: 'erros_sistema',
+    colunaNula: 'mensagem',
+    leitura: C,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
+  }),
   // T-66: modelos de Word. Coordenação e comercial leem; só a coordenação troca o arquivo (grant só de
   // arquivo_path e nome_arquivo, colunas que aceitam nulo): a alteração de teste põe um caminho fora de "word/",
   // que o check recusa (23514) depois da política. Ninguém insere: as duas linhas nascem na migração.
