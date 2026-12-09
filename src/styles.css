@@ -873,7 +873,11 @@ select.ver-como {
   flex-direction: column;
   align-items: flex-start;
 }
-.orc-grade .orc-idiomas select {
+.orc-grade .orc-idioma {
+  flex-wrap: wrap;
+}
+.orc-grade .orc-idiomas select,
+.orc-grade .orc-idiomas input.orc-somente {
   width: var(--orc-medio);
   max-width: 100%;
 }
