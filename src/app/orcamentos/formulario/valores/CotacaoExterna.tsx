@@ -94,8 +94,11 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
   const { estado, alterar, calculo, cadastros, somenteLeitura, registrarCampo } = useFormularioOrcamento()
   const { externos } = useFornecedoresDoOrcamento()
   const idUnidade = useId()
-  const moedaDoCampo = estado.orc.itens[n]?.destinos[k]?.cotacao?.fornecedorMoeda ?? estado.orc.moeda
-  const usdVisto = useMoedaRetirada(moedaDoCampo, MOEDAS_DO_FORNECEDOR)
+  // T-139: o US$ fica na lista se a cotação ou o orçamento já o têm (cotação nova em orçamento antigo nasce em US$).
+  const usdVisto = useMoedaRetirada(
+    [estado.orc.itens[n]?.destinos[k]?.cotacao?.fornecedorMoeda ?? null, estado.orc.moeda],
+    MOEDAS_DO_FORNECEDOR,
+  )
   const it = estado.orc.itens[n]
   const d = it?.destinos[k]
   if (!it || !d) return null

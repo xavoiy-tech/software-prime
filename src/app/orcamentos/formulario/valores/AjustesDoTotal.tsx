@@ -32,7 +32,7 @@ export function AjustesDoTotal() {
   const orc = estado.orc
   const moeda = orc.moeda
   // T-139: o US$ não é mais oferecido; só aparece (com o R$) no orçamento que já está em US$.
-  const moedasDoCampo = moedasParaEscolha(MOEDAS_DO_CLIENTE, useMoedaRetirada(moeda, MOEDAS_DO_CLIENTE))
+  const moedasDoCampo = moedasParaEscolha(MOEDAS_DO_CLIENTE, useMoedaRetirada([moeda], MOEDAS_DO_CLIENTE))
   const a = ajustesDoTotal(estado, calculo, cadastros.cliente)
 
   const temDesconto = (orc.descontoPct ?? 0) > 0 || (orc.descontoValor ?? 0) > 0

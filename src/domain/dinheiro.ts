@@ -40,6 +40,14 @@ export function moedasParaEscolha(oferecidas: readonly Moeda[], gravada: Moeda |
   return MOEDAS.filter((m) => oferecidas.includes(m) || m === gravada)
 }
 
+/**
+ * A moeda retirada que algum dos valores abertos já tem (ex.: a da cotação e a do orçamento): é a que fica na lista.
+ * Sem nenhuma, `null`.
+ */
+export function moedaRetiradaEntre(valores: readonly (Moeda | null)[], oferecidas: readonly Moeda[]): Moeda | null {
+  return valores.find((m): m is Moeda => m !== null && !oferecidas.includes(m)) ?? null
+}
+
 /** Lista com uma única opção não aparece (docs/09 princípio 1: na dúvida, mostre menos). */
 export function mostraEscolhaDeMoeda(opcoes: readonly Moeda[]): boolean {
   return opcoes.length > 1

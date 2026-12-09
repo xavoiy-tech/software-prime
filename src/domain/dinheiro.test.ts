@@ -14,6 +14,7 @@ import {
   MOEDAS_DO_CLIENTE,
   MOEDAS_DO_FORNECEDOR,
   type MotivoValorInvalido,
+  moedaRetiradaEntre,
   moedasParaEscolha,
   mostraEscolhaDeMoeda,
   multiplicarPreco,
@@ -56,6 +57,21 @@ describe('moedas', () => {
     expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, null)).toEqual(['BRL', 'EUR', 'CAD'])
     expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, 'USD')).toEqual(['BRL', 'USD', 'EUR', 'CAD'])
     expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, 'EUR')).toEqual(['BRL', 'EUR', 'CAD'])
+  })
+
+  it('a moeda retirada que fica na lista é a da cotação ou, se for outra, a do orçamento', () => {
+    expect(moedaRetiradaEntre(['USD', 'BRL'], MOEDAS_DO_FORNECEDOR)).toBe('USD')
+    // orçamento antigo em US$ com cotação gravada em € ou R$: o US$ continua na lista do fornecedor
+    expect(moedaRetiradaEntre(['EUR', 'USD'], MOEDAS_DO_FORNECEDOR)).toBe('USD')
+    expect(moedaRetiradaEntre(['BRL', 'USD'], MOEDAS_DO_FORNECEDOR)).toBe('USD')
+    expect(moedaRetiradaEntre(['EUR', 'BRL'], MOEDAS_DO_FORNECEDOR)).toBeNull()
+    expect(moedaRetiradaEntre([null, null], MOEDAS_DO_FORNECEDOR)).toBeNull()
+    expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, moedaRetiradaEntre(['EUR', 'USD'], MOEDAS_DO_FORNECEDOR))).toEqual([
+      'BRL',
+      'USD',
+      'EUR',
+      'CAD',
+    ])
   })
 
   it('lista com uma única opção não aparece', () => {
