@@ -9,11 +9,13 @@ import {
   dividirEmParcelas,
   faltaNotaDeParcela,
   lerParcelas,
+  MAX_DIAS_DA_PARCELA,
   MAX_PARCELAS,
   MOEDA_DAS_PARCELAS,
   MSG_PARCELAS,
   modosDeEmissao,
   msgSomaDasParcelas,
+  naoAntesDaEmissao,
   type Parcela,
   parcelasEfetivas,
   parcelasPadrao,
@@ -26,6 +28,7 @@ import {
   textoDasParcelas,
   vencimentoDaParcela,
   vencimentoGravadoDaNotaUnica,
+  vencimentoSugeridoDaParcela,
   vencimentosDaNotaUnica,
 } from './parcelas'
 
@@ -105,7 +108,7 @@ describe('vencimentoDaParcela (dias corridos, próximo dia útil; P-03)', () => 
   it('"fora o mês": fim do mês da data-base + dias', () => {
     const foraOMes: RegraDoVencimento = { ...entrega, foraOMes: true }
     expect(vencimentoDaParcela('2026-11-10', 30, foraOMes, cal)).toBe('2026-12-30')
-    // sem dias, vale 30
+    // 0 dias em "fora o mês" vale 30 (P-03, como `vencimentoCliente`)
     expect(vencimentoDaParcela('2026-11-10', 0, foraOMes, cal)).toBe('2026-12-30')
   })
   it('cliente mensal com base "entrega": fim do mês da entrega + dias', () => {
@@ -117,6 +120,28 @@ describe('vencimentoDaParcela (dias corridos, próximo dia útil; P-03)', () => 
     // 10/12 + 30 = 09/01/2027 (sábado) → 11/01/2027
     const mensal: RegraDoVencimento = { modo: 'mensal', foraOMes: true, base: 'nota' }
     expect(vencimentoDaParcela('2026-12-10', 30, mensal, cal)).toBe('2027-01-11')
+    // 0 dias no mensal vale 30 (P-03, como `previsaoRecebimento`)
+    expect(vencimentoDaParcela('2026-12-10', 0, mensal, cal)).toBe('2027-01-11')
+  })
+  it('sem "fora o mês" e fora do mensal, 0 dias vence na própria data-base (em dia útil)', () => {
+    expect(vencimentoDaParcela('2026-12-07', 0, entrega, cal)).toBe('2026-12-07')
+    expect(vencimentoDaParcela('2026-12-05', 0, entrega, cal)).toBe('2026-12-07')
+  })
+  it('feriado extra cadastrado pela coordenação também conta', () => {
+    // 05/12 + 30 = 04/01/2027 (segunda), feriado extra → terça 05/01/2027
+    const comExtra = criarCalendario([{ data: '2027-01-04', nome: 'Feriado municipal' }])
+    expect(vencimentoDaParcela('2026-12-05', 30, entrega, cal)).toBe('2027-01-04')
+    expect(vencimentoDaParcela('2026-12-05', 30, entrega, comExtra)).toBe('2027-01-05')
+  })
+  it('base "nota" com nota por parcela: cada parcela conta da sua própria nota (P-45)', () => {
+    // "30/60": nota da 2ª emitida em 04/01/2027 → 04/01 + 60 = 05/03/2027
+    const dataBase = dataBaseDoVencimento({
+      base: 'nota',
+      liberadoEm: '2026-12-05',
+      emissaoNota: '2027-01-04',
+      semEmissao: false,
+    })
+    expect(vencimentoDaParcela(dataBase, 60, { ...entrega, base: 'nota' }, cal)).toBe('2027-03-05')
   })
   it('sem data-base, sem vencimento', () => {
     expect(vencimentoDaParcela(null, 30, entrega, cal)).toBeNull()
@@ -124,6 +149,40 @@ describe('vencimentoDaParcela (dias corridos, próximo dia útil; P-03)', () => 
   it('dias negativos ou quebrados lançam erro', () => {
     expect(() => vencimentoDaParcela('2026-12-05', -1, entrega, cal)).toThrow()
     expect(() => vencimentoDaParcela('2026-12-05', 1.5, entrega, cal)).toThrow()
+  })
+})
+
+describe('vencimento sugerido nunca antes da emissão (P-44)', () => {
+  // R$ 3.000,00 em "30/60/90", liberado em 05/12/2026: pelas contas, 04/01, 03/02 e 05/03/2027
+  const parcelas = parcelasPadrao(300000, d306090)
+
+  it('nota única emitida em 10/03/2027: todas sugerem a própria emissão', () => {
+    expect(vencimentosDaNotaUnica(parcelas, '2026-12-05', entrega, '2027-03-10', cal)).toEqual([
+      '2027-03-10',
+      '2027-03-10',
+      '2027-03-10',
+    ])
+    expect(vencimentoGravadoDaNotaUnica(parcelas, '2026-12-05', entrega, '2027-03-10', cal)).toBe('2027-03-10')
+  })
+  it('só as parcelas que ficariam antes da emissão mudam', () => {
+    expect(vencimentosDaNotaUnica(parcelas, '2026-12-05', entrega, '2027-02-10', cal)).toEqual([
+      '2027-02-10',
+      '2027-02-10',
+      '2027-03-05',
+    ])
+  })
+  it('emissão em sábado: sugere o próximo dia útil', () => {
+    // 13/03/2027 é sábado → segunda 15/03/2027
+    expect(vencimentoGravadoDaNotaUnica(parcelas, '2026-12-05', entrega, '2027-03-13', cal)).toBe('2027-03-15')
+  })
+  it('nota da 1ª parcela emitida depois do vencimento calculado', () => {
+    expect(vencimentoSugeridoDaParcela('2026-12-05', 30, entrega, '2027-01-20', cal)).toBe('2027-01-20')
+    expect(vencimentoSugeridoDaParcela('2026-12-05', 30, entrega, '2026-12-07', cal)).toBe('2027-01-04')
+  })
+  it('sem vencimento ou sem emissão, fica o calculado', () => {
+    expect(naoAntesDaEmissao(null, '2027-03-10', cal)).toBeNull()
+    expect(naoAntesDaEmissao('2027-01-04', null, cal)).toBe('2027-01-04')
+    expect(naoAntesDaEmissao('2027-01-04', '2027-01-04', cal)).toBe('2027-01-04')
   })
 })
 
@@ -247,10 +306,13 @@ describe('lerParcelas', () => {
   })
   it('valor vazio, inválido ou com mais de 2 casas é recusado (sem conferir a soma)', () => {
     expect(lerParcelas([linha('30', '')], 300000, d3060)).toEqual({ ok: false, mensagens: [MSG_PARCELAS.valor] })
-    expect(lerParcelas([linha('30', 'abc')], 300000, d3060)).toEqual({ ok: false, mensagens: ['Valor inválido'] })
+    expect(lerParcelas([linha('30', 'abc')], 300000, d3060)).toEqual({
+      ok: false,
+      mensagens: [MSG_PARCELAS.valorInvalido],
+    })
     expect(lerParcelas([linha('30', '3.000,005')], 300000, d3060)).toEqual({
       ok: false,
-      mensagens: ['Use no máximo 2 casas decimais'],
+      mensagens: [MSG_PARCELAS.casas],
     })
   })
   it('junta erros diferentes, sem repetir', () => {
@@ -342,26 +404,29 @@ describe('parcelasSemNota e modosDeEmissao (P-09, P-11)', () => {
 })
 
 describe('nota única com parcelas (P-10, P-15)', () => {
-  // R$ 1.000,00 em "30/60/90", liberado em 05/12/2026
+  // R$ 1.000,00 em "30/60/90", liberado em 05/12/2026, nota emitida em 07/12/2026
   const parcelas = parcelasPadrao(100000, d306090)
+  const EMISSAO = '2026-12-07'
 
   it('cada parcela vence na data-base + os seus dias', () => {
-    expect(vencimentosDaNotaUnica(parcelas, '2026-12-05', entrega, cal)).toEqual([
+    expect(vencimentosDaNotaUnica(parcelas, '2026-12-05', entrega, EMISSAO, cal)).toEqual([
       '2027-01-04',
       '2027-02-03',
       '2027-03-05',
     ])
   })
   it('a nota guarda o vencimento da última parcela', () => {
-    expect(vencimentoGravadoDaNotaUnica(parcelas, '2026-12-05', entrega, cal)).toBe('2027-03-05')
-    expect(vencimentoGravadoDaNotaUnica([parcelas[2], parcelas[0]], '2026-12-05', entrega, cal)).toBe('2027-03-05')
-    expect(vencimentoGravadoDaNotaUnica([], '2026-12-05', entrega, cal)).toBeNull()
+    expect(vencimentoGravadoDaNotaUnica(parcelas, '2026-12-05', entrega, EMISSAO, cal)).toBe('2027-03-05')
+    expect(vencimentoGravadoDaNotaUnica([parcelas[2], parcelas[0]], '2026-12-05', entrega, EMISSAO, cal)).toBe(
+      '2027-03-05',
+    )
+    expect(vencimentoGravadoDaNotaUnica([], '2026-12-05', entrega, EMISSAO, cal)).toBeNull()
   })
   it('sem data-base, sem vencimento', () => {
-    expect(vencimentosDaNotaUnica(parcelas, null, entrega, cal)).toEqual([null, null, null])
+    expect(vencimentosDaNotaUnica(parcelas, null, entrega, null, cal)).toEqual([null, null, null])
   })
   it('texto da descrição com valores e datas no formato brasileiro', () => {
-    const vencimentos = vencimentosDaNotaUnica(parcelas, '2026-12-05', entrega, cal)
+    const vencimentos = vencimentosDaNotaUnica(parcelas, '2026-12-05', entrega, EMISSAO, cal)
     expect(semNbsp(textoDasParcelas(parcelas, vencimentos))).toBe(
       'Parcelas: 1ª R$ 333,33, vence 04/01/2027; 2ª R$ 333,33, vence 03/02/2027; 3ª R$ 333,34, vence 05/03/2027',
     )
@@ -447,5 +512,30 @@ describe('situacaoDaCobranca (P-11, P-12, P-17)', () => {
   it('tudo pago: Pago', () => {
     const notas = [{ parcelaNumero: null }]
     expect(situacaoDaCobranca({ ...base, notas, pagoCentavos: 300000, hoje: '2027-04-01' })).toBe('Pago')
+  })
+  it('trabalho sem cobrança (sem parcela): sem situação (P-43)', () => {
+    expect(situacaoDaCobranca({ ...base, parcelas: [], vencimentos: [], notas: [] })).toBeNull()
+  })
+})
+
+describe('frases de erro', () => {
+  const linha = (diasTexto: string, valorTexto: string) => ({ diasTexto, valorTexto })
+
+  it(`prazo acima de ${MAX_DIAS_DA_PARCELA} dias tem frase própria`, () => {
+    expect(lerParcelas([linha('10000', '3.000,00')], 300000, d3060)).toEqual({
+      ok: false,
+      mensagens: [MSG_PARCELAS.diasDemais],
+    })
+    expect(MSG_PARCELAS.diasDemais).toBe('Os dias de cada parcela vão até 9999.')
+    expect(lerParcelas([linha('9999', '3.000,00')], 300000, d3060).ok).toBe(true)
+  })
+  it('valor grande demais tem frase própria', () => {
+    expect(lerParcelas([linha('30', '1.000.000.000.000,00')], 300000, d3060)).toEqual({
+      ok: false,
+      mensagens: [MSG_PARCELAS.valorGrande],
+    })
+  })
+  it('todas terminam com ponto final', () => {
+    for (const frase of [...Object.values(MSG_PARCELAS), msgSomaDasParcelas(1, 2)]) expect(frase).toMatch(/\.$/)
   })
 })

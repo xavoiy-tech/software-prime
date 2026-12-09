@@ -11,7 +11,7 @@
  * usar estas funções na parte B3, depois da T-140 parte 2.
  */
 
-import { type Calendario, type DataISO, validarData } from './diasUteis'
+import { type Calendario, type DataISO, ehDiaUtil, proximoDiaUtil, validarData } from './diasUteis'
 import { type Centavos, lerDecimalBR, type Moeda, ValorInvalido } from './dinheiro'
 import type { Perfil } from './equipe'
 import { type CondicaoCobranca, vencimentoCliente } from './financeiro'
@@ -50,6 +50,9 @@ export interface EntradaDataBase {
 /**
  * Data de onde a contagem parte. Sem a data (não liberado, ou base "nota" sem nota emitida) → `null`.
  * Provisório P-04: pessoa física e "sem emissão" contam sempre da liberação (não há nota).
+ * Provisório P-45: base "nota" com uma nota por parcela: cada parcela conta da emissão da **sua própria** nota
+ * (`emissaoNota` = a nota daquela parcela), com os dias da parcela (30/60/90 são cumulativos). Ex.: "30/60",
+ * nota da 2ª emitida em 04/01/2027 → vence em 05/03/2027 (04/01 + 60).
  */
 export function dataBaseDoVencimento({ base, liberadoEm, emissaoNota, semEmissao }: EntradaDataBase): DataISO | null {
   const data = semEmissao || base === 'entrega' ? liberadoEm : emissaoNota
@@ -65,9 +68,10 @@ export interface RegraDoVencimento {
 
 /**
  * Vencimento de uma parcela: data-base + dias corridos, passando ao próximo dia útil (`vencimentoCliente`).
- * Provisório P-03: "fora o mês" = fim do mês da data-base + dias (sem dias, 30). Cliente mensal: com base
- * "entrega", fim do mês da entrega + dias (sem dias, 30); com base "nota", emissão + dias.
- * Sem data-base → `null`.
+ * Provisório P-03: "fora o mês" = fim do mês da data-base + dias. Cliente mensal: com base "entrega", fim do mês
+ * da entrega + dias; com base "nota", emissão + dias. Em "fora o mês" e no mensal, **0 dias vale 30** (mesma regra
+ * de `vencimentoCliente` e de `previsaoRecebimento`, T-49 pergunta 7: "0 ou vazio vale 30"); fora deles, 0 dias
+ * vence na própria data-base. Sem data-base → `null`.
  */
 export function vencimentoDaParcela(
   dataBase: DataISO | null,
@@ -77,7 +81,33 @@ export function vencimentoDaParcela(
 ): DataISO | null {
   if (!Number.isInteger(dias) || dias < 0) throw new RangeError(`Dias da parcela inválidos: ${dias}`)
   const contaDoFimDoMes = modo === 'mensal' ? base === 'entrega' : foraOMes
-  return vencimentoCliente(dataBase, { dias, foraOMes: contaDoFimDoMes }, cal)
+  const diasQueValem = modo === 'mensal' && dias === 0 ? 30 : dias
+  return vencimentoCliente(dataBase, { dias: diasQueValem, foraOMes: contaDoFimDoMes }, cal)
+}
+
+/**
+ * Provisório P-44: o vencimento **sugerido** nunca fica antes da emissão da nota (nota emitida com atraso): se o
+ * calculado for anterior, sugere a própria emissão, levada ao próximo dia útil. O financeiro continua podendo
+ * mudar a data ao emitir. Sem emissão ou sem vencimento, devolve o calculado.
+ */
+export function naoAntesDaEmissao(
+  vencimento: DataISO | null,
+  emissao: DataISO | null,
+  cal: Calendario,
+): DataISO | null {
+  if (vencimento === null || emissao === null || vencimento >= validarData(emissao)) return vencimento
+  return ehDiaUtil(emissao, cal) ? emissao : proximoDiaUtil(emissao, cal)
+}
+
+/** Vencimento sugerido da parcela ao emitir a nota: `vencimentoDaParcela` e depois P-44. */
+export function vencimentoSugeridoDaParcela(
+  dataBase: DataISO | null,
+  dias: number,
+  regra: RegraDoVencimento,
+  emissao: DataISO | null,
+  cal: Calendario,
+): DataISO | null {
+  return naoAntesDaEmissao(vencimentoDaParcela(dataBase, dias, regra, cal), emissao, cal)
 }
 
 // ---------------------------------------------------------------------------
@@ -92,6 +122,9 @@ export interface Parcela {
 }
 
 export const MAX_PARCELAS = 12
+
+/** Maior prazo de uma parcela digitada (a parte B2 põe o mesmo limite no banco). */
+export const MAX_DIAS_DA_PARCELA = 9999
 
 /** O que as parcelas precisam saber da condição de pagamento do job e do cliente. */
 export interface CondicaoDasParcelas {
@@ -178,6 +211,10 @@ export const MSG_PARCELAS = {
   crescentes: 'Os dias das parcelas precisam ser crescentes.',
   valor: 'Informe o valor de cada parcela.',
   maiorQueZero: 'O valor de cada parcela precisa ser maior que zero.',
+  diasDemais: `Os dias de cada parcela vão até ${MAX_DIAS_DA_PARCELA}.`,
+  valorInvalido: 'O valor de cada parcela é inválido.',
+  casas: 'Use no máximo 2 casas decimais no valor de cada parcela.',
+  valorGrande: 'O valor de cada parcela é grande demais.',
 } as const
 
 export function msgSomaDasParcelas(soma: Centavos, total: Centavos): string {
@@ -187,7 +224,22 @@ export function msgSomaDasParcelas(soma: Centavos, total: Centavos): string {
 /** `padrao` verdadeiro: a lista veio vazia e vale o padrão da condição (nada a gravar no job). */
 export type LeituraDasParcelas = { ok: true; parcelas: Parcela[]; padrao: boolean } | { ok: false; mensagens: string[] }
 
-const DIAS = /^\d{1,4}$/
+const DIAS = /^\d+$/
+
+/** Dias digitados de uma parcela, ou a mensagem do que está errado. */
+function lerDiasDaParcela(texto: string): { dias: number } | { erro: string } {
+  const limpo = texto.trim()
+  if (!DIAS.test(limpo)) return { erro: MSG_PARCELAS.dias }
+  const dias = Number(limpo)
+  return dias > MAX_DIAS_DA_PARCELA ? { erro: MSG_PARCELAS.diasDemais } : { dias }
+}
+
+const MSG_DO_VALOR: Record<ValorInvalido['motivo'], string> = {
+  formato: MSG_PARCELAS.valorInvalido,
+  casas: MSG_PARCELAS.casas,
+  negativo: MSG_PARCELAS.maiorQueZero,
+  grande: MSG_PARCELAS.valorGrande,
+}
 
 /** Valor digitado de uma parcela, em centavos, ou a mensagem do que está errado. */
 function lerValorDaParcela(texto: string): { valor: Centavos } | { erro: string } {
@@ -197,7 +249,7 @@ function lerValorDaParcela(texto: string): { valor: Centavos } | { erro: string 
     return valor > 0 ? { valor } : { erro: MSG_PARCELAS.maiorQueZero }
   } catch (e) {
     if (!(e instanceof ValorInvalido)) throw e
-    return { erro: e.motivo === 'negativo' ? MSG_PARCELAS.maiorQueZero : e.message }
+    return { erro: MSG_DO_VALOR[e.motivo] }
   }
 }
 
@@ -226,12 +278,12 @@ export function lerParcelas(
   let soma: Centavos = 0
   let todosOsValores = true
   for (const [i, linha] of linhas.entries()) {
-    const diasTexto = linha.diasTexto.trim()
-    const dias = DIAS.test(diasTexto) ? Number(diasTexto) : null
-    if (dias === null) mensagens.add(MSG_PARCELAS.dias)
+    const lidoDias = lerDiasDaParcela(linha.diasTexto)
+    const dias = 'erro' in lidoDias ? null : lidoDias.dias
+    if ('erro' in lidoDias) mensagens.add(lidoDias.erro)
     else {
-      if (anterior !== null && dias <= anterior) mensagens.add(MSG_PARCELAS.crescentes)
-      anterior = dias
+      if (anterior !== null && lidoDias.dias <= anterior) mensagens.add(MSG_PARCELAS.crescentes)
+      anterior = lidoDias.dias
     }
     const lido = lerValorDaParcela(linha.valorTexto)
     if ('erro' in lido) {
@@ -297,28 +349,33 @@ export function modosDeEmissao(parcelas: readonly Parcela[], notas: readonly Not
 }
 
 /**
- * Vencimento de cada parcela de uma nota única, na mesma posição de cada parcela: data-base + dias de cada uma.
- * Provisório P-10: calculado, não digitado.
+ * Vencimento de cada parcela de uma nota única, na mesma posição de cada parcela: data-base + dias de cada uma,
+ * nunca antes da emissão (P-44). Provisório P-10: calculado, não digitado.
  */
 export function vencimentosDaNotaUnica(
   parcelas: readonly Parcela[],
   dataBase: DataISO | null,
   regra: RegraDoVencimento,
+  emissao: DataISO | null,
   cal: Calendario,
 ): (DataISO | null)[] {
-  return parcelas.map((p) => vencimentoDaParcela(dataBase, p.dias, regra, cal))
+  return parcelas.map((p) => vencimentoSugeridoDaParcela(dataBase, p.dias, regra, emissao, cal))
 }
 
-/** Provisório P-10: a nota única guarda o vencimento da última parcela. Sem parcela → `null`. */
+/**
+ * Provisório P-10: a nota única guarda o vencimento da última parcela (nunca antes da emissão, P-44).
+ * Sem parcela → `null`.
+ */
 export function vencimentoGravadoDaNotaUnica(
   parcelas: readonly Parcela[],
   dataBase: DataISO | null,
   regra: RegraDoVencimento,
+  emissao: DataISO | null,
   cal: Calendario,
 ): DataISO | null {
   const ordenadas = emOrdem(parcelas)
   if (ordenadas.length === 0) return null
-  return vencimentoDaParcela(dataBase, ordenadas[ordenadas.length - 1].dias, regra, cal)
+  return vencimentoSugeridoDaParcela(dataBase, ordenadas[ordenadas.length - 1].dias, regra, emissao, cal)
 }
 
 /**
@@ -426,9 +483,17 @@ export type SituacaoDaCobranca = 'A faturar' | 'Pago' | 'Vencido' | 'A receber'
 
 /**
  * Situação do job liberado, de cliente que recebe nota, olhando as parcelas (a B3 liga em `situacaoFinanceira`,
- * que continua cuidando de job inativo, valor zero, antecipado, pessoa física e "Em produção"):
+ * que continua cuidando de job inativo, antecipado e "Em produção"):
+ * sem parcela (trabalho sem cobrança, P-43) → sem situação (`null`);
  * falta nota de alguma parcela → "A faturar", mesmo já pago (P-11, P-17); tudo pago → "Pago";
  * alguma parcela vencida com saldo → "Vencido" (P-12); senão "A receber".
+ *
+ * Para a B3:
+ * - Cliente empresa com documento "sem emissão" pode ter "30/60" (`podeTerParcelas` só exclui pessoa física), mas
+ *   não recebe nota: não chame esta função para ele (daria "A faturar" para sempre). Use `resumoDasParcelas`
+ *   (sem a checagem de nota), ou passe a excluí-lo em `podeTerParcelas` com o espelho no banco. A decidir na B3.
+ * - `vencimentos` precisam vir já em dia útil: o da nota digitado passa por `emDiaUtil`, como em `vencimentoDoJob`
+ *   (`financeiro.ts`), para a parcela única continuar com o resultado de hoje.
  */
 export function situacaoDaCobranca(entrada: {
   parcelas: readonly Parcela[]
@@ -436,7 +501,8 @@ export function situacaoDaCobranca(entrada: {
   vencimentos: readonly (DataISO | null)[]
   pagoCentavos: Centavos
   hoje: DataISO
-}): SituacaoDaCobranca {
+}): SituacaoDaCobranca | null {
+  if (entrada.parcelas.length === 0) return null
   if (faltaNotaDeParcela(entrada.parcelas, entrada.notas)) return 'A faturar'
   const resumo = resumoDasParcelas(entrada)
   if (resumo.proxima === null) return 'Pago'
