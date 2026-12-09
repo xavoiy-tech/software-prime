@@ -82,7 +82,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-71 | N-39: Partes e parciais na janela do job | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-71.md) | #80 | 2026-12-07 |
 | T-72 | N-40: Concluir etapas pela coordenação e palavras obrigatórias | feat | 3 | dificil | concluida | [spec](tarefas/T-72.md) | #78 | 2026-12-07 |
 | T-73 | N-41: Stand by | feat | 3 | dificil | concluida | [spec](tarefas/T-73.md) | #73 | 2026-12-07 |
-| T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | backlog | [spec](tarefas/T-74.md) |  | 2026-12-07 |
+| T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | backlog | [spec](tarefas/T-74.md) |  | 2026-12-09 |
 | T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | planejada | [spec](tarefas/T-75.md) | #102 | 2026-12-08 |
 | T-76 | N-44: Correções: pedir ao tradutor e desfazer | feat | 3 | dificil | planejada | [spec](tarefas/T-76.md) | #111 | 2026-12-08 |
 | T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | planejada | [spec](tarefas/T-77.md) |  | 2026-12-09 |
@@ -128,14 +128,14 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-117 | Ajustes de aviso e botoes na divisao em partes (4 detalhes da revisao do PR 80, na spec T-71) | fix | 3 | facil | concluida |  | #83 | 2026-12-07 |
 | T-118 | Certificada sem FIN (TRD, REV, CERT) | fix | 3 | media | concluida | [spec](tarefas/T-118.md) | #81 | 2026-12-07 |
 | T-119 | Executor pausa o próprio serviço | feat | 4 | dificil | concluida | [spec](tarefas/T-119.md) | #82 | 2026-12-07 |
-| T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | bloqueada | [spec](tarefas/T-120.md) |  | 2026-12-07 |
+| T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | backlog | [spec](tarefas/T-120.md) |  | 2026-12-09 |
 | T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | planejada | [spec](tarefas/T-121.md) | #101 | 2026-12-08 |
 | T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-09 |
-| T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | bloqueada | [spec](tarefas/T-123.md) |  | 2026-12-07 |
-| T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | bloqueada | [spec](tarefas/T-124.md) |  | 2026-12-07 |
+| T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | backlog | [spec](tarefas/T-123.md) |  | 2026-12-09 |
+| T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | backlog | [spec](tarefas/T-124.md) |  | 2026-12-09 |
 | T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | backlog | [spec](tarefas/T-125.md) |  | 2026-12-07 |
-| T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | bloqueada | [spec](tarefas/T-126.md) |  | 2026-12-07 |
-| T-127 | Custo do trabalho da equipe interna | feat | 5 | dificil | bloqueada | [spec](tarefas/T-127.md) |  | 2026-12-07 |
+| T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | backlog | [spec](tarefas/T-126.md) |  | 2026-12-09 |
+| T-127 | Custo do trabalho da equipe interna | feat | 5 | dificil | concluida | [spec](tarefas/T-127.md) |  | 2026-12-09 |
 | T-128 | Registrar nos documentos as decisões da 1ª rodada | doc | 2 | facil | concluida | [spec](tarefas/T-128.md) | #88 | 2026-12-07 |
 | T-129 | Cartorio em orcamento em dolar: o valor padrao em reais entra como dolar | fix | 2 | dificil | concluida | [spec](tarefas/T-129.md) |  | 2026-12-09 |
 | T-130 | Janela do job: falha ao reler (voltar a aba) nao pode apagar o que ainda nao foi salvo | fix | 3 | media | concluida | [spec](tarefas/T-130.md) | #86 | 2026-12-07 |
