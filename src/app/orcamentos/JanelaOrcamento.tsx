@@ -603,12 +603,6 @@ function Formulario({
             </div>
           )}
 
-          {!novo && somenteLeitura && podeEditar && (
-            <p className="nota">
-              Orçamento salvo. Para alterar, clique em <b>Editar orçamento</b>.
-            </p>
-          )}
-
           {/* Enquanto grava, o formulário não aceita digitação: o que fosse digitado agora seria apagado pelo retorno
               da gravação. */}
           <fieldset className="ficha-campos" disabled={somenteLeitura || gravar.gravando}>
