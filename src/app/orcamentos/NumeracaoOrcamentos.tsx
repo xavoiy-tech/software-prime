@@ -76,10 +76,6 @@ export function NumeracaoOrcamentos() {
   return (
     <section className="card bloco">
       <h3>Numeração de orçamentos e jobs</h3>
-      <p className="nota">
-        O número do orçamento nasce quando ele é criado, e o do job quando o orçamento é aprovado. Ajuste aqui o último
-        número usado.
-      </p>
       {numeracao.isError && (
         <p className="erro" role="alert">
           Não foi possível atualizar a numeração.

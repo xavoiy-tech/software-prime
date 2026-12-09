@@ -221,7 +221,6 @@ function Formulario({
 
       <section className="card bloco">
         <h3>Preços padrão e imposto</h3>
-        <p className="nota">Usados nos orçamentos e no financeiro. Valores em reais.</p>
         <GradeFormulario>
           <CampoValor
             rotulo="Apostila (R$)"
@@ -321,7 +320,6 @@ function BlocoAssinaturas({
   return (
     <section className="card bloco">
       <h3>Assinaturas por consultor</h3>
-      <p className="nota">O nome de assinatura se altera em Executores, no cadastro da pessoa.</p>
       <Tabela
         colunas={colunas}
         linhas={consultores}

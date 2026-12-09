@@ -159,7 +159,6 @@ export function CadastroEquipe({ children, semBlocos = false, processosAbertos }
       {!semBlocos && administrativa.length > 0 && (
         <section className="card bloco">
           <h3>Equipe administrativa</h3>
-          <p className="nota">Não fazem parte da execução: não recebem processos.</p>
           <Tabela
             colunas={[colNum, colNome, colFuncao, colAcesso, colEditar]}
             linhas={administrativa}
