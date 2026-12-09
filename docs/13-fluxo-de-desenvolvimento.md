@@ -110,3 +110,29 @@ Registrado como tarefa no painel:
 - **T-04**: testes de permissão (RLS) por perfil contra a homologação, no CI (`npm run teste:rls`, job `rls`; PR #37).
 - **T-09** Playwright.
 - **T-10** backup e registro de erros antes da produção.
+
+## 8. Cópia de segurança (T-10)
+Programa `npm run copia` (`scripts/copia-seguranca.mjs` e `scripts/copia-seguranca/`). Gera **um arquivo só, trancado com senha** (AES-256-GCM, chave derivada da senha por scrypt), envia ao **Cloudflare R2** e confere o envio. Para fora do computador só sai o arquivo já trancado; o nome dele leva só a origem e a data (`producao/prime-copia-producao-AAAA-MM-DD-HHMM.cifrado`).
+
+**O que vai na cópia**: papéis próprios do banco, estrutura de `public`, políticas e gatilhos que as migrações criaram em `auth` e `storage` (ex.: regras de acesso aos arquivos), histórico de migrações, todos os dados (`public`, `auth` com os logins e senhas cifradas, `storage`), os arquivos de **todos** os buckets e um manifesto (contagem de linhas por tabela, lista de arquivos e assinatura SHA-256 do conteúdo). O manifesto fica dentro do arquivo trancado.
+**O que não vai**: a função `logins` e as configurações do Supabase (estão no Git: `supabase/`); segredos (`LOGIN_DOMAIN`, `ORIGENS_PERMITIDAS`, chaves) são refeitos à mão no projeto novo (ver Comandos no `AGENTS.md`).
+
+**Configuração**: só no `.env.local` (nomes em `.env.example`): `COPIA_BANCO_URL` (endereço "Session pooler" da produção, com senha), `COPIA_SENHA` (16+ caracteres), `R2_CONTA`, `R2_CHAVE_ID`, `R2_CHAVE_SECRETA`, `R2_PASTA`; para restaurar, `COPIA_DESTINO_BANCO_URL` e `COPIA_DESTINO_CHAVE_SERVICO` do projeto novo. A chave de serviço da produção é a `SUPABASE_SERVICE_ROLE_KEY` que já existe ali. Faltando algo, o programa diz o nome que falta, nunca o valor. Requer as ferramentas de linha de comando do **PostgreSQL 17** (o programa as acha no PATH ou em `C:\Program Files\PostgreSQL\<versão>\bin`).
+**Senha da cópia (D4)**: no cofre de senhas do desenvolvedor, com segunda via com a Prime. Sem ela, nenhuma cópia abre.
+
+| Comando | O que faz |
+|---|---|
+| `npm run copia -- fazer` | copia a produção, tranca, reabre e confere, envia, confere tamanho e assinatura no R2, apaga o temporário e limpa as antigas. Qualquer falha antes do fim apaga o temporário, tira do R2 o que tiver subido e **não** limpa nada |
+| `npm run copia -- fazer --origem homologacao` | o mesmo com a homologação (dados inventados; endereço lido de `COPIA_BANCO_URL` no `.env.homologacao`), para ensaio |
+| `npm run copia -- status` | data e tamanho da última cópia de cada origem, quantidade e espaço; avisa se a última da produção tem mais de 2 dias ou se o espaço passa de 8 GB (limite gratuito: 10 GB). Não precisa da senha |
+| `npm run copia -- lista` | todas as cópias guardadas |
+| `npm run copia -- conferir [nome]` (ou `abrir`) | baixa (padrão: a mais recente da produção), abre num temporário fora do projeto, confere a assinatura, mostra o manifesto e apaga |
+| `npm run copia -- restaurar [nome] --destino <ref>` | só num projeto Supabase **novo e vazio**: recusa a produção sempre e a homologação para cópia da produção (dado real); pede para digitar o código do projeto; carrega tudo numa transação só, devolve os arquivos e compara as contagens com o manifesto |
+
+**Guarda (D3)**: todas as cópias dos últimos 30 dias e a mais recente de cada um dos últimos 12 meses. A limpeza só mexe em arquivos com o nome do programa e da mesma origem e nunca remove a cópia mais recente. Envio único: acima de 4 GB o programa recusa (hoje o banco é pequeno).
+
+**Agendar (Agendador de Tarefas do Windows, computador do desenvolvedor)**: criar tarefa básica "Cópia Prime", **diária**, num horário em que o computador costuma estar ligado. Ação "Iniciar um programa": programa `cmd.exe`, argumentos `/c npm.cmd run copia -- fazer >> "%LOCALAPPDATA%\prime-copia.txt" 2>&1`, "Iniciar em" a pasta do projeto. Nas propriedades: "Executar a tarefa assim que possível após uma inicialização agendada ter sido perdida" e "Executar estando o usuário conectado ou não". O registro em `prime-copia.txt` não tem senha nem endereço.
+
+**Conferir**: `npm run copia -- status` toda semana (o gerente roda ao iniciar a sessão depois que a produção estiver ligada) e `conferir` uma vez por mês.
+**Restaurar** (perda de dados): criar um projeto novo no Supabase, pôr o endereço e a chave dele em `COPIA_DESTINO_*`, rodar `restaurar`, conferir as contagens e entrar com um login; depois refazer os segredos e a função `logins` e apontar o sistema para o projeto novo.
+**Regra**: tirar uma cópia (`npm run copia -- fazer`) **antes de cada mudança no banco de produção** (`npm run db:push`).
