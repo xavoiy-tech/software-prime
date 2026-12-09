@@ -274,6 +274,32 @@ begin
   update public.job_etapa_partes set executor_id = v_ext where id = v_parte;
   perform public._t_igual('troca direta também tira o custo', public._t_custo('parte_id', v_parte), 'sem custo');
 
+  -- Troca de executor com a linha só calculada (voltou ao calculado) e com pagamento já estornado: as duas saem.
+  perform public._t_como('coordenacao');
+  perform public.informar_custo(p_parte_id => v_parte, p_valor => 50, p_moeda => 'BRL');
+  perform public.limpar_custo_manual(p_parte_id => v_parte, p_valor_calculado => 300, p_regra_id => v_regra);
+  reset role;
+  perform public._t_igual('linha só calculada', public._t_custo('parte_id', v_parte),
+    '- 300.00 300.00 BRL T85 Fornecedor A 30.0000 false');
+  update public.job_etapa_partes set executor_id = v_ext2 where id = v_parte;
+  perform public._t_igual('troca tira a linha só calculada', public._t_custo('parte_id', v_parte), 'sem custo');
+  update public.job_etapa_partes set executor_id = v_ext where id = v_parte;
+  perform public._t_como('coordenacao');
+  perform public.informar_custo(p_parte_id => v_parte, p_valor => 60, p_moeda => 'BRL');
+  reset role;
+  insert into public.pagamentos_fornecedores (fornecedor_id, valor, moeda, data)
+    values (v_ext, 60, 'BRL', current_date) returning id into v_pag;
+  update public.custos set pagamento_id = v_pag where parte_id = v_parte;
+  update public.pagamentos_fornecedores set estornado_em = now(), estornado_por = v_coord, motivo_estorno = 'teste'
+  where id = v_pag;
+  perform public._t_igual('linha com pagamento estornado', public._t_custo('parte_id', v_parte),
+    '60.00 - 60.00 BRL T85 Fornecedor A - true');
+  update public.job_etapa_partes set executor_id = v_ext2 where id = v_parte;
+  perform public._t_igual('troca tira a linha de pagamento estornado', public._t_custo('parte_id', v_parte), 'sem custo');
+  perform public._t_igual('o pagamento estornado continua registrado',
+    (select (estornado_em is not null)::text from public.pagamentos_fornecedores where id = v_pag), 'true');
+  update public.job_etapa_partes set executor_id = v_ext where id = v_parte;
+
   -- 6. Fornecedor da origem (custos_valida) -------------------------------------------------------------------------------------
   perform public._t_erra(format('insert into public.custos (job_id, parte_id, fornecedor_id, valor_manual, valor_final, '
     'moeda) values (%L, %L, %L, 10, 10, ''BRL'')', v_job, v_parte, v_ext2),
