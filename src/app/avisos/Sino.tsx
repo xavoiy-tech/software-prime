@@ -112,7 +112,11 @@ function ListaAvisos({
         <ul className="avisos-lista">
           {lista.map((a) => {
             const job = a.tipo === 'pronto' && a.jobId ? jobs.data?.get(a.jobId) : undefined
-            const f = frasePorAviso(a, { ocultarValor, aguardandoDocumentoFinal: job?.aguardandoDocumentoFinal })
+            const f = frasePorAviso(a, {
+              ocultarValor,
+              aguardandoDocumentoFinal: job?.aguardandoDocumentoFinal,
+              liberado: job?.liberado,
+            })
             const novo = !a.lidoEm
             return (
               <li key={a.id} className={novo ? 'aviso-item novo' : 'aviso-item'}>

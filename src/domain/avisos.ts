@@ -138,7 +138,7 @@ function milhar(n: number): string {
  */
 export function frasePorAviso(
   a: AvisoLista,
-  opcoes: { ocultarValor?: boolean; aguardandoDocumentoFinal?: boolean } = {},
+  opcoes: { ocultarValor?: boolean; aguardandoDocumentoFinal?: boolean; liberado?: boolean } = {},
 ): FraseAviso {
   const job = a.jobNumero != null ? `Job ${a.jobNumero}` : ''
   const titulo = [job, a.clienteNome ?? ''].filter(Boolean).join(' – ')
@@ -159,9 +159,11 @@ export function frasePorAviso(
       return {
         ...base,
         titulo,
-        corpo: opcoes.aguardandoDocumentoFinal
-          ? 'está marcado como disponível, mas aguarda o documento final'
-          : 'está disponível para liberar ao cliente',
+        corpo: opcoes.liberado
+          ? 'foi liberado ao cliente'
+          : opcoes.aguardandoDocumentoFinal
+            ? 'está marcado como disponível, mas aguarda o documento final'
+            : 'está disponível para liberar ao cliente',
         apoio: por ? `avisado por ${por}` : '',
       }
     case 'disp': {

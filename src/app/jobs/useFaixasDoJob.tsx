@@ -116,6 +116,7 @@ export function useFaixasDoJob({ job, perfil, clienteNome, liberacao, aoDesfazer
           prazo: job.job.prazo,
           houveStandBy: job.periodosDeStandBy.length > 0,
           cal: calendario.calendario,
+          semLiberado: true,
         })
       : ''
 

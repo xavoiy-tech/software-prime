@@ -222,6 +222,24 @@ describe('jobDaLista', () => {
     expect(j.linhas.map((l) => l.palavras)).toEqual([100, 200])
   })
 
+  it('vários itens, tudo concluído: o botão fica numa linha só (a primeira) e as outras dizem "concluído"', () => {
+    const e2 = etapa('e2', 2, 'TRD', [parte('p2', { executorId: 'x1', concluida: true })], { itemId: 'i2' })
+    const j = jobDaLista(
+      entrada(job([etapa('e1', 1, 'TRD', [parte('p1', { executorId: 'x1', concluida: true })]), e2]), {
+        itens: [item('i1', 100), item('i2', 200)],
+      }),
+      catalogo,
+      dia,
+    )
+    expect(j.linhas.map((l) => [l.primeira, l.situacao])).toEqual([
+      [true, 'concluido'],
+      [false, 'concluido'],
+    ])
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'c1', job: j.liberacao }).marcar).toBe(
+      'Disponível para liberar',
+    )
+  })
+
   it('liberado guarda o dia da liberação', () => {
     const j = jobDaLista(
       entrada(job([etapa('e1', 1, 'TRD', [parte('p1', { concluida: true })])], { liberado: true }), {

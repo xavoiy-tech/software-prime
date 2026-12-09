@@ -46,16 +46,20 @@ export function textoAntesDoPrazo(liberadoEm: DataISO | null, prazo: DataISO | n
 }
 
 /**
- * O mesmo texto no resumo do job (T-84 R13). Job que já ficou em stand by não mostra: o prazo não anda na liberação, e
- * os dias parados fariam o job parecer "liberado depois do prazo".
+ * O texto de R13 no resumo do job e no Arquivo (T-84), numa regra só. Job que já ficou em stand by não mostra: o prazo
+ * não anda na liberação, e os dias parados fariam o número enganar. `semLiberado`: sem a palavra "liberado" no começo,
+ * para quando a frase já diz "Liberado ao cliente em ...".
  */
 export function textoDaLiberacaoNoPrazo(e: {
   liberadoEm: DataISO | null
   prazo: DataISO | null
   houveStandBy: boolean
   cal: Calendario
+  semLiberado?: boolean
 }): string {
-  return e.houveStandBy ? '' : textoAntesDoPrazo(e.liberadoEm, e.prazo, e.cal)
+  if (e.houveStandBy) return ''
+  const texto = textoAntesDoPrazo(e.liberadoEm, e.prazo, e.cal)
+  return e.semLiberado ? texto.replace(/^liberado /, '') : texto
 }
 
 // ---------------------------------------------------------------------------
@@ -84,6 +88,8 @@ export interface EntradaJobDoArquivo {
   condicaoDias: number | null
   documentoFiscal: JobFinanceiro['documentoFiscal']
   clientePessoaFisica: boolean
+  /** O job teve algum período de stand by: o "N dias úteis antes do prazo" não vale (T-84 R13). */
+  houveStandBy: boolean
   /** Recebimentos em vigor (os estornados já ficaram de fora), um `Valor` cada. */
   recebimentos: readonly Valor[]
   /** Nota ou invoice em vigor do job; nulo = sem nota. O vencimento mora na nota. */
@@ -174,7 +180,7 @@ export function jobConcluidoDaLista(e: EntradaJobDoArquivo, ctx: ContextoDosJobs
     prazo,
     liberadoEm,
     liberadoNoInstante: e.liberadoEm,
-    antesDoPrazo: textoAntesDoPrazo(liberadoEm, prazo, ctx.calendario),
+    antesDoPrazo: textoDaLiberacaoNoPrazo({ liberadoEm, prazo, houveStandBy: e.houveStandBy, cal: ctx.calendario }),
     moeda: financeiro.total.moeda,
     valor: financeiro.total.centavos,
     situacao: comErro ? null : situacaoFinanceira(financeiro, ctx.hoje, ctx.calendario),

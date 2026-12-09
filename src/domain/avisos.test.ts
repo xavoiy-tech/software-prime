@@ -36,6 +36,11 @@ describe('aviso "pronto" (T-84)', () => {
     expect(f.corpo).toBe('está disponível para liberar ao cliente')
   })
 
+  it('job já liberado: a frase não diz mais que está disponível', () => {
+    const f = frasePorAviso(aviso({ tipo: 'pronto' }), { liberado: true, aguardandoDocumentoFinal: true })
+    expect(f.corpo).toBe('foi liberado ao cliente')
+  })
+
   it('job de orçamento prévio que ainda espera o documento final não diz que já pode ser entregue', () => {
     const f = frasePorAviso(aviso({ tipo: 'pronto' }), { aguardandoDocumentoFinal: true })
     expect(f.corpo).toBe('está marcado como disponível, mas aguarda o documento final')
