@@ -1,0 +1,268 @@
+/**
+ * Alteração dos prazos do job (T-74, N-42, PR A). docs/03 (alteração de prazo), docs/05 "Stand by" e "Janela do job",
+ * docs/12 §5 bug 8. Protótipo (prototipo/index.html): pzAltHtml l. 1561, pzReqHtml l. 1560, pzHistHtml l. 1559,
+ * pzAplica l. 1562, pzAlt/pzAltGo l. 1790-1793, pzAutP l. 1794-1796, pzCliDe l. 485.
+ *
+ * Funções puras, sem banco e sem tela. As datas novas são calculadas aqui e o banco só as confere (PR B). Datas
+ * "AAAA-MM-DD"; o calendário (feriados nacionais e extras) vem por parâmetro. Nenhum valor em dinheiro entra nem sai.
+ *
+ * Regras (spec gestao/tarefas/T-74.md):
+ * - R1: só o comercial altera o prazo ao cliente; a coordenação solicita (um pedido por job).
+ * - R3: o prazo ao cliente nunca é anterior ao prazo de entrega (o mesmo dia vale).
+ * - R4: o prazo de entrega é da coordenação e não move o prazo ao cliente. Provisório (pergunta aberta 1).
+ * - R5: "Prorrogar N dias úteis" (coordenação e comercial) move os dois prazos, N de 1 a 120; as etapas não andam.
+ * - R6: com o job em stand by, desfeito, cancelado ou liberado, nada grava; recusar um pedido vale sempre.
+ */
+
+import { type Calendario, type DataISO, dataEhValida, somarDiasUteis } from '../diasUteis'
+import type { Perfil } from '../equipe'
+import { formatarDataCurta } from '../formato'
+import {
+  type LinhaDoHistoricoDePrazo,
+  MOTIVO_DO_CANCELAMENTO,
+  motivoDaProrrogacao,
+  rotuloDoPrazo,
+  textoDoHistoricoDePrazo,
+} from './standby'
+
+export type { LinhaDoHistoricoDePrazo }
+export { MOTIVO_DO_CANCELAMENTO, motivoDaProrrogacao, rotuloDoPrazo, textoDoHistoricoDePrazo }
+
+// ---------------------------------------------------------------------------
+// Quem pode (R1, R2, R4, R5)
+
+export const PERFIS_DO_PRAZO = {
+  /** Prazo de entrega (interno). */
+  entrega: ['coordenacao'],
+  /** Prazo ao cliente, direto. */
+  clienteDireto: ['comercial'],
+  /** Pedir ao comercial a mudança do prazo ao cliente. */
+  pedir: ['coordenacao'],
+  /** Autorizar o pedido (recusar também é do comercial). */
+  responder: ['comercial'],
+  prorrogar: ['coordenacao', 'comercial'],
+} as const satisfies Record<string, readonly Perfil[]>
+
+export const DIAS_MINIMO_DA_PRORROGACAO = 1
+export const DIAS_MAXIMO_DA_PRORROGACAO = 120
+
+export const MSG_MOTIVO_OBRIGATORIO = 'Informe o motivo.'
+export const MSG_PRAZO_OBRIGATORIO = 'Informe o novo prazo.'
+export const MSG_PRAZO_IGUAL = 'O novo prazo é igual ao atual.'
+export const MSG_PRAZO_INVALIDO = 'Informe uma data válida.'
+export const MSG_SEM_PRAZO_DE_ENTREGA = 'Este job não tem prazo de entrega.'
+export const MSG_DIAS_DA_PRORROGACAO = `Informe um número inteiro de ${DIAS_MINIMO_DA_PRORROGACAO} a ${DIAS_MAXIMO_DA_PRORROGACAO} dias úteis.`
+export const MSG_JOB_EM_STANDBY = 'Este job está em stand by. Tire do stand by antes de mudar os prazos.'
+export const MSG_JOB_DESFEITO = 'Este job não está mais ativo.'
+export const MSG_JOB_CANCELADO = 'Este job foi cancelado.'
+export const MSG_JOB_LIBERADO = 'Este job já foi liberado ao cliente.'
+export const MSG_PEDIDO_RESPONDIDO = 'Este pedido já foi respondido.'
+export const MSG_JA_HA_PEDIDO = 'Já existe um pedido aguardando resposta do comercial.'
+export const MSG_RESPONDA_O_PEDIDO = 'Responda primeiro ao pedido da coordenação.'
+export const MSG_PRORROGAR_COM_PEDIDO =
+  'Responda ou cancele o pedido de mudança do prazo ao cliente antes de prorrogar.'
+
+export interface SituacaoDoJobParaPrazo {
+  liberado: boolean
+  cancelado: boolean
+  /** A aprovação do job foi desfeita. */
+  desfeito: boolean
+  emStandBy: boolean
+}
+
+export interface PermissoesDePrazo {
+  /** Mudar o prazo de entrega (coordenação). */
+  alterarEntrega: boolean
+  /** Mudar o prazo ao cliente direto (comercial). */
+  alterarCliente: boolean
+  /** Pedir ao comercial a mudança do prazo ao cliente (coordenação). */
+  pedirCliente: boolean
+  /** Autorizar um pedido pendente (comercial). */
+  responderPedido: boolean
+  /** "Prorrogar N dias úteis" (coordenação e comercial). */
+  prorrogar: boolean
+  /** Recusar um pedido pendente: do comercial, vale em qualquer situação do job (R6). */
+  recusarPedido: boolean
+  /** Cancelar o próprio pedido pendente: da coordenação, vale em qualquer situação do job. */
+  cancelarPedido: boolean
+  /** Frase do motivo de não haver botões, quando o job não aceita mudança de prazo. */
+  motivoDoBloqueio: string | null
+}
+
+/** Por que o job não aceita mudança de prazo; nulo = aceita. A ordem é a das conferências do banco. */
+export function bloqueioDoJobParaPrazo(job: SituacaoDoJobParaPrazo): string | null {
+  if (job.desfeito) return MSG_JOB_DESFEITO
+  if (job.cancelado) return MSG_JOB_CANCELADO
+  if (job.liberado) return MSG_JOB_LIBERADO
+  if (job.emStandBy) return MSG_JOB_EM_STANDBY
+  return null
+}
+
+function ehDe(lista: readonly Perfil[], perfil: Perfil | null): boolean {
+  return perfil !== null && lista.includes(perfil)
+}
+
+/** O que cada perfil pode fazer com os prazos do job. Perfil nulo (visitante) não pode nada. */
+export function permissoesDePrazo(perfil: Perfil | null, job: SituacaoDoJobParaPrazo): PermissoesDePrazo {
+  const motivoDoBloqueio = bloqueioDoJobParaPrazo(job)
+  const aberto = motivoDoBloqueio === null
+  return {
+    alterarEntrega: aberto && ehDe(PERFIS_DO_PRAZO.entrega, perfil),
+    alterarCliente: aberto && ehDe(PERFIS_DO_PRAZO.clienteDireto, perfil),
+    pedirCliente: aberto && ehDe(PERFIS_DO_PRAZO.pedir, perfil),
+    responderPedido: aberto && ehDe(PERFIS_DO_PRAZO.responder, perfil),
+    prorrogar: aberto && ehDe(PERFIS_DO_PRAZO.prorrogar, perfil),
+    recusarPedido: ehDe(PERFIS_DO_PRAZO.responder, perfil),
+    cancelarPedido: ehDe(PERFIS_DO_PRAZO.pedir, perfil),
+    motivoDoBloqueio: perfil === null ? null : motivoDoBloqueio,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Conferências (R3, R4)
+
+/** R3: o prazo ao cliente nunca é anterior ao de entrega. Vazio em qualquer um dos dois não gera erro. */
+export function erroDoPrazoCliente(prazoEntrega: DataISO | null, prazoCliente: DataISO | null): string | null {
+  if (!prazoEntrega || !prazoCliente) return null
+  if (prazoCliente >= prazoEntrega) return null
+  return `O prazo ao cliente (${formatarDataCurta(prazoCliente)}) não pode ser anterior ao prazo de entrega (${formatarDataCurta(prazoEntrega)}).`
+}
+
+export interface EntradaDaMudancaDePrazo {
+  campo: 'entrega' | 'cliente'
+  /** O prazo que a pessoa viu (o gravado). */
+  de: DataISO | null
+  para: DataISO | null
+  motivo: string
+  /** Os dois prazos gravados agora; o conjunto novo é montado aqui. */
+  prazoEntrega: DataISO | null
+  prazoCliente: DataISO | null
+}
+
+/**
+ * Mudança de um prazo (direta ou pedido). Devolve o texto do erro ou nulo. R3 vale sobre o conjunto novo; quando
+ * o que passa do limite é o prazo de entrega, a frase manda pedir antes a mudança do prazo ao cliente (R4).
+ */
+export function validarMudancaDePrazo(entrada: EntradaDaMudancaDePrazo): string | null {
+  const { campo, de, para, motivo, prazoEntrega, prazoCliente } = entrada
+  if (motivo.trim() === '') return MSG_MOTIVO_OBRIGATORIO
+  if (!para) return MSG_PRAZO_OBRIGATORIO
+  if (!dataEhValida(para)) return MSG_PRAZO_INVALIDO
+  if (para === de) return MSG_PRAZO_IGUAL
+  const novoEntrega = campo === 'entrega' ? para : prazoEntrega
+  const novoCliente = campo === 'cliente' ? para : prazoCliente
+  const erro = erroDoPrazoCliente(novoEntrega, novoCliente)
+  if (erro === null) return null
+  return campo === 'entrega' ? `${erro} Peça antes a mudança do prazo ao cliente.` : erro
+}
+
+// ---------------------------------------------------------------------------
+// Prorrogar N dias úteis (R5)
+
+export interface EntradaDaProrrogacaoDePrazos {
+  /** N de 1 a 120; vazio ou não numérico é recusado. */
+  dias: number | null
+  /** Prazo de entrega gravado. */
+  prazo: DataISO | null
+  /** Prazo ao cliente gravado. */
+  prazoCliente: DataISO | null
+  cal: Calendario
+}
+
+export interface MudancaDeUmPrazo {
+  de: DataISO | null
+  para: DataISO | null
+}
+
+export interface PlanoDeProrrogacao {
+  dias: number
+  entrega: { de: DataISO; para: DataISO }
+  /** Prazo ao cliente vazio continua vazio (`de` e `para` nulos). */
+  cliente: MudancaDeUmPrazo
+}
+
+export type ResultadoDaProrrogacao = PlanoDeProrrogacao | { erro: string }
+
+export function dosDiasDaProrrogacaoValidos(dias: number | null): dias is number {
+  return (
+    typeof dias === 'number' &&
+    Number.isInteger(dias) &&
+    dias >= DIAS_MINIMO_DA_PRORROGACAO &&
+    dias <= DIAS_MAXIMO_DA_PRORROGACAO
+  )
+}
+
+/**
+ * O que muda ao prorrogar: os dois prazos andam o mesmo N de dias úteis (sábado, domingo, feriados nacionais e extras
+ * não contam). A hora não entra na conta. As etapas não andam. Datas fora do calendário (dado antigo em fim de semana)
+ * andam pelo mesmo critério de `somarDiasUteis`.
+ */
+export function planoDeProrrogacao(entrada: EntradaDaProrrogacaoDePrazos): ResultadoDaProrrogacao {
+  const { dias, prazo, prazoCliente, cal } = entrada
+  if (!dosDiasDaProrrogacaoValidos(dias)) return { erro: MSG_DIAS_DA_PRORROGACAO }
+  if (!prazo) return { erro: MSG_SEM_PRAZO_DE_ENTREGA }
+  const entrega = { de: prazo, para: somarDiasUteis(prazo, dias, cal) }
+  const cliente: MudancaDeUmPrazo = prazoCliente
+    ? { de: prazoCliente, para: somarDiasUteis(prazoCliente, dias, cal) }
+    : { de: null, para: null }
+  const erro = erroDoPrazoCliente(entrega.para, cliente.para)
+  if (erro !== null) return { erro }
+  return { dias, entrega, cliente }
+}
+
+/** Prévia antes de confirmar: "Entrega 10/12 → 14/12 · Cliente 11/12 → 15/12" (sem o cliente quando vazio). */
+export function textoDaPrevia(plano: PlanoDeProrrogacao): string {
+  const entrega = `Entrega ${formatarDataCurta(plano.entrega.de)} → ${formatarDataCurta(plano.entrega.para)}`
+  if (!plano.cliente.de) return entrega
+  return `${entrega} · Cliente ${formatarDataCurta(plano.cliente.de)} → ${formatarDataCurta(plano.cliente.para)}`
+}
+
+// ---------------------------------------------------------------------------
+// Pedido pendente (R2)
+
+export interface LinhaComSituacao {
+  situacao: LinhaDoHistoricoDePrazo['situacao']
+  origem?: LinhaDoHistoricoDePrazo['origem']
+  solicitadoEm?: string
+}
+
+/**
+ * O pedido que aguarda resposta, ou nulo. Só pode haver um por job (o banco garante); se vierem mais, vale o mais
+ * antigo. Pendente é só pedido, mas a origem, quando vem, é conferida.
+ */
+export function pedidoPendente<T extends LinhaComSituacao>(historico: readonly T[]): T | null {
+  const pendentes = historico.filter(
+    (l) => l.situacao === 'pendente' && (l.origem === undefined || l.origem === 'pedido'),
+  )
+  if (pendentes.length === 0) return null
+  return pendentes.reduce((a, b) => ((b.solicitadoEm ?? '') < (a.solicitadoEm ?? '') ? b : a))
+}
+
+/** Faixa do pedido: "Pedido de alteração do prazo ao cliente para 15/12 · motivo · pedido por Fulano". */
+export function textoDoPedido(
+  linha: Pick<LinhaDoHistoricoDePrazo, 'paraData' | 'motivo' | 'campo' | 'solicitadoPorNome'>,
+): string {
+  const base = `Pedido de alteração do ${rotuloDoPrazo(linha.campo)} para ${formatarDataCurta(linha.paraData)} · ${linha.motivo}`
+  return linha.solicitadoPorNome ? `${base} · pedido por ${linha.solicitadoPorNome}` : base
+}
+
+/**
+ * O que o pedido pendente faz com as ações (R2, R5): impede outro pedido, impede a alteração direta do comercial
+ * e a prorrogação. Devolve a frase de quem tentou, ou nulo.
+ */
+export function erroPorPedidoPendente(
+  acao: 'pedir' | 'alterarCliente' | 'prorrogar',
+  pendente: unknown | null,
+): string | null {
+  if (!pendente) return null
+  if (acao === 'pedir') return MSG_JA_HA_PEDIDO
+  if (acao === 'alterarCliente') return MSG_RESPONDA_O_PEDIDO
+  return MSG_PRORROGAR_COM_PEDIDO
+}
+
+/** Autorizar usa o prazo que o pedido viu: se o prazo ao cliente mudou desde então, recusa (o banco confere igual). */
+export function pedidoDesatualizado(pedidoDe: DataISO | null, prazoClienteAtual: DataISO | null): boolean {
+  return (pedidoDe ?? null) !== (prazoClienteAtual ?? null)
+}
+
+export const MSG_PEDIDO_DESATUALIZADO = 'O prazo mudou desde o pedido. Recuse e peça de novo.'
