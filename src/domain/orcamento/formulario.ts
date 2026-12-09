@@ -385,24 +385,6 @@ export function opcoesEspelhadas(
   return opcoesAtivas(orc.comOpcoes, orc.itens) && orc.opcoesMesmosArquivos
 }
 
-/** `espTxt` (l. 516): "Mesmos arquivos, idiomas e palavras da opção 1 · 2 arquivo(s) · Inglês → Português · 1.234 palavras". */
-export function textoDoEspelho(item: ItemGravavel, catalogo: CatalogoIdiomas): string {
-  const nome = (c: string) => catalogo.get(c)?.nome ?? c
-  const paras = item.destinos.map((d) => d.idioma).filter((x): x is string => !!x)
-  const par =
-    (item.idiomaOrigem ? nome(item.idiomaOrigem) : '') + (paras.length ? ` → ${paras.map(nome).join(', ')}` : '')
-  const a = item.arquivos.length
-  const p = item.palavras ?? 0
-  return [
-    'Mesmos arquivos, idiomas e palavras da opção 1',
-    a ? `${a} arquivo(s)` : '',
-    par,
-    p > 0 ? `${p.toLocaleString('pt-BR')} palavras` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 // ---------------------------------------------------------------------------
 // Blocos (R15)
 

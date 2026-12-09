@@ -7,6 +7,7 @@ import { useFormularioOrcamento } from '../ProvedorDoFormulario'
 export function SugestaoDoPrazo({ situacao, aoUsar }: { situacao: SituacaoDoPrazo; aoUsar: () => void }) {
   const { somenteLeitura } = useFormularioOrcamento()
   const { botaoUsar } = situacao
+  if (!situacao.textoSugestao) return null
   return (
     <p className="orc-prazo-sugestao">
       {situacao.textoSugestao}
@@ -34,7 +35,7 @@ export function AvisosDoPrazo({ situacao }: { situacao: SituacaoDoPrazo }) {
         return (
           <div key={`${f.idiomaOrigem}-${f.idiomaDestino}-${f.texto}`} className="orc-prazo-fornecedor">
             <p className="nota">
-              {f.comPrazo && par && <b>{par}: </b>}
+              {par && <b>{par}: </b>}
               {f.texto}
             </p>
             {f.aviso && <p className="orc-prazo-alerta">{f.aviso}</p>}

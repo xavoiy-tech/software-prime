@@ -138,15 +138,14 @@ export interface LinhaDoFornecedor {
   idiomaDestino: string | null
   texto: string
   aviso: string | null
-  /** O fornecedor informou o prazo (a frase fala do idioma); senão a frase vale para todos os fornecedores. */
-  comPrazo: boolean
 }
 
 export interface SituacaoDoPrazo {
   soInterpretacao: boolean
   comOpcoes: boolean
   sugestao: SugestaoPrazo
-  textoSugestao: string
+  /** Nulo com tradutor externo: o prazo é digitado e a tela não explica. */
+  textoSugestao: string | null
   decomposicao: string
   dataSugerida: DataISO | null
   /** "Usar 2 dias úteis" / "Usar 15/12/2026" (R4); nulo quando não cabe. */
@@ -165,7 +164,6 @@ export interface SituacaoDoPrazo {
 
 function linhasDosFornecedores(orc: OrcamentoGravavel, ctx: ContextoDoPrazo, comOpcoes: boolean): LinhaDoFornecedor[] {
   const linhas: LinhaDoFornecedor[] = []
-  let jaDisseManual = false
   for (const it of orc.itens) {
     if (it.servico === 'interpretacao') continue
     const alvos = alvosDoItem(itemDoDominio(it))
@@ -174,15 +172,13 @@ function linhasDosFornecedores(orc: OrcamentoGravavel, ctx: ContextoDoPrazo, com
     destinos.forEach((d, k) => {
       if (!d.externo) return
       const info = infoFornecedor(d.fornecedorPrazoDu, prazoDoOrcamento, ctx.hoje, ctx.calendario)
-      if (!info && jaDisseManual) return
-      if (!info) jaDisseManual = true
+      if (!info) return
       const { texto, aviso } = textoInfoFornecedor(info)
       linhas.push({
         idiomaOrigem: it.idiomaOrigem,
         idiomaDestino: alvos[k]?.idioma ?? null,
         texto,
         aviso,
-        comPrazo: info !== null,
       })
     })
   }

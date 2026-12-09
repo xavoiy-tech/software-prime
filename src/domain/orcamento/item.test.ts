@@ -14,7 +14,6 @@ import {
   rotuloDoBloco,
   rotuloDoServico,
   temPar,
-  textoDoMesmoArquivo,
   tipoDeTraducao,
   usaArquivosDoAnterior,
   vaiParaCotacao,
@@ -183,16 +182,14 @@ describe('mesmo arquivo (R16, R17)', () => {
   it('primeiro item nunca', () => {
     expect(podeMesmoArquivo([item('revisao', 'en')], 0)).toBe(false)
   })
-  it('permitido depois de Revisão, com texto de revisão do original', () => {
+  it('permitido depois de Revisão, e é a revisão do original', () => {
     const itens = [item('revisao', 'en'), item('simples', 'en', ['pt'], { mesmoArquivoAnterior: true })]
     expect(podeMesmoArquivo(itens, 1)).toBe(true)
-    expect(textoDoMesmoArquivo(itens, 1)).toBe('Tradução do documento revisado no bloco 1 (revisão do original)')
     expect(ehRevisaoDoOriginal(itens, 0)).toBe(true)
   })
-  it('Revisão depois de outro serviço: texto genérico', () => {
+  it('Revisão depois de outro serviço', () => {
     const itens = [item('simples', 'en', ['pt']), item('revisao', 'pt')]
     expect(podeMesmoArquivo(itens, 1)).toBe(true)
-    expect(textoDoMesmoArquivo(itens, 1)).toBe('Mesmo arquivo do bloco anterior')
   })
   it('recusado em juramentada, mesmo depois de Revisão', () => {
     const itens = [item('revisao', 'en'), item('juramentada', 'en', ['pt'], { mesmoArquivoAnterior: true })]
@@ -207,7 +204,6 @@ describe('mesmo arquivo (R16, R17)', () => {
     ]
     expect(podeMesmoArquivo(itens, 1)).toBe(true)
     expect(usaArquivosDoAnterior(itens, 1)).toBe(true)
-    expect(textoDoMesmoArquivo(itens, 1)).toBe('Traduz a tradução intermediária da etapa 1 (mesmos arquivos)')
   })
   it('nunca em Interpretação, nem logo depois de Revisão (nota da T-39, T-54 R25)', () => {
     const itens = [item('revisao', 'en'), item('interpretacao', 'en', ['pt'], { mesmoArquivoAnterior: true })]
