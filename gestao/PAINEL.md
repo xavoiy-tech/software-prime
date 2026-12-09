@@ -18,7 +18,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-07 | Decidir domínio próprio | decisao |  |  | backlog |  |  | 2026-12-05 |
 | T-08 | Briefing e PRD oficial de desenvolvimento | doc |  |  | cancelada |  |  | 2026-12-05 |
 | T-09 | Playwright nos fluxos principais (rodando só no CI) | infra | 2 | media | concluida |  | #39 | 2026-12-06 |
-| T-10 | Antes da produção: backup do banco e registro de erros do front-end | infra | 7 | dificil | em-revisao | [spec](tarefas/T-10.md) | #128 | 2026-12-09 |
+| T-10 | Antes da produção: backup do banco e registro de erros do front-end | infra | 7 | dificil | planejada | [spec](tarefas/T-10.md) | #128 | 2026-12-09 |
 | T-11 | Correções da auditoria do fluxo (gitignore, pr integrar, scripts do Supabase, PROJECT.md, hook de parada) | fix | 0 | facil | concluida |  | #2 | 2026-12-05 |
 | T-12 | Modelo de dados geral: esboço de todas as entidades do sistema | doc | 1 | muito-complexa | concluida | [spec](tarefas/T-12.md) | #6 | 2026-12-05 |
 | T-13 | Dias úteis e feriados (regra de domínio e tabela de feriados) | feat | 1 | dificil | concluida | [spec](tarefas/T-13.md) | #4 | 2026-12-05 |
@@ -92,7 +92,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | dificil | planejada | [spec](tarefas/T-81.md) | #113 | 2026-12-08 |
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | dificil | concluida | [spec](tarefas/T-82.md) | #76 | 2026-12-07 |
 | T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | planejada | [spec](tarefas/T-83.md) | #109 | 2026-12-08 |
-| T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | em-andamento | [spec](tarefas/T-84.md) | #114 | 2026-12-09 |
+| T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | em-revisao | [spec](tarefas/T-84.md) | #130 | 2026-12-09 |
 | T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | planejada | [spec](tarefas/T-85.md) | #116 | 2026-12-09 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | planejada | [spec](tarefas/T-86.md) | #121 | 2026-12-09 |
 | T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | planejada | [spec](tarefas/T-87.md) | #126 | 2026-12-09 |
@@ -145,7 +145,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-134 | Barra lateral que recolhe e expande, no lugar do menu superior | feat | 1 | dificil | concluida | [spec](tarefas/T-134.md) | #120 | 2026-12-09 |
 | T-135 | Orçamento: ajustes do formulário (consultor, criado em, prévio, idiomas, tamanho das caixas, tipo de prazo) | feat | 2 | dificil | concluida | [spec](tarefas/T-135.md) | #119 | 2026-12-09 |
 | T-136 | Orçamento: botões Word, PDF e e-mail aparecem antes de salvar | feat | 2 | dificil | concluida | [spec](tarefas/T-136.md) | #123 | 2026-12-09 |
-| T-137 | Tirar as explicações sob os campos em todo o sistema | feat | 2 | dificil | em-andamento | [spec](tarefas/T-137.md) | #125 | 2026-12-09 |
+| T-137 | Tirar as explicações sob os campos em todo o sistema | feat | 2 | dificil | em-revisao | [spec](tarefas/T-137.md) | #129 | 2026-12-09 |
 | T-138 | Tipo de cliente: tirar Agência e Empresa estrangeira | fix | 1 | media | concluida | [spec](tarefas/T-138.md) | #122 | 2026-12-09 |
 | T-139 | Orçamento: tirar a opção US$ da moeda | decisao | 2 | dificil | concluida | [spec](tarefas/T-139.md) | #124 | 2026-12-09 |
 | T-140 | Dólar em lugar nenhum: retirar o suporte a US$ (ordem do desenvolvedor, 09/12) | feat | 2 | dificil | backlog | [spec](tarefas/T-140.md) |  | 2026-12-09 |
