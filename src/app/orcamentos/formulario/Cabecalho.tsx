@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { Autocompletar, CampoSelecao, CampoTexto, GradeFormulario } from '@/app/ui'
+import { useId, useMemo } from 'react'
+import { Autocompletar, CampoSelecao } from '@/app/ui'
 import { ROTULO_TIPO_CLIENTE, TIPOS_CLIENTE } from '@/domain/clientes'
 import { formatarData } from '@/domain/formato'
 import {
@@ -22,6 +22,7 @@ const semAcao = <T,>(estado: T) => ({ estado, aviso: null })
  */
 export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
   const { estado, alterar, cadastros, registrarCampo } = useFormularioOrcamento()
+  const idCriadoEm = useId()
   const { clientes, consultores, pessoas, eu } = cadastros
   const cliente = clienteDoEstado(estado, clientes)
   const tipo = tipoDoCliente(estado, clientes)
@@ -47,8 +48,8 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
 
   return (
     <>
-      <GradeFormulario>
-        <div className="w2" {...registrarCampo({ nome: 'cliente' })}>
+      <div className="orc-grade">
+        <div className="orc-longo" {...registrarCampo({ nome: 'cliente' })}>
           <Autocompletar
             rotulo="Cliente *"
             opcoes={opcoesCliente}
@@ -83,7 +84,7 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
           {...registrarCampo({ nome: 'clienteTipo' })}
         />
         {tipo && tipo !== 'pf' && (
-          <div {...registrarCampo({ nome: 'solicitante' })}>
+          <div className="orc-longo" {...registrarCampo({ nome: 'solicitante' })}>
             <Autocompletar
               rotulo="Solicitante *"
               opcoes={opcoesSolicitante}
@@ -104,8 +105,16 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
           }}
           {...registrarCampo({ nome: 'consultor' })}
         />
-        <CampoTexto rotulo="Criado em" value={formatarData(estado.orc.recebidoEm)} readOnly tabIndex={-1} />
-      </GradeFormulario>
+        {/* Campo fechado: não recebe foco nem edição (T-135). */}
+        <div className="campo">
+          <span className="campo-rotulo" id={idCriadoEm}>
+            Criado em
+          </span>
+          <output className="orc-somente" aria-labelledby={idCriadoEm}>
+            {formatarData(estado.orc.recebidoEm)}
+          </output>
+        </div>
+      </div>
 
       {antesDaAprovacao && <CaixaDaPrevia />}
 

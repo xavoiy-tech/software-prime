@@ -173,7 +173,7 @@ export function CamposDeIdiomas({ n }: { n: number }) {
 
   return (
     <>
-      <fieldset className="orc-linha-idiomas w">
+      <fieldset className="orc-linha-idiomas">
         <legend className="campo-rotulo">De *</legend>
         <span className="orc-idiomas">
           <SelecaoDeIdioma
@@ -219,7 +219,7 @@ function Destinos({ n, filhos, destinosDoPrincipal }: { n: number; filhos: numbe
   const { estado, alterar, cadastros, registrarCampo } = useFormularioOrcamento()
   const it = estado.orc.itens[n]
   return (
-    <fieldset className="orc-linha-idiomas w">
+    <fieldset className="orc-linha-idiomas">
       <legend className="campo-rotulo">Para *</legend>
       <span className="orc-idiomas">
         {it.destinos.map((d, k) => (

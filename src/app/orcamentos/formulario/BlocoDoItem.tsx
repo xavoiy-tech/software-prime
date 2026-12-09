@@ -162,7 +162,7 @@ export function BlocoDoItem({ n }: { n: number }) {
         </Botao>
       </header>
       {espelhada && <p className="nota">{textoDoEspelho(it, cadastros.catalogo)}</p>}
-      <div className="grade-form">{grupos.map(campo)}</div>
+      <div className="orc-grade">{grupos.map(campo)}</div>
     </section>
   )
 }
