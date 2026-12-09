@@ -3756,6 +3756,14 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      job_aguarda_documento_final: {
+        Args: { p_job_id: string }
+        Returns: boolean
+      }
+      job_e_da_coordenadora: {
+        Args: { p_job_id: string; p_pessoa_id?: string }
+        Returns: boolean
+      }
       job_em_standby: { Args: { p_job_id: string }; Returns: boolean }
       job_motivo_standby: { Args: { p_job_id: string }; Returns: string }
       job_para_executor: { Args: { p_job_id: string }; Returns: Json }
@@ -3802,6 +3810,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      job_tem_servico_aberto: { Args: { p_job_id: string }; Returns: boolean }
       job_travar: {
         Args: { p_atualizado_em_esperado?: string; p_job_id: string }
         Returns: {
@@ -3845,6 +3854,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      liberar_job: {
+        Args: { p_dias_uteis_parados?: number; p_job_id: string }
+        Returns: Json
+      }
       liberar_numero: {
         Args: {
           p_motivo: string
@@ -3873,6 +3886,10 @@ export type Database = {
         Returns: undefined
       }
       marcar_avisos_lidos: { Args: { p_ids?: string[] }; Returns: number }
+      marcar_disponivel_para_liberar: {
+        Args: { p_job_id: string }
+        Returns: Json
+      }
       marcar_documento_final_recebido: {
         Args: { p_atualizado_em_esperado?: string; p_job_id: string }
         Returns: string
@@ -4139,6 +4156,7 @@ export type Database = {
         Args: { p_tipo: Database["public"]["Enums"]["tipo_contador"] }
         Returns: number
       }
+      reabrir_job: { Args: { p_job_id: string }; Returns: Json }
       reabrir_orcamento: {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string

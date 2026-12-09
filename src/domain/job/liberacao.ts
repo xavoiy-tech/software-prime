@@ -111,6 +111,17 @@ export function podeReabrir(e: {
 }
 
 // ---------------------------------------------------------------------------
+// Quem chama cada função do banco (parte B). A coordenação só libera os jobs dela: o banco confere por dentro.
+
+export const PERFIS_DA_LIBERACAO: Readonly<
+  Record<'marcar_disponivel_para_liberar' | 'liberar_job' | 'reabrir_job', readonly Perfil[]>
+> = {
+  marcar_disponivel_para_liberar: PERFIS_DO_DISPONIVEL,
+  liberar_job: ['coordenacao', 'comercial'],
+  reabrir_job: ['coordenacao', 'comercial'],
+}
+
+// ---------------------------------------------------------------------------
 // Aviso ao comercial na liberação (R9)
 
 export const AVISOS_DA_LIBERACAO = {

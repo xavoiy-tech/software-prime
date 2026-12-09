@@ -8,6 +8,7 @@
 
 import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
+import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
 import { chavesDeValor } from '../../../src/domain/job/minhasTarefas'
 import { PERFIS_DO_STANDBY } from '../../../src/domain/job/standby'
 import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
@@ -449,6 +450,17 @@ export const FUNCOES = [
     executam: ['coordenacao', 'executor'],
     semSucesso: true,
   },
+  // T-84: marcar disponível, liberar e reabrir o job. Quem pode vem de PERFIS_DA_LIBERACAO (src/domain/job/
+  // liberacao.ts). Job zerado: quem pode passa da autorização e recebe "Job não encontrado." (P0001) antes de gravar;
+  // os demais recebem 42501 antes de qualquer leitura. "Coordenação só nos jobs dela", recusas e gravações ficam em
+  // scripts/testes-banco/liberacao.sql.
+  ...['marcar_disponivel_para_liberar', 'liberar_job', 'reabrir_job'].map((funcao) => ({
+    funcao,
+    migracao: '20261208180000_liberacao.sql',
+    args: { p_job_id: ZERO },
+    executam: PERFIS_DA_LIBERACAO[funcao],
+    semSucesso: true,
+  })),
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',
