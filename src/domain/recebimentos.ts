@@ -1,0 +1,365 @@
+/**
+ * Recebimentos do cliente (T-87, parte A; docs/07 "Telas" e "Decisões"; protótipo `vFin` l. 799-813, `baixaForm`
+ * l. 1525-1528, `salvaBaixa` l. 1839-1840). Funções puras, sem banco e sem tela.
+ *
+ * - Validar o que se digita ao registrar um pagamento (valor, data, forma, cotação do dia).
+ * - Baixa integral de um grupo: um recebimento por job com saldo, uma cotação para todos.
+ * - As cinco listas da aba Financeiro (Antecipados, A faturar, A receber, Vencidos, Pagos) e os indicadores.
+ * - Aviso ao comercial quando a empresa paga adiantado sem nota emitida.
+ * - Montar o job sem derrubar a lista quando ele tem dado errado.
+ *
+ * Moedas nunca se somam entre si (docs/12 §5 bug 2). A garantia é o banco (funções da T-87, parte B).
+ */
+
+import { lerCotacao, paraReais } from './cambio'
+import { type Calendario, type DataISO, dataEhValida } from './diasUteis'
+import { type Centavos, type Dezmilesimos, lerDecimalBR, type Moeda, type Valor, ValorInvalido } from './dinheiro'
+import type { Perfil } from './equipe'
+import { emVigor } from './estorno'
+import { indicadorAFaturar } from './faturamento'
+import {
+  type CondicaoCobranca,
+  type JobFinanceiro,
+  type SituacaoFinanceira,
+  type SomasPorMoeda,
+  saldoDoJob,
+  situacaoFinanceira,
+  somarPorMoeda,
+  vencimentoDoJob,
+} from './financeiro'
+import { type LinhaRecebimento, MoedaDiferenteDoJob, pagamentosDoJob } from './financeiro-leitura'
+import { agruparAReceber, type GrupoAReceber, type JobAReceber } from './financeiro-nota'
+
+// ---------------------------------------------------------------------------
+// Quem registra
+
+/** R5. Registrar e estornar pagamento: coordenação e financeiro. O comercial só vê, pela janela do job e pelo Arquivo. */
+export const PERFIS_DO_RECEBIMENTO: readonly Perfil[] = ['coordenacao', 'financeiro']
+
+export function podeRegistrarRecebimento(perfil: Perfil | null | undefined): boolean {
+  return !!perfil && PERFIS_DO_RECEBIMENTO.includes(perfil)
+}
+
+// ---------------------------------------------------------------------------
+// Validar o que se digita
+
+export const MSG_INFORME_O_VALOR = 'Informe o valor.'
+export const MSG_VALOR_MAIOR_QUE_ZERO = 'O valor precisa ser maior que zero.'
+export const MSG_INFORME_A_DATA = 'Informe a data.'
+export const MSG_ESCOLHA_A_FORMA = 'Escolha a forma de pagamento.'
+export const MSG_REAIS_SEM_COTACAO = 'Recebimento em reais não tem cotação.'
+export const MSG_VALOR_EM_REAIS_ZERADO = 'O valor em reais ficou zerado: confira o valor e a cotação.'
+export const MSG_VALOR_OU_COTACAO_GRANDE = 'Valor ou cotação grande demais.'
+export const MSG_SEM_SALDO = 'Este job não tem saldo a receber.'
+export const MSG_NADA_A_RECEBER = 'Nenhum job do grupo tem saldo a receber.'
+export const MSG_MOEDAS_DIFERENTES = 'Jobs em moedas diferentes não se baixam juntos.'
+
+export interface EntradaRecebimento {
+  /** Pagamento parcial: o texto digitado. Baixa integral: o saldo do job (sem digitar). */
+  valor: { texto: string } | { saldo: Centavos }
+  data: string
+  forma: string
+  /** A moeda do recebimento é a do job (T-83 D5). */
+  moedaDoJob: Moeda
+  /** Cotação do dia, digitada; só em outra moeda que não o real. */
+  cotacaoTexto: string
+}
+
+export interface RecebimentoValidado {
+  valor: Valor
+  data: DataISO
+  forma: string
+  /** Reais por 1 unidade da moeda (escala 4); nulo em reais. */
+  cotacao: Dezmilesimos | null
+  /** Valor em reais (maior que zero); nulo em reais. */
+  valorBrl: Centavos | null
+}
+
+export type LeituraRecebimento = ({ ok: true } & RecebimentoValidado) | { ok: false; mensagens: string[] }
+
+function lerValor(valor: EntradaRecebimento['valor']): { centavos: Centavos } | { mensagem: string } {
+  if ('saldo' in valor) {
+    return valor.saldo > 0 ? { centavos: valor.saldo } : { mensagem: MSG_SEM_SALDO }
+  }
+  let centavos: Centavos | null
+  try {
+    centavos = lerDecimalBR(valor.texto, 2)
+  } catch (e) {
+    if (e instanceof ValorInvalido) return { mensagem: e.message }
+    throw e
+  }
+  if (centavos === null) return { mensagem: MSG_INFORME_O_VALOR }
+  if (centavos <= 0) return { mensagem: MSG_VALOR_MAIOR_QUE_ZERO }
+  return { centavos }
+}
+
+/**
+ * R3, R4 e R10. Confere a janela "Registrar pagamento" (e, por job, o "Dar baixa").
+ * - Valor maior que zero (T-83 R14). Acima do saldo é aceito: o saldo fica zero e a sobra não vira crédito (R10).
+ * - Data real e forma escolhida.
+ * - Em reais não há cotação nem valor em reais à parte. Em outra moeda a cotação do dia é obrigatória (4 casas) e o
+ *   valor em reais sai dela, igual ao banco (`round(valor * cotacao, 2)`); precisa ficar maior que zero (T-83, revisão).
+ * As mensagens vêm todas de uma vez, na ordem da janela: valor, data, forma, cotação.
+ */
+export function validarRecebimento(e: EntradaRecebimento): LeituraRecebimento {
+  const mensagens: string[] = []
+
+  const leituraValor = lerValor(e.valor)
+  if ('mensagem' in leituraValor) mensagens.push(leituraValor.mensagem)
+  if (!dataEhValida(e.data)) mensagens.push(MSG_INFORME_A_DATA)
+  const forma = e.forma.trim()
+  if (forma === '') mensagens.push(MSG_ESCOLHA_A_FORMA)
+
+  let cotacao: Dezmilesimos | null = null
+  if (e.moedaDoJob === 'BRL') {
+    if (e.cotacaoTexto.trim() !== '') mensagens.push(MSG_REAIS_SEM_COTACAO)
+  } else {
+    const leitura = lerCotacao(e.cotacaoTexto)
+    if (leitura.ok) cotacao = leitura.cotacao
+    else mensagens.push(leitura.mensagem)
+  }
+
+  if (mensagens.length > 0 || 'mensagem' in leituraValor) return { ok: false, mensagens }
+
+  const valor: Valor = { centavos: leituraValor.centavos, moeda: e.moedaDoJob }
+  let valorBrl: Centavos | null = null
+  if (cotacao !== null) {
+    try {
+      valorBrl = paraReais(valor, cotacao)
+    } catch {
+      return { ok: false, mensagens: [MSG_VALOR_OU_COTACAO_GRANDE] }
+    }
+    if (valorBrl <= 0) return { ok: false, mensagens: [MSG_VALOR_EM_REAIS_ZERADO] }
+  }
+  return { ok: true, valor, data: e.data as DataISO, forma, cotacao, valorBrl }
+}
+
+// ---------------------------------------------------------------------------
+// Baixa integral
+
+export interface RecebimentoDaBaixa extends RecebimentoValidado {
+  jobId: string
+}
+
+export type LeituraBaixaIntegral = { ok: true; recebimentos: RecebimentoDaBaixa[] } | { ok: false; mensagens: string[] }
+
+/**
+ * R3 e R4. "Dar baixa" num grupo: um recebimento por job com saldo maior que zero, cada um pelo seu saldo; os de saldo
+ * zero são pulados. Uma data, uma forma e uma cotação para o grupo todo. Jobs de moedas diferentes não se baixam juntos
+ * (uma nota tem uma moeda só). Grupo sem nenhum saldo é recusado.
+ */
+export function baixaIntegral(
+  jobs: readonly { id: string; saldo: Valor }[],
+  dados: { data: string; forma: string; cotacaoTexto: string },
+): LeituraBaixaIntegral {
+  const comSaldo = jobs.filter((j) => j.saldo.centavos > 0)
+  if (comSaldo.length === 0) return { ok: false, mensagens: [MSG_NADA_A_RECEBER] }
+  if (new Set(comSaldo.map((j) => j.saldo.moeda)).size > 1) return { ok: false, mensagens: [MSG_MOEDAS_DIFERENTES] }
+
+  const mensagens = new Set<string>()
+  const recebimentos: RecebimentoDaBaixa[] = []
+  for (const job of comSaldo) {
+    const r = validarRecebimento({
+      valor: { saldo: job.saldo.centavos },
+      moedaDoJob: job.saldo.moeda,
+      ...dados,
+    })
+    if (r.ok) {
+      const { ok: _ok, ...resto } = r
+      recebimentos.push({ jobId: job.id, ...resto })
+    } else for (const m of r.mensagens) mensagens.add(m)
+  }
+  return mensagens.size > 0 ? { ok: false, mensagens: [...mensagens] } : { ok: true, recebimentos }
+}
+
+// ---------------------------------------------------------------------------
+// Listas e indicadores (aba Financeiro, "Clientes (a receber)")
+
+/** O job como as listas do financeiro o leem. `ultimoRecebimentoEm` é a data do último recebimento em vigor. */
+export interface JobDoReceber extends JobFinanceiro {
+  id: string
+  clienteId: string
+  /** Nota ou invoice em vigor do job; nulo = sem nota. */
+  notaId: string | null
+  ultimoRecebimentoEm: DataISO | null
+}
+
+export type FiltroDoReceber = 'antecipados' | 'a-faturar' | 'a-receber' | 'vencidos' | 'pagos'
+
+/** R2. Os cinco filtros, na ordem dos botões. */
+export const FILTROS_DO_RECEBER: readonly { codigo: FiltroDoReceber; rotulo: string }[] = [
+  { codigo: 'antecipados', rotulo: 'Antecipados' },
+  { codigo: 'a-faturar', rotulo: 'A faturar' },
+  { codigo: 'a-receber', rotulo: 'A receber' },
+  { codigo: 'vencidos', rotulo: 'Vencidos' },
+  { codigo: 'pagos', rotulo: 'Pagos' },
+]
+
+/** R2. Quantos jobs a lista "Pagos" mostra. */
+export const LIMITE_DOS_PAGOS = 100
+
+/**
+ * R2. Antecipado ainda com saldo: "Aguardando pagamento" e também o adiantado pago em parte que já está em "A faturar"
+ * (sem esse segundo caso ele sumiria da lista e do indicador, sem botão para registrar o restante: T-86, revisão 3).
+ */
+function antecipadoComSaldo(job: JobFinanceiro, situacao: SituacaoFinanceira | null): boolean {
+  if (situacao === 'Aguardando pagamento') return true
+  return situacao === 'A faturar' && job.condicao.modo === 'antecipado' && saldoDoJob(job) > 0
+}
+
+function pertenceAoFiltro(filtro: FiltroDoReceber, job: JobFinanceiro, situacao: SituacaoFinanceira | null): boolean {
+  switch (filtro) {
+    case 'antecipados':
+      return antecipadoComSaldo(job, situacao)
+    case 'a-faturar':
+      return situacao === 'A faturar'
+    case 'a-receber':
+      return situacao === 'A receber'
+    case 'vencidos':
+      return situacao === 'Vencido'
+    case 'pagos':
+      return situacao === 'Pago'
+  }
+}
+
+/**
+ * R2. "Pagos": pela data do último recebimento, do mais recente para o mais antigo, os últimos 100. Sem data vai para
+ * o fim; empates mantêm a ordem de entrada.
+ */
+export function ordenarPagos<J extends { ultimoRecebimentoEm: DataISO | null }>(
+  jobs: readonly J[],
+  limite = LIMITE_DOS_PAGOS,
+): J[] {
+  return [...jobs]
+    .sort((a, b) => (b.ultimoRecebimentoEm ?? '').localeCompare(a.ultimoRecebimentoEm ?? ''))
+    .slice(0, limite)
+}
+
+/**
+ * R2. Os jobs de um filtro, pela situação financeira (`situacaoFinanceira`, T-86). Job inativo ou sem cobrança não
+ * entra. "Pagos" já vem ordenado e cortado em 100. Stand by não entra na conta.
+ * Um adiantado pago em parte, esperando a nota, aparece em "Antecipados" e em "A faturar".
+ */
+export function filtrarFinanceiroCliente<J extends JobDoReceber>(
+  jobs: readonly J[],
+  filtro: FiltroDoReceber,
+  hoje: DataISO,
+  cal: Calendario,
+): J[] {
+  const doFiltro = jobs.filter((j) => pertenceAoFiltro(filtro, j, situacaoFinanceira(j, hoje, cal)))
+  return filtro === 'pagos' ? ordenarPagos(doFiltro) : doFiltro
+}
+
+export type JobDoGrupo<J extends JobDoReceber> = J & JobAReceber
+
+/**
+ * R2. "A receber" e "Vencidos": agrupa por cliente + nota (job sem nota fica sozinho) e ordena pelo vencimento do
+ * primeiro job. Cada job leva o saldo e o vencimento do job (`vencimentoDoJob`).
+ */
+export function gruposDoReceber<J extends JobDoReceber>(
+  jobs: readonly J[],
+  cal: Calendario,
+): GrupoAReceber<JobDoGrupo<J>>[] {
+  return agruparAReceber(
+    jobs.map(
+      (j): JobDoGrupo<J> => ({
+        ...j,
+        vencimento: vencimentoDoJob(j, cal),
+        saldo: { centavos: saldoDoJob(j), moeda: j.total.moeda },
+      }),
+    ),
+  )
+}
+
+export interface IndicadoresDoReceber {
+  /** Saldo dos adiantados ainda não pagos por inteiro. */
+  antecipadoPendente: SomasPorMoeda
+  /** Valor dos jobs que esperam nota (R4 da T-86: o valor do job, não o saldo). */
+  aFaturar: SomasPorMoeda
+  aReceber: SomasPorMoeda
+  vencido: SomasPorMoeda
+  /** Há job vencido: o indicador "Vencido" fica em destaque. */
+  haVencido: boolean
+}
+
+/** R2. Somas por moeda dos quatro indicadores do alto da aba. */
+export function indicadoresDoReceber(
+  jobs: readonly JobDoReceber[],
+  hoje: DataISO,
+  cal: Calendario,
+): IndicadoresDoReceber {
+  const saldos = (filtro: FiltroDoReceber): Valor[] =>
+    filtrarFinanceiroCliente(jobs, filtro, hoje, cal).map((j) => ({
+      centavos: saldoDoJob(j),
+      moeda: j.total.moeda,
+    }))
+  const vencidos = filtrarFinanceiroCliente(jobs, 'vencidos', hoje, cal)
+  return {
+    antecipadoPendente: somarPorMoeda(saldos('antecipados')),
+    aFaturar: indicadorAFaturar(filtrarFinanceiroCliente(jobs, 'a-faturar', hoje, cal)),
+    aReceber: somarPorMoeda(saldos('a-receber')),
+    vencido: somarPorMoeda(vencidos.map((j) => ({ centavos: saldoDoJob(j), moeda: j.total.moeda }))),
+    haVencido: vencidos.length > 0,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Aviso ao comercial
+
+export const AVISOS_DO_RECEBIMENTO = {
+  notaFiscal: 'Pagamento recebido: emitir nota fiscal',
+  invoice: 'Pagamento recebido: emitir invoice',
+} as const
+
+export interface EntradaDoAvisoNoRecebimento {
+  modo: CondicaoCobranca['modo']
+  documentoFiscal: JobFinanceiro['documentoFiscal']
+  clientePessoaFisica: boolean
+  /** O job já tem nota ou invoice em vigor. */
+  notaEmitida: boolean
+}
+
+/**
+ * R7. Empresa que paga adiantado, com nota ou invoice: ao registrar o recebimento sem nota emitida, o comercial é
+ * avisado para emitir (docs/12 §5 bug 21: o aviso sai da entrega e vai para o recebimento). Sem aviso: pessoa física,
+ * "sem emissão", cliente fora do adiantado (o aviso dele sai na liberação, T-84) e nota já emitida.
+ */
+export function avisoNoRecebimento(e: EntradaDoAvisoNoRecebimento): string | null {
+  if (e.modo !== 'antecipado' || e.clientePessoaFisica || e.documentoFiscal === 'sem' || e.notaEmitida) return null
+  return e.documentoFiscal === 'invoice' ? AVISOS_DO_RECEBIMENTO.invoice : AVISOS_DO_RECEBIMENTO.notaFiscal
+}
+
+// ---------------------------------------------------------------------------
+// Montagem segura por job
+
+export const MSG_RECEBIMENTO_COM_ERRO = 'Os recebimentos deste job têm dado inválido.'
+
+export interface EntradaJobFinanceiro extends Omit<JobFinanceiro, 'pagamentos'> {
+  /** Linhas de `recebimentos` do job (as estornadas são ignoradas). */
+  recebimentos: readonly LinhaRecebimento[]
+}
+
+/**
+ * R8. Monta o `JobFinanceiro` a partir das linhas do banco sem derrubar a lista: recebimento em moeda diferente da do
+ * job (ou linha com dado inválido) vira erro só daquele job, que a tela mostra nele.
+ */
+export function montarJobFinanceiroSeguro(entrada: EntradaJobFinanceiro): { ok: JobFinanceiro } | { erro: string } {
+  const { recebimentos, ...resto } = entrada
+  try {
+    return { ok: { ...resto, pagamentos: pagamentosDoJob(recebimentos, entrada.total.moeda) } }
+  } catch (e) {
+    return { erro: e instanceof MoedaDiferenteDoJob ? e.message : MSG_RECEBIMENTO_COM_ERRO }
+  }
+}
+
+/** Data do último recebimento em vigor (a mais recente); nulo sem recebimento. Base de "Pagos" e "Pago em". */
+export function dataDoUltimoRecebimento(
+  recebimentos: readonly { data: DataISO; estornado_em: string | null }[],
+): DataISO | null {
+  let ultima: DataISO | null = null
+  for (const r of recebimentos) {
+    if (!emVigor({ estornadoEm: r.estornado_em })) continue
+    if (ultima === null || r.data > ultima) ultima = r.data
+  }
+  return ultima
+}
