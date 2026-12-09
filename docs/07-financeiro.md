@@ -10,7 +10,7 @@ Formas de pagamento: Transferência/Pix, Boleto, Cartão de crédito, Wire/Swift
 Regras:
 - **Pessoa física** paga antecipado e **não tem nota fiscal**. O e-mail do orçamento leva a chave Pix e pede o comprovante. O ideal é começar a produção só depois do pagamento.
 - **PJ**: conforme combinado (ex.: 15, 60 ou 90 dias após a nota, ou nota mensal).
-- **Empresa estrangeira**: fatura (invoice), em geral em US$.
+- **Empresa estrangeira**: fatura (invoice). A moeda segue a do job: para orçamento e job novos é R$ (o US$ deixou de ser oferecido em 09/12/2026, T-139; provisório até a Fernanda confirmar); invoice de job antigo em US$ continua em US$.
 - A emissão da nota pode ficar travada aguardando pedido de compra (PC) ou dados do cliente (CNPJ etc.).
 - Quem emite a nota é o comercial (Leonardo), depois da liberação (empresa que paga adiantado: ver "Decisões da 1ª rodada").
 
@@ -43,7 +43,7 @@ Regras:
 ## Decisões da 1ª rodada (07/12/2026)
 Respostas da Fernanda (`gestao/tarefas/T-35.md`). O financeiro ainda não foi construído (T-83 em diante); estas regras valem para ele e prevalecem sobre o protótipo.
 
-- **Moedas**: clientes pagam quase sempre em reais (raro em dólar). Fornecedores às vezes em dólar, euro ou dólar canadense (euro e dólar canadense já no cadastro de externos e na cotação, T-122).
+- **Moedas**: clientes pagam quase sempre em reais (raro em dólar). Fornecedores às vezes em euro ou dólar canadense (já no cadastro de externos e na cotação, T-122); o dólar deixou de ser oferecido também para fornecedor (T-139, 09/12/2026, provisório): regra ou cotação já gravada em US$ continua em US$.
 - **Cotação**: informada **por job**, do **dia em que o dinheiro entrou**; margem e totais em reais.
 - **30/60**: duas parcelas, com valores que **variam** conforme o combinado.
 - **Vencimento**: conta conforme o cliente (a maioria a partir da **entrega**, alguns a partir da **nota**); caindo em sábado, domingo ou feriado, passa para o **próximo dia útil**. Vale também para o pagamento dos tradutores.

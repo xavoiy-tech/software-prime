@@ -240,6 +240,7 @@ export const ORCAMENTOS = [
   orcamento('orc-04', {
     cliente_id: 'cliente:cli-04',
     solicitante_id: 'solicitante:cli-04:a',
+    // Registro antigo em dólar (T-139): o US$ não é mais oferecido, mas fica aqui para provar que a leitura continua.
     moeda: 'USD',
     documento_fiscal: 'invoice',
     forma_pagamento: 'wire_swift',
@@ -502,6 +503,7 @@ export const ORCAMENTOS_DE_JOBS = [
   orcamento('orc-j02', {
     cliente_id: 'cliente:cli-04',
     solicitante_id: 'solicitante:cli-04:a',
+    // Registro antigo em dólar (T-139): o US$ não é mais oferecido, mas fica aqui para provar que a leitura continua.
     moeda: 'USD',
     documento_fiscal: 'invoice',
     forma_pagamento: 'wire_swift',
@@ -690,6 +692,7 @@ export const ORCAMENTOS_PARA_APROVAR = [
   paraAprovar('orc-ap3', {
     cliente_id: 'cliente:cli-04',
     solicitante_id: 'solicitante:cli-04:a',
+    // Registro antigo em dólar (T-139): o US$ não é mais oferecido, mas fica aqui para provar que a leitura continua.
     moeda: 'USD',
     documento_fiscal: 'invoice',
     forma_pagamento: 'wire_swift',
