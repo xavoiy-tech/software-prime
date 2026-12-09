@@ -20,7 +20,10 @@ A cota acabou às 18:24 com agentes no meio. Retomada na mesma noite:
 | T-76 B (correções, banco) | **integrada** (#111), migração na homologação; falta a parte C | — |
 | T-80 B (aviso "disponível para você", banco) | **integrada** (#112), migração na homologação; falta a parte C | — |
 | T-81 B (devolver para EDT, banco) | **integrada** (#113), migração na homologação; falta a parte C | — |
-| T-84 B (liberação de job, banco) | executor iniciado em 08/12 à noite, worktree nova; conferir commits, PR e se a migração chegou à homologação | `git worktree list` |
+| T-84 B (liberação de job, banco) | **integrada** (#114), migração na homologação; falta a parte C (ver nota na spec) | — |
+| T-85 B (custos por parte, banco) | executor iniciado em 09/12, worktree nova; conferir commits, PR e se a migração chegou à homologação | `git worktree list` |
+
+Depois da T-85 B, na fila do financeiro: T-86 B, T-87 B, T-88, T-89 B, T-90 B, T-91 B (uma migração por vez). As partes C (telas) pedem o "Libero" do desenvolvedor a cada vez.
 
 Tudo o que a interrupção deixou pela metade foi recuperado. A cópia `D:\Software_prime_orcamentos\copia-retomada-08-12\` já não é necessária (pode ser apagada).
 
