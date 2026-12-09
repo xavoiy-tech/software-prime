@@ -38,7 +38,13 @@ function Itens({ itens, recolhida, numeroDoItem, aoEscolher, aoExpandir }: Itens
               aoExpandir={aoExpandir}
             />
           ) : (
-            <NavLink to={item.rota} end={item.rota === '/'} className="barra-item" onClick={aoEscolher}>
+            <NavLink
+              to={item.rota}
+              end={item.rota === '/'}
+              className="barra-item"
+              onClick={aoEscolher}
+              title={recolhida ? item.nome : undefined}
+            >
               <IconeDoMenu rota={item.rota} />
               <span className={recolhida ? 'so-leitor' : 'barra-rotulo'}>{item.nome}</span>
               {numeroDoItem?.(item.rota)}
@@ -135,6 +141,7 @@ export function BarraLateral({
       {gaveta && <div className="barra-fundo" onClick={aoFechar} aria-hidden="true" />}
       <aside
         id="barra-lateral"
+        {...(gaveta ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Menu' } : {})}
         className={['barra', soIcones && 'recolhida', gaveta && 'gaveta'].filter(Boolean).join(' ')}
       >
         <div className="barra-topo">
@@ -197,7 +204,12 @@ export function BarraLateral({
           </div>
           {/* Gestão de logins: só coordenação (pelo perfil visto, como a rota); não é aba (T-19) */}
           {pessoa?.perfil === 'coordenacao' && (
-            <NavLink to="/acessos" className="barra-item" onClick={gaveta ? aoFechar : undefined}>
+            <NavLink
+              to="/acessos"
+              className="barra-item"
+              onClick={gaveta ? aoFechar : undefined}
+              title={soIcones ? 'Acessos' : undefined}
+            >
               <IconeAcessos />
               <span className={rotulo}>Acessos</span>
             </NavLink>
@@ -229,7 +241,6 @@ export function FaixaEstreita({ aberta, aoAbrir, botaoMenuRef }: FaixaProps) {
         onClick={aoAbrir}
         aria-label="Abrir menu"
         aria-expanded={aberta}
-        aria-controls="barra-lateral"
       >
         <IconeMenu />
       </button>

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BarraLateral, FaixaEstreita } from '@/app/menu/BarraLateral'
 import { TelaAtual } from '@/app/TelaAtual'
 import { AvisoDeBloqueio, FaixaVerComo } from '@/app/VerComo'
@@ -40,10 +40,19 @@ function Casca() {
     if (eu) guardarMenuRecolhido(eu.id, novo)
   }
 
-  const fechar = useCallback(() => {
-    setGaveta(false)
-    botaoMenuRef.current?.focus()
-  }, [])
+  const fechar = useCallback(() => setGaveta(false), [])
+
+  // Ao girar para a tela larga a gaveta não reabre sozinha na volta
+  useEffect(() => {
+    if (!estreita) setGaveta(false)
+  }, [estreita])
+
+  // Ao fechar a gaveta o foco volta ao botão de menu (depois que o conteúdo deixa de estar inerte)
+  const estavaAberta = useRef(false)
+  useEffect(() => {
+    if (estavaAberta.current && !gavetaAberta) botaoMenuRef.current?.focus()
+    estavaAberta.current = gavetaAberta
+  }, [gavetaAberta])
 
   return (
     <div className={estreita ? 'casca casca-estreita' : 'casca'}>
@@ -62,7 +71,8 @@ function Casca() {
           botaoFecharRef={botaoFecharRef}
         />
       )}
-      <div className="casca-coluna">
+      {/* Com a gaveta aberta, o que está atrás não recebe foco nem é lido (T-134) */}
+      <div className="casca-coluna" inert={gavetaAberta}>
         {estreita && (
           <FaixaEstreita aberta={gavetaAberta} aoAbrir={() => setGaveta(true)} botaoMenuRef={botaoMenuRef} />
         )}

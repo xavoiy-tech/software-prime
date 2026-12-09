@@ -9,6 +9,16 @@ test.beforeAll(() => {
   if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
 })
 
+// "Sair" no sistema encerra TODAS as sessões do usuário. Os logins rls.* são compartilhados com os outros testes de
+// tela, com o teste de permissões e com outras execuções do CI (T-114): aqui o "Sair" encerra só este navegador.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/auth/v1/logout*', (route) => {
+    const url = new URL(route.request().url())
+    url.searchParams.set('scope', 'local')
+    return route.continue({ url: url.href })
+  })
+})
+
 const botaoRecolher = (page) => page.getByRole('button', { name: 'Menu lateral' })
 const barra = (page) => page.locator('aside.barra')
 
@@ -32,7 +42,8 @@ test('a barra começa expandida, recolhe só com ícones e a escolha sobrevive a
 
   await botaoRecolher(page).click()
   await expect(botaoRecolher(page)).toHaveAttribute('aria-expanded', 'false')
-  expect(await largura(page)).toBeLessThan(100)
+  // A largura anima por uma fração de segundo
+  await expect.poll(() => largura(page)).toBeLessThan(100)
   // Recolhida, o nome do item continua acessível e a dica aparece ao passar o mouse
   const jobs = page.getByRole('navigation').getByRole('link', { name: 'Jobs', exact: true })
   await expect(jobs).toBeVisible()
@@ -114,6 +125,8 @@ test.describe('celular', () => {
     await abrir.click()
     await expect(barra(page)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Fechar menu' })).toBeFocused()
+    // Com o menu aberto, o Tab não sai para a tela de trás
+    await expect(page.locator('.casca-coluna')).toHaveAttribute('inert', '')
 
     // Escolher um item fecha, e o foco volta ao botão de menu
     await page.getByRole('navigation').getByRole('link', { name: 'Jobs', exact: true }).click()

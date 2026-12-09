@@ -97,6 +97,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* Espaço para o anel de foco não ser cortado pela rolagem */
+  padding: 4px;
 }
 .barra-grupo + .barra-grupo {
   margin-top: 12px;
