@@ -4,6 +4,7 @@ import { useAviso } from '@/app/ui'
 import type { Centavos } from '@/domain/dinheiro'
 import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
 import type { ExternoParaLista } from '@/domain/orcamento/valoresDaTela'
+import { registrarErro } from './erros'
 import { useExternos } from './externos'
 import { salvarPadraoCartorio } from './orcamentoFuncoes'
 import { supabase } from './supabase'
@@ -50,5 +51,9 @@ export function useSalvarPadraoCartorio() {
  */
 export async function salvarFormaDoCliente(clienteId: string, forma: string): Promise<void> {
   const { error } = await supabase.from('clientes').update({ forma_pagamento: forma }).eq('id', clienteId)
-  if (error) throw error
+  if (error) {
+    // Não passa por useMutation nem por erroDaFuncao: registra aqui (T-10).
+    registrarErro(error, 'gravacao')
+    throw error
+  }
 }

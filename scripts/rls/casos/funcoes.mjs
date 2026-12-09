@@ -540,6 +540,15 @@ export const FUNCOES = [
     executam: PERFIS_DO_RECEBIMENTO,
     semSucesso: true,
   },
+  // T-10 B: registro de falha. Qualquer pessoa ativa executa; a chamada de teste leva mensagem vazia: passa da
+  // autorização e a função recusa o dado (P0001) antes de gravar. Sem login ou com acesso desativado: 42501.
+  {
+    funcao: 'registrar_erro',
+    migracao: '20261209170000_erros_sistema.sql',
+    args: { p_origem: 'tela', p_rota: '/teste-rls', p_mensagem: '' },
+    executam: ['coordenacao', 'comercial', 'financeiro', 'executor'],
+    semSucesso: true,
+  },
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',

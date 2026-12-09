@@ -26,15 +26,83 @@ export const CODIGO_RECUSA = 'RECUSA'
 
 const NOME_TECNICO = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/
 
-const ENTRE_ASPAS: readonly RegExp[] = [
-  /(")([^"]*)(")/g,
-  /(`)([^`]*)(`)/g,
-  /(“)([^”]*)(”)/g,
-  /(‘)([^’]*)(’)/g,
-  /(«)([^»]*)(»)/g,
-  // Apóstrofo no meio de palavra ("can't", "D'Ávila") não abre nem fecha.
-  /(?<![\p{L}\p{N}])(')((?:[^'\n]|'(?=[\p{L}\p{N}]))*)(')(?![\p{L}\p{N}])/gu,
+// Aspas iguais na abertura e no fechamento: `"` e crase.
+const ASPAS_IGUAIS = ['"', '`'] as const
+// Aspas com abertura e fechamento diferentes (podem aninhar).
+const ASPAS_PAREADAS: readonly (readonly [string, string])[] = [
+  ['“', '”'],
+  ['‘', '’'],
+  ['«', '»'],
 ]
+// Apóstrofo no meio de palavra ("can't", "D'Ávila") não abre nem fecha.
+const ENTRE_APOSTROFOS = /(?<![\p{L}\p{N}])(')((?:[^'\n]|'(?=[\p{L}\p{N}]))*)(')(?![\p{L}\p{N}])/gu
+
+const mantem = (dentro: string) => NOME_TECNICO.test(dentro)
+
+/**
+ * Aspas iguais: com um par só, o miolo sai (menos nome técnico). Com mais de um par, ou aspa sobrando, pode haver aspa
+ * dentro de aspa ("Empresa "Alfa" Ltda"): sem como saber onde cada uma fecha, tudo do primeiro ao último sai, salvo se
+ * todos os pares forem nomes técnicos.
+ */
+function limparAspasIguais(texto: string, q: string): string {
+  const pos: number[] = []
+  for (let i = texto.indexOf(q); i >= 0; i = texto.indexOf(q, i + 1)) pos.push(i)
+  if (pos.length === 0) return texto
+  // Fechamento colado numa letra (Empresa "Alfa Ltda) é, na verdade, uma abertura: trata como aspa sobrando.
+  const fechamentoColado = pos.some((p, i) => i % 2 === 1 && /[\p{L}\p{N}]/u.test(texto[p + 1] ?? ''))
+  if (pos.length % 2 === 0 && !fechamentoColado) {
+    const miolos: string[] = []
+    for (let i = 0; i < pos.length; i += 2) miolos.push(texto.slice(pos[i] + 1, pos[i + 1]))
+    if (pos.length === 2 || miolos.every(mantem)) {
+      let saida = ''
+      let de = 0
+      miolos.forEach((miolo, k) => {
+        saida += texto.slice(de, pos[2 * k] + 1) + (mantem(miolo) ? miolo : '…')
+        de = pos[2 * k + 1]
+      })
+      return saida + texto.slice(de)
+    }
+    return `${texto.slice(0, pos[0] + 1)}…${texto.slice(pos[pos.length - 1])}`
+  }
+  // Número ímpar (ou fechamento duvidoso): do primeiro ao fim do texto.
+  return `${texto.slice(0, pos[0] + 1)}…${q}`
+}
+
+/** Aspas de abertura e fechamento diferentes: casa pela profundidade; aninhada ou sem fechar sai inteira. */
+function limparAspasPareadas(texto: string, abre: string, fecha: string): string {
+  let saida = ''
+  let profundidade = 0
+  let inicio = 0
+  let ultimo = 0
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i]
+    if (c === abre) {
+      if (profundidade === 0) {
+        saida += texto.slice(ultimo, i)
+        inicio = i
+      }
+      profundidade++
+    } else if (c === fecha && profundidade > 0) {
+      profundidade--
+      if (profundidade === 0) {
+        const miolo = texto.slice(inicio + 1, i)
+        saida += mantem(miolo) ? `${abre}${miolo}${fecha}` : `${abre}…${fecha}`
+        ultimo = i + 1
+      }
+    }
+  }
+  if (profundidade > 0) return `${saida}${abre}…`
+  return saida + texto.slice(ultimo)
+}
+
+function limparAspas(texto: string): string {
+  let t = texto
+  for (const q of ASPAS_IGUAIS) t = limparAspasIguais(t, q)
+  for (const [a, f] of ASPAS_PAREADAS) t = limparAspasPareadas(t, a, f)
+  return t.replace(ENTRE_APOSTROFOS, (tudo, abre: string, dentro: string, fecha: string) =>
+    mantem(dentro) ? tudo : `${abre}…${fecha}`,
+  )
+}
 
 const TROCAS: readonly (readonly [RegExp, string])[] = [
   // Chaves e tokens
@@ -74,11 +142,7 @@ export function limparTexto(texto: unknown): string {
   let t = texto
     .replace(/Failing row contains[\s\S]*/g, 'Failing row contains (…)')
     .replace(/\)=\((?:[\s\S]*\)|[\s\S]*)/g, ')=(…)')
-  for (const aspas of ENTRE_ASPAS) {
-    t = t.replace(aspas, (tudo, abre: string, dentro: string, fecha: string) =>
-      NOME_TECNICO.test(dentro) ? tudo : `${abre}…${fecha}`,
-    )
-  }
+  t = limparAspas(t)
   // Endereço sem o que vem depois de `?` ou `#`
   t = cortar(t, 8000).replace(/((?:https?:\/\/|\/)[^\s?#"'()]*)[?#][^\s"')]*/g, '$1')
   for (const [padrao, no] of TROCAS) t = t.replace(padrao, no)

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { definirDestino, jaRegistrado, registrarErro, reiniciarRegistro } from './erros'
+import { desligarVerComo, ligarVerComo } from './verComo'
 
 describe('registrarErro', () => {
   beforeEach(reiniciarRegistro)
@@ -23,6 +24,20 @@ describe('registrarErro', () => {
     const traduzido = new Error('Não foi possível concluir.')
     jaRegistrado(traduzido)
     registrarErro(traduzido, 'gravacao')
+    expect(destino).toHaveBeenCalledTimes(1)
+  })
+
+  it('com "Ver como" ligado não registra nada, nem gasta o limite', () => {
+    const destino = vi.fn()
+    definirDestino(destino)
+    ligarVerComo()
+    try {
+      registrarErro(new Error('durante o ver como'), 'tela')
+    } finally {
+      desligarVerComo()
+    }
+    expect(destino).not.toHaveBeenCalled()
+    registrarErro(new Error('durante o ver como'), 'tela')
     expect(destino).toHaveBeenCalledTimes(1)
   })
 

@@ -144,6 +144,7 @@ console.log(`Avisos de teste: ${avisosCriados} criados, ${PERFIS_COM_AVISO.lengt
 // 7. Confere que cada login entra com a senha (só diz "ok" ou o motivo; nunca mostra a senha) ------
 const dominio = valores.VITE_LOGIN_DOMAIN?.trim() || 'usuarios.prime.interno'
 let falhas = 0
+let clienteCoordenacao = null
 for (const p of PESSOAS_RLS) {
   const cliente = createClient(valores.VITE_SUPABASE_URL.trim(), valores.VITE_SUPABASE_ANON_KEY.trim(), {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -154,6 +155,29 @@ for (const p of PESSOAS_RLS) {
     console.error(`  ${p.usuario}: NÃO entrou (${error.message})`)
   } else {
     console.log(`  ${p.usuario}: entra com a senha`)
+    if (p.chave === 'coordenacao') clienteCoordenacao = cliente
+  }
+}
+
+// 7b. Uma falha de teste em `erros_sistema` (T-10 B): o teste de permissões precisa de uma linha para provar que só a
+// coordenação lê. Ninguém grava direto na tabela, então entra pela própria função, como a coordenação de teste.
+if (clienteCoordenacao) {
+  const { count, error: eConta } = await ctx.admin.from('erros_sistema').select('id', { count: 'exact', head: true })
+  if (eConta) {
+    console.log(
+      `Falha de teste: tabela erros_sistema ainda não existe na homologação (${eConta.code ?? 'sem código'}).`,
+    )
+  } else if (count === 0) {
+    const { error: e } = await clienteCoordenacao.rpc('registrar_erro', {
+      p_origem: 'navegador',
+      p_rota: '/teste-automatico',
+      p_mensagem: 'Falha de teste do teste automático de permissões (dado inventado). Não mexer.',
+      p_versao: 'teste',
+    })
+    if (e) lancar(e, 'Criar a falha de teste')
+    console.log('Falha de teste: 1 criada.')
+  } else {
+    console.log('Falha de teste: já existe.')
   }
 }
 
