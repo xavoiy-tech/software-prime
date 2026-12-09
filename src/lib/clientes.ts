@@ -21,7 +21,7 @@ import { supabase } from './supabase'
 // RLS e a função salvar_cliente no banco (coordenação, comercial e financeiro; executor nem lê).
 // Valores numéricos do banco passam por dinheiro.ts (inteiro na escala), nunca por conta com decimal.
 
-const CHAVE_CLIENTES = ['clientes'] as const
+export const CHAVE_CLIENTES = ['clientes'] as const
 const CHAVE_CONDICOES = ['condicoes_pagamento'] as const
 const CHAVE_FORMAS_CLIENTE = ['formas_pagamento', 'cliente'] as const
 

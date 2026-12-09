@@ -81,5 +81,6 @@ export function useRascunho(pessoaId: string | null, estado: EstadoDoFormulario,
     [agenda],
   )
 
-  return { oferta, descartar, fecharOferta: () => setOferta(null), marcarGravado }
+  /** O que está gravado no banco (ou como foi aberto): a tela diferente dele tem alteração não gravada (T-136). */
+  return { oferta, descartar, fecharOferta: () => setOferta(null), marcarGravado, gravado: base }
 }

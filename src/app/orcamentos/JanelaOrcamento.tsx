@@ -4,10 +4,16 @@ import { hoje } from '@/domain/diasUteis'
 import type { PessoaEquipe } from '@/domain/equipe'
 import type { DadosDoJobCriado } from '@/domain/job/jobCriado'
 import { proximoNumeroPrevisto } from '@/domain/numeracao'
+import { saidasDoOrcamento } from '@/domain/orcamento/botaoWord'
 import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import { type EstadoDoFormulario, normalizar } from '@/domain/orcamento/formulario'
 import { clienteDoEstado, estadoInicial, faltaParaReservar } from '@/domain/orcamento/formularioCabecalho'
-import { chaveDoCampo, type FaltaMostrada, faltaAindaVale } from '@/domain/orcamento/formularioGravacao'
+import {
+  chaveDoCampo,
+  type FaltaMostrada,
+  faltaAindaVale,
+  temAlteracaoNaoGravada,
+} from '@/domain/orcamento/formularioGravacao'
 import { prazoManualPorFornecedor } from '@/domain/orcamento/formularioPrazo'
 import {
   ajustarRascunhoRecuperado,
@@ -21,6 +27,7 @@ import { textoDoRascunho } from '@/domain/orcamento/rascunho'
 import { etapasVisiveis, ORDEM_DOS_VALORES, ordemDoPrazo } from '@/domain/orcamento/revelacao'
 import { nomeDaPasta, perfilPode } from '@/domain/orcamento/transicoes'
 import type { CampoDaFalta } from '@/domain/orcamento/validacao'
+import { contextoDoFormulario } from '@/domain/orcamento/wordDoFormulario'
 import type { JobCriado } from '@/lib/aprovacao'
 import { useAuth } from '@/lib/auth'
 import { useClientes, useCondicoesPagamento, useConsultores, useFormasPagamento } from '@/lib/clientes'
@@ -258,7 +265,7 @@ function Formulario({
   const [conflitoDaAcao, setConflitoDaAcao] = useState<string | null>(null)
   const { pessoa } = useAuth()
   // Só quem reserva número (coordenação e comercial) vê o e-mail; a chave Pix vem da configuração da empresa.
-  const config = useConfiguracaoEmpresa(podeEditarPerfil && orcamento !== null)
+  const config = useConfiguracaoEmpresa(podeEditarPerfil)
 
   const podeEditar = podeEditarPerfil && !temJob
   const somenteLeitura = !podeEditar || !emEdicao
@@ -435,10 +442,39 @@ function Formulario({
     })
   const erro = (faltaVale ? falta?.mensagem : null) ?? gravar.erro
 
+  // T-136: as saídas aparecem já no orçamento novo ou em edição, assim que não falta nada para enviar. O clique salva
+  // antes (sem fechar a janela) quando o orçamento é novo ou tem alteração não gravada.
+  const perfilDaPessoa = pessoa?.perfil ?? null
+  const precisaSalvar = orc.id === null || temAlteracaoNaoGravada(estado, rascunho.gravado)
+  const salvarAntes = () => {
+    setFalta(null)
+    return gravar.salvar({ manterAberta: true })
+  }
+  // Com "Recebi o documento final" em andamento, gerar arquivo não deve gravar os marcos do orçamento prévio.
+  const saidasLiberadas = podeEditarPerfil && !estado.documentoFinal
+  const emailVisivel =
+    saidasLiberadas &&
+    saidasDoOrcamento({
+      perfil: perfilDaPessoa,
+      temJob,
+      orcamento: calculo.paraValidar,
+      contexto: contextoDoFormulario(calculo, cad.catalogo, cad.parametros.calculo),
+      modelo: 'coordenacao',
+    }).email
+
+  /** Cálculo do estado de agora: depois de salvar, o `calculo` da última tela desenhada está velho. */
+  const calculoDeAgora = (recalcular: boolean) => {
+    if (!recalcular) return calculo
+    const e = atual.current
+    // O cliente e o solicitante criados ao salvar só entram na lista da tela na próxima desenhada: usa a lista de agora.
+    const cliente = clienteDoEstado(e, gravar.clientesDeAgora())
+    return calcularOrcamento(e, { ...contextoDoCalculo(e), cliente })
+  }
+
   /** Word e PDF (T-66, T-67): o orçamento como está na hora do clique. */
-  const entradaDoDocumento = () => ({
+  const entradaDoDocumento = (recalcular: boolean) => ({
     estado: atual.current,
-    calculo,
+    calculo: calculoDeAgora(recalcular),
     catalogo: cad.catalogo,
     parametrosPrazo: cad.parametros.prazo,
     calendario: cad.calendario,
@@ -573,7 +609,9 @@ function Formulario({
             </p>
           )}
 
-          <fieldset className="ficha-campos" disabled={somenteLeitura}>
+          {/* Enquanto grava, o formulário não aceita digitação: o que fosse digitado agora seria apagado pelo retorno
+              da gravação. */}
+          <fieldset className="ficha-campos" disabled={somenteLeitura || gravar.gravando}>
             <Cabecalho antesDaAprovacao={!temJob} />
             {etapas.servicos && <SecaoServicos />}
             {etapas.blocos && blocos.map((n) => <BlocoDoItem key={orc.itens[n].id} n={n} />)}
@@ -622,29 +660,39 @@ function Formulario({
           )}
 
           <div className="ficha-acoes">
-            {orc.id && somenteLeitura && podeEditarPerfil && (
+            {saidasLiberadas && (
               <BotaoWord
-                perfil={pessoa?.perfil ?? null}
+                perfil={perfilDaPessoa}
                 temJob={temJob}
                 aoFaltar={levarAoCampo}
                 entrada={entradaDoDocumento}
+                precisaSalvar={precisaSalvar}
+                salvarAntes={salvarAntes}
+                gravando={gravar.gravando}
               />
             )}
             {/* O PDF (N-35, T-67) aparece nas mesmas situações do Word, com o mesmo conteúdo. */}
-            {orc.id && somenteLeitura && podeEditarPerfil && (
+            {saidasLiberadas && (
               <BotaoPdf
-                perfil={pessoa?.perfil ?? null}
+                perfil={perfilDaPessoa}
                 temJob={temJob}
                 aoFaltar={levarAoCampo}
                 entrada={entradaDoDocumento}
+                precisaSalvar={precisaSalvar}
+                salvarAntes={salvarAntes}
+                gravando={gravar.gravando}
               />
             )}
-            {orc.id && somenteLeitura && podeEditarPerfil && (
+            {saidasLiberadas && (
               <EmailDoOrcamento
+                visivel={emailVisivel}
                 pronto={config.data !== undefined}
-                entrada={() => ({
+                precisaSalvar={precisaSalvar}
+                salvarAntes={salvarAntes}
+                gravando={gravar.gravando}
+                entrada={(recalcular) => ({
                   estado: atual.current,
-                  calculo,
+                  calculo: calculoDeAgora(recalcular),
                   catalogo: cad.catalogo,
                   parametrosPrazo: cad.parametros.prazo,
                   calendario: cad.calendario,
