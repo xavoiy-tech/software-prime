@@ -23,12 +23,16 @@ import { type EntradaDaAprovacao, type EnvioAprovacao, montarAprovacao } from '.
 // Textos
 
 export const ETIQUETA_SEM_COBRANCA = 'Sem cobrança'
-export const BOTAO_CRIAR_SEM_COBRANCA = 'Criar trabalho sem cobrança'
 
 export const MSG_SEM_PERMISSAO_SEM_COBRANCA = 'Só a coordenação e o comercial criam trabalho sem cobrança.'
 export const MSG_JOB_CANCELADO_SEM_COBRANCA = 'Este job foi cancelado: não dá para criar trabalho sem cobrança.'
 export const MSG_JOB_DESFEITO_SEM_COBRANCA =
   'A aprovação deste job foi desfeita: não dá para criar trabalho sem cobrança.'
+export const MSG_ORIGINAL_CANCELADO_SEM_COBRANCA =
+  'O job original foi cancelado: não dá para criar trabalho sem cobrança a partir dele.'
+export const MSG_ORIGINAL_DESFEITO_SEM_COBRANCA =
+  'A aprovação do job original foi desfeita: não dá para criar trabalho sem cobrança a partir dele.'
+export const MSG_ORIGINAL_NAO_ENCONTRADO_SEM_COBRANCA = 'Não foi possível achar o job original deste trabalho.'
 export const MSG_JOB_SEM_NUMERO_SEM_COBRANCA = 'Este job ainda não tem número: não dá para criar trabalho sem cobrança.'
 export const MSG_ESCOLHA_UM_SERVICO = 'Marque pelo menos um serviço que precisa ser refeito.'
 export const MSG_SERVICO_FORA_DO_JOB = 'Um dos serviços marcados não faz parte deste job.'
@@ -74,6 +78,26 @@ export function podeCriarTrabalhoSemCobranca(
   return null
 }
 
+/**
+ * Igual a `podeCriarTrabalhoSemCobranca`, mas olhando também a raiz da ligação (R6): se a janela aberta é um trabalho
+ * sem cobrança cujo job original foi cancelado (ou teve a aprovação desfeita), não se cria outro, porque o novo se
+ * ligaria à raiz. Quem cria usa esta (precisa da lista de jobs); a de cima só olha o job aberto.
+ */
+export function podeCriarAPartirDoJob<T extends JobParaSemCobranca>(
+  job: T,
+  jobs: readonly T[],
+  perfil: Perfil | null | undefined,
+): string | null {
+  const recusa = podeCriarTrabalhoSemCobranca(job, perfil)
+  if (recusa) return recusa
+  if (!ehTrabalhoSemCobranca(job)) return null
+  const raiz = jobRaiz(job, jobs)
+  if (!raiz) return MSG_ORIGINAL_NAO_ENCONTRADO_SEM_COBRANCA
+  if (raiz.cancelado) return MSG_ORIGINAL_CANCELADO_SEM_COBRANCA
+  if (raiz.desfeita) return MSG_ORIGINAL_DESFEITO_SEM_COBRANCA
+  return null
+}
+
 /** O job é um trabalho sem cobrança (está ligado a outro). */
 export function ehTrabalhoSemCobranca(job: Pick<JobParaSemCobranca, 'jobOriginalId'>): boolean {
   return job.jobOriginalId !== null
@@ -104,41 +128,74 @@ export function jobRaiz<T extends JobParaSemCobranca>(job: T, jobs: readonly T[]
 /** Da cópia congelada na aprovação (`orcamento_copia` + `itens_aprovados`) só o que esta regra lê. */
 export interface CopiaCongelada {
   itens_aprovados: readonly string[]
-  opcoes: readonly { itens: readonly { id: string; servico: string }[] }[]
+  opcoes: readonly {
+    itens: readonly {
+      id: string
+      servico: string
+      /** "+ idioma" de origem: id do item principal (`item_origem_de_id`). */
+      item_origem_de_id: string | null
+      /** Versão dupla: as duas etapas têm o mesmo grupo (`dupla_grupo`). */
+      dupla_grupo: string | null
+    }[]
+  }[]
 }
 
 export interface ServicoCopiavel {
   id: string
   servico: string
-  /** Posição na lista (1, 2, 3...), a mesma que a pessoa vê no orçamento. */
-  posicao: number
+  /**
+   * Número do serviço como o orçamento mostra (`numeroDoBloco`): conta todos os itens do orçamento, aprovados ou
+   * não, e não conta o "+ idioma" de origem. Nulo no "+ idioma" de origem, que não tem número próprio e vai junto
+   * com o serviço principal.
+   */
+  posicao: number | null
+  itemOrigemDeId: string | null
+  duplaGrupo: string | null
 }
 
 /**
  * Os serviços que a coordenação pode marcar para refazer: os aprovados do job original (`itens_aprovados`), na
- * ordem da cópia congelada. O que o cliente não aprovou (outras opções) não aparece.
+ * ordem da cópia congelada. O que o cliente não aprovou (outras opções) não aparece, mas conta na numeração.
  */
 export function servicosCopiaveis(copia: CopiaCongelada): ServicoCopiavel[] {
   const aprovados = new Set(copia.itens_aprovados)
   const lista: ServicoCopiavel[] = []
+  let visto = 0
+  let numero = 0
   for (const opcao of copia.opcoes) {
     for (const item of opcao.itens) {
-      if (aprovados.has(item.id))
-        lista.push({
-          id: item.id,
-          servico: item.servico,
-          posicao: lista.length + 1,
-        })
+      // O primeiro item do orçamento nunca é "+ idioma" de origem (`ehOrigemExtra`).
+      const origemExtra = visto > 0 && item.item_origem_de_id !== null
+      visto++
+      if (!origemExtra) numero++
+      if (!aprovados.has(item.id)) continue
+      lista.push({
+        id: item.id,
+        servico: item.servico,
+        posicao: origemExtra ? null : numero,
+        itemOrigemDeId: item.item_origem_de_id,
+        duplaGrupo: item.dupla_grupo,
+      })
     }
   }
   return lista
 }
 
-export type EscolhaDeServicos = { ok: true; ids: string[] } | { ok: false; erro: string }
+export type EscolhaDeServicos =
+  | {
+      ok: true
+      /** Os marcados e os que vão junto, na ordem do job. */
+      ids: string[]
+      /** Os que não foram marcados e vão junto (a tela avisa: "este serviço vai junto com ..."). */
+      acrescentados: string[]
+    }
+  | { ok: false; erro: string }
 
 /**
- * Confere o que foi marcado: pelo menos um serviço, todos do job original. Devolve os ids sem repetição, na ordem
- * do job (não na ordem do clique). Nenhum marcado desliga o botão "Criar".
+ * Confere o que foi marcado: pelo menos um serviço, todos do job original. Como na aprovação normal
+ * (`itensDaAprovacao`), o serviço leva os ligados a ele: o "+ idioma" de origem com o principal (nos dois sentidos) e
+ * as duas etapas da versão dupla. Devolve os ids sem repetição, na ordem do job (não na ordem do clique). Nenhum
+ * marcado desliga o botão "Criar".
  */
 export function escolherServicos(
   copiaveis: readonly ServicoCopiavel[],
@@ -148,10 +205,32 @@ export function escolherServicos(
   if (quer.size === 0) return { ok: false, erro: MSG_ESCOLHA_UM_SERVICO }
   const validos = new Set(copiaveis.map((s) => s.id))
   for (const id of quer) if (!validos.has(id)) return { ok: false, erro: MSG_SERVICO_FORA_DO_JOB }
-  return {
-    ok: true,
-    ids: copiaveis.filter((s) => quer.has(s.id)).map((s) => s.id),
+
+  const levados = new Set(quer)
+  let cresceu = true
+  while (cresceu) {
+    cresceu = false
+    const origens = new Set<string>()
+    const grupos = new Set<string>()
+    for (const s of copiaveis) {
+      if (!levados.has(s.id)) continue
+      if (s.itemOrigemDeId) origens.add(s.itemOrigemDeId)
+      if (s.duplaGrupo) grupos.add(s.duplaGrupo)
+    }
+    for (const s of copiaveis) {
+      if (levados.has(s.id)) continue
+      const junto =
+        origens.has(s.id) ||
+        (s.itemOrigemDeId !== null && levados.has(s.itemOrigemDeId)) ||
+        (s.duplaGrupo !== null && grupos.has(s.duplaGrupo))
+      if (junto) {
+        levados.add(s.id)
+        cresceu = true
+      }
+    }
   }
+  const ids = copiaveis.filter((s) => levados.has(s.id)).map((s) => s.id)
+  return { ok: true, ids, acrescentados: ids.filter((id) => !quer.has(id)) }
 }
 
 // ---------------------------------------------------------------------------
@@ -205,7 +284,10 @@ export function ligadosAtivos<T extends Pick<JobParaSemCobranca, 'jobOriginalId'
 // ---------------------------------------------------------------------------
 // Valor zero (R4, R5, R9)
 
-/** Moeda do trabalho sem cobrança: reais. */
+/**
+ * Moeda do trabalho sem cobrança: reais. Decisão do desenvolvedor (09/12/2026): não há moeda estrangeira aqui, nem
+ * para job antigo em dólar. Contrato para o banco (PR B): o orçamento interno e o job nascem com `moeda = 'BRL'`.
+ */
 export const MOEDA_SEM_COBRANCA: Moeda = 'BRL'
 
 /** O valor do trabalho sem cobrança: R$ 0,00, sempre, sem mínimo do cliente. */
@@ -271,11 +353,19 @@ export function textoDoOriginal(numero: number | null): string {
 
 /**
  * Etiqueta do trabalho sem cobrança nas listas e na janela: "Sem cobrança, do job 21500". Job comum: `null` (sem
- * etiqueta). O número do ligado é o do original, então ele mesmo dá o texto.
+ * etiqueta). O número do ligado é o do original; com o original em mãos, usa-se o dele e, se ele foi cancelado ou
+ * teve a aprovação desfeita, a etiqueta diz (o número pode voltar a ser livre e ir para outro job). Para ir ao
+ * original a tela usa `jobOriginalId`, nunca o número.
  */
-export function rotuloDoJob(job: Pick<JobParaSemCobranca, 'numero' | 'jobOriginalId'>): string | null {
+export function rotuloDoJob(
+  job: Pick<JobParaSemCobranca, 'numero' | 'jobOriginalId'>,
+  original?: Pick<JobParaSemCobranca, 'numero' | 'cancelado' | 'desfeita'> | null,
+): string | null {
   if (!ehTrabalhoSemCobranca(job)) return null
-  return `${ETIQUETA_SEM_COBRANCA}, ${textoDoOriginal(job.numero)}`
+  const base = `${ETIQUETA_SEM_COBRANCA}, ${textoDoOriginal(original?.numero ?? job.numero)}`
+  if (original?.cancelado) return `${base} (cancelado)`
+  if (original?.desfeita) return `${base} (aprovação desfeita)`
+  return base
 }
 
 /** No job original: "Trabalho sem cobrança: 1". Sem ligados, `null`. */
