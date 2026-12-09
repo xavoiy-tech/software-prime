@@ -158,12 +158,7 @@ function Tela({ perfil }: { perfil: Perfil }) {
       {lista === 'jobs' ? (
         <JobsConcluidos jobs={jobsDaBusca} aoAbrir={setResumoDoJob} />
       ) : (
-        <OrcamentosArquivados
-          orcamentos={orcamentosDaBusca}
-          semRespostaDias={parametros.data.semRespostaDias}
-          perfil={perfil}
-          aoAbrir={setOrcamentoAberto}
-        />
+        <OrcamentosArquivados orcamentos={orcamentosDaBusca} perfil={perfil} aoAbrir={setOrcamentoAberto} />
       )}
 
       <JanelaOrcamento
