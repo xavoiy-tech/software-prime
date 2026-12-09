@@ -7,6 +7,7 @@ import {
   filtrarArquivo,
   jobConcluidoDaLista,
   jobFinanceiroDoArquivo,
+  MSG_RECEBIMENTO_EM_OUTRA_MOEDA,
   orcamentoArquivadoDaLista,
   ordenarJobsConcluidos,
   ordenarOrcamentosArquivados,
@@ -14,6 +15,7 @@ import {
   textoAntesDoPrazo,
 } from './arquivo'
 import { criarCalendario } from './diasUteis'
+import type { Valor } from './dinheiro'
 
 const cal = criarCalendario()
 
@@ -48,6 +50,8 @@ const entradaJob = (resto: Partial<EntradaJobDoArquivo> = {}): EntradaJobDoArqui
   condicaoDias: null,
   documentoFiscal: 'nf',
   clientePessoaFisica: false,
+  recebimentos: [],
+  nota: null,
   ...resto,
 })
 
@@ -176,6 +180,71 @@ describe('jobs concluídos (R2, R3, R5)', () => {
       linha(3, '2026-12-01T12:00:00Z'),
     ])
     expect(ordem.map((l) => l.numeroOrdem)).toEqual([2, 3, 1])
+  })
+})
+
+describe('financeiro do job no Arquivo (T-87 R9)', () => {
+  const reais = (centavos: number): Valor => ({ centavos, moeda: 'BRL' })
+  const dolares = (centavos: number): Valor => ({ centavos, moeda: 'USD' })
+  const linha = (resto: Partial<EntradaJobDoArquivo>) => jobConcluidoDaLista(entradaJob(resto), ctx)
+  /** Nota emitida, vencendo em 31/12 (ctx.hoje é 15/12). */
+  const comNota = { nota: { vencimento: '2026-12-31' } }
+
+  it('job liberado e pago por inteiro (com nota) entra com "Pago"', () => {
+    expect(linha({ ...comNota, recebimentos: [reais(10000)] })).toMatchObject({
+      situacao: 'Pago',
+      erroFinanceiro: null,
+    })
+  })
+  it('pago em duas vezes também é "Pago"', () => {
+    expect(linha({ ...comNota, recebimentos: [reais(4000), reais(6000)] })?.situacao).toBe('Pago')
+  })
+  it('PJ liberado sem nota fica fora (A faturar), mesmo com recebimento', () => {
+    expect(linha({})).toBeNull()
+    expect(linha({ recebimentos: [reais(10000)] })).toBeNull()
+  })
+  it('PJ liberado com nota entra "A receber"; com a nota vencida, "Vencido"', () => {
+    expect(linha(comNota)?.situacao).toBe('A receber')
+    expect(linha({ nota: { vencimento: '2026-12-14' } })?.situacao).toBe('Vencido')
+  })
+  it('pago em parte continua "A receber"', () => {
+    expect(linha({ ...comNota, recebimentos: [reais(4000)] })?.situacao).toBe('A receber')
+  })
+  it('PJ à vista pago, mas sem nota, volta a pedir a nota (A faturar) e fica fora', () => {
+    expect(linha({ condicaoCodigo: 'avista', recebimentos: [reais(10000)] })).toBeNull()
+    expect(linha({ condicaoCodigo: 'avista', recebimentos: [reais(10000)], ...comNota })?.situacao).toBe('Pago')
+  })
+  it('pessoa física: sem nota, "A receber" ou, pago, "Pago"', () => {
+    expect(linha({ clientePessoaFisica: true })?.situacao).toBe('A receber')
+    expect(linha({ clientePessoaFisica: true, recebimentos: [reais(10000)] })?.situacao).toBe('Pago')
+  })
+  it('valor zero entra sem etiqueta', () => {
+    expect(linha({ valor: 0 })).toMatchObject({ situacao: null, erroFinanceiro: null })
+  })
+  it('o vencimento da nota passa ao próximo dia útil (sábado 12/12 vence na segunda, 14/12)', () => {
+    expect(linha({ nota: { vencimento: '2026-12-12' } })?.situacao).toBe('Vencido')
+    expect(
+      jobConcluidoDaLista(entradaJob({ nota: { vencimento: '2026-12-12' } }), { ...ctx, hoje: '2026-12-14' })?.situacao,
+    ).toBe('A receber')
+  })
+  it('recebimento em outra moeda: o job entra com o aviso, sem etiqueta, e a lista não cai', () => {
+    const ruim = linha({ moeda: 'USD', recebimentos: [reais(10000)] })
+    expect(ruim).toMatchObject({ situacao: null, erroFinanceiro: MSG_RECEBIMENTO_EM_OUTRA_MOEDA })
+    expect(linha({ moeda: 'USD', ...comNota, recebimentos: [dolares(10000)] })).toMatchObject({
+      situacao: 'Pago',
+      erroFinanceiro: null,
+    })
+  })
+  it('job cancelado com recebimento em outra moeda não entra', () => {
+    expect(linha({ canceladoEm: '2026-12-08T12:00:00Z', moeda: 'USD', recebimentos: [reais(100)] })).toBeNull()
+  })
+  it('sem valor gravado ainda fica fora, com ou sem recebimento', () => {
+    expect(linha({ valor: null, clientePessoaFisica: true, recebimentos: [reais(100)] })).toBeNull()
+  })
+  it('a montagem leva os recebimentos e a nota para as regras', () => {
+    const f = jobFinanceiroDoArquivo(entradaJob({ ...comNota, recebimentos: [reais(4000)] }), ctx.condicoes)
+    expect(f?.pagamentos).toEqual([reais(4000)])
+    expect(f?.nota).toEqual({ vencimento: '2026-12-31' })
   })
 })
 

@@ -93,6 +93,9 @@ function converter(l: LinhaDoJob): JobLidoDoArquivo {
     condicaoDias: l.condicao_dias === null ? null : Number(l.condicao_dias),
     documentoFiscal: l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
     clientePessoaFisica: l.cliente_tipo === 'pf',
+    // Notas e recebimentos chegam com a leitura da T-87 B; até lá a tela segue como hoje (sem nota, sem pagamento).
+    recebimentos: [],
+    nota: null,
   }
 }
 
