@@ -157,6 +157,12 @@ begin
     'Informe o número da nota/fatura');
   perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''X'', null)', v_a),
     'Informe a data de emissão');
+  perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''X'', current_date, current_date - 1)', v_a),
+    'O vencimento não pode ser anterior à data de emissão.');
+  perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''X'', current_date, null, null, ''nota.txt'')', v_a),
+    'O arquivo da nota precisa ser um PDF.');
+  perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''X'', current_date, null, null, ''../nota.pdf'')', v_a),
+    'O arquivo da nota precisa ser um PDF.');
   perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''X'', current_date)',
     gen_random_uuid()), 'Job não encontrado.');
   reset role;
@@ -212,6 +218,8 @@ begin
     'Jobs de clientes diferentes não entram na mesma nota');
   perform public._t_erra(format('select public.registrar_emissao(array[%L, %L]::uuid[], ''nf'', ''X'', current_date)', v_a, v_u),
     'Jobs em moedas diferentes não entram na mesma nota');
+  perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''X'', current_date)', v_u),
+    'O tipo da nota não confere com o documento fiscal do job.');
   reset role;
   perform public._t_igual('nada foi gravado pelas recusas',
     (select count(*)::text from public.documentos_fiscais where cliente_id in (v_cli, v_cli2)), '0');
@@ -264,11 +272,16 @@ begin
   v_m1 := public._t_job(v_n + 31, v_cli2, v_com, true, 'mensal', 'nf', 'pj', '100.10');
   v_m2 := public._t_job(v_n + 32, v_cli2, v_com, true, 'mensal', 'nf', 'pj', '200.20');
   v_m3 := public._t_job(v_n + 33, v_cli2, v_com, true, 'mensal', 'nf', 'pj', '50.05');
+  insert into public.avisos (pessoa_id, tipo, job_id, texto)
+    values (v_com, 'faturar', v_m1, 'Liberado ao cliente: entra na nota do mês'),
+           (v_com, 'faturar', v_x, 'Aviso de outro job: continua não lido');
   perform public._t_como('comercial');
   v_r := public.registrar_emissao(array[v_m3, v_m1, v_m2, v_m1], 'nf', '2001', v_hoje, v_venc);
   reset role;
   v_nota := (v_r ->> 'documento_fiscal_id')::uuid;
   perform public._t_igual('soma dos três (job repetido na lista conta uma vez)', (v_r ->> 'valor'), '350.35');
+  perform public._t_igual('o aviso "faturar" do job emitido foi lido; o de outro job não', (select string_agg((lido_em is not null)::text, ',' order by (job_id = v_m1) desc)
+    from public.avisos where tipo = 'faturar' and job_id in (v_m1, v_x) and pessoa_id = v_com), 'true,false');
   perform public._t_igual('um vínculo por job, com o valor de cada um', (select string_agg(v.valor::text, ',' order by v.valor)
     from public.documento_fiscal_jobs v where v.documento_fiscal_id = v_nota), '50.05,100.10,200.20');
   perform public._t_igual('vínculos somam a nota', (select (sum(v.valor) = d.valor)::text
@@ -279,6 +292,15 @@ begin
   perform public._t_igual('o aviso lista os jobs', (select jsonb_array_length(dados -> 'job_ids')::text
     from public.avisos where job_id = v_m3 and tipo = 'nota' and pessoa_id = v_fin), '3');
 
+  -- Nota do mês com um job ainda não liberado no meio: recusa tudo.
+  v_x := public._t_job(v_n + 34, v_cli2, v_com, true, 'mensal');
+  v_o := public._t_job(v_n + 35, v_cli2, v_com, false, 'mensal');
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.registrar_emissao(array[%L, %L]::uuid[], ''nf'', ''2002'', current_date)', v_x, v_o),
+    'ainda não foi liberado ao cliente');
+  reset role;
+  perform public._t_igual('nenhum dos dois ganhou nota', public._t_nota_do_job(v_x) || public._t_nota_do_job(v_o), '--');
+
   -- Invoice em dólar (documento do job), outro número do mesmo tipo e tipos diferentes (nf 1001 × invoice 1001).
   perform public._t_como('comercial');
   v_r := public.registrar_emissao(array[v_u], 'invoice', '1001', v_hoje);
@@ -287,14 +309,15 @@ begin
 
   -- 5. Antecipado: pago antes da nota; o recebimento passa a apontar para a nota (R8) -------------------------------------
   v_ant := public._t_job(v_n + 41, v_cli, v_com, false, 'avista');
+  -- Só um recebimento estornado: ainda não vale como pagamento.
+  insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento, estornado_em, estornado_por, motivo_estorno)
+    values (v_ant, 5, 'BRL', v_hoje, 'boleto', now(), v_coord, 'teste');
   perform public._t_como('comercial');
   perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''3001'', current_date)', v_ant),
     'só recebe a nota depois do primeiro pagamento');
   reset role;
   insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento)
     values (v_ant, 100, 'BRL', v_hoje, 'boleto'), (v_ant, 150, 'BRL', v_hoje, 'boleto');
-  insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento, estornado_em, estornado_por, motivo_estorno)
-    values (v_ant, 5, 'BRL', v_hoje, 'boleto', now(), v_coord, 'teste');
   perform public._t_como('comercial');
   v_r := public.registrar_emissao(array[v_ant], 'nf', '3001', v_hoje, v_venc);
   reset role;
@@ -388,6 +411,9 @@ begin
   select documento_fiscal_id into v_nota from public.documento_fiscal_jobs where job_id = v_d;
   perform public._t_como('comercial');
   perform public._t_erra(format('select public.anexar_pdf_nota(%L, ''   '')', v_nota), 'Informe o PDF da nota.');
+  perform public._t_erra(format('select public.anexar_pdf_nota(%L, ''2026/nota.txt'')', v_nota), 'O arquivo da nota precisa ser um PDF.');
+  perform public._t_erra(format('select public.anexar_pdf_nota(%L, ''/2026/a.pdf'')', v_nota), 'O arquivo da nota precisa ser um PDF.');
+  perform public._t_erra(format('select public.anexar_pdf_nota(%L, ''2026/../a.pdf'')', v_nota), 'O arquivo da nota precisa ser um PDF.');
   perform public._t_erra(format('select public.anexar_pdf_nota(%L, ''2026/a.pdf'')', gen_random_uuid()), 'Nota não encontrada.');
   v_r := public.anexar_pdf_nota(v_nota, ' 2026/a.pdf ');
   perform public._t_igual('PDF anexado', v_r ->> 'pdf_path', '2026/a.pdf');
