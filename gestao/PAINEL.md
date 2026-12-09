@@ -147,5 +147,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-136 | Orçamento: botões Word, PDF e e-mail aparecem antes de salvar | feat | 2 | dificil | concluida | [spec](tarefas/T-136.md) | #123 | 2026-12-09 |
 | T-137 | Tirar as explicações sob os campos em todo o sistema | feat | 2 | dificil | planejada | [spec](tarefas/T-137.md) | #125 | 2026-12-09 |
 | T-138 | Tipo de cliente: tirar Agência e Empresa estrangeira | fix | 1 | media | concluida | [spec](tarefas/T-138.md) | #122 | 2026-12-09 |
-| T-139 | Orçamento: tirar a opção US$ da moeda | decisao | 2 | dificil | em-revisao | [spec](tarefas/T-139.md) | #124 | 2026-12-09 |
+| T-139 | Orçamento: tirar a opção US$ da moeda | decisao | 2 | dificil | concluida | [spec](tarefas/T-139.md) | #124 | 2026-12-09 |
 <!-- tabela:fim -->
