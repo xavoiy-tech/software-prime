@@ -93,11 +93,11 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | dificil | concluida | [spec](tarefas/T-82.md) | #76 | 2026-12-07 |
 | T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | planejada | [spec](tarefas/T-83.md) | #109 | 2026-12-08 |
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | planejada | [spec](tarefas/T-84.md) | #114 | 2026-12-09 |
-| T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | concluida | [spec](tarefas/T-85.md) | #116 | 2026-12-09 |
-| T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | planejada | [spec](tarefas/T-86.md) | #105 | 2026-12-08 |
+| T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | planejada | [spec](tarefas/T-85.md) | #116 | 2026-12-09 |
+| T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | em-andamento | [spec](tarefas/T-86.md) | #105 | 2026-12-09 |
 | T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | planejada | [spec](tarefas/T-87.md) | #115 | 2026-12-09 |
 | T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | planejada | [spec](tarefas/T-88.md) |  | 2026-12-08 |
-| T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | planejada | [spec](tarefas/T-89.md) | #108 | 2026-12-08 |
+| T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | planejada | [spec](tarefas/T-89.md) | #108 | 2026-12-09 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | planejada | [spec](tarefas/T-90.md) | #107 | 2026-12-08 |
 | T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | planejada | [spec](tarefas/T-91.md) | #106 | 2026-12-08 |
 | T-92 | N-60: Fluxo previsto de entradas e saídas | feat | 5 | dificil | backlog | [spec](tarefas/T-92.md) |  | 2026-12-07 |
@@ -142,10 +142,10 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-131 | Clientes, Externos e Configurações: falha ao atualizar nao pode fechar o cadastro nem apagar o digitado | fix | 1 | media | concluida | [spec](tarefas/T-131.md) | #87 | 2026-12-07 |
 | T-132 | Teste automático das telas falha às vezes no login (estabilizar) | fix | 0 | media | concluida | [spec](tarefas/T-132.md) | #90 | 2026-12-07 |
 | T-133 | Apos o login pisca 'Seu acesso nao esta ativo', e o aviso fica preso se a primeira leitura falhar | fix | 0 | media | concluida | [spec](tarefas/T-133.md) | #91 | 2026-12-08 |
-| T-134 | Barra lateral que recolhe e expande, no lugar do menu superior | feat | 1 | dificil | backlog | [spec](tarefas/T-134.md) |  | 2026-12-09 |
-| T-135 | Orçamento: ajustes do formulário (consultor, criado em, prévio, idiomas, tamanho das caixas, tipo de prazo) | feat | 2 | dificil | backlog | [spec](tarefas/T-135.md) |  | 2026-12-09 |
+| T-134 | Barra lateral que recolhe e expande, no lugar do menu superior | feat | 1 | dificil | em-andamento | [spec](tarefas/T-134.md) |  | 2026-12-09 |
+| T-135 | Orçamento: ajustes do formulário (consultor, criado em, prévio, idiomas, tamanho das caixas, tipo de prazo) | feat | 2 | dificil | em-andamento | [spec](tarefas/T-135.md) |  | 2026-12-09 |
 | T-136 | Orçamento: botões Word, PDF e e-mail aparecem antes de salvar | feat | 2 | dificil | backlog | [spec](tarefas/T-136.md) |  | 2026-12-09 |
-| T-137 | Tirar as explicações sob os campos em todo o sistema | feat | 2 | dificil | backlog | [spec](tarefas/T-137.md) |  | 2026-12-09 |
+| T-137 | Tirar as explicações sob os campos em todo o sistema | feat | 2 | dificil | em-andamento | [spec](tarefas/T-137.md) |  | 2026-12-09 |
 | T-138 | Tipo de cliente: tirar Agência e Empresa estrangeira | fix | 1 | media | backlog |  |  | 2026-12-09 |
 | T-139 | Orçamento: tirar a opção US$ da moeda | decisao | 2 |  | bloqueada |  |  | 2026-12-09 |
 <!-- tabela:fim -->
