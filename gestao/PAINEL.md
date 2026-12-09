@@ -143,7 +143,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-132 | Teste automático das telas falha às vezes no login (estabilizar) | fix | 0 | media | concluida | [spec](tarefas/T-132.md) | #90 | 2026-12-07 |
 | T-133 | Apos o login pisca 'Seu acesso nao esta ativo', e o aviso fica preso se a primeira leitura falhar | fix | 0 | media | concluida | [spec](tarefas/T-133.md) | #91 | 2026-12-08 |
 | T-134 | Barra lateral que recolhe e expande, no lugar do menu superior | feat | 1 | dificil | concluida | [spec](tarefas/T-134.md) | #120 | 2026-12-09 |
-| T-135 | Orçamento: ajustes do formulário (consultor, criado em, prévio, idiomas, tamanho das caixas, tipo de prazo) | feat | 2 | dificil | em-revisao | [spec](tarefas/T-135.md) | #119 | 2026-12-09 |
+| T-135 | Orçamento: ajustes do formulário (consultor, criado em, prévio, idiomas, tamanho das caixas, tipo de prazo) | feat | 2 | dificil | concluida | [spec](tarefas/T-135.md) | #119 | 2026-12-09 |
 | T-136 | Orçamento: botões Word, PDF e e-mail aparecem antes de salvar | feat | 2 | dificil | backlog | [spec](tarefas/T-136.md) |  | 2026-12-09 |
 | T-137 | Tirar as explicações sob os campos em todo o sistema | feat | 2 | dificil | em-revisao | [spec](tarefas/T-137.md) | #118 | 2026-12-09 |
 | T-138 | Tipo de cliente: tirar Agência e Empresa estrangeira | fix | 1 | media | planejada | [spec](tarefas/T-138.md) |  | 2026-12-09 |
