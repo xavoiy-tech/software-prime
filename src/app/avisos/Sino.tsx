@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Botao, Etiqueta, Janela } from '@/app/ui'
-import { contarNaoLidos, explicacaoDaLista, frasePorAviso, haQuantoTempo, rotuloContador } from '@/domain/avisos'
+import { contarNaoLidos, frasePorAviso, haQuantoTempo, rotuloContador } from '@/domain/avisos'
 import { avisoLevaAosServicos } from '@/domain/job/meusServicos'
 import type { PessoaLogada } from '@/lib/auth'
 import { useAvisos, useAvisosEmTempoReal, useContadorAvisos, useMarcarLidos } from '@/lib/avisos'
@@ -66,7 +66,6 @@ function ListaAvisos({
 
   return (
     <Janela aberta aoFechar={aoFechar} titulo="Avisos">
-      <p className="nota">{explicacaoDaLista(pessoa.perfil)}</p>
       {avisos.isPending ? (
         <p className="nota">Carregando os avisos…</p>
       ) : avisos.isError ? (

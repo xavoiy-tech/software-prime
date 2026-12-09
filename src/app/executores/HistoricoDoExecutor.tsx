@@ -26,7 +26,6 @@ export function HistoricoDoExecutor({
     <section className="card bloco">
       <div className="historico-topo">
         <h2>Histórico</h2>
-        <span className="nota-celula">tarefas concluídas, com início e conclusão</span>
         {historico && historico.meses.length > 0 && (
           <CampoSelecao
             rotulo="Mês"

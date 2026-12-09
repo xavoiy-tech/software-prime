@@ -19,7 +19,6 @@ import { acoesDaParte, proximasDepoisDeConcluir } from '../trabalho'
 import {
   type CampoDePalavra,
   chaveDaLinha,
-  EXPLICACAO_DA_LISTA,
   type LinhaDaTela,
   lerPalavras,
   localizarLinha,
@@ -131,17 +130,8 @@ export function mensagemDaCoordenacao(
 // Textos da lista de outra pessoa
 
 /** Na lista alheia nada é "seu" nem "você": quem lê não é a dona do serviço. */
-export function textosDaLista(propria: boolean): {
-  tituloDoPrazo: string
-  explicacao: readonly { situacao: string; texto: string }[]
-} {
-  if (propria) return { tituloDoPrazo: 'Seu prazo', explicacao: EXPLICACAO_DA_LISTA }
-  return {
-    tituloDoPrazo: 'Prazo',
-    explicacao: EXPLICACAO_DA_LISTA.map((e) =>
-      e.situacao === 'Em andamento' ? { ...e, texto: 'já foi iniciado; clique em Concluir ao terminar' } : e,
-    ),
-  }
+export function textosDaLista(propria: boolean): { tituloDoPrazo: string } {
+  return { tituloDoPrazo: propria ? 'Seu prazo' : 'Prazo' }
 }
 
 // ---------------------------------------------------------------------------

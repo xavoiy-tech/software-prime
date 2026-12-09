@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   type AvisoLista,
   contarNaoLidos,
-  explicacaoDaLista,
   frasePorAviso,
   haQuantoTempo,
   idsNaoLidos,
@@ -141,12 +140,5 @@ describe('frases', () => {
     expect(frasePorAviso(aviso({ tipo: 'prazo_pedido', texto: 'novo prazo 10/12', criadoPorNome: 'Caio' })).apoio).toBe(
       'pedido por Caio',
     )
-  })
-})
-
-describe('explicação da lista', () => {
-  it('uma por perfil', () => {
-    expect(explicacaoDaLista('executor')).toContain('disponíveis para você')
-    expect(explicacaoDaLista('comercial')).toContain('liberar')
   })
 })
