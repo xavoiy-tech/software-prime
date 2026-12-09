@@ -79,6 +79,7 @@ Os jobs `rls` e `e2e` usam a **mesma homologação e os mesmos logins `rls.*`**.
 - **Se um job morrer:** quem espera e some por 3 minutos sai da fila; quem executa por mais de 25 minutos perde a vaga. Ninguém fica preso. A tabela nunca é apagada (cada vaga guarda a hora em que acabou).
 - **Falha da fila não é falha de código:** se o login de teste não entrar por muito tempo (homologação fora do ar), o job diz isso e falha (mensagem "A fila não respondeu..."); rode o job de novo. Migração ainda não aplicada na homologação: mensagem pede para aplicá-la.
 - **Limites:** só vale para o CI. `npm run teste:rls`, `teste:e2e` e os roteiros de concorrência rodados na máquina de alguém **não** entram na fila: não os rode enquanto o CI estiver testando. Execuções de PRs que ainda usam o `ci.yml` antigo (abertos antes desta mudança, até receberem a main) também não entram na fila.
+- **Push só em `gestao/` não roda o CI:** o `push` na main tem `paths-ignore: gestao/**`, então publicar o painel (`npm run tarefa -- publicar`, dezenas por dia) não dispara verify, e2e nem rls. Se o push mexer em `gestao/` **e** em outra pasta, roda tudo. PRs não são afetados (o filtro é só do `push`); `npm run pr -- integrar` lê os checks do PR, não da main, e o GitHub Free não exige checks por proteção de branch, então nenhum check exigido deixa de rodar.
 - Teste do comportamento: `scripts/testes-banco/fila-ci.sql` (parte do `npm run teste:banco`) e `scripts/ci/fila-logica.test.mjs`.
 
 ### Guardas (`scripts/guardas.mjs`)

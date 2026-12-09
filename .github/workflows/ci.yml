@@ -6,6 +6,10 @@ on:
   pull_request:
   push:
     branches: [main]
+    # Publicar o painel (npm run tarefa -- publicar) só toca gestao/: não precisa de rodada de testes (T-141). PRs não são afetados
+    # (o filtro vale só para push) e a proteção de branch não existe no plano atual, então nenhum check exigido deixa de rodar.
+    paths-ignore:
+      - "gestao/**"
 
 concurrency:
   group: ci-${{ github.ref }}
