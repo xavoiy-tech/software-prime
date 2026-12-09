@@ -36,3 +36,12 @@ export function criarSaida() {
     },
   }
 }
+
+/**
+ * O botão da saída fica na tela enquanto ela pode ser gerada e também enquanto o clique está em andamento: ao salvar
+ * um cliente ou solicitante novo, a lista da tela fica velha por um instante e o orçamento parece incompleto; sem
+ * isto o botão sumiria no meio do clique e o resultado se perderia (T-136).
+ */
+export function botaoDaSaidaVisivel(p: { podeGerar: boolean; emAndamento: boolean }): boolean {
+  return p.podeGerar || p.emAndamento
+}

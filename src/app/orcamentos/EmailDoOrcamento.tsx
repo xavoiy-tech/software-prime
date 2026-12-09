@@ -6,13 +6,15 @@ import {
   emailDoFormulario,
 } from '@/domain/orcamento/emailDoFormulario'
 import { copiarTexto } from './formulario/useGravarOrcamento'
-import { criarSaida } from './saidaDoOrcamento'
+import { botaoDaSaidaVisivel, criarSaida } from './saidaDoOrcamento'
 
 interface Props {
   /** Montada na hora do clique: o texto sempre reflete o orçamento como está na tela (`recalcular`: depois de salvar). */
   entrada: (recalcular: boolean) => EntradaDoEmailDoFormulario
   /** Enquanto a configuração da empresa (chave Pix) carrega, o botão espera. */
   pronto: boolean
+  /** Não falta nada para enviar. Decidido aqui dentro: o componente fica montado durante o clique (salvar antes). */
+  visivel: boolean
   /** T-136: o orçamento é novo ou tem alteração não gravada; o clique salva antes (o texto traz o número). */
   precisaSalvar: boolean
   /** Salva sem fechar a janela; devolve se gravou (se não, a tela já mostra o motivo e o texto não abre). */
@@ -25,10 +27,11 @@ interface Props {
  * Botão "Orçamento e-mail" (N-18): mostra o texto pronto do e-mail numa caixa para copiar. O texto e os
  * bloqueios vêm do domínio (`emailDoFormulario`); aqui só se mostra e se copia.
  */
-export function EmailDoOrcamento({ entrada, pronto, precisaSalvar, salvarAntes, gravando }: Props) {
+export function EmailDoOrcamento({ entrada, pronto, visivel, precisaSalvar, salvarAntes, gravando }: Props) {
   const { avisar } = useAviso()
   const [saida] = useState(criarSaida)
   const [aberto, setAberto] = useState(false)
+  const [abrindo, setAbrindo] = useState(false)
   const [texto, setTexto] = useState('')
   const [avisos, setAvisos] = useState<string[]>([])
   const [bloqueio, setBloqueio] = useState<string | null>(null)
@@ -38,20 +41,26 @@ export function EmailDoOrcamento({ entrada, pronto, precisaSalvar, salvarAntes, 
       setAberto(false)
       return
     }
-    await saida.executar({
-      precisaSalvar,
-      salvarAntes,
-      montar: entrada,
-      gerar: (e) => {
-        const r = emailDoFormulario(e)
-        if (r.ok) {
-          setBloqueio(null)
-          setTexto(r.texto)
-          setAvisos(r.avisos.map((a) => AVISO_DO_EMAIL[a]))
-        } else setBloqueio(r.motivo)
-        setAberto(true)
-      },
-    })
+    if (abrindo) return
+    setAbrindo(true)
+    try {
+      await saida.executar({
+        precisaSalvar,
+        salvarAntes,
+        montar: entrada,
+        gerar: (e) => {
+          const r = emailDoFormulario(e)
+          if (r.ok) {
+            setBloqueio(null)
+            setTexto(r.texto)
+            setAvisos(r.avisos.map((a) => AVISO_DO_EMAIL[a]))
+          } else setBloqueio(r.motivo)
+          setAberto(true)
+        },
+      })
+    } finally {
+      setAbrindo(false)
+    }
   }
 
   return (
@@ -91,9 +100,11 @@ export function EmailDoOrcamento({ entrada, pronto, precisaSalvar, salvarAntes, 
           )}
         </div>
       )}
-      <Botao disabled={!pronto || gravando} onClick={() => void abrir()}>
-        Orçamento e-mail
-      </Botao>
+      {botaoDaSaidaVisivel({ podeGerar: visivel, emAndamento: abrindo || aberto }) && (
+        <Botao disabled={!pronto || gravando} onClick={() => void abrir()}>
+          Orçamento e-mail
+        </Botao>
+      )}
     </>
   )
 }

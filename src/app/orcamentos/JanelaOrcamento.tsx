@@ -683,8 +683,9 @@ function Formulario({
                 gravando={gravar.gravando}
               />
             )}
-            {emailVisivel && (
+            {saidasLiberadas && (
               <EmailDoOrcamento
+                visivel={emailVisivel}
                 pronto={config.data !== undefined}
                 precisaSalvar={precisaSalvar}
                 salvarAntes={salvarAntes}

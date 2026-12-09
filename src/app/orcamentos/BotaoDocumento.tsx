@@ -19,7 +19,7 @@ import { registrarErro } from '@/lib/erros'
 import { useModelosWord } from '@/lib/modelosWord'
 import { ErroDoPdf, FALHA_AO_GERAR_PDF } from '@/lib/pdf/erros'
 import { ErroDoWord, FALHA_AO_GERAR } from '@/lib/word/erros'
-import { criarSaida } from './saidaDoOrcamento'
+import { botaoDaSaidaVisivel, criarSaida } from './saidaDoOrcamento'
 
 /** O PDF usa o cabeçalho do modelo de Word: sem modelo, nenhum dos dois é gerado (T-67, R4). */
 export const MODELO_NAO_ENVIADO = 'O modelo de Word ainda não foi enviado. A coordenação envia em Configurações.'
@@ -190,7 +190,7 @@ export function BotaoDocumento({
           ))}
         </div>
       )}
-      {(visivel || gerando) && (
+      {botaoDaSaidaVisivel({ podeGerar: visivel, emAndamento: gerando }) && (
         <Botao disabled={gerando || gravando} onClick={() => void gerar()}>
           {f.rotulo}
         </Botao>

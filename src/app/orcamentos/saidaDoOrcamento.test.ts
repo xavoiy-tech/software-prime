@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { criarSaida } from './saidaDoOrcamento'
+import { botaoDaSaidaVisivel, criarSaida } from './saidaDoOrcamento'
 
 /** Um "banco" mínimo: salvar dá o número na primeira vez e a tela passa a ter o número gravado. */
 function cenario(opcoes: { falhaAoSalvar?: boolean } = {}) {
@@ -98,5 +98,16 @@ describe('saída do orçamento: salvar antes de gerar (T-136)', () => {
       gerar: (n) => n,
     })
     expect(r).toEqual({ tipo: 'feito', valor: 1 })
+  })
+})
+
+describe('botão da saída na tela (T-136)', () => {
+  it('aparece quando pode gerar; some quando não pode', () => {
+    expect(botaoDaSaidaVisivel({ podeGerar: true, emAndamento: false })).toBe(true)
+    expect(botaoDaSaidaVisivel({ podeGerar: false, emAndamento: false })).toBe(false)
+  })
+
+  it('não some no meio do clique, mesmo que a lista velha faça o orçamento parecer incompleto', () => {
+    expect(botaoDaSaidaVisivel({ podeGerar: false, emAndamento: true })).toBe(true)
   })
 })
