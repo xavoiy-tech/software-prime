@@ -43,13 +43,14 @@ const formatoSP = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
   hour: '2-digit',
   minute: '2-digit',
+  second: '2-digit',
   hourCycle: 'h23',
 })
 
-/** Partes da data/hora em São Paulo: { ano, mes, dia, hora, minuto } (todas texto com zeros). */
+/** Partes da data/hora em São Paulo: { ano, mes, dia, hora, minuto, segundo } (todas texto com zeros). */
 export function partesSP(data) {
   const p = Object.fromEntries(formatoSP.formatToParts(data).map((x) => [x.type, x.value]))
-  return { ano: p.year, mes: p.month, dia: p.day, hora: p.hour, minuto: p.minute }
+  return { ano: p.year, mes: p.month, dia: p.day, hora: p.hour, minuto: p.minute, segundo: p.second }
 }
 
 /** 'AAAA-MM-DD' do dia em São Paulo. */
@@ -91,29 +92,34 @@ export function ultimosMeses(dia, n) {
 // ---------------------------------------------------------------------------------------------
 // Nomes (R10: o nome só leva origem e data)
 
-/** Chave no R2: <origem>/prime-copia-<origem>-AAAA-MM-DD-HHMM.cifrado (hora de São Paulo). */
+/**
+ * Chave no R2: <origem>/prime-copia-<origem>-AAAA-MM-DD-HHMMSS.cifrado (hora de São Paulo). Os segundos evitam
+ * que duas execuções no mesmo minuto usem o mesmo nome; o envio ainda recusa nome que já exista.
+ */
 export function nomeDaCopia(origem, data) {
   if (!ORIGENS[origem]) throw new ErroDaCopia(`Origem desconhecida: ${origem}.`)
   const p = partesSP(data)
-  return `${origem}/${PROGRAMA}-${origem}-${p.ano}-${p.mes}-${p.dia}-${p.hora}${p.minuto}${EXTENSAO}`
+  return `${origem}/${PROGRAMA}-${origem}-${p.ano}-${p.mes}-${p.dia}-${p.hora}${p.minuto}${p.segundo}${EXTENSAO}`
 }
 
+/** Aceita também o formato antigo, sem segundos (AAAA-MM-DD-HHMM). */
 const PADRAO_NOME =
-  /^(producao|homologacao)\/prime-copia-(producao|homologacao)-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})\.cifrado$/
+  /^(producao|homologacao)\/prime-copia-(producao|homologacao)-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})(\d{2})?\.cifrado$/
 
 /** Lê uma chave do R2. Devolve null se não for uma cópia deste programa (esses arquivos nunca são tocados). */
 export function lerNome(chave) {
   const m = PADRAO_NOME.exec(chave ?? '')
   if (!m || m[1] !== m[2]) return null
-  const [, origem, , ano, mes, dia, hora, minuto] = m
+  const [, origem, , ano, mes, dia, hora, minuto, segundo = '00'] = m
   const mesN = Number(mes)
   const diaN = Number(dia)
   if (mesN < 1 || mesN > 12 || diaN < 1 || diaN > 31 || Number(hora) > 23 || Number(minuto) > 59) return null
+  if (Number(segundo) > 59) return null
   return {
     origem,
     dia: `${ano}-${mes}-${dia}`,
     mes: `${ano}-${mes}`,
-    carimbo: `${ano}-${mes}-${dia}-${hora}${minuto}`,
+    carimbo: `${ano}-${mes}-${dia}-${hora}${minuto}${segundo}`,
     hora: `${hora}:${minuto}`,
   }
 }
@@ -324,22 +330,82 @@ export function filtrarPapeis(sql) {
     .join('\n')
 }
 
-/** Ajusta a estrutura para um projeto novo: o esquema pode já existir. */
+/** Linhas que o usuário postgres não pode rodar num projeto novo, ou que a restauração refaz de outro jeito. */
+const LINHAS_A_COMENTAR = [
+  // privilégios padrão de papéis do Supabase (postgres não é membro deles: "must be member of role")
+  /^ALTER DEFAULT PRIVILEGES FOR ROLE "(?!postgres")[^"]+"/,
+  // pg_dump 17 escreve isto; servidor mais antigo recusa
+  /^SET transaction_timeout = /,
+  // a publicação do Realtime já existe no projeto novo; as tabelas entram por realtime.sql
+  /^(CREATE|ALTER) PUBLICATION "supabase_realtime/,
+  // o esquema public é do Supabase
+  /^COMMENT ON SCHEMA "public" /,
+]
+
+/**
+ * Ajusta a estrutura para um projeto novo (o mesmo que o `supabase db dump` faz): o esquema pode já existir,
+ * e linhas que o projeto novo recusaria viram comentário.
+ */
 export function ajustarEstrutura(sql) {
-  return sql.replace(/^CREATE SCHEMA (?!IF NOT EXISTS)/gm, 'CREATE SCHEMA IF NOT EXISTS ')
+  return sql
+    .split('\n')
+    .map((linha) => {
+      if (LINHAS_A_COMENTAR.some((r) => r.test(linha))) return `-- ${linha}`
+      return linha.replace(/^CREATE SCHEMA (?!IF NOT EXISTS)/, 'CREATE SCHEMA IF NOT EXISTS ')
+    })
+    .join('\n')
+}
+
+/** Só a linha de cabeçalho que o servidor mais antigo recusaria (usado no arquivo grande de dados, linha a linha). */
+export function ajustarLinhaDeDados(linha) {
+  return /^SET transaction_timeout = /.test(linha) ? `-- ${linha}` : linha
 }
 
 /**
  * Do pg_dump --schema-only dos esquemas auth e storage (que o Supabase cria sozinho), guarda só o que
- * as nossas migrações acrescentaram: políticas e gatilhos (ex.: políticas em storage.objects).
+ * as nossas migrações acrescentaram, de um jeito que não colide com o que o projeto novo já tem:
+ * - políticas: todas (projeto novo não tem políticas nesses esquemas), precedidas de DROP POLICY IF EXISTS;
+ * - gatilhos: só os que chamam função nossa (esquema public), como CREATE OR REPLACE TRIGGER. Os gatilhos
+ *   do próprio Supabase (ex.: update_objects_updated_at) ficam de fora: já existem no projeto novo.
  * Usa os cabeçalhos "-- Name: ...; Type: ...; Schema: ..." que o pg_dump escreve antes de cada objeto.
  */
 export function extrairExtrasDoSistema(sql) {
-  const blocos = sql.split(/\n(?=--\n-- Name: )/)
-  return blocos
-    .filter((b) => /^--\n-- Name: [^\n]*; Type: (POLICY|TRIGGER); Schema: (auth|storage);/.test(b))
-    .map((b) => b.trimEnd())
-    .join('\n\n')
+  const blocos = sql.replace(/\r\n/g, '\n').split(/\n(?=--\n-- Name: )/)
+  const saida = []
+  for (const bloco of blocos) {
+    const tipo = /^--\n-- Name: [^\n]*; Type: (POLICY|TRIGGER); Schema: (auth|storage);/.exec(bloco)?.[1]
+    if (tipo === 'POLICY') {
+      const p = /CREATE POLICY ("(?:[^"]|"")+") ON ("(?:[^"]|"")+"\."(?:[^"]|"")+")/.exec(bloco)
+      if (!p) continue
+      saida.push(`DROP POLICY IF EXISTS ${p[1]} ON ${p[2]};\n${bloco.trimEnd()}`)
+    } else if (tipo === 'TRIGGER') {
+      if (!/EXECUTE (FUNCTION|PROCEDURE) "public"\./.test(bloco)) continue
+      saida.push(bloco.trimEnd().replace(/^CREATE (CONSTRAINT )?TRIGGER /m, 'CREATE OR REPLACE $1TRIGGER '))
+    }
+  }
+  return saida.join('\n\n')
+}
+
+/**
+ * SQL que põe as tabelas na publicação do Realtime do projeto novo (sem erro se já estiverem), para os avisos
+ * e as telas que se atualizam sozinhas voltarem a funcionar. `tabelas`: ['public.avisos', ...].
+ */
+export function sqlDoRealtime(tabelas) {
+  const literal = (s) => `'${s.replace(/'/g, "''")}'`
+  const linhas = [
+    '-- Tabelas na publicação do Realtime (supabase_realtime), lidas da origem.',
+    "do $$ begin if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then",
+    '  create publication supabase_realtime; end if; end $$;',
+  ]
+  for (const t of tabelas) {
+    const i = t.indexOf('.')
+    const [esquema, tabela] = [t.slice(0, i), t.slice(i + 1)]
+    linhas.push(
+      `do $$ begin if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = ${literal(esquema)} and tablename = ${literal(tabela)}) then`,
+      `  alter publication supabase_realtime add table ${identificador(t)}; end if; end $$;`,
+    )
+  }
+  return `${linhas.join('\n')}\n`
 }
 
 /** Lê o nome de uma tabela de um "COPY "esquema"."tabela" (...) FROM stdin;". */

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { SQL_FALSO } from './falsos.mjs'
 import {
   ajustarEstrutura,
+  ajustarLinhaDeDados,
   checarDestino,
   compararContagens,
   contarLinhasDoDump,
@@ -22,6 +23,7 @@ import {
   resumirStatus,
   somarDias,
   sqlDeContagem,
+  sqlDoRealtime,
 } from './nucleo.mjs'
 
 /** Meio-dia em São Paulo (15h UTC) do dia informado. */
@@ -32,9 +34,20 @@ const diarias = (origem, ultimoDia, n) =>
 
 describe('nomes (R10)', () => {
   it('segue o padrão com hora de São Paulo e não leva dado nenhum', () => {
-    const n = nomeDaCopia('producao', new Date('2026-12-10T02:30:00Z')) // 23:30 do dia 9 em São Paulo
-    expect(n).toBe('producao/prime-copia-producao-2026-12-09-2330.cifrado')
-    expect(n).toMatch(/^(producao|homologacao)\/prime-copia-(producao|homologacao)-\d{4}-\d{2}-\d{2}-\d{4}\.cifrado$/)
+    const n = nomeDaCopia('producao', new Date('2026-12-10T02:30:07Z')) // 23:30:07 do dia 9 em São Paulo
+    expect(n).toBe('producao/prime-copia-producao-2026-12-09-233007.cifrado')
+    expect(n).toMatch(/^(producao|homologacao)\/prime-copia-(producao|homologacao)-\d{4}-\d{2}-\d{2}-\d{6}\.cifrado$/)
+  })
+
+  it('duas execuções no mesmo minuto têm nomes diferentes; o formato antigo (sem segundos) continua valendo', () => {
+    const a = nomeDaCopia('producao', new Date('2026-12-09T06:00:01Z'))
+    const b = nomeDaCopia('producao', new Date('2026-12-09T06:00:59Z'))
+    expect(a).not.toBe(b)
+    expect(lerNome(a).carimbo < lerNome(b).carimbo).toBe(true)
+    expect(lerNome('producao/prime-copia-producao-2026-12-09-0300.cifrado')).toMatchObject({
+      carimbo: '2026-12-09-030000',
+    })
+    expect(lerNome('producao/prime-copia-producao-2026-12-09-030075.cifrado')).toBeNull()
   })
 
   it('lê só nomes do programa e da mesma origem na pasta e no nome', () => {
@@ -263,10 +276,35 @@ describe('conteúdo do banco', () => {
     )
   })
 
-  it('dos esquemas do Supabase guarda só políticas e gatilhos', () => {
+  it('comenta o que o usuário postgres não pode rodar num projeto novo (privilégios do supabase_admin etc.)', () => {
+    const linhas = ajustarEstrutura(SQL_FALSO.estrutura).split('\n')
+    const ativa = (trecho) => linhas.find((l) => l.includes(trecho))
+    expect(ativa('FOR ROLE "supabase_admin"')).toMatch(/^-- ALTER DEFAULT PRIVILEGES/)
+    expect(ativa('FOR ROLE "postgres"')).toMatch(/^ALTER DEFAULT PRIVILEGES/) // o próprio postgres pode
+    expect(ativa('transaction_timeout')).toMatch(/^-- /)
+    expect(ativa('ALTER PUBLICATION')).toMatch(/^-- /) // as tabelas do Realtime entram por realtime.sql
+    expect(ativa('COMMENT ON SCHEMA')).toMatch(/^-- /)
+    expect(ativa('CREATE TABLE')).toMatch(/^CREATE TABLE/)
+    expect(ajustarLinhaDeDados('SET transaction_timeout = 0;')).toBe('-- SET transaction_timeout = 0;')
+    expect(ajustarLinhaDeDados('p1\tFernanda')).toBe('p1\tFernanda')
+  })
+
+  it('do Storage guarda as políticas (sem colidir) e só os gatilhos nossos, nunca os nativos do Supabase', () => {
     const r = extrairExtrasDoSistema(SQL_FALSO.sistema)
+    expect(r).toContain('DROP POLICY IF EXISTS "modelos_leitura" ON "storage"."objects";')
     expect(r).toContain('CREATE POLICY "modelos_leitura"')
     expect(r).not.toContain('CREATE TABLE')
+    expect(r).not.toContain('update_objects_updated_at')
+    expect(r).toContain('CREATE OR REPLACE TRIGGER "objetos_marcam"')
+    expect(extrairExtrasDoSistema(SQL_FALSO.sistema.replace(/\n/g, '\r\n'))).toContain('"objetos_marcam"')
+  })
+
+  it('religa as tabelas ao Realtime sem erro se já estiverem lá', () => {
+    const sql = sqlDoRealtime(['public.avisos', 'public.jobs'])
+    expect(sql).toContain('create publication supabase_realtime')
+    expect(sql).toContain('alter publication supabase_realtime add table "public"."avisos"')
+    expect(sql).toContain("schemaname = 'public' and tablename = 'jobs'")
+    expect(sqlDoRealtime([])).not.toContain('add table')
   })
 
   it('conta as linhas de cada tabela no formato COPY', () => {

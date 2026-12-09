@@ -11,7 +11,7 @@
 // Procedimento completo: docs/13, seção "Cópia de segurança".
 
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { argv, env, exit, stdin, stdout } from 'node:process'
@@ -19,7 +19,8 @@ import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 import { criarStorageSupabase } from './copia-seguranca/arquivos.mjs'
-import { conferir, fazer, lista, restaurar, status } from './copia-seguranca/comandos.mjs'
+import { ambienteDoFilho } from './copia-seguranca/banco.mjs'
+import { conferir, fazer, lista, PASTAS_ATIVAS, restaurar, status } from './copia-seguranca/comandos.mjs'
 import { lerConfiguracao, segredosConhecidos } from './copia-seguranca/config.mjs'
 import { ErroDaCopia, limparMensagem } from './copia-seguranca/nucleo.mjs'
 import { criarR2 } from './copia-seguranca/r2.mjs'
@@ -73,14 +74,33 @@ const arquivoHml = join(RAIZ, '.env.homologacao')
 if (origem === 'homologacao' && existsSync(arquivoHml)) envHomologacao = parseEnv(readFileSync(arquivoHml, 'utf8'))
 segredos = segredosConhecidos(env, envHomologacao ?? {})
 
-/** Executor real: sem shell, sem segredo em argumento; o ambiente (com PG*) vem pronto de banco.mjs. */
-function executar(programa, argumentos, { ambiente } = {}) {
+// Interrompido (Ctrl+C, terminal fechado, sinal de parada): apaga as pastas temporárias antes de sair. Se o
+// processo for morto sem aviso (computador desligado, tarefa encerrada à força), a próxima execução as apaga.
+for (const sinal of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'])
+  process.on(sinal, () => {
+    for (const pasta of PASTAS_ATIVAS) {
+      try {
+        rmSync(pasta, { recursive: true, force: true, maxRetries: 3 })
+      } catch {
+        // a próxima execução apaga
+      }
+    }
+    console.error('Interrompido. As pastas temporárias foram apagadas; nada foi enviado pela metade.')
+    exit(130)
+  })
+
+/**
+ * Executor real: sem shell, sem segredo em argumento, só o ambiente necessário (o com PG* vem pronto de
+ * banco.mjs) e com tempo limite: o programa que passar do tempo é encerrado e conta como falha.
+ */
+function executar(programa, argumentos, { ambiente, tempoLimiteMs } = {}) {
   return new Promise((resolve, reject) => {
     const filho = spawn(programa, argumentos, {
-      env: ambiente ?? env,
+      env: ambiente ?? ambienteDoFilho(env),
       shell: false,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
+      ...(tempoLimiteMs ? { timeout: tempoLimiteMs, killSignal: 'SIGKILL' } : {}),
     })
     let saida = ''
     let erro = ''
@@ -91,7 +111,18 @@ function executar(programa, argumentos, { ambiente } = {}) {
       erro = (erro + b).slice(-20_000)
     })
     filho.on('error', reject)
-    filho.on('close', (codigo) => resolve({ codigo, saida, erro }))
+    filho.on('close', (codigo, sinal) =>
+      resolve(
+        codigo === null
+          ? {
+              codigo: 1,
+              saida,
+              erro: `${erro}
+encerrado por tempo limite ou interrupção (${sinal})`,
+            }
+          : { codigo, saida, erro },
+      ),
+    )
   })
 }
 
@@ -111,6 +142,7 @@ function versaoDoSistema() {
       cwd: RAIZ,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
+      env: ambienteDoFilho(env),
     }).trim()
   } catch {
     return 'local'

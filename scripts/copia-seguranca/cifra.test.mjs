@@ -90,6 +90,23 @@ describe('cifra', () => {
     expect(() => lerCabecalho(Buffer.from('não é uma cópia da Prime, só um texto qualquer'))).toThrow(/não é uma cópia/)
   })
 
+  it('cabeçalho pedindo scrypt mais pesado que o programa grava é recusado antes de derivar a chave', () => {
+    const arquivo = join(base, 'c')
+    cifrarPasta(montarPasta(), arquivo, senha, { scrypt: SCRYPT })
+    const original = readFileSync(arquivo)
+    for (const [pos, valor] of [
+      [11, 20], // N = 2^20
+      [12, 16], // r = 16
+      [13, 4], // p = 4
+    ]) {
+      const b = Buffer.from(original)
+      b[pos] = valor
+      writeFileSync(arquivo, b)
+      expect(() => decifrarParaPasta(arquivo, join(base, `d${pos}`), senha)).toThrow(/senha está errada ou o arquivo/)
+      expect(existsSync(join(base, `d${pos}`))).toBe(false)
+    }
+  })
+
   it('arquivo com nome fora do pacote é recusado na abertura (nada de caminho estranho)', () => {
     const p = join(base, 'estranha')
     mkdirSync(p)

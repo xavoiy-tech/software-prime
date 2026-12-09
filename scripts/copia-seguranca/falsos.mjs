@@ -57,6 +57,8 @@ export function criarR2Falso({ falhas = {}, sumir = false, adulterar = null } = 
     async enviar(chave, caminho, info) {
       chamadas.push(['enviar', chave])
       falhaEm('enviar', chave)
+      if (objetos.has(chave))
+        throw Object.assign(new Error('já existe uma cópia com este nome'), { codigo: 'PreconditionFailed' })
       const conteudo = readFileSync(caminho)
       if (createHash('md5').update(conteudo).digest('base64') !== info.md5) throw new Error('BadDigest')
       if (!sumir) objetos.set(chave, { conteudo, sha256: info.sha256 })
@@ -111,7 +113,16 @@ export const SQL_FALSO = {
     'GRANT "relatorios" TO "postgres" GRANTED BY "supabase_admin";',
     '',
   ].join('\n'),
-  estrutura: 'CREATE SCHEMA "public";\nCREATE TABLE "public"."pessoas" ("id" uuid);\n',
+  estrutura: [
+    'SET transaction_timeout = 0;',
+    'CREATE SCHEMA "public";',
+    `COMMENT ON SCHEMA "public" IS 'standard public schema';`,
+    'CREATE TABLE "public"."pessoas" ("id" uuid);',
+    'ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."avisos";',
+    'ALTER DEFAULT PRIVILEGES FOR ROLE "supabase_admin" IN SCHEMA "public" GRANT ALL ON TABLES TO "postgres";',
+    'ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TABLES TO "authenticated";',
+    '',
+  ].join('\n'),
   sistema: [
     '--',
     '-- Name: objects; Type: TABLE; Schema: storage; Owner: supabase_storage_admin',
@@ -125,11 +136,24 @@ export const SQL_FALSO = {
     '',
     'CREATE POLICY "modelos_leitura" ON "storage"."objects" FOR SELECT USING (true);',
     '',
+    '--',
+    '-- Name: objects update_objects_updated_at; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin',
+    '--',
+    '',
+    'CREATE TRIGGER "update_objects_updated_at" BEFORE UPDATE ON "storage"."objects" FOR EACH ROW EXECUTE FUNCTION "storage"."update_updated_at_column"();',
+    '',
+    '--',
+    '-- Name: objects objetos_marcam; Type: TRIGGER; Schema: storage; Owner: postgres',
+    '--',
+    '',
+    'CREATE TRIGGER "objetos_marcam" AFTER INSERT ON "storage"."objects" FOR EACH ROW EXECUTE FUNCTION "public"."marcar_objeto"();',
+    '',
   ].join('\n'),
   historico:
     'CREATE SCHEMA "supabase_migrations";\nCREATE TABLE "supabase_migrations"."schema_migrations" ("version" text);\n' +
     'COPY "supabase_migrations"."schema_migrations" ("version") FROM stdin;\n20261205000000\n20261206000000\n\\.\n',
   dados: [
+    'SET transaction_timeout = 0;',
     'SET row_security = off;',
     'COPY "auth"."users" ("id", "email") FROM stdin;',
     'u1\tfernanda@usuarios.prime.interno',
@@ -178,11 +202,13 @@ export function criarExecutorFalso({
       else if (args.includes('--schema=supabase_migrations')) etapa = 'historico'
       else etapa = 'estrutura'
     } else if (args.includes('--single-transaction')) etapa = 'restaurar'
+    else if (args.some((a) => a.includes('pg_publication_tables'))) etapa = 'realtime'
     else if (args.some((a) => a.includes('information_schema'))) etapa = 'vazio'
     else etapa = 'contar'
     if (falharEm === etapa)
       return { codigo: 1, saida: '', erro: `pg_dump: error: connection failed ${segredoNoErro}\nFATAL: falha simulada` }
     if (SQL_FALSO[etapa] !== undefined) writeFileSync(arquivo, SQL_FALSO[etapa])
+    if (etapa === 'realtime') return { codigo: 0, saida: 'public\tavisos\npublic\tjobs\n', erro: '' }
     if (etapa === 'vazio') return { codigo: 0, saida: `${ocupados}\n`, erro: '' }
     if (etapa === 'contar')
       return {
@@ -200,7 +226,7 @@ export function criarExecutorFalso({
 // ---------------------------------------------------------------------------------------------
 // Storage do Supabase falso
 
-export function criarStorageFalso(conteudo = {}) {
+export function criarStorageFalso(conteudo = {}, { falharAoBaixar = false } = {}) {
   const buckets = new Map(Object.entries(conteudo).map(([id, arquivos]) => [id, new Map(Object.entries(arquivos))]))
   const enviados = []
   const criados = []
@@ -222,6 +248,7 @@ export function criarStorageFalso(conteudo = {}) {
       return [...nomes.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([nome, pasta]) => ({ nome, pasta }))
     },
     async baixar(bucket, caminho) {
+      if (falharAoBaixar) throw new Error('falha simulada no Storage')
       return { bytes: new Uint8Array(Buffer.from(buckets.get(bucket).get(caminho))), tipo: 'application/pdf' }
     },
     async criarBucket(b) {

@@ -24,7 +24,13 @@ const TRADUCAO = {
   RequestTimeTooSkewed: 'o relógio do computador está errado',
   ServiceUnavailable: 'o R2 está fora do ar no momento',
   InternalError: 'erro interno do R2',
+  PreconditionFailed: 'já existe uma cópia com este nome (nada foi substituído)',
 }
+
+/** Tempo máximo de cada pedido: envio e download grandes têm mais tempo. */
+const TEMPO_CURTO_MS = 5 * 60 * 1000
+const TEMPO_LONGO_MS = 2 * 60 * 60 * 1000
+const esperarPadrao = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const POR_SITUACAO = { 401: 'AccessDenied', 403: 'AccessDenied', 404: 'NoSuchKey' }
 
@@ -49,9 +55,9 @@ export function erroDoR2(acao, codigo) {
 
 /**
  * @param {{ conta: string, chaveId: string, chaveSecreta: string, pasta: string }} cfg
- * @param {{ fetch?: typeof fetch, tentativas?: number }} [opcoes]
+ * @param {{ fetch?: typeof fetch, tentativas?: number, esperar?: (ms: number) => Promise<void> }} [opcoes]
  */
-export function criarR2(cfg, { fetch: buscar = globalThis.fetch, tentativas = 3 } = {}) {
+export function criarR2(cfg, { fetch: buscar = globalThis.fetch, tentativas = 3, esperar = esperarPadrao } = {}) {
   const cliente = new AwsClient({
     accessKeyId: cfg.chaveId,
     secretAccessKey: cfg.chaveSecreta,
@@ -64,10 +70,16 @@ export function criarR2(cfg, { fetch: buscar = globalThis.fetch, tentativas = 3 
   async function pedir(acao, url, init = {}) {
     let ultimo = null
     for (let i = 0; i < tentativas; i++) {
+      if (i > 0) await esperar(2000 * 2 ** (i - 1)) // 2 s, 4 s...
       let resposta
       try {
         const corpo = typeof init.corpo === 'function' ? await init.corpo() : init.corpo
-        const req = await cliente.sign(url, { method: init.method ?? 'GET', headers: init.headers, body: corpo })
+        const req = await cliente.sign(url, {
+          method: init.method ?? 'GET',
+          headers: init.headers,
+          body: corpo,
+          signal: AbortSignal.timeout(init.tempoLimite ?? TEMPO_CURTO_MS),
+        })
         resposta = await buscar(req)
       } catch {
         ultimo = new ErroDaCopia(`Falha ao ${acao} no R2: sem conexão com a Cloudflare.`)
@@ -83,15 +95,20 @@ export function criarR2(cfg, { fetch: buscar = globalThis.fetch, tentativas = 3 
   }
 
   return {
-    /** Envia o arquivo cifrado com Content-MD5 (o R2 recusa envio corrompido) e o SHA-256 como metadado. */
+    /**
+     * Envia o arquivo cifrado com Content-MD5 (o R2 recusa envio corrompido) e o SHA-256 como metadado.
+     * If-None-Match: * faz o R2 recusar (PreconditionFailed) se já houver arquivo com o mesmo nome.
+     */
     async enviar(chave, caminho, { sha256, md5 }) {
       const r = await pedir('enviar a cópia', endereco(chave), {
         method: 'PUT',
+        tempoLimite: TEMPO_LONGO_MS,
         // Blob ligado ao arquivo: o envio sai do disco aos pedaços, com o tamanho conhecido.
         corpo: () => openAsBlob(caminho),
         headers: {
           'Content-Type': 'application/octet-stream',
           'Content-MD5': md5,
+          'If-None-Match': '*',
           'x-amz-meta-sha256': sha256,
         },
       })
@@ -139,7 +156,7 @@ export function criarR2(cfg, { fetch: buscar = globalThis.fetch, tentativas = 3 
 
     /** Baixa para `destino` e devolve { bytes, sha256 } do que chegou. Se falhar, apaga o que baixou. */
     async baixar(chave, destino) {
-      const r = await pedir('baixar a cópia', endereco(chave))
+      const r = await pedir('baixar a cópia', endereco(chave), { tempoLimite: TEMPO_LONGO_MS })
       if (!r.ok) throw erroDoR2('baixar a cópia', await codigoDoErro(r))
       const h = createHash('sha256')
       let bytes = 0

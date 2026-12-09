@@ -19,7 +19,8 @@ const TAM_ETIQUETA = 16
 const BLOCO = 1024 * 1024
 /** Padrão: N = 2^17, r = 8, p = 1 (128 MB de memória, alguns décimos de segundo). Os testes usam N menor. */
 export const SCRYPT_PADRAO = { logN: 17, r: 8, p: 1 }
-const LIMITES_SCRYPT = { logN: [14, 20], r: [8, 16], p: [1, 4] }
+/** Na leitura, só o que o programa grava (cabeçalho trocado não pode pedir memória demais ao computador). */
+const LIMITES_SCRYPT = { logN: [14, 18], r: [8, 8], p: [1, 1] }
 
 const ERRO_ABRIR = 'Não consegui abrir a cópia: a senha está errada ou o arquivo foi alterado.'
 
@@ -156,9 +157,29 @@ export function decifrarParaPasta(arquivo, pasta, senha) {
     if (total < TAM_CABECALHO + TAM_ETIQUETA) throw new ErroDaCopia(ERRO_ABRIR)
     const etiqueta = Buffer.alloc(TAM_ETIQUETA)
     readSync(fd, etiqueta, 0, TAM_ETIQUETA, total - TAM_ETIQUETA)
-    const decifra = createDecipheriv('aes-256-gcm', derivarChave(senha, sal, scrypt), nonce)
-    decifra.setAAD(cabecalho)
-    decifra.setAuthTag(etiqueta)
+    const chave = derivarChave(senha, sal, scrypt)
+    const novaDecifra = () => {
+      const d = createDecipheriv('aes-256-gcm', chave, nonce)
+      d.setAAD(cabecalho)
+      d.setAuthTag(etiqueta)
+      return d
+    }
+    const buf = Buffer.allocUnsafe(BLOCO)
+    const fim = total - TAM_ETIQUETA
+    /** Lê o conteúdo cifrado em blocos e entrega cada pedaço decifrado. */
+    const percorrer = (decifra, aoDecifrar) => {
+      for (let pos = TAM_CABECALHO; pos < fim; ) {
+        const n = readSync(fd, buf, 0, Math.min(BLOCO, fim - pos), pos)
+        if (n <= 0) throw new ErroDaCopia(ERRO_ABRIR)
+        pos += n
+        const claro = decifra.update(buf.subarray(0, n))
+        if (claro.length) aoDecifrar(claro)
+      }
+      decifra.final() // confere a etiqueta: senha errada ou arquivo alterado falham aqui
+    }
+    // 1ª passada: só confere a etiqueta, sem gravar nada no disco (arquivo alterado nunca chega a ser extraído).
+    percorrer(novaDecifra(), () => {})
+    // 2ª passada: extrai.
     const vistos = new Set()
     const unzip = new Unzip((entrada) => {
       if (!nomeSeguroNoPacote(entrada.name) || vistos.has(entrada.name)) throw new ErroDaCopia(ERRO_ABRIR)
@@ -178,17 +199,7 @@ export function decifrarParaPasta(arquivo, pasta, senha) {
       entrada.start()
     })
     unzip.register(UnzipInflate)
-    const buf = Buffer.allocUnsafe(BLOCO)
-    let pos = TAM_CABECALHO
-    const fim = total - TAM_ETIQUETA
-    while (pos < fim) {
-      const n = readSync(fd, buf, 0, Math.min(BLOCO, fim - pos), pos)
-      if (n <= 0) throw new ErroDaCopia(ERRO_ABRIR)
-      pos += n
-      const claro = decifra.update(buf.subarray(0, n))
-      if (claro.length) unzip.push(claro, false)
-    }
-    decifra.final() // confere a etiqueta: senha errada ou arquivo alterado falham aqui
+    percorrer(novaDecifra(), (claro) => unzip.push(claro, false))
     unzip.push(new Uint8Array(0), true)
     if (abertos.size) throw new ErroDaCopia(ERRO_ABRIR)
   } catch (e) {

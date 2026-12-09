@@ -1,11 +1,11 @@
 // Comandos da cópia (T-10, C1) só com falsos: executor de comandos, R2 e Storage em memória.
 // Nenhum teste acessa banco, R2 ou Supabase reais, nem lê arquivo .env.
 import { spawnSync } from 'node:child_process'
-import { readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { conferir, fazer, restaurar, status } from './comandos.mjs'
+import { conferir, criarPastaTemporaria, fazer, limparSobras, restaurar, status } from './comandos.mjs'
 import { lerConfiguracao, segredosConhecidos } from './config.mjs'
 import {
   CONTAGENS_FALSAS,
@@ -20,7 +20,7 @@ import { lerNome, limparMensagem, REF_HOMOLOGACAO, REF_PRODUCAO, somarDias } fro
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const SCRYPT = { logN: 14, r: 8, p: 1 }
 const AGORA = new Date('2026-12-09T06:00:00Z') // 03:00 em São Paulo
-const NOVA = 'producao/prime-copia-producao-2026-12-09-0300.cifrado'
+const NOVA = 'producao/prime-copia-producao-2026-12-09-030000.cifrado'
 const DESTINO = 'abcdefghijklmnopqrst'
 
 let base
@@ -93,11 +93,34 @@ describe('fazer', () => {
     // o pg_dump recebeu o endereço só pelo ambiente, nunca em argumento
     const pgDump = m.exec.chamadas.filter((c) => /pg_dump/.test(c.programa) && !c.args.includes('--version'))
     expect(pgDump).toHaveLength(5)
-    for (const c of pgDump) {
-      expect(c.ambiente.PGPASSWORD).toBe(m.segredos.senhaBanco)
-      for (const chave of ['R2_CHAVE_SECRETA', 'COPIA_SENHA', 'SUPABASE_SERVICE_ROLE_KEY', 'COPIA_BANCO_URL'])
-        expect(c.ambiente[chave]).toBeUndefined()
+    for (const c of pgDump) expect(c.ambiente.PGPASSWORD).toBe(m.segredos.senhaBanco)
+    // todo programa auxiliar (inclusive a busca da versão) só recebe o necessário: nada da cópia nem do R2
+    for (const c of m.exec.chamadas) {
+      expect(c.ambiente.PATH).toBe('caminho')
+      for (const chave of Object.keys(c.ambiente)) expect(chave).toMatch(/^(PATH|PG[A-Z_]+)$/)
     }
+  })
+
+  it('a ligação do Realtime vai na cópia (manifesto e realtime.sql)', async () => {
+    const m = montar()
+    await fazer(m.ctx)
+    const c = montar({ comando: 'conferir', r2: m.r2 })
+    c.ctx.config.senha = m.ctx.config.senha
+    const manifesto = await conferir(c.ctx)
+    expect(manifesto.realtime).toEqual(['public.avisos', 'public.jobs'])
+    expect(manifesto.conteudo.map((x) => x.nome)).toContain('banco/realtime.sql')
+    expect(c.logs.join(' ')).toMatch(/2 tabela\(s\) com atualização automática/)
+  })
+
+  it('nome já existente no R2: recusa sem apagar a cópia que já estava lá e sem rotação', async () => {
+    const r2 = criarR2Falso()
+    r2.semear(NOVA, 77)
+    semearAntigas(r2, 'producao', 40)
+    const m = montar({ r2 })
+    await expect(fazer(m.ctx)).rejects.toThrow(/já existe/)
+    expect(r2.objetos.get(NOVA).conteudo.length).toBe(77)
+    expect(r2.chamadas.some((c) => c[0] === 'remover' || c[0] === 'listar')).toBe(false)
+    expect(sobrouAlgo()).toEqual([])
   })
 
   it('a cópia enviada reabre com a senha e mostra as contagens e os arquivos (conferir)', async () => {
@@ -123,7 +146,15 @@ describe('fazer', () => {
   })
 
   const falhas = [
-    ['pg_dump falha', { exec: criarExecutorFalso({ falharEm: 'dados' }) }],
+    ['pg_dump falha nos dados', { exec: criarExecutorFalso({ falharEm: 'dados' }) }],
+    ['pg_dumpall falha (papéis)', { exec: criarExecutorFalso({ falharEm: 'papeis' }) }],
+    ['pg_dump falha na estrutura', { exec: criarExecutorFalso({ falharEm: 'estrutura' }) }],
+    ['pg_dump falha nas regras do Storage', { exec: criarExecutorFalso({ falharEm: 'sistema' }) }],
+    ['falha ao ler o Realtime', { exec: criarExecutorFalso({ falharEm: 'realtime' }) }],
+    [
+      'falha ao baixar do Storage',
+      { storage: criarStorageFalso({ modelos: { 'a.pdf': 'x' } }, { falharAoBaixar: true }) },
+    ],
     ['cifra falha', { quebrarSenha: true }],
     ['erro do R2 no envio', { r2: criarR2Falso({ falhas: { enviar: true } }) }],
     ['envio que some', { r2: criarR2Falso({ sumir: true }) }],
@@ -145,6 +176,43 @@ describe('fazer', () => {
       expect(m.r2.chamadas.filter((c) => c[0] === 'remover').every((c) => c[1] === NOVA)).toBe(true)
       expect(sobrouAlgo()).toEqual([])
     })
+
+  it('pasta esquecida de uma execução interrompida é apagada no início; a de execução em andamento, não', async () => {
+    const morta = join(base, 'prime-copia-morta')
+    mkdirSync(join(morta, 'conteudo'), { recursive: true })
+    writeFileSync(join(morta, 'conteudo', 'dados.sql'), 'banco aberto')
+    writeFileSync(join(morta, 'dono.pid'), '999999999')
+    const semDonoVelha = join(base, 'prime-copia-velha')
+    mkdirSync(semDonoVelha)
+    const umaHoraAtras = new Date(Date.now() - 60 * 60 * 1000)
+    utimesSync(semDonoVelha, umaHoraAtras, umaHoraAtras)
+    const semDonoNova = join(base, 'prime-copia-nova')
+    mkdirSync(semDonoNova)
+    const viva = join(base, 'prime-copia-viva')
+    mkdirSync(viva)
+    writeFileSync(join(viva, 'dono.pid'), String(process.pid))
+    const outra = join(base, 'outra-pasta')
+    mkdirSync(outra)
+    const m = montar()
+    expect(limparSobras(m.ctx)).toBe(2)
+    expect(readdirSync(base).sort()).toEqual(['outra-pasta', 'prime-copia-nova', 'prime-copia-viva'])
+    expect(m.logs.join(' ')).toMatch(/Apaguei 2 pasta/)
+    // e todo comando faz essa limpeza no início
+    rmSync(viva, { recursive: true })
+    rmSync(semDonoNova, { recursive: true })
+    mkdirSync(morta)
+    writeFileSync(join(morta, 'dono.pid'), '999999999')
+    const s = montar({ comando: 'status' })
+    await status(s.ctx)
+    expect(readdirSync(base)).toEqual(['outra-pasta'])
+  })
+
+  it('a pasta temporária registra o dono e só o usuário tem acesso', () => {
+    const pasta = criarPastaTemporaria(base, RAIZ)
+    expect(readdirSync(pasta)).toEqual(['dono.pid'])
+    if (process.platform !== 'win32') expect((statSync(pasta).mode & 0o777).toString(8)).toBe('700')
+    rmSync(pasta, { recursive: true })
+  })
 
   it('temporário dentro do repositório é recusado antes de qualquer conexão', async () => {
     const m = montar({ pastaTemporariaBase: join(RAIZ, 'scripts') })
@@ -184,7 +252,7 @@ describe('fazer', () => {
   it('origem homologação usa só o banco da homologação', async () => {
     const m = montar({ origem: 'homologacao' })
     const r = await fazer(m.ctx)
-    expect(r.chave).toBe('homologacao/prime-copia-homologacao-2026-12-09-0300.cifrado')
+    expect(r.chave).toBe('homologacao/prime-copia-homologacao-2026-12-09-030000.cifrado')
     const pg = m.exec.chamadas.find((c) => c.args.includes('--data-only'))
     expect(pg.ambiente.PGUSER).toBe(`postgres.${REF_HOMOLOGACAO}`)
   })
@@ -249,7 +317,7 @@ describe('status', () => {
   it('mostra última cópia, quantidade e espaço; avisa sem cópia recente', async () => {
     const r2 = criarR2Falso()
     r2.semear('producao/prime-copia-producao-2026-12-05-0300.cifrado', 2_000_000)
-    r2.semear('homologacao/prime-copia-homologacao-2026-12-09-0300.cifrado', 1_000)
+    r2.semear('homologacao/prime-copia-homologacao-2026-12-09-030000.cifrado', 1_000)
     const m = montar({ comando: 'status', r2 })
     const r = await status(m.ctx)
     const texto = m.logs.join('\n')
@@ -286,6 +354,7 @@ describe('restaurar', () => {
       'papeis.sql',
       'estrutura.sql',
       'extras.sql',
+      'realtime.sql',
       'historico.sql',
       'SET session_replication_role = replica',
       'dados.sql',

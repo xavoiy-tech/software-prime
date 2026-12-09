@@ -21,7 +21,7 @@ function fetchFalso(responder) {
   const pedidos = []
   const f = async (req) => {
     const corpo = req.body ? Buffer.from(await req.arrayBuffer()) : null
-    pedidos.push({ metodo: req.method, url: new URL(req.url), headers: req.headers, corpo })
+    pedidos.push({ metodo: req.method, url: new URL(req.url), headers: req.headers, corpo, sinal: req.signal })
     return responder(pedidos.at(-1), pedidos.length)
   }
   return { f, pedidos }
@@ -53,6 +53,8 @@ describe('R2 (API compatível com S3)', () => {
     expect(p.url.pathname).toBe(`/${cfg.pasta}/producao/prime-copia-producao-2026-12-09-0300.cifrado`)
     expect(p.headers.get('content-md5')).toBe(info.md5)
     expect(p.headers.get('x-amz-meta-sha256')).toBe(info.sha256)
+    expect(p.headers.get('if-none-match')).toBe('*') // o R2 recusa se o nome já existir
+    expect(p.sinal).toBeInstanceOf(AbortSignal)
     expect(p.headers.get('authorization')).toMatch(/^AWS4-HMAC-SHA256 Credential=[^/]+\/\d{8}\/auto\/s3\/aws4_request/)
     expect(p.headers.get('authorization')).toContain('content-md5;')
     expect(p.headers.get('authorization')).not.toContain(cfg.chaveSecreta)
@@ -92,6 +94,7 @@ describe('R2 (API compatível com S3)', () => {
       ['NoSuchBucket', /R2_PASTA/],
       ['SignatureDoesNotMatch', /R2_CHAVE_SECRETA/],
       ['BadDigest', /MD5/],
+      ['PreconditionFailed', /já existe uma cópia com este nome/],
     ]) {
       const { f } = fetchFalso(() => new Response(xmlErro(codigo), { status: 403 }))
       const erro = await criarR2(cfg, { fetch: f })
@@ -107,7 +110,7 @@ describe('R2 (API compatível com S3)', () => {
     const f = async (req) => {
       throw new Error(`fetch failed ${req.url} ${req.headers.get('authorization')}`)
     }
-    const erro = await criarR2(cfg, { fetch: f })
+    const erro = await criarR2(cfg, { fetch: f, esperar: async () => {} })
       .consultar('producao/x')
       .catch((e) => e)
     expect(erro.message).toMatch(/sem conexão/)
@@ -118,8 +121,10 @@ describe('R2 (API compatível com S3)', () => {
     const { f, pedidos } = fetchFalso((_, n) =>
       n < 3 ? new Response(xmlErro('InternalError'), { status: 500 }) : new Response(null, { status: 204 }),
     )
-    await criarR2(cfg, { fetch: f }).remover('producao/x')
+    const esperas = []
+    await criarR2(cfg, { fetch: f, esperar: async (ms) => esperas.push(ms) }).remover('producao/x')
     expect(pedidos).toHaveLength(3)
+    expect(esperas).toEqual([2000, 4000])
     expect(pedidos.every((p) => p.metodo === 'DELETE')).toBe(true)
   })
 

@@ -2,32 +2,61 @@
 // O endereço e a senha do banco vão para o processo filho só por variáveis de ambiente PG* (nunca por
 // argumento, que aparece na lista de processos; R11). O executor de comandos é injetado (testes usam um falso).
 
-import { createReadStream, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { createReadStream, createWriteStream, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
   ajustarEstrutura,
+  ajustarLinhaDeDados,
   contarLinhasDoDump,
   ErroDaCopia,
   extrairExtrasDoSistema,
   filtrarPapeis,
   limparMensagem,
   sqlDeContagem,
+  sqlDoRealtime,
   tabelaDoCopy,
 } from './nucleo.mjs'
 
 export const VERSAO_MINIMA_PG = 17
 
 /** Arquivos do banco dentro do pacote, na ordem da restauração. */
-export const ARQUIVOS_DO_BANCO = ['papeis', 'estrutura', 'extras', 'historico', 'dados']
+export const ARQUIVOS_DO_BANCO = ['papeis', 'estrutura', 'extras', 'realtime', 'historico', 'dados']
 
-/** Variáveis do computador que nunca vão para o processo filho (segredos da cópia, do R2 e do Supabase). */
-const NAO_PASSAR = /^(COPIA_|R2_|SUPABASE_|VITE_|PG)/i
+/** Tempo máximo de cada programa do PostgreSQL (o executor real mata o processo depois disso). */
+export const TEMPO_LIMITE_MS = 2 * 60 * 60 * 1000
 
-/** Ambiente do processo filho: o do computador sem segredos, mais a conexão PG*. */
-export function ambienteDoFilho(base, conexao) {
+/**
+ * Só estas variáveis do computador passam para os programas auxiliares (lista do que PODE passar): nada de
+ * senha da cópia, chaves do R2 ou do Supabase. A conexão vai à parte, como PG*.
+ */
+const PODE_PASSAR = new Set([
+  'PATH',
+  'PATHEXT',
+  'SYSTEMROOT',
+  'SYSTEMDRIVE',
+  'WINDIR',
+  'COMSPEC',
+  'TEMP',
+  'TMP',
+  'TMPDIR',
+  'HOME',
+  'USERPROFILE',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'LANG',
+  'LC_ALL',
+  'LC_MESSAGES',
+  'TZ',
+])
+
+/** Ambiente do processo filho: só o necessário do computador, mais a conexão PG* (se houver). */
+export function ambienteDoFilho(base, conexao = {}) {
   const env = {}
-  for (const [k, v] of Object.entries(base)) if (!NAO_PASSAR.test(k)) env[k] = v
+  for (const [k, v] of Object.entries(base ?? {})) if (PODE_PASSAR.has(k.toUpperCase())) env[k] = v
   return { ...env, ...conexao }
 }
 
@@ -37,13 +66,14 @@ const extensao = process.platform === 'win32' ? '.exe' : ''
  * Acha pg_dump, pg_dumpall e psql 17 ou mais novos: primeiro no PATH, depois nas pastas informadas
  * (no Windows, o instalador põe em C:\Program Files\PostgreSQL\<versão>\bin e não mexe no PATH).
  */
-export async function localizarFerramentas({ executar, pastas = [] }) {
+export async function localizarFerramentas({ executar, pastas = [], ambienteBase = {} }) {
+  const ambiente = ambienteDoFilho(ambienteBase)
   let antiga = null
   for (const pasta of [null, ...pastas]) {
     const caminho = (nome) => (pasta ? join(pasta, nome + extensao) : nome)
     let r
     try {
-      r = await executar(caminho('pg_dump'), ['--version'], {})
+      r = await executar(caminho('pg_dump'), ['--version'], { ambiente })
     } catch {
       continue
     }
@@ -71,7 +101,7 @@ export async function localizarFerramentas({ executar, pastas = [] }) {
 async function rodar(executar, programa, args, ambiente, etapa) {
   let r
   try {
-    r = await executar(programa, args, { ambiente })
+    r = await executar(programa, args, { ambiente, tempoLimiteMs: TEMPO_LIMITE_MS })
   } catch {
     throw new ErroDaCopia(`Falha ao ${etapa}: não consegui iniciar o programa do PostgreSQL.`)
   }
@@ -88,17 +118,59 @@ async function rodar(executar, programa, args, ambiente, etapa) {
   return r.saida ?? ''
 }
 
+const linhasDe = (caminho) => createInterface({ input: createReadStream(caminho, 'utf8'), crlfDelay: Infinity })
+
 /** Conta as linhas por tabela lendo o arquivo linha a linha (não carrega o arquivo inteiro). */
 async function contarArquivo(caminho) {
   const linhas = []
-  for await (const linha of createInterface({ input: createReadStream(caminho, 'utf8'), crlfDelay: Infinity }))
-    linhas.push(linha === '\\.' || tabelaDoCopy(linha) ? linha : '')
+  for await (const linha of linhasDe(caminho)) linhas.push(linha === '\\.' || tabelaDoCopy(linha) ? linha : '')
   return contarLinhasDoDump(linhas)
 }
 
+/** Copia o arquivo grande de dados linha a linha, ajustando o cabeçalho, e conta as linhas por tabela. */
+async function ajustarEContarDados(origem, destino) {
+  const saida = createWriteStream(destino, { flags: 'wx' })
+  const marcas = []
+  try {
+    for await (const bruta of linhasDe(origem)) {
+      const linha = ajustarLinhaDeDados(bruta)
+      marcas.push(linha === '\\.' || tabelaDoCopy(linha) ? linha : '')
+      if (!saida.write(`${linha}\n`)) await once(saida, 'drain')
+    }
+  } finally {
+    saida.end()
+    await once(saida, 'close')
+  }
+  return contarLinhasDoDump(marcas)
+}
+
+/** Tabelas de public na publicação do Realtime da origem: ['public.avisos', ...]. */
+async function tabelasDoRealtime(executar, ferramentas, ambiente) {
+  const saida = await rodar(
+    executar,
+    ferramentas.psql,
+    [
+      '--no-psqlrc',
+      '--no-password',
+      '--tuples-only',
+      '--no-align',
+      '--field-separator=\t',
+      '--command',
+      "select schemaname, tablename from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' order by 1, 2;",
+    ],
+    ambiente,
+    'ler as tabelas do Realtime',
+  )
+  return saida
+    .split(/\r?\n/)
+    .filter((l) => l.includes('\t'))
+    .map((l) => l.replace('\t', '.'))
+}
+
 /**
- * Gera em `pasta` os arquivos papeis.sql, estrutura.sql, extras.sql, historico.sql e dados.sql, e devolve
- * as contagens por tabela (lidas do próprio conteúdo, então batem com o que será restaurado).
+ * Gera em `pasta` os arquivos papeis.sql, estrutura.sql, extras.sql, realtime.sql, historico.sql e dados.sql, e
+ * devolve as contagens por tabela (lidas do próprio conteúdo, então batem com o que será restaurado) e as
+ * tabelas do Realtime.
  */
 export async function copiarBanco({ executar, ferramentas, ambiente, pasta }) {
   const arq = (nome) => join(pasta, `${nome}.sql`)
@@ -142,6 +214,9 @@ export async function copiarBanco({ executar, ferramentas, ambiente, pasta }) {
   )
   writeFileSync(arq('historico'), ajustarEstrutura(readFileSync(arq('historico'), 'utf8')))
 
+  const realtime = await tabelasDoRealtime(executar, ferramentas, ambiente)
+  writeFileSync(arq('realtime'), sqlDoRealtime(realtime))
+
   await rodar(
     executar,
     ferramentas.pgDump,
@@ -154,14 +229,16 @@ export async function copiarBanco({ executar, ferramentas, ambiente, pasta }) {
       '--exclude-table=auth.schema_migrations',
       '--exclude-table=storage.migrations',
       '--file',
-      arq('dados'),
+      bruto,
     ],
     ambiente,
     'copiar os dados do banco',
   )
+  const contagensDados = await ajustarEContarDados(bruto, arq('dados'))
+  rmSync(bruto, { force: true })
 
-  const tabelas = { ...(await contarArquivo(arq('historico'))), ...(await contarArquivo(arq('dados'))) }
-  return { tabelas }
+  const tabelas = { ...(await contarArquivo(arq('historico'))), ...contagensDados }
+  return { tabelas, realtime }
 }
 
 /** Quantos objetos o projeto de destino já tem (tabelas em public, logins, pastas e arquivos). 0 = vazio. */
@@ -196,6 +273,7 @@ export async function restaurarBanco({ executar, ferramentas, ambiente, pasta })
       ...f('papeis'),
       ...f('estrutura'),
       ...f('extras'),
+      ...f('realtime'),
       ...f('historico'),
       '--command',
       'SET session_replication_role = replica',

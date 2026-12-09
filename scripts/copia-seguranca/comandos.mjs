@@ -5,7 +5,19 @@
 // ctx = { config, r2, executar, pastasPostgres, storageOrigem(), storageDestino(), agora(), log(texto),
 //         pastaTemporariaBase, raiz, versao, ambienteBase, confirmar(pergunta), scrypt? }
 
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
 import { copiarArquivos, devolverArquivos } from './arquivos.mjs'
 import {
@@ -42,7 +54,14 @@ import {
 export const FORMATO_MANIFESTO = 1
 
 // ---------------------------------------------------------------------------------------------
-// Pasta temporária: sempre fora do repositório e sempre apagada no fim
+// Pasta temporária: sempre fora do repositório, só para o usuário, apagada no fim, e as que sobraram de
+// uma execução interrompida (computador desligado, Ctrl+C, tarefa parada) são apagadas na execução seguinte.
+
+/** Pastas temporárias desta execução, para o programa apagá-las se for interrompido (ver copia-seguranca.mjs). */
+export const PASTAS_ATIVAS = new Set()
+const ARQUIVO_DONO = 'dono.pid'
+/** Pasta sem dono registrado só é considerada esquecida depois disso (evita apagar uma que acabou de nascer). */
+const SEM_DONO_MS = 10 * 60 * 1000
 
 const real = (p) => {
   try {
@@ -58,29 +77,89 @@ export function dentroDe(filho, pai) {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
+/** Só o usuário lê a pasta: 700 no Linux/Mac; no Windows, tira as permissões herdadas e deixa só o usuário. */
+function restringirAoUsuario(pasta) {
+  chmodSync(pasta, 0o700)
+  if (process.platform !== 'win32' || !process.env.USERNAME) return
+  try {
+    execFileSync('icacls', [pasta, '/inheritance:r', '/grant:r', `${process.env.USERNAME}:(OI)(CI)F`], {
+      stdio: 'ignore',
+      windowsHide: true,
+      env: { SystemRoot: process.env.SystemRoot ?? '', PATH: process.env.PATH ?? '' },
+    })
+  } catch {
+    // a pasta Temp do usuário já é só dele; esta é uma segunda proteção
+  }
+}
+
 export function criarPastaTemporaria(base, raiz) {
   if (dentroDe(base, raiz))
     throw new ErroDaCopia('RECUSADO: a pasta temporária ficaria dentro do projeto (e poderia ir para o Git).')
   const pasta = mkdtempSync(join(base, `${PROGRAMA}-`))
+  PASTAS_ATIVAS.add(pasta)
+  writeFileSync(join(pasta, ARQUIVO_DONO), String(process.pid))
   if (dentroDe(pasta, raiz)) {
     rmSync(pasta, { recursive: true, force: true })
+    PASTAS_ATIVAS.delete(pasta)
     throw new ErroDaCopia('RECUSADO: a pasta temporária ficaria dentro do projeto (e poderia ir para o Git).')
   }
+  restringirAoUsuario(pasta)
   return pasta
 }
 
 function apagar(ctx, pasta) {
   try {
     rmSync(pasta, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    PASTAS_ATIVAS.delete(pasta)
   } catch {
     ctx.log(`ATENÇÃO: não consegui apagar a pasta temporária ${pasta}. Apague-a à mão.`)
   }
 }
 
+const processoVivo = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return e?.code === 'EPERM'
+  }
+}
+
+/**
+ * Apaga as pastas temporárias do programa que sobraram de uma execução interrompida: as de um processo que já
+ * não existe, ou sem dono registrado há mais de 10 minutos. Nunca toca na de outra execução em andamento.
+ */
+export function limparSobras(ctx) {
+  const base = ctx.pastaTemporariaBase
+  if (!existsSync(base) || dentroDe(base, ctx.raiz)) return 0
+  let apagadas = 0
+  for (const item of readdirSync(base, { withFileTypes: true })) {
+    if (!item.isDirectory() || !item.name.startsWith(`${PROGRAMA}-`)) continue
+    const pasta = join(base, item.name)
+    if (PASTAS_ATIVAS.has(pasta)) continue
+    let esquecida
+    try {
+      const pid = Number(readFileSync(join(pasta, ARQUIVO_DONO), 'utf8'))
+      esquecida = !Number.isInteger(pid) || pid <= 0 || !processoVivo(pid)
+    } catch {
+      esquecida = Date.now() - statSync(pasta).mtimeMs > SEM_DONO_MS
+    }
+    if (!esquecida) continue
+    try {
+      rmSync(pasta, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+      apagadas += 1
+    } catch {
+      ctx.log(`ATENÇÃO: não consegui apagar a pasta temporária esquecida ${pasta}. Apague-a à mão.`)
+    }
+  }
+  if (apagadas) ctx.log(`Apaguei ${apagadas} pasta(s) temporária(s) que sobraram de uma execução interrompida.`)
+  return apagadas
+}
+
 // ---------------------------------------------------------------------------------------------
 // Manifesto
 
-function montarManifesto({ pasta, origem, ref, agora, versao, postgres, tabelas, buckets, arquivos }) {
+function montarManifesto({ pasta, origem, ref, agora, versao, postgres, tabelas, realtime, buckets, arquivos }) {
   const conteudo = listarArquivos(pasta)
     .filter((n) => n !== 'manifesto.json')
     .map((nome) => ({ nome, ...resumoDoArquivo(join(pasta, ...nome.split('/'))) }))
@@ -93,6 +172,7 @@ function montarManifesto({ pasta, origem, ref, agora, versao, postgres, tabelas,
     versaoSistema: versao,
     postgres,
     tabelas,
+    realtime,
     buckets,
     arquivos,
     conteudo,
@@ -137,6 +217,7 @@ export async function fazer(ctx) {
   const agora = ctx.agora()
   const chave = nomeDaCopia(origem, agora)
   ctx.log(`Cópia de segurança da ${NOME_DA_ORIGEM[origem].toLowerCase()}`)
+  limparSobras(ctx)
   const temp = criarPastaTemporaria(ctx.pastaTemporariaBase, ctx.raiz)
   let info
   try {
@@ -144,9 +225,13 @@ export async function fazer(ctx) {
     mkdirSync(join(conteudo, 'banco'), { recursive: true })
 
     ctx.log('1/5 Copiando o banco...')
-    const ferramentas = await localizarFerramentas({ executar: ctx.executar, pastas: ctx.pastasPostgres })
+    const ferramentas = await localizarFerramentas({
+      executar: ctx.executar,
+      pastas: ctx.pastasPostgres,
+      ambienteBase: ctx.ambienteBase,
+    })
     const ambiente = ambienteDoFilho(ctx.ambienteBase, config.banco.ambiente)
-    const { tabelas } = await copiarBanco({
+    const { tabelas, realtime } = await copiarBanco({
       executar: ctx.executar,
       ferramentas,
       ambiente,
@@ -163,6 +248,7 @@ export async function fazer(ctx) {
       versao: ctx.versao,
       postgres: ferramentas.versao,
       tabelas,
+      realtime,
       buckets,
       arquivos,
     })
@@ -191,6 +277,8 @@ export async function fazer(ctx) {
       if (guardado.bytes !== info.bytes || guardado.sha256 !== info.sha256)
         throw new ErroDaCopia('O arquivo guardado no R2 é diferente do enviado (tamanho ou assinatura).')
     } catch (e) {
+      // Nome já existente no R2: o envio foi recusado e o arquivo de lá não é desta execução; não remover.
+      if (e?.codigo === 'PreconditionFailed') throw e
       try {
         await r2.remover(chave)
       } catch {
@@ -239,6 +327,7 @@ export async function rotacionar(ctx, origem, protegida, agora) {
 // status e lista (só leitura; não precisam da senha)
 
 export async function status(ctx) {
+  limparSobras(ctx)
   const objetos = await ctx.r2.listar('')
   const resumo = resumirStatus(objetos, ctx.agora())
   ctx.log('Cópias de segurança na Cloudflare (R2)')
@@ -259,6 +348,7 @@ export async function status(ctx) {
 }
 
 export async function lista(ctx) {
+  limparSobras(ctx)
   const objetos = await ctx.r2.listar('')
   let total = 0
   for (const origem of Object.keys(ORIGENS)) {
@@ -306,12 +396,14 @@ function mostrarManifesto(ctx, chave, m) {
   ctx.log(`  Versão do sistema: ${m.versaoSistema}. PostgreSQL ${m.postgres}.`)
   ctx.log(
     `  ${tabelas.length} tabelas, ${tabelas.reduce((s, [, n]) => s + n, 0)} linhas; ` +
-      `${m.arquivos.length} arquivo(s) em ${m.buckets.length} bucket(s).`,
+      `${m.arquivos.length} arquivo(s) em ${m.buckets.length} bucket(s); ` +
+      `${(m.realtime ?? []).length} tabela(s) com atualização automática (Realtime).`,
   )
   for (const [t, n] of tabelas) ctx.log(`    ${t}: ${n}`)
 }
 
 export async function conferir(ctx, nome) {
+  limparSobras(ctx)
   const chave = await escolherCopia(ctx, nome, ctx.config.origem)
   const temp = criarPastaTemporaria(ctx.pastaTemporariaBase, ctx.raiz)
   try {
@@ -329,12 +421,17 @@ export async function conferir(ctx, nome) {
  */
 export async function restaurar(ctx, nome, destino) {
   const { config } = ctx
+  limparSobras(ctx)
   const chave = await escolherCopia(ctx, nome, config.origem)
   const origemDaCopia = lerNome(chave).origem
   const checagem = checarDestino({ origem: origemDaCopia, destino, refDoEndereco: config.destino.ref })
   if (!checagem.ok) throw new ErroDaCopia(checagem.motivo)
 
-  const ferramentas = await localizarFerramentas({ executar: ctx.executar, pastas: ctx.pastasPostgres })
+  const ferramentas = await localizarFerramentas({
+    executar: ctx.executar,
+    pastas: ctx.pastasPostgres,
+    ambienteBase: ctx.ambienteBase,
+  })
   const ambiente = ambienteDoFilho(ctx.ambienteBase, config.destino.ambiente)
   const ocupados = await contarObjetosNoDestino({ executar: ctx.executar, ferramentas, ambiente })
   if (ocupados > 0)
@@ -370,7 +467,9 @@ export async function restaurar(ctx, nome, destino) {
         `Restaurado, mas as contagens não batem com a cópia: ${diferencas.slice(0, 10).join('; ')}.`,
       )
     ctx.log(
-      `Pronto: ${Object.keys(manifesto.tabelas).length} tabelas com as mesmas contagens da cópia e ${enviados} arquivo(s) devolvido(s).`,
+      `Pronto: ${Object.keys(manifesto.tabelas).length} tabelas com as mesmas contagens da cópia, ${enviados} arquivo(s) ` +
+        `devolvido(s) e ${(manifesto.realtime ?? []).length} tabela(s) religadas ao Realtime. Antes de usar o projeto, ` +
+        'feche o cadastro aberto (docs/13, seção 8).',
     )
     return { manifesto, enviados }
   } finally {
