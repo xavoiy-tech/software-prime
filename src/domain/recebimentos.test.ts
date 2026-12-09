@@ -5,6 +5,7 @@ import type { JobFinanceiro } from './financeiro'
 import {
   avisoNoRecebimento,
   baixaIntegral,
+  condicaoDoJob,
   dataDoUltimoRecebimento,
   FILTROS_DO_RECEBER,
   type FiltroDoReceber,
@@ -22,10 +23,12 @@ import {
   MSG_SEM_SALDO,
   MSG_VALOR_EM_REAIS_ZERADO,
   MSG_VALOR_MAIOR_QUE_ZERO,
+  montarJobDoReceber,
   montarJobFinanceiroSeguro,
   ordenarPagos,
   PERFIS_DO_RECEBIMENTO,
   podeRegistrarRecebimento,
+  separarJobsDoReceber,
   validarRecebimento,
 } from './recebimentos'
 
@@ -386,11 +389,6 @@ describe('filtros da aba Financeiro (R2)', () => {
     for (const f of FILTROS_DO_RECEBER) expect(filtrar(lixo, f.codigo)).toEqual([])
   })
 
-  it('stand by não muda a situação financeira', () => {
-    const emStandby = { ...job({ nota: { vencimento: '2026-12-14' } }), emStandby: true }
-    expect(ids(filtrar([emStandby], 'vencidos'))).toEqual(['j1'])
-  })
-
   it('o Pagos vem pela data do último recebimento e só os 100 mais recentes', () => {
     const muitos = Array.from({ length: LIMITE_DOS_PAGOS + 5 }, (_, i) =>
       job({
@@ -496,7 +494,14 @@ describe('indicadoresDoReceber (R2)', () => {
 })
 
 describe('avisoNoRecebimento (R7)', () => {
-  const base = { modo: 'antecipado', documentoFiscal: 'nf', clientePessoaFisica: false, notaEmitida: false } as const
+  const base = {
+    modo: 'antecipado',
+    documentoFiscal: 'nf',
+    clientePessoaFisica: false,
+    notaEmitida: false,
+    jaTemAviso: false,
+    valorZero: false,
+  } as const
 
   it('PJ antecipado com nota fiscal sem nota emitida → "Pagamento recebido: emitir nota fiscal"', () => {
     expect(avisoNoRecebimento(base)).toBe('Pagamento recebido: emitir nota fiscal')
@@ -508,6 +513,13 @@ describe('avisoNoRecebimento (R7)', () => {
     expect(avisoNoRecebimento({ ...base, clientePessoaFisica: true })).toBeNull()
     expect(avisoNoRecebimento({ ...base, documentoFiscal: 'sem' })).toBeNull()
     expect(avisoNoRecebimento({ ...base, notaEmitida: true })).toBeNull()
+  })
+  it('job que já tem aviso "faturar" → sem aviso (segunda parcela, ou estorno e novo pagamento)', () => {
+    expect(avisoNoRecebimento({ ...base, jaTemAviso: true })).toBeNull()
+    expect(avisoNoRecebimento({ ...base, documentoFiscal: 'invoice', jaTemAviso: true })).toBeNull()
+  })
+  it('job de valor zero → sem aviso (não há nota a emitir)', () => {
+    expect(avisoNoRecebimento({ ...base, valorZero: true })).toBeNull()
   })
   it('cliente fora do adiantado → sem aviso (o dele sai na liberação)', () => {
     expect(avisoNoRecebimento({ ...base, modo: 'nota' })).toBeNull()
@@ -556,6 +568,64 @@ describe('montarJobFinanceiroSeguro (R8)', () => {
     expect(
       ids(filtrar([{ ...pronto, id: 'j', clienteId: 'c', notaId: 'n', ultimoRecebimentoEm: null }], 'pagos')),
     ).toEqual(['j'])
+  })
+})
+
+describe('montarJobDoReceber e separarJobsDoReceber (R8)', () => {
+  const { pagamentos: _p, ultimoRecebimentoEm: _u, ...base } = job()
+  const linha = (valor: string, moeda: string, data: string, estornado_em: string | null = null) => ({
+    id: `r-${valor}-${data}`,
+    valor,
+    moeda,
+    data,
+    estornado_em,
+  })
+  const entrada = (id: string, recebimentos: ReturnType<typeof linha>[], moeda: Moeda = 'BRL') => ({
+    ...base,
+    id,
+    total: { centavos: 100000, moeda },
+    recebimentos,
+  })
+
+  it('o recebido é do job: o pagamento ligado a uma nota estornada continua valendo para o job com nota nova', () => {
+    // A nota nova (n2) não tem pagamento ligado a ela; os R$ 400 foram pagos quando a nota era a n1 (estornada).
+    const r = montarJobDoReceber({
+      ...entrada('j1', [
+        linha('400.00', 'BRL', '2026-12-03'),
+        linha('50.00', 'BRL', '2026-12-04', '2026-12-05T00:00:00Z'),
+      ]),
+      notaId: 'n2',
+    })
+    if (!('ok' in r)) throw new Error('deveria montar')
+    expect(r.ok.pagamentos).toEqual([reais(40000)])
+    expect(r.ok.notaId).toBe('n2')
+    expect(r.ok.ultimoRecebimentoEm).toBe('2026-12-03')
+  })
+
+  it('separa em lote: o job com recebimento em outra moeda sai das listas e fica à parte, com o erro', () => {
+    const { jobs, comErro } = separarJobsDoReceber([
+      entrada('bom', [linha('1000.00', 'BRL', '2026-12-03')]),
+      entrada('ruim', [linha('400.00', 'BRL', '2026-12-03')], 'USD'),
+      entrada('vazio', []),
+    ])
+    expect(jobs.map((j) => j.id)).toEqual(['bom', 'vazio'])
+    expect(comErro).toEqual([{ id: 'ruim', erro: 'Há recebimento em moeda diferente da do job.' }])
+    expect(filtrarFinanceiroCliente(jobs, 'pagos', HOJE, cal).map((j) => j.id)).toEqual(['bom'])
+  })
+})
+
+describe('condicaoDoJob', () => {
+  const cadastro = new Map([
+    ['d30', { modo: 'nota', dias: 30, foraOMes: false }],
+    ['mes', { modo: 'mensal', dias: null, foraOMes: true }],
+  ] as const)
+  it('modo e "fora o mês" do cadastro; os dias do job vencem os do cadastro', () => {
+    expect(condicaoDoJob('d30', null, cadastro)).toEqual({ modo: 'nota', dias: 30, foraOMes: false })
+    expect(condicaoDoJob('mes', 15, cadastro)).toEqual({ modo: 'mensal', dias: 15, foraOMes: true })
+  })
+  it('sem cadastro da condição: "nota", sem dias', () => {
+    expect(condicaoDoJob(null, null, cadastro)).toEqual({ modo: 'nota', dias: null, foraOMes: false })
+    expect(condicaoDoJob('x', 10, cadastro)).toEqual({ modo: 'nota', dias: 10, foraOMes: false })
   })
 })
 

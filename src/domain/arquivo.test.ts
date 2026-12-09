@@ -7,7 +7,6 @@ import {
   filtrarArquivo,
   jobConcluidoDaLista,
   jobFinanceiroDoArquivo,
-  MSG_RECEBIMENTO_EM_OUTRA_MOEDA,
   orcamentoArquivadoDaLista,
   ordenarJobsConcluidos,
   ordenarOrcamentosArquivados,
@@ -16,6 +15,7 @@ import {
 } from './arquivo'
 import { criarCalendario } from './diasUteis'
 import type { Valor } from './dinheiro'
+import { MSG_RECEBIMENTO_EM_OUTRA_MOEDA } from './financeiro-leitura'
 
 const cal = criarCalendario()
 

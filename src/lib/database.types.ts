@@ -3719,6 +3719,10 @@ export type Database = {
         Args: { p_motivo: string; p_nota_id: string }
         Returns: Json
       }
+      estornar_recebimento: {
+        Args: { p_id: string; p_motivo: string }
+        Returns: Json
+      }
       etapa_dividida: { Args: { p_etapa_id: string }; Returns: boolean }
       executor_principal_da_etapa: {
         Args: { p_etapa_id: string }
@@ -4340,6 +4344,15 @@ export type Database = {
           p_job_ids: string[]
           p_texto?: string
           p_tipo: Database["public"]["Enums"]["pendencia_faturamento"]
+        }
+        Returns: Json
+      }
+      registrar_recebimentos: {
+        Args: {
+          p_cotacao?: number
+          p_data: string
+          p_forma: string
+          p_itens: Json
         }
         Returns: Json
       }
