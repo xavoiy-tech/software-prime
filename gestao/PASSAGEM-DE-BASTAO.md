@@ -70,7 +70,10 @@ Não é programador. Português simples, 1 a 4 linhas, só impacto no negócio e
 - `.claude/settings.json` manda perguntar em `integrar`, deploy e banco de produção; o Claude não altera essas travas.
 
 ## Pendências de negócio e de limpeza
-- Nada publicado em produção: faltam as migrações desde a Fase 1, a função `logins` + segredos e o deploy. **Banco antes da tela** (T-79 B: sem a coluna nova, os números de carga somem para os executores). Pelas moedas novas, pedir à equipe que recarregue o sistema (F5). Antes de usar em produção: T-129 e a cópia de segurança (T-10).
+- **PRODUÇÃO PUBLICADA em 09/12/2026, por ordem do desenvolvedor ("se for bom, pode fazer")**: as 52 migrações até 20261209160000, a função `logins` com segredos `LOGIN_DOMAIN=usuarios.prime.interno` e `ORIGENS_PERMITIDAS` (endereço de produção e localhost:5173), e o sistema (`pr deploy`, conferência de produção passou). Produção não tinha dado real. **Não digitar nem importar dado real em produção até a cópia de segurança (T-10, Cloudflare R2) funcionar e o ensaio de restauração ser feito.** Mudanças novas no banco: aplicar na homologação, depois em produção só com ordem. Pedir à equipe que recarregue o sistema (F5).
+- Dólar: o desenvolvedor decidiu (09/12) que US$ não será usado em lugar nenhum. T-139 tirou das escolhas de dado novo; T-140 (backlog) retira o resto do suporte.
+- T-10: D2 = Cloudflare R2, D3 diária, D4 computador do desenvolvedor, D5 erros dentro do sistema; D1 (plano pago do Supabase) em aberto. Partes B (erros no banco) e C1 (programa da cópia) em execução. C2 (ensaio) e P dependem do desenvolvedor (criar o espaço na Cloudflare e a chave).
+- Testes de tela do GitHub (e2e) usam logins de teste compartilhados: vários PRs rodando juntos se atrapalham e dão falha ou cancelamento. Rodar um por vez; repetir com `gh run rerun <run> --failed` só quando nenhum outro rodar.
 - Telas a conferir na T-31 (`npm.cmd run dev:homologacao`), incluindo "Reabrir" do Arquivo e a troca de dia no Calendário, nunca testados clicando.
 - Ações futuras do desenvolvedor: T-07 (endereço próprio), T-21 (ajustes de escopo).
 - Há muitas worktrees antigas em `.claude/worktrees/`: limpar quando nada estiver rodando, só as de tarefas concluídas.
