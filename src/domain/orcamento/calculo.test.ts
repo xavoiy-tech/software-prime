@@ -202,6 +202,16 @@ describe('cálculo do orçamento na tela', () => {
     expect(c.faltaAoSalvar?.campo.nome).toBe('clienteTipo')
   })
 
+  it('cliente recém-gravado (T-136): sem ele na lista da tela o tipo some; com a lista nova, o cálculo o reconhece', () => {
+    const it = comPreco(bloco('simples', 'pt', 'en'), 1000)
+    const gravado = { ...estado([it], { clienteId: 'novo-1' }), clienteTexto: 'David' }
+    const listaVelha = calcularOrcamento(gravado, contexto({ cliente: null }))
+    expect(listaVelha.paraValidar.cliente.tipo).toBeNull()
+    const listaNova = calcularOrcamento(gravado, contexto())
+    expect(listaNova.paraValidar.cliente).toEqual({ id: 'novo-1', nome: 'Maria', tipo: 'pf' })
+    expect(listaNova.faltaAoSalvar).toBeNull()
+  })
+
   it('valor que a conta recusa não derruba a tela: devolve o erro e zera', () => {
     const it = comPreco(bloco('simples', 'pt', 'en'), -1)
     const c = calcularOrcamento(estado([it]), contexto())

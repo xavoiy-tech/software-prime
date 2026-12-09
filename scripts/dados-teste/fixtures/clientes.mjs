@@ -126,6 +126,7 @@ export const CLIENTES = [
     email: 'billing@exemplo.invalid',
     telefone: FONE,
     cliente_desde: '2025-01-20',
+    // Registro antigo em dólar (T-139): o US$ não é mais oferecido, mas fica aqui para provar que a leitura continua.
     moeda: 'USD',
     valor_minimo: 50,
     urgencia_pct: 25,

@@ -21,10 +21,37 @@ export type Moeda = 'BRL' | 'USD' | 'EUR' | 'CAD'
 export const MOEDAS: readonly Moeda[] = ['BRL', 'USD', 'EUR', 'CAD']
 
 /**
- * Moedas do orçamento e do cadastro do cliente. Euro e dólar canadense são só de fornecedor (T-122; provisório até a
- * Fernanda responder se algum cliente recebe orçamento nelas).
+ * Moedas que se oferecem na escolha de cliente e de orçamento novos: só real. O US$ deixou de ser oferecido (T-139,
+ * 09/12/2026); continua válido para ler, somar e gerar documentos de registros antigos (`MOEDAS`).
  */
-export const MOEDAS_DO_CLIENTE: readonly Moeda[] = ['BRL', 'USD']
+export const MOEDAS_DO_CLIENTE: readonly Moeda[] = ['BRL']
+
+/**
+ * Moedas que se oferecem para o que o fornecedor cobra (cadastro de externo e cotação do orçamento). Sem o US$
+ * (T-139); a regra ou a cotação que já está em US$ continua em US$ (`moedasParaEscolha`).
+ */
+export const MOEDAS_DO_FORNECEDOR: readonly Moeda[] = ['BRL', 'EUR', 'CAD']
+
+/**
+ * Moedas de uma lista de escolha: as oferecidas e, se for outra, a moeda **gravada** do registro aberto (a moeda
+ * retirada só aparece para quem já a tem, para ver o que está gravado e poder trocar e voltar atrás). Ordem de `MOEDAS`.
+ */
+export function moedasParaEscolha(oferecidas: readonly Moeda[], gravada: Moeda | null): Moeda[] {
+  return MOEDAS.filter((m) => oferecidas.includes(m) || m === gravada)
+}
+
+/**
+ * A moeda retirada que algum dos valores abertos já tem (ex.: a da cotação e a do orçamento): é a que fica na lista.
+ * Sem nenhuma, `null`.
+ */
+export function moedaRetiradaEntre(valores: readonly (Moeda | null)[], oferecidas: readonly Moeda[]): Moeda | null {
+  return valores.find((m): m is Moeda => m !== null && !oferecidas.includes(m)) ?? null
+}
+
+/** Lista com uma única opção não aparece (docs/09 princípio 1: na dúvida, mostre menos). */
+export function mostraEscolhaDeMoeda(opcoes: readonly Moeda[]): boolean {
+  return opcoes.length > 1
+}
 
 export const ROTULO_MOEDA: Record<Moeda, string> = {
   BRL: 'Real',

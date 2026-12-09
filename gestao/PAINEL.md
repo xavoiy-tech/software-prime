@@ -85,7 +85,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | backlog | [spec](tarefas/T-74.md) |  | 2026-12-07 |
 | T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | planejada | [spec](tarefas/T-75.md) | #102 | 2026-12-08 |
 | T-76 | N-44: Correções: pedir ao tradutor e desfazer | feat | 3 | dificil | planejada | [spec](tarefas/T-76.md) | #111 | 2026-12-08 |
-| T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | backlog | [spec](tarefas/T-77.md) |  | 2026-12-09 |
+| T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | planejada | [spec](tarefas/T-77.md) |  | 2026-12-09 |
 | T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | concluida | [spec](tarefas/T-78.md) | #58 | 2026-12-07 |
 | T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | concluida | [spec](tarefas/T-79.md) | #72 | 2026-12-07 |
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | planejada | [spec](tarefas/T-80.md) | #112 | 2026-12-08 |
@@ -95,7 +95,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | planejada | [spec](tarefas/T-84.md) | #114 | 2026-12-09 |
 | T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | planejada | [spec](tarefas/T-85.md) | #116 | 2026-12-09 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | planejada | [spec](tarefas/T-86.md) | #121 | 2026-12-09 |
-| T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | em-andamento | [spec](tarefas/T-87.md) | #115 | 2026-12-09 |
+| T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | em-revisao | [spec](tarefas/T-87.md) | #126 | 2026-12-09 |
 | T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | planejada | [spec](tarefas/T-88.md) |  | 2026-12-09 |
 | T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | planejada | [spec](tarefas/T-89.md) | #108 | 2026-12-09 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | planejada | [spec](tarefas/T-90.md) | #107 | 2026-12-08 |
@@ -130,22 +130,22 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-119 | Executor pausa o próprio serviço | feat | 4 | dificil | concluida | [spec](tarefas/T-119.md) | #82 | 2026-12-07 |
 | T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | bloqueada | [spec](tarefas/T-120.md) |  | 2026-12-07 |
 | T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | planejada | [spec](tarefas/T-121.md) | #101 | 2026-12-08 |
-| T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-07 |
+| T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-09 |
 | T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | bloqueada | [spec](tarefas/T-123.md) |  | 2026-12-07 |
 | T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | bloqueada | [spec](tarefas/T-124.md) |  | 2026-12-07 |
 | T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | backlog | [spec](tarefas/T-125.md) |  | 2026-12-07 |
 | T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | bloqueada | [spec](tarefas/T-126.md) |  | 2026-12-07 |
 | T-127 | Custo do trabalho da equipe interna | feat | 5 | dificil | bloqueada | [spec](tarefas/T-127.md) |  | 2026-12-07 |
 | T-128 | Registrar nos documentos as decisões da 1ª rodada | doc | 2 | facil | concluida | [spec](tarefas/T-128.md) | #88 | 2026-12-07 |
-| T-129 | Cartorio em orcamento em dolar: o valor padrao em reais entra como dolar | fix | 2 | dificil | bloqueada | [spec](tarefas/T-129.md) |  | 2026-12-07 |
+| T-129 | Cartorio em orcamento em dolar: o valor padrao em reais entra como dolar | fix | 2 | dificil | planejada | [spec](tarefas/T-129.md) |  | 2026-12-09 |
 | T-130 | Janela do job: falha ao reler (voltar a aba) nao pode apagar o que ainda nao foi salvo | fix | 3 | media | concluida | [spec](tarefas/T-130.md) | #86 | 2026-12-07 |
 | T-131 | Clientes, Externos e Configurações: falha ao atualizar nao pode fechar o cadastro nem apagar o digitado | fix | 1 | media | concluida | [spec](tarefas/T-131.md) | #87 | 2026-12-07 |
 | T-132 | Teste automático das telas falha às vezes no login (estabilizar) | fix | 0 | media | concluida | [spec](tarefas/T-132.md) | #90 | 2026-12-07 |
 | T-133 | Apos o login pisca 'Seu acesso nao esta ativo', e o aviso fica preso se a primeira leitura falhar | fix | 0 | media | concluida | [spec](tarefas/T-133.md) | #91 | 2026-12-08 |
 | T-134 | Barra lateral que recolhe e expande, no lugar do menu superior | feat | 1 | dificil | concluida | [spec](tarefas/T-134.md) | #120 | 2026-12-09 |
 | T-135 | Orçamento: ajustes do formulário (consultor, criado em, prévio, idiomas, tamanho das caixas, tipo de prazo) | feat | 2 | dificil | concluida | [spec](tarefas/T-135.md) | #119 | 2026-12-09 |
-| T-136 | Orçamento: botões Word, PDF e e-mail aparecem antes de salvar | feat | 2 | dificil | em-revisao | [spec](tarefas/T-136.md) | #123 | 2026-12-09 |
-| T-137 | Tirar as explicações sob os campos em todo o sistema | feat | 2 | dificil | em-andamento | [spec](tarefas/T-137.md) | #118 | 2026-12-09 |
+| T-136 | Orçamento: botões Word, PDF e e-mail aparecem antes de salvar | feat | 2 | dificil | concluida | [spec](tarefas/T-136.md) | #123 | 2026-12-09 |
+| T-137 | Tirar as explicações sob os campos em todo o sistema | feat | 2 | dificil | planejada | [spec](tarefas/T-137.md) | #125 | 2026-12-09 |
 | T-138 | Tipo de cliente: tirar Agência e Empresa estrangeira | fix | 1 | media | concluida | [spec](tarefas/T-138.md) | #122 | 2026-12-09 |
-| T-139 | Orçamento: tirar a opção US$ da moeda | decisao | 2 | dificil | em-andamento | [spec](tarefas/T-139.md) |  | 2026-12-09 |
+| T-139 | Orçamento: tirar a opção US$ da moeda | decisao | 2 | dificil | concluida | [spec](tarefas/T-139.md) | #124 | 2026-12-09 |
 <!-- tabela:fim -->

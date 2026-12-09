@@ -241,15 +241,6 @@ function Servicos({
 
       <section className="card bloco">
         <h2>Lista de serviços ({tela.total})</h2>
-        <p className="nota">
-          {textos.explicacao.map((e, i) => (
-            <span key={e.situacao}>
-              {i > 0 && ' · '}
-              <b>{e.situacao}</b>: {e.texto}
-            </span>
-          ))}
-          .
-        </p>
         {erro && (
           <p className="erro" role="alert">
             {erro}

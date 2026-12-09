@@ -290,6 +290,7 @@ export const EXTERNOS = [
     ],
     prioridades: { assinatura: false, traducao: true },
     regras: [
+      // Regra antiga em dólar (T-139): continua gerando custo em US$.
       { chave: 'trd-usd', etapa_cod: 'TRD', direcao: 'versao', unidade: 'lauda', valor: 18.5, moeda: 'USD' },
       { chave: 'trd-eur', etapa_cod: 'TRD', direcao: 'traducao', unidade: 'palavra', valor: 0.08, moeda: 'EUR' },
       { chave: 'servico-cad', etapa_cod: null, direcao: null, unidade: 'fixo', valor: 200, moeda: 'CAD' },

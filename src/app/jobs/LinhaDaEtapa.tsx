@@ -1,7 +1,7 @@
 import { Fragment, type InputHTMLAttributes, type ReactNode, useState } from 'react'
 import { Botao, CaixaMarcar, EtiquetaEtapa } from '@/app/ui'
 import { type ListaExecutores, rotuloExecutor } from '@/domain/executores'
-import { type LinhaDaAlocacao, type LinhaDaParte, NOTA_REVISOR_FINALIZA } from '@/domain/job/alocacao'
+import type { LinhaDaAlocacao, LinhaDaParte } from '@/domain/job/alocacao'
 import type { CaixaDeConclusao } from '@/domain/job/conclusao'
 import type { CampoDePalavra, PalavrasDigitadas } from '@/domain/job/meusServicos'
 import { PalavrasDaConclusao } from './PalavrasDaConclusao'
@@ -217,7 +217,7 @@ export function LinhaDaEtapa({
 
       {painel}
 
-      {(caixas || botoes || linha.executorTravadoPeloRevisor || semFornecedor) && (
+      {(caixas || botoes || semFornecedor) && (
         <div className="aloc-extra">
           {editavel && linha.podeDividir && (
             <Botao
@@ -258,7 +258,6 @@ export function LinhaDaEtapa({
               onChange={(e) => acoes.aoParalela(linha.id, e.target.checked)}
             />
           )}
-          {linha.executorTravadoPeloRevisor && <span className="nota-celula">{NOTA_REVISOR_FINALIZA}</span>}
           {semFornecedor && <span className="nota-celula aviso-texto">{semFornecedor}</span>}
         </div>
       )}

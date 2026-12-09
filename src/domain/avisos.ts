@@ -117,20 +117,6 @@ export function haQuantoTempo(iso: string, agora: Date): string {
   return `${data} ${hora}`
 }
 
-/** Explicação curta no alto da lista, conforme o perfil de quem lê (protótipo `avisosForm`). */
-export function explicacaoDaLista(perfil: 'coordenacao' | 'comercial' | 'financeiro' | 'executor'): string {
-  switch (perfil) {
-    case 'executor':
-      return 'Serviços que ficaram disponíveis para você.'
-    case 'financeiro':
-      return 'Jobs aprovados e pedidos do financeiro.'
-    case 'comercial':
-      return 'Jobs prontos para liberar ao cliente.'
-    default:
-      return 'Tarefas concluídas pelos executores e pedidos de prazo.'
-  }
-}
-
 function texto(v: unknown): string {
   return typeof v === 'string' ? v.trim() : ''
 }

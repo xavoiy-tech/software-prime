@@ -1,5 +1,5 @@
 import { Botao, CampoSelecao, CampoTexto } from '@/app/ui'
-import { MOEDAS, type Moeda, opcoesDeMoeda, simboloMoeda } from '@/domain/dinheiro'
+import { MOEDAS_DO_FORNECEDOR, type Moeda, moedasParaEscolha, opcoesDeMoeda, simboloMoeda } from '@/domain/dinheiro'
 import {
   chaveServico,
   type LinhaRegra,
@@ -21,7 +21,6 @@ interface Props {
 }
 
 const OPCOES_UNIDADE = UNIDADES_REGRA.map((u) => ({ valor: u, rotulo: ROTULO_UNIDADE[u] }))
-const OPCOES_MOEDA = opcoesDeMoeda(MOEDAS)
 
 /** "Valores que cobra": uma linha por serviço. A conversão do que se digita é regra de domínio (linhaParaRegra). */
 export function EditorRegras({ linhas, aoMudar, nomesEtapas, erros = [] }: Props) {
@@ -66,7 +65,7 @@ export function EditorRegras({ linhas, aoMudar, nomesEtapas, erros = [] }: Props
             {l.unidade !== 'manual' && (
               <CampoSelecao
                 rotulo="Moeda"
-                opcoes={OPCOES_MOEDA}
+                opcoes={opcoesDeMoeda(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, l.moedaGravada ?? null))}
                 value={l.moeda}
                 onChange={(e) => alterar(i, { moeda: e.target.value as Moeda })}
               />

@@ -616,6 +616,7 @@ select.ver-como {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 .ficha-acoes .espaco {
   flex: 1;

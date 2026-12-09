@@ -24,7 +24,6 @@ import {
   estadoInicial,
   etapaNaAba,
   etiquetasDeStatus,
-  FRASE_STATUS_AUTOMATICO,
   type ItemDaAlocacao,
   type LinhaDaAlocacao,
   linhasDaAlocacao,
@@ -34,7 +33,6 @@ import {
   moverEtapa,
   moverParteDaEtapa,
   mudancasDaAlocacao,
-  notaDoStatus,
   podeEditarAlocacao,
   removerParteDaEtapa,
   semMudancas,
@@ -59,7 +57,6 @@ import {
   MSG_PARTE_ALTERADA,
   marcasDepoisDaEdicao,
   marcasDepoisDaLeitura,
-  TEXTO_DAS_CAIXAS,
 } from '@/domain/job/conclusao'
 import {
   dadosDosExecutores,
@@ -370,7 +367,6 @@ function Conteudo({
   const vista = andamentoComMarcas(inicial, atual, marcas, contexto)
   const status = statusDoJob(vista)
   const etiquetas = etiquetasDeStatus(vista.etapas, ordemPadrao, base.itens.length)
-  const notaStatus = notaDoStatus(status)
   // Etapa com "concluído" marcado ou desmarcado e não salvo não oferece Dividir nem Parciais (T-72 §6).
   const linhas = linhasComMarcas(linhasDaAlocacao(atual), atual, marcas)
   const aviso = avisoMesmaPessoa(atual)
@@ -711,8 +707,6 @@ function Conteudo({
                 </span>
               ))}
             </span>
-            <p className="nota-celula">{FRASE_STATUS_AUTOMATICO}</p>
-            {notaStatus && <p className="nota-celula">{notaStatus}</p>}
           </section>
 
           <BlocoStandBy
@@ -826,8 +820,6 @@ function Conteudo({
                 })}
             </ul>
           )}
-
-          {editavel && linhas.length > 0 && <p className="nota-celula">{TEXTO_DAS_CAIXAS}</p>}
 
           {avisoDasParciais && <p className="aviso-texto">{avisoDasParciais}</p>}
 

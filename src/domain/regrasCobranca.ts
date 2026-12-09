@@ -263,6 +263,8 @@ export interface LinhaRegra {
   faixasFisico: string
   /** Moeda do valor e das faixas; a linha nova nasce em real. Sem campo na tela quando o valor é definido a cada job. */
   moeda: Moeda
+  /** Moeda gravada da regra lida (T-139): o US$ retirado da escolha continua na lista só para quem já o tem. Linha nova: ausente. */
+  moedaGravada?: Moeda
   // Não aparecem na tela; voltam como vieram para a regra não mudar ao salvar (bug 14 do protótipo).
   palavrasPorLauda: number
   vigenteDesde: DataISO | null
@@ -295,6 +297,7 @@ export function regraParaLinha(regra: RegraCobranca): LinhaRegra {
     faixas: regra.faixasDigital ? faixasParaTexto(regra.faixasDigital) : '',
     faixasFisico: regra.faixasFisico ? faixasParaTexto(regra.faixasFisico) : '',
     moeda: regra.moeda,
+    moedaGravada: regra.moeda,
     palavrasPorLauda: regra.palavrasPorLauda,
     vigenteDesde: regra.vigenteDesde,
     vigenteAte: regra.vigenteAte,

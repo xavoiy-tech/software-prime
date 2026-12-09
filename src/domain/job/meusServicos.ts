@@ -86,22 +86,11 @@ export function avisoLevaAosServicos(tipo: string, pessoa: { perfil: Perfil } | 
   return temMeusServicos(pessoa) && ['disp', 'prio', 'pausa'].includes(tipo)
 }
 
-/** Nota do alto da lista (`vExec` l. 738). Muda aqui se a regra de pausar ou concluir mudar. */
-export const EXPLICACAO_DA_LISTA: readonly { situacao: string; texto: string }[] = [
-  { situacao: 'Disponível', texto: 'já pode ser feito; clique em Iniciar quando começar' },
-  { situacao: 'Em andamento', texto: 'você iniciou; clique em Concluir ao terminar ou em Pausar se precisar parar' },
-  { situacao: 'Pausado', texto: 'serviço parado; clique em Retomar quando voltar a ele' },
-  { situacao: 'Aguardando', texto: 'depende de outra etapa (de outro executor) terminar' },
-]
-
 export const ROTULO_DA_SITUACAO: Readonly<Record<Exclude<SituacaoDaLinha, 'aguardando'>, string>> = {
   em_andamento: 'Em andamento',
   disponivel: 'Disponível',
   pausado: 'Pausado',
 }
-
-export const NOTA_DAS_PALAVRAS =
-  'Obrigatório: a contagem por arquivo é usada nas próximas etapas (tradução e revisão) e para dividir o job por arquivo.'
 
 export const MSG_SAIU_DA_LISTA = 'Este serviço não está mais na sua lista.'
 export const MSG_SERVICO_MUDOU = 'Este serviço mudou. Feche e confira a lista.'

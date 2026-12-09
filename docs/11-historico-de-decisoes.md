@@ -67,6 +67,9 @@ Perguntas e respostas completas em `gestao/tarefas/T-35.md`. As regras detalhada
 20. Word: data da geração; Pix a do modelo dela; e-mail e WhatsApp fixos; versão dupla em uma linha; sem guardar cópia; forma de entrega na juramentada e valor por arquivo quando o cliente pede.
 21. Desde o começo: exportar dados, custo da equipe, "Ver como", previsão de entradas e saídas. Depois: PDF. Não precisa: ler print, ficha por foto, histórico das planilhas, trazer job antigo, "Verificado", avisos externos.
 
+## Decisão de 09/12/2026: sem US$ nas escolhas (T-139)
+O desenvolvedor decidiu tirar o dólar (US$) do sistema todo: cliente, orçamento e fornecedor novos não oferecem mais US$ (fornecedor segue com real, euro e dólar canadense). Registro que já está em US$ continua aparecendo, calculando, sendo cobrado e gerando Word, PDF e e-mail em US$; nada é apagado nem convertido, e a moeda retirada só aparece na lista do registro que já a tem. Orçamento novo de cliente antigo em US$ nasce em R$, sem aplicar a tabela e o mínimo em US$ (os avisos de hoje aparecem). O banco continua aceitando US$ (leitura e importação das planilhas). Provisório até a Fernanda responder: invoice de empresa estrangeira em R$; tradutor de fora que cobra em dólar fica só com o que já está gravado.
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 

@@ -112,7 +112,7 @@ describe('padrões do cliente (R6, R10)', () => {
     const e = digitarESair(novo(), 'Maria Silva')
     expect(e.orc).toMatchObject({
       clienteId: 'c1',
-      moeda: 'USD',
+      moeda: 'BRL', // cliente antigo em US$: o orçamento novo nasce em real (T-139)
       urgenciaPct: 3000,
       bvTipo: 'valor',
       bvValor: 5000,
@@ -146,7 +146,7 @@ describe('padrões do cliente (R6, R10)', () => {
     expect(e.padroesDoClienteAplicados).toBeNull()
     // Parar em "Acme" e sair do campo traz os padrões.
     e = digitarESair(e, 'Acme', consultores, lista)
-    expect(e.orc).toMatchObject({ clienteId: 'a1', moeda: 'USD', bvValor: 1000, consultorId: 'leo' })
+    expect(e.orc).toMatchObject({ clienteId: 'a1', moeda: 'BRL', bvValor: 1000, consultorId: 'leo' })
   })
 
   it('não mudam o orçamento já salvo', () => {
@@ -171,7 +171,16 @@ describe('padrões do cliente (R6, R10)', () => {
 
   it('escolher da lista usa o id e traz os padrões na hora', () => {
     const e = escolherCliente(novo(), 'Maria Silva', 'c1', CLIENTES, consultores)
-    expect(e.orc).toMatchObject({ clienteId: 'c1', moeda: 'USD', consultorId: 'leo' })
+    expect(e.orc).toMatchObject({ clienteId: 'c1', moeda: 'BRL', consultorId: 'leo' })
+  })
+
+  it('cliente em R$ e cliente antigo em US$ geram orçamento em R$; os outros padrões continuam vindo do cliente', () => {
+    const reais = cliente('r1', 'Em Reais', { moeda: 'BRL', urgenciaPct: 2000, formaPagamento: 'pix' })
+    const dolar = cliente('d1', 'Em Dolar', { moeda: 'USD', urgenciaPct: 2000, formaPagamento: 'pix' })
+    for (const c of [reais, dolar]) {
+      const e = digitarESair(novo(), c.nome, consultores, [c])
+      expect(e.orc).toMatchObject({ moeda: 'BRL', urgenciaPct: 2000, formaPagamento: 'pix' })
+    }
   })
 })
 

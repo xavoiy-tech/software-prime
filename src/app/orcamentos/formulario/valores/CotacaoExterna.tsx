@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Autocompletar, Botao, CaixaMarcar, CampoSelecao, CampoValor } from '@/app/ui'
 import { Rotulado } from '@/app/ui/Campos'
-import { MOEDAS, type Moeda, opcoesDeMoeda, simboloMoeda } from '@/domain/dinheiro'
+import { MOEDAS_DO_FORNECEDOR, type Moeda, moedasParaEscolha, opcoesDeMoeda, simboloMoeda } from '@/domain/dinheiro'
 import { formatarDinheiro, formatarValor, lerCampoValor } from '@/domain/formato'
 import {
   ATALHOS_DE_ACRESCIMO,
@@ -27,9 +27,7 @@ import { CampoNumero } from '../CamposDoBloco'
 import { useFormularioOrcamento } from '../ProvedorDoFormulario'
 import { CampoPorcentagem } from './CampoPorcentagem'
 import { Interpretes } from './Interpretes'
-
-/** O fornecedor pode cotar em qualquer moeda; o orçamento, não (AjustesDoTotal). */
-const OPCOES_MOEDA = opcoesDeMoeda(MOEDAS)
+import { useMoedaRetirada } from './useMoedaRetirada'
 
 /**
  * "Valor ao cliente": o texto é local e só vale ao sair do campo (o acréscimo recalculado muda o valor, e o campo
@@ -96,6 +94,11 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
   const { estado, alterar, calculo, cadastros, somenteLeitura, registrarCampo } = useFormularioOrcamento()
   const { externos } = useFornecedoresDoOrcamento()
   const idUnidade = useId()
+  // T-139: o US$ fica na lista se a cotação ou o orçamento já o têm (cotação nova em orçamento antigo nasce em US$).
+  const usdVisto = useMoedaRetirada(
+    [estado.orc.itens[n]?.destinos[k]?.cotacao?.fornecedorMoeda ?? null, estado.orc.moeda],
+    MOEDAS_DO_FORNECEDOR,
+  )
   const it = estado.orc.itens[n]
   const d = it?.destinos[k]
   if (!it || !d) return null
@@ -162,7 +165,7 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
         <div className="orc-cotacao-grupo">
           <CampoSelecao
             rotulo="Moeda do fornecedor"
-            opcoes={OPCOES_MOEDA}
+            opcoes={opcoesDeMoeda(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, usdVisto))}
             value={moedaDoFornecedor}
             onChange={(e) => {
               const nova = e.target.value as Moeda
