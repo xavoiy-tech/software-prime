@@ -362,9 +362,8 @@ describe('texto da cotação', () => {
   const texto = (e: EstadoDoFormulario, hoje = '2026-12-14', cal = criarCalendario()) =>
     textoDaCotacao(e, calc(e), 0, 0, { acrescimoCotacaoPct: 10000 }, { hoje, calendario: cal })
 
-  it('sem valor: "Pode deixar em branco"', () => {
+  it('sem valor do fornecedor: nada de "nosso valor em cima"', () => {
     const t = texto(raro())
-    expect(t?.semValor).toMatch(/^Pode deixar em branco/)
     expect(t?.nossoValor).toBeNull()
     expect(t?.acrescimoEfetivo).toBe(10000)
   })
@@ -372,7 +371,6 @@ describe('texto da cotação', () => {
   it('com valor: "Nosso valor em cima: R$ x"', () => {
     const e = mudarValorDoFornecedor(raro(), 0, 0, 30000, ctx()).estado
     const t = texto(e)
-    expect(t?.semValor).toBeNull()
     expect(t?.nossoValor).toBe('Nosso valor em cima: R$ 300,00')
     expect(t?.valorAoCliente).toBe(60000)
   })

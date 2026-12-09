@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Autocompletar, Botao, CaixaMarcar, CampoSelecao, CampoTexto, CampoValor } from '@/app/ui'
+import { Autocompletar, Botao, CaixaMarcar, CampoSelecao, CampoValor } from '@/app/ui'
 import { Rotulado } from '@/app/ui/Campos'
 import { MOEDAS, type Moeda, opcoesDeMoeda, simboloMoeda } from '@/domain/dinheiro'
 import { formatarDinheiro, formatarValor, lerCampoValor } from '@/domain/formato'
@@ -95,6 +95,7 @@ function ValorAoCliente({
 export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: LinhaDaTela }) {
   const { estado, alterar, calculo, cadastros, somenteLeitura, registrarCampo } = useFormularioOrcamento()
   const { externos } = useFornecedoresDoOrcamento()
+  const idUnidade = useId()
   const it = estado.orc.itens[n]
   const d = it?.destinos[k]
   if (!it || !d) return null
@@ -116,89 +117,94 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
 
   return (
     <div className="orc-valor-linha orc-cotacao">
-      <b className="orc-valor-rotulo">{linha.rotulo} · cotação externa</b>
-      {interpretacao ? (
-        <Interpretes n={n} k={k} />
-      ) : (
-        <div className="orc-linha">
-          <div className="orc-foco">
-            <Autocompletar
-              rotulo="Fornecedor"
-              opcoes={fornecedoresDoAlvo(externos, it, k, c?.fornecedorId ?? null)}
-              valor={c?.fornecedorId ?? c?.fornecedorNome ?? ''}
-              abrirAoClicar
-              permitirLivre
-              aoMudar={(v, opcao) => {
-                alterar((e, ctx) =>
-                  escolherFornecedor(e, n, k, opcao ? { id: opcao.valor } : { nome: v }, externos, ctx),
-                )
+      <b className="orc-valor-rotulo">
+        {linha.rotulo} <span className="orc-etiqueta">cotação externa</span>
+      </b>
+      {interpretacao && <Interpretes n={n} k={k} />}
+      <div className="orc-linha orc-cotacao-campos">
+        {!interpretacao && (
+          <div className="orc-cotacao-grupo">
+            <div className="orc-foco">
+              <Autocompletar
+                rotulo="Fornecedor"
+                opcoes={fornecedoresDoAlvo(externos, it, k, c?.fornecedorId ?? null)}
+                valor={c?.fornecedorId ?? c?.fornecedorNome ?? ''}
+                abrirAoClicar
+                permitirLivre
+                aoMudar={(v, opcao) => {
+                  alterar((e, ctx) =>
+                    escolherFornecedor(e, n, k, opcao ? { id: opcao.valor } : { nome: v }, externos, ctx),
+                  )
+                }}
+              />
+            </div>
+            <CampoValor
+              rotulo={`Valor do fornecedor (${simboloMoeda(moedaDoFornecedor)})`}
+              centavos={c?.fornecedorValor ?? null}
+              aoMudar={(centavos, valido) => {
+                if (valido) alterar((e, ctx) => mudarValorDoFornecedor(e, n, k, centavos, ctx))
               }}
+              {...campoDaFalta}
             />
+            <div className="orc-cotacao-prazo">
+              <CampoNumero
+                rotulo="Prazo do fornecedor"
+                aria-describedby={idUnidade}
+                valor={c?.fornecedorPrazoDu ?? null}
+                aoMudar={(dias) => alterar((e, ctx) => mudarPrazoDoFornecedor(e, n, k, dias, ctx))}
+              />
+              <span className="orc-unidade" id={idUnidade}>
+                dias úteis
+              </span>
+            </div>
           </div>
-          <CampoValor
-            rotulo={`Valor do fornecedor (${simboloMoeda(moedaDoFornecedor)})`}
-            centavos={c?.fornecedorValor ?? null}
-            aoMudar={(centavos, valido) => {
-              if (valido) alterar((e, ctx) => mudarValorDoFornecedor(e, n, k, centavos, ctx))
+        )}
+        <div className="orc-cotacao-grupo">
+          <CampoSelecao
+            rotulo="Moeda do fornecedor"
+            opcoes={OPCOES_MOEDA}
+            value={moedaDoFornecedor}
+            onChange={(e) => {
+              const nova = e.target.value as Moeda
+              alterar((x, ctx) => mudarMoedaDoFornecedor(x, n, k, nova, ctx))
             }}
-            {...campoDaFalta}
           />
-          <CampoNumero
-            rotulo="Prazo do fornecedor (dias úteis)"
-            valor={c?.fornecedorPrazoDu ?? null}
-            aoMudar={(dias) => alterar((e, ctx) => mudarPrazoDoFornecedor(e, n, k, dias, ctx))}
+          {texto.mesmaMoeda && (
+            <CampoPorcentagem
+              rotulo="Acréscimo"
+              pct={c?.acrescimoPct ?? texto.acrescimoEfetivo}
+              aoMudar={(pct) => alterar((e, ctx) => mudarAcrescimo(e, n, k, pct, ctx))}
+            />
+          )}
+          <ValorAoCliente
+            rotulo={`Valor ao cliente (${simboloMoeda(moeda)})`}
+            centavos={texto.valorAoCliente}
+            aoAplicar={(centavos) => alterar((e, ctx) => definirValorAoCliente(e, n, k, centavos, ctx))}
           />
         </div>
-      )}
-      {aviso && !interpretacao && <p className="nota">{aviso}</p>}
-      {texto.semValor && <p className="nota">{texto.semValor}</p>}
-      {texto.totalDosInterpretes && <p className="nota">{texto.totalDosInterpretes}</p>}
-      {texto.prazo && <p className="nota">{texto.prazo.texto}</p>}
-      {texto.prazo?.aviso && <p className="aviso-texto">{texto.prazo.aviso}</p>}
-
-      <div className="orc-linha">
-        <CampoSelecao
-          rotulo="Moeda do fornecedor"
-          opcoes={OPCOES_MOEDA}
-          value={moedaDoFornecedor}
-          onChange={(e) => {
-            const nova = e.target.value as Moeda
-            alterar((x, ctx) => mudarMoedaDoFornecedor(x, n, k, nova, ctx))
-          }}
-        />
-        {texto.mesmaMoeda && (
-          <CampoPorcentagem
-            rotulo="Acréscimo"
-            pct={c?.acrescimoPct ?? texto.acrescimoEfetivo}
-            aoMudar={(pct) => alterar((e, ctx) => mudarAcrescimo(e, n, k, pct, ctx))}
-          />
-        )}
-        <ValorAoCliente
-          rotulo={`Valor ao cliente (${simboloMoeda(moeda)})`}
-          centavos={texto.valorAoCliente}
-          aoAplicar={(centavos) => alterar((e, ctx) => definirValorAoCliente(e, n, k, centavos, ctx))}
-        />
-        <CampoTexto
-          rotulo="Subtotal"
-          className="num orc-somente"
-          readOnly
-          tabIndex={-1}
-          value={formatarDinheiro(linha.subtotal, linha.moeda)}
-        />
       </div>
-      {texto.mesmaMoeda && !somenteLeitura && (
-        <span className="orc-botoes">
-          {ATALHOS_DE_ACRESCIMO.map((pct) => (
-            <Botao
-              key={pct}
-              tamanho="pequeno"
-              onClick={() => alterar((e, ctx) => usarAtalhoDeAcrescimo(e, n, k, pct, ctx))}
-            >
-              +{textoDoPercentual(pct)}%
-            </Botao>
-          ))}
-        </span>
-      )}
+      {aviso && !interpretacao && <p className="nota">{aviso}</p>}
+      {texto.totalDosInterpretes && <p className="nota">{texto.totalDosInterpretes}</p>}
+      {texto.prazo?.aviso && <p className="aviso-texto">{texto.prazo.aviso}</p>}
+      <div className="orc-cotacao-atalhos">
+        {texto.mesmaMoeda && !somenteLeitura && (
+          <span className="orc-botoes">
+            {ATALHOS_DE_ACRESCIMO.map((pct) => (
+              <Botao
+                key={pct}
+                tamanho="pequeno"
+                onClick={() => alterar((e, ctx) => usarAtalhoDeAcrescimo(e, n, k, pct, ctx))}
+              >
+                +{textoDoPercentual(pct)}%
+              </Botao>
+            ))}
+          </span>
+        )}
+        <b className="orc-cotacao-total">
+          <span className="so-leitor">Subtotal: </span>
+          {formatarDinheiro(linha.subtotal, linha.moeda)}
+        </b>
+      </div>
       {texto.nossoValor && <p className="nota">{texto.nossoValor}</p>}
       {texto.moedasDiferentes && <p className="aviso-texto">{texto.moedasDiferentes}</p>}
       {!interpretacao && (

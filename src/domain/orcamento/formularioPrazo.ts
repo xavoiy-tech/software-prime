@@ -86,6 +86,21 @@ export function itensParaPrazo(orc: Pick<OrcamentoGravavel, 'itens'>, catalogo: 
   return orc.itens.map((it) => itemParaPrazo(it, catalogo))
 }
 
+/**
+ * A sugestão do prazo é manual por fornecedor: algum item que não é Interpretação tem destino que vai para
+ * tradutor externo (R3a). É o que põe o "Tipo de prazo" depois dos "Valores" (T-135). Conta que falha: não.
+ */
+export function prazoManualPorFornecedor(orc: Pick<OrcamentoGravavel, 'itens'>, ctx: ContextoDoPrazo): boolean {
+  try {
+    return (
+      sugerirPrazo(itensParaPrazo(orc, ctx.catalogo), ctx.parametros, ctx.hoje, ctx.calendario).tipo ===
+      'manual_fornecedor'
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Conta que falha (número impossível) não derruba a tela: vira "sem dados". */
 function sugerirComSeguranca(itens: ReadonlyArray<ItemParaPrazo>, ctx: ContextoDoPrazo): SugestaoPrazo {
   try {

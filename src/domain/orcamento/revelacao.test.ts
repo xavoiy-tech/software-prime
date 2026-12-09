@@ -83,6 +83,27 @@ describe('etapas e frases de espera (R26)', () => {
     expect(etapas(e, { sugestaoManual: true }).valores).toBe(true)
   })
 
+  it('com idioma externo, o tipo de prazo vem depois dos valores; sem, antes (T-135)', () => {
+    const e = estado('Maria', { itens: [completo()] })
+    expect(etapas(e).prazoDepoisDosValores).toBe(false)
+    expect(etapas(e, { sugestaoManual: true })).toMatchObject({
+      prazo: true,
+      valores: true,
+      prazoDepoisDosValores: true,
+    })
+  })
+
+  it('a ordem também vale em só leitura e Interpretação não troca nada (T-135)', () => {
+    expect(etapas(estado(''), { mostrarTudo: true, sugestaoManual: true }).prazoDepoisDosValores).toBe(true)
+    expect(etapas(estado(''), { mostrarTudo: true }).prazoDepoisDosValores).toBe(false)
+    const it = bloco('interpretacao', {
+      idiomaOrigem: 'pt',
+      destinos: [{ ...bloco('interpretacao').destinos[0], idioma: 'en' }],
+      eventos: [{ id: novoId(), data: '2026-12-20', inicio: '09:00', fim: '12:00' }],
+    })
+    expect(etapas(estado('Maria', { itens: [it] })).prazoDepoisDosValores).toBe(false)
+  })
+
   it('só leitura mostra tudo', () => {
     expect(etapas(estado(''), { mostrarTudo: true })).toMatchObject({ servicos: true, valores: true, espera: null })
   })

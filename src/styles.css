@@ -738,7 +738,6 @@ select.ver-como {
   align-items: center;
   gap: 4px 10px;
 }
-.orc-previa .nota,
 .orc-previstas .nota {
   margin: 0;
 }
@@ -792,6 +791,71 @@ select.ver-como {
   padding: 0;
   margin-bottom: 3px;
 }
+
+/* Tipo de prazo e Valores: a ordem visual muda sem tirar a seção do lugar na árvore (T-135). */
+.orc-secoes {
+  display: grid;
+  gap: 14px;
+}
+.orc-secoes > div:empty {
+  display: none;
+}
+
+/* Orçamento: caixas com a largura do que se escreve nelas, lado a lado, quebrando só se faltar largura (T-135).
+   Só o formulário do orçamento usa estas classes; .grade-form e .campo seguem iguais nas outras telas. */
+.orc-grade {
+  --orc-curto: 9rem;
+  --orc-medio: 13rem;
+  --orc-largo: 17rem;
+  --orc-longo: 22rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 14px;
+}
+.orc-grade > .campo {
+  flex: 0 1 var(--orc-medio);
+  min-width: min(100%, var(--orc-curto));
+}
+.orc-grade > .campo:has(> input.num) {
+  flex-basis: var(--orc-curto);
+}
+.orc-grade > .campo.w2:has(> input),
+.orc-grade > .campo.w2:has(> select) {
+  flex-basis: var(--orc-largo);
+}
+.orc-grade > .orc-longo {
+  flex: 1 1 var(--orc-medio);
+  max-width: var(--orc-longo);
+  min-width: min(100%, var(--orc-medio));
+}
+.orc-grade > .w {
+  flex: 1 1 100%;
+}
+.orc-grade > .caixa-marcar {
+  align-self: flex-end;
+  min-height: 42px;
+}
+.orc-grade > .orc-linha-idiomas {
+  flex: 0 1 auto;
+}
+.orc-grade .orc-idiomas {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.orc-grade .orc-idioma {
+  flex-wrap: wrap;
+}
+.orc-grade .orc-idiomas select,
+.orc-grade .orc-idiomas .orc-destino-copia {
+  width: var(--orc-medio);
+  max-width: 100%;
+}
+/* Lista dos destinos do outro idioma de origem: cresce em altura em vez de cortar o texto. */
+.orc-grade .orc-idiomas .orc-destino-copia {
+  height: auto;
+  overflow-wrap: anywhere;
+}
 .orc-botoes {
   display: flex;
   flex-wrap: wrap;
@@ -830,10 +894,18 @@ select.ver-como {
   gap: 4px;
 }
 .orc-somente {
-  min-height: 38px;
+  min-height: 42px;
   display: flex;
   align-items: center;
   font-weight: 600;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  cursor: default;
+}
+.orc-somente:focus-visible {
+  outline: none;
 }
 .orc-videos {
   display: grid;
@@ -850,7 +922,15 @@ select.ver-como {
   font-size: 14px;
 }
 .orc-dias {
-  width: 5.5em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.orc-dias input {
+  width: 4.5rem;
 }
 .orc-linha {
   display: flex;
@@ -858,9 +938,27 @@ select.ver-como {
   align-items: end;
   gap: 8px 14px;
 }
+/* Entrega, as quatro marcações e o envio ao cliente numa linha só; quebra só se faltar largura (T-135). */
 .orc-entrega {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 18px;
+}
+.orc-entrega .orc-linha {
+  align-items: center;
+  min-height: 42px;
+}
+.orc-entrega > .campo,
+.orc-entrega .orc-linha > .campo {
+  flex: 0 0 11rem;
+  max-width: 100%;
+}
+.orc-entrega .orc-linha:has(> .campo) {
+  align-items: flex-end;
+}
+.orc-entrega .caixa-marcar {
+  min-height: 42px;
 }
 
 /* Clientes: grade da tabela de preço (serviço, versão, tradução, cobrança) */
@@ -909,12 +1007,76 @@ select.ver-como {
 .orc-valor-rotulo {
   font-size: 14.5px;
 }
-.orc-valor-linha .orc-linha > .campo,
-.orc-valor-linha .orc-linha > .orc-foco > .campo {
+.orc-valor-linha .orc-linha:not(.orc-cotacao-campos) > .campo,
+.orc-valor-linha .orc-linha:not(.orc-cotacao-campos) > .orc-foco > .campo {
   width: 170px;
 }
 .orc-foco {
   display: contents;
+}
+.orc-etiqueta {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--warn) 16%, var(--bg));
+  color: var(--warn);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+/* Cotação externa numa linha só: fornecedor, valor, prazo, moeda, acréscimo e valor ao cliente (T-135). */
+.orc-cotacao-campos {
+  align-items: flex-end;
+}
+/* Dois grupos: se faltar largura, o segundo (moeda, acréscimo, valor ao cliente) desce inteiro, sem deixar um
+   campo sozinho na linha de baixo. */
+.orc-cotacao-grupo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 14px;
+}
+.orc-cotacao-grupo > .orc-foco {
+  display: block;
+  flex: 1 1 13rem;
+  min-width: min(100%, 11rem);
+  max-width: 20rem;
+}
+.orc-cotacao-grupo > .campo {
+  flex: 0 1 9.5rem;
+  min-width: min(100%, 7rem);
+}
+.orc-cotacao-grupo > .campo:has(> select) {
+  flex-basis: 11rem;
+}
+.orc-cotacao-grupo > .campo:has(> .orc-com-sufixo) {
+  flex-basis: 7rem;
+}
+.orc-cotacao-prazo {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.orc-cotacao-prazo > .campo {
+  width: 6rem;
+}
+.orc-unidade {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  font-size: 14px;
+  color: var(--mut);
+  white-space: nowrap;
+}
+.orc-cotacao-atalhos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.orc-cotacao-total {
+  margin-left: auto;
+  font-size: 17px;
 }
 .orc-com-sufixo {
   display: flex;

@@ -16,7 +16,6 @@ export function CaixaDaPrevia() {
           alterar((x) => marcarPrevia(x, marcada))
         }}
       />
-      <span className="nota">documento ainda não definitivo: faltam páginas, assinaturas etc.</span>
     </div>
   )
 }

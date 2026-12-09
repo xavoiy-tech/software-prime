@@ -8,6 +8,7 @@ import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/ca
 import { type EstadoDoFormulario, normalizar } from '@/domain/orcamento/formulario'
 import { clienteDoEstado, estadoInicial, faltaParaReservar } from '@/domain/orcamento/formularioCabecalho'
 import { chaveDoCampo, type FaltaMostrada, faltaAindaVale } from '@/domain/orcamento/formularioGravacao'
+import { prazoManualPorFornecedor } from '@/domain/orcamento/formularioPrazo'
 import {
   ajustarRascunhoRecuperado,
   iniciarDocumentoFinal,
@@ -16,12 +17,10 @@ import {
   valorAntesDoDocumentoFinal,
 } from '@/domain/orcamento/formularioPrevia'
 import type { ItemGravavel, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
-import { itemParaPrazo } from '@/domain/orcamento/gravacao'
 import { textoDoRascunho } from '@/domain/orcamento/rascunho'
-import { etapasVisiveis } from '@/domain/orcamento/revelacao'
+import { etapasVisiveis, ORDEM_DOS_VALORES, ordemDoPrazo } from '@/domain/orcamento/revelacao'
 import { nomeDaPasta, perfilPode } from '@/domain/orcamento/transicoes'
 import type { CampoDaFalta } from '@/domain/orcamento/validacao'
-import { sugerirPrazo } from '@/domain/prazo-orcamento'
 import type { JobCriado } from '@/lib/aprovacao'
 import { useAuth } from '@/lib/auth'
 import { useClientes, useCondicoesPagamento, useConsultores, useFormasPagamento } from '@/lib/clientes'
@@ -283,14 +282,19 @@ function Formulario({
   )
   const calculo = useMemo(() => calcularOrcamento(estado, contextoDoCalculo(estado)), [estado, contextoDoCalculo])
 
-  const sugestaoManual = useMemo(() => {
-    try {
-      const itens = estado.orc.itens.map((it: ItemGravavel) => itemParaPrazo(it, cad.catalogo))
-      return sugerirPrazo(itens, cad.parametros.prazo, cad.hoje, cad.calendario).tipo === 'manual_fornecedor'
-    } catch {
-      return false
-    }
-  }, [estado.orc.itens, cad])
+  const sugestaoManual = useMemo(
+    () =>
+      prazoManualPorFornecedor(
+        { itens: estado.orc.itens },
+        {
+          catalogo: cad.catalogo,
+          parametros: cad.parametros.prazo,
+          hoje: cad.hoje,
+          calendario: cad.calendario,
+        },
+      ),
+    [estado.orc.itens, cad],
+  )
 
   const mostrarTudo = somenteLeitura && estado.orc.id !== null
   const etapas = etapasVisiveis(estado, calculo.itens, cad.catalogo, { sugestaoManual, mostrarTudo })
@@ -573,8 +577,17 @@ function Formulario({
             <Cabecalho antesDaAprovacao={!temJob} />
             {etapas.servicos && <SecaoServicos />}
             {etapas.blocos && blocos.map((n) => <BlocoDoItem key={orc.itens[n].id} n={n} />)}
-            {etapas.prazo && <SecaoPrazo />}
-            {etapas.valores && <SecaoValores />}
+            {/* Com idioma de tradutor externo, os valores vêm antes do tipo de prazo (T-135). As duas seções ficam
+                sempre na mesma posição da árvore e só a ordem visual muda: assim o prazo não é desmontado ao
+                trocar o idioma (perderia a última data automática, R10). */}
+            {etapas.prazo && (
+              <div className="orc-secoes">
+                <div style={{ order: ordemDoPrazo(etapas.prazoDepoisDosValores) }}>
+                  <SecaoPrazo />
+                </div>
+                <div style={{ order: ORDEM_DOS_VALORES }}>{etapas.valores && <SecaoValores />}</div>
+              </div>
+            )}
             {etapas.espera && (
               <p className="nota orc-espera">
                 {etapas.espera.antes}
