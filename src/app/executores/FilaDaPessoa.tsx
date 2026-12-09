@@ -17,6 +17,7 @@ import {
   argumentosDeIniciar,
   argumentosDeRetomar,
   type LinhaDaTela,
+  localizarLinha,
   mensagemDepoisDaAcao,
   mensagemParaQuemOlha,
   mostraIndicadores,
@@ -27,6 +28,7 @@ import {
 import type { RespostaMinhasTarefas } from '@/domain/job/minhasTarefas'
 import type { CatalogoIdiomas } from '@/domain/orcamento/item'
 import type { Resultado } from '@/domain/partes'
+import { leitorPelaListaDaPessoa, lerDisponiveis, registrarDisponiveis } from '@/lib/disponiveis'
 import { pausarParte, priorizarParte, tirarPrioridade } from '@/lib/executores'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
 import {
@@ -153,8 +155,12 @@ function Servicos({
     ocupado.current = true
     setEnviando(true)
     try {
+      // Aviso "disponível para você" (T-80): só ao concluir. O "antes" é lido do banco agora, não da lista da tela.
+      const jobId = acao === 'concluir' ? localizarLinha(resposta, pessoaId, chave)?.linha.jobId : undefined
+      const ler = jobId ? leitorPelaListaDaPessoa(jobId, pessoaId) : null
+      const antes = ler ? await lerDisponiveis(ler) : null
       await enviar()
-      // Único ponto depois do sucesso (a T-80 liga aqui o aviso de "disponível").
+      if (jobId && ler) void registrarDisponiveis({ jobId, antes, ler, quemAgiu: quemOlhaId })
       setJanela(null)
       avisar(mensagem)
     } catch (e) {
