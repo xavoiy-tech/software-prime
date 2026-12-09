@@ -21,6 +21,7 @@ import { desfechoDoDocumentoFinal, montarEnvioDocumentoFinal } from '@/domain/or
 import type { DadosSalvarOrcamento } from '@/domain/orcamento/gravacao'
 import { nomeDaPasta } from '@/domain/orcamento/transicoes'
 import type { CampoDaFalta } from '@/domain/orcamento/validacao'
+import { CHAVE_CLIENTES } from '@/lib/clientes'
 import {
   acrescentarSolicitante,
   criarClientePendente,
@@ -84,7 +85,8 @@ export function useGravarOrcamento(p: Parametros) {
   const qc = useQueryClient()
   const salvarOrcamento = useSalvarOrcamento()
   const ocupado = useRef(false)
-  const gravado = useRef(false)
+  /** Os clientes lidos depois de criar cliente ou solicitante nesta gravação (a tela só os vê na próxima desenhada). */
+  const clientesGravados = useRef<readonly ClienteCadastro[] | null>(null)
   const [gravando, setGravando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [alteradoPorOutraPessoa, setAlteradoPorOutraPessoa] = useState(false)
@@ -93,8 +95,10 @@ export function useGravarOrcamento(p: Parametros) {
   function comecar(): boolean {
     if (ocupado.current) return false
     ocupado.current = true
+    clientesGravados.current = null
     setGravando(true)
     setErro(null)
+    setAlteradoPorOutraPessoa(false)
     return true
   }
   function terminar() {
@@ -102,7 +106,7 @@ export function useGravarOrcamento(p: Parametros) {
     setGravando(false)
   }
   function falhou(e: unknown) {
-    const t = traduzirErroDaGravacao(e, gravado.current)
+    const t = traduzirErroDaGravacao(e, false)
     if (t.mensagem) setErro(t.mensagem)
     if (t.alteradoPorOutraPessoa) setAlteradoPorOutraPessoa(true)
   }
@@ -127,13 +131,22 @@ export function useGravarOrcamento(p: Parametros) {
         const c = await criarClientePendente(e.clienteTexto.trim(), e.clienteTipoNovo)
         e = comClienteCadastrado(e, c.id)
         p.definirEstado(e)
-        void qc.invalidateQueries({ queryKey: ['clientes'] })
       }
       if (e.orc.clienteId && e.orc.solicitanteNome && tipoDoCliente(atual, p.clientes) !== 'pf') {
         const id = await acrescentarSolicitante(e.orc.clienteId, e.orc.solicitanteNome)
         e = comSolicitanteCadastrado(e, id)
         p.definirEstado(e)
-        void qc.invalidateQueries({ queryKey: ['clientes'] })
+      }
+      // O cliente ou o solicitante acabou de ser criado: a lista de clientes da tela ainda não o conhece e o cálculo (tipo
+      // do cliente, nome do solicitante, Pix) precisa dele. Espera a lista nova antes de seguir (T-136).
+      const cadastrado = clienteDoEstado(e, p.clientes)
+      const solicitanteId = e.orc.solicitanteId
+      if (
+        e.orc.clienteId &&
+        (!cadastrado || (solicitanteId && !cadastrado.solicitantes.some((s) => s.id === solicitanteId)))
+      ) {
+        await qc.refetchQueries({ queryKey: CHAVE_CLIENTES })
+        clientesGravados.current = qc.getQueryData<ClienteCadastro[]>(CHAVE_CLIENTES) ?? null
       }
       // V13: fornecedor e intérprete digitados sem cadastro viram externos pendentes, um de cada vez; cada id fica no
       // estado na hora, então uma nova tentativa (clique duplo, falha no meio) não cria o mesmo externo outra vez.
@@ -161,7 +174,6 @@ export function useGravarOrcamento(p: Parametros) {
         dados = envioDoFormulario(e, calculo)
         g = await salvarOrcamento.mutateAsync({ dados, atualizadoEmLido: e.orc.atualizadoEm })
       }
-      gravado.current = true
       const salvo = { ...aplicarGravacao(e, g, dados), documentoFinal: null }
       p.definirEstado(salvo)
       p.aoGravarNoBanco(salvo)
@@ -237,6 +249,8 @@ export function useGravarOrcamento(p: Parametros) {
   return {
     salvar,
     reservar,
+    /** Os clientes de agora: depois de gravar um cliente ou solicitante novo, já com ele. */
+    clientesDeAgora: (): readonly ClienteCadastro[] => clientesGravados.current ?? p.clientes,
     gravando,
     erro,
     limparErro: () => setErro(null),

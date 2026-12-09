@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Botao, useAviso } from '@/app/ui'
 import type { Perfil } from '@/domain/equipe'
 import { estadoDoBotaoWord, PREFIXO_DA_FALTA_DO_WORD } from '@/domain/orcamento/botaoWord'
@@ -19,6 +19,7 @@ import { registrarErro } from '@/lib/erros'
 import { useModelosWord } from '@/lib/modelosWord'
 import { ErroDoPdf, FALHA_AO_GERAR_PDF } from '@/lib/pdf/erros'
 import { ErroDoWord, FALHA_AO_GERAR } from '@/lib/word/erros'
+import { criarSaida } from './saidaDoOrcamento'
 
 /** O PDF usa o cabeçalho do modelo de Word: sem modelo, nenhum dos dois é gerado (T-67, R4). */
 export const MODELO_NAO_ENVIADO = 'O modelo de Word ainda não foi enviado. A coordenação envia em Configurações.'
@@ -94,7 +95,7 @@ export function BotaoDocumento({
   const assinaturas = useAssinaturas()
   const config = useConfiguracaoEmpresa()
   const modelos = useModelosWord()
-  const ocupado = useRef(false)
+  const [saida] = useState(criarSaida)
   const [gerando, setGerando] = useState(false)
   const [mensagem, setMensagem] = useState<string | null>(null)
   const [avisos, setAvisos] = useState<string[]>([])
@@ -124,52 +125,54 @@ export function BotaoDocumento({
       modelo: modeloDoFormulario(e),
     })
 
-  // Aparece só quando não falta nada (T-136): antes de salvar também, se o orçamento já está completo.
-  if (avaliar(montar(false)).tipo !== 'pode-gerar') return null
+  // Aparece só quando não falta nada (T-136): antes de salvar também, se o orçamento já está completo. A faixa de
+  // mensagens fica mesmo se o botão sumir (ex.: o cliente recém-criado ainda não está na lista da tela).
+  const visivel = avaliar(montar(false)).tipo === 'pode-gerar'
+
+  /** O que acontece depois do salvamento (T-136): confere de novo, monta o pedido e gera. */
+  async function gerarDoGravado(e: Montado) {
+    const estado = avaliar(e)
+    if (estado.tipo === 'oculto') return
+    if (estado.tipo === 'falta') {
+      setMensagem(`${PREFIXO_DA_FALTA_DO_WORD}${estado.falta.mensagem}`)
+      aoFaltar(estado.falta.campo)
+      return
+    }
+    const r = wordDoFormulario(e, formato)
+    if (!r.ok) {
+      setMensagem(r.motivo)
+      return
+    }
+    const arquivo = modelos.data?.find((m) => m.codigo === r.pedido.modelo)?.arquivoPath
+    if (!arquivo) {
+      setMensagem(MODELO_NAO_ENVIADO)
+      return
+    }
+    const orcamentoId = e.estado.orc.id
+    if (!orcamentoId) return
+    const naGeracao = await f.gerar(qc, { orcamentoId, ...r.pedido, modeloPath: arquivo })
+    avisar(f.sucesso)
+    setAvisos([...r.pedido.conteudo.avisos, ...naGeracao].map((a) => textoDoAvisoDoWord(a, r.pedido.conteudo, formato)))
+  }
 
   async function gerar() {
-    if (ocupado.current) return
-    ocupado.current = true
-    setGerando(true)
+    if (gerando) return
     setMensagem(null)
     setAvisos([])
+    setGerando(true)
     try {
       // O documento sai do orçamento gravado, com o número real; a janela continua aberta.
-      if (precisaSalvar && !(await salvarAntes())) return
-      const e = montar(precisaSalvar)
-      const estado = avaliar(e)
-      if (estado.tipo === 'oculto') return
-      if (estado.tipo === 'falta') {
-        setMensagem(`${PREFIXO_DA_FALTA_DO_WORD}${estado.falta.mensagem}`)
-        aoFaltar(estado.falta.campo)
-        return
-      }
-      const r = wordDoFormulario(e, formato)
-      if (!r.ok) {
-        setMensagem(r.motivo)
-        return
-      }
-      const arquivo = modelos.data?.find((m) => m.codigo === r.pedido.modelo)?.arquivoPath
-      if (!arquivo) {
-        setMensagem(MODELO_NAO_ENVIADO)
-        return
-      }
-      const orcamentoId = e.estado.orc.id
-      if (!orcamentoId) return
-      const naGeracao = await f.gerar(qc, { orcamentoId, ...r.pedido, modeloPath: arquivo })
-      avisar(f.sucesso)
-      setAvisos(
-        [...r.pedido.conteudo.avisos, ...naGeracao].map((a) => textoDoAvisoDoWord(a, r.pedido.conteudo, formato)),
-      )
+      await saida.executar({ precisaSalvar, salvarAntes, montar, gerar: gerarDoGravado })
     } catch (erro) {
       // O motivo original, quando houver, é o que ajuda a corrigir (T-10).
       registrarErro((erro as Error).cause ?? erro, 'gravacao')
       setMensagem(f.ehErroComTexto(erro) ? (erro as Error).message : f.falha)
     } finally {
-      ocupado.current = false
       setGerando(false)
     }
   }
+
+  if (!visivel && !gerando && !mensagem && avisos.length === 0) return null
 
   return (
     <>
@@ -187,9 +190,11 @@ export function BotaoDocumento({
           ))}
         </div>
       )}
-      <Botao disabled={gerando || gravando} onClick={() => void gerar()}>
-        {f.rotulo}
-      </Botao>
+      {(visivel || gerando) && (
+        <Botao disabled={gerando || gravando} onClick={() => void gerar()}>
+          {f.rotulo}
+        </Botao>
+      )}
     </>
   )
 }

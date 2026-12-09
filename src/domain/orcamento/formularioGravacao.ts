@@ -200,6 +200,26 @@ export function formaQueViraDoCliente(
   return forma === cliente.formaPagamento ? null : forma
 }
 
+function iguais(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  if (ka.length !== kb.length) return false
+  return ka.every(
+    (k) => Object.hasOwn(b, k) && iguais((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
+  )
+}
+
+/**
+ * T-136: a tela tem algo que o banco ainda não tem? Compara o conteúdo com o último estado gravado (ou o aberto),
+ * não a referência: mexer e desfazer, ou ajustes automáticos que não mudam nada, não pedem nova gravação.
+ */
+export function temAlteracaoNaoGravada(estado: EstadoDoFormulario, gravado: EstadoDoFormulario): boolean {
+  return !iguais(estado, gravado)
+}
+
 /** Depois de salvar: id, número, `atualizado_em` e os ids das opções gravadas. */
 export function aplicarGravacao(
   estado: EstadoDoFormulario,

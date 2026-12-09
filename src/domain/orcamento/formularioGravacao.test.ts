@@ -16,6 +16,7 @@ import {
   faltaAindaVale,
   formaQueViraDoCliente,
   prepararParaSalvar,
+  temAlteracaoNaoGravada,
   traduzirErroDaGravacao,
 } from './formularioGravacao'
 import { type CotacaoGravavel, type ItemGravavel, itemDoDominio, novoItemGravavel, novoOrcamento } from './gravacao'
@@ -115,6 +116,22 @@ describe('preparar para salvar (R27, R28)', () => {
     const e = estado([it])
     const p = prepararParaSalvar(e, semFalta(e), c).estado.orc
     expect(p).toMatchObject({ prazoTipo: 'data', prazo: '2026-12-21', prazoHora: '14:00' })
+  })
+})
+
+describe('alteração não gravada (T-136)', () => {
+  it('mesmo conteúdo, mesmo em objeto novo (mexeu e desfez): não há o que gravar', () => {
+    const gravado = estado([bloco('a', 'simples')])
+    const refeito = { ...gravado, orc: { ...gravado.orc, itens: gravado.orc.itens.map((i) => ({ ...i })) } }
+    expect(temAlteracaoNaoGravada(gravado, gravado)).toBe(false)
+    expect(temAlteracaoNaoGravada(refeito, gravado)).toBe(false)
+  })
+
+  it('mudou um campo, o cliente digitado ou um item: há o que gravar', () => {
+    const gravado = estado([bloco('a', 'simples')])
+    expect(temAlteracaoNaoGravada({ ...gravado, orc: { ...gravado.orc, obs: 'nova' } }, gravado)).toBe(true)
+    expect(temAlteracaoNaoGravada({ ...gravado, clienteTexto: 'Outra' }, gravado)).toBe(true)
+    expect(temAlteracaoNaoGravada(estado([bloco('a', 'simples'), bloco('b', 'simples')]), gravado)).toBe(true)
   })
 })
 

@@ -8,7 +8,12 @@ import { saidasDoOrcamento } from '@/domain/orcamento/botaoWord'
 import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import { type EstadoDoFormulario, normalizar } from '@/domain/orcamento/formulario'
 import { clienteDoEstado, estadoInicial, faltaParaReservar } from '@/domain/orcamento/formularioCabecalho'
-import { chaveDoCampo, type FaltaMostrada, faltaAindaVale } from '@/domain/orcamento/formularioGravacao'
+import {
+  chaveDoCampo,
+  type FaltaMostrada,
+  faltaAindaVale,
+  temAlteracaoNaoGravada,
+} from '@/domain/orcamento/formularioGravacao'
 import { prazoManualPorFornecedor } from '@/domain/orcamento/formularioPrazo'
 import {
   ajustarRascunhoRecuperado,
@@ -440,13 +445,15 @@ function Formulario({
   // T-136: as saídas aparecem já no orçamento novo ou em edição, assim que não falta nada para enviar. O clique salva
   // antes (sem fechar a janela) quando o orçamento é novo ou tem alteração não gravada.
   const perfilDaPessoa = pessoa?.perfil ?? null
-  const precisaSalvar = orc.id === null || estado !== rascunho.gravado
+  const precisaSalvar = orc.id === null || temAlteracaoNaoGravada(estado, rascunho.gravado)
   const salvarAntes = () => {
     setFalta(null)
     return gravar.salvar({ manterAberta: true })
   }
+  // Com "Recebi o documento final" em andamento, gerar arquivo não deve gravar os marcos do orçamento prévio.
+  const saidasLiberadas = podeEditarPerfil && !estado.documentoFinal
   const emailVisivel =
-    podeEditarPerfil &&
+    saidasLiberadas &&
     saidasDoOrcamento({
       perfil: perfilDaPessoa,
       temJob,
@@ -456,8 +463,13 @@ function Formulario({
     }).email
 
   /** Cálculo do estado de agora: depois de salvar, o `calculo` da última tela desenhada está velho. */
-  const calculoDeAgora = (recalcular: boolean) =>
-    recalcular ? calcularOrcamento(atual.current, contextoDoCalculo(atual.current)) : calculo
+  const calculoDeAgora = (recalcular: boolean) => {
+    if (!recalcular) return calculo
+    const e = atual.current
+    // O cliente e o solicitante criados ao salvar só entram na lista da tela na próxima desenhada: usa a lista de agora.
+    const cliente = clienteDoEstado(e, gravar.clientesDeAgora())
+    return calcularOrcamento(e, { ...contextoDoCalculo(e), cliente })
+  }
 
   /** Word e PDF (T-66, T-67): o orçamento como está na hora do clique. */
   const entradaDoDocumento = (recalcular: boolean) => ({
@@ -597,7 +609,9 @@ function Formulario({
             </p>
           )}
 
-          <fieldset className="ficha-campos" disabled={somenteLeitura}>
+          {/* Enquanto grava, o formulário não aceita digitação: o que fosse digitado agora seria apagado pelo retorno
+              da gravação. */}
+          <fieldset className="ficha-campos" disabled={somenteLeitura || gravar.gravando}>
             <Cabecalho antesDaAprovacao={!temJob} />
             {etapas.servicos && <SecaoServicos />}
             {etapas.blocos && blocos.map((n) => <BlocoDoItem key={orc.itens[n].id} n={n} />)}
@@ -646,7 +660,7 @@ function Formulario({
           )}
 
           <div className="ficha-acoes">
-            {podeEditarPerfil && (
+            {saidasLiberadas && (
               <BotaoWord
                 perfil={perfilDaPessoa}
                 temJob={temJob}
@@ -658,7 +672,7 @@ function Formulario({
               />
             )}
             {/* O PDF (N-35, T-67) aparece nas mesmas situações do Word, com o mesmo conteúdo. */}
-            {podeEditarPerfil && (
+            {saidasLiberadas && (
               <BotaoPdf
                 perfil={perfilDaPessoa}
                 temJob={temJob}

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Botao, CampoAreaTexto, useAviso } from '@/app/ui'
 import {
   AVISO_DO_EMAIL,
@@ -6,6 +6,7 @@ import {
   emailDoFormulario,
 } from '@/domain/orcamento/emailDoFormulario'
 import { copiarTexto } from './formulario/useGravarOrcamento'
+import { criarSaida } from './saidaDoOrcamento'
 
 interface Props {
   /** Montada na hora do clique: o texto sempre reflete o orçamento como está na tela (`recalcular`: depois de salvar). */
@@ -26,7 +27,7 @@ interface Props {
  */
 export function EmailDoOrcamento({ entrada, pronto, precisaSalvar, salvarAntes, gravando }: Props) {
   const { avisar } = useAviso()
-  const ocupado = useRef(false)
+  const [saida] = useState(criarSaida)
   const [aberto, setAberto] = useState(false)
   const [texto, setTexto] = useState('')
   const [avisos, setAvisos] = useState<string[]>([])
@@ -37,20 +38,20 @@ export function EmailDoOrcamento({ entrada, pronto, precisaSalvar, salvarAntes, 
       setAberto(false)
       return
     }
-    if (ocupado.current) return
-    ocupado.current = true
-    try {
-      if (precisaSalvar && !(await salvarAntes())) return
-      const r = emailDoFormulario(entrada(precisaSalvar))
-      if (r.ok) {
-        setBloqueio(null)
-        setTexto(r.texto)
-        setAvisos(r.avisos.map((a) => AVISO_DO_EMAIL[a]))
-      } else setBloqueio(r.motivo)
-      setAberto(true)
-    } finally {
-      ocupado.current = false
-    }
+    await saida.executar({
+      precisaSalvar,
+      salvarAntes,
+      montar: entrada,
+      gerar: (e) => {
+        const r = emailDoFormulario(e)
+        if (r.ok) {
+          setBloqueio(null)
+          setTexto(r.texto)
+          setAvisos(r.avisos.map((a) => AVISO_DO_EMAIL[a]))
+        } else setBloqueio(r.motivo)
+        setAberto(true)
+      },
+    })
   }
 
   return (
