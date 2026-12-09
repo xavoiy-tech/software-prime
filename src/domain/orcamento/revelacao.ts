@@ -52,6 +52,8 @@ export interface EtapasVisiveis {
   blocos: boolean
   prazo: boolean
   valores: boolean
+  /** Com idioma de tradutor externo, o "Tipo de prazo" vem depois dos "Valores" (T-135). */
+  prazoDepoisDosValores: boolean
   espera: FraseDeEspera | null
 }
 
@@ -86,7 +88,10 @@ export function etapasVisiveis(
   catalogo: CatalogoIdiomas,
   { sugestaoManual = false, mostrarTudo = false }: { sugestaoManual?: boolean; mostrarTudo?: boolean } = {},
 ): EtapasVisiveis {
-  if (mostrarTudo) return { servicos: true, blocos: true, prazo: true, valores: true, espera: null }
+  const prazoDepoisDosValores = sugestaoManual
+  if (mostrarTudo) {
+    return { servicos: true, blocos: true, prazo: true, valores: true, prazoDepoisDosValores, espera: null }
+  }
   const { orc } = estado
   const cliente = !!estado.clienteTexto.trim()
   const completos = cliente && servicosCompletos(itens, catalogo)
@@ -96,7 +101,7 @@ export function etapasVisiveis(
   else if (!itens.length) espera = orc.mesmoServicoEPar === null ? ESPERA.pergunta : ESPERA.servico
   else if (!completos) espera = ESPERA.completar
   else if (!prazo) espera = orc.prazoTipo ? ESPERA.prazo : ESPERA.tipoDePrazo
-  return { servicos: cliente, blocos: cliente, prazo: completos, valores: prazo, espera }
+  return { servicos: cliente, blocos: cliente, prazo: completos, valores: prazo, prazoDepoisDosValores, espera }
 }
 
 /** Grupos do bloco `n`, na ordem da tela, e se cada um é obrigatório e está vazio. */

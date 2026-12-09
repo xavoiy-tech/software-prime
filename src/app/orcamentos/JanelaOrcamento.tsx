@@ -573,8 +573,10 @@ function Formulario({
             <Cabecalho antesDaAprovacao={!temJob} />
             {etapas.servicos && <SecaoServicos />}
             {etapas.blocos && blocos.map((n) => <BlocoDoItem key={orc.itens[n].id} n={n} />)}
-            {etapas.prazo && <SecaoPrazo />}
+            {/* Com idioma de tradutor externo, os valores vêm antes do tipo de prazo (T-135). */}
+            {etapas.prazo && !etapas.prazoDepoisDosValores && <SecaoPrazo />}
             {etapas.valores && <SecaoValores />}
+            {etapas.prazo && etapas.prazoDepoisDosValores && <SecaoPrazo />}
             {etapas.espera && (
               <p className="nota orc-espera">
                 {etapas.espera.antes}

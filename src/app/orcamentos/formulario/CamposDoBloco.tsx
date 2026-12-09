@@ -13,6 +13,7 @@ import {
   filhosDoBloco,
   formatacoesDoServico,
   idiomasIndisponiveis,
+  idiomasPorGrupo,
   marcarExtra,
   mudarDestino,
   mudarDiaDoEvento,
@@ -124,7 +125,7 @@ function SelecaoDeIdioma({
   'aria-label'?: string
   'data-campo'?: string
 }) {
-  const ativos = idiomas.filter((i) => i.ativo || i.codigo === valor)
+  const { maisComuns, outros } = idiomasPorGrupo(idiomas, valor)
   const opcao = (i: IdiomaDaLista) => (
     <option key={i.codigo} value={i.codigo} disabled={i.codigo !== valor && indisponiveis.has(i.codigo)}>
       {i.nome}
@@ -133,8 +134,8 @@ function SelecaoDeIdioma({
   return (
     <select value={valor ?? ''} onChange={(e) => aoMudar(e.target.value || null)} {...resto}>
       <option value="" />
-      <optgroup label="Mais comuns">{ativos.filter((i) => i.maisComum).map(opcao)}</optgroup>
-      <optgroup label="Todos">{ativos.map(opcao)}</optgroup>
+      <optgroup label="Mais comuns">{maisComuns.map(opcao)}</optgroup>
+      <optgroup label="Todos">{outros.map(opcao)}</optgroup>
     </select>
   )
 }

@@ -554,6 +554,25 @@ export function idiomasIndisponiveis(
   return new Set(item.idiomaOrigem ? [item.idiomaOrigem, ...outros] : outros)
 }
 
+/** O que a lista De/Para precisa de cada idioma (T-135). */
+export interface IdiomaParaLista {
+  codigo: string
+  maisComum: boolean
+  ativo: boolean
+}
+
+/**
+ * Lista De/Para em dois grupos: "Mais comuns" e "Todos" sem repetir os comuns. O idioma já gravado continua
+ * aparecendo no seu grupo, mesmo desativado (R16); os demais desativados ficam fora. Mantém a ordem recebida.
+ */
+export function idiomasPorGrupo<T extends IdiomaParaLista>(
+  idiomas: readonly T[],
+  valorAtual: string | null,
+): { maisComuns: T[]; outros: T[] } {
+  const ativos = idiomas.filter((i) => i.ativo || i.codigo === valorAtual)
+  return { maisComuns: ativos.filter((i) => i.maisComum), outros: ativos.filter((i) => !i.maisComum) }
+}
+
 // ---------------------------------------------------------------------------
 // Campos do bloco (R18–R24)
 

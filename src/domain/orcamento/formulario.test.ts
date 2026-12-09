@@ -17,6 +17,7 @@ import {
   fazerDiretoNoFormulario,
   formatacoesDoServico,
   idiomasIndisponiveis,
+  idiomasPorGrupo,
   igualarAOpcao1,
   ligarOpcoes,
   marcarExtra,
@@ -507,5 +508,35 @@ describe('o que a tela mostra no bloco', () => {
     expect(textoDaDuracao({ videos: [{ duracaoSeg: 90 }, { duracaoSeg: 90 }] })).toBe(
       'Total: 3 min 0 s · ≈ 480 palavras (estimativa de 160 palavras por minuto)',
     )
+  })
+})
+
+describe('idiomasPorGrupo (T-135)', () => {
+  const lista = [
+    { codigo: 'pt', nome: 'Português', maisComum: true, ativo: true },
+    { codigo: 'en', nome: 'Inglês', maisComum: true, ativo: true },
+    { codigo: 'pl', nome: 'Polonês', maisComum: false, ativo: true },
+    { codigo: 'ru', nome: 'Russo', maisComum: false, ativo: false },
+    { codigo: 'xx', nome: 'Antigo comum', maisComum: true, ativo: false },
+  ]
+  const codigos = (l: { codigo: string }[]) => l.map((i) => i.codigo)
+
+  it('o idioma comum aparece só em "Mais comuns", e o raro só em "Todos"', () => {
+    const g = idiomasPorGrupo(lista, null)
+    expect(codigos(g.maisComuns)).toEqual(['pt', 'en'])
+    expect(codigos(g.outros)).toEqual(['pl'])
+  })
+
+  it('o idioma atual desativado continua aparecendo no seu grupo; os outros desativados ficam fora', () => {
+    const raro = idiomasPorGrupo(lista, 'ru')
+    expect(codigos(raro.outros)).toEqual(['pl', 'ru'])
+    const comum = idiomasPorGrupo(lista, 'xx')
+    expect(codigos(comum.maisComuns)).toEqual(['pt', 'en', 'xx'])
+    expect(codigos(comum.outros)).toEqual(['pl'])
+  })
+
+  it('lista vazia e lista só de comuns', () => {
+    expect(idiomasPorGrupo([], null)).toEqual({ maisComuns: [], outros: [] })
+    expect(idiomasPorGrupo(lista.slice(0, 2), 'pt').outros).toEqual([])
   })
 })
