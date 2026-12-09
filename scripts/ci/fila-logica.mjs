@@ -16,7 +16,7 @@ export function identificarExecucao(env) {
 
 export const INTERVALO_MS = 20_000
 export const LIMITE_ESPERA_MS = 140 * 60_000
-export const FALHAS_SEGUIDAS_MAX = 30 // ~20 a 30 min de homologação fora do ar antes de desistir
+export const FALHAS_SEGUIDAS_MAX = 30 // 30 falhas x 20 s de pausa = cerca de 10 min no mínimo (mais se cada tentativa demorar) antes de desistir
 export const AVISO_A_CADA_MS = 60_000
 
 /**
@@ -79,4 +79,10 @@ export function classificarErro(error) {
     }
   if (codigo === 'P0001') return { erro: `a fila recusou o pedido (${msg}).`, fatal: true }
   return { erro: `${msg}${codigo ? ` (${codigo})` : ''}`, fatal: false }
+}
+
+/** Resposta de ci_fila_vez: só um inteiro >= 0 vale. Vazia, nula ou estranha é falha passageira (nunca "é a sua vez"). */
+export function interpretarFrente(dado) {
+  if (Number.isInteger(dado) && dado >= 0) return { frente: dado }
+  return { erro: 'a fila devolveu uma resposta vazia ou inválida', fatal: false }
 }

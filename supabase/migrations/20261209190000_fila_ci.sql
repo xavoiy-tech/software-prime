@@ -33,7 +33,7 @@ using (false)
 with check (false);
 
 revoke all on table public.ci_fila from public, anon, authenticated, service_role;
-grant select on table public.ci_fila to service_role;
+-- Nenhum grant: nem a chave de serviço precisa ler a tabela (o CI usa só a chave pública e o login de teste).
 
 -- 3. Pedir a vez ----------------------------------------------------------------------------------------------------
 

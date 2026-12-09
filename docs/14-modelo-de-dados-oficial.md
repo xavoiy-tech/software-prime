@@ -136,6 +136,7 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `parte_arquivo_palavras` | 3 / T-60 | Palavras informadas por arquivo ao concluir a parte (D3) | `id` (`unique (parte_id, arquivo_id)`) | job_etapa_partes, orcamento_item_arquivos | idem partes | S | não apaga |
 | `job_parciais` | 3 / T-60 | Entregas parciais PC1, PC2… (arquivo e páginas) | `id` | jobs, orcamento_itens, orcamento_item_arquivos | L C, Co, F; G só por função | S | não apaga |
 | `trabalho_eventos` | 3 / T-60 | Iniciar, pausar, retomar, concluir, reabrir (com hora) | `id` | job_etapa_partes, pessoas | L C, E (os seus); G por função | N (é histórico) | não apaga nem altera |
+| `ci_fila` | 0 / T-141 | Fila dos testes do CI na homologação; infraestrutura, sem dado de pessoa ou cliente, sem uso na produção (§4.23) | `id` | — | nenhum acesso direto; só pelas funções `ci_fila_vez` e `ci_fila_sair` (coordenação) | N (infraestrutura) | não apaga |
 | `erros_sistema` | 7 / T-10 | Falhas vistas no navegador, com texto já limpo (§4.22) | `id` | pessoas | L coordenação; G só por `registrar_erro` | N (é histórico) | não apaga nem altera |
 | `standby_periodos` | 3 | Períodos de stand by | `id` | jobs, pessoas | L C, Co, F; G por função | S | não apaga |
 | `prazo_historico` | 3 | Histórico e pedidos de alteração de prazo | `id` | jobs, job_etapa_partes, standby_periodos, pessoas | L C, Co, F; G por função | N (é histórico) | não apaga |
@@ -224,6 +225,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `standby_periodos`, `prazo_historico` | L G (função) | L (+ autorizar prazo, se consultor) | L | — |
 | `avisos` | os seus | os seus | os seus | os seus |
 | `trabalho_eventos` | L | — | — | os seus |
+| `ci_fila` | — (só pelas funções da fila, coordenação) | — | — | — |
 | `erros_sistema` | L (só por `registrar_erro`) | — | — | — |
 | Financeiro do cliente (`documentos_fiscais`, `documento_fiscal_jobs`, `recebimentos`, `pendencias_faturamento`) | L G (só por função) | L G (emite nota e resolve pendência, por função; não recebe nem estorna) | L G (só por função) | — |
 | Custos e pagamentos a fornecedor (`custos`, `pagamentos_fornecedores`) | L G (só por função) | — | L G (só por função) | — |
@@ -783,6 +785,10 @@ Falhas do sistema vistas no navegador (tela que quebrou, leitura ou gravação q
 | `navegador` | `text` | nulo | ≤ 300 |
 
 Índices `(criado_em desc)` e `(pessoa_id, criado_em desc)`. RLS ligada; política de leitura só `eh_coordenacao()`. Grants: tudo revogado de `public`, `anon`, `authenticated` e `service_role`; depois só `select` para `authenticated` e `service_role`. **Ninguém insere, altera ou apaga direto**: o registro entra só por `registrar_erro(p_origem, p_rota, p_mensagem, p_codigo, p_pilha, p_versao, p_navegador)` (`security definer`, `execute` só para `authenticated`): recusa quem não é pessoa ativa com login ativo (`42501`), origem inválida e mensagem vazia (`P0001`); corta os textos nos limites; acima de 30 registros por pessoa na última hora descarta em silêncio. Sem auditoria (§14) e sem limpeza automática por ora. Leitura de apoio: `npm run erros` (agrupa por mensagem, tela e versão).
+
+### 4.23 `ci_fila` (T-141): infraestrutura do CI, não é dado do negócio
+
+Fila dos jobs `rls` e `e2e` do GitHub Actions, para um só usar a homologação por vez (`docs/13` §4). **Não guarda dado de pessoa nem de cliente** (só a identificação da execução, como `123-1-rls`, e horários) e **não tem uso na produção**: a tabela existe lá só porque as migrações são as mesmas nos dois ambientes, e fica vazia. Colunas: `id` (identidade), `execucao` (único, ≤ 120), `entrou_em`, `visto_em`, `iniciou_em`, `terminou_em`. RLS ligada com política que recusa tudo (`ci_fila_sem_acesso`); **nenhum grant** para `anon`, `authenticated` nem `service_role`. Só se mexe pelas funções `ci_fila_vez(execucao)` e `ci_fila_sair(execucao)` (`security definer`; só coordenação ativa chama, que no CI é o login de teste `rls.coordenacao`). Sem auditoria (entra em `SEM_AUDITORIA`: seria ruído) e sem exclusão: cada vaga guarda a hora em que acabou. Caso de permissão: funções em `scripts/rls/casos/funcoes.mjs`; tabela em `TABELAS_ISENTAS` (sem acesso direto).
 
 ### 4.21 Funções da Fase 1
 - T-15: `auditar()` (gatilho) e `ativar_auditoria(tabela regclass, chave text default 'id', sem_valores boolean default false)`.

@@ -164,8 +164,8 @@ begin
      and not has_table_privilege('authenticated', 'public.ci_fila', 'insert')
      and not has_table_privilege('authenticated', 'public.ci_fila', 'update')
      and not has_table_privilege('authenticated', 'public.ci_fila', 'delete'))::text, 'true');
-  perform public._t_igual('chave de serviço só lê a tabela',
-    (has_table_privilege('service_role', 'public.ci_fila', 'select')
+  perform public._t_igual('chave de serviço também sem acesso à tabela',
+    (not has_table_privilege('service_role', 'public.ci_fila', 'select')
      and not has_table_privilege('service_role', 'public.ci_fila', 'insert')
      and not has_table_privilege('service_role', 'public.ci_fila', 'update')
      and not has_table_privilege('service_role', 'public.ci_fila', 'delete'))::text, 'true');
