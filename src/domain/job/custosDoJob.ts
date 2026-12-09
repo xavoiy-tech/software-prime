@@ -114,6 +114,14 @@ export interface CustosDoJob {
   servicos: readonly CustoDeServico[]
 }
 
+/**
+ * A leitura dos custos falhou (rede, permissão, releitura depois de gravar): a tela não pode esconder o campo em
+ * silêncio, a janela avisa que o que aparece pode estar atrasado. Quem não lê custos nunca falha aqui.
+ */
+export function leituraDosCustosFalhou({ habilitado, erro }: { habilitado: boolean; erro: boolean }): boolean {
+  return habilitado && erro
+}
+
 /** Os itens da opção aprovada com o que o custo lê: idiomas, cotação de cada destino e valor dos intérpretes. */
 export function itensParaCusto(itens: readonly ItemGravavel[]): ItemParaCusto[] {
   return itens.map((it) => ({

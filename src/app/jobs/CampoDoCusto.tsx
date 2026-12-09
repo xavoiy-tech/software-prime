@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Botao } from '@/app/ui'
 import { lerCustoManual } from '@/domain/custos'
 import type { CustoNaTela } from '@/domain/job/custosDoJob'
@@ -54,7 +54,7 @@ export function CampoDoCusto({ nome, custo, podeEditar, aoInformar, aoVoltar }: 
   }
 
   const editavel = podeEditar && !custo.pago
-  const idErro = `erro-${nome.replace(/\W+/g, '-')}`
+  const idErro = useId()
 
   let valor = (
     <span className={custo.aInformar ? 'aloc-a-informar' : undefined}>
@@ -90,7 +90,10 @@ export function CampoDoCusto({ nome, custo, podeEditar, aoInformar, aoVoltar }: 
             autoFocus
             value={texto}
             disabled={gravando}
+            // O custo grava na hora: digitar aqui não conta como mudança não salva da janela (o Esc não pede confirmação).
+            onInput={(e) => e.stopPropagation()}
             onChange={(e) => {
+              e.stopPropagation()
               setTexto(e.target.value)
               setErro(null)
             }}

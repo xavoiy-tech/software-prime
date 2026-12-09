@@ -12,10 +12,12 @@ import { supabase } from './supabase'
 
 export const chaveDosCustos = (jobId: string) => ['jobs', 'custos', jobId] as const
 
-const valorDe = (v: string | number, moeda: unknown): Valor => ({
-  centavos: deNumericBanco(v, 2) ?? 0,
-  moeda: ehMoeda(moeda) ? moeda : 'BRL',
-})
+/** Valor ilegível nunca vira R$ 0,00 em silêncio: a leitura falha e a janela avisa. */
+function valorDe(v: string | number, moeda: unknown): Valor {
+  const centavos = deNumericBanco(v, 2)
+  if (centavos === null || !ehMoeda(moeda)) throw new Error('Não foi possível ler o valor de um custo.')
+  return { centavos, moeda }
+}
 
 /** Linhas de `custos` do job, com o pagamento em vigor de cada uma (o estornado não conta). */
 async function lerCustos(jobId: string): Promise<LinhaDeCusto[]> {

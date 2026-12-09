@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { EtapaDaFila, JobParaFila, ParteDaFila } from '../fila'
 import type { RegraCobranca } from '../regrasCobranca'
-import { custosDoJob, type EntradaDosCustos, type ItemParaCusto, type LinhaDeCusto, textoDoCusto } from './custosDoJob'
+import {
+  custosDoJob,
+  type EntradaDosCustos,
+  type ItemParaCusto,
+  type LinhaDeCusto,
+  leituraDosCustosFalhou,
+  textoDoCusto,
+} from './custosDoJob'
 
 const HOJE = '2026-12-09'
 
@@ -329,6 +336,76 @@ describe('custo dos serviços sem etapa (depois do "Realizado")', () => {
   it('serviço com etapas não aparece aqui: o custo é de cada parte', () => {
     const e = entrada({ fila: fila([etapa()], { prontoMarcado: true }) })
     expect(custosDoJob(e).servicos).toEqual([])
+  })
+})
+
+describe('casos de borda', () => {
+  const semEtapas = (prontoMarcado: boolean) => fila([], { prontoMarcado })
+  const interprete: ItemParaCusto = {
+    id: 'item1',
+    servico: 'interpretacao',
+    idiomaOrigem: 'en',
+    fisico: false,
+    destinos: [
+      {
+        id: 'dest1',
+        idioma: 'pt',
+        fornecedorId: null,
+        valor: null,
+        interpretes: [{ id: 'int1', pessoaId: 'ext1', valor: { centavos: 80000, moeda: 'BRL' } }],
+      },
+    ],
+  }
+
+  it('custo pago do intérprete só se lê e não muda com o valor do orçamento', () => {
+    const pago = gravada({
+      parteId: null,
+      profissionalId: 'int1',
+      valorManual: null,
+      pago: true,
+      valorFinal: { centavos: 70000, moeda: 'BRL' },
+    })
+    const e = entrada({ itens: [interprete], fila: semEtapas(true), gravados: [pago] })
+    expect(custosDoJob(e).servicos[0]).toMatchObject({ pago: true, voltar: null })
+    expect(custosDoJob(e).servicos[0].texto).toContain('pago')
+  })
+
+  it('parte paga continua mostrando o valor pago, mesmo com o executor trocado e a parte reaberta', () => {
+    const pago = gravada({ pago: true, valorManual: null, valorFinal: { centavos: 50000, moeda: 'BRL' } })
+    const mudou = parte({ executorId: 'outro', executorExterno: true, concluida: false, concluidaEm: null })
+    const c = custosDoJob(entrada({ fila: fila([etapa({}, [mudou])]), gravados: [pago] })).partes.get('p1')
+    expect(c).toMatchObject({ pago: true })
+    expect(c?.texto).toBe('R$ 500,00 · pago')
+  })
+
+  it('custo informado de parte ainda não concluída fica escondido', () => {
+    const e = entrada({
+      fila: fila([etapa({}, [parte({ concluida: false, concluidaEm: null })])]),
+      gravados: [gravada()],
+    })
+    expect(custosDoJob(e).partes.size).toBe(0)
+  })
+
+  it('cotação dividida também quando a outra parte é de outro executor', () => {
+    const cotado: ItemParaCusto = {
+      ...ITEM,
+      destinos: [
+        { id: 'dest1', idioma: 'pt', fornecedorId: 'ext1', valor: { centavos: 15000, moeda: 'BRL' }, interpretes: [] },
+      ],
+    }
+    const dividida = etapa({}, [parte({ id: 'p1' }), parte({ id: 'p2', numero: 2, executorId: 'ext2' })])
+    const c = custosDoJob(entrada({ itens: [cotado], fila: fila([dividida]) })).partes.get('p1')
+    expect(c?.custo).toEqual({ tipo: 'sem_valor', motivo: 'cotacao_dividida' })
+  })
+})
+
+describe('leituraDosCustosFalhou', () => {
+  it('avisa quando a leitura falha para quem lê custos', () => {
+    expect(leituraDosCustosFalhou({ habilitado: true, erro: true })).toBe(true)
+  })
+  it('não avisa sem erro, nem para quem não lê custos', () => {
+    expect(leituraDosCustosFalhou({ habilitado: true, erro: false })).toBe(false)
+    expect(leituraDosCustosFalhou({ habilitado: false, erro: true })).toBe(false)
   })
 })
 

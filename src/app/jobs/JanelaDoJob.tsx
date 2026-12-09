@@ -841,7 +841,7 @@ function Conteudo({
 
           {aviso && <p className="aviso-texto">{aviso}</p>}
 
-          {desatualizado && (
+          {(desatualizado || custos.falhou) && (
             <p className="aviso-texto" role="status">
               Não foi possível atualizar o job. O que você preencheu continua aqui.
             </p>

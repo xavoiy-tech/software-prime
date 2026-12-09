@@ -168,7 +168,7 @@ export function LinhaDaEtapa({
     if (!custos || !custo) return null
     return (
       <CampoDoCusto
-        nome={`Custo de ${p.rotulo ? `${sigla} ${p.rotulo}` : sigla}`}
+        nome={`Custo de ${p.rotulo ? `${sigla} ${p.rotulo}` : sigla}${destino ? ` ${destino}` : ''}`}
         custo={custo}
         podeEditar={custos.podeEditar}
         aoInformar={(centavos) => custos.aoInformar(custo.origem, centavos)}

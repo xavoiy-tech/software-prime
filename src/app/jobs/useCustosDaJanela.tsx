@@ -5,7 +5,7 @@ import { hoje } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
 import type { DadosExecutores } from '@/domain/executores'
 import type { JobParaFila } from '@/domain/fila'
-import { custosDoJob, itensParaCusto, type OrigemDaGravacao } from '@/domain/job/custosDoJob'
+import { custosDoJob, itensParaCusto, leituraDosCustosFalhou, type OrigemDaGravacao } from '@/domain/job/custosDoJob'
 import { chaveDosCustos, informarCusto, useCustosDoJob, voltarAoCalculado } from '@/lib/custos'
 import type { JobDoResumo } from '@/lib/jobs'
 import { CampoDoCusto } from './CampoDoCusto'
@@ -75,11 +75,11 @@ export function useCustosDaJanela({ job, fila, pessoas, perfil, executoresNaTela
     servicos.length > 0 ? (
       <Campo rotulo="Custo dos fornecedores">
         <div className="aloc-custos-servicos">
-          {servicos.map((s) => (
+          {servicos.map((s, i) => (
             <div key={s.rotulo + JSON.stringify(s.origem)} className="aloc-custos-servico">
               <span>{s.rotulo}</span>
               <CampoDoCusto
-                nome={`Custo de ${s.rotulo}`}
+                nome={`Custo de ${s.rotulo}${servicos.filter((o) => o.rotulo === s.rotulo).length > 1 ? ` ${i + 1}` : ''}`}
                 custo={s}
                 podeEditar={podeEditar}
                 aoInformar={(centavos) => aoInformar(s.origem, centavos)}
@@ -91,7 +91,8 @@ export function useCustosDaJanela({ job, fila, pessoas, perfil, executoresNaTela
       </Campo>
     ) : null
 
-  return { naLinha, dosServicos }
+  const falhou = leituraDosCustosFalhou({ habilitado: podeEditar, erro: lidos.isError })
+  return { naLinha, dosServicos, falhou }
 }
 
 function executorDaParte(fila: JobParaFila, parteId: string): string | null | undefined {
