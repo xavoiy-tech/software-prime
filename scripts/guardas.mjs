@@ -78,6 +78,10 @@ const SEM_AUDITORIA = [
   // versão; ninguém altera nem apaga (sem grant) e ninguém grava direto (só registrar_erro). O texto já vem limpo de
   // dado de pessoa; auditar cada falha só duplicaria o registro.
   'erros_sistema',
+  // Fila dos testes do CI (T-141): não guarda dado de negócio nem de pessoa; só marca quem usa a homologação agora.
+  // Auditar encheria o histórico a cada espera (e quebraria a conferência "auditoria parada" do teste de permissões).
+  // Sem acesso direto para ninguém; as vagas nunca são apagadas.
+  'ci_fila',
 ]
 // Tabelas com dados bancários, Pix, CPF/CNPJ: auditoria só no modo sem valores (3º argumento true),
 // para esses dados nunca irem para o histórico (AGENTS.md regra 6, docs/14 §14).
