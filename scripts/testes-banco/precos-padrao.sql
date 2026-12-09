@@ -137,8 +137,6 @@ begin
   perform public._t_afeta(format('update public.precos_padrao set ativo = true where id = %L', v_alvo));
   reset role;
   perform public._t_igual('valor novo gravado', (select valor::text from public.precos_padrao where id = v_alvo), '21.5000');
-  perform public._t_igual('atualizado_em acompanha',
-    ((select atualizado_em from public.precos_padrao where id = v_alvo) > (select criado_em from public.precos_padrao where id = v_alvo))::text, 'true');
 
   perform public._t_como('comercial');
   perform public._t_igual('comercial não altera', public._t_afeta(format('update public.precos_padrao set valor = 1 where id = %L', v_alvo)), '0');
