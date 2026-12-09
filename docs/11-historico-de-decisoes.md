@@ -10,6 +10,7 @@ Registro do que a Fernanda pediu, mudou ou retirou durante o protótipo. Serve p
 - "Pronto para envio" em orçamento incompleto: não pode aparecer.
 - Lista de sugestões ao clicar no campo (cliente etc.): só ao digitar. Exceções: Solicitante e Fornecedor da cotação.
 - Exemplos e placeholders nos campos: retirados.
+- Explicações fixas sob ou ao lado de campos, botões de escolha e caixas de marcar: tirar, por ordem do desenvolvedor em 09/12/2026 (T-137). Ficam só erro, bloqueio e resultado de cálculo.
 - Etiquetas "atrasado", "a alocar", "stand by" e "liberado" embaixo dos processos: retiradas (a informação está nas colunas).
 - Status com muitas etiquetas: simplificado para **uma** etiqueta.
 - "enviado em" embaixo de "Aguardando aprovação": retirado.

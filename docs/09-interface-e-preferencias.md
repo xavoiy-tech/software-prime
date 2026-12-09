@@ -13,6 +13,7 @@ Estas preferências foram dadas repetidamente durante o protótipo. **Respeite-a
 8. **Textos curtos nos botões.** Ex.: "Salvar" e não "Salvar alocação".
 9. Visual inspirado nas planilhas Excel da empresa: tabelas densas e legíveis.
 10. Nada de "a alocar" ou "liberado" como etiqueta extra embaixo dos processos. Essas informações ficam na coluna certa.
+11. **Sem texto explicativo fixo** sob ou ao lado de campos, botões de escolha e caixas de marcar. O rótulo basta. Ficam só erro, bloqueio (o que impede de seguir) e resultado de cálculo (um número ou prazo que o sistema calculou).
 
 ## Identidade visual do protótipo
 - Fontes: **Fraunces** (títulos) e **Manrope** (texto).
