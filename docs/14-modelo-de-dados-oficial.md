@@ -136,6 +136,7 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `parte_arquivo_palavras` | 3 / T-60 | Palavras informadas por arquivo ao concluir a parte (D3) | `id` (`unique (parte_id, arquivo_id)`) | job_etapa_partes, orcamento_item_arquivos | idem partes | S | não apaga |
 | `job_parciais` | 3 / T-60 | Entregas parciais PC1, PC2… (arquivo e páginas) | `id` | jobs, orcamento_itens, orcamento_item_arquivos | L C, Co, F; G só por função | S | não apaga |
 | `trabalho_eventos` | 3 / T-60 | Iniciar, pausar, retomar, concluir, reabrir (com hora) | `id` | job_etapa_partes, pessoas | L C, E (os seus); G por função | N (é histórico) | não apaga nem altera |
+| `erros_sistema` | 7 / T-10 | Falhas vistas no navegador, com texto já limpo (§4.22) | `id` | pessoas | L coordenação; G só por `registrar_erro` | N (é histórico) | não apaga nem altera |
 | `standby_periodos` | 3 | Períodos de stand by | `id` | jobs, pessoas | L C, Co, F; G por função | S | não apaga |
 | `prazo_historico` | 3 | Histórico e pedidos de alteração de prazo | `id` | jobs, job_etapa_partes, standby_periodos, pessoas | L C, Co, F; G por função | N (é histórico) | não apaga |
 | `tjs` | 3 / T-75 | Um número de TJ (termo da juramentada) por linha, com livro e folhas | `id` | orcamentos, orcamento_itens, orcamento_item_destinos, pessoas (juramentado) | L C, Co, F; G só por `salvar_tj` (C) | S | `removido_em` |
@@ -223,6 +224,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `standby_periodos`, `prazo_historico` | L G (função) | L (+ autorizar prazo, se consultor) | L | — |
 | `avisos` | os seus | os seus | os seus | os seus |
 | `trabalho_eventos` | L | — | — | os seus |
+| `erros_sistema` | L (só por `registrar_erro`) | — | — | — |
 | Financeiro do cliente (`documentos_fiscais`, `documento_fiscal_jobs`, `recebimentos`, `pendencias_faturamento`) | L G (só por função) | L G (emite nota e resolve pendência, por função; não recebe nem estorna) | L G (só por função) | — |
 | Custos e pagamentos a fornecedor (`custos`, `pagamentos_fornecedores`) | L G (só por função) | — | L G (só por função) | — |
 | `metas_mensais` | L G | — (provisório 6 da T-83) | L G | — |
@@ -763,6 +765,25 @@ Desenho da T-15:
 
 Índices `(tabela, registro_id, id desc)`, `(por, id desc)`, `(em)`. Detalhes em §14.
 
+### 4.22 `erros_sistema` (T-10 B)
+
+Falhas do sistema vistas no navegador (tela que quebrou, leitura ou gravação que falhou sem explicação). O navegador limpa o texto antes de enviar (`src/domain/erros.ts`): sem valores, CPF/CNPJ, e-mail, nome de pessoa nem o que foi digitado; `details` e `hint` do banco nunca entram.
+
+| Coluna | Tipo | Nulo/padrão | Restrição/observação |
+|---|---|---|---|
+| `id` | `uuid` | PK `gen_random_uuid()` | |
+| `criado_em` | `timestamptz` | `not null default now()` | |
+| `pessoa_id` | `uuid` | `not null` | `references pessoas(id)`; quem estava logado. A tela de leitura (`npm run erros`) mostra só o perfil |
+| `origem` | `text` | `not null` | `check in ('tela','leitura','gravacao','navegador')` |
+| `rota` | `text` | nulo | ≤ 200; sem o que vem depois de `?` ou `#` |
+| `mensagem` | `text` | `not null` | não vazia, ≤ 500 |
+| `codigo` | `text` | nulo | ≤ 40 (código do banco ou do navegador) |
+| `pilha` | `text` | nulo | ≤ 4000; só linhas de chamada |
+| `versao` | `text` | nulo | ≤ 40 (versão publicada do sistema, ou `local`) |
+| `navegador` | `text` | nulo | ≤ 300 |
+
+Índices `(criado_em desc)` e `(pessoa_id, criado_em desc)`. RLS ligada; política de leitura só `eh_coordenacao()`. Grants: tudo revogado de `public`, `anon`, `authenticated` e `service_role`; depois só `select` para `authenticated` e `service_role`. **Ninguém insere, altera ou apaga direto**: o registro entra só por `registrar_erro(p_origem, p_rota, p_mensagem, p_codigo, p_pilha, p_versao, p_navegador)` (`security definer`, `execute` só para `authenticated`): recusa quem não é pessoa ativa com login ativo (`42501`), origem inválida e mensagem vazia (`P0001`); corta os textos nos limites; acima de 30 registros por pessoa na última hora descarta em silêncio. Sem auditoria (§14) e sem limpeza automática por ora. Leitura de apoio: `npm run erros` (agrupa por mensagem, tela e versão).
+
 ### 4.21 Funções da Fase 1
 - T-15: `auditar()` (gatilho) e `ativar_auditoria(tabela regclass, chave text default 'id', sem_valores boolean default false)`.
 - T-16: `pessoa_atual_id()`, `tem_perfil(perfil[])`, `salvar_pessoa_interna(jsonb, jsonb)`.
@@ -772,6 +793,7 @@ Desenho da T-15:
 - T-42 (N-10): `proximo_numero(tipo_contador)` e `liberar_numero(tipo_contador, integer, text)`; internas `numero_em_uso(tipo_contador, integer)`, `numero_maximo_em_uso(tipo_contador)`, `numeracao_tabela(tipo_contador)` e o gatilho `contadores_antes_de_alterar()` (§12). Nenhuma tem `execute` para papel do app; só `liberar_numero` para a `service_role`.
 - T-51 (N-19, Fase 2): `salvar_orcamento(jsonb, timestamptz)`, `orcamento_tem_job(uuid)`; internas `orcamento_do_item(uuid)`, `orcamento_do_destino(uuid)`; gatilhos `orcamentos_numero()` e `orcamentos_protege()` (§5). Internas e gatilhos sem `execute` para ninguém.
 - T-52 (N-20, Fase 2): `reservar_numero_orcamento(jsonb)`, `criar_cliente_pendente(text, tipo_cliente, text)`, `acrescentar_solicitante(uuid, text, text)`, `criar_externo_pendente(text, categoria_externo, text, text)`, `marcar_enviado(uuid, timestamptz)`, `arquivar_orcamento(uuid, text, timestamptz)`, `reabrir_orcamento(uuid, timestamptz)`, `descartar_orcamento(uuid, timestamptz)`, `salvar_padrao_cartorio(numeric, numeric)` e `chave_de_nome(text)`; interna `orcamento_travar(uuid, timestamptz)` (sem `execute` para ninguém). Migrações `20261206200000_orcamento_funcoes.sql` e `20261206200100_orcamento_funcoes_ajustes.sql` (§5).
+- T-10 B: `registrar_erro(text, text, text, text, text, text, text)` (§4.22); `execute` só para `authenticated`.
 - T-60 (N-28, Fase 3): `eh_executor_da_parte(uuid)`, `eh_consultor_do_job(uuid)`, `orcamento_tem_job(uuid)` redefinida, interna `job_travar(uuid, timestamptz)`; gatilhos `jobs_protege()`, `jobs_etapas_desfeitas()`, `job_etapas_valida()`, `job_etapas_tem_parte()`, `job_parciais_valida()`, `job_etapa_partes_valida()`, `parte_arquivo_valida()`, `trabalho_eventos_imutavel()` (§6). Internas e gatilhos sem `execute` para ninguém.
 
 ---
@@ -1103,7 +1125,7 @@ Desenho da T-15:
 - **Uma tabela genérica `auditoria`** (§4.20), imutável (gatilho recusa `update`/`delete`), preenchida só pelo gatilho `auditar()` (`security definer`), `after insert or update or delete`, por linha.
 - **Ligar numa tabela**: `select public.ativar_auditoria('public.<tabela>', '<coluna-chave>', <sem_valores>);` na migração que cria a tabela (chave padrão `id`; `pessoa_id`, `cliente_id`, `codigo`, `nome` conforme a tabela). A guarda de `scripts/guardas.mjs` (T-15) exige essa linha para toda tabela criada, salvo a lista `SEM_AUDITORIA`.
 - **Tabelas auditadas**: todas as de cadastro, referência, configuração, numeração, orçamento, job, alocação, financeiro (marcadas S ou S\* em §2.1).
-- **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico` (em `SEM_AUDITORIA` desde a T-73; a T-74, que passa a alterar linhas ao responder pedidos, reavalia), `trabalho_eventos` (em `SEM_AUDITORIA` desde a T-60; gatilho recusa alterar e apagar), `avisos` (em `SEM_AUDITORIA` desde a T-61; gatilho recusa tudo além de `lido_em`, §7)); `orcamento_documentos` (em `SEM_AUDITORIA` desde a T-66; gatilho recusa alterar e apagar); tabelas de importação e `historico_planilhas`.
+- **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`prazo_historico` (em `SEM_AUDITORIA` desde a T-73; a T-74, que passa a alterar linhas ao responder pedidos, reavalia), `trabalho_eventos` (em `SEM_AUDITORIA` desde a T-60; gatilho recusa alterar e apagar), `avisos` (em `SEM_AUDITORIA` desde a T-61; gatilho recusa tudo além de `lido_em`, §7)); `orcamento_documentos` (em `SEM_AUDITORIA` desde a T-66; gatilho recusa alterar e apagar); `erros_sistema` (em `SEM_AUDITORIA` desde a T-10 B; só se grava por `registrar_erro` e ninguém altera nem apaga); tabelas de importação e `historico_planilhas`.
 - **O que se grava**: em `update`, só as colunas que mudaram (em `antes` e `depois`) e a lista `campos_alterados`; `update` que só muda `atualizado_em` não gera linha. Em `insert`, as colunas não nulas.
 - **Tabelas sensíveis** (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`): `sem_valores = true`; grava só `campos_alterados`, com `antes` e `depois` nulos. A auditoria **não** copia CPF, CNPJ, conta, chave Pix. `documentos_fiscais` e `documento_fiscal_jobs` têm "fiscal" no nome mas não guardam documento de pessoa: são auditadas com valores (lista `NAO_SENSIVEIS` da guarda, T-83).
 - **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); sem login (`auth.uid()` nulo), `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`, com o id da coordenação que agiu pela tela Acessos; ignorado quando há login, para ninguém se passar por outra pessoa); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).

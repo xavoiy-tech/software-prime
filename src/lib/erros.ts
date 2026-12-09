@@ -1,5 +1,6 @@
-// Ponto único de registro de falhas (T-10, parte A). Por enquanto o destino é o console do navegador; o registro no
-// banco (parte B) troca só o destino. Nunca lança erro: registrar uma falha não pode criar outra.
+// Ponto único de registro de falhas (T-10). O destino é trocável: no console do navegador por padrão (e nos testes) e,
+// no sistema, o banco (src/lib/errosNoBanco.ts, ligado em main.tsx). Nunca lança erro: registrar uma falha não pode
+// criar outra.
 import {
   deveRegistrar,
   type EstadoDeEnvio,
@@ -9,6 +10,7 @@ import {
   prepararRegistro,
   type RegistroDeErro,
 } from '@/domain/erros'
+import { verComoLigado } from './verComo'
 
 /** Versão publicada, definida em vite.config.ts. */
 declare const __VERSAO__: string
@@ -40,7 +42,8 @@ export function registrarErro(erro: unknown, origem: OrigemDoErro): void {
       if (vistos.has(erro)) return
       vistos.add(erro)
     }
-    if (globalThis.navigator?.onLine === false || !deveRegistrar(erro)) return
+    // "Ver como" não grava nada (T-102): sem sessão de gravação não há o que registrar.
+    if (verComoLigado() || globalThis.navigator?.onLine === false || !deveRegistrar(erro)) return
     const rota = globalThis.location?.pathname ?? ''
     const registro = prepararRegistro(erro, origem, rota, __VERSAO__)
     const resultado = podeEnviar(estado, `${registro.codigo}|${registro.mensagem}|${registro.rota}`, Date.now())

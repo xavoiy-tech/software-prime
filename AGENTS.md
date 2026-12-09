@@ -21,6 +21,7 @@ Sistema web interno da **Prime Translations** que substitui as planilhas de orç
 | Logins de teste de permissão **só na homologação** (cria/reativa `rls.*`, gera a senha e a grava em `.env.homologacao` sem mostrá-la; recusa produção) | `npm run rls:preparar` · `-- --rotacionar` (senha nova) · `-- --enviar-github` · `--yes` |
 | Testar permissões por perfil na homologação (nunca grava; roda no CI no job `rls`) | `npm run teste:rls` |
 | Abrir o sistema apontando para a homologação | `npm run dev:homologacao` |
+| Ver as falhas registradas pelo sistema, agrupadas (só leitura; `erros` lê `.env.local`: produção só com autorização) | `npm run erros:hml -- [--dias 7] [--limite 20]` · `npm run erros` |
 | Índice do protótipo | `npm run indice-prototipo` |
 | Publicar (só com autorização; na main) | `npm run pr -- deploy [--acompanhar]` (GitHub Actions) · emergência: `npm run deploy` (da máquina) |
 | Login de teste na homologação | `npm run criar-usuario:hml -- <usuario> "<Nome>" <perfil>` (lê `.env.homologacao`) |

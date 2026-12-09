@@ -20,10 +20,13 @@ import { LimiteDeErro } from '@/app/ui/LimiteDeErro'
 import { Vitrine } from '@/app/Vitrine'
 import { paginaInicial } from '@/domain/menu'
 import { AuthProvider, useAuth } from '@/lib/auth'
-import { registrarErro } from '@/lib/erros'
+import { definirDestino, registrarErro } from '@/lib/erros'
+import { enviarErroParaOBanco } from '@/lib/errosNoBanco'
 import './styles.css'
 
-// Toda falha passa por `registrarErro` (T-10): leitura, gravação, desenho da tela e o que ninguém tratou.
+// Toda falha passa por `registrarErro` (T-10): leitura, gravação, desenho da tela e o que ninguém tratou. O destino é o
+// banco (função `registrar_erro`, só a coordenação lê).
+definirDestino(enviarErroParaOBanco)
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: (erro) => registrarErro(erro, 'leitura') }),
   mutationCache: new MutationCache({ onError: (erro) => registrarErro(erro, 'gravacao') }),
