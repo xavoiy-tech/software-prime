@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Autocompletar, CampoSelecao } from '@/app/ui'
-import { ROTULO_TIPO_CLIENTE, TIPOS_CLIENTE } from '@/domain/clientes'
+import { ROTULO_TIPO_CLIENTE, tiposParaEscolha } from '@/domain/clientes'
 import { formatarData } from '@/domain/formato'
 import {
   clienteDoEstado,
@@ -70,7 +70,7 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
           rotulo="Tipo de cliente *"
           opcoes={[
             { valor: '', rotulo: '' },
-            ...TIPOS_CLIENTE.map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] })),
+            ...tiposParaEscolha(tipo).map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] })),
           ]}
           value={tipo ?? ''}
           disabled={!!estado.orc.clienteId}
