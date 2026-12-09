@@ -3653,6 +3653,21 @@ export type Database = {
         Args: { p_parte_id: string; p_tipo: string }
         Returns: Json
       }
+      custo_da_parte_esta_pago: {
+        Args: { p_parte_id: string }
+        Returns: boolean
+      }
+      custo_origem: {
+        Args: {
+          p_destino_id: string
+          p_parte_id: string
+          p_profissional_id: string
+        }
+        Returns: {
+          fornecedor_id: string
+          job_id: string
+        }[]
+      }
       descartar_orcamento: {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
@@ -3721,6 +3736,40 @@ export type Database = {
       financeiro_so_estorno: {
         Args: { p_antes: Json; p_depois: Json; p_outras?: string[] }
         Returns: boolean
+      }
+      informar_custo: {
+        Args: {
+          p_destino_id?: string
+          p_moeda?: Database["public"]["Enums"]["moeda"]
+          p_parte_id?: string
+          p_profissional_id?: string
+          p_valor?: number
+        }
+        Returns: {
+          atualizado_em: string
+          calculado_em: string | null
+          criado_em: string
+          criado_por: string | null
+          destino_id: string | null
+          fornecedor_id: string
+          id: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          pagamento_id: string | null
+          parte_id: string | null
+          profissional_id: string | null
+          regra_id: string | null
+          valor_calculado: number | null
+          valor_final: number
+          valor_manual: number | null
+          vencimento: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "custos"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       iniciar_parte: {
         Args: {
@@ -3865,6 +3914,40 @@ export type Database = {
           p_tipo: Database["public"]["Enums"]["tipo_contador"]
         }
         Returns: boolean
+      }
+      limpar_custo_manual: {
+        Args: {
+          p_destino_id?: string
+          p_parte_id?: string
+          p_profissional_id?: string
+          p_regra_id?: string
+          p_valor_calculado?: number
+        }
+        Returns: {
+          atualizado_em: string
+          calculado_em: string | null
+          criado_em: string
+          criado_por: string | null
+          destino_id: string | null
+          fornecedor_id: string
+          id: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          pagamento_id: string | null
+          parte_id: string | null
+          profissional_id: string | null
+          regra_id: string | null
+          valor_calculado: number | null
+          valor_final: number
+          valor_manual: number | null
+          vencimento: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "custos"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       login_autor_valido: { Args: { p_autor: string }; Returns: boolean }
       login_definir_desativado: {
