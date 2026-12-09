@@ -149,6 +149,8 @@ begin
   perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(1000000000000)))), 'grande demais');
   perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10)), public._t_it(v_a, to_jsonb(20)))), 'Job repetido na lista.');
   perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'null'), 'Informe a data.');
+  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'current_date + 2'),
+    'A data do pagamento não pode ser no futuro.');
   perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'current_date', '   '), 'Escolha a forma de pagamento.');
   perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'current_date', null), 'Escolha a forma de pagamento.');
   perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'current_date', 'nao-existe'), 'não está disponível para clientes');
