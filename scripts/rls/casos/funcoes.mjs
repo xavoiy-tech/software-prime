@@ -7,6 +7,8 @@
 // Sem login e todos os não listados em `executam` precisam ser recusados (42501).
 
 import { PERFIS_DO_CUSTO } from '../../../src/domain/custos'
+import { PERFIS_DO_ESTORNO } from '../../../src/domain/estorno'
+import { PERFIS_DA_EMISSAO } from '../../../src/domain/faturamento'
 import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
@@ -477,6 +479,46 @@ export const FUNCOES = [
     migracao: '20261209100000_custos_funcoes.sql',
     args: { p_parte_id: ZERO, p_valor_calculado: 1 },
     executam: PERFIS_DO_CUSTO,
+    semSucesso: true,
+  },
+  // T-86: emissão da nota ou invoice, pendência de faturamento, estorno e PDF da nota. Quem emite, registra pendência e
+  // anexa o PDF vem de PERFIS_DA_EMISSAO (src/domain/faturamento.ts); quem estorna, de PERFIS_DO_ESTORNO
+  // (src/domain/estorno.ts). Job ou nota zerados: quem pode passa da autorização e recebe "Job não encontrado." ou "Nota
+  // não encontrada." (P0001) antes de gravar; os demais recebem 42501 antes de qualquer leitura. Recusas e gravações
+  // ficam em scripts/testes-banco/faturamento.sql.
+  {
+    funcao: 'registrar_emissao',
+    migracao: '20261209110000_faturamento_funcoes.sql',
+    args: { p_job_ids: [ZERO], p_tipo: 'nf', p_numero: 'TESTE-RLS', p_emissao: '2000-01-03' },
+    executam: PERFIS_DA_EMISSAO,
+    semSucesso: true,
+  },
+  {
+    funcao: 'registrar_pendencia',
+    migracao: '20261209110000_faturamento_funcoes.sql',
+    args: { p_job_ids: [ZERO], p_tipo: 'pc' },
+    executam: PERFIS_DA_EMISSAO,
+    semSucesso: true,
+  },
+  {
+    funcao: 'resolver_pendencia',
+    migracao: '20261209110000_faturamento_funcoes.sql',
+    args: { p_job_ids: [ZERO] },
+    executam: PERFIS_DA_EMISSAO,
+    semSucesso: true,
+  },
+  {
+    funcao: 'anexar_pdf_nota',
+    migracao: '20261209110000_faturamento_funcoes.sql',
+    args: { p_nota_id: ZERO, p_pdf_path: '2000/teste-rls.pdf' },
+    executam: PERFIS_DA_EMISSAO,
+    semSucesso: true,
+  },
+  {
+    funcao: 'estornar_nota',
+    migracao: '20261209110000_faturamento_funcoes.sql',
+    args: { p_nota_id: ZERO, p_motivo: 'teste de permissão' },
+    executam: PERFIS_DO_ESTORNO,
     semSucesso: true,
   },
   {
