@@ -19,14 +19,25 @@ import type { Perfil } from '../equipe'
 import { formatarDataCurta } from '../formato'
 import {
   type LinhaDoHistoricoDePrazo,
+  MOTIVO_DA_PRORROGACAO_DE_1_DIA,
+  MOTIVO_DA_PRORROGACAO_DE_N_DIAS,
   MOTIVO_DO_CANCELAMENTO,
   motivoDaProrrogacao,
+  PREFIXO_DA_PRORROGACAO,
   rotuloDoPrazo,
   textoDoHistoricoDePrazo,
 } from './standby'
 
 export type { LinhaDoHistoricoDePrazo }
-export { MOTIVO_DO_CANCELAMENTO, motivoDaProrrogacao, rotuloDoPrazo, textoDoHistoricoDePrazo }
+export {
+  MOTIVO_DA_PRORROGACAO_DE_1_DIA,
+  MOTIVO_DA_PRORROGACAO_DE_N_DIAS,
+  MOTIVO_DO_CANCELAMENTO,
+  motivoDaProrrogacao,
+  PREFIXO_DA_PRORROGACAO,
+  rotuloDoPrazo,
+  textoDoHistoricoDePrazo,
+}
 
 // ---------------------------------------------------------------------------
 // Quem pode (R1, R2, R4, R5)
@@ -83,7 +94,10 @@ export interface PermissoesDePrazo {
   prorrogar: boolean
   /** Recusar um pedido pendente: do comercial, vale em qualquer situação do job (R6). */
   recusarPedido: boolean
-  /** Cancelar o próprio pedido pendente: da coordenação, vale em qualquer situação do job. */
+  /**
+   * Cancelar o pedido pendente: qualquer pessoa da coordenação (não só quem pediu, porque o aviso do resultado vai a
+   * toda ela); vale em qualquer situação do job.
+   */
   cancelarPedido: boolean
   /** Frase do motivo de não haver botões, quando o job não aceita mudança de prazo. */
   motivoDoBloqueio: string | null
@@ -102,7 +116,10 @@ function ehDe(lista: readonly Perfil[], perfil: Perfil | null): boolean {
   return perfil !== null && lista.includes(perfil)
 }
 
-/** O que cada perfil pode fazer com os prazos do job. Perfil nulo (visitante) não pode nada. */
+/**
+ * O que cada perfil pode fazer com os prazos do job. Perfil nulo (visitante), financeiro e executor não podem nada
+ * (e não recebem a frase do bloqueio: o banco lhes responde com a negativa de perfil).
+ */
 export function permissoesDePrazo(perfil: Perfil | null, job: SituacaoDoJobParaPrazo): PermissoesDePrazo {
   const motivoDoBloqueio = bloqueioDoJobParaPrazo(job)
   const aberto = motivoDoBloqueio === null
@@ -114,7 +131,8 @@ export function permissoesDePrazo(perfil: Perfil | null, job: SituacaoDoJobParaP
     prorrogar: aberto && ehDe(PERFIS_DO_PRAZO.prorrogar, perfil),
     recusarPedido: ehDe(PERFIS_DO_PRAZO.responder, perfil),
     cancelarPedido: ehDe(PERFIS_DO_PRAZO.pedir, perfil),
-    motivoDoBloqueio: perfil === null ? null : motivoDoBloqueio,
+    // A frase do bloqueio só interessa a quem mexeria nos prazos; financeiro, executor e visitante não a recebem.
+    motivoDoBloqueio: ehDe(PERFIS_DO_PRAZO.prorrogar, perfil) ? motivoDoBloqueio : null,
   }
 }
 
@@ -179,11 +197,16 @@ export interface PlanoDeProrrogacao {
   entrega: { de: DataISO; para: DataISO }
   /** Prazo ao cliente vazio continua vazio (`de` e `para` nulos). */
   cliente: MudancaDeUmPrazo
+  /**
+   * Dado antigo: o prazo ao cliente já estava antes do prazo de entrega. A prorrogação segue (não piora nada), mas a
+   * tela deve mostrar esta frase. Nulo quando os prazos estavam em ordem.
+   */
+  aviso: string | null
 }
 
 export type ResultadoDaProrrogacao = PlanoDeProrrogacao | { erro: string }
 
-export function dosDiasDaProrrogacaoValidos(dias: number | null): dias is number {
+export function diasDaProrrogacaoValidos(dias: number | null): dias is number {
   return (
     typeof dias === 'number' &&
     Number.isInteger(dias) &&
@@ -199,15 +222,21 @@ export function dosDiasDaProrrogacaoValidos(dias: number | null): dias is number
  */
 export function planoDeProrrogacao(entrada: EntradaDaProrrogacaoDePrazos): ResultadoDaProrrogacao {
   const { dias, prazo, prazoCliente, cal } = entrada
-  if (!dosDiasDaProrrogacaoValidos(dias)) return { erro: MSG_DIAS_DA_PRORROGACAO }
+  if (!diasDaProrrogacaoValidos(dias)) return { erro: MSG_DIAS_DA_PRORROGACAO }
   if (!prazo) return { erro: MSG_SEM_PRAZO_DE_ENTREGA }
   const entrega = { de: prazo, para: somarDiasUteis(prazo, dias, cal) }
   const cliente: MudancaDeUmPrazo = prazoCliente
     ? { de: prazoCliente, para: somarDiasUteis(prazoCliente, dias, cal) }
     : { de: null, para: null }
+  // R3 só recusa quando a prorrogação PIORA a relação (estava em ordem e deixaria de estar). Job antigo com o cliente já
+  // antes da entrega anda normalmente, com aviso, para não travar a coordenação nem o comercial. Mesma regra no SQL.
+  const estavaEmOrdem = erroDoPrazoCliente(entrega.de, cliente.de) === null
   const erro = erroDoPrazoCliente(entrega.para, cliente.para)
-  if (erro !== null) return { erro }
-  return { dias, entrega, cliente }
+  if (erro !== null && estavaEmOrdem) return { erro }
+  const aviso = estavaEmOrdem
+    ? null
+    : `${erroDoPrazoCliente(entrega.de, cliente.de)} Peça ao comercial para corrigir o prazo ao cliente.`
+  return { dias, entrega, cliente, aviso }
 }
 
 /** Prévia antes de confirmar: "Entrega 10/12 → 14/12 · Cliente 11/12 → 15/12" (sem o cliente quando vazio). */

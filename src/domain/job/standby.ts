@@ -309,9 +309,18 @@ export interface LinhaDoHistoricoDePrazo {
 /** Texto gravado em `motivo_resposta` quando quem pediu cancela o próprio pedido (T-74, D5). */
 export const MOTIVO_DO_CANCELAMENTO = 'Pedido cancelado por quem pediu.'
 
+/** Começo do motivo gravado nas duas linhas do registro de uma prorrogação (T-74, R5 e R8). */
+export const PREFIXO_DA_PRORROGACAO = 'prorrogado em '
+
+/** O motivo da prorrogação de 1 dia útil, literal para o banco (PR B): sem "(s)" nem "(eis)". */
+export const MOTIVO_DA_PRORROGACAO_DE_1_DIA = 'prorrogado em 1 dia útil'
+
+/** Com N dias: `prorrogado em N dias úteis` (N diferente de 1). Literal para o banco (PR B). */
+export const MOTIVO_DA_PRORROGACAO_DE_N_DIAS = 'prorrogado em N dias úteis'
+
 /** Motivo gravado nas duas linhas do registro de uma prorrogação (T-74, R5 e R8). */
 export function motivoDaProrrogacao(dias: number): string {
-  return `prorrogado em ${diasUteisPorExtenso(dias)}`
+  return dias === 1 ? MOTIVO_DA_PRORROGACAO_DE_1_DIA : MOTIVO_DA_PRORROGACAO_DE_N_DIAS.replace('N', String(dias))
 }
 
 function dataEHora(data: DataISO | null, hora: string | null): string {
@@ -349,7 +358,11 @@ export function textoDoHistoricoDePrazo(linha: LinhaDoHistoricoDePrazo): string 
   const inicio = cliente ? 'Prazo ao cliente alterado' : 'Prazo alterado'
   let texto = `${inicio} de ${de} para ${para} em ${quando} · ${linha.motivo}`
   if (autorizado && linha.respondidoPorNome) texto += ` · autorizado por ${linha.respondidoPorNome}`
-  if (!autorizado && linha.origem === 'manual' && linha.solicitadoPorNome) texto += ` · por ${linha.solicitadoPorNome}`
+  // A prorrogação fica sem o nome, como no exemplo da R8; a mudança direta do comercial mostra quem fez.
+  const prorrogacao = linha.motivo.startsWith(PREFIXO_DA_PRORROGACAO)
+  if (!autorizado && !prorrogacao && linha.origem === 'manual' && linha.solicitadoPorNome) {
+    texto += ` · por ${linha.solicitadoPorNome}`
+  }
   return texto
 }
 

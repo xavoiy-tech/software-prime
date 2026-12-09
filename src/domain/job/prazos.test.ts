@@ -6,6 +6,8 @@ import {
   erroDoPrazoCliente,
   erroPorPedidoPendente,
   type LinhaDoHistoricoDePrazo,
+  MOTIVO_DA_PRORROGACAO_DE_1_DIA,
+  MOTIVO_DA_PRORROGACAO_DE_N_DIAS,
   MOTIVO_DO_CANCELAMENTO,
   MSG_DIAS_DA_PRORROGACAO,
   MSG_JA_HA_PEDIDO,
@@ -111,8 +113,18 @@ describe('prorrogar N dias úteis', () => {
     expect(previa(prorrogar(2, '2026-12-10', '2026-12-11'))).toBe('Entrega 10/12 → 14/12 · Cliente 11/12 → 15/12')
   })
 
-  it('cliente que já estava antes da entrega (dado antigo) é recusado por R3', () => {
-    expect(prorrogar(2, '2026-12-10', '2026-12-09')).toHaveProperty('erro')
+  it('dado antigo (cliente já antes da entrega) anda, com aviso para pedir a correção ao comercial', () => {
+    expect(prorrogar(2, '2026-12-10', '2026-12-09')).toMatchObject({
+      entrega: { para: '2026-12-14' },
+      cliente: { para: '2026-12-11' },
+      aviso:
+        'O prazo ao cliente (09/12) não pode ser anterior ao prazo de entrega (10/12). Peça ao comercial para corrigir o prazo ao cliente.',
+    })
+  })
+
+  it('prazos em ordem não têm aviso', () => {
+    expect(prorrogar(2, '2026-12-10', '2026-12-11')).toMatchObject({ aviso: null })
+    expect(prorrogar(2, '2026-12-10', null)).toMatchObject({ aviso: null })
   })
 })
 
@@ -240,6 +252,15 @@ describe('permissões por perfil e situação', () => {
       expect(permissoesDePrazo(perfil, job).motivoDoBloqueio).toBe(frase)
     }
     expect(bloqueioDoJobParaPrazo(job)).toBe(frase)
+  })
+
+  it('financeiro, executor e visitante não recebem a frase do bloqueio, nem com o job parado', () => {
+    const parado = { ...aberto, emStandBy: true }
+    for (const perfil of ['financeiro', 'executor', null] as const) {
+      expect(permissoesDePrazo(perfil, parado).motivoDoBloqueio).toBeNull()
+      expect(permissoesDePrazo(perfil, { ...aberto, cancelado: true }).motivoDoBloqueio).toBeNull()
+      expect(mudancas(perfil, parado)).toEqual(nada)
+    }
   })
 
   it('stand by: a frase manda tirar do stand by', () => {
@@ -384,6 +405,20 @@ describe('textos do registro', () => {
     ).toBe('Pedido de alteração do prazo ao cliente para 15/12 cancelado por Fernanda em 09/12')
   })
 
+  it('a prorrogação nunca leva o nome, mesmo que a tela o passe (R8)', () => {
+    const linha: LinhaDoHistoricoDePrazo = {
+      ...base,
+      situacao: 'aplicado',
+      origem: 'manual',
+      respondidoPorNome: null,
+      solicitadoPorNome: 'Leonardo',
+      motivo: motivoDaProrrogacao(2),
+    }
+    expect(textoDoHistoricoDePrazo(linha)).toBe(
+      'Prazo ao cliente alterado de 10/12 para 15/12 em 08/12 · prorrogado em 2 dias úteis',
+    )
+  })
+
   it('mudança direta do comercial (aplicada, manual)', () => {
     const direta = { ...base, situacao: 'aplicado' as const, origem: 'manual' as const, respondidoPorNome: null }
     expect(textoDoHistoricoDePrazo(direta)).toBe(
@@ -413,6 +448,10 @@ describe('textos do registro', () => {
       textoDoHistoricoDePrazo({ ...entrega, campo: 'cliente', deData: '2026-12-11', paraData: '2026-12-15' }),
     ).toBe('Prazo ao cliente alterado de 11/12 para 15/12 em 09/12 · prorrogado em 2 dias úteis')
     expect(motivoDaProrrogacao(1)).toBe('prorrogado em 1 dia útil')
+    expect(MOTIVO_DA_PRORROGACAO_DE_1_DIA).toBe('prorrogado em 1 dia útil')
+    expect(MOTIVO_DA_PRORROGACAO_DE_N_DIAS).toBe('prorrogado em N dias úteis')
+    expect(motivoDaProrrogacao(2)).toBe('prorrogado em 2 dias úteis')
+    expect(motivoDaProrrogacao(120)).toBe('prorrogado em 120 dias úteis')
     expect(motivoDaProrrogacao(30)).toBe('prorrogado em 30 dias úteis')
   })
 
