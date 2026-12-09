@@ -1,14 +1,14 @@
-import { NavLink } from 'react-router'
-import { Sino } from '@/app/avisos/Sino'
+import { useCallback, useRef, useState } from 'react'
+import { BarraLateral, FaixaEstreita } from '@/app/menu/BarraLateral'
 import { TelaAtual } from '@/app/TelaAtual'
-import { Botao, SeletorTema } from '@/app/ui'
-import { AvisoDeBloqueio, FaixaVerComo, SeletorVerComo } from '@/app/VerComo'
+import { AvisoDeBloqueio, FaixaVerComo } from '@/app/VerComo'
 import { contarFollowUpsVencidos } from '@/domain/clientes'
 import { hoje } from '@/domain/diasUteis'
-import { abasDoPerfil } from '@/domain/menu'
-import { podeUsarVerComo } from '@/domain/verComo'
+import { menuLateral } from '@/domain/menuLateral'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
+import { guardarMenuRecolhido, menuEstaRecolhido } from '@/lib/menuRecolhido'
+import { useTelaEstreita } from '@/lib/useTelaEstreita'
 
 /** Número na aba Clientes. Só monta para quem tem a aba; sem a leitura, ou com zero, não aparece. */
 function ContadorDeFollowUp() {
@@ -22,43 +22,63 @@ function ContadorDeFollowUp() {
   )
 }
 
-export function Shell() {
-  const { pessoa, eu, verComo, sair } = useAuth()
-  const abas = abasDoPerfil(pessoa?.perfil)
+/** Casca da página (T-134): barra lateral à esquerda e, ao lado, a faixa do "Ver como" e o conteúdo. */
+function Casca() {
+  const { pessoa, eu, verComo } = useAuth()
+  const grupos = menuLateral(pessoa?.perfil)
+  const estreita = useTelaEstreita()
+  // A preferência é de quem está de fato no teclado (`eu`), não da pessoa vista no "Ver como" (T-102)
+  const [recolhida, setRecolhida] = useState(() => (eu ? menuEstaRecolhido(eu.id) : false))
+  const [gaveta, setGaveta] = useState(false)
+  const botaoMenuRef = useRef<HTMLButtonElement>(null)
+  const botaoFecharRef = useRef<HTMLButtonElement>(null)
+  const gavetaAberta = estreita && gaveta
+
+  function alternar() {
+    const novo = !recolhida
+    setRecolhida(novo)
+    if (eu) guardarMenuRecolhido(eu.id, novo)
+  }
+
+  const fechar = useCallback(() => {
+    setGaveta(false)
+    botaoMenuRef.current?.focus()
+  }, [])
 
   return (
-    <>
+    <div className={estreita ? 'casca casca-estreita' : 'casca'}>
+      <a href="#conteudo" className="pular-conteudo">
+        Ir para o conteúdo
+      </a>
       <AvisoDeBloqueio />
-      {verComo && <FaixaVerComo nome={verComo.nome} />}
-      <header className="topo">
-        <img src="/logo.png" alt="Prime Translations" className="topo-logo" />
-        <nav className="abas">
-          {abas.map((a) => (
-            <NavLink key={a.rota} to={a.rota} end={a.rota === '/'}>
-              {a.nome}
-              {a.rota === '/clientes' && <ContadorDeFollowUp />}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="quem">
-          <SeletorTema />
-          {/* "Ver como": só quem é coordenação de verdade, mesmo vendo como outra pessoa (T-102) */}
-          {podeUsarVerComo(eu?.perfil) && <SeletorVerComo />}
-          {/* Sem `key` o sino guardaria a janela aberta da outra pessoa ao trocar */}
-          {pessoa && <Sino key={pessoa.id} pessoa={pessoa} verComo={verComo !== null} />}
-          {/* Gestão de logins: só coordenação (pelo perfil visto, como a rota); não é aba (T-19) */}
-          {pessoa?.perfil === 'coordenacao' && <NavLink to="/acessos">Acessos</NavLink>}
-          <span>{pessoa?.nome}</span>
-          <Botao tamanho="pequeno" onClick={sair}>
-            Sair
-          </Botao>
-        </div>
-      </header>
-      <main className="conteudo">
-        <TelaAtual />
-      </main>
-    </>
+      {(!estreita || gavetaAberta) && (
+        <BarraLateral
+          grupos={grupos}
+          recolhida={recolhida}
+          gaveta={gavetaAberta}
+          aoAlternar={alternar}
+          aoFechar={fechar}
+          numeroDoItem={(rota) => (rota === '/clientes' ? <ContadorDeFollowUp /> : null)}
+          botaoFecharRef={botaoFecharRef}
+        />
+      )}
+      <div className="casca-coluna">
+        {estreita && (
+          <FaixaEstreita aberta={gavetaAberta} aoAbrir={() => setGaveta(true)} botaoMenuRef={botaoMenuRef} />
+        )}
+        {verComo && <FaixaVerComo nome={verComo.nome} />}
+        <main className="conteudo" id="conteudo" tabIndex={-1}>
+          <TelaAtual />
+        </main>
+      </div>
+    </div>
   )
+}
+
+export function Shell() {
+  const { eu } = useAuth()
+  // Trocar de pessoa no mesmo navegador recomeça com a preferência dela
+  return <Casca key={eu?.id ?? 'sem-pessoa'} />
 }
 
 export function EmConstrucao({ titulo }: { titulo: string }) {

@@ -470,36 +470,7 @@ textarea[aria-invalid="true"] {
   justify-self: center;
 }
 
-/* Estrutura */
-.topo {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 10px 24px;
-  background: var(--soft);
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-.topo-logo {
-  height: 36px;
-}
-.abas {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  flex: 1;
-}
-.abas a {
-  padding: 8px 12px;
-  border-radius: 10px;
-  color: var(--mut);
-  text-decoration: none;
-  font-weight: 600;
-}
-.abas a.active {
-  background: var(--bg);
-  color: var(--brand2);
-}
+/* Estrutura: a casca com a barra lateral está em src/app/menu/menu.css (T-134) */
 /* Número na aba (follow-ups vencidos): tamanho de etiqueta */
 .aba-numero {
   display: inline-block;
@@ -513,21 +484,6 @@ textarea[aria-invalid="true"] {
   font-weight: 700;
   line-height: 1.5;
   text-align: center;
-}
-.quem {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.quem a {
-  color: var(--mut);
-  text-decoration: none;
-  font-weight: 600;
-}
-.quem a:hover,
-.quem a.active {
-  color: var(--brand2);
 }
 /* "Ver como" (T-102): faixa amarela fixa no alto, como no protótipo (vcbar), e o seletor compacto */
 .faixa-ver-como {

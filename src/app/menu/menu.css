@@ -1,0 +1,273 @@
+/* Casca da página e barra lateral (T-134). Só cores das variáveis de src/styles.css (claro e escuro). */
+
+.casca {
+  display: flex;
+  min-height: 100vh;
+}
+.casca-coluna {
+  flex: 1;
+  min-width: 0;
+}
+.conteudo:focus {
+  outline: none;
+}
+
+/* "Ir para o conteúdo": só aparece quando recebe o foco pelo teclado */
+.pular-conteudo {
+  position: absolute;
+  left: 8px;
+  top: -100px;
+  z-index: 200;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.pular-conteudo:focus {
+  top: 8px;
+}
+
+/* Barra */
+.barra {
+  flex: none;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 248px;
+  height: 100vh;
+  padding: 12px;
+  background: var(--soft);
+  border-right: 1px solid var(--line);
+}
+.barra.recolhida {
+  width: 68px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .barra:not(.gaveta) {
+    transition: width 0.15s ease;
+  }
+}
+
+.barra-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+.barra-logo img {
+  display: block;
+  height: 36px;
+}
+/* Recolhida: só a marca (o início do logo) e o botão embaixo dela */
+.barra.recolhida .barra-topo {
+  flex-direction: column;
+  height: auto;
+  padding-top: 4px;
+}
+.barra.recolhida .barra-logo {
+  width: 28px;
+  overflow: hidden;
+}
+
+.barra-icone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 40px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+}
+.barra-icone:hover {
+  color: var(--brand2);
+  background: var(--bg);
+}
+
+.barra-menu {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.barra-grupo + .barra-grupo {
+  margin-top: 12px;
+}
+.barra-grupo-titulo {
+  margin: 0 0 4px;
+  padding: 0 12px;
+  color: var(--mut);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.barra-lista {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.barra-lista .barra-lista {
+  margin: 2px 0 2px 20px;
+}
+
+.barra-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mut);
+  font:
+    600 16px Manrope,
+    sans-serif;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.barra-item svg {
+  flex: none;
+}
+.barra-item:hover {
+  color: var(--brand2);
+}
+.barra-item.active {
+  background: var(--bg);
+  color: var(--brand2);
+}
+.barra-rotulo {
+  flex: 1;
+  min-width: 0;
+}
+.barra-item .aba-numero {
+  margin-left: auto;
+}
+
+/* Recolhida: só ícones, centralizados; o número de Clientes fica no canto do ícone */
+.barra.recolhida .barra-item {
+  justify-content: center;
+  padding: 8px 0;
+}
+.barra.recolhida .barra-item .aba-numero {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  margin: 0;
+  min-width: 18px;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* Rodapé: avisos, aparência, "Ver como", nome, Acessos e Sair */
+.barra-rodape {
+  display: grid;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.barra-acoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.barra.recolhida .barra-acoes {
+  justify-content: center;
+}
+.barra .seletor-tema {
+  min-width: 0;
+}
+.barra select.ver-como {
+  width: 100%;
+  max-width: none;
+}
+.barra-pessoa {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 12px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.barra.recolhida .barra-pessoa {
+  justify-content: center;
+  padding: 4px 0;
+}
+.barra-iniciais {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.barra-nome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Celular (até 900 px): faixa fina no alto e a barra como gaveta por cima do conteúdo */
+.faixa-estreita {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 12px;
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+}
+.faixa-estreita-logo {
+  height: 32px;
+}
+.faixa-estreita .sino {
+  margin-left: auto;
+}
+.barra-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--sombra);
+}
+.barra.gaveta {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  width: min(300px, 86vw);
+  height: 100dvh;
+}
+.casca-estreita {
+  display: block;
+}
+.casca-estreita .faixa-ver-como {
+  top: 52px;
+  padding: 8px 12px;
+}
+.casca-estreita .conteudo {
+  padding: 16px 12px;
+}
