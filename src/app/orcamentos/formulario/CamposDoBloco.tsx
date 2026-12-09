@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { Botao, CaixaMarcar, CampoSelecao, CampoTexto } from '@/app/ui'
-import { Rotulado } from '@/app/ui/Campos'
+import { type Largura, Rotulado } from '@/app/ui/Campos'
 import { lerInteiro } from '@/domain/clientes'
 import { formatarDecimalBR } from '@/domain/dinheiro'
 import { palavrasDoBlocoPorArquivo } from '@/domain/orcamento/arquivosDoItem'
@@ -65,6 +65,8 @@ export function CampoNumero({
   readOnly?: boolean
   'data-campo'?: string
   'aria-label'?: string
+  'aria-describedby'?: string
+  largura?: Largura
 }) {
   return (
     <CampoTexto
@@ -243,15 +245,14 @@ function Destinos({ n, filhos, destinosDoPrincipal }: { n: number; filhos: numbe
             )}
             {k === 0 &&
               filhos.map((j) => (
-                <input
+                <span
                   key={estado.orc.itens[j].id}
-                  className="orc-somente"
-                  readOnly
-                  tabIndex={-1}
-                  value={destinosDoPrincipal || '—'}
+                  className="orc-somente orc-destino-copia"
                   title="Os idiomas de origem vão todos para o mesmo destino"
-                  aria-label="Destino do outro idioma de origem"
-                />
+                >
+                  <span className="so-leitor">Destino do outro idioma de origem: </span>
+                  {destinosDoPrincipal || '—'}
+                </span>
               ))}
           </span>
         ))}
@@ -306,6 +307,7 @@ export function CamposDePalavras({ n }: { n: number }) {
         <CampoNumero
           key={itens[k].id}
           rotulo={`${rotulo(k)} · ${nome(k)}`}
+          largura="dupla"
           valor={itens[k].palavras}
           aoMudar={(palavras) => alterarItem(k, { palavras })}
           {...dadosDaSoma(k)}
@@ -316,6 +318,7 @@ export function CamposDePalavras({ n }: { n: number }) {
         <CampoTexto
           key={`l${itens[k].id}`}
           rotulo={`Laudas (cliente) · ${nome(k)}`}
+          largura="dupla"
           className="num orc-somente"
           readOnly
           tabIndex={-1}
@@ -567,6 +570,7 @@ export function CampoDaFormatacao({ n }: { n: number }) {
     <>
       <CampoSelecao
         rotulo="Formatação *"
+        largura="dupla"
         opcoes={[{ valor: '', rotulo: '' }, ...opcoes]}
         value={it.formatacao ?? ''}
         onChange={(e) => {

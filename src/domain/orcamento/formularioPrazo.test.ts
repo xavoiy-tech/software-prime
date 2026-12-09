@@ -13,13 +13,16 @@ import {
   digitarDiasDoPrazo,
   escolherTipoDePrazo,
   itensParaPrazo,
+  prazoManualPorFornecedor,
   sincronizarPrazo,
   situacaoDoPrazo,
   textoDoCampoDeDias,
   usarSugestaoDoPrazo,
 } from './formularioPrazo'
-import { type CotacaoGravavel, type ItemGravavel, novoItemGravavel, novoOrcamento } from './gravacao'
+import { type CotacaoGravavel, type ItemGravavel, itemDoDominio, novoItemGravavel, novoOrcamento } from './gravacao'
 import type { Servico } from './item'
+import { aplicarHeranca } from './item'
+import { etapasVisiveis, ORDEM_DOS_VALORES, ordemDoPrazo } from './revelacao'
 
 // Padrões de docs/14 §4.13 (só no teste: em produção vêm de configuracao_empresa).
 const P: ParametrosPrazo = {
@@ -646,5 +649,48 @@ describe('configuração inválida', () => {
     const e = comTipo([traducao('a')], 'ideal')
     expect(sincronizarPrazo(e, ruim)).toBe(e)
     expect(() => situacaoDoPrazo(e.orc, ruim)).toThrow(RangeError)
+  })
+})
+
+describe('Tipo de prazo depois dos Valores só com tradutor externo (T-135)', () => {
+  /** Como a janela decide a ordem: a sugestão manual do prazo vira `prazoDepoisDosValores`. */
+  function ordem(itens: ItemGravavel[]) {
+    const e = estado(itens)
+    const manual = prazoManualPorFornecedor(e.orc, contexto())
+    const etapas = etapasVisiveis(e, aplicarHeranca(itens.map((it) => itemDoDominio(it))), catalogo, {
+      sugestaoManual: manual,
+    })
+    return { manual, etapas }
+  }
+
+  it('idioma interno (inglês para português): Tipo de prazo antes dos Valores', () => {
+    const { manual, etapas } = ordem([traducao('a')])
+    expect(manual).toBe(false)
+    expect(etapas.prazoDepoisDosValores).toBe(false)
+    expect(ordemDoPrazo(etapas.prazoDepoisDosValores)).toBeLessThan(ORDEM_DOS_VALORES)
+  })
+
+  it('idioma de tradutor externo: Valores antes do Tipo de prazo', () => {
+    const { manual, etapas } = ordem([japones('a', null)])
+    expect(manual).toBe(true)
+    expect(etapas.prazoDepoisDosValores).toBe(true)
+    expect(ordemDoPrazo(etapas.prazoDepoisDosValores)).toBeGreaterThan(ORDEM_DOS_VALORES)
+  })
+
+  it('um item externo entre vários já troca a ordem', () => {
+    expect(ordem([traducao('a'), japones('b', 5)]).etapas.prazoDepoisDosValores).toBe(true)
+  })
+
+  it('Interpretação com idioma externo não troca a ordem', () => {
+    const base = bloco('i', 'interpretacao')
+    const interp = { ...base, idiomaOrigem: 'pt', destinos: [{ ...base.destinos[0], idioma: 'ja' }] }
+    expect(ordem([interp]).manual).toBe(false)
+    expect(ordem([interp]).etapas.prazoDepoisDosValores).toBe(false)
+  })
+
+  it('trocar o destino de inglês para japonês e voltar só muda a ordem: o prazo não depende dela', () => {
+    expect(ordem([traducao('a')]).etapas.prazoDepoisDosValores).toBe(false)
+    expect(ordem([japones('a', null)]).etapas.prazoDepoisDosValores).toBe(true)
+    expect(ordem([traducao('a')]).etapas.prazoDepoisDosValores).toBe(false)
   })
 })

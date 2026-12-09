@@ -95,6 +95,7 @@ function ValorAoCliente({
 export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: LinhaDaTela }) {
   const { estado, alterar, calculo, cadastros, somenteLeitura, registrarCampo } = useFormularioOrcamento()
   const { externos } = useFornecedoresDoOrcamento()
+  const idUnidade = useId()
   const it = estado.orc.itens[n]
   const d = it?.destinos[k]
   if (!it || !d) return null
@@ -122,8 +123,8 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
       {interpretacao && <Interpretes n={n} k={k} />}
       <div className="orc-linha orc-cotacao-campos">
         {!interpretacao && (
-          <>
-            <div className="orc-foco orc-longo">
+          <div className="orc-cotacao-grupo">
+            <div className="orc-foco">
               <Autocompletar
                 rotulo="Fornecedor"
                 opcoes={fornecedoresDoAlvo(externos, it, k, c?.fornecedorId ?? null)}
@@ -148,34 +149,39 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
             <div className="orc-cotacao-prazo">
               <CampoNumero
                 rotulo="Prazo do fornecedor"
+                aria-describedby={idUnidade}
                 valor={c?.fornecedorPrazoDu ?? null}
                 aoMudar={(dias) => alterar((e, ctx) => mudarPrazoDoFornecedor(e, n, k, dias, ctx))}
               />
-              <span className="orc-unidade">dias úteis</span>
+              <span className="orc-unidade" id={idUnidade}>
+                dias úteis
+              </span>
             </div>
-          </>
+          </div>
         )}
-        <CampoSelecao
-          rotulo="Moeda do fornecedor"
-          opcoes={OPCOES_MOEDA}
-          value={moedaDoFornecedor}
-          onChange={(e) => {
-            const nova = e.target.value as Moeda
-            alterar((x, ctx) => mudarMoedaDoFornecedor(x, n, k, nova, ctx))
-          }}
-        />
-        {texto.mesmaMoeda && (
-          <CampoPorcentagem
-            rotulo="Acréscimo"
-            pct={c?.acrescimoPct ?? texto.acrescimoEfetivo}
-            aoMudar={(pct) => alterar((e, ctx) => mudarAcrescimo(e, n, k, pct, ctx))}
+        <div className="orc-cotacao-grupo">
+          <CampoSelecao
+            rotulo="Moeda do fornecedor"
+            opcoes={OPCOES_MOEDA}
+            value={moedaDoFornecedor}
+            onChange={(e) => {
+              const nova = e.target.value as Moeda
+              alterar((x, ctx) => mudarMoedaDoFornecedor(x, n, k, nova, ctx))
+            }}
           />
-        )}
-        <ValorAoCliente
-          rotulo={`Valor ao cliente (${simboloMoeda(moeda)})`}
-          centavos={texto.valorAoCliente}
-          aoAplicar={(centavos) => alterar((e, ctx) => definirValorAoCliente(e, n, k, centavos, ctx))}
-        />
+          {texto.mesmaMoeda && (
+            <CampoPorcentagem
+              rotulo="Acréscimo"
+              pct={c?.acrescimoPct ?? texto.acrescimoEfetivo}
+              aoMudar={(pct) => alterar((e, ctx) => mudarAcrescimo(e, n, k, pct, ctx))}
+            />
+          )}
+          <ValorAoCliente
+            rotulo={`Valor ao cliente (${simboloMoeda(moeda)})`}
+            centavos={texto.valorAoCliente}
+            aoAplicar={(centavos) => alterar((e, ctx) => definirValorAoCliente(e, n, k, centavos, ctx))}
+          />
+        </div>
       </div>
       {aviso && !interpretacao && <p className="nota">{aviso}</p>}
       {texto.totalDosInterpretes && <p className="nota">{texto.totalDosInterpretes}</p>}
@@ -194,7 +200,8 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
             ))}
           </span>
         )}
-        <b className="orc-cotacao-total" title="Subtotal">
+        <b className="orc-cotacao-total">
+          <span className="so-leitor">Subtotal: </span>
           {formatarDinheiro(linha.subtotal, linha.moeda)}
         </b>
       </div>

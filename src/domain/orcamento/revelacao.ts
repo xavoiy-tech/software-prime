@@ -104,6 +104,12 @@ export function etapasVisiveis(
   return { servicos: cliente, blocos: cliente, prazo: completos, valores: prazo, prazoDepoisDosValores, espera }
 }
 
+/** Posição visual das seções finais: Valores fica sempre em 1; o Tipo de prazo, antes (0) ou depois (2) deles. */
+export const ORDEM_DOS_VALORES = 1
+export function ordemDoPrazo(prazoDepoisDosValores: boolean): number {
+  return prazoDepoisDosValores ? ORDEM_DOS_VALORES + 1 : ORDEM_DOS_VALORES - 1
+}
+
 /** Grupos do bloco `n`, na ordem da tela, e se cada um é obrigatório e está vazio. */
 function gruposDoItem(
   gravaveis: readonly ItemGravavel[],

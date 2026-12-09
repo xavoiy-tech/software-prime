@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Autocompletar, CampoSelecao } from '@/app/ui'
 import { ROTULO_TIPO_CLIENTE, TIPOS_CLIENTE } from '@/domain/clientes'
 import { formatarData } from '@/domain/formato'
@@ -22,7 +22,6 @@ const semAcao = <T,>(estado: T) => ({ estado, aviso: null })
  */
 export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
   const { estado, alterar, cadastros, registrarCampo } = useFormularioOrcamento()
-  const idCriadoEm = useId()
   const { clientes, consultores, pessoas, eu } = cadastros
   const cliente = clienteDoEstado(estado, clientes)
   const tipo = tipoDoCliente(estado, clientes)
@@ -107,12 +106,8 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
         />
         {/* Campo fechado: não recebe foco nem edição (T-135). */}
         <div className="campo">
-          <span className="campo-rotulo" id={idCriadoEm}>
-            Criado em
-          </span>
-          <output className="orc-somente" aria-labelledby={idCriadoEm}>
-            {formatarData(estado.orc.recebidoEm)}
-          </output>
+          <span className="campo-rotulo">Criado em</span>
+          <span className="orc-somente">{formatarData(estado.orc.recebidoEm)}</span>
         </div>
       </div>
 

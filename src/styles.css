@@ -836,11 +836,21 @@ select.ver-como {
   margin-bottom: 3px;
 }
 
+/* Tipo de prazo e Valores: a ordem visual muda sem tirar a seção do lugar na árvore (T-135). */
+.orc-secoes {
+  display: grid;
+  gap: 14px;
+}
+.orc-secoes > div:empty {
+  display: none;
+}
+
 /* Orçamento: caixas com a largura do que se escreve nelas, lado a lado, quebrando só se faltar largura (T-135).
    Só o formulário do orçamento usa estas classes; .grade-form e .campo seguem iguais nas outras telas. */
 .orc-grade {
   --orc-curto: 9rem;
   --orc-medio: 13rem;
+  --orc-largo: 17rem;
   --orc-longo: 22rem;
   display: flex;
   flex-wrap: wrap;
@@ -853,6 +863,10 @@ select.ver-como {
 }
 .orc-grade > .campo:has(> input.num) {
   flex-basis: var(--orc-curto);
+}
+.orc-grade > .campo.w2:has(> input),
+.orc-grade > .campo.w2:has(> select) {
+  flex-basis: var(--orc-largo);
 }
 .orc-grade > .orc-longo {
   flex: 1 1 var(--orc-medio);
@@ -877,9 +891,14 @@ select.ver-como {
   flex-wrap: wrap;
 }
 .orc-grade .orc-idiomas select,
-.orc-grade .orc-idiomas input.orc-somente {
+.orc-grade .orc-idiomas .orc-destino-copia {
   width: var(--orc-medio);
   max-width: 100%;
+}
+/* Lista dos destinos do outro idioma de origem: cresce em altura em vez de cortar o texto. */
+.orc-grade .orc-idiomas .orc-destino-copia {
+  height: auto;
+  overflow-wrap: anywhere;
 }
 .orc-botoes {
   display: flex;
@@ -1053,20 +1072,28 @@ select.ver-como {
 .orc-cotacao-campos {
   align-items: flex-end;
 }
-.orc-cotacao-campos > .orc-foco {
+/* Dois grupos: se faltar largura, o segundo (moeda, acréscimo, valor ao cliente) desce inteiro, sem deixar um
+   campo sozinho na linha de baixo. */
+.orc-cotacao-grupo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 14px;
+}
+.orc-cotacao-grupo > .orc-foco {
   display: block;
   flex: 1 1 13rem;
   min-width: min(100%, 11rem);
   max-width: 20rem;
 }
-.orc-cotacao-campos > .campo {
+.orc-cotacao-grupo > .campo {
   flex: 0 1 9.5rem;
   min-width: min(100%, 7rem);
 }
-.orc-cotacao-campos > .campo:has(> select) {
+.orc-cotacao-grupo > .campo:has(> select) {
   flex-basis: 11rem;
 }
-.orc-cotacao-campos > .campo:has(> .orc-com-sufixo) {
+.orc-cotacao-grupo > .campo:has(> .orc-com-sufixo) {
   flex-basis: 7rem;
 }
 .orc-cotacao-prazo {

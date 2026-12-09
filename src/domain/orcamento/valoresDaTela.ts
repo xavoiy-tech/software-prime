@@ -490,8 +490,6 @@ export interface ContextoDaCotacao {
 }
 
 export interface TextoDaCotacao {
-  /** "Pode deixar em branco: …" (sem valor do fornecedor). */
-  semValor: string | null
   /** "Nosso valor em cima: R$ x". */
   nossoValor: string | null
   /** Moedas diferentes: o valor ao cliente é digitado à mão. */
@@ -534,10 +532,6 @@ export function textoDaCotacao(
   const info =
     interpretacao || !c ? null : infoFornecedor(c.fornecedorPrazoDu, estado.orc.prazo, ctx.hoje, ctx.calendario)
   return {
-    semValor:
-      fornecedor === null
-        ? 'Pode deixar em branco: o orçamento é salvo como aguardando fornecedor e você preenche quando ele responder.'
-        : null,
     nossoValor: emCima === null ? null : `Nosso valor em cima: ${dinheiro(emCima, moeda)}`,
     moedasDiferentes: mesmaMoeda
       ? null
