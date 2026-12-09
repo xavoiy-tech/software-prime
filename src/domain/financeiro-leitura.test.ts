@@ -8,6 +8,7 @@ import {
   MoedaDiferenteDoJob,
   notaDoJob,
   pagamentosDoJob,
+  valoresDosRecebimentos,
 } from './financeiro-leitura'
 
 const cal = criarCalendario()
@@ -81,6 +82,21 @@ describe('pagamentosDoJob', () => {
   })
 
   it('sem recebimentos: lista vazia', () => expect(pagamentosDoJob([], 'BRL')).toEqual([]))
+})
+
+describe('valoresDosRecebimentos', () => {
+  it('só os em vigor, cada um na moeda da própria linha (a conferência com o job é de quem monta)', () => {
+    expect(
+      valoresDosRecebimentos([
+        receb({ valor: '400.50', moeda: 'BRL' }),
+        receb({ id: 'r2', valor: 10, moeda: 'USD' }),
+        receb({ id: 'r3', valor: 999, estornado_em: '2026-12-02T00:00:00Z' }),
+      ]),
+    ).toEqual([
+      { centavos: 40050, moeda: 'BRL' },
+      { centavos: 1000, moeda: 'USD' },
+    ])
+  })
 })
 
 describe('notaDoJob', () => {

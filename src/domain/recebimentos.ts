@@ -317,15 +317,22 @@ export interface EntradaDoAvisoNoRecebimento {
   clientePessoaFisica: boolean
   /** O job já tem nota ou invoice em vigor. */
   notaEmitida: boolean
+  /** O job já recebeu algum aviso `faturar` (lido ou não): a liberação e o recebimento não avisam duas vezes. */
+  jaTemAviso: boolean
+  /** O valor do job é zero (ou não está gravado): não há nota a emitir. */
+  valorZero: boolean
 }
 
 /**
  * R7. Empresa que paga adiantado, com nota ou invoice: ao registrar o recebimento sem nota emitida, o comercial é
  * avisado para emitir (docs/12 §5 bug 21: o aviso sai da entrega e vai para o recebimento). Sem aviso: pessoa física,
- * "sem emissão", cliente fora do adiantado (o aviso dele sai na liberação, T-84) e nota já emitida.
+ * "sem emissão", valor zero, cliente fora do adiantado (o aviso dele sai na liberação, T-84), nota já emitida e job
+ * que já tem aviso `faturar` (mesma regra de `avisoNaLiberacao`, docs/14 §13: pagar em duas parcelas, ou estornar e
+ * pagar de novo, avisa uma vez só). O banco aplica a mesma regra em `registrar_recebimentos`.
  */
 export function avisoNoRecebimento(e: EntradaDoAvisoNoRecebimento): string | null {
-  if (e.modo !== 'antecipado' || e.clientePessoaFisica || e.documentoFiscal === 'sem' || e.notaEmitida) return null
+  if (e.modo !== 'antecipado' || e.clientePessoaFisica || e.documentoFiscal === 'sem') return null
+  if (e.notaEmitida || e.jaTemAviso || e.valorZero) return null
   return e.documentoFiscal === 'invoice' ? AVISOS_DO_RECEBIMENTO.invoice : AVISOS_DO_RECEBIMENTO.notaFiscal
 }
 
@@ -350,6 +357,58 @@ export function montarJobFinanceiroSeguro(entrada: EntradaJobFinanceiro): { ok: 
   } catch (e) {
     return { erro: e instanceof MoedaDiferenteDoJob ? e.message : MSG_RECEBIMENTO_COM_ERRO }
   }
+}
+
+/**
+ * A condição de cobrança do job: o modo e o "fora o mês" são os do cadastro da condição (sem cadastro, "nota"); os dias
+ * são os congelados no orçamento do job, ou os do cadastro. Mesma regra de `jobFinanceiroDoArquivo` (arquivo.ts).
+ */
+export function condicaoDoJob(
+  codigo: string | null,
+  diasDoJob: number | null,
+  condicoes: ReadonlyMap<string, CondicaoCobranca>,
+): CondicaoCobranca {
+  const condicao = codigo ? condicoes.get(codigo) : undefined
+  return {
+    modo: condicao?.modo ?? 'nota',
+    dias: diasDoJob ?? condicao?.dias ?? null,
+    foraOMes: condicao?.foraOMes ?? false,
+  }
+}
+
+export interface EntradaJobDoReceber extends EntradaJobFinanceiro {
+  id: string
+  clienteId: string
+  /** Nota ou invoice em vigor do job; nulo = sem nota. */
+  notaId: string | null
+  /** Todas as linhas de `recebimentos` do job (o recebido é do JOB, não da nota: T-86, revisão da parte B). */
+  recebimentos: readonly (LinhaRecebimento & { data: DataISO })[]
+}
+
+/**
+ * R8. O job como as listas do financeiro o leem, ou o erro só dele. O recebido sai de todos os recebimentos em vigor do
+ * job, mesmo os que apontam para uma nota estornada (a nota nova do job não zera o que já foi pago).
+ */
+export function montarJobDoReceber(e: EntradaJobDoReceber): { ok: JobDoReceber } | { erro: string } {
+  const { id, clienteId, notaId, ...entrada } = e
+  const r = montarJobFinanceiroSeguro(entrada)
+  if ('erro' in r) return r
+  return { ok: { ...r.ok, id, clienteId, notaId, ultimoRecebimentoEm: dataDoUltimoRecebimento(e.recebimentos) } }
+}
+
+/** R8. Em lote: os jobs que montaram vão para as listas e os indicadores; os com dado errado ficam à parte, com o erro. */
+export function separarJobsDoReceber(entradas: readonly EntradaJobDoReceber[]): {
+  jobs: JobDoReceber[]
+  comErro: { id: string; erro: string }[]
+} {
+  const jobs: JobDoReceber[] = []
+  const comErro: { id: string; erro: string }[] = []
+  for (const e of entradas) {
+    const r = montarJobDoReceber(e)
+    if ('erro' in r) comErro.push({ id: e.id, erro: r.erro })
+    else jobs.push(r.ok)
+  }
+  return { jobs, comErro }
 }
 
 /** Data do último recebimento em vigor (a mais recente); nulo sem recebimento. Base de "Pagos" e "Pago em". */

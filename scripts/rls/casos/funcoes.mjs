@@ -15,6 +15,7 @@ import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
 import { chavesDeValor } from '../../../src/domain/job/minhasTarefas'
 import { PERFIS_DO_STANDBY } from '../../../src/domain/job/standby'
 import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
+import { PERFIS_DO_RECEBIMENTO } from '../../../src/domain/recebimentos'
 import { PERFIS_DO_TRABALHO } from '../../../src/domain/trabalho'
 
 const C = ['coordenacao']
@@ -519,6 +520,24 @@ export const FUNCOES = [
     migracao: '20261209110000_faturamento_funcoes.sql',
     args: { p_nota_id: ZERO, p_motivo: 'teste de permissão' },
     executam: PERFIS_DO_ESTORNO,
+    semSucesso: true,
+  },
+  // T-87: recebimento do cliente e estorno. Quem pode vem de PERFIS_DO_RECEBIMENTO (src/domain/recebimentos.ts). Job ou
+  // recebimento zerados: quem pode passa da autorização e recebe "Job não encontrado." ou "Recebimento não encontrado."
+  // (P0001) antes de gravar; os demais recebem 42501 antes de qualquer leitura. Recusas e gravações ficam em
+  // scripts/testes-banco/recebimentos.sql.
+  {
+    funcao: 'registrar_recebimentos',
+    migracao: '20261209150000_recebimentos_funcoes.sql',
+    args: { p_itens: [{ job_id: ZERO, valor: 1 }], p_data: '2000-01-03', p_forma: 'boleto' },
+    executam: PERFIS_DO_RECEBIMENTO,
+    semSucesso: true,
+  },
+  {
+    funcao: 'estornar_recebimento',
+    migracao: '20261209150000_recebimentos_funcoes.sql',
+    args: { p_id: ZERO, p_motivo: 'teste de permissão' },
+    executam: PERFIS_DO_RECEBIMENTO,
     semSucesso: true,
   },
   {

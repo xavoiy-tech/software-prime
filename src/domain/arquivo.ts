@@ -16,6 +16,7 @@ import {
   type SituacaoFinanceira,
   situacaoFinanceira,
 } from './financeiro'
+import { MSG_RECEBIMENTO_EM_OUTRA_MOEDA } from './financeiro-leitura'
 import { identificacaoPedido } from './numeracao'
 import type { MotivoArquivamento } from './orcamento/gravacao'
 import type { CatalogoIdiomas, ItemOrcamento } from './orcamento/item'
@@ -104,8 +105,6 @@ export interface JobConcluido {
   /** Dado errado só deste job (ex.: recebimento em moeda diferente): a lista não cai, o aviso fica na linha. */
   erroFinanceiro: string | null
 }
-
-export const MSG_RECEBIMENTO_EM_OUTRA_MOEDA = 'Há recebimento em moeda diferente da do job.'
 
 /**
  * O que as regras do financeiro precisam do job. Único ponto da montagem: recebimentos em vigor e a nota (T-87).

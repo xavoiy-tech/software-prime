@@ -56,9 +56,11 @@ export interface LinhaPagamentoFornecedor {
 
 // ---------------------------------------------------------------------------
 
+export const MSG_RECEBIMENTO_EM_OUTRA_MOEDA = 'Há recebimento em moeda diferente da do job.'
+
 export class MoedaDiferenteDoJob extends Error {
   constructor(readonly moedaDoJob: Moeda) {
-    super('Há recebimento em moeda diferente da do job.')
+    super(MSG_RECEBIMENTO_EM_OUTRA_MOEDA)
     this.name = 'MoedaDiferenteDoJob'
   }
 }
@@ -87,6 +89,17 @@ export function pagamentosDoJob(recebimentos: readonly LinhaRecebimento[], moeda
     pagamentos.push({ centavos: centavos(r.valor), moeda })
   }
   return pagamentos
+}
+
+/**
+ * Recebimentos em vigor como valores, cada um na moeda da própria linha (sem conferir com a do job). É o que o Arquivo
+ * recebe: quem monta a lista decide o que fazer com a moeda diferente (`temRecebimentoEmOutraMoeda`, R8 da T-87).
+ * O estornado fica de fora, qualquer que seja a moeda.
+ */
+export function valoresDosRecebimentos(recebimentos: readonly LinhaRecebimento[]): Valor[] {
+  return recebimentos
+    .filter((r) => emVigor({ estornadoEm: r.estornado_em }))
+    .map((r) => ({ centavos: centavos(r.valor), moeda: moedaDaLinha(r.moeda) }))
 }
 
 export interface NotaDoJob {

@@ -1,7 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import type { EntradaJobDoArquivo } from '@/domain/arquivo'
+import type { DataISO } from '@/domain/diasUteis'
 import { deNumericBanco, ehMoeda } from '@/domain/dinheiro'
+import { valoresDosRecebimentos } from '@/domain/financeiro-leitura'
 import { deLinhas, itemDoDominio, type LinhaOrcamento } from '@/domain/orcamento/gravacao'
+import { type FinanceiroDoJob, lerFinanceiroDosJobs } from './financeiro'
 import type { OrcamentoDaConsulta } from './listaOrcamentos'
 import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
@@ -70,7 +73,7 @@ interface LinhaDoJob {
 /** Sem o nome do cliente, que a tela busca no cadastro. */
 export type JobLidoDoArquivo = Omit<EntradaJobDoArquivo, 'clienteNome'> & { clienteId: string | null }
 
-function converter(l: LinhaDoJob): JobLidoDoArquivo {
+function converter(l: LinhaDoJob, financeiro: FinanceiroDoJob): JobLidoDoArquivo {
   // Só os itens da opção aprovada: o job não mistura as opções que o cliente não escolheu.
   const aprovadas = (l.orcamentos.orcamento_opcoes ?? []).filter((o) => o.id === l.opcao_id)
   const orc = deLinhas({ ...l.orcamentos, com_opcoes: false, orcamento_opcoes: aprovadas })
@@ -93,9 +96,9 @@ function converter(l: LinhaDoJob): JobLidoDoArquivo {
     condicaoDias: l.condicao_dias === null ? null : Number(l.condicao_dias),
     documentoFiscal: l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
     clientePessoaFisica: l.cliente_tipo === 'pf',
-    // Notas e recebimentos chegam com a leitura da T-87 B; até lá a tela segue como hoje (sem nota, sem pagamento).
-    recebimentos: [],
-    nota: null,
+    // Recebimentos em vigor do job (não da nota) e a nota em vigor (T-87 R9).
+    recebimentos: valoresDosRecebimentos(financeiro.recebimentos),
+    nota: financeiro.nota ? { vencimento: financeiro.nota.vencimento as DataISO | null } : null,
   }
 }
 
@@ -117,7 +120,8 @@ export function useJobsLiberados() {
         todos.push(...(data as unknown as LinhaDoJob[]))
         if (data.length < PAGINA_DE_JOBS) break
       }
-      return todos.map(converter)
+      const financeiro = await lerFinanceiroDosJobs(todos.map((l) => l.id))
+      return todos.map((l) => converter(l, financeiro.get(l.id) as FinanceiroDoJob))
     },
   })
 }
