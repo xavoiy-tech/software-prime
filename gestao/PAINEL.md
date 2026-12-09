@@ -39,7 +39,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-28 | Planejar Fase 4 (Executores: Meus serviços, avisos, filas): quebrar em tarefas | doc | 4 | muito-complexa | concluida | [spec](tarefas/T-28.md) |  | 2026-12-05 |
 | T-29 | Planejar Fase 5 (Liberação e financeiro): quebrar em tarefas | doc | 5 | muito-complexa | concluida | [spec](tarefas/T-29.md) |  | 2026-12-05 |
 | T-30 | Planejar Fase 6 (Painel, calendário, arquivo e histórico): quebrar em tarefas | doc | 6 | muito-complexa | concluida | [spec](tarefas/T-30.md) |  | 2026-12-05 |
-| T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada | [spec](tarefas/T-31.md) |  | 2026-12-08 |
+| T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada | [spec](tarefas/T-31.md) |  | 2026-12-09 |
 | T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-32.md) |  | 2026-12-05 |
 | T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | concluida |  | #18 | 2026-12-06 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
