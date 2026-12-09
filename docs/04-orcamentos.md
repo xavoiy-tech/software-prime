@@ -32,7 +32,7 @@ Cabeçalho: cliente (cadastrado ou digitado), tipo de cliente, solicitante (cont
 - Total manual: o consultor pode digitar o total final (ex.: arredondar).
 - **Opções**: um orçamento pode ter opções alternativas (Opção 1, 2…); o cliente escolhe uma ao aprovar.
 - Preço sugerido vem do cadastro do cliente (preço por serviço/par) ou das tabelas padrão.
-- **O preço depende do idioma**, para todos os clientes (decidido em 07/12/2026): inglês e espanhol mais baratos, francês e italiano intermediários, quanto mais raro o idioma, mais caro. Ainda falta no sistema a tabela padrão da Prime por idioma e o preço por idioma na tela do cliente (T-123). Em aberto (2ª rodada): como a tabela é organizada e o tratamento de italiano e alemão.
+- **O preço por lauda vem sozinho** (decidido em 09/12/2026, T-123): primeiro o preço do próprio cliente (por serviço e direção, como na tela do cliente); se o cliente não tem preço daquele serviço, a **tabela padrão da Prime** (por serviço, direção e tipo de cliente: pessoa jurídica ou física), que a coordenação altera em Configurações. A tabela é em reais: orçamento ou cliente em outra moeda não recebe o padrão. Italiano, alemão e idiomas raros não têm padrão: o consultor define o valor (ou vale a cotação do tradutor externo). Revisão: geralmente metade da lauda da simples do idioma (o consultor ajusta). O que o consultor digita nunca é trocado. Falta (parte 2): o mínimo de R$ 180,00 até 3 laudas na juramentada em francês, à espera da resposta da Fernanda.
 - **Trabalho sem cobrança** (valor zero) vira job e, entregue, vai ao Arquivo (decidido em 07/12/2026; T-120, hoje o sistema recusa total zerado). Em aberto (2ª rodada): como ele nasce e quem pode criar.
 
 ## Idiomas e cotação de fornecedor

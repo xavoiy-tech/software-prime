@@ -36,6 +36,7 @@ import { usePessoas } from '@/lib/equipe'
 import { useCalendario } from '@/lib/feriados'
 import { useCatalogoDeIdiomas, useNumeracao } from '@/lib/listaOrcamentos'
 import { useIdiomasDoFormulario, useOrcamento, useParametrosDoOrcamento, useTemJob } from '@/lib/orcamentos'
+import { usePrecosPadrao } from '@/lib/precosPadrao'
 import { AcoesDoOrcamento } from './AcoesDoOrcamento'
 import { BotaoAprovar } from './BotaoAprovar'
 import { BotaoPdf, BotaoWord } from './BotaoWord'
@@ -104,9 +105,10 @@ function Carregador({
   const calendario = useCalendario()
   const condicoes = useCondicoesPagamento()
   const formas = useFormasPagamento()
+  const precosPadrao = usePrecosPadrao()
   const numeracao = useNumeracao(podeEditarPerfil && id === null)
 
-  const consultas = [clientes, pessoas, catalogo, idiomas, parametros, condicoes, formas, consultores]
+  const consultas = [clientes, pessoas, catalogo, idiomas, parametros, condicoes, formas, consultores, precosPadrao]
   // O orçamento (e se já virou job) só abre lido agora; os cadastros podem vir da cópia guardada (T-115).
   const orcamentoLido = lidaNestaAbertura(orcamento)
   const temJobLido = lidaNestaAbertura(temJob)
@@ -146,10 +148,12 @@ function Carregador({
       !condicoes.data ||
       !formas.data ||
       !consultores.data ||
-      !pessoas.data
+      !pessoas.data ||
+      !precosPadrao.data
     )
       return null
     return {
+      precosPadrao: precosPadrao.data,
       clientes: clientes.data,
       catalogo: catalogo.data,
       idiomas: idiomas.data,
@@ -172,6 +176,7 @@ function Carregador({
     formas.data,
     consultores.data,
     pessoas.data,
+    precosPadrao.data,
     pessoaId,
   ])
 

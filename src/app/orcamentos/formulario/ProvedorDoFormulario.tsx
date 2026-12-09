@@ -6,6 +6,7 @@ import type { CalculoDoOrcamento } from '@/domain/orcamento/calculo'
 import type { ContextoDoFormulario, EstadoDoFormulario, ResultadoDaAcao } from '@/domain/orcamento/formulario'
 import type { ItemGravavel } from '@/domain/orcamento/gravacao'
 import type { CatalogoIdiomas } from '@/domain/orcamento/item'
+import type { PrecoPadrao } from '@/domain/orcamento/precoPadrao'
 import type { CampoDaFalta } from '@/domain/orcamento/validacao'
 import type { FormaPagamentoCliente } from '@/lib/clientes'
 import type { IdiomaDaLista, ParametrosDoOrcamento } from '@/lib/orcamentos'
@@ -16,6 +17,8 @@ export interface CadastrosDoFormulario {
   /** O cliente cadastrado do orçamento (nulo = sem cliente ou cliente novo). */
   cliente: ClienteCadastro | null
   catalogo: CatalogoIdiomas
+  /** Tabela padrão de preços da Prime (T-123): vale onde o cliente não tem preço do serviço. */
+  precosPadrao: PrecoPadrao[]
   idiomas: IdiomaDaLista[]
   parametros: ParametrosDoOrcamento
   calendario: Calendario

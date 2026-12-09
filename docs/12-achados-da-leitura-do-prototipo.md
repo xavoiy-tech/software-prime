@@ -105,7 +105,7 @@ Leitura feita em 05/12/2026 sobre `prototipo/index.html` (1930 linhas, lido por 
 | 10 | Financeiro sem Calendário nem fila da equipe; altera clientes; só consulta dados dos externos; nos jobs vê só a situação. |
 | 11 | Vencimento conta da entrega ou da nota, conforme o cliente, e passa ao próximo dia útil. Follow-up e "sem resposta há 30 dias" seguem em dias corridos (provisório). |
 | 13 | O custo da equipe interna entra desde o começo (como calcular: 2ª rodada). |
-| 15 | O preço depende do idioma, para todos (organização da tabela: 2ª rodada). |
+| 15 | O preço depende do idioma, para todos. **Encerrada em 09/12/2026 (T-123):** cada cliente tem os seus preços por serviço e direção; o que ele não tem vem de uma tabela padrão da Prime por serviço, direção e tipo de cliente (em reais, sem faixas por idioma). |
 
 ## 4. O que está nas referências e não está em `docs/`
 
