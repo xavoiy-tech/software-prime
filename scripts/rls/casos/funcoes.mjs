@@ -6,6 +6,7 @@
 //   semSucesso a chamada nunca pode terminar com sucesso (se terminar, a função gravou: o teste para)
 // Sem login e todos os não listados em `executam` precisam ser recusados (42501).
 
+import { PERFIS_DO_CUSTO } from '../../../src/domain/custos'
 import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
@@ -461,6 +462,23 @@ export const FUNCOES = [
     executam: PERFIS_DA_LIBERACAO[funcao],
     semSucesso: true,
   })),
+  // T-85: custo informado à mão. Quem pode vem de PERFIS_DO_CUSTO (src/domain/custos.ts). Parte zerada: quem pode passa
+  // da autorização e recebe "Parte não encontrada." (P0001) antes de gravar; os demais recebem 42501 antes de qualquer
+  // leitura. Recusas e gravações ficam em scripts/testes-banco/custos.sql.
+  {
+    funcao: 'informar_custo',
+    migracao: '20261209100000_custos_funcoes.sql',
+    args: { p_parte_id: ZERO, p_valor: 1, p_moeda: 'BRL' },
+    executam: PERFIS_DO_CUSTO,
+    semSucesso: true,
+  },
+  {
+    funcao: 'limpar_custo_manual',
+    migracao: '20261209100000_custos_funcoes.sql',
+    args: { p_parte_id: ZERO, p_valor_calculado: 1 },
+    executam: PERFIS_DO_CUSTO,
+    semSucesso: true,
+  },
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',
