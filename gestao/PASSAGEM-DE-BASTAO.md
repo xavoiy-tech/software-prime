@@ -21,9 +21,12 @@ A cota acabou às 18:24 com agentes no meio. Retomada na mesma noite:
 | T-80 B (aviso "disponível para você", banco) | **integrada** (#112), migração na homologação; falta a parte C | — |
 | T-81 B (devolver para EDT, banco) | **integrada** (#113), migração na homologação; falta a parte C | — |
 | T-84 B (liberação de job, banco) | **integrada** (#114), migração na homologação; falta a parte C (ver nota na spec) | — |
-| T-85 B (custos por parte, banco) | executor iniciado em 09/12, worktree nova; conferir commits, PR e se a migração chegou à homologação | `git worktree list` |
+| T-85 B, T-87 A | **integradas** (#116, #115); T-85 B com duas migrações na homologação |  — |
+| 09/12, quatro frentes rodando em paralelo (conferir `git worktree list`, PRs e se há migração aplicada sem PR) | T-86 B (banco do faturamento, uma migração); T-134 (barra lateral); T-135 (formulário do orçamento); T-137 partes 1 e 2 (tirar explicações sob campos) | `.claude/worktrees/` |
 
-Depois da T-85 B, na fila do financeiro: T-86 B, T-87 B, T-88, T-89 B, T-90 B, T-91 B (uma migração por vez). As partes C (telas) pedem o "Libero" do desenvolvedor a cada vez.
+**Word de ajustes do desenvolvedor (09/12)**: `gestao/ajustes/Alteracoes-layout-09-12.docx` (13 itens, 14 imagens) virou T-134 a T-139. Ordem: T-134 ∥ T-135 → T-136 (botões antes de salvar, depois da T-135) e T-138 (tipo de cliente, depois da T-135) → T-137 partes 3 (orçamento; depois de T-135, T-136, T-139), 4 (jobs e executores) e 5 (sino; depois da T-134). **T-139 (tirar US$) bloqueada**: esperando o desenvolvedor dizer se tira só da tela de novo orçamento ou do sistema todo (conflita com cliente de fora, T-83, T-122, T-129). Telas pedem o "Libero" a cada vez.
+
+Fila do financeiro depois da T-86 B: T-87 B (antes: corrigir aviso duplicado "emitir nota"), T-88, T-89 B, T-90 B, T-91 B (uma migração por vez). Regra do desenvolvedor (09/12): avançar o que gera retrabalho pequeno ou médio, esperar só o crítico; pode abrir várias frentes (tem créditos), mas sem ordem errada nem arquivos em conflito.
 
 Tudo o que a interrupção deixou pela metade foi recuperado. A cópia `D:\Software_prime_orcamentos\copia-retomada-08-12\` já não é necessária (pode ser apagada).
 
