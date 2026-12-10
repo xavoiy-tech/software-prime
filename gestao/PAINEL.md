@@ -39,7 +39,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-28 | Planejar Fase 4 (Executores: Meus serviços, avisos, filas): quebrar em tarefas | doc | 4 | muito-complexa | concluida | [spec](tarefas/T-28.md) |  | 2026-12-05 |
 | T-29 | Planejar Fase 5 (Liberação e financeiro): quebrar em tarefas | doc | 5 | muito-complexa | concluida | [spec](tarefas/T-29.md) |  | 2026-12-05 |
 | T-30 | Planejar Fase 6 (Painel, calendário, arquivo e histórico): quebrar em tarefas | doc | 6 | muito-complexa | concluida | [spec](tarefas/T-30.md) |  | 2026-12-05 |
-| T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada | [spec](tarefas/T-31.md) |  | 2026-12-09 |
+| T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada | [spec](tarefas/T-31.md) |  | 2026-12-10 |
 | T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-32.md) |  | 2026-12-05 |
 | T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | concluida |  | #18 | 2026-12-06 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
@@ -93,7 +93,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | dificil | concluida | [spec](tarefas/T-82.md) | #76 | 2026-12-07 |
 | T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | planejada | [spec](tarefas/T-83.md) | #136 | 2026-12-09 |
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | concluida | [spec](tarefas/T-84.md) | #130 | 2026-12-09 |
-| T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | em-revisao | [spec](tarefas/T-85.md) | #135 | 2026-12-09 |
+| T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | concluida | [spec](tarefas/T-85.md) | #135 | 2026-12-10 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | planejada | [spec](tarefas/T-86.md) | #121 | 2026-12-09 |
 | T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | planejada | [spec](tarefas/T-87.md) | #126 | 2026-12-09 |
 | T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | planejada | [spec](tarefas/T-88.md) |  | 2026-12-09 |
@@ -131,7 +131,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | planejada | [spec](tarefas/T-120.md) | #132 | 2026-12-09 |
 | T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | planejada | [spec](tarefas/T-121.md) | #101 | 2026-12-08 |
 | T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-09 |
-| T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | planejada | [spec](tarefas/T-123.md) |  | 2026-12-09 |
+| T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | em-revisao | [spec](tarefas/T-123.md) | #139 | 2026-12-09 |
 | T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | backlog | [spec](tarefas/T-124.md) |  | 2026-12-09 |
 | T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | backlog | [spec](tarefas/T-125.md) |  | 2026-12-07 |
 | T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | backlog | [spec](tarefas/T-126.md) |  | 2026-12-09 |
@@ -148,7 +148,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-137 | Tirar as explicações sob os campos em todo o sistema | feat | 2 | dificil | concluida | [spec](tarefas/T-137.md) | #129 | 2026-12-09 |
 | T-138 | Tipo de cliente: tirar Agência e Empresa estrangeira | fix | 1 | media | concluida | [spec](tarefas/T-138.md) | #122 | 2026-12-09 |
 | T-139 | Orçamento: tirar a opção US$ da moeda | decisao | 2 | dificil | concluida | [spec](tarefas/T-139.md) | #124 | 2026-12-09 |
-| T-140 | Dólar em lugar nenhum: retirar o suporte a US$ (ordem do desenvolvedor, 09/12) | feat | 2 | dificil | em-andamento | [spec](tarefas/T-140.md) |  | 2026-12-09 |
+| T-140 | Dólar em lugar nenhum: retirar o suporte a US$ (ordem do desenvolvedor, 09/12) | feat | 2 | dificil | em-revisao | [spec](tarefas/T-140.md) | #140 | 2026-12-09 |
 | T-141 | Testes de tela e permissões em fila única no GitHub (sem colisão entre PRs) | infra | 0 | dificil | concluida | [spec](tarefas/T-141.md) | #137 | 2026-12-09 |
 | T-142 | Auditoria das regras de negócio: regra, fonte, código e teste (o que é claro, o que é provisório, o que depende da Fernanda) | pesquisa | 0 | muito-complexa | concluida | [spec](tarefas/T-142.md) |  | 2026-12-09 |
 | T-143 | Apontar tudo para o novo projeto de testes (prime-testes) | infra | 0 | dificil | concluida | [spec](tarefas/T-143.md) | #138 | 2026-12-09 |
