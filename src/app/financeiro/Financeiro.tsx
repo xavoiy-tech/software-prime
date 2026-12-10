@@ -16,10 +16,14 @@ export function Financeiro() {
       <div className="cabecalho-tela">
         <h1>Financeiro</h1>
       </div>
-      <h2>Clientes (a receber)</h2>
-      <ClientesAReceber />
-      <h2>Custos e fornecedores (a pagar)</h2>
-      <ContasAPagar />
+      <section aria-label="Clientes (a receber)">
+        <h2>Clientes (a receber)</h2>
+        <ClientesAReceber />
+      </section>
+      <section aria-label="Custos e fornecedores (a pagar)">
+        <h2>Custos e fornecedores (a pagar)</h2>
+        <ContasAPagar />
+      </section>
     </>
   )
 }
