@@ -3,15 +3,9 @@
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
 
-const SENHA = process.env.RLS_SENHA_TESTE
-
-test.beforeAll(() => {
-  if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
-})
-
 for (const perfil of ['coordenacao', 'comercial', 'financeiro']) {
   test(`${perfil} abre "A faturar" e, se há job, a janela recusa a emissão sem número`, async ({ page }) => {
-    await entrar(page, `rls.${perfil}`, SENHA)
+    await entrar(page, `rls.${perfil}`)
     await page.getByRole('navigation').getByRole('link', { name: 'Orçamentos', exact: true }).click()
     await page.getByRole('button', { name: /^A faturar/ }).click()
     await expect(page.getByRole('button', { name: /^A faturar/ })).toHaveAttribute('aria-pressed', 'true')
@@ -30,6 +24,6 @@ for (const perfil of ['coordenacao', 'comercial', 'financeiro']) {
 }
 
 test('executor não tem a aba Orçamentos', async ({ page }) => {
-  await entrar(page, 'rls.executor', SENHA)
+  await entrar(page, 'rls.executor')
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Orçamentos', exact: true })).toHaveCount(0)
 })

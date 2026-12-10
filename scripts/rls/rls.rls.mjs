@@ -4,7 +4,7 @@
 // Nenhuma escrita é gravada (resultado.mjs). No fim, a auditoria dos logins rls.* precisa ficar parada numa janela
 // inteira dos casos (gravacao.mjs explica a repetição).
 
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { conferirAmbiente } from './ambiente.mjs'
 import { BUCKETS, FUNCOES, TABELAS } from './casos/index.mjs'
 import { criarFabrica } from './clientes.mjs'
@@ -19,6 +19,7 @@ import {
   tabelasDaAuditoriaRecente,
 } from './motor.mjs'
 import { COM_LOGIN, PESSOAS_RLS, usuarioDe } from './perfis.mjs'
+import { publicarResumo, resumoDeLogins } from './sessoes.mjs'
 
 const ambiente = conferirAmbiente(process.env)
 const estado = criarEstado()
@@ -62,15 +63,29 @@ beforeAll(async () => {
   auditoriaAntes = antes.total
 }, 60000)
 
+// T-144: fim da execução. Encerra as sessões que este teste abriu (só elas) e diz quantos logins fez.
+afterAll(async () => {
+  if (!fabrica) return
+  const { encerradas, falhas } = await fabrica.encerrar()
+  publicarResumo(
+    `teste de permissões: ${resumoDeLogins({ porOrigem: fabrica.contador.porOrigem(), encerradas, falhasAoEncerrar: falhas })}`,
+  )
+}, 60000)
+
 /**
  * A Edge Function confere se a sessão ainda existe, e um "Sair" de fora com o mesmo login encerra todas (T-114).
- * Por isso a coordenação entra de novo antes de cada chamada, em vez de usar a sessão aberta no começo do teste.
+ * T-144: usa a sessão já aberta (um login por perfil por execução). Só se a chamada reclamar é que a coordenação
+ * entra de novo, uma vez, e a chamada se repete: é o caso de alguém de fora ter encerrado as sessões.
  */
 async function chamarEdge() {
-  const nova = await fabrica.entrar('coordenacao')
+  const chamar = () =>
+    rodarEdge({ url: ambiente.valores.VITE_SUPABASE_URL, chave: ambiente.valores.VITE_SUPABASE_ANON_KEY, tokens })
+  const problemas = await chamar()
+  if (!problemas.length) return problemas
+  const nova = await fabrica.entrar('coordenacao', 'renovacao')
   if (nova.erro) return [`Edge Function logins | a coordenação de teste não entrou de novo (${nova.erro})`]
   tokens.coordenacao = nova.token
-  return rodarEdge({ url: ambiente.valores.VITE_SUPABASE_URL, chave: ambiente.valores.VITE_SUPABASE_ANON_KEY, tokens })
+  return chamar()
 }
 
 /** Todos os casos de novo. Devolve os problemas: caso que não rodou até o fim não prova que não grava. */
