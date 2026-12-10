@@ -100,7 +100,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | concluida | [spec](tarefas/T-89.md) | #155 | 2026-12-10 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | concluida | [spec](tarefas/T-90.md) | #158 | 2026-12-10 |
 | T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | concluida | [spec](tarefas/T-91.md) | #146 | 2026-12-10 |
-| T-92 | N-60: Fluxo previsto de entradas e saídas | feat | 5 | dificil | backlog | [spec](tarefas/T-92.md) |  | 2026-12-07 |
+| T-92 | N-60: Fluxo previsto de entradas e saídas | feat | 5 | dificil | em-andamento | [spec](tarefas/T-92.md) |  | 2026-12-10 |
 | T-93 | N-61: Histórico das planilhas: tabelas, siglas antigas e permissões | feat | 6 | dificil | cancelada | [spec](tarefas/T-93.md) |  | 2026-12-07 |
 | T-94 | N-62: Importar o histórico das planilhas (script) | feat | 6 | muito-complexa | cancelada | [spec](tarefas/T-94.md) |  | 2026-12-07 |
 | T-95 | N-63: Tela Histórico e ficha do registro | feat | 6 | media | cancelada |  |  | 2026-12-07 |
