@@ -29,6 +29,7 @@ import {
   chaveDoComprovante,
   cobrancaParaGravar,
   custosDasLinhas,
+  type DadosParaGravar,
   dadosAtuaisDoJob,
   dadosIguais,
   dadosParaGravar,
@@ -342,6 +343,14 @@ function Formulario({
   /** Versões lidas ao abrir; sobem a cada gravação desta janela (a repetição de uma gravação é segura). */
   const versaoDoJob = useRef(job.atualizadoEm)
   const versaoDaCobranca = useRef(job.versaoDaCobranca)
+  /**
+   * O que já foi gravado por esta janela. Depois de um salvamento parcial (o financeiro gravou e a cobrança foi
+   * recusada), o segundo "Salvar" parte daqui: o texto "informações para o financeiro" não pode parecer alterado por
+   * outra pessoa, e o que já foi gravado não é gravado de novo.
+   */
+  const obsLida = useRef<string | null>(job.obsFaturamento)
+  const dadosJaGravados = useRef<DadosParaGravar | null>(null)
+  const cobrancaJaGravada = useRef<string | null>(null)
 
   const imposto = lerImposto(impostoTexto)
   const impostoQueValeNaTela = impostoEfetivoPct(imposto.ok ? imposto.pct : job.impostoPct, impostoPadrao)
@@ -398,8 +407,8 @@ function Formulario({
       // "Informações para o financeiro" moram no orçamento e a versão do job não as cobre: confere agora. Quem não mexeu
       // no texto manda o que está no banco (nunca desfaz a mudança de outra pessoa).
       const obsNoBanco = await lerObsFaturamento(job.orcamentoId)
-      const obsMudou = obs.trim() !== (job.obsFaturamento ?? '').trim()
-      if (obsMudou && (obsNoBanco ?? '').trim() !== (job.obsFaturamento ?? '').trim()) {
+      const obsMudou = obs.trim() !== (obsLida.current ?? '').trim()
+      if (obsMudou && (obsNoBanco ?? '').trim() !== (obsLida.current ?? '').trim()) {
         setErros([MENSAGEM_ALTERADO])
         return
       }
@@ -421,7 +430,9 @@ function Formulario({
         setErros(leitura.mensagens)
         return
       }
-      const mudouFinanceiro = !dadosIguais(leitura.dados, dadosAtuaisDoJob({ ...job, obsFaturamento: obsNoBanco }))
+      const dadosDeAgora = dadosJaGravados.current ?? dadosAtuaisDoJob({ ...job, obsFaturamento: obsNoBanco })
+      const mudouFinanceiro = !dadosIguais(leitura.dados, dadosDeAgora)
+      const chaveDaCobranca = JSON.stringify([cobranca.base, cobranca.parcelas])
 
       const gravarFinanceiro = async (): Promise<boolean> => {
         try {
@@ -432,6 +443,8 @@ function Formulario({
           }
           const r = await salvarFinanceiroDoJob(job.id, leitura.dados, versaoDoJob.current)
           versaoDoJob.current = r.atualizadoEm
+          dadosJaGravados.current = leitura.dados
+          obsLida.current = leitura.dados.obsFaturamento
           atualizouAlgo = true
           return true
         } catch (e) {
@@ -447,6 +460,7 @@ function Formulario({
             cobranca.parcelas,
             versaoDaCobranca.current,
           )
+          cobrancaJaGravada.current = chaveDaCobranca
           atualizouAlgo = true
           return true
         } catch (e) {
@@ -461,7 +475,13 @@ function Formulario({
       })
       for (const passo of ordem) {
         if (passo === 'financeiro' && mudouFinanceiro && !(await gravarFinanceiro())) return
-        if (passo === 'cobranca' && cobranca.mudou && !(await gravarCobranca())) return
+        if (
+          passo === 'cobranca' &&
+          cobranca.mudou &&
+          cobrancaJaGravada.current !== chaveDaCobranca &&
+          !(await gravarCobranca())
+        )
+          return
       }
       await qc.invalidateQueries({ queryKey: ['jobs'] })
       if (atualizouAlgo) avisar('Financeiro do job salvo')
@@ -901,7 +921,7 @@ function Formulario({
             <Tabela
               colunas={colunasDosCustos}
               linhas={linhasDeCusto}
-              chave={(l) => `${l.processo}|${l.fornecedorId}|${l.valor}|${l.previsao}`}
+              chave={(l) => String(linhasDeCusto.indexOf(l))}
               vazio="Nenhum custo com fornecedor neste job."
             />
           ) : (
