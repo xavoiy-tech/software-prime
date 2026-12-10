@@ -51,6 +51,9 @@ export const MSG_INFORME_A_DATA = 'Informe a data.'
 export const MSG_ESCOLHA_A_FORMA = 'Escolha a forma de pagamento.'
 /** A mesma frase do banco (`registrar_recebimentos`): a janela recusa antes de chamar (Provisório P-22). */
 export const MSG_DATA_NO_FUTURO = 'A data do pagamento não pode ser no futuro.'
+/** Primeira data aceita ao digitar um pagamento: pega o ano digitado errado (2002, 1926). A migração não passa por aqui. */
+export const DATA_MAIS_ANTIGA_DO_PAGAMENTO: DataISO = '2020-01-01'
+export const MSG_DATA_MUITO_ANTIGA = 'A data do pagamento está muito antiga. Confira o ano.'
 export const MSG_SEM_SALDO = 'Este job não tem saldo a receber.'
 export const MSG_NADA_A_RECEBER = 'Nenhum job do grupo tem saldo a receber.'
 
@@ -101,6 +104,7 @@ export function validarRecebimento(e: EntradaRecebimento): LeituraRecebimento {
   if ('mensagem' in leituraValor) mensagens.push(leituraValor.mensagem)
   if (!dataEhValida(e.data)) mensagens.push(MSG_INFORME_A_DATA)
   else if (e.data > e.hoje) mensagens.push(MSG_DATA_NO_FUTURO)
+  else if (e.data < DATA_MAIS_ANTIGA_DO_PAGAMENTO) mensagens.push(MSG_DATA_MUITO_ANTIGA)
   const forma = e.forma.trim()
   if (forma === '') mensagens.push(MSG_ESCOLHA_A_FORMA)
 
@@ -378,6 +382,23 @@ export interface PagoParaLer {
   ultimoRecebimentoEm: DataISO | null
   /** O job já tem nota (ou invoice) ou não recebe nota (pessoa física, "sem emissão"): nada a faturar. */
   semNotaAPedir: boolean
+}
+
+/**
+ * Na leitura leve (P-47): o job já não tem nota a pedir? Só vale a resposta "sim" quando é certa, porque dela depende
+ * o job sair da leitura completa e, com ele, do "A faturar".
+ * - Sem emissão de nota (pessoa física, "sem emissão"): nada a faturar.
+ * - Nota única em vigor (não estornada, sem parcela): cobre o job inteiro.
+ * - Só notas por parcela: não dá para saber aqui se cobrem todas; o job é lido por inteiro (resposta "não").
+ * - Sem nenhuma nota em vigor, mesmo com nota estornada: ainda precisa de nota (resposta "não").
+ */
+export function semNotaAPedirNaLeitura(e: {
+  semEmissao: boolean
+  /** Ligações do job com notas EM VIGOR (as estornadas não entram); `parcelaId` nulo = nota única. */
+  notasEmVigor: readonly { parcelaId: string | null }[]
+}): boolean {
+  if (e.semEmissao) return true
+  return e.notasEmVigor.some((n) => n.parcelaId === null)
 }
 
 /**

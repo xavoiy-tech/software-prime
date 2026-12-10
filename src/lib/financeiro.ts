@@ -16,7 +16,13 @@ import {
   parcelasGravadas,
 } from '@/domain/financeiro-leitura'
 import { type BaseVencimento, baseDoVencimento, type Parcela } from '@/domain/parcelas'
-import { condicaoDoJob, type EntradaJobDoReceber, type PagoParaLer, pagosQueFicamDeFora } from '@/domain/recebimentos'
+import {
+  condicaoDoJob,
+  type EntradaJobDoReceber,
+  type PagoParaLer,
+  pagosQueFicamDeFora,
+  semNotaAPedirNaLeitura,
+} from '@/domain/recebimentos'
 import { useCondicoesPagamento } from './clientes'
 import { supabase } from './supabase'
 
@@ -243,13 +249,22 @@ async function leituraLeveDosPagos(jobs: readonly LinhaDoJobFinanceiro[]): Promi
     }
     if (atual.ultima === null || r.data > atual.ultima) atual.ultima = r.data
   }
-  const vinculos = await todasAsLinhas<{ job_id: string }>(
+  // Só as notas em vigor: a ligação de uma nota estornada continua na tabela, mas o job volta a pedir nota.
+  const vinculos = await todasAsLinhas<{ job_id: string; parcela_id: string | null }>(
     (de, ate) =>
-      supabase.from('documento_fiscal_jobs').select('job_id').order('id').range(de, ate) as unknown as Pagina<{
-        job_id: string
-      }>,
+      supabase
+        .from('documento_fiscal_jobs')
+        .select('job_id, parcela_id, documentos_fiscais!inner(estornado_em)')
+        .is('documentos_fiscais.estornado_em', null)
+        .order('id')
+        .range(de, ate) as unknown as Pagina<{ job_id: string; parcela_id: string | null }>,
   )
-  const comNota = new Set(vinculos.map((v) => v.job_id))
+  const notasDoJobNaLeitura = new Map<string, { parcelaId: string | null }[]>()
+  for (const v of vinculos) {
+    const lista = notasDoJobNaLeitura.get(v.job_id) ?? []
+    lista.push({ parcelaId: v.parcela_id })
+    notasDoJobNaLeitura.set(v.job_id, lista)
+  }
   return jobs.flatMap((l): PagoParaLer[] => {
     const total = deNumericBanco(l.valor, 2)
     const feito = recebido.get(l.id)
@@ -260,13 +275,14 @@ async function leituraLeveDosPagos(jobs: readonly LinhaDoJobFinanceiro[]): Promi
         totalCentavos: total,
         recebidoCentavos: feito.centavos,
         ultimoRecebimentoEm: feito.ultima,
-        semNotaAPedir:
-          comNota.has(l.id) ||
-          semEmissaoDeNota({
+        semNotaAPedir: semNotaAPedirNaLeitura({
+          semEmissao: semEmissaoDeNota({
             clientePessoaFisica: l.cliente_tipo === 'pf',
             documentoFiscal:
               l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
           }),
+          notasEmVigor: notasDoJobNaLeitura.get(l.id) ?? [],
+        }),
       },
     ]
   })

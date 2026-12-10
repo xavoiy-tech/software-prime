@@ -74,12 +74,22 @@ function Erros({ mensagens }: { mensagens: string[] }) {
 // ---------------------------------------------------------------------------
 // Registrar pagamento (um job)
 
-export function JanelaRegistrarPagamento({ job, aoFechar }: { job: JobDaLista; aoFechar: () => void }) {
+export function JanelaRegistrarPagamento({
+  job,
+  valorSugerido,
+  aoFechar,
+}: {
+  job: JobDaLista
+  /** Valor que já vem digitado: o da linha de parcela ou de nota (sem ele, o saldo do job). O pagamento é sempre do job. */
+  valorSugerido?: number
+  aoFechar: () => void
+}) {
   const { avisar } = useAviso()
   const depois = useAposRegistrar()
   const saldo = saldoDoJob(job)
+  const sugerido = valorSugerido !== undefined && valorSugerido > 0 ? Math.min(valorSugerido, saldo) : saldo
   const { data, forma, campos, carregando, falhou } = useDataEForma()
-  const [valor, setValor] = useState<{ centavos: number | null; valido: boolean }>({ centavos: saldo, valido: true })
+  const [valor, setValor] = useState<{ centavos: number | null; valido: boolean }>({ centavos: sugerido, valido: true })
   const [erros, setErros] = useState<string[]>([])
   const [gravando, setGravando] = useState(false)
   const ocupado = useRef(false)
@@ -128,7 +138,7 @@ export function JanelaRegistrarPagamento({ job, aoFechar }: { job: JobDaLista; a
           <p className="nota">
             {job.rotulo} · {job.clienteNome}
           </p>
-          <Campo rotulo="Saldo">{formatarDinheiro(saldo, 'BRL')}</Campo>
+          <Campo rotulo={sugerido === saldo ? 'Saldo' : 'Saldo do job'}>{formatarDinheiro(saldo, 'BRL')}</Campo>
           <div className="grade-form">
             {campos}
             <CampoValor

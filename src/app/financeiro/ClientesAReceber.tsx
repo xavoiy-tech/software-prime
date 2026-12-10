@@ -52,7 +52,7 @@ export function ClientesAReceber() {
   const pode = podeRegistrarRecebimento(pessoa?.perfil)
   const { dados, carregando, erro } = useJobsDoReceber()
   const [filtro, setFiltro] = useState<FiltroDoReceber>('antecipados')
-  const [registrando, setRegistrando] = useState<string | null>(null)
+  const [registrando, setRegistrando] = useState<{ jobId: string; valorSugerido?: number } | null>(null)
   const [baixando, setBaixando] = useState<{ filtro: FiltroAReceber; chave: string } | null>(null)
   const [pagamentosDe, setPagamentosDe] = useState<string | null>(null)
   const [resumoDoJob, setResumoDoJob] = useState<string | null>(null)
@@ -93,7 +93,7 @@ export function ClientesAReceber() {
             id: 'acao',
             titulo: '',
             celula: (j: JobDaLista) => (
-              <Botao tamanho="linha" variante="primario" onClick={() => setRegistrando(j.id)}>
+              <Botao tamanho="linha" variante="primario" onClick={() => setRegistrando({ jobId: j.id })}>
                 Registrar pagamento
               </Botao>
             ),
@@ -142,9 +142,16 @@ export function ClientesAReceber() {
             hoje,
             calendario,
           )
+          // Nota com vários jobs: a linha não diz de qual job é o pagamento, então cada job abre os seus.
           return (
             <span key={j.id} className="linha-celula">
-              {j.rotulo}
+              {g.jobs.length > 1 ? (
+                <Botao tamanho="linha" variante="neutro" onClick={() => setPagamentosDe(j.id)}>
+                  {j.rotulo}
+                </Botao>
+              ) : (
+                j.rotulo
+              )}
               {parcela && <span className="nota-celula"> · {parcela}</span>}
             </span>
           )
@@ -161,7 +168,10 @@ export function ClientesAReceber() {
               <span className="acoes-linha">
                 {/* Pagamento parcial só quando a linha é de um job; nota com vários jobs: "Dar baixa" (T-88 C tem o resto). */}
                 {g.jobs.length === 1 && (
-                  <Botao tamanho="linha" onClick={() => setRegistrando(g.jobs[0].id)}>
+                  <Botao
+                    tamanho="linha"
+                    onClick={() => setRegistrando({ jobId: g.jobs[0].id, valorSugerido: g.saldoTotal })}
+                  >
                     Registrar pagamento
                   </Botao>
                 )}
@@ -212,6 +222,9 @@ export function ClientesAReceber() {
               colunas={colunasDosGrupos(filtro)}
               linhas={gruposDoReceber(dados.jobs, filtro, hoje, calendario)}
               chave={chaveDoGrupo}
+              aoClicarLinha={(g) => {
+                if (g.jobs.length === 1) setPagamentosDe(g.jobs[0].id)
+              }}
               vazio={VAZIO[filtro]}
             />
           </section>
@@ -231,7 +244,7 @@ export function ClientesAReceber() {
     }
   }
 
-  const jobParaRegistrar = aberto(registrando)
+  const jobParaRegistrar = aberto(registrando?.jobId ?? null)
   const jobDosPagamentos = aberto(pagamentosDe)
   return (
     <>
@@ -248,7 +261,7 @@ export function ClientesAReceber() {
 
       {dados.comErro.length > 0 && (
         <section className="card bloco" role="alert">
-          <h2>Jobs com dado inválido, fora das listas e dos indicadores</h2>
+          <h2>Jobs com problema nos dados (fora das listas e dos totais)</h2>
           <Tabela
             colunas={[
               { id: 'job', titulo: 'Job', celula: (j) => <b>{j.rotulo}</b> },
@@ -281,7 +294,13 @@ export function ClientesAReceber() {
 
       {lista()}
 
-      {jobParaRegistrar && <JanelaRegistrarPagamento job={jobParaRegistrar} aoFechar={() => setRegistrando(null)} />}
+      {jobParaRegistrar && (
+        <JanelaRegistrarPagamento
+          job={jobParaRegistrar}
+          valorSugerido={registrando?.valorSugerido}
+          aoFechar={() => setRegistrando(null)}
+        />
+      )}
       {daBaixa && (
         <JanelaDarBaixa
           filtro={daBaixa.filtro}

@@ -16,6 +16,7 @@ import {
   type JobDoReceber,
   LIMITE_DOS_PAGOS,
   linhasAReceber,
+  MSG_DATA_MUITO_ANTIGA,
   MSG_DATA_NO_FUTURO,
   MSG_ESCOLHA_A_FORMA,
   MSG_INFORME_A_DATA,
@@ -31,6 +32,7 @@ import {
   PERFIS_DO_RECEBIMENTO,
   pagosQueFicamDeFora,
   podeRegistrarRecebimento,
+  semNotaAPedirNaLeitura,
   separarJobsDoReceber,
   textoDaParcelaDaLinha,
   validarRecebimento,
@@ -131,6 +133,14 @@ describe('validarRecebimento (R3, R4, R10)', () => {
     expect(MSG_DATA_NO_FUTURO).toBe('A data do pagamento não pode ser no futuro.')
     expect(r('2026-12-15')).toMatchObject({ ok: true })
     expect(r('2026-12-01')).toMatchObject({ ok: true })
+  })
+
+  it('ano digitado errado é recusado: antes de 2020 (inclui 0026 e 1926); 2020 em diante vale', () => {
+    const r = (data: string) => validarRecebimento({ ...base, data, valor: { texto: '10' } })
+    for (const data of ['0026-12-01', '1926-12-01', '2002-05-10', '2019-12-31'])
+      expect(r(data)).not.toMatchObject({ ok: true })
+    expect(r('2019-12-31')).toEqual({ ok: false, mensagens: [MSG_DATA_MUITO_ANTIGA] })
+    expect(r('2020-01-01')).toMatchObject({ ok: true })
   })
 
   it('R$ 0,01 vale (o menor valor possível)', () => {
@@ -534,6 +544,42 @@ describe('avisos da tela do job em parcelas (revisão da T-83 B3)', () => {
     expect(textoDaParcelaDaLinha(job(), { filtro: 'a-receber', parcelaNumero: null }, HOJE, cal)).toBeNull()
     const pago = unica({ pagamentos: [reais(300000)] })
     expect(textoDaParcelaDaLinha(pago, { filtro: 'vencidos', parcelaNumero: null }, HOJE, cal)).toBeNull()
+  })
+})
+
+describe('semNotaAPedirNaLeitura (P-47: só dispensa a leitura completa quando é certo)', () => {
+  it('sem emissão de nota (pessoa física, "sem emissão"): nada a pedir, com ou sem nota', () => {
+    expect(semNotaAPedirNaLeitura({ semEmissao: true, notasEmVigor: [] })).toBe(true)
+  })
+  it('nota única em vigor cobre o job inteiro, inclusive o 30/60/90', () => {
+    expect(semNotaAPedirNaLeitura({ semEmissao: false, notasEmVigor: [{ parcelaId: null }] })).toBe(true)
+  })
+  it('sem nota em vigor (nunca teve ou só tinha nota estornada): o job ainda pede nota', () => {
+    expect(semNotaAPedirNaLeitura({ semEmissao: false, notasEmVigor: [] })).toBe(false)
+  })
+  it('só notas por parcela: não dá para saber se cobrem todas, então o job é lido por inteiro', () => {
+    expect(semNotaAPedirNaLeitura({ semEmissao: false, notasEmVigor: [{ parcelaId: 'p1' }] })).toBe(false)
+    expect(
+      semNotaAPedirNaLeitura({ semEmissao: false, notasEmVigor: [{ parcelaId: 'p1' }, { parcelaId: 'p2' }] }),
+    ).toBe(false)
+  })
+  it('um job quitado e antigo que ainda pede nota nunca fica de fora, mesmo com mais de 100 pagos', () => {
+    const quitado = (id: string, ultima: string, notasEmVigor: { parcelaId: string | null }[]): PagoParaLer => ({
+      id,
+      totalCentavos: 1000,
+      recebidoCentavos: 1000,
+      ultimoRecebimentoEm: ultima as PagoParaLer['ultimoRecebimentoEm'],
+      semNotaAPedir: semNotaAPedirNaLeitura({ semEmissao: false, notasEmVigor }),
+    })
+    const recentes = Array.from({ length: LIMITE_DOS_PAGOS }, (_, i) =>
+      quitado(`r${i}`, '2026-12-01', [{ parcelaId: null }]),
+    )
+    const antigos = [
+      quitado('estornada', '2020-01-01', []),
+      quitado('so-1a-parcela', '2020-01-02', [{ parcelaId: 'p1' }]),
+      quitado('resolvido', '2020-01-03', [{ parcelaId: null }]),
+    ]
+    expect([...pagosQueFicamDeFora([...recentes, ...antigos])]).toEqual(['resolvido'])
   })
 })
 
