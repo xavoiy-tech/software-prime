@@ -660,7 +660,7 @@ export const FUNCOES = [
   // scripts/testes-banco/partes-dos-custos.sql.
   {
     funcao: 'partes_externas_dos_jobs',
-    migracao: '20261211100100_partes_dos_custos_ajuste.sql',
+    migracao: '20261211100200_partes_dos_custos_vivas.sql',
     args: { p_job_ids: [] },
     executam: ['coordenacao', 'financeiro'],
     verifica: (_perfil, v) => (Array.isArray(v) && v.length === 0 ? null : 'não devolveu lista vazia para lista vazia'),
@@ -669,7 +669,7 @@ export const FUNCOES = [
   // "serviço sem etapa". Mesmas regras de acesso e a mesma chamada de teste da função anterior.
   {
     funcao: 'destinos_com_etapas_dos_jobs',
-    migracao: '20261211100100_partes_dos_custos_ajuste.sql',
+    migracao: '20261211100200_partes_dos_custos_vivas.sql',
     args: { p_job_ids: [] },
     executam: ['coordenacao', 'financeiro'],
     verifica: (_perfil, v) => (Array.isArray(v) && v.length === 0 ? null : 'não devolveu lista vazia para lista vazia'),

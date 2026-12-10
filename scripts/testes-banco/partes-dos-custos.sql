@@ -59,6 +59,7 @@ grant execute on function public._t_uid(text), public._t_como(text), public._t_a
 --   e4 TRD (ordem 4): p5 sem executor (mesmo serviço e destino de e1: divide a cotação);
 --   e5 TRD (ordem 5): rodada 2 (origem 'rodada'), p6 fornecedor A (não divide a cotação);
 --   e6 TRD (ordem 6): só de interno (p7), mesmo serviço e destino de e1: divide a cotação sem aparecer;
+--   e8 TRD (ordem 8): correção de e1 (origem 'correcao'), só de interno (p10 e p11): não divide a cotação;
 --   e7 REV (ordem 7): SEM destino (preparação), p8 fornecedor A e p9 interno: o grupo se compara com `is not distinct from`.
 -- O destino tem cotação do fornecedor A (R$ 150). Devolve os ids.
 create function public._t_job(p_numero integer, p_cli uuid, p_a uuid, p_b uuid, p_interno uuid)
@@ -68,10 +69,10 @@ declare
   v_job uuid := gen_random_uuid();
   v_d uuid := gen_random_uuid();
   v_a1 uuid := gen_random_uuid(); v_a2 uuid := gen_random_uuid();
-  v_e1 uuid := gen_random_uuid(); v_e2 uuid := gen_random_uuid(); v_e3 uuid := gen_random_uuid(); v_e4 uuid := gen_random_uuid(); v_e5 uuid := gen_random_uuid(); v_e6 uuid := gen_random_uuid(); v_e7 uuid := gen_random_uuid();
+  v_e1 uuid := gen_random_uuid(); v_e2 uuid := gen_random_uuid(); v_e3 uuid := gen_random_uuid(); v_e4 uuid := gen_random_uuid(); v_e5 uuid := gen_random_uuid(); v_e6 uuid := gen_random_uuid(); v_e7 uuid := gen_random_uuid(); v_e8 uuid := gen_random_uuid();
   v_p1 uuid := gen_random_uuid(); v_p2 uuid := gen_random_uuid(); v_p3 uuid := gen_random_uuid();
   v_p4 uuid := gen_random_uuid(); v_p5 uuid := gen_random_uuid(); v_p6 uuid := gen_random_uuid(); v_p7 uuid := gen_random_uuid(); v_p8 uuid := gen_random_uuid();
-  v_p9 uuid := gen_random_uuid();
+  v_p9 uuid := gen_random_uuid(); v_p10 uuid := gen_random_uuid(); v_p11 uuid := gen_random_uuid();
 begin
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda)
     values (v_orc, 'T125-' || v_orc, p_cli, 'BRL');
@@ -118,6 +119,11 @@ begin
     values (v_e7, v_job, v_it, null, 7, 7, 'REV');
   insert into public.job_etapa_partes (id, etapa_id, numero, executor_id) values (v_p8, v_e7, 1, p_a);
   insert into public.job_etapa_partes (id, etapa_id, numero, executor_id) values (v_p9, v_e7, 2, p_interno);
+
+  insert into public.job_etapas (id, job_id, item_id, destino_id, cadeia, ordem, etapa_cod, origem, correcao_de_id)
+    values (v_e8, v_job, v_it, v_d, 6, 8, 'TRD', 'correcao', v_e1);
+  insert into public.job_etapa_partes (id, etapa_id, numero, executor_id) values (v_p10, v_e8, 1, p_interno);
+  insert into public.job_etapa_partes (id, etapa_id, numero, executor_id) values (v_p11, v_e8, 2, p_interno);
 
   return jsonb_build_object('job', v_job, 'e1', v_e1, 'e2', v_e2, 'e3', v_e3, 'a1', v_a1, 'a2', v_a2,
     'p1', v_p1, 'p2', v_p2, 'p3', v_p3, 'p4', v_p4, 'p5', v_p5, 'p6', v_p6, 'p7', v_p7, 'p8', v_p8, 'p9', v_p9, 'd', v_d);
@@ -204,7 +210,7 @@ begin
          || '/' || x.etapa_origem || '/' || x.etapa_rodada
        from public.partes_externas_dos_jobs(array[v_job]) x where x.parte_id = v_p1), 'TRD/1/1/2/false/gerada/1');
     -- A cotação do destino é dividida por p1, p2 (interno) e p5 (sem executor); a rodada 2 (p6) não entra.
-    -- (e1 com 2 partes, e4 sem executor, e6 só de interno; e3 removida e e5 rodada 2 ficam de fora.)
+    -- (e1 com 2 partes, e4 sem executor, e6 só de interno; e3 removida, e5 rodada 2 e e8 correção ficam de fora.)
     perform public._t_igual(v_txt || ': p1 divide a cotação com 4 partes de qualquer executor',
       (select x.partes_no_grupo_da_cotacao::text from public.partes_externas_dos_jobs(array[v_job]) x
         where x.parte_id = v_p1), '4');
