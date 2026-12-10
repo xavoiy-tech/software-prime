@@ -171,3 +171,9 @@ export async function anexarPdfNaNota(notaId: string, chave: string): Promise<vo
   const { error } = await supabase.rpc('anexar_pdf_nota', { p_nota_id: notaId, p_pdf_path: chave })
   if (error) throw erroDaFuncao(error)
 }
+
+/** Estorna a nota ou invoice (motivo obrigatório): ela deixa de valer e o job volta a "A faturar". Nada se apaga. */
+export async function estornarNota(notaId: string, motivo: string): Promise<void> {
+  const { error } = await supabase.rpc('estornar_nota', { p_nota_id: notaId, p_motivo: motivo.trim() })
+  if (error) throw erroDaFuncao(error)
+}

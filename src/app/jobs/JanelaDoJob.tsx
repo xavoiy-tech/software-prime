@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { BotaoFinanceiroDoJob } from '@/app/financeiro/BotaoFinanceiroDoJob'
 import { JanelaOrcamento } from '@/app/orcamentos/JanelaOrcamento'
 import { Botao, Etiqueta, EtiquetaEtapa, Janela, Prazo, useAviso } from '@/app/ui'
 import { type StatusJob, statusDoJob } from '@/domain/andamento'
@@ -924,6 +925,8 @@ function Conteudo({
           )}
 
           {custos.dosServicos}
+
+          <BotaoFinanceiroDoJob jobId={job.job.id} />
 
           {avisoDasParciais && <p className="aviso-texto">{avisoDasParciais}</p>}
 
