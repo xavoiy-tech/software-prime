@@ -5,6 +5,7 @@ import { faixasDeJson, faixasParaJson } from '@/domain/faixas'
 import type { ModoPagamento, PagamentoFornecedor } from '@/domain/pagamentoFornecedor'
 import type { RegraCobranca } from '@/domain/regrasCobranca'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
+import type { Database } from './database.types'
 import { supabase } from './supabase'
 
 // Consultas e gravações dos executores externos (T-17). Regras em src/domain; a garantia de permissão
@@ -21,6 +22,44 @@ export interface ExternoCadastro extends ExternoDaLista {
   pagamento: PagamentoFornecedor
   /** Regras de cobrança ativas; vazio também quando o perfil não pode ler (só coordenação e financeiro leem). */
   regras: RegraCobranca[]
+}
+
+/** Colunas lidas de `regras_cobranca`. */
+export const COLUNAS_DA_REGRA =
+  'id, pessoa_id, etapa_cod, direcao, unidade, valor, moeda, palavras_por_lauda, faixas_digital, faixas_fisico, vigente_desde, vigente_ate, ativo'
+
+type LinhaDaRegra = Pick<
+  Database['public']['Tables']['regras_cobranca']['Row'],
+  | 'id'
+  | 'etapa_cod'
+  | 'direcao'
+  | 'unidade'
+  | 'valor'
+  | 'moeda'
+  | 'palavras_por_lauda'
+  | 'faixas_digital'
+  | 'faixas_fisico'
+  | 'vigente_desde'
+  | 'vigente_ate'
+  | 'ativo'
+>
+
+/** Uma linha de `regras_cobranca` no formato do domínio. */
+export function regraDoBanco(x: LinhaDaRegra): RegraCobranca {
+  return {
+    id: x.id,
+    etapa: x.etapa_cod,
+    direcao: x.direcao,
+    unidade: x.unidade,
+    valor: deNumericBanco(x.valor, 4),
+    moeda: ehMoeda(x.moeda) ? x.moeda : 'BRL',
+    palavrasPorLauda: x.palavras_por_lauda,
+    faixasDigital: faixasDeJson(x.faixas_digital),
+    faixasFisico: faixasDeJson(x.faixas_fisico),
+    vigenteDesde: x.vigente_desde,
+    vigenteAte: x.vigente_ate,
+    ativo: x.ativo,
+  }
 }
 
 const CHAVE_EXTERNOS = ['externos'] as const
@@ -42,12 +81,7 @@ export function useExternos(lerValores: boolean) {
           .select('pessoa_id, categorias, variante, forma_pagamento, pagamento_modo, pagamento_dias, pagamento_texto'),
         supabase.from('pessoa_pares').select('pessoa_id, idioma_origem, idioma_destino').eq('ativo', true),
         lerValores
-          ? supabase
-              .from('regras_cobranca')
-              .select(
-                'id, pessoa_id, etapa_cod, direcao, unidade, valor, moeda, palavras_por_lauda, faixas_digital, faixas_fisico, vigente_desde, vigente_ate, ativo',
-              )
-              .eq('ativo', true)
+          ? supabase.from('regras_cobranca').select(COLUNAS_DA_REGRA).eq('ativo', true)
           : Promise.resolve({ data: [], error: null }),
       ])
       for (const r of [pessoas, externos, pares, regras]) if (r.error) throw r.error
@@ -77,24 +111,7 @@ export function useExternos(lerValores: boolean) {
             pares: (pares.data ?? [])
               .filter((x) => x.pessoa_id === p.id)
               .map((x): Par => ({ origem: x.idioma_origem, destino: x.idioma_destino })),
-            regras: (regras.data ?? [])
-              .filter((x) => x.pessoa_id === p.id)
-              .map(
-                (x): RegraCobranca => ({
-                  id: x.id,
-                  etapa: x.etapa_cod,
-                  direcao: x.direcao,
-                  unidade: x.unidade,
-                  valor: deNumericBanco(x.valor, 4),
-                  moeda: ehMoeda(x.moeda) ? x.moeda : 'BRL',
-                  palavrasPorLauda: x.palavras_por_lauda,
-                  faixasDigital: faixasDeJson(x.faixas_digital),
-                  faixasFisico: faixasDeJson(x.faixas_fisico),
-                  vigenteDesde: x.vigente_desde,
-                  vigenteAte: x.vigente_ate,
-                  ativo: x.ativo,
-                }),
-              ),
+            regras: (regras.data ?? []).filter((x) => x.pessoa_id === p.id).map(regraDoBanco),
           },
         ]
       })

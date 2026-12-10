@@ -3,7 +3,9 @@ import { Botao, CaixaMarcar, EtiquetaEtapa } from '@/app/ui'
 import { type ListaExecutores, rotuloExecutor } from '@/domain/executores'
 import type { LinhaDaAlocacao, LinhaDaParte } from '@/domain/job/alocacao'
 import type { CaixaDeConclusao } from '@/domain/job/conclusao'
+import type { CustoNaTela, OrigemDaGravacao } from '@/domain/job/custosDoJob'
 import type { CampoDePalavra, PalavrasDigitadas } from '@/domain/job/meusServicos'
+import { CampoDoCusto } from './CampoDoCusto'
 import { PalavrasDaConclusao } from './PalavrasDaConclusao'
 
 export interface AcoesDaLinha {
@@ -39,6 +41,15 @@ export interface ConclusaoDaLinha {
   aoDigitar: (chave: string, texto: string) => void
 }
 
+/** Custo do fornecedor de cada parte concluída (T-85 C): só coordenação e financeiro recebem. */
+export interface CustosDaLinha {
+  /** Por id da parte. */
+  daParte: ReadonlyMap<string, CustoNaTela>
+  podeEditar: boolean
+  aoInformar: (origem: OrigemDaGravacao, centavos: number) => Promise<void>
+  aoVoltar: (origem: OrigemDaGravacao, calculado: { centavos: number; regraId: string | null }) => Promise<void>
+}
+
 interface Props extends AcoesDaLinha {
   linha: LinhaDaAlocacao
   /** Nome do idioma do destino, quando a linha mostra o destino. */
@@ -51,6 +62,7 @@ interface Props extends AcoesDaLinha {
   erros: ReadonlyMap<string, string>
   editavel: boolean
   conclusao: ConclusaoDaLinha
+  custos?: CustosDaLinha
   /** Painel "Parciais", quando aberto nesta etapa. */
   painel: ReactNode
 }
@@ -76,6 +88,7 @@ export function LinhaDaEtapa({
   erros,
   editavel,
   conclusao,
+  custos,
   painel,
   ...acoes
 }: Props) {
@@ -150,6 +163,20 @@ export function LinhaDaEtapa({
     />
   )
 
+  const custoDe = (p: LinhaDaParte) => {
+    const custo = custos?.daParte.get(p.id)
+    if (!custos || !custo) return null
+    return (
+      <CampoDoCusto
+        nome={`Custo de ${p.rotulo ? `${sigla} ${p.rotulo}` : sigla}${destino ? ` ${destino}` : ''}`}
+        custo={custo}
+        podeEditar={custos.podeEditar}
+        aoInformar={(centavos) => custos.aoInformar(custo.origem, centavos)}
+        aoVoltar={() => (custo.voltar ? custos.aoVoltar(custo.origem, custo.voltar) : Promise.resolve())}
+      />
+    )
+  }
+
   return (
     <li className="aloc-item">
       {linha.dividida ? (
@@ -180,6 +207,7 @@ export function LinhaDaEtapa({
                 <OrdemDaParte parte={p} sigla={sigla} editavel={editavel && !linha.concluida} acoes={acoes} />
               </div>
               {palavrasDe(p)}
+              {custoDe(p)}
             </Fragment>
           ))}
         </>
@@ -201,6 +229,7 @@ export function LinhaDaEtapa({
               {ordem}
             </div>
             {palavrasDe(p)}
+            {custoDe(p)}
           </Fragment>
         ))
       )}
