@@ -231,8 +231,8 @@ describe('casos de borda presentes', () => {
   const regras = EXTERNOS.flatMap((e) => e.regras)
   const hoje = '2026-12-06'
 
-  it('USD, EUR, CAD, valor zero, preço de 4 casas, manual, faixas por página e página sem faixas', () => {
-    for (const moeda of ['USD', 'EUR', 'CAD']) expect(regras.some((r) => r.moeda === moeda)).toBe(true)
+  it('só reais, valor zero, preço de 4 casas, manual, faixas por página e página sem faixas', () => {
+    for (const r of regras) expect(r.moeda ?? 'BRL').toBe('BRL')
     expect(regras.some((r) => r.valor === 0)).toBe(true)
     expect(regras.some((r) => r.unidade === 'palavra' && String(r.valor).split('.')[1]?.length >= 3)).toBe(true)
     expect(regras.some((r) => r.unidade === 'manual')).toBe(true)
@@ -318,7 +318,9 @@ describe('clientes de teste (T-109)', () => {
     expect(CLIENTES.map((c) => c.tipo)).toEqual(expect.arrayContaining(['pj', 'pf', 'agencia', 'estrangeira']))
     expect(CLIENTES.some((c) => !c.ativo)).toBe(true)
     expect(CLIENTES.some((c) => c.pendente)).toBe(true)
-    const exterior = CLIENTES.find((c) => c.moeda === 'USD')
+    const exterior = CLIENTES.find((c) => c.tipo === 'estrangeira')
+    expect(exterior.moeda).toBe('BRL')
+    for (const c of CLIENTES) expect(c.moeda, c.chave).toBe('BRL')
     expect(exterior.precos.find((p) => p.unidade === 'palavra' && p.servico === 'simples').valor).toBe(0.085)
     expect(CLIENTES.flatMap((c) => c.precos).some((p) => p.valor === 0)).toBe(true)
     expect(CLIENTES.flatMap((c) => c.precos).some((p) => p.valor === null)).toBe(true)

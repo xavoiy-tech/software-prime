@@ -1,5 +1,5 @@
-// Bloco "financeiro" (T-83, Plano §9): nota em reais com vínculo e recebimento num job liberado, recebimento em dólar
-// com cotação, pendência aberta, custo de parte externa pago em euro, custo zero, meta do mês e um PDF e um PNG
+// Bloco "financeiro" (T-83, Plano §9): nota em reais com vínculo e recebimento num job liberado, recebimento de
+// cliente do exterior (tudo em reais, T-140), pendência aberta, custo de parte externa pago, custo zero, meta do mês e um PDF e um PNG
 // inventados nos buckets "notas" e "comprovantes-recebimento". Fixture em fixtures/financeiro.mjs.
 //
 // Por que SQL pela CLI (como o bloco jobs): os jobs de teste nascem sem a cópia congelada da aprovação, que guarda a
@@ -138,9 +138,9 @@ export function sqlDoFinanceiro(ids) {
     cmds.push(
       contar(
         'recebimentos',
-        `insert into public.recebimentos (id, job_id, documento_fiscal_id, valor, moeda, data, forma_pagamento, cotacao, valor_brl)\n` +
+        `insert into public.recebimentos (id, job_id, documento_fiscal_id, valor, moeda, data, forma_pagamento)\n` +
           `values (${literal(ids.atual('recebimentos', r.chave))}, ${literal(job)}, ${literal(nota)}, ${literal(r.valor)}, ` +
-          `${moedaDoJob(job)}, ${literal(r.data)}, ${literal(r.forma)}, ${literal(r.cotacao)}, ${literal(r.valor_brl)})\n` +
+          `${moedaDoJob(job)}, ${literal(r.data)}, ${literal(r.forma)})\n` +
           `on conflict (id) do nothing`,
         'true as criado',
       ),
@@ -164,10 +164,9 @@ export function sqlDoFinanceiro(ids) {
     cmds.push(
       contar(
         'pagamentos_fornecedores',
-        `insert into public.pagamentos_fornecedores (id, fornecedor_id, valor, moeda, data, forma_pagamento, cotacao, valor_brl)\n` +
+        `insert into public.pagamentos_fornecedores (id, fornecedor_id, valor, moeda, data, forma_pagamento)\n` +
           `values (${literal(ids.atual('pagamentos_fornecedores', p.chave))}, ${literal(pessoa(p.fornecedor))}, ` +
-          `${literal(p.valor)}, ${literal(p.moeda)}, ${literal(p.data)}, ${literal(p.forma)}, ${literal(p.cotacao)}, ` +
-          `${literal(p.valor_brl)})\non conflict (id) do nothing`,
+          `${literal(p.valor)}, ${literal(p.moeda)}, ${literal(p.data)}, ${literal(p.forma)})\non conflict (id) do nothing`,
         'true as criado',
       ),
     )

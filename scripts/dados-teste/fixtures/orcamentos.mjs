@@ -236,12 +236,11 @@ export const ORCAMENTOS = [
     ],
   }),
 
-  // 4. Orçamento em US$ com fornecedor em R$ e valor ao cliente digitado
+  // 4. Orçamento de cliente do exterior (em R$) com fornecedor em R$ e valor ao cliente digitado
   orcamento('orc-04', {
     cliente_id: 'cliente:cli-04',
     solicitante_id: 'solicitante:cli-04:a',
-    // Registro antigo em dólar (T-139): o US$ não é mais oferecido, mas fica aqui para provar que a leitura continua.
-    moeda: 'USD',
+    moeda: 'BRL',
     documento_fiscal: 'invoice',
     forma_pagamento: 'wire_swift',
     bv_tipo: 'valor',
@@ -499,12 +498,11 @@ export const ORCAMENTOS_DE_JOBS = [
     },
   ),
 
-  // job-02: juramentada em US$, 3 arquivos, formatação de imagens
+  // job-02: juramentada de cliente do exterior (em R$), 3 arquivos, formatação de imagens
   orcamento('orc-j02', {
     cliente_id: 'cliente:cli-04',
     solicitante_id: 'solicitante:cli-04:a',
-    // Registro antigo em dólar (T-139): o US$ não é mais oferecido, mas fica aqui para provar que a leitura continua.
-    moeda: 'USD',
+    moeda: 'BRL',
     documento_fiscal: 'invoice',
     forma_pagamento: 'wire_swift',
     obs: 'Orçamento de teste com job',
@@ -688,12 +686,11 @@ export const ORCAMENTOS_PARA_APROVAR = [
     ],
   }),
 
-  // (c) juramentada em US$ com entrega física e CDT
+  // (c) juramentada de cliente do exterior (em R$) com entrega física e CDT
   paraAprovar('orc-ap3', {
     cliente_id: 'cliente:cli-04',
     solicitante_id: 'solicitante:cli-04:a',
-    // Registro antigo em dólar (T-139): o US$ não é mais oferecido, mas fica aqui para provar que a leitura continua.
-    moeda: 'USD',
+    moeda: 'BRL',
     documento_fiscal: 'invoice',
     forma_pagamento: 'wire_swift',
     prazo_tipo: 'ideal',

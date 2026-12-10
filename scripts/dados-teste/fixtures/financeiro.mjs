@@ -3,7 +3,8 @@
 //   job: 'job-NN'                   → job de teste (id fixo do bloco jobs)
 //   parte: ['e1', 2]                → parte de etapa daquele job (id fixo do bloco jobs)
 //   fornecedor / coordenacao: '<chave>' → pessoa de teste (equipe ou externo)
-// O cliente e a moeda da nota e do recebimento são os do job (a cópia do orçamento aprovado).
+// O cliente da nota e do recebimento é o do job (a cópia do orçamento aprovado). Tudo em reais (T-140): sem cotação
+// do dia nem valor em reais à parte; a moeda dos lançamentos é sempre BRL.
 // Nenhum lançamento é ligado aos logins de teste de permissão (rls:*).
 
 /** Quem estorna e resolve na limpeza: a coordenação de teste. */
@@ -12,7 +13,7 @@ export const COORDENACAO = 'eq-01'
 /** Jobs que recebem a cópia congelada da aprovação (só os que ainda não têm), com o valor aprovado. */
 export const COPIAS = [
   { job: 'job-06', valor: '255.00' }, // liberado, em reais
-  { job: 'job-02', valor: '285.00' }, // em dólar
+  { job: 'job-02', valor: '285.00' }, // cliente do exterior
   { job: 'job-05', valor: '255.00' }, // pronto, com pendência
   { job: 'job-03', valor: '765.00' }, // parte externa com custo pago
 ]
@@ -43,19 +44,15 @@ export const RECEBIMENTOS = [
     valor: '255.00',
     data: '2026-12-07',
     forma: 'transferencia_pix',
-    cotacao: null,
-    valor_brl: null,
   },
-  // Em dólar com a cotação do dia (US$ 100,00 × 5,2000 = R$ 520,00), sem nota ainda (invoice depois).
+  // Cliente do exterior, em reais (R$ 520,00), sem nota ainda (invoice depois).
   {
     chave: 'rec-02',
     job: 'job-02',
     nota: null,
-    valor: '100.00',
+    valor: '520.00',
     data: '2026-12-07',
     forma: 'wire_swift',
-    cotacao: '5.2000',
-    valor_brl: '520.00',
   },
 ]
 
@@ -64,28 +61,26 @@ export const PENDENCIAS = [
 ]
 
 export const PAGAMENTOS = [
-  // Em euro, com o valor em reais (€ 150,00 × 6,1234 = R$ 918,51).
+  // Tradutor do exterior, pago em reais (R$ 918,51).
   {
     chave: 'pag-01',
     fornecedor: 'ext-01',
-    valor: '150.00',
-    moeda: 'EUR',
+    valor: '918.51',
+    moeda: 'BRL',
     data: '2026-12-07',
     forma: 'pix',
-    cotacao: '6.1234',
-    valor_brl: '918.51',
   },
 ]
 
 export const CUSTOS = [
-  // Parte externa (TRD da PC2) com custo informado e pago em euro.
+  // Parte externa (TRD da PC2) com custo informado e pago em reais.
   {
     chave: 'custo-01',
     job: 'job-03',
     parte: ['e1', 2],
     fornecedor: 'ext-01',
-    valor_manual: '150.00',
-    moeda: 'EUR',
+    valor_manual: '918.51',
+    moeda: 'BRL',
     pagamento: 'pag-01',
   },
   // Custo zero (assinatura): vale, e não entra no "A pagar".

@@ -173,11 +173,12 @@ describe('casos de borda do Plano §7 presentes', () => {
     expect(fisica.extras.find((x) => x.tipo === 'envio').meio_envio).toBe('correios')
   })
 
-  it('versão dupla com etapa 2 estimada; US$ com fornecedor em R$ e valor ao cliente digitado', () => {
+  it('versão dupla com etapa 2 estimada; cliente do exterior (em R$) com fornecedor em R$ e valor ao cliente digitado', () => {
     expect(destinos.some(({ i, d }) => i.dupla_etapa === 2 && d.cotacao?.estimada)).toBe(true)
-    const usd = destinos.find(({ f }) => f.dados.moeda === 'USD')
-    expect(usd.d.cotacao.fornecedor_moeda).toBe('BRL')
-    expect(usd.d.cotacao.valor_cliente_manual).not.toBeNull()
+    const exterior = destinos.find(({ f }) => f.dados.cliente_id === 'cliente:cli-04')
+    expect(exterior.d.cotacao.fornecedor_moeda).toBe('BRL')
+    expect(exterior.d.cotacao.valor_cliente_manual).not.toBeNull()
+    for (const { f } of destinos) expect(f.dados.moeda, f.chave).toBe('BRL')
   })
 
   it('interpretação com 2 intérpretes e 2 dias; apostilamento avulso; 3 opções; prévia', () => {
@@ -253,7 +254,7 @@ describe('orçamentos prontos para aprovar', () => {
     const [a, b, c, d, e, s] = ORCAMENTOS_PARA_APROVAR.map((f) => f.dados)
     expect(a.opcoes[0].itens[0].destinos[0].cotacao.fornecedor_prazo_du).toBe(5)
     expect(b.opcoes.map((o) => o.prazo_dias)).toEqual([3, 4, null])
-    expect(c.moeda).toBe('USD')
+    expect(c.moeda).toBe('BRL')
     expect(d.total_manual).toBe('0.00')
     expect(e.previa).toBe(true)
     expect(s.opcoes[0].itens.every((i) => i.servico === 'interpretacao')).toBe(true)
