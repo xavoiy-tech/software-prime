@@ -62,6 +62,17 @@ export function parcelasEstaoMarcadas(estado: EstadoDoFormulario, cad: Cadastros
   return prazos !== null && estado.orc.parcelas.length === prazos.length
 }
 
+/**
+ * As parcelas só se leem: janela em leitura (aprovado, financeiro) ou depois de "Recebi o documento final". Esse
+ * "Salvar" grava por `receber_documento_final`, que não leva parcelas; deixar editar perderia o que foi digitado
+ * sem aviso. As parcelas já gravadas continuam valendo e a última absorve o valor novo (T-83 B5, revisão do #166).
+ */
+export function parcelasSoParaLer(estado: EstadoDoFormulario, somenteLeitura: boolean): boolean {
+  return somenteLeitura || estado.documentoFinal !== null
+}
+
+export const FRASE_PARCELAS_NO_JOB = 'As parcelas se ajustam no Financeiro do job.'
+
 /** Marcar cria uma linha por parcela, todas sem valor; desmarcar apaga os valores digitados (P-48). */
 export function marcarParcelasCombinadas(
   estado: EstadoDoFormulario,

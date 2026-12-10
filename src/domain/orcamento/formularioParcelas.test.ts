@@ -12,6 +12,7 @@ import {
   mudarParcelaCombinada,
   parcelasEstaoMarcadas,
   parcelasParaSalvar,
+  parcelasSoParaLer,
   prazosParaCombinar,
   resumoDaUltimaParcela,
 } from './formularioParcelas'
@@ -269,5 +270,14 @@ describe('frases na tela', () => {
     const mensagem =
       'A soma das parcelas (R$ 3.000,00) precisa ficar abaixo do valor aprovado (R$ 3.000,00). Corrija as parcelas do orçamento.'
     expect(traduzirErroDaGravacao({ code: 'P0001', message: mensagem }, false).mensagem).toBe(mensagem)
+  })
+})
+
+describe('depois de "Recebi o documento final" (revisão do #166)', () => {
+  it('as parcelas só se leem: esse salvar não as grava', () => {
+    const e = estado({ parcelas: TRES })
+    expect(parcelasSoParaLer(e, false)).toBe(false)
+    expect(parcelasSoParaLer(e, true)).toBe(true)
+    expect(parcelasSoParaLer({ ...e, documentoFinal: { valorAntes: 300000 } as never }, false)).toBe(true)
   })
 })

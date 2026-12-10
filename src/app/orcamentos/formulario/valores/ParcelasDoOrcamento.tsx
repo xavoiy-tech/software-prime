@@ -1,9 +1,11 @@
 import { CaixaMarcar, CampoValor, type Coluna, Tabela } from '@/app/ui'
 import { formatarDinheiro } from '@/domain/formato'
 import {
+  FRASE_PARCELAS_NO_JOB,
   marcarParcelasCombinadas,
   mudarParcelaCombinada,
   parcelasEstaoMarcadas,
+  parcelasSoParaLer,
   prazosParaCombinar,
   resumoDaUltimaParcela,
 } from '@/domain/orcamento/formularioParcelas'
@@ -27,8 +29,10 @@ export function ParcelasDoOrcamento() {
   const prazos = prazosParaCombinar(estado, cadastros)
   if (!prazos) return null
   const marcada = parcelasEstaoMarcadas(estado, cadastros)
-  // Só leitura (orçamento aprovado, financeiro): sem parcelas combinadas não há o que mostrar.
-  if (somenteLeitura && !marcada) return null
+  // Só leitura (aprovado, financeiro) ou depois de "Recebi o documento final" (esse salvar não grava parcelas).
+  const soLer = parcelasSoParaLer(estado, somenteLeitura)
+  const docFinal = estado.documentoFinal !== null
+  if (soLer && !marcada && !docFinal) return null
 
   const { orc } = estado
   const t = totalDaTela(estado, calculo)
@@ -58,6 +62,7 @@ export function ParcelasDoOrcamento() {
           <span className="num">{textoDaUltima}</span>
         ) : (
           <CampoValor
+            disabled={soLer}
             rotulo={<span className="so-leitor">{`Valor da ${l.numero}ª parcela`}</span>}
             centavos={orc.parcelas[l.numero - 1]?.valor ?? null}
             aoMudar={(centavos, valido) => {
@@ -70,14 +75,17 @@ export function ParcelasDoOrcamento() {
 
   return (
     <div className="orc-ajuste">
-      <CaixaMarcar
-        rotulo="Valores diferentes em cada parcela"
-        checked={marcada}
-        onChange={(e) => {
-          const marcar = e.target.checked
-          alterar((x) => marcarParcelasCombinadas(x, marcar, cadastros))
-        }}
-      />
+      {!docFinal && (
+        <CaixaMarcar
+          rotulo="Valores diferentes em cada parcela"
+          checked={marcada}
+          onChange={(e) => {
+            const marcar = e.target.checked
+            alterar((x) => marcarParcelasCombinadas(x, marcar, cadastros))
+          }}
+        />
+      )}
+      {docFinal && <p className="nota">{FRASE_PARCELAS_NO_JOB}</p>}
       {marcada && (
         <>
           <Tabela colunas={colunas} linhas={linhas} chave={(l) => String(l.numero)} vazio="" empilhar={false} />
