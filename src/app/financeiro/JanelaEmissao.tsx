@@ -31,6 +31,7 @@ import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { useConfiguracaoEmpresa } from '@/lib/configuracao'
 import {
+  anexarPdfNaNota,
   CHAVE_PENDENCIAS,
   enviarPdfDaNota,
   type JobParaEmitir,
@@ -124,6 +125,11 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, catalogo, calendari
   const [gravando, setGravando] = useState(false)
   const ocupado = useRef(false)
   const campoArquivo = useRef<HTMLInputElement>(null)
+  /** O PDF da nota já registrada que ainda falta anexar; `enviado` = já está no bucket (só falta ligar à nota). */
+  const pdf = useRef<{ notaId: string; arquivo: File; chave: string; enviado: boolean } | null>(null)
+  /** Nota registrada cujo PDF não foi anexado: a janela só oferece tentar de novo. */
+  const [semPdf, setSemPdf] = useState<string | null>(null)
+  const [erroDoPdf, setErroDoPdf] = useState<string | null>(null)
 
   const emissaoValida = /^\d{4}-\d{2}-\d{2}$/.test(emissao) ? (emissao as DataISO) : null
 
@@ -185,11 +191,45 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, catalogo, calendari
     avisar((await copiarTexto(descricao)) ? 'Descrição copiada' : 'Não foi possível copiar.')
   }
 
+  async function anexarPdf(): Promise<boolean> {
+    const p = pdf.current
+    if (!p) return true
+    try {
+      if (!p.enviado) {
+        await enviarPdfDaNota(p.arquivo, p.chave)
+        p.enviado = true
+      }
+      await anexarPdfNaNota(p.notaId, p.chave)
+      pdf.current = null
+      return true
+    } catch (e) {
+      setErroDoPdf(e instanceof Error ? e.message : 'Não foi possível anexar o PDF. Tente de novo.')
+      return false
+    }
+  }
+
+  async function tentarPdfDeNovo() {
+    if (ocupado.current) return
+    ocupado.current = true
+    setGravando(true)
+    setErroDoPdf(null)
+    try {
+      if (await anexarPdf()) {
+        avisar('PDF anexado')
+        aoFechar()
+      }
+    } finally {
+      ocupado.current = false
+      setGravando(false)
+    }
+  }
+
   async function registrar() {
     if (ocupado.current) return
     const encontrados = conferirEmissaoDaJanela({
       numero,
       emissao: emissaoValida,
+      hoje: diaDeHoje,
       vencimento: /^\d{4}-\d{2}-\d{2}$/.test(vencimento) ? (vencimento as DataISO) : null,
       modo,
       parcelaNumero,
@@ -200,20 +240,28 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, catalogo, calendari
     ocupado.current = true
     setGravando(true)
     try {
-      const pdfPath = arquivo ? await enviarPdfDaNota(arquivo, chaveDoPdfDaNota(diaDeHoje, crypto.randomUUID())) : null
-      await registrarEmissao({
+      const notaId = await registrarEmissao({
         jobIds: jobs.map((j) => j.id),
         tipo: tipoDaNota(documento),
         numero,
         emissao: emissaoValida,
         vencimento: /^\d{4}-\d{2}-\d{2}$/.test(vencimento) ? (vencimento as DataISO) : null,
         descricao,
-        pdfPath,
         parcelaNumero: dados.parcelaNumero,
       })
+      const rotulo = `${documento === 'invoice' ? 'Invoice' : 'Nota'} ${numero.trim()}`
       await aposGravar()
-      avisar(`${documento === 'invoice' ? 'Invoice' : 'Nota'} ${numero.trim()} registrada`)
-      aoFechar()
+      if (!arquivo) {
+        avisar(`${rotulo} registrada`)
+        aoFechar()
+        return
+      }
+      // A nota já existe: o PDF vai depois, e se falhar a pessoa tenta de novo sem refazer a emissão.
+      pdf.current = { notaId, arquivo, chave: chaveDoPdfDaNota(diaDeHoje, crypto.randomUUID()), enviado: false }
+      if (await anexarPdf()) {
+        avisar(`${rotulo} registrada`)
+        aoFechar()
+      } else setSemPdf(rotulo)
     } catch (e) {
       setErros([e instanceof Error ? e.message : 'Não foi possível registrar a emissão. Tente de novo.'])
       // A recusa quase sempre quer dizer que outra pessoa mexeu antes: a lista se atualiza.
@@ -240,6 +288,24 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, catalogo, calendari
       ocupado.current = false
       setGravando(false)
     }
+  }
+
+  if (semPdf !== null) {
+    return (
+      <fieldset disabled={gravando} className="ficha-campos">
+        <p className="erro" role="alert">
+          {semPdf} registrada, mas o PDF não foi anexado.
+        </p>
+        {erroDoPdf && <p className="nota">{erroDoPdf}</p>}
+        <div className="ficha-acoes">
+          <span className="espaco" />
+          <Botao onClick={aoFechar}>Fechar</Botao>
+          <Botao variante="primario" onClick={() => void tentarPdfDeNovo()}>
+            Tentar de novo
+          </Botao>
+        </div>
+      </fieldset>
+    )
   }
 
   return (

@@ -107,25 +107,26 @@ export interface PedidoDeEmissao {
   emissao: DataISO
   vencimento: DataISO | null
   descricao: string
-  /** Chave do PDF já enviado (`enviarPdfDaNota`); nulo = sem PDF. */
-  pdfPath: string | null
   /** Parcela da nota por parcela; nulo = nota única. */
   parcelaNumero: number | null
 }
 
 /** Registra a emissão da nota ou invoice. O banco confere tudo de novo e recusa em português. */
-export async function registrarEmissao(p: PedidoDeEmissao): Promise<void> {
-  const { error } = await supabase.rpc('registrar_emissao', {
+/** Devolve o código da nota criada (para anexar o PDF depois). */
+export async function registrarEmissao(p: PedidoDeEmissao): Promise<string> {
+  const { data, error } = await supabase.rpc('registrar_emissao', {
     p_job_ids: [...p.jobIds],
     p_tipo: p.tipo,
     p_numero: p.numero.trim(),
     p_emissao: p.emissao,
     ...(p.vencimento ? { p_vencimento: p.vencimento } : {}),
     ...(p.descricao.trim() ? { p_descricao: p.descricao.trim() } : {}),
-    ...(p.pdfPath ? { p_pdf_path: p.pdfPath } : {}),
     ...(p.parcelaNumero === null ? {} : { p_parcela_numero: p.parcelaNumero }),
   })
   if (error) throw erroDaFuncao(error)
+  const id = (data as { documento_fiscal_id?: string } | null)?.documento_fiscal_id
+  if (!id) throw new Error('A nota foi registrada, mas o banco não devolveu o código dela. Atualize a tela.')
+  return id
 }
 
 /** Registra a pendência em todos os jobs dados; a nova substitui a aberta (Provisório D2, P-21). */
@@ -148,10 +149,10 @@ export async function resolverPendencia(jobIds: readonly string[]): Promise<void
 }
 
 /**
- * Envia o PDF da nota ao bucket privado `notas` com a chave dada (`chaveDoPdfDaNota`) e a devolve. O bucket não deixa
- * apagar nem trocar: se a emissão for recusada depois, o arquivo fica lá, sem nota ligada.
+ * Envia o PDF da nota ao bucket privado `notas` com a chave dada (`chaveDoPdfDaNota`). Só depois de a nota estar
+ * registrada (o bucket não deixa apagar nem trocar: enviar antes deixaria arquivo sem nota se a emissão fosse recusada).
  */
-export async function enviarPdfDaNota(arquivo: File, chave: string): Promise<string> {
+export async function enviarPdfDaNota(arquivo: File, chave: string): Promise<void> {
   const { error } = await supabase.storage
     .from(BUCKET_DAS_NOTAS)
     .upload(chave, arquivo, { contentType: 'application/pdf', upsert: false })
@@ -163,5 +164,10 @@ export async function enviarPdfDaNota(arquivo: File, chave: string): Promise<str
     jaRegistrado(traduzido)
     throw traduzido
   }
-  return chave
+}
+
+/** Liga o PDF já enviado à nota (`anexar_pdf_nota`). */
+export async function anexarPdfNaNota(notaId: string, chave: string): Promise<void> {
+  const { error } = await supabase.rpc('anexar_pdf_nota', { p_nota_id: notaId, p_pdf_path: chave })
+  if (error) throw erroDaFuncao(error)
 }

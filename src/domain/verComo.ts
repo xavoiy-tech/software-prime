@@ -12,6 +12,7 @@ export const FUNCOES_DE_LEITURA = ['meus_avisos', 'minhas_tarefas', 'meu_histori
  * listas (conferido por verComo.guarda.test.ts). */
 export const FUNCOES_DE_GRAVACAO = [
   'acrescentar_solicitante',
+  'anexar_pdf_nota',
   'aprovar_orcamento',
   'arquivar_orcamento',
   'concluir_parte',

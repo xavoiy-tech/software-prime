@@ -186,6 +186,14 @@ describe('conferir antes de registrar (R4, R6, R15)', () => {
     ...extra,
   })
 
+  it('emissão no futuro é recusada; emissão atrasada sugere o vencimento da própria emissão (P-44)', () => {
+    expect(conferirEmissaoDaJanela(pronta({ emissao: '2027-01-05', hoje: '2026-12-10' }))).toContain(
+      MSG_EMISSAO.emissaoFutura,
+    )
+    const j = naLista(job('a', { liberadoEm: '2026-10-21' }))
+    const d = dadosDaEmissao({ jobs: j, modo: 'unica', parcelaNumero: null, emissao: '2026-12-10', cal })
+    expect(d.vencimentoSugerido).toBe('2026-12-10') // 23/11 já passou: sugere a emissão (quinta, dia útil)
+  })
   it('tudo certo: nada a corrigir', () => {
     expect(conferirEmissaoDaJanela(pronta())).toEqual([])
   })

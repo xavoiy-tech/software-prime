@@ -128,6 +128,21 @@ export function listasAFaturar<J extends JobParaFaturar>(
   return { mensais: porDocumento, porJob }
 }
 
+/**
+ * Quando o mesmo cliente e mês têm uma nota mensal de nota e outra de invoice, as duas linhas ficariam iguais:
+ * devolve "Nota" ou "Invoice" para distinguir. Sem o par, `null` (nenhuma etiqueta redundante).
+ */
+export function documentoQueDistingueOGrupo(
+  grupo: Pick<GrupoMensalAFaturar<JobParaNotaMensal>, 'clienteId' | 'mes' | 'documento'>,
+  todos: readonly Pick<GrupoMensalAFaturar<JobParaNotaMensal>, 'clienteId' | 'mes' | 'documento'>[],
+): 'Nota' | 'Invoice' | null {
+  const par = todos.some(
+    (g) => g.clienteId === grupo.clienteId && g.mes === grupo.mes && g.documento !== grupo.documento,
+  )
+  if (!par) return null
+  return grupo.documento === 'invoice' ? 'Invoice' : 'Nota'
+}
+
 /** Texto da linha do job em parcelas ("3 parcelas · 1 com nota"); job de parcela única não tem. */
 export function resumoDeParcelasNaLista(job: {
   parcelas: readonly Parcela[]
@@ -218,6 +233,7 @@ export function vencimentoSugerido(
 export const MSG_EMISSAO = {
   numero: 'Informe o número da nota/fatura',
   emissao: 'Informe a data de emissão',
+  emissaoFutura: 'A data de emissão não pode ser no futuro.',
   pendencia: 'Há pendência registrada: clique em “Pendência resolvida” antes de emitir',
   clientes: 'Jobs de clientes diferentes não entram na mesma nota',
   jaTemNota: 'Este job já tem nota emitida',
@@ -232,6 +248,8 @@ export const MSG_EMISSAO = {
 export interface EntradaEmissao {
   numero: string
   emissao: DataISO | null
+  /** Hoje; com ele, emissão depois de hoje é recusada (só a tela confere: o banco aceita). */
+  hoje?: DataISO
   /** Vencimento escolhido; nulo ou ausente = sem vencimento. */
   vencimento?: DataISO | null
   /** Nota de uma parcela (P-09); nulo ou ausente = nota única. */
@@ -270,11 +288,12 @@ function errosDaParcela(parcelaNumero: number, jobs: EntradaEmissao['jobs']): st
  * - Vencimento antes da emissão é recusado (Provisório P-22, a frase do banco).
  * Número repetido só o banco sabe (parte B).
  */
-export function validarEmissao({ numero, emissao, vencimento, parcelaNumero, jobs }: EntradaEmissao): string[] {
+export function validarEmissao({ numero, emissao, hoje, vencimento, parcelaNumero, jobs }: EntradaEmissao): string[] {
   const erros: string[] = []
   if (numero.trim() === '') erros.push(MSG_EMISSAO.numero)
   const emissaoValida = dataEhValida(emissao)
   if (!emissaoValida) erros.push(MSG_EMISSAO.emissao)
+  else if (hoje && emissao > hoje) erros.push(MSG_EMISSAO.emissaoFutura)
   if (emissaoValida && dataEhValida(vencimento) && vencimento < emissao) erros.push(MSG_EMISSAO.vencimentoAntes)
   if (jobs.some((j) => j.pendenciaAberta)) erros.push(MSG_EMISSAO.pendencia)
   if (new Set(jobs.map((j) => j.clienteId)).size > 1) erros.push(MSG_EMISSAO.clientes)

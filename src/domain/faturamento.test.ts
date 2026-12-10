@@ -4,6 +4,7 @@ import { podeEstornar } from './estorno'
 import {
   chaveDoPdfDaNota,
   documentoDoJob,
+  documentoQueDistingueOGrupo,
   type EntradaEmissao,
   fraseDaBaseDoVencimento,
   indicadorAFaturar,
@@ -399,5 +400,27 @@ describe('PDF da nota (R12; P-20)', () => {
     const chave = chaveDoPdfDaNota('2026-12-10', '3f2c9a52-1b7e-4c1d-9a55-0d0c7a8f1e11')
     expect(chave).toBe('2026/3f2c9a52-1b7e-4c1d-9a55-0d0c7a8f1e11.pdf')
     expect(chave).toMatch(/^([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.pdf$/i)
+  })
+})
+
+describe('data de emissão e grupos iguais (revisão do PR #149)', () => {
+  const base = { numero: '1', emissao: '2026-12-10' as const, vencimento: null, jobs: [] }
+  it('recusa emissão depois de hoje, só quando a tela passa o dia de hoje', () => {
+    expect(validarEmissao({ ...base, emissao: '2027-01-05', hoje: HOJE })).toEqual([MSG_EMISSAO.emissaoFutura])
+    expect(validarEmissao({ ...base, emissao: HOJE, hoje: HOJE })).toEqual([])
+    expect(validarEmissao({ ...base, emissao: '2026-12-01', hoje: HOJE })).toEqual([])
+    expect(validarEmissao({ ...base, emissao: '2027-01-05' })).toEqual([])
+  })
+  it('nota e invoice do mesmo cliente e mês se distinguem; sozinhos não levam etiqueta', () => {
+    const { mensais } = listasAFaturar(
+      [
+        job('r', { condicao: mensal }),
+        job('i', { condicao: mensal, documentoFiscal: 'invoice' }),
+        job('o', { condicao: mensal, clienteId: 'c2' }),
+      ],
+      HOJE,
+      cal,
+    )
+    expect(mensais.map((g) => documentoQueDistingueOGrupo(g, mensais))).toEqual(['Nota', 'Invoice', null])
   })
 })

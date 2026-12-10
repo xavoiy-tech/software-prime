@@ -3,6 +3,7 @@ import { Botao, type Coluna, Etiqueta, Tabela } from '@/app/ui'
 import { tituloMes } from '@/domain/calendario'
 import {
   documentoDoJob,
+  documentoQueDistingueOGrupo,
   type GrupoMensalAFaturar,
   podeEmitir,
   resumoDeParcelasNaLista,
@@ -28,14 +29,16 @@ interface Props {
 export function ListasAFaturar({ dados, aoAbrirJob }: Props) {
   const { pessoa } = useAuth()
   const emite = podeEmitir(pessoa?.perfil ?? null)
-  const [emitindo, setEmitindo] = useState<string[] | null>(null)
+  // Os jobs como estavam ao abrir: depois de a nota ser registrada eles saem da lista, e a janela precisa continuar
+  // aberta (por exemplo, para tentar de novo o PDF).
+  const [emitindo, setEmitindo] = useState<JobNaLista[] | null>(null)
 
   const todos = [...dados.porJob, ...dados.mensais.flatMap((g) => g.jobs)]
-  const naJanela = (emitindo ?? []).flatMap((id) => todos.find((j) => j.id === id) ?? [])
+  const naJanela = (emitindo ?? []).map((antes) => todos.find((j) => j.id === antes.id) ?? antes)
 
   const botao = (jobs: JobNaLista[], mensal: boolean) =>
     emite && (
-      <Botao tamanho="linha" onClick={() => setEmitindo(jobs.map((j) => j.id))}>
+      <Botao tamanho="linha" onClick={() => setEmitindo(jobs)}>
         {rotuloDoBotaoEmitir(documentoDoJob(jobs[0]), mensal)}
       </Botao>
     )
@@ -94,7 +97,23 @@ export function ListasAFaturar({ dados, aoAbrirJob }: Props) {
   const colunasMensais: Coluna<GrupoMensalAFaturar<JobNaLista>>[] = [
     { id: 'cliente', titulo: 'Cliente', celula: (g) => g.jobs[0].clienteNome },
     { id: 'mes', titulo: 'Mês de entrega', celula: (g) => (g.mes ? tituloMes(g.mes) : 'sem data') },
-    { id: 'jobs', titulo: 'Jobs', celula: (g) => g.jobs.map((j) => j.rotulo).join(', ') },
+    {
+      id: 'jobs',
+      titulo: 'Jobs',
+      celula: (g) => {
+        const documento = documentoQueDistingueOGrupo(g, dados.mensais)
+        return (
+          <>
+            {g.jobs.map((j) => j.rotulo).join(', ')}
+            {documento && (
+              <span className="nota-celula">
+                <span className="linha-celula">{documento}</span>
+              </span>
+            )}
+          </>
+        )
+      },
+    },
     { id: 'valor', titulo: 'Valor', numerica: true, celula: (g) => formatarDinheiro(g.saldoTotal, 'BRL') },
     { id: 'emitir', titulo: 'Emissão', celula: (g) => botao(g.jobs, true) },
   ]
@@ -131,7 +150,7 @@ export function ListasAFaturar({ dados, aoAbrirJob }: Props) {
       </section>
 
       {emitindo && naJanela.length > 0 && (
-        <JanelaEmissao key={emitindo.join('|')} jobs={naJanela} aoFechar={() => setEmitindo(null)} />
+        <JanelaEmissao key={emitindo.map((j) => j.id).join('|')} jobs={naJanela} aoFechar={() => setEmitindo(null)} />
       )}
     </>
   )

@@ -204,6 +204,7 @@ export function dadosDaEmissao({ jobs, modo, parcelaNumero, emissao, cal }: Entr
 export interface EntradaDaConferencia {
   numero: string
   emissao: DataISO | null
+  hoje?: DataISO
   vencimento: DataISO | null
   modo: ModoDeEmissao
   parcelaNumero: number | null
@@ -217,6 +218,7 @@ export interface EntradaDaConferencia {
 export function conferirEmissaoDaJanela({
   numero,
   emissao,
+  hoje,
   vencimento,
   modo,
   parcelaNumero,
@@ -229,6 +231,7 @@ export function conferirEmissaoDaJanela({
     ...validarEmissao({
       numero,
       emissao,
+      hoje,
       vencimento,
       parcelaNumero: porParcela ? parcelaNumero : null,
       jobs: jobs.map((j) => ({
