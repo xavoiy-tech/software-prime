@@ -7,13 +7,13 @@ import type { DadosExecutores } from '@/domain/executores'
 import type { JobParaFila } from '@/domain/fila'
 import { custosDoJob, itensParaCusto, leituraDosCustosFalhou, type OrigemDaGravacao } from '@/domain/job/custosDoJob'
 import { chaveDosCustos, informarCusto, useCustosDoJob, voltarAoCalculado } from '@/lib/custos'
-import type { JobDoResumo } from '@/lib/jobs'
+import type { JobDoResumoSimples } from '@/lib/jobs'
 import { CampoDoCusto } from './CampoDoCusto'
 import type { CustosDaLinha } from './LinhaDaEtapa'
 import { Campo } from './ResumoDoJob'
 
 interface Entrada {
-  job: JobDoResumo
+  job: JobDoResumoSimples
   fila: JobParaFila
   pessoas: DadosExecutores['pessoas']
   perfil: Perfil | null

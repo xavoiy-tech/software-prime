@@ -6,7 +6,14 @@
 import type { Perfil, TipoPessoa } from './equipe'
 
 /** Funções do banco que só leem: passam no modo. */
-export const FUNCOES_DE_LEITURA = ['meus_avisos', 'minhas_tarefas', 'meu_historico', 'orcamento_tem_job'] as const
+export const FUNCOES_DE_LEITURA = [
+  'destinos_com_etapas_dos_jobs',
+  'meus_avisos',
+  'meu_historico',
+  'minhas_tarefas',
+  'orcamento_tem_job',
+  'partes_externas_dos_jobs',
+] as const
 
 /** Funções do banco que gravam: bloqueadas no modo. Toda função chamada pelo código está numa das duas
  * listas (conferido por verComo.guarda.test.ts). */

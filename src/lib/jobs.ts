@@ -15,7 +15,9 @@ import type {
   LinhaParteArquivo,
   LinhaTipoEtapa,
 } from '@/domain/job/leitura'
+import type { EntradaLeituraParaCustos } from '@/domain/job/leituraParaCustos'
 import type { DadosParaLiberar } from '@/domain/job/lista'
+import type { JobSemEtapas } from '@/domain/job/listaSimples'
 import type { PlanoDeProrrogacao } from '@/domain/job/prazos'
 import { type ServicoCopiavel, servicosParaRefazer as servicosParaRefazerDoDominio } from '@/domain/job/semCobranca'
 import {
@@ -33,9 +35,15 @@ import { erroDaFuncao } from './orcamentoFuncoes'
 import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
 
-// Leitura da aba Jobs (T-68, N-36) e do resumo do job (T-69, N-37). Só leitura: a permissão é a RLS (coordenação, comercial e financeiro leem; o
-// executor não lê jobs). Aqui só se busca e se entrega no formato das regras (`jobParaFila`, em src/domain/job):
-// nenhum status ou cálculo é feito neste arquivo.
+// Leitura da aba Jobs (T-68, N-36) e do resumo do job (T-69, N-37). Só leitura: a permissão é a RLS (coordenação, comercial e
+// financeiro leem; o executor não lê jobs). Aqui só se busca e se entrega no formato das regras: nenhum status ou cálculo é
+// feito neste arquivo.
+//
+// Duas leituras (T-125): a RESUMIDA (o job, o orçamento aprovado, o stand by e as entregas parciais) serve a todo perfil e é a
+// única que comercial e financeiro podem usar; a COMPLETA (etapas, partes e executores, `jobParaFila`) é só da coordenação e
+// fica nos blocos marcados `[leitura-completa]`. A guarda do `npm run verify` (scripts/guarda-etapas.mjs) falha se as tabelas
+// de etapas e partes aparecerem fora desses blocos: sem etapas, a leitura devolveria lista vazia sem erro e o status sairia
+// errado em silêncio.
 
 const TAMANHO_PAGINA = 100
 
@@ -53,14 +61,20 @@ const SELECAO_HISTORICO_DE_PRAZO =
   'solicitante:pessoas!prazo_historico_solicitado_por_fkey(nome), ' +
   'respondente:pessoas!prazo_historico_respondido_por_fkey(nome))'
 
+/** A leitura resumida da lista: sem etapas, partes nem executores (T-125). */
+const SELECAO_RESUMIDA = `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, job_parciais(*)`
+
+/** Um job só, resumido (resumo do job e janela do financeiro): a lista mais o registro dos prazos. */
+const SELECAO_RESUMIDA_UM = `${SELECAO_RESUMIDA}, ${SELECAO_HISTORICO_DE_PRAZO}`
+
+// [leitura-completa:inicio]
 const SELECAO_JOB =
   `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id))), job_parciais(*)'
 
 /**
- * Um job só (resumo e janela do job): também as palavras por arquivo informadas ao concluir e se a parte tem evento de
- * trabalho ou prazo registrado (a janela não oferece remover parte com histórico, T-71 D4). Comercial e financeiro não
- * leem `trabalho_eventos`: a RLS devolve a lista vazia, e eles não editam a alocação.
+ * Um job só (janela do job): também as palavras por arquivo informadas ao concluir e se a parte tem evento de trabalho ou
+ * prazo registrado (a janela não oferece remover parte com histórico, T-71 D4).
  */
 const SELECAO_JOB_UM =
   `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
@@ -68,8 +82,10 @@ const SELECAO_JOB_UM =
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id, palavras), ' +
   'trabalho_eventos(id), prazo_historico(id))), ' +
   'job_parciais(*)'
+// [leitura-completa:fim]
 
-export interface JobDoBanco {
+/** O job lido sem etapas: tudo o que a lista, o resumo e o custo do fornecedor precisam (T-125). */
+export interface JobResumidoDoBanco {
   /** Colunas do job lidas pelas regras, mais o que a lista mostra. */
   job: LinhaJob
   numero: number
@@ -83,8 +99,6 @@ export interface JobDoBanco {
   paraLiberar: DadosParaLiberar
   /** Início do stand by aberto; nulo = o job não está parado. */
   standByDesde: string | null
-  /** Entrada pronta para `jobParaFila`; `tipoDoExecutor` entra na tela (vem das pessoas). */
-  leitura: Omit<EntradaLeituraJob, 'tiposEtapa' | 'tipoDoExecutor'>
   /** "21465_34395": o número do pedido como aparece na nota (T-89 C: contas a pagar). */
   rotulo: string
   /** Valor do job na cópia congelada na aprovação, em reais; nulo = a cópia não tem valor. */
@@ -93,9 +107,19 @@ export interface JobDoBanco {
   prontoEm: string | null
   /** Itens da opção aprovada com o que o custo do fornecedor lê (cotações e intérpretes). */
   paraCusto: ItemParaCusto[]
+  /** O job só com colunas de `jobs` e o stand by: a situação simples da lista e do resumo (T-125). */
+  semEtapas: JobSemEtapas
+  /** O que `leituraParaCustos` precisa do job, sem as partes (que vêm de `partes_externas_dos_jobs`). */
+  paraCustos: Omit<EntradaLeituraParaCustos, 'partes' | 'destinosComEtapas'>
 }
 
-interface LinhaDoBanco {
+/** O job com as etapas, só da coordenação (T-125). */
+export interface JobDoBanco extends JobResumidoDoBanco {
+  /** Entrada pronta para `jobParaFila`; `tipoDoExecutor` entra na tela (vem das pessoas). */
+  leitura: Omit<EntradaLeituraJob, 'tiposEtapa' | 'tipoDoExecutor'>
+}
+
+interface LinhaResumida {
   id: string
   numero: number | null
   job_original_id: string | null
@@ -111,9 +135,6 @@ interface LinhaDoBanco {
   /** Cópia congelada na aprovação (`valor` em texto e `moeda`). */
   orcamento_aprovado: { valor?: string | number | null; moeda?: string | null } | null
   orcamentos: LinhaOrcamento
-  job_etapas: (LinhaEtapa & {
-    job_etapa_partes: (LinhaParte & { parte_arquivos: { parte_id: string; arquivo_id: string | null }[] })[]
-  })[]
   job_parciais: LinhaParcial[]
   standby_periodos: LinhaStandBy[]
 }
@@ -139,7 +160,7 @@ export function periodosDeStandBy(linhas: readonly LinhaStandBy[]): PeriodoDeSta
 }
 
 /** O valor do job em reais, ou nulo quando a cópia não o tem (ou não está em reais): nada de R$ 0,00 em silêncio. */
-function totalDoJob(copia: LinhaDoBanco['orcamento_aprovado']): Valor | null {
+function totalDoJob(copia: LinhaResumida['orcamento_aprovado']): Valor | null {
   if (copia?.valor === undefined || copia.valor === null || !copia.moeda) return null
   try {
     const centavos = deNumericBanco(copia.valor, 2)
@@ -173,12 +194,13 @@ function itemDoJob(item: ItemOrcamento, linha: LinhaDeItem): ItemDoJob {
 }
 
 /** O orçamento do job só com a opção aprovada: o job não mistura as opções que o cliente não escolheu. */
-function orcamentoAprovado(l: LinhaDoBanco): OrcamentoGravavel {
+function orcamentoAprovado(l: LinhaResumida): OrcamentoGravavel {
   const opcoes = (l.orcamentos.orcamento_opcoes ?? []).filter((o) => o.id === l.opcao_id)
   return deLinhas({ ...l.orcamentos, com_opcoes: false, orcamento_opcoes: opcoes })
 }
 
-function converter(l: LinhaDoBanco): JobDoBanco | null {
+/** O job sem etapas: serve a todo perfil. */
+function converterResumida(l: LinhaResumida): JobResumidoDoBanco | null {
   // Job com a aprovação desfeita não é job; sem opção ou sem número não há o que mostrar.
   if (l.aprovacao_desfeita_em || l.numero === null || l.opcao_id === null) return null
   const opcoes = (l.orcamentos.orcamento_opcoes ?? []).filter((o) => o.id === l.opcao_id)
@@ -191,20 +213,18 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
   })
   const validos = itens.filter((x): x is { item: ItemOrcamento; linha: LinhaDeItem } => x !== null)
 
-  const etapas = l.job_etapas
-  const partes = etapas.flatMap((e) => e.job_etapa_partes)
-  const parteArquivos: LinhaParteArquivo[] = partes.flatMap((p) => p.parte_arquivos ?? [])
   const standBy = situacaoDoStandBy(periodosDeStandBy(l.standby_periodos))
+  const linhaDoJob: LinhaJob = {
+    id: l.id,
+    prazo: l.prazo,
+    prazo_hora: l.prazo_hora,
+    pronto_em: l.pronto_em,
+    liberado_em: l.liberado_em,
+    cancelado_em: l.cancelado_em,
+    aprovacao_desfeita_em: l.aprovacao_desfeita_em,
+  }
   return {
-    job: {
-      id: l.id,
-      prazo: l.prazo,
-      prazo_hora: l.prazo_hora,
-      pronto_em: l.pronto_em,
-      liberado_em: l.liberado_em,
-      cancelado_em: l.cancelado_em,
-      aprovacao_desfeita_em: l.aprovacao_desfeita_em,
-    },
+    job: linhaDoJob,
     numero: l.numero,
     rotulo: identificacaoPedido(l.orcamentos.numero ?? l.orcamentos.numero_legado ?? '', l.numero),
     total: totalDoJob(l.orcamento_aprovado),
@@ -221,61 +241,111 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
       documentoFinalNoOrcamentoEm: l.orcamentos.documento_final_em,
     },
     standByDesde: standBy.desde,
-    leitura: {
+    semEtapas: {
+      id: l.id,
+      prazo: l.prazo,
+      prazoHora: l.prazo_hora ? l.prazo_hora.slice(0, 5) : null,
+      liberado: l.liberado_em !== null,
+      cancelado: l.cancelado_em !== null,
       emStandBy: standBy.emStandBy,
       motivoStandBy: standBy.motivoStandBy,
-      job: {
-        id: l.id,
-        prazo: l.prazo,
-        prazo_hora: l.prazo_hora,
-        pronto_em: l.pronto_em,
-        liberado_em: l.liberado_em,
-        cancelado_em: l.cancelado_em,
-        aprovacao_desfeita_em: l.aprovacao_desfeita_em,
-      },
+      prontoMarcado: l.pronto_em !== null,
+    },
+    paraCustos: {
+      job: linhaDoJob,
+      itens: validos.map((v) => itemDoJob(v.item, v.linha)),
+      parciais: l.job_parciais,
+      emStandBy: standBy.emStandBy,
+      motivoStandBy: standBy.motivoStandBy,
+    },
+  }
+}
+
+/** Lê os jobs com aprovação em vigor (em aberto, ou só os liberados) em páginas, na seleção pedida. */
+async function lerEmPaginas<T>(selecao: string, liberados: boolean, liberadosDesde?: string): Promise<T[]> {
+  const todos: T[] = []
+  for (let de = 0; ; de += TAMANHO_PAGINA) {
+    // Os liberados (o histórico, que só cresce) vêm separados: só se buscam quando a tela os pede.
+    const base = supabase.from('jobs').select(selecao).is('aprovacao_desfeita_em', null)
+    const dosLiberados = liberadosDesde
+      ? base.not('liberado_em', 'is', null).gte('liberado_em', liberadosDesde)
+      : base.not('liberado_em', 'is', null)
+    const { data, error } = await (liberados ? dosLiberados : base.is('liberado_em', null))
+      .order('id')
+      .range(de, de + TAMANHO_PAGINA - 1)
+    if (error) throw error
+    todos.push(...(data as unknown as T[]))
+    if (data.length < TAMANHO_PAGINA) break
+  }
+  return todos
+}
+
+const chaveDaLista = (tipo: string, liberados: boolean, liberadosDesde?: string) =>
+  ['jobs', tipo, liberados ? 'liberados' : 'abertos', ...(liberados && liberadosDesde ? [liberadosDesde] : [])] as const
+
+/**
+ * Jobs com aprovação em vigor, SEM etapas: o job, o orçamento aprovado, o stand by e as entregas parciais. É a leitura
+ * de comercial e financeiro (T-125) e serve também à coordenação onde ela não precisa de etapas. `liberadosDesde`
+ * (AAAA-MM-DD, só com `liberados`) limita aos liberados daquele dia em diante.
+ */
+export function useJobsResumidos(liberados: boolean, habilitado = true, liberadosDesde?: string) {
+  return useQuery({
+    enabled: habilitado,
+    queryKey: chaveDaLista('lista-resumida', liberados, liberadosDesde),
+    queryFn: async (): Promise<JobResumidoDoBanco[]> => {
+      const linhas = await lerEmPaginas<LinhaResumida>(SELECAO_RESUMIDA, liberados, liberadosDesde)
+      return linhas.map(converterResumida).filter((x): x is JobResumidoDoBanco => x !== null)
+    },
+  })
+}
+
+// [leitura-completa:inicio]
+interface LinhaDoBanco extends LinhaResumida {
+  job_etapas: (LinhaEtapa & {
+    job_etapa_partes: (LinhaParte & { parte_arquivos: { parte_id: string; arquivo_id: string | null }[] })[]
+  })[]
+}
+
+function converter(l: LinhaDoBanco): JobDoBanco | null {
+  const base = converterResumida(l)
+  if (!base) return null
+  const etapas = l.job_etapas
+  const partes = etapas.flatMap((e) => e.job_etapa_partes)
+  const parteArquivos: LinhaParteArquivo[] = partes.flatMap((p) => p.parte_arquivos ?? [])
+  return {
+    ...base,
+    leitura: {
+      emStandBy: base.paraCustos.emStandBy,
+      motivoStandBy: base.paraCustos.motivoStandBy,
+      job: base.job,
       etapas,
       partes,
       parteArquivos,
       parciais: l.job_parciais,
-      itens: validos.map((v) => itemDoJob(v.item, v.linha)),
+      itens: base.paraCustos.itens,
     },
   }
 }
 
 /**
- * Jobs com aprovação em vigor (em aberto, ou só os liberados), com etapas, partes, parciais e o orçamento aprovado. Lê em
- * páginas. `liberadosDesde` (AAAA-MM-DD, só com `liberados`) limita aos liberados daquele dia em diante.
+ * Jobs com aprovação em vigor (em aberto, ou só os liberados), COM etapas, partes, parciais e o orçamento aprovado. Só da
+ * coordenação (T-125): comercial e financeiro usam `useJobsResumidos`. `liberadosDesde` (AAAA-MM-DD, só com `liberados`)
+ * limita aos liberados daquele dia em diante.
  */
 export function useJobsDaLista(liberados: boolean, habilitado = true, liberadosDesde?: string) {
   return useQuery({
     enabled: habilitado,
-    queryKey: [
-      'jobs',
-      'lista',
-      liberados ? 'liberados' : 'abertos',
-      ...(liberados && liberadosDesde ? [liberadosDesde] : []),
-    ],
+    queryKey: chaveDaLista('lista', liberados, liberadosDesde),
     queryFn: async (): Promise<JobDoBanco[]> => {
-      const todos: LinhaDoBanco[] = []
-      for (let de = 0; ; de += TAMANHO_PAGINA) {
-        // Os liberados (o histórico, que só cresce) vêm separados: só se buscam quando a tela os pede.
-        const base = supabase.from('jobs').select(SELECAO_JOB).is('aprovacao_desfeita_em', null)
-        const dosLiberados = liberadosDesde
-          ? base.not('liberado_em', 'is', null).gte('liberado_em', liberadosDesde)
-          : base.not('liberado_em', 'is', null)
-        const { data, error } = await (liberados ? dosLiberados : base.is('liberado_em', null))
-          .order('id')
-          .range(de, de + TAMANHO_PAGINA - 1)
-        if (error) throw error
-        todos.push(...(data as unknown as LinhaDoBanco[]))
-        if (data.length < TAMANHO_PAGINA) break
-      }
-      return todos.map(converter).filter((x): x is JobDoBanco => x !== null)
+      const linhas = await lerEmPaginas<LinhaDoBanco>(SELECAO_JOB, liberados, liberadosDesde)
+      return linhas.map(converter).filter((x): x is JobDoBanco => x !== null)
     },
   })
 }
+// [leitura-completa:fim]
 
-export interface JobDoResumo extends JobDoBanco {
+/** O que o resumo do job mostra além da lista, sem etapas (T-125): serve a todo perfil. */
+export interface JobDoResumoSimples extends JobResumidoDoBanco {
   aprovadoEm: string
   prazoCliente: string | null
   pedidoCompra: string | null
@@ -286,6 +356,14 @@ export interface JobDoResumo extends JobDoBanco {
   orcamento: OrcamentoGravavel
   /** Serviços aprovados que se podem refazer num trabalho sem cobrança (T-120), na ordem do job. */
   servicosParaRefazer: ServicoCopiavel[]
+  /** Períodos de stand by, abertos e encerrados (T-73). */
+  periodosDeStandBy: PeriodoDeStandBy[]
+  /** Registro das mudanças de prazo, da mais antiga para a mais nova. */
+  historicoDePrazo: (LinhaDoHistoricoDePrazo & { id: string })[]
+}
+
+/** O job da janela do job, só da coordenação: o resumo mais as etapas e o que a alocação usa. */
+export interface JobDoResumo extends JobDoBanco, JobDoResumoSimples {
   /** `atualizado_em` de cada etapa e parte: a versão que a janela do job manda ao salvar (T-70). */
   versoes: Map<string, string>
   /** Arquivos com palavras informadas ao concluir (`parte_arquivo_palavras`), por parte. */
@@ -299,25 +377,11 @@ export interface JobDoResumo extends JobDoBanco {
   concluidasPor: Map<string, string>
   /** Itens da opção aprovada com os destinos (id, idioma, fornecedor cotado), para a lista de executores. */
   itensDaAlocacao: ItemParaAlocacao[]
-  /** Períodos de stand by, abertos e encerrados (T-73). */
-  periodosDeStandBy: PeriodoDeStandBy[]
-  /** Registro das mudanças de prazo, da mais antiga para a mais nova. */
-  historicoDePrazo: (LinhaDoHistoricoDePrazo & { id: string })[]
   /** Todas as partes, no formato de `planoDeSaida`. */
   partesParaStandBy: ParteParaStandBy[]
 }
 
-type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
-  job_etapas: (LinhaDoBanco['job_etapas'][number] & {
-    atualizado_em: string
-    job_etapa_partes: (LinhaDoBanco['job_etapas'][number]['job_etapa_partes'][number] & {
-      atualizado_em: string
-      concluida_por: string | null
-      parte_arquivo_palavras: { arquivo_id: string | null; palavras: number }[]
-      trabalho_eventos: { id: string }[]
-      prazo_historico: { id: string }[]
-    })[]
-  })[]
+type LinhaDoResumoSimples = LinhaResumida & {
   aprovado_em: string
   /** Cópia congelada na aprovação; nula no job importado. */
   orcamento_aprovado: unknown
@@ -344,11 +408,17 @@ type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
   }[]
 }
 
-/** O que a janela e o resumo usam do stand by. */
-function paraStandBy(
-  l: LinhaDoResumo,
-): Pick<JobDoResumo, 'periodosDeStandBy' | 'historicoDePrazo' | 'partesParaStandBy'> {
+/** O que o resumo usa além da lista, sem etapas. */
+function doResumo(l: LinhaDoResumoSimples): Omit<JobDoResumoSimples, keyof JobResumidoDoBanco> {
   return {
+    aprovadoEm: l.aprovado_em,
+    prazoCliente: l.prazo_cliente,
+    pedidoCompra: l.pedido_compra,
+    documentoFinalRecebidoEm: l.documento_final_recebido_em,
+    arquivosRenomeados: l.arquivos_renomeados,
+    pastaTransferida: l.pasta_transferida,
+    orcamento: orcamentoAprovado(l),
+    servicosParaRefazer: servicosParaRefazer(l),
     periodosDeStandBy: periodosDeStandBy(l.standby_periodos),
     historicoDePrazo: [...l.prazo_historico]
       .sort((a, b) => a.solicitado_em.localeCompare(b.solicitado_em))
@@ -368,20 +438,69 @@ function paraStandBy(
         respondidoEm: h.respondido_em,
         motivoResposta: h.motivo_resposta,
       })),
-    partesParaStandBy: l.job_etapas.flatMap((e) =>
-      e.job_etapa_partes.map((p) => ({
-        id: p.id,
-        prazo: p.prazo,
-        concluida: p.concluida_em !== null,
-        etapaRemovida: e.removida_em !== null || e.desfeita_em !== null,
-      })),
-    ),
   }
 }
 
+/** Chave da leitura resumida de um job (resumo do job e janela do financeiro). */
+export const chaveDoJobResumido = (jobId: string) => ['jobs', 'resumo-resumido', jobId] as const
+
 /**
- * Um job para o resumo; `null` quando não existe, a aprovação foi desfeita ou a pessoa não pode ler.
- * `lerAoAbrir`: lê do banco toda vez que a tela abre, mesmo com cópia guardada (janela do job, T-70).
+ * Um job para o resumo, SEM etapas (T-125): serve a todo perfil. `null` quando não existe, a aprovação foi desfeita ou a
+ * pessoa não pode ler. `lerAoAbrir`: lê do banco toda vez que a tela abre, mesmo com cópia guardada.
+ */
+export function useJobResumido(jobId: string, lerAoAbrir = false) {
+  return useQuery({
+    queryKey: chaveDoJobResumido(jobId),
+    ...(lerAoAbrir ? { refetchOnMount: 'always' as const } : {}),
+    queryFn: () => lerJobResumido(jobId),
+  })
+}
+
+async function lerJobResumido(jobId: string): Promise<JobDoResumoSimples | null> {
+  const { data, error } = await supabase
+    .from('jobs')
+    .select(SELECAO_RESUMIDA_UM)
+    .eq('id', jobId)
+    .is('aprovacao_desfeita_em', null)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  const linha = data as unknown as LinhaDoResumoSimples
+  const base = converterResumida(linha)
+  if (!base) return null
+  return { ...base, ...doResumo(linha) }
+}
+
+// [leitura-completa:inicio]
+type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> &
+  LinhaDoResumoSimples & {
+    job_etapas: (LinhaDoBanco['job_etapas'][number] & {
+      atualizado_em: string
+      job_etapa_partes: (LinhaDoBanco['job_etapas'][number]['job_etapa_partes'][number] & {
+        atualizado_em: string
+        concluida_por: string | null
+        parte_arquivo_palavras: { arquivo_id: string | null; palavras: number }[]
+        trabalho_eventos: { id: string }[]
+        prazo_historico: { id: string }[]
+      })[]
+    })[]
+  }
+
+/** Todas as partes, no formato de `planoDeSaida`. */
+function partesParaStandBy(l: LinhaDoResumo): ParteParaStandBy[] {
+  return l.job_etapas.flatMap((e) =>
+    e.job_etapa_partes.map((p) => ({
+      id: p.id,
+      prazo: p.prazo,
+      concluida: p.concluida_em !== null,
+      etapaRemovida: e.removida_em !== null || e.desfeita_em !== null,
+    })),
+  )
+}
+
+/**
+ * Um job para a janela do job (coordenação), COM etapas; `null` quando não existe, a aprovação foi desfeita ou a pessoa
+ * não pode ler. `lerAoAbrir`: lê do banco toda vez que a tela abre, mesmo com cópia guardada (janela do job, T-70).
  */
 export function useJob(jobId: string, lerAoAbrir = false) {
   return useQuery({
@@ -391,7 +510,7 @@ export function useJob(jobId: string, lerAoAbrir = false) {
   })
 }
 
-/** Chave da leitura de um job (resumo e janela). */
+/** Chave da leitura completa de um job (janela do job). */
 export const chaveDoJob = (jobId: string) => ['jobs', 'resumo', jobId] as const
 
 /** Lê um job do banco agora. A janela usa para reler depois de gravar, sem passar pela cópia guardada. */
@@ -409,24 +528,18 @@ export async function lerJob(jobId: string): Promise<JobDoResumo | null> {
   if (!base) return null
   return {
     ...base,
-    aprovadoEm: linha.aprovado_em,
-    prazoCliente: linha.prazo_cliente,
-    pedidoCompra: linha.pedido_compra,
-    documentoFinalRecebidoEm: linha.documento_final_recebido_em,
-    arquivosRenomeados: linha.arquivos_renomeados,
-    pastaTransferida: linha.pasta_transferida,
-    orcamento: orcamentoAprovado(linha),
-    servicosParaRefazer: servicosParaRefazer(linha),
+    ...doResumo(linha),
     ...paraAlocacao(linha),
-    ...paraStandBy(linha),
+    partesParaStandBy: partesParaStandBy(linha),
   }
 }
+// [leitura-completa:fim]
 
 /**
  * Os serviços que a coordenação pode marcar para refazer (T-120, R7): os aprovados da cópia congelada; o job importado,
  * sem cópia, usa os itens da opção aprovada. Quem decide o que se copia é o banco; aqui só se lê.
  */
-function servicosParaRefazer(l: LinhaDoResumo): ServicoCopiavel[] {
+function servicosParaRefazer(l: LinhaDoResumoSimples): ServicoCopiavel[] {
   return servicosParaRefazerDoDominio(
     l.orcamento_aprovado,
     orcamentoAprovado(l).itens.map((i) => ({
@@ -438,6 +551,7 @@ function servicosParaRefazer(l: LinhaDoResumo): ServicoCopiavel[] {
   )
 }
 
+// [leitura-completa:inicio]
 type DaAlocacao = Pick<
   JobDoResumo,
   | 'versoes'
@@ -496,6 +610,7 @@ function paraAlocacao(l: LinhaDoResumo): DaAlocacao {
     itensDaAlocacao,
   }
 }
+// [leitura-completa:fim]
 
 /** Códigos dos tipos de etapa que exigem palavras ao concluir (etapas de preparação). */
 export function useEtapasQueExigemPalavras() {

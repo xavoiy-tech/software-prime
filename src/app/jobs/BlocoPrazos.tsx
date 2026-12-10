@@ -26,7 +26,7 @@ import { useCalendario } from '@/lib/feriados'
 import {
   alterarPrazoCliente,
   cancelarPedidoDePrazo,
-  type JobDoResumo,
+  type JobDoResumoSimples,
   prorrogarPrazos,
   responderPedidoDePrazo,
   solicitarPrazoCliente,
@@ -35,7 +35,7 @@ import {
 type Formulario = 'pedir' | 'alterar' | 'prorrogar' | 'recusar'
 
 interface Props {
-  job: JobDoResumo
+  job: JobDoResumoSimples
 }
 
 /**
@@ -66,7 +66,7 @@ export function BlocoPrazos({ job }: Props) {
     liberado: job.job.liberado_em !== null,
     cancelado: job.job.cancelado_em !== null,
     desfeito: job.job.aprovacao_desfeita_em !== null,
-    emStandBy: job.leitura.emStandBy ?? false,
+    emStandBy: job.semEtapas.emStandBy,
   })
   const pendente = pedidoPendente(job.historicoDePrazo)
   const cal = calendario.pronto ? calendario.calendario : undefined

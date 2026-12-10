@@ -214,6 +214,38 @@ export function acoesDaLiberacao(e: {
   }
 }
 
+/**
+ * As mesmas ações para quem só lê o job em resumo, sem etapas (T-125, parte C: comercial e financeiro já não leem
+ * etapas, e o resumo do job passa a ler assim para todo perfil). `marcar` é nulo: o botão "Disponível para liberar" /
+ * "Realizado" é da coordenação e fica na janela do job, que lê as etapas. Para os outros três campos o resultado é o de
+ * `acoesDaLiberacao`, pois "pronto marcado" já quer dizer "tudo concluído" (R11); o "Reabrir job" do comercial não pode
+ * se perder.
+ */
+export function acoesDaLiberacaoNoResumo(e: {
+  perfil: Perfil | null
+  pessoaId: string | null
+  job: JobResumidoParaLiberar
+}): AcoesDaLiberacao {
+  const { job, perfil } = e
+  const daCoordenadora = ehJobDaCoordenadora({
+    consultorDoOrcamentoId: job.consultorDoOrcamentoId,
+    pessoaId: e.pessoaId,
+  })
+  const disponivel = disponivelNoResumo(job)
+  return {
+    marcar: null,
+    disponivel,
+    liberar: podeLiberar({ perfil, disponivel, daCoordenadora }),
+    reabrir: podeReabrir({
+      perfil,
+      liberado: job.liberado,
+      cancelado: job.cancelado,
+      desfeito: false,
+      daCoordenadora,
+    }),
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Quem chama cada função do banco (parte B). A coordenação só libera os jobs dela: o banco confere por dentro.
 

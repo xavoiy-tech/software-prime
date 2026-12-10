@@ -8,6 +8,7 @@ import { Botao, Carregando } from '@/app/ui'
 import { dataDeInstante } from '@/domain/diasUteis'
 import { jobParaFila } from '@/domain/job/leitura'
 import { jobDaLista } from '@/domain/job/lista'
+import { jobDaListaSimples, jobSemEtapasParaFila } from '@/domain/job/listaSimples'
 import { resumoDoOrcamento } from '@/domain/orcamento/resumo'
 import {
   blocosDaVisaoGeral,
@@ -25,7 +26,7 @@ import {
   useOrcamentosFeitosParaVisaoGeral,
   useReleituraDaVisaoGeral,
 } from '@/lib/indicadoresOrcamentos'
-import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
+import { useJobsDaLista, useJobsResumidos, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
 import { type DetalheDoJob, ProximosPrazos } from './ProximosPrazos'
 import { TrabalhoPorExecutor } from './TrabalhoPorExecutor'
@@ -49,7 +50,10 @@ function Painel({ perfil }: { perfil: PerfilDaVisaoGeral }) {
   const { dia, reler } = useReleituraDaVisaoGeral()
   const feitos = useOrcamentosFeitosParaVisaoGeral()
   const jobsDoDia = useJobsParaIndicadores()
-  const abertos = useJobsDaLista(false)
+  // Só a coordenação lê etapas e executores (T-125); comercial e financeiro leem os jobs sem etapas.
+  const comEtapas = blocos.etapasEExecutores
+  const abertos = useJobsDaLista(false, comEtapas)
+  const abertosSemEtapas = useJobsResumidos(false, !comEtapas)
   const tipos = useTiposDeEtapa()
   const pessoas = usePessoas()
   const clientes = useClientes()
@@ -68,19 +72,17 @@ function Painel({ perfil }: { perfil: PerfilDaVisaoGeral }) {
   )
 
   const jobs = useMemo(() => {
-    if (!abertos.data || !jobsDoDia.data || !tipos.data || !pessoas.data || !clientes.data || !idiomas.data) return null
+    if (!jobsDoDia.data || !clientes.data || !idiomas.data) return null
     const cliente = new Map(clientes.data.map((c) => [c.id, c.nome]))
-    const tipoDoExecutor = new Map(
-      pessoas.data.map((p) => [p.id, p.tipo === 'EXT' ? ('EXT' as const) : ('INT' as const)]),
-    )
     const detalhes = new Map<string, DetalheDoJob>()
-    const filas = abertos.data.map((j) => {
-      const fila = jobParaFila({ ...j.leitura, tiposEtapa: tipos.data, tipoDoExecutor })
-      detalhes.set(fila.id, {
-        servico: resumoDoOrcamento(j.itensDoOrcamento, false, idiomas.data).servico,
-        lista: jobDaLista(
+    if (!comEtapas) {
+      // Comercial e financeiro: o job sem etapas dá a mesma situação (`situacaoSimplesDoJob`) e nenhum executor.
+      if (!abertosSemEtapas.data) return null
+      const filas = abertosSemEtapas.data.map((j) => {
+        const fila = jobSemEtapasParaFila(j.semEtapas)
+        const lista = jobDaListaSimples(
           {
-            job: fila,
+            job: j.semEtapas,
             numero: j.numero,
             clienteNome: (j.clienteId && cliente.get(j.clienteId)) || '—',
             itens: j.itensDoOrcamento,
@@ -90,15 +92,60 @@ function Painel({ perfil }: { perfil: PerfilDaVisaoGeral }) {
           },
           idiomas.data,
           dataDeInstante,
-        ),
+        )
+        detalhes.set(fila.id, {
+          servico: resumoDoOrcamento(j.itensDoOrcamento, false, idiomas.data).servico,
+          numero: lista.numero,
+          clienteNome: lista.clienteNome,
+          prazoTipo: lista.prazoTipo,
+          lista: null,
+        })
+        return fila
+      })
+      return { painel: juntarJobsDoPainel(jobsDoDia.data, filas), detalhes, pessoas: [] }
+    }
+    if (!abertos.data || !tipos.data || !pessoas.data) return null
+    const tipoDoExecutor = new Map(
+      pessoas.data.map((p) => [p.id, p.tipo === 'EXT' ? ('EXT' as const) : ('INT' as const)]),
+    )
+    const filas = abertos.data.map((j) => {
+      const fila = jobParaFila({ ...j.leitura, tiposEtapa: tipos.data, tipoDoExecutor })
+      const lista = jobDaLista(
+        {
+          job: fila,
+          numero: j.numero,
+          clienteNome: (j.clienteId && cliente.get(j.clienteId)) || '—',
+          itens: j.itensDoOrcamento,
+          prazoTipo: j.prazoTipo === 'data' ? null : j.prazoTipo,
+          liberadoEm: j.job.liberado_em,
+          paraLiberar: j.paraLiberar,
+        },
+        idiomas.data,
+        dataDeInstante,
+      )
+      detalhes.set(fila.id, {
+        servico: resumoDoOrcamento(j.itensDoOrcamento, false, idiomas.data).servico,
+        numero: lista.numero,
+        clienteNome: lista.clienteNome,
+        prazoTipo: lista.prazoTipo,
+        lista,
       })
       return fila
     })
     return { painel: juntarJobsDoPainel(jobsDoDia.data, filas), detalhes, pessoas: pessoas.data }
-  }, [abertos.data, jobsDoDia.data, tipos.data, pessoas.data, clientes.data, idiomas.data])
+  }, [
+    comEtapas,
+    abertos.data,
+    abertosSemEtapas.data,
+    jobsDoDia.data,
+    tipos.data,
+    pessoas.data,
+    clientes.data,
+    idiomas.data,
+  ])
 
   const falhaNosNumeros = [feitos, jobsDoDia].some((c) => c.isError)
-  const falhaNosJobs = [abertos, jobsDoDia, tipos, pessoas, clientes, idiomas].some((c) => c.isError)
+  const falhaNosJobs = [abertos, abertosSemEtapas, jobsDoDia, tipos, pessoas, clientes, idiomas].some((c) => c.isError)
 
   return (
     <>

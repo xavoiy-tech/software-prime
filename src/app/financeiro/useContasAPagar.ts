@@ -10,16 +10,16 @@ import {
 } from '@/domain/contasAPagarDosJobs'
 import type { DataISO } from '@/domain/diasUteis'
 import type { LinhaDeCusto } from '@/domain/job/custosDoJob'
-import { jobParaFila } from '@/domain/job/leitura'
 import type { PagamentoFornecedor } from '@/domain/pagamentoFornecedor'
 import type { RegraCobranca } from '@/domain/regrasCobranca'
 import { useHoje } from '@/lib/calendario'
 import { useClientes } from '@/lib/clientes'
 import { type CustoPagoLido, chaveDaOrigem, useCustosGravados, usePagosEmVigor } from '@/lib/contasAPagar'
+import { filaParaCustos, usePartesParaCustos } from '@/lib/custosDosJobs'
 import { usePessoas } from '@/lib/equipe'
 import { useExternos } from '@/lib/externos'
 import { useCalendario } from '@/lib/feriados'
-import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
+import { useJobsResumidos } from '@/lib/jobs'
 
 /** Um serviço pago, com o que a lista "Pagos" escreve (o valor é o gravado ao pagar, nunca recalculado). */
 export interface ServicoPago extends CustoPagoLido {
@@ -58,10 +58,12 @@ export interface DadosDasContas {
  * chegam a esta tela (a RLS também nega a leitura aos outros).
  */
 export function useContasAPagar() {
-  const abertos = useJobsDaLista(false)
+  const abertos = useJobsResumidos(false)
   const diaDeHoje = useHoje() as DataISO
-  const liberados = useJobsDaLista(true, true, inicioDosLiberadosNoPagar(diaDeHoje))
-  const tipos = useTiposDeEtapa()
+  const liberados = useJobsResumidos(true, true, inicioDosLiberadosNoPagar(diaDeHoje))
+  // As partes dos externos vêm da função do banco, em lotes de 100 jobs (financeiro não lê as etapas direto, T-125).
+  const idsDosJobs = [...(abertos.data ?? []), ...(liberados.data ?? [])].map((j) => j.job.id)
+  const partes = usePartesParaCustos(idsDosJobs, abertos.data !== undefined && liberados.data !== undefined)
   const pessoas = usePessoas()
   const clientes = useClientes()
   const externos = useExternos(true)
@@ -74,7 +76,7 @@ export function useContasAPagar() {
     if (
       !abertos.data ||
       !liberados.data ||
-      !tipos.data ||
+      !partes.data ||
       !pessoas.data ||
       !clientes.data ||
       !externos.data ||
@@ -84,9 +86,6 @@ export function useContasAPagar() {
     )
       return undefined
 
-    const tipoDoExecutor = new Map(
-      pessoas.data.map((p) => [p.id, p.tipo === 'EXT' ? ('EXT' as const) : ('INT' as const)]),
-    )
     const externosIds = new Set(pessoas.data.flatMap((p) => (p.tipo === 'EXT' ? [p.id] : [])))
     const nomes = new Map(pessoas.data.map((p) => [p.id, p.nome]))
     const regras = new Map<string, readonly RegraCobranca[]>(externos.data.map((e) => [e.id, e.regras]))
@@ -113,7 +112,7 @@ export function useContasAPagar() {
     const jobs: JobParaAPagar[] = []
     for (const j of [...abertos.data, ...liberados.data]) {
       try {
-        const fila = jobParaFila({ ...j.leitura, tiposEtapa: tipos.data, tipoDoExecutor })
+        const fila = filaParaCustos(j, partes.data)
         clientePorJob.set(j.job.id, (j.clienteId && nomeDoCliente.get(j.clienteId)) || '—')
         jobs.push({
           id: j.job.id,
@@ -170,7 +169,7 @@ export function useContasAPagar() {
   }, [
     abertos.data,
     liberados.data,
-    tipos.data,
+    partes.data,
     pessoas.data,
     clientes.data,
     externos.data,
@@ -180,7 +179,7 @@ export function useContasAPagar() {
     diaDeHoje,
   ])
 
-  const consultas = [abertos, liberados, tipos, pessoas, clientes, externos, custos, pagosLidos]
+  const consultas = [abertos, liberados, partes, pessoas, clientes, externos, custos, pagosLidos]
   return {
     dados,
     carregando: consultas.some((c) => c.isLoading) || !feriados.pronto,

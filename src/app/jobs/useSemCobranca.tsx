@@ -11,11 +11,11 @@ import {
   ROTULO_CRIAR_SEM_COBRANCA,
   rotuloDoLigado,
 } from '@/domain/job/semCobranca'
-import type { JobDoResumo } from '@/lib/jobs'
+import type { JobDoResumoSimples } from '@/lib/jobs'
 import { criarOrcamentoSemCobranca, useJobsLigados } from '@/lib/semCobranca'
 
 interface Props {
-  job: JobDoResumo
+  job: JobDoResumoSimples
   perfil: Perfil | null
   /** Os serviços do job como a janela os mostra (o título de cada um vem daqui). */
   blocos: readonly BlocoDoResumo[]
