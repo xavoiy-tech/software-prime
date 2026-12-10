@@ -133,6 +133,8 @@ export function useOrcamentosFeitosParaVisaoGeral() {
           .range(de, de + TAMANHO_PAGINA - 1)
         if (error) throw error
         for (const l of data as unknown as (LinhaOrcamento & { criado_em: string; origem: string })[]) {
+          // O orçamento interno do trabalho sem cobrança (T-120) não é orçamento de cliente: fica fora do "feitos hoje".
+          if (l.job_original_id) continue
           const o = deLinhas(l)
           const totaisPorOpcao = [...(l.orcamento_opcoes ?? [])]
             .sort((a, b) => a.numero - b.numero)

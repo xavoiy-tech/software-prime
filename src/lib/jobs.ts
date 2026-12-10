@@ -14,6 +14,7 @@ import type {
   LinhaTipoEtapa,
 } from '@/domain/job/leitura'
 import type { DadosParaLiberar } from '@/domain/job/lista'
+import { type ServicoCopiavel, servicosParaRefazer as servicosParaRefazerDoDominio } from '@/domain/job/semCobranca'
 import {
   type LinhaDoHistoricoDePrazo,
   type ParteParaStandBy,
@@ -57,6 +58,8 @@ export interface JobDoBanco {
   /** Colunas do job lidas pelas regras, mais o que a lista mostra. */
   job: LinhaJob
   numero: number
+  /** Trabalho sem cobrança (T-120): o job de onde ele parte; nulo no job comum. */
+  jobOriginalId: string | null
   prazoTipo: 'ideal' | 'fatal' | 'data' | null
   /** Itens da opção aprovada, na ordem do orçamento (para serviço, idiomas e palavras). */
   itensDoOrcamento: ItemOrcamento[]
@@ -72,6 +75,7 @@ export interface JobDoBanco {
 interface LinhaDoBanco {
   id: string
   numero: number | null
+  job_original_id: string | null
   opcao_id: string | null
   prazo: string | null
   prazo_hora: string | null
@@ -166,6 +170,7 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
       aprovacao_desfeita_em: l.aprovacao_desfeita_em,
     },
     numero: l.numero,
+    jobOriginalId: l.job_original_id,
     prazoTipo: l.prazo_tipo,
     itensDoOrcamento: validos.map((v) => v.item),
     clienteId: l.orcamentos.cliente_id,
@@ -228,6 +233,8 @@ export interface JobDoResumo extends JobDoBanco {
   pastaTransferida: boolean
   /** Só a opção aprovada. */
   orcamento: OrcamentoGravavel
+  /** Serviços aprovados que se podem refazer num trabalho sem cobrança (T-120), na ordem do job. */
+  servicosParaRefazer: ServicoCopiavel[]
   /** `atualizado_em` de cada etapa e parte: a versão que a janela do job manda ao salvar (T-70). */
   versoes: Map<string, string>
   /** Arquivos com palavras informadas ao concluir (`parte_arquivo_palavras`), por parte. */
@@ -261,6 +268,8 @@ type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
     })[]
   })[]
   aprovado_em: string
+  /** Cópia congelada na aprovação; nula no job importado. */
+  orcamento_aprovado: unknown
   prazo_cliente: string | null
   pedido_compra: string | null
   documento_final_recebido_em: string | null
@@ -344,9 +353,26 @@ export async function lerJob(jobId: string): Promise<JobDoResumo | null> {
     arquivosRenomeados: linha.arquivos_renomeados,
     pastaTransferida: linha.pasta_transferida,
     orcamento: orcamentoAprovado(linha),
+    servicosParaRefazer: servicosParaRefazer(linha),
     ...paraAlocacao(linha),
     ...paraStandBy(linha),
   }
+}
+
+/**
+ * Os serviços que a coordenação pode marcar para refazer (T-120, R7): os aprovados da cópia congelada; o job importado,
+ * sem cópia, usa os itens da opção aprovada. Quem decide o que se copia é o banco; aqui só se lê.
+ */
+function servicosParaRefazer(l: LinhaDoResumo): ServicoCopiavel[] {
+  return servicosParaRefazerDoDominio(
+    l.orcamento_aprovado,
+    orcamentoAprovado(l).itens.map((i) => ({
+      id: i.id,
+      servico: i.servico,
+      origemExtraDe: i.origemExtraDe ?? null,
+      duplaGrupo: i.dupla?.grupo ?? null,
+    })),
+  )
 }
 
 type DaAlocacao = Pick<

@@ -197,6 +197,8 @@ export interface OrcamentoGravavel {
   id: string | null
   numero: number | null
   numeroLegado: string | null
+  /** Trabalho sem cobrança (T-120): o job de onde ele parte; nulo no orçamento comum. */
+  jobOriginalId?: string | null
   /** Para a trava de edição simultânea: o `atualizado_em` lido ou devolvido pela última gravação. */
   atualizadoEm: string | null
   clienteId: string | null
@@ -622,6 +624,7 @@ export interface LinhaOrcamento {
   id: string
   numero: number | null
   numero_legado: string | null
+  job_original_id?: string | null
   atualizado_em: string
   cliente_id: string
   solicitante_id: string | null
@@ -1053,6 +1056,8 @@ export function deLinhas(l: LinhaOrcamento): OrcamentoGravavel {
     id: l.id,
     numero: l.numero,
     numeroLegado: l.numero_legado,
+    // Só o orçamento interno do trabalho sem cobrança (T-120) leva a ligação; o comum fica como sempre foi.
+    ...(l.job_original_id ? { jobOriginalId: l.job_original_id } : {}),
     atualizadoEm: l.atualizado_em,
     clienteId: l.cliente_id,
     solicitanteId: l.solicitante_id,
