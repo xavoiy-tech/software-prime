@@ -4,12 +4,6 @@
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
 
-const SENHA = process.env.RLS_SENHA_TESTE
-
-test.beforeAll(() => {
-  if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
-})
-
 const NOME = (perfil) => `Teste automático (não mexer): ${perfil}`
 const EXECUTOR = NOME('Executor')
 const COMERCIAL = NOME('Comercial')
@@ -52,7 +46,7 @@ const seletor = (page) => page.getByLabel('Ver o sistema como')
 const faixa = (page) => page.locator('.faixa-ver-como')
 
 test('coordenação vê como o executor e o comercial, nada é gravado, e volta a ser ela', async ({ page }) => {
-  await entrar(page, 'rls.coordenacao', SENHA)
+  await entrar(page, 'rls.coordenacao')
   const barrados = await barrarGravacoes(page)
 
   // A lista: pessoas com acesso, sem ela mesma e sem o login desativado.
@@ -102,7 +96,7 @@ test('coordenação vê como o executor e o comercial, nada é gravado, e volta 
 })
 
 test('recarregar a página encerra o Ver como', async ({ page }) => {
-  await entrar(page, 'rls.coordenacao', SENHA)
+  await entrar(page, 'rls.coordenacao')
   const barrados = await barrarGravacoes(page)
   await seletor(page).selectOption({ label: EXECUTOR })
   await expect(faixa(page)).toBeVisible()
@@ -114,7 +108,7 @@ test('recarregar a página encerra o Ver como', async ({ page }) => {
 
 for (const perfil of ['comercial', 'financeiro', 'executor']) {
   test(`${perfil} não tem o seletor "Ver como"`, async ({ page }) => {
-    await entrar(page, `rls.${perfil}`, SENHA)
+    await entrar(page, `rls.${perfil}`)
     await expect(page.locator('nav.abas a').first()).toBeVisible()
     await expect(seletor(page)).toHaveCount(0)
   })
