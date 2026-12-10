@@ -82,7 +82,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-71 | N-39: Partes e parciais na janela do job | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-71.md) | #80 | 2026-12-07 |
 | T-72 | N-40: Concluir etapas pela coordenação e palavras obrigatórias | feat | 3 | dificil | concluida | [spec](tarefas/T-72.md) | #78 | 2026-12-07 |
 | T-73 | N-41: Stand by | feat | 3 | dificil | concluida | [spec](tarefas/T-73.md) | #73 | 2026-12-07 |
-| T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | planejada | [spec](tarefas/T-74.md) | #133 | 2026-12-09 |
+| T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | em-andamento | [spec](tarefas/T-74.md) | #133 | 2026-12-10 |
 | T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | planejada | [spec](tarefas/T-75.md) | #102 | 2026-12-08 |
 | T-76 | N-44: Correções: pedir ao tradutor e desfazer | feat | 3 | dificil | planejada | [spec](tarefas/T-76.md) | #111 | 2026-12-08 |
 | T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | planejada | [spec](tarefas/T-77.md) |  | 2026-12-09 |
@@ -98,7 +98,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | concluida | [spec](tarefas/T-87.md) | #152 | 2026-12-10 |
 | T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | aguardando-fernanda | [spec](tarefas/T-88.md) | #156 | 2026-12-10 |
 | T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | concluida | [spec](tarefas/T-89.md) | #155 | 2026-12-10 |
-| T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | planejada | [spec](tarefas/T-90.md) | #157 | 2026-12-10 |
+| T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | em-andamento | [spec](tarefas/T-90.md) | #157 | 2026-12-10 |
 | T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | concluida | [spec](tarefas/T-91.md) | #146 | 2026-12-10 |
 | T-92 | N-60: Fluxo previsto de entradas e saídas | feat | 5 | dificil | backlog | [spec](tarefas/T-92.md) |  | 2026-12-07 |
 | T-93 | N-61: Histórico das planilhas: tabelas, siglas antigas e permissões | feat | 6 | dificil | cancelada | [spec](tarefas/T-93.md) |  | 2026-12-07 |
