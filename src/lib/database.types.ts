@@ -3767,6 +3767,10 @@ export type Database = {
         Args: { p_motivo: string; p_nota_id: string }
         Returns: Json
       }
+      estornar_pagamento_fornecedor: {
+        Args: { p_id: string; p_motivo: string }
+        Returns: Json
+      }
       estornar_recebimento: {
         Args: { p_id: string; p_motivo: string }
         Returns: Json
@@ -4398,6 +4402,10 @@ export type Database = {
           p_tipo: Database["public"]["Enums"]["evento_trabalho"]
         }
         Returns: undefined
+      }
+      registrar_pagamento_fornecedor: {
+        Args: { p_custos: Json; p_data: string; p_fornecedor_id: string }
+        Returns: Json
       }
       registrar_pendencia: {
         Args: {
