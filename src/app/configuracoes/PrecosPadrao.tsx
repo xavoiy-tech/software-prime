@@ -1,9 +1,9 @@
 import { type KeyboardEvent, useMemo, useState } from 'react'
 import { Botao, CampoSelecao, CampoValor, type Coluna, GradeFormulario, Tabela, useAviso } from '@/app/ui'
 import { centavosParaEscala4, formatarDecimalBR } from '@/domain/dinheiro'
-import { lerCampoPrecoUnitario } from '@/domain/formato'
 import {
   agruparPares,
+  alteracoesDosPrecos,
   direcaoDoPar,
   type NovoPar,
   type ParDoPadrao,
@@ -37,17 +37,62 @@ const barrarEnter = (e: KeyboardEvent) => {
   if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') e.preventDefault()
 }
 
-export function BlocoPrecosPadrao({ linhas, idiomas }: { linhas: PrecoPadraoCadastro[]; idiomas: IdiomaDaLista[] }) {
-  const { avisar } = useAviso()
-  const gravar = useGravarPrecosPadrao()
+/** O que a pessoa mexeu na tabela de preços e ainda não foi gravado. Quem grava é o "Salvar" do topo das Configurações. */
+export function useEdicaoPrecosPadrao(linhas: PrecoPadraoCadastro[]) {
   // Só o que a pessoa mexeu fica aqui; o resto vem do banco.
   const [digitado, setDigitado] = useState<Record<string, string>>({})
   const [ativos, setAtivos] = useState<Record<string, boolean>>({})
   const [erros, setErros] = useState<Record<string, string>>({})
+  const pares = useMemo(() => agruparPares(linhas), [linhas])
+
+  const ativoDoPar = (p: Par) => ativos[p.chave] ?? (p.pj ?? p.pf)?.ativo !== false
+  const textoDe = (l: PrecoPadraoCadastro | null) => (l ? (digitado[l.id] ?? textoDoValor(l)) : '')
+  const calculo = alteracoesDosPrecos(pares, (l) => textoDe(l), ativoDoPar)
+  const pendentes = new Set(calculo.alteradas.map((l) => l.id))
+
+  /** Confere os valores: mostra os erros e devolve as linhas a gravar, ou `null` se algum valor está errado. */
+  function conferir(): PrecoPadraoCadastro[] | null {
+    setErros(calculo.erros)
+    return Object.keys(calculo.erros).length > 0 ? null : calculo.alteradas
+  }
+  function limpar() {
+    setDigitado({})
+    setAtivos({})
+  }
+  return {
+    pares,
+    ativoDoPar,
+    textoDe,
+    erros,
+    setErros,
+    setDigitado,
+    setAtivos,
+    conferir,
+    limpar,
+    pendentes,
+    quantidadePendente: pendentes.size,
+  }
+}
+
+export type EdicaoPrecosPadrao = ReturnType<typeof useEdicaoPrecosPadrao>
+
+export function BlocoPrecosPadrao({
+  linhas,
+  idiomas,
+  edicao,
+}: {
+  linhas: PrecoPadraoCadastro[]
+  idiomas: IdiomaDaLista[]
+  edicao: EdicaoPrecosPadrao
+}) {
+  const { avisar } = useAviso()
+  const gravar = useGravarPrecosPadrao()
+  const { pares, ativoDoPar, textoDe, erros, setErros, setDigitado, setAtivos, pendentes } = edicao
   const [novo, setNovo] = useState<NovoPar>({ servico: 'simples', idiomaOrigem: '', idiomaDestino: '' })
   const [novoPj, setNovoPj] = useState<number | null>(null)
   const [novoPf, setNovoPf] = useState<number | null>(null)
   const [erroNovo, setErroNovo] = useState<string | null>(null)
+  const [erroAoAcrescentar, setErroAoAcrescentar] = useState<string | null>(null)
 
   const nomes = useMemo(() => new Map(idiomas.map((i) => [i.codigo, i.nome])), [idiomas])
   const nomeDe = (codigo: string | null) => (codigo ? (nomes.get(codigo) ?? codigo) : '')
@@ -58,42 +103,10 @@ export function BlocoPrecosPadrao({ linhas, idiomas }: { linhas: PrecoPadraoCada
     ],
     [idiomas],
   )
-  const pares = useMemo(() => agruparPares(linhas), [linhas])
-
-  const ativoDoPar = (p: Par) => ativos[p.chave] ?? (p.pj ?? p.pf)?.ativo !== false
-  const textoDe = (l: PrecoPadraoCadastro | null) => (l ? (digitado[l.id] ?? textoDoValor(l)) : '')
-
-  async function salvar() {
-    const novosErros: Record<string, string> = {}
-    const alteradas: PrecoPadraoCadastro[] = []
-    for (const p of pares) {
-      const ativo = ativoDoPar(p)
-      for (const l of [p.pj, p.pf]) {
-        if (!l) continue
-        const leitura = lerCampoPrecoUnitario(textoDe(l))
-        if (!leitura.valido) novosErros[l.id] = leitura.erro ?? 'Valor inválido'
-        else if (leitura.dezmilesimos === null) novosErros[l.id] = 'Informe o valor'
-        else if (leitura.dezmilesimos !== l.valor || ativo !== l.ativo)
-          alteradas.push({ ...l, valor: leitura.dezmilesimos, ativo })
-      }
-    }
-    setErros(novosErros)
-    if (Object.keys(novosErros).length > 0) return
-    if (alteradas.length === 0) {
-      avisar('Nada para salvar')
-      return
-    }
-    try {
-      await gravar.mutateAsync(alteradas)
-      setDigitado({})
-      setAtivos({})
-      avisar('Salvo')
-    } catch (erro) {
-      avisar(mensagemDeErroPrecosPadrao(erro))
-    }
-  }
+  const errosDaTabela = [...new Set(Object.values(erros).filter(Boolean))]
 
   async function acrescentar() {
+    setErroAoAcrescentar(null)
     const falta = validarNovoPar(novo, linhas)
     const semValor = novoPj === null || novoPf === null
     setErroNovo(falta ?? (semValor ? 'Informe os dois valores.' : null))
@@ -127,9 +140,10 @@ export function BlocoPrecosPadrao({ linhas, idiomas }: { linhas: PrecoPadraoCada
       setNovoPj(null)
       setNovoPf(null)
       setErroNovo(null)
+      setErroAoAcrescentar(null)
       avisar('Par acrescentado')
     } catch (erro) {
-      avisar(mensagemDeErroPrecosPadrao(erro))
+      setErroAoAcrescentar(mensagemDeErroPrecosPadrao(erro))
     }
   }
 
@@ -141,7 +155,6 @@ export function BlocoPrecosPadrao({ linhas, idiomas }: { linhas: PrecoPadraoCada
         className="num"
         aria-label={rotulo}
         aria-invalid={erros[l.id] ? true : undefined}
-        title={erros[l.id]}
         disabled={!ativo}
         onKeyDown={barrarEnter}
         value={textoDe(l)}
@@ -181,9 +194,12 @@ export function BlocoPrecosPadrao({ linhas, idiomas }: { linhas: PrecoPadraoCada
       titulo: '',
       largura: '1%',
       celula: (p) => (
-        <Botao tamanho="linha" onClick={() => setAtivos((a) => ({ ...a, [p.chave]: !ativoDoPar(p) }))}>
-          {ativoDoPar(p) ? 'Desativar' : 'Reativar'}
-        </Botao>
+        <>
+          <Botao tamanho="linha" onClick={() => setAtivos((a) => ({ ...a, [p.chave]: !ativoDoPar(p) }))}>
+            {ativoDoPar(p) ? 'Desativar' : 'Reativar'}
+          </Botao>
+          {[p.pj, p.pf].some((l) => l && pendentes.has(l.id)) && <span className="nota"> Não salvo</span>}
+        </>
       ),
     },
   ]
@@ -202,11 +218,16 @@ export function BlocoPrecosPadrao({ linhas, idiomas }: { linhas: PrecoPadraoCada
       <section className="card bloco">
         <h3>Preços por lauda (tabela padrão)</h3>
         <Tabela colunas={colunas} linhas={pares} chave={(p) => p.chave} vazio="Nenhum preço padrão cadastrado." />
-        <div className="acoes">
-          <Botao variante="primario" disabled={gravar.isPending} onClick={salvar}>
-            Salvar preços
-          </Botao>
-        </div>
+        {errosDaTabela.map((mensagem) => (
+          <p key={mensagem} className="erro" role="alert">
+            {mensagem}
+          </p>
+        ))}
+        <p className="nota">
+          {edicao.quantidadePendente > 0
+            ? 'Alterações nos preços ainda não salvas: use o botão Salvar no topo da tela.'
+            : 'Alterações nos preços (valores, Desativar e Reativar) são gravadas pelo botão Salvar no topo da tela.'}
+        </p>
       </section>
       <section className="card bloco">
         <h3>Acrescentar par</h3>
@@ -249,6 +270,12 @@ export function BlocoPrecosPadrao({ linhas, idiomas }: { linhas: PrecoPadraoCada
             {erroNovo}
           </p>
         )}
+        {erroAoAcrescentar && (
+          <p className="erro" role="alert">
+            {erroAoAcrescentar}
+          </p>
+        )}
+        <p className="nota">Acrescentar par grava na hora, sem esperar o Salvar do topo.</p>
         <div className="acoes">
           <Botao disabled={gravar.isPending} onClick={acrescentar}>
             Acrescentar

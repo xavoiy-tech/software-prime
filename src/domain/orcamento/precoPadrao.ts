@@ -9,6 +9,7 @@
 
 import type { TipoCliente } from '../clientes'
 import type { Dezmilesimos, Moeda } from '../dinheiro'
+import { lerCampoPrecoUnitario } from '../formato'
 import { alvosDoItem, type ItemOrcamento, PORTUGUES } from './item'
 import {
   type PrecoDoCliente,
@@ -188,4 +189,35 @@ export function validarNovoPar(novo: NovoPar, existentes: readonly PrecoPadrao[]
     (l) => l.ativo && l.servico === novo.servico && l.idiomaOrigem === novo.idiomaOrigem && l.idiomaDestino === destino,
   )
   return repetido ? 'Esse par já está na tabela.' : null
+}
+
+/** Resultado de conferir o que foi digitado na tabela padrão: erros por linha e as linhas que mudaram. */
+export interface AlteracoesDosPrecos<T> {
+  erros: Record<string, string>
+  alteradas: T[]
+}
+
+/**
+ * Confere os valores digitados e devolve só as linhas que mudaram (valor ou ativo). `textoDe` é o texto da caixa;
+ * `ativoDoPar` diz se o par ficará ativo. Qualquer erro impede a gravação (o chamador olha `erros`).
+ */
+export function alteracoesDosPrecos<T extends PrecoPadrao & { id: string }>(
+  pares: readonly ParDoPadrao<T>[],
+  textoDe: (linha: T) => string,
+  ativoDoPar: (par: ParDoPadrao<T>) => boolean,
+): AlteracoesDosPrecos<T> {
+  const erros: Record<string, string> = {}
+  const alteradas: T[] = []
+  for (const p of pares) {
+    const ativo = ativoDoPar(p)
+    for (const l of [p.pj, p.pf]) {
+      if (!l) continue
+      const leitura = lerCampoPrecoUnitario(textoDe(l))
+      if (!leitura.valido) erros[l.id] = leitura.erro ?? 'Valor inválido'
+      else if (leitura.dezmilesimos === null) erros[l.id] = 'Informe o valor'
+      else if (leitura.dezmilesimos !== l.valor || ativo !== l.ativo)
+        alteradas.push({ ...l, valor: leitura.dezmilesimos, ativo })
+    }
+  }
+  return { erros, alteradas }
 }

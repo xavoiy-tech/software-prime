@@ -48,9 +48,14 @@ import {
 import { type PessoaCadastro, usePessoas } from '@/lib/equipe'
 import { type ModeloDocumento, useModelosWord } from '@/lib/modelosWord'
 import { type IdiomaDaLista, useIdiomasDoFormulario } from '@/lib/orcamentos'
-import { type PrecoPadraoCadastro, usePrecosPadrao } from '@/lib/precosPadrao'
+import {
+  mensagemDeErroPrecosPadrao,
+  type PrecoPadraoCadastro,
+  useGravarPrecosPadrao,
+  usePrecosPadrao,
+} from '@/lib/precosPadrao'
 import { AcoesAssinatura, BlocoModelosWord } from './ModelosWord'
-import { BlocoPrecosPadrao } from './PrecosPadrao'
+import { BlocoPrecosPadrao, useEdicaoPrecosPadrao } from './PrecosPadrao'
 
 const OPCOES_TIPO_PIX = [
   { valor: '', rotulo: '—' },
@@ -109,7 +114,7 @@ export function Configuracoes() {
 type AlteracaoAssinatura = { cargo?: string; modelo?: ModeloWord }
 type AlteracaoPix = { tipo?: TipoChavePixConsultor | ''; chave?: string }
 
-/** Um só botão Salvar para a tela inteira: grava a empresa e as assinaturas alteradas. */
+/** Um só botão Salvar para a tela inteira: grava a empresa, as assinaturas, o Pix e a tabela de preços alterados. */
 function Formulario({
   inicial,
   pessoas,
@@ -133,7 +138,11 @@ function Formulario({
   const salvarConfiguracao = useSalvarConfiguracao()
   const salvarAssinaturas = useSalvarAssinaturas()
   const salvarPix = useSalvarPixDosConsultores()
-  const gravando = salvarConfiguracao.isPending || salvarAssinaturas.isPending || salvarPix.isPending
+  const salvarPrecos = useGravarPrecosPadrao()
+  const edicaoPrecos = useEdicaoPrecosPadrao(precosPadrao)
+  const [erroAoSalvar, setErroAoSalvar] = useState<string | null>(null)
+  const gravando =
+    salvarConfiguracao.isPending || salvarAssinaturas.isPending || salvarPix.isPending || salvarPrecos.isPending
   const [razaoSocial, setRazaoSocial] = useState(inicial.razaoSocial ?? '')
   const [cnpj, setCnpj] = useState(formatarCnpj(inicial.cnpj ?? ''))
   const [tipoPix, setTipoPix] = useState<TipoChavePix | ''>(inicial.tipoChavePix ?? '')
@@ -178,6 +187,7 @@ function Formulario({
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
+    setErroAoSalvar(null)
     const novos: Partial<Record<CampoConfiguracao, string>> = {}
     if (!apostilaValida) novos.precoApostila = 'Valor inválido'
     if (!firmaValida) novos.precoReconhecimentoFirma = 'Valor inválido'
@@ -210,7 +220,8 @@ function Formulario({
       if (erro) novosErrosPix[p.id] = `${p.nome}: ${erro.mensagem}`
     }
     setErrosPix(novosErrosPix)
-    if (Object.keys(novos).length > 0 || Object.keys(novosErrosPix).length > 0) return
+    const precosAlterados = edicaoPrecos.conferir()
+    if (Object.keys(novos).length > 0 || Object.keys(novosErrosPix).length > 0 || precosAlterados === null) return
 
     try {
       await salvarConfiguracao.mutateAsync({
@@ -231,11 +242,21 @@ function Formulario({
           return { pessoaId: p.id, chave: chavePixDe(p.id), tipo: tipoDoConsultor === '' ? null : tipoDoConsultor }
         }),
       )
+      if (precosAlterados.length > 0) {
+        try {
+          await salvarPrecos.mutateAsync(precosAlterados)
+        } catch (erro) {
+          setErroAoSalvar(mensagemDeErroPrecosPadrao(erro))
+          return
+        }
+      }
       setAlterados({})
       setPixAlterados({})
+      edicaoPrecos.limpar()
       avisar('Salvo')
     } catch (erro) {
-      avisar(mensagemDeErroConfiguracao(erro))
+      // Fica na tela até a próxima tentativa; o que foi gravado antes do erro já está salvo.
+      setErroAoSalvar(mensagemDeErroConfiguracao(erro))
     }
   }
 
@@ -247,6 +268,12 @@ function Formulario({
           Salvar
         </Botao>
       </div>
+
+      {erroAoSalvar && (
+        <p className="erro" role="alert">
+          Não foi possível salvar tudo: {erroAoSalvar}
+        </p>
+      )}
 
       {desatualizado && (
         <p className="erro" role="alert">
@@ -326,7 +353,7 @@ function Formulario({
         </GradeFormulario>
       </section>
 
-      <BlocoPrecosPadrao linhas={precosPadrao} idiomas={idiomas} />
+      <BlocoPrecosPadrao linhas={precosPadrao} idiomas={idiomas} edicao={edicaoPrecos} />
 
       <BlocoModelosWord modelos={modelos} />
 
