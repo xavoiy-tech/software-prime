@@ -4,7 +4,8 @@ import type { DataISO } from '@/domain/diasUteis'
 import { deNumericBanco, moedaDoBanco } from '@/domain/dinheiro'
 import { pagamentosDoJob } from '@/domain/financeiro-leitura'
 import { deLinhas, itemDoDominio, type LinhaOrcamento } from '@/domain/orcamento/gravacao'
-import { type FinanceiroDoJob, lerFinanceiroDosJobs } from './financeiro'
+import { type BaseVencimento, baseDoVencimento } from '@/domain/parcelas'
+import { type FinanceiroDoJob, lerFinanceiroDosJobs, notasEmVigor } from './financeiro'
 import type { OrcamentoDaConsulta } from './listaOrcamentos'
 import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
@@ -42,14 +43,17 @@ export function useOrcamentosArquivados() {
   })
 }
 
-// Valor, moeda, condição, documento fiscal e tipo do cliente vêm da cópia congelada na aprovação.
+// Valor, moeda, condição, documento fiscal e tipo do cliente vêm da cópia congelada na aprovação. A base do vencimento
+// é a do job e, sem ela, a marca atual do cadastro do cliente (P-02).
 const SELECAO_JOB =
   'id, numero, opcao_id, aprovado_em, prazo, prazo_cliente, liberado_em, cancelado_em, aprovacao_desfeita_em, ' +
+  'vencimento_base, ' +
   'valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
   'condicao_pagamento:orcamento_aprovado->orcamento->>condicao_pagamento, ' +
   'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
-  `cliente_tipo:orcamento_aprovado->cliente->>tipo, standby_periodos(id), orcamentos(${SELECAO_ARVORE})`
+  'cliente_tipo:orcamento_aprovado->cliente->>tipo, standby_periodos(id), ' +
+  `orcamentos(${SELECAO_ARVORE}, clientes(vencimento_base))`
 
 interface LinhaDoJob {
   id: string
@@ -61,6 +65,7 @@ interface LinhaDoJob {
   liberado_em: string | null
   cancelado_em: string | null
   aprovacao_desfeita_em: string | null
+  vencimento_base: BaseVencimento | null
   valor: string | null
   moeda: string | null
   condicao_pagamento: string | null
@@ -68,7 +73,7 @@ interface LinhaDoJob {
   documento_fiscal: string | null
   cliente_tipo: string | null
   standby_periodos: { id: string }[]
-  orcamentos: LinhaOrcamento
+  orcamentos: LinhaOrcamento & { clientes: { vencimento_base: BaseVencimento } | null }
 }
 
 /** Sem o nome do cliente, que a tela busca no cadastro. */
@@ -101,6 +106,9 @@ function converter(l: LinhaDoJob, financeiro: FinanceiroDoJob): JobLidoDoArquivo
     // Recebimentos em vigor do job (não da nota) e a nota em vigor (T-87 R9).
     recebimentos: pagamentosDoJob(financeiro.recebimentos),
     nota: financeiro.nota ? { vencimento: financeiro.nota.vencimento as DataISO | null } : null,
+    notas: notasEmVigor(financeiro),
+    parcelas: financeiro.parcelas,
+    baseVencimento: baseDoVencimento(l.vencimento_base, l.orcamentos.clientes?.vencimento_base ?? null),
   }
 }
 

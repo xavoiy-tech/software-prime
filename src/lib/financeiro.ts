@@ -5,11 +5,16 @@ import { type DataISO, dataDeInstante } from '@/domain/diasUteis'
 import { deNumericBanco, moedaDoBanco } from '@/domain/dinheiro'
 import {
   type LinhaNota,
+  type LinhaParcela,
   type LinhaRecebimento,
   type LinhaVinculoNota,
+  type NotaComParcela,
   type NotaDoJob,
   notaDoJob,
+  notasDoJob,
+  parcelasGravadas,
 } from '@/domain/financeiro-leitura'
+import { type BaseVencimento, baseDoVencimento, type Parcela } from '@/domain/parcelas'
 import { condicaoDoJob, type EntradaJobDoReceber } from '@/domain/recebimentos'
 import { useCondicoesPagamento } from './clientes'
 import { supabase } from './supabase'
@@ -20,6 +25,9 @@ import { supabase } from './supabase'
 //
 // O RECEBIDO É DO JOB, não da nota: lê-se `recebimentos` por `job_id`. O pagamento ligado a uma nota estornada não passa
 // para a nota nova (T-86, revisão da parte B), então contar pela nota deixaria a nota nova com R$ 0 recebido.
+//
+// Parcelas (T-83 B3): lê `job_parcelas` do job (as vigentes valem; as substituídas só dão o número da parcela de uma
+// nota), `documento_fiscal_jobs.parcela_id` e a base do vencimento do job e do cliente.
 
 const PAGINA = 1000
 const LOTE_DE_IDS = 100
@@ -59,11 +67,16 @@ export interface FinanceiroDoJob {
   recebimentos: RecebimentoLido[]
   /** Nota ou invoice em vigor do job (a mais recente); nulo = sem nota. */
   nota: NotaDoJob | null
+  /** Todas as notas em vigor do job, com a parcela de cada uma (nulo = nota única), da mais antiga para a mais nova. */
+  notas: NotaComParcela[]
+  /** Parcelas gravadas no job (vigentes); nulo = valem as da condição. */
+  parcelas: Parcela[] | null
 }
 
 const COLUNAS_DO_RECEBIMENTO =
   'id, job_id, valor, moeda, data, forma_pagamento, documento_fiscal_id, estornado_em, motivo_estorno, criado_em'
 const COLUNAS_DA_NOTA = 'id, tipo, numero, emissao, vencimento, valor, moeda, criado_em, estornado_em'
+const COLUNAS_DA_PARCELA = 'id, job_id, numero, dias, valor, moeda, substituida_em'
 
 /**
  * Recebimentos e nota em vigor de cada job dado. Todo job pedido volta no mapa, mesmo sem nada (recebimentos vazios,
@@ -71,7 +84,7 @@ const COLUNAS_DA_NOTA = 'id, tipo, numero, emissao, vencimento, valor, moeda, cr
  */
 export async function lerFinanceiroDosJobs(jobIds: readonly string[]): Promise<Map<string, FinanceiroDoJob>> {
   const porJob = new Map<string, FinanceiroDoJob>()
-  for (const id of jobIds) porJob.set(id, { recebimentos: [], nota: null })
+  for (const id of jobIds) porJob.set(id, { recebimentos: [], nota: null, notas: [], parcelas: null })
 
   for (const lote of emLotes([...new Set(jobIds)])) {
     const recebimentos = await todasAsLinhas<RecebimentoLido>(
@@ -89,7 +102,7 @@ export async function lerFinanceiroDosJobs(jobIds: readonly string[]): Promise<M
       (de, ate) =>
         supabase
           .from('documento_fiscal_jobs')
-          .select('documento_fiscal_id, job_id')
+          .select('documento_fiscal_id, job_id, parcela_id')
           .in('job_id', lote)
           .order('id')
           .range(de, ate) as unknown as Pagina<LinhaVinculoNota>,
@@ -105,13 +118,23 @@ export async function lerFinanceiroDosJobs(jobIds: readonly string[]): Promise<M
       if (error) throw error
       notas.push(...(data as unknown as LinhaNota[]))
     }
+    const parcelas = await todasAsLinhas<LinhaParcela & { job_id: string }>(
+      (de, ate) =>
+        supabase
+          .from('job_parcelas')
+          .select(COLUNAS_DA_PARCELA)
+          .in('job_id', lote)
+          .order('id')
+          .range(de, ate) as unknown as Pagina<LinhaParcela & { job_id: string }>,
+    )
     for (const id of lote) {
       const atual = porJob.get(id)
-      if (atual)
-        atual.nota = notaDoJob(
-          vinculos.filter((v) => v.job_id === id),
-          notas,
-        )
+      if (!atual) continue
+      const doJob = vinculos.filter((v) => v.job_id === id)
+      const parcelasDoJob = parcelas.filter((p) => p.job_id === id)
+      atual.nota = notaDoJob(doJob, notas)
+      atual.notas = notasDoJob(doJob, notas, parcelasDoJob)
+      atual.parcelas = parcelasGravadas(parcelasDoJob)
     }
   }
 
@@ -123,25 +146,34 @@ export async function lerFinanceiroDosJobs(jobIds: readonly string[]): Promise<M
 // Jobs ativos para as listas do financeiro
 
 // Valor, moeda, condição, documento fiscal e tipo do cliente vêm da cópia congelada na aprovação (como o Arquivo lê).
+// A base do vencimento é a do job e, sem ela, a marca ATUAL do cadastro do cliente (P-02), não a da cópia.
 const SELECAO_JOB_FINANCEIRO =
-  'id, numero, aprovado_em, liberado_em, valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
+  'id, numero, aprovado_em, liberado_em, vencimento_base, ' +
+  'valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
   'condicao_pagamento:orcamento_aprovado->orcamento->>condicao_pagamento, ' +
   'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
-  'cliente_tipo:orcamento_aprovado->cliente->>tipo, orcamentos(cliente_id, numero, numero_legado)'
+  'cliente_tipo:orcamento_aprovado->cliente->>tipo, ' +
+  'orcamentos(cliente_id, numero, numero_legado, clientes(vencimento_base))'
 
 interface LinhaDoJobFinanceiro {
   id: string
   numero: number | null
   aprovado_em: string
   liberado_em: string | null
+  vencimento_base: BaseVencimento | null
   valor: string | null
   moeda: string | null
   condicao_pagamento: string | null
   condicao_dias: string | null
   documento_fiscal: string | null
   cliente_tipo: string | null
-  orcamentos: { cliente_id: string | null; numero: number | null; numero_legado: string | null }
+  orcamentos: {
+    cliente_id: string | null
+    numero: number | null
+    numero_legado: string | null
+    clientes: { vencimento_base: BaseVencimento } | null
+  }
 }
 
 /** O job como a lista o mostra, com o que a tela precisa para o rótulo (número do pedido, cliente) e o recebimento lido. */
@@ -155,6 +187,16 @@ export interface JobDoFinanceiro {
   recebimentos: RecebimentoLido[]
   /** Nota em vigor, com número, emissão e vencimento. */
   nota: NotaDoJob | null
+}
+
+/** As notas em vigor como as regras do financeiro as leem (`JobFinanceiro.notas`). */
+export function notasEmVigor(financeiro: FinanceiroDoJob): NonNullable<EntradaJobDoReceber['notas']> {
+  return financeiro.notas.map((n) => ({
+    id: n.id,
+    parcelaNumero: n.parcelaNumero,
+    emissao: n.emissao as DataISO,
+    vencimento: n.vencimento as DataISO | null,
+  }))
 }
 
 interface JobBruto {
@@ -218,6 +260,9 @@ export function useJobsDoFinanceiro() {
             clientePessoaFisica: l.cliente_tipo === 'pf',
             liberadoEm: l.liberado_em === null ? null : dataDeInstante(l.liberado_em),
             nota: financeiro.nota ? { vencimento: financeiro.nota.vencimento as DataISO | null } : null,
+            notas: notasEmVigor(financeiro),
+            parcelas: financeiro.parcelas,
+            baseVencimento: baseDoVencimento(l.vencimento_base, l.orcamentos.clientes?.vencimento_base ?? null),
             recebimentos: financeiro.recebimentos,
           },
           numero: l.numero,

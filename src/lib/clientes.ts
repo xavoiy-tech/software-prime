@@ -110,7 +110,7 @@ export function useCondicoesPagamento() {
     queryFn: async (): Promise<Array<CondicaoPagamento & { ativo: boolean }>> => {
       const { data, error } = await supabase
         .from('condicoes_pagamento')
-        .select('codigo, nome, modo, dias, fora_o_mes, ativo')
+        .select('codigo, nome, modo, dias, fora_o_mes, parcelas_dias, ativo')
         .order('ordem')
       if (error) throw error
       return data.map((c) => ({
@@ -119,6 +119,7 @@ export function useCondicoesPagamento() {
         modo: c.modo,
         dias: c.dias,
         foraOMes: c.fora_o_mes,
+        parcelasDias: c.parcelas_dias,
         ativo: c.ativo,
       }))
     },
