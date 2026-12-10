@@ -4085,6 +4085,13 @@ export type Database = {
         Args: { p_atualizado_em?: string; p_etapa_id: string }
         Returns: Json
       }
+      destinos_com_etapas_dos_jobs: {
+        Args: { p_job_ids: string[] }
+        Returns: {
+          destino_id: string
+          job_id: string
+        }[]
+      }
       devolver_para_edt: {
         Args: { p_atualizado_em?: string; p_parte_id: string }
         Returns: Json
@@ -4639,6 +4646,32 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      partes_externas_dos_jobs: {
+        Args: { p_job_ids: string[] }
+        Returns: {
+          arquivo_ids: string[]
+          concluida_em: string
+          destino_id: string
+          etapa_cod: string
+          etapa_id: string
+          etapa_ordem: number
+          etapa_origem: Database["public"]["Enums"]["origem_etapa"]
+          etapa_removida: boolean
+          etapa_rodada: number
+          executor_externo: boolean
+          executor_id: string
+          item_id: string
+          job_id: string
+          numero: number
+          palavras: number
+          palavras_contadas: number
+          parcial_id: string
+          parte_id: string
+          partes_na_etapa: number
+          partes_no_grupo_da_cotacao: number
+          prazo: string
+        }[]
       }
       passar_palavras_adiante: {
         Args: { p_etapa_id: string; p_total: number }

@@ -654,6 +654,26 @@ export const FUNCOES = [
     executam: PERFIS_QUE_CRIAM_SEM_COBRANCA,
     semSucesso: true,
   },
+  // T-125 B: leitura (não grava) das partes de fornecedores externos para o custo. Só coordenação e financeiro; os demais
+  // recebem 42501 antes de qualquer leitura. A chamada de teste leva lista vazia (devolve 0 linhas) e a verificação
+  // confere que o resultado é uma lista vazia. Conteúdo, colunas e limite de 200 ficam em
+  // scripts/testes-banco/partes-dos-custos.sql.
+  {
+    funcao: 'partes_externas_dos_jobs',
+    migracao: '20261211100200_partes_dos_custos_vivas.sql',
+    args: { p_job_ids: [] },
+    executam: ['coordenacao', 'financeiro'],
+    verifica: (_perfil, v) => (Array.isArray(v) && v.length === 0 ? null : 'não devolveu lista vazia para lista vazia'),
+  },
+  // T-125 B: leitura (não grava) dos destinos com etapa viva, para o custo não tratar destino só de interno como
+  // "serviço sem etapa". Mesmas regras de acesso e a mesma chamada de teste da função anterior.
+  {
+    funcao: 'destinos_com_etapas_dos_jobs',
+    migracao: '20261211100200_partes_dos_custos_vivas.sql',
+    args: { p_job_ids: [] },
+    executam: ['coordenacao', 'financeiro'],
+    verifica: (_perfil, v) => (Array.isArray(v) && v.length === 0 ? null : 'não devolveu lista vazia para lista vazia'),
+  },
   // T-10 B: registro de falha. Qualquer pessoa ativa executa; a chamada de teste leva mensagem vazia: passa da
   // autorização e a função recusa o dado (P0001) antes de gravar. Sem login ou com acesso desativado: 42501.
   {
