@@ -85,7 +85,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | em-andamento | [spec](tarefas/T-74.md) | #133 | 2026-12-10 |
 | T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | planejada | [spec](tarefas/T-75.md) | #102 | 2026-12-08 |
 | T-76 | N-44: Correções: pedir ao tradutor e desfazer | feat | 3 | dificil | planejada | [spec](tarefas/T-76.md) | #111 | 2026-12-08 |
-| T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | planejada | [spec](tarefas/T-77.md) |  | 2026-12-09 |
+| T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | planejada | [spec](tarefas/T-77.md) |  | 2026-12-10 |
 | T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | concluida | [spec](tarefas/T-78.md) | #58 | 2026-12-07 |
 | T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | concluida | [spec](tarefas/T-79.md) | #72 | 2026-12-07 |
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | concluida | [spec](tarefas/T-80.md) | #134 | 2026-12-09 |
