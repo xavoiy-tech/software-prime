@@ -2,12 +2,13 @@
 //   node scripts/ci/fila.mjs entrar   espera a vez (um job de cada vez em todo o repositório) e só então devolve
 //   node scripts/ci/fila.mjs sair     libera a vaga (roda sempre, mesmo se o teste falhar)
 // Entra como o login de teste da coordenação (rls.coordenacao): chave pública + senha, nunca chave de serviço.
-// A trava dos dados de teste roda antes de qualquer conexão: produção nunca. Não faz "Sair" do login (isso
-// derrubaria as sessões dos testes que estão rodando); a sessão é só usada para chamar as duas funções.
+// A trava dos dados de teste roda antes de qualquer conexão: produção nunca. No fim encerra só a
+// sessão que abriu (escopo local, T-144): o "Sair" global derrubaria as sessões dos testes que estão rodando.
 
 import { fileURLToPath } from 'node:url'
 import { conferirAmbiente } from '../rls/ambiente.mjs'
 import { criarFabrica } from '../rls/clientes.mjs'
+import { resumoDeLogins } from '../rls/sessoes.mjs'
 import { classificarErro, esperarVez, identificarExecucao, interpretarFrente } from './fila-logica.mjs'
 
 const REFRESCAR_LOGIN_MS = 30 * 60_000
@@ -50,60 +51,76 @@ export async function principal(comando, deps = {}) {
   const fabrica = criar(ambiente.valores)
   let sessao = null
   let desde = 0
-
-  /** Chama a função da fila; entra de novo só se ainda não há sessão, ela é velha ou o banco recusou o token. */
-  async function chamar(funcao) {
-    for (let tentativa = 0; tentativa < 2; tentativa++) {
-      if (!sessao || agora() - desde > REFRESCAR_LOGIN_MS || tentativa > 0) {
-        const e = await fabrica.entrar('coordenacao')
-        if (e.erro) return { erro: `o login de teste da coordenação não entrou (${e.erro})`, fatal: e.status === 400 }
-        sessao = e.cliente
-        desde = agora()
-      }
-      const { data, error } = await sessao.rpc(funcao, { p_execucao: execucao })
-      if (!error) return { data }
-      const jwt = error.code === 'PGRST301' || /jwt/i.test(error.message ?? '')
-      if (!jwt) return classificarErro(error)
-    }
-    return { erro: 'o banco recusou a sessão do login de teste duas vezes', fatal: false }
-  }
-
-  if (comando === 'sair') {
-    // Nunca falha o job nem esconde o motivo: qualquer exceção vira aviso com o texto, e a vaga expira sozinha.
-    let ultimo = null
-    for (let i = 0; i < TENTATIVAS_SAIR; i++) {
-      try {
-        const r = await chamar('ci_fila_sair')
-        if (!r.erro) {
-          log(`Vaga liberada na fila dos testes da homologação (${execucao}).`)
-          return 0
-        }
-        ultimo = r.erro
-      } catch (e) {
-        ultimo = `exceção inesperada: ${e?.message ?? e}`
-      }
-      if (i < TENTATIVAS_SAIR - 1) await dormir(pausaSairMs)
-    }
-    log(`::warning::Não consegui liberar a vaga na fila (${ultimo}). Ela expira sozinha em até 25 minutos.`)
-    return 0
-  }
-
+  // T-144: no fim, encerra a(s) sessão(ões) que este comando abriu (só elas), para não acumular sessões na homologação.
   try {
-    const { esperouMs } = await esperarVez({
-      pedirVez: async () => {
-        const r = await chamar('ci_fila_vez')
-        return r.erro ? r : interpretarFrente(r.data)
-      },
-      dormir,
-      agora,
-      aviso: (texto) => log(texto),
-      ...esperaOpcoes,
-    })
-    log(`Chegou a vez (${execucao}) depois de ${Math.round(esperouMs / 1000)} s de espera.`)
-    return 0
-  } catch (e) {
-    erro(`::error::${e?.message ?? e}`)
-    return 1
+    return await executar()
+  } finally {
+    try {
+      const fim = await fabrica.encerrar?.()
+      if (fim) {
+        const porOrigem = fabrica.contador?.porOrigem() ?? {}
+        log(`fila: ${resumoDeLogins({ porOrigem, encerradas: fim.encerradas, falhasAoEncerrar: fim.falhas })}`)
+      }
+    } catch {
+      // encerrar é só limpeza: nunca muda o resultado da fila
+    }
+  }
+
+  async function executar() {
+    /** Chama a função da fila; entra de novo só se ainda não há sessão, ela é velha ou o banco recusou o token. */
+    async function chamar(funcao) {
+      for (let tentativa = 0; tentativa < 2; tentativa++) {
+        if (!sessao || agora() - desde > REFRESCAR_LOGIN_MS || tentativa > 0) {
+          const e = await fabrica.entrar('coordenacao')
+          if (e.erro) return { erro: `o login de teste da coordenação não entrou (${e.erro})`, fatal: e.status === 400 }
+          sessao = e.cliente
+          desde = agora()
+        }
+        const { data, error } = await sessao.rpc(funcao, { p_execucao: execucao })
+        if (!error) return { data }
+        const jwt = error.code === 'PGRST301' || /jwt/i.test(error.message ?? '')
+        if (!jwt) return classificarErro(error)
+      }
+      return { erro: 'o banco recusou a sessão do login de teste duas vezes', fatal: false }
+    }
+
+    if (comando === 'sair') {
+      // Nunca falha o job nem esconde o motivo: qualquer exceção vira aviso com o texto, e a vaga expira sozinha.
+      let ultimo = null
+      for (let i = 0; i < TENTATIVAS_SAIR; i++) {
+        try {
+          const r = await chamar('ci_fila_sair')
+          if (!r.erro) {
+            log(`Vaga liberada na fila dos testes da homologação (${execucao}).`)
+            return 0
+          }
+          ultimo = r.erro
+        } catch (e) {
+          ultimo = `exceção inesperada: ${e?.message ?? e}`
+        }
+        if (i < TENTATIVAS_SAIR - 1) await dormir(pausaSairMs)
+      }
+      log(`::warning::Não consegui liberar a vaga na fila (${ultimo}). Ela expira sozinha em até 25 minutos.`)
+      return 0
+    }
+
+    try {
+      const { esperouMs } = await esperarVez({
+        pedirVez: async () => {
+          const r = await chamar('ci_fila_vez')
+          return r.erro ? r : interpretarFrente(r.data)
+        },
+        dormir,
+        agora,
+        aviso: (texto) => log(texto),
+        ...esperaOpcoes,
+      })
+      log(`Chegou a vez (${execucao}) depois de ${Math.round(esperouMs / 1000)} s de espera.`)
+      return 0
+    } catch (e) {
+      erro(`::error::${e?.message ?? e}`)
+      return 1
+    }
   }
 }
 

@@ -3,15 +3,9 @@
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
 
-const SENHA = process.env.RLS_SENHA_TESTE
-
-test.beforeAll(() => {
-  if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
-})
-
 /** Abre a aba pelo menu e passa pelas duas listas; devolve quantas linhas há nos orçamentos arquivados. */
 async function abrirArquivo(page, usuario) {
-  await entrar(page, usuario, SENHA)
+  await entrar(page, usuario)
   // Só a aba do menu, pelo nome exato: outros links da tela podem ter nomes parecidos.
   await page.getByRole('navigation').getByRole('link', { name: 'Arquivo', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Arquivo', exact: true })).toBeVisible()
@@ -39,7 +33,7 @@ test('financeiro vê o Arquivo, sem o botão "Reabrir"', async ({ page }) => {
 })
 
 test('executor não tem a aba e, pelo endereço, volta a "Meus serviços"', async ({ page }) => {
-  await entrar(page, 'rls.executor', SENHA)
+  await entrar(page, 'rls.executor')
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Arquivo', exact: true })).toHaveCount(0)
   await page.goto('/arquivo')
   await expect(page.getByRole('heading', { name: 'Meus serviços' })).toBeVisible()
