@@ -29,6 +29,13 @@ begin
     end if;
   end loop;
 
+  -- Cópia congelada do orçamento aprovado do job (JSON; não é coluna do tipo `moeda`): o financeiro lê a moeda daqui.
+  select count(*) into qtd from public.jobs
+    where nullif(orcamento_aprovado ->> 'moeda', '') is not null and orcamento_aprovado ->> 'moeda' <> 'BRL';
+  if qtd > 0 then
+    fora := fora || format(' jobs.orcamento_aprovado: %s;', qtd);
+  end if;
+
   if fora <> '' then
     raise exception 'Há registro fora do real: converta ou revise antes de publicar (T-140).%', fora;
   end if;
