@@ -11,7 +11,13 @@
  * escala 2 (100% = 10000), sempre inteiros.
  */
 
-import { type CondicaoDoCliente, type CondicaoPagamento, normalizarCondicao, type PrecoCliente } from '../clientes'
+import {
+  type CondicaoDoCliente,
+  type CondicaoPagamento,
+  normalizarCondicao,
+  type PrecoCliente,
+  type TipoCliente,
+} from '../clientes'
 import type { Centavos, Dezmilesimos, Moeda } from '../dinheiro'
 import { acrescimoPeloValorFinal, totalDosInterpretes } from './cotacao'
 import type { ContextoDoFormulario, EstadoDoFormulario, ResultadoDaAcao } from './formulario'
@@ -25,13 +31,8 @@ import {
   type TipoValor,
 } from './gravacao'
 import { alvosDoItem, type CatalogoIdiomas, cobrancaDaFormatacao, temExtraDeCartorio, vaiParaCotacao } from './item'
-import {
-  aplicarSugestao,
-  type PrecoDoCliente,
-  precoSugerido,
-  precoSugeridoFormatacao,
-  type Unidade,
-} from './precoSugerido'
+import { type PrecoPadrao, precoSugeridoComPadrao } from './precoPadrao'
+import { aplicarSugestao, type PrecoDoCliente, precoSugeridoFormatacao, type Unidade } from './precoSugerido'
 import { arredondarParaCima5, podeDigitarTotal } from './total'
 import { chaveDeNome } from './transicoes'
 
@@ -595,13 +596,15 @@ export function precosDoCliente(cliente: { precos: readonly PrecoCliente[]; moed
 const unidadeDeTexto = (u: Unidade): 'palavra' | 'lauda' => (u === 'lauda' ? 'lauda' : 'palavra')
 
 /**
- * Quando a sugestão deve ser conferida de novo (V3): muda o cliente, o serviço, o idioma, a formatação ou a moeda.
- * Digitar um preço, uma quantidade ou um extra não muda a chave.
+ * Quando a sugestão deve ser conferida de novo (V3): muda o cliente, o tipo do cliente novo (T-123: pessoa física ou
+ * jurídica troca o preço padrão), o serviço, o idioma, a formatação ou a moeda. Digitar um preço, uma quantidade ou
+ * um extra não muda a chave.
  */
 export function chaveDaSugestao(estado: EstadoDoFormulario): string {
   const { orc } = estado
   return JSON.stringify([
     orc.clienteId,
+    orc.clienteId ? null : estado.clienteTipoNovo,
     orc.moeda,
     orc.itens.map((it) => [
       it.servico,
@@ -619,6 +622,18 @@ type TabelaDoCliente = { precos: readonly PrecoCliente[]; moeda: Moeda }
 export interface SugestaoAnterior {
   estado: EstadoDoFormulario
   cliente: TabelaDoCliente | null
+  /** Tabela padrão e tipo do cliente da conferência anterior (T-123). Ausentes = sem padrão. */
+  padrao?: readonly PrecoPadrao[]
+  tipoCliente?: TipoCliente | null
+}
+
+/** O que a regra do padrão precisa: a tabela, o tipo do cliente e a moeda do cliente cadastrado. */
+function contextoDoPadrao(
+  cliente: TabelaDoCliente | null,
+  padrao: readonly PrecoPadrao[] | undefined,
+  tipoCliente: TipoCliente | null | undefined,
+) {
+  return { padrao: padrao ?? [], tipoCliente: tipoCliente ?? null, moedaDoCliente: cliente?.moeda ?? null }
 }
 
 /**
@@ -631,14 +646,18 @@ function sugestaoAnteriorDoDestino(
   destinoId: string,
   catalogo: CatalogoIdiomas,
 ): Dezmilesimos | null {
-  const { estado, cliente } = anterior
-  if (!cliente?.precos.length) return null
+  const { estado, cliente, padrao, tipoCliente } = anterior
+  if (!cliente?.precos.length && !padrao?.length) return null
   const it = estado.orc.itens.find((x) => x.id === itemId)
   const k = it?.destinos.findIndex((d) => d.id === destinoId) ?? -1
   if (!it || k < 0 || it.servico === 'apostilamento' || it.servico === 'interpretacao') return null
   const dominio = itemDoDominio(it)
   if (!alvosDoItem(dominio).some((a) => a.indice === k) || vaiParaCotacao(dominio, k, catalogo)) return null
-  return precoSugerido(dominio, precosDoCliente(cliente), estado.orc.moeda, k)?.valor ?? null
+  const tabela = cliente ? precosDoCliente(cliente) : []
+  return (
+    precoSugeridoComPadrao(dominio, tabela, contextoDoPadrao(cliente, padrao, tipoCliente), estado.orc.moeda, k)
+      ?.valor ?? null
+  )
 }
 
 /** O preço da formatação que a tabela anterior sugeria para o item, ou nulo. */
@@ -666,10 +685,27 @@ export function aplicarPrecosDoCliente(
     cliente,
     catalogo,
     anterior = null,
-  }: { cliente: TabelaDoCliente | null; catalogo: CatalogoIdiomas; anterior?: SugestaoAnterior | null },
+    padrao,
+    tipoCliente,
+  }: {
+    cliente: TabelaDoCliente | null
+    catalogo: CatalogoIdiomas
+    anterior?: SugestaoAnterior | null
+    /** Tabela padrão da Prime (T-123): vale onde o cliente não tem preço do serviço. */
+    padrao?: readonly PrecoPadrao[]
+    /** Tipo do cliente cadastrado ou escolhido para o cliente novo; nulo = sem sugestão do padrão. */
+    tipoCliente?: TipoCliente | null
+  },
 ): ResultadoDaAcao {
-  if (!cliente?.precos.length && !anterior?.cliente?.precos.length) return resultado(estado)
+  if (
+    !cliente?.precos.length &&
+    !anterior?.cliente?.precos.length &&
+    !(padrao?.length && tipoCliente) &&
+    !(anterior?.padrao?.length && anterior.tipoCliente)
+  )
+    return resultado(estado)
   const tabela = cliente ? precosDoCliente(cliente) : []
+  const contextoPadrao = contextoDoPadrao(cliente, padrao, tipoCliente)
   const moeda = estado.orc.moeda
   let mudou = false
   const itens = estado.orc.itens.map((it) => {
@@ -682,7 +718,7 @@ export function aplicarPrecosDoCliente(
     let primeira = true
     const destinos = it.destinos.map((d, k) => {
       if (!alvosDoItem(dominio).some((a) => a.indice === k) || vaiParaCotacao(dominio, k, catalogo)) return d
-      const s = precoSugerido(dominio, tabela, moeda, k)
+      const s = precoSugeridoComPadrao(dominio, tabela, contextoPadrao, moeda, k)
       const antes = anterior ? sugestaoAnteriorDoDestino(anterior, it.id, d.id, catalogo) : guardada
       let preco: Dezmilesimos | null
       if (s) {

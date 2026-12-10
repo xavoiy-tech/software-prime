@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CondicaoPagamento, PrecoCliente } from '@/domain/clientes'
+import type { Moeda } from '@/domain/dinheiro'
 import { catalogoDeTeste } from '@/testes/orcamento'
 import { type ContextoDoCalculo, calcularOrcamento } from './calculo'
 import { type ContextoDoFormulario, type EstadoDoFormulario, normalizar, type ResultadoDaAcao } from './formulario'
@@ -40,12 +41,14 @@ import {
   preencherFormaDoCliente,
   recolocarTaxaPorArquivo,
   removerInterprete,
+  type SugestaoAnterior,
   tirarTaxaPorArquivo,
   usarAtalhoDeAcrescimo,
   valorDoFornecedor,
 } from './formularioValores'
 import { type ItemGravavel, novoItemGravavel, novoOrcamento, type OrcamentoGravavel } from './gravacao'
 import type { Servico } from './item'
+import type { PrecoPadrao } from './precoPadrao'
 
 // ---------------------------------------------------------------------------
 // Auxiliares
@@ -866,6 +869,141 @@ describe('preço sugerido pela tabela do cliente', () => {
     expect(
       chaveDaSugestao({ ...e, orc: { ...e.orc, itens: [{ ...e.orc.itens[0], formatacao: 'diagramacao' }] } }),
     ).not.toBe(chave)
+  })
+})
+
+describe('preço padrão da Prime no formulário (T-123)', () => {
+  const catalogo = catalogoDeTeste()
+  const padrao = (
+    servico: PrecoPadrao['servico'],
+    de: string,
+    para: string | null,
+    tipoCliente: 'pf' | 'pj',
+    valor: number,
+  ): PrecoPadrao => ({
+    servico,
+    direcao: servico === 'revisao' ? null : de === 'pt' ? 'versao' : 'traducao',
+    idiomaOrigem: de,
+    idiomaDestino: para,
+    tipoCliente,
+    unidade: 'lauda',
+    valor,
+    moeda: 'BRL',
+    ativo: true,
+  })
+  const tabelaPadrao = [
+    padrao('simples', 'pt', 'en', 'pj', 200000),
+    padrao('simples', 'pt', 'en', 'pf', 250000),
+    padrao('simples', 'en', 'pt', 'pj', 200000),
+    padrao('simples', 'en', 'pt', 'pf', 250000),
+    padrao('simples', 'pt', 'es', 'pj', 200000),
+  ]
+  type TabelaDoClienteTeste = { moeda: Moeda; precos: PrecoCliente[] }
+  const semTabela: TabelaDoClienteTeste = { moeda: 'BRL', precos: [] }
+  const doCliente = (valor: number): TabelaDoClienteTeste => ({
+    moeda: 'BRL',
+    precos: [
+      { servico: 'simples', direcao: 'traducao', idiomaOrigem: null, idiomaDestino: null, unidade: 'lauda', valor },
+    ] as PrecoCliente[],
+  })
+  const aplicar = (
+    e: EstadoDoFormulario,
+    cliente: TabelaDoClienteTeste | null,
+    tipoCliente: 'pf' | 'pj' | 'agencia' | null,
+    anterior: SugestaoAnterior | null = null,
+  ) => aplicarPrecosDoCliente(e, { cliente, catalogo, padrao: tabelaPadrao, tipoCliente, anterior }).estado
+  const preco = (e: EstadoDoFormulario, n = 0, k = 0) => e.orc.itens[n].destinos[k].preco
+
+  it('cliente sem preço próprio recebe o padrão do tipo, com unidade lauda', () => {
+    const e = aplicar(estado([bloco('simples', 'pt', 'en')]), semTabela, 'pj')
+    expect(preco(e)).toBe(200000)
+    expect(e.orc.itens[0].unidade).toBe('lauda')
+    expect(e.orc.itens[0].precoSugerido).toBe(200000)
+    expect(preco(aplicar(estado([bloco('simples', 'pt', 'en')]), semTabela, 'pf'))).toBe(250000)
+  })
+
+  it('agência vale como pessoa jurídica', () => {
+    expect(preco(aplicar(estado([bloco('simples', 'pt', 'en')]), semTabela, 'agencia'))).toBe(200000)
+  })
+
+  it('cliente com preço próprio do serviço (mesmo de outra direção) usa o dele, não o padrão', () => {
+    expect(preco(aplicar(estado([bloco('simples', 'pt', 'en')]), doCliente(310000), 'pj'))).toBe(310000)
+  })
+
+  it('preço digitado não é sobrescrito pelo padrão', () => {
+    const digitado = mudarPrecoDoDestino(estado([bloco('simples', 'pt', 'en')]), 0, 0, 'preco', 99).estado
+    const r = aplicar(digitado, semTabela, 'pj')
+    expect(r).toBe(digitado)
+    expect(preco(r)).toBe(99)
+  })
+
+  it('cliente novo: trocar o tipo troca a sugestão enquanto o preço não foi digitado', () => {
+    const novo = estado([bloco('simples', 'pt', 'en')], { clienteId: null })
+    const pj = aplicar({ ...novo, clienteTipoNovo: 'pj' }, null, 'pj')
+    expect(preco(pj)).toBe(200000)
+    const pf = aplicar({ ...pj, clienteTipoNovo: 'pf' }, null, 'pf', {
+      estado: pj,
+      cliente: null,
+      padrao: tabelaPadrao,
+      tipoCliente: 'pj',
+    })
+    expect(preco(pf)).toBe(250000)
+    // Depois de digitar, trocar o tipo não mexe mais.
+    const digitado = mudarPrecoDoDestino(pf, 0, 0, 'preco', 123).estado
+    const volta = aplicar({ ...digitado, clienteTipoNovo: 'pj' }, null, 'pj', {
+      estado: pf,
+      cliente: null,
+      padrao: tabelaPadrao,
+      tipoCliente: 'pf',
+    })
+    expect(preco(volta)).toBe(123)
+  })
+
+  it('sem tipo de cliente (orçamento sem cliente), sem padrão', () => {
+    const e = estado([bloco('simples', 'pt', 'en')], { clienteId: null })
+    expect(aplicar(e, null, null)).toBe(e)
+  })
+
+  it('par sem linha no padrão (italiano, alemão, raro) não sugere', () => {
+    const e = estado([bloco('simples', 'it', 'pt'), bloco('simples', 'pt', 'de'), bloco('juramentada', 'ja', 'pt')])
+    expect(aplicar(e, semTabela, 'pj')).toBe(e)
+  })
+
+  it('orçamento em outra moeda ou cliente em outra moeda sem tabela própria: sem padrão', () => {
+    const usd = estado([bloco('simples', 'pt', 'en')], { moeda: 'USD' })
+    expect(aplicar(usd, null, 'pj')).toBe(usd)
+    const eur = estado([bloco('simples', 'pt', 'en')])
+    expect(aplicar(eur, { moeda: 'EUR', precos: [] }, 'pj')).toBe(eur)
+  })
+
+  it('cada destino recebe o padrão do seu par; o de cotação fica vazio', () => {
+    const base = bloco('simples', 'pt', 'en')
+    const item: ItemGravavel = {
+      ...base,
+      destinos: [
+        base.destinos[0],
+        { ...base.destinos[0], id: 'd2', idioma: 'ja' },
+        { ...base.destinos[0], id: 'd3', idioma: 'es' },
+      ],
+    }
+    const r = aplicar(estado([item]), semTabela, 'pj')
+    expect([preco(r, 0, 0), preco(r, 0, 1), preco(r, 0, 2)]).toEqual([200000, null, 200000])
+  })
+
+  it('troca de cliente com padrão: sai a sugestão do padrão quando o novo cliente não tem sugestão nenhuma', () => {
+    const e1 = aplicar(estado([bloco('simples', 'pt', 'en')]), semTabela, 'pj')
+    expect(preco(e1)).toBe(200000)
+    const e2 = aplicar(e1, null, null, { estado: e1, cliente: semTabela, padrao: tabelaPadrao, tipoCliente: 'pj' })
+    expect(preco(e2)).toBeNull()
+  })
+
+  it('chave da sugestão muda com o tipo do cliente novo, não com o do cliente cadastrado', () => {
+    const novo = estado([bloco('simples', 'pt', 'en')], { clienteId: null })
+    expect(chaveDaSugestao({ ...novo, clienteTipoNovo: 'pf' })).not.toBe(
+      chaveDaSugestao({ ...novo, clienteTipoNovo: 'pj' }),
+    )
+    const cadastrado = estado([bloco('simples', 'pt', 'en')])
+    expect(chaveDaSugestao({ ...cadastrado, clienteTipoNovo: 'pf' })).toBe(chaveDaSugestao(cadastrado))
   })
 })
 

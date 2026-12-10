@@ -370,6 +370,15 @@ export const TABELAS = [
     permiteInserir: CF,
     permiteAlterar: CF,
   }),
+  // T-123: tabela padrão de preços. Coordenação, comercial e financeiro leem (o formulário do orçamento sugere o
+  // preço); só a coordenação grava; executor e sem login não leem. A carga da migração garante a linha-alvo.
+  base('20261209200000_precos_padrao.sql', {
+    tabela: 'precos_padrao',
+    colunaNula: 'servico',
+    leitura: CCF,
+    permiteInserir: C,
+    permiteAlterar: C,
+  }),
 ]
 
 /** Tabelas que não precisam de caso, com o motivo. */
