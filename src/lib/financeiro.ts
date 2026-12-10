@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { type DataISO, dataDeInstante } from '@/domain/diasUteis'
 import { deNumericBanco, moedaDoBanco } from '@/domain/dinheiro'
+import { semEmissaoDeNota } from '@/domain/financeiro'
 import {
   type LinhaNota,
   type LinhaParcela,
@@ -15,7 +16,7 @@ import {
   parcelasGravadas,
 } from '@/domain/financeiro-leitura'
 import { type BaseVencimento, baseDoVencimento, type Parcela } from '@/domain/parcelas'
-import { condicaoDoJob, type EntradaJobDoReceber } from '@/domain/recebimentos'
+import { condicaoDoJob, type EntradaJobDoReceber, type PagoParaLer, pagosQueFicamDeFora } from '@/domain/recebimentos'
 import { useCondicoesPagamento } from './clientes'
 import { supabase } from './supabase'
 
@@ -147,6 +148,8 @@ export async function lerFinanceiroDosJobs(jobIds: readonly string[]): Promise<M
 
 // Valor, moeda, condição, documento fiscal e tipo do cliente vêm da cópia congelada na aprovação (como o Arquivo lê).
 // A base do vencimento é a do job e, sem ela, a marca ATUAL do cadastro do cliente (P-02), não a da cópia.
+// `orcamentos!jobs_orcamento_id_fkey`: o orçamento do job. Com `orcamentos.job_original_id` (T-120) há duas ligações
+// entre as tabelas e o nome simples deixa de valer ("more than one relationship").
 const SELECAO_JOB_FINANCEIRO =
   'id, numero, aprovado_em, liberado_em, vencimento_base, pedido_compra, faturamento_mensal, ' +
   'valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
@@ -154,7 +157,7 @@ const SELECAO_JOB_FINANCEIRO =
   'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
   'cliente_tipo:orcamento_aprovado->cliente->>tipo, ' +
-  'orcamentos(cliente_id, numero, numero_legado, clientes(vencimento_base))'
+  'orcamentos!jobs_orcamento_id_fkey(cliente_id, numero, numero_legado, clientes(vencimento_base))'
 
 interface LinhaDoJobFinanceiro {
   id: string
@@ -194,6 +197,8 @@ export interface JobDoFinanceiro {
   recebimentos: RecebimentoLido[]
   /** Nota em vigor, com número, emissão e vencimento. */
   nota: NotaDoJob | null
+  /** Todas as notas em vigor do job, com a parcela de cada uma (nulo = nota única). */
+  notas: NotaComParcela[]
 }
 
 /** As notas em vigor como as regras do financeiro as leem (`JobFinanceiro.notas`). */
@@ -209,6 +214,62 @@ export function notasEmVigor(financeiro: FinanceiroDoJob): NonNullable<EntradaJo
 interface JobBruto {
   linha: LinhaDoJobFinanceiro
   financeiro: FinanceiroDoJob
+}
+
+/**
+ * Leitura leve para decidir quais jobs precisam ser lidos por inteiro (P-47): só duas colunas de cada recebimento em
+ * vigor e o código do job de cada nota, em páginas de 1000 (e não 3 consultas a cada 100 jobs). Recebimento fora do
+ * real ou ilegível deixa o job como "a ler": o erro aparece nele, na tela, e não some em silêncio.
+ */
+async function leituraLeveDosPagos(jobs: readonly LinhaDoJobFinanceiro[]): Promise<PagoParaLer[]> {
+  const recebimentos = await todasAsLinhas<{ job_id: string; valor: string | number; moeda: string; data: DataISO }>(
+    (de, ate) =>
+      supabase
+        .from('recebimentos')
+        .select('job_id, valor, moeda, data')
+        .is('estornado_em', null)
+        .order('id')
+        .range(de, ate) as unknown as Pagina<{ job_id: string; valor: string | number; moeda: string; data: DataISO }>,
+  )
+  const recebido = new Map<string, { centavos: number; ultima: DataISO | null; ilegivel: boolean }>()
+  for (const r of recebimentos) {
+    const atual = recebido.get(r.job_id) ?? { centavos: 0, ultima: null, ilegivel: false }
+    recebido.set(r.job_id, atual)
+    try {
+      moedaDoBanco(r.moeda)
+      atual.centavos += deNumericBanco(r.valor, 2) ?? 0
+    } catch {
+      atual.ilegivel = true
+    }
+    if (atual.ultima === null || r.data > atual.ultima) atual.ultima = r.data
+  }
+  const vinculos = await todasAsLinhas<{ job_id: string }>(
+    (de, ate) =>
+      supabase.from('documento_fiscal_jobs').select('job_id').order('id').range(de, ate) as unknown as Pagina<{
+        job_id: string
+      }>,
+  )
+  const comNota = new Set(vinculos.map((v) => v.job_id))
+  return jobs.flatMap((l): PagoParaLer[] => {
+    const total = deNumericBanco(l.valor, 2)
+    const feito = recebido.get(l.id)
+    if (total === null || !feito || feito.ilegivel) return []
+    return [
+      {
+        id: l.id,
+        totalCentavos: total,
+        recebidoCentavos: feito.centavos,
+        ultimoRecebimentoEm: feito.ultima,
+        semNotaAPedir:
+          comNota.has(l.id) ||
+          semEmissaoDeNota({
+            clientePessoaFisica: l.cliente_tipo === 'pf',
+            documentoFiscal:
+              l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
+          }),
+      },
+    ]
+  })
 }
 
 /**
@@ -235,8 +296,11 @@ export function useJobsDoFinanceiro() {
       }
       const comValor = linhas.filter((l) => l.valor !== null && l.moeda !== null)
       for (const l of comValor) moedaDoBanco(l.moeda) // fora do real: erro claro, nunca R$ em silêncio
-      const financeiro = await lerFinanceiroDosJobs(comValor.map((l) => l.id))
-      return comValor.map((linha) => ({ linha, financeiro: financeiro.get(linha.id) as FinanceiroDoJob }))
+      // Provisório P-47: os pagos antigos que "Pagos" não mostraria não são lidos por inteiro (histórico grande).
+      const fora = pagosQueFicamDeFora(await leituraLeveDosPagos(comValor))
+      const lidos = comValor.filter((l) => !fora.has(l.id))
+      const financeiro = await lerFinanceiroDosJobs(lidos.map((l) => l.id))
+      return lidos.map((linha) => ({ linha, financeiro: financeiro.get(linha.id) as FinanceiroDoJob }))
     },
   })
   const condicoes = useCondicoesPagamento()
@@ -281,6 +345,7 @@ export function useJobsDoFinanceiro() {
           condicaoCodigo: l.condicao_pagamento,
           recebimentos: financeiro.recebimentos,
           nota: financeiro.nota,
+          notas: financeiro.notas,
         },
       ]
     })
