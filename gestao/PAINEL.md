@@ -96,7 +96,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | concluida | [spec](tarefas/T-85.md) | #135 | 2026-12-10 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | concluida | [spec](tarefas/T-86.md) | #149 | 2026-12-10 |
 | T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | concluida | [spec](tarefas/T-87.md) | #152 | 2026-12-10 |
-| T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | em-revisao | [spec](tarefas/T-88.md) | #156 | 2026-12-10 |
+| T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | aguardando-fernanda | [spec](tarefas/T-88.md) | #156 | 2026-12-10 |
 | T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | concluida | [spec](tarefas/T-89.md) | #155 | 2026-12-10 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | planejada | [spec](tarefas/T-90.md) | #157 | 2026-12-10 |
 | T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | concluida | [spec](tarefas/T-91.md) | #146 | 2026-12-10 |
