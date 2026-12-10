@@ -16,6 +16,8 @@ export const COPIAS = [
   { job: 'job-02', valor: '285.00' }, // cliente do exterior
   { job: 'job-05', valor: '255.00' }, // pronto, com pendência
   { job: 'job-03', valor: '765.00' }, // parte externa com custo pago
+  // Liberado, cliente empresa, em 30/60/90 (T-83 B2): a condição entra na cópia no lugar da do orçamento de teste.
+  { job: 'job-14', valor: '1000.00', condicao: 'd306090' },
 ]
 
 /** Comprovante de pagamento do cliente anexado no job (bucket comprovantes-recebimento). */
@@ -93,6 +95,16 @@ export const CUSTOS = [
     moeda: 'BRL',
     pagamento: null,
   },
+]
+
+/**
+ * Parcelas gravadas no job (T-83 B2): as da condição 30/60/90 de R$ 1.000,00, como a primeira nota as congelaria
+ * (333,33 + 333,33 + 333,34). Só entram se o job não tiver outras parcelas vigentes (quem testou pode ter trocado).
+ */
+export const PARCELAS = [
+  { job: 'job-14', numero: 1, dias: 30, valor: '333.33' },
+  { job: 'job-14', numero: 2, dias: 60, valor: '333.33' },
+  { job: 'job-14', numero: 3, dias: 90, valor: '333.34' },
 ]
 
 export const METAS = [{ mes: '2026-12-01', valor: '50000.00' }]

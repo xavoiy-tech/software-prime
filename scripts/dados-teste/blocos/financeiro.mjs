@@ -1,11 +1,16 @@
 // Bloco "financeiro" (T-83, Plano §9): nota em reais com vínculo e recebimento num job liberado, recebimento de
 // cliente do exterior (tudo em reais, T-140), pendência aberta, custo de parte externa pago, custo zero, meta do mês e um PDF e um PNG
-// inventados nos buckets "notas" e "comprovantes-recebimento". Fixture em fixtures/financeiro.mjs.
+// inventados nos buckets "notas" e "comprovantes-recebimento". T-83 B2: um job liberado em 30/60/90 com as três
+// parcelas gravadas (job_parcelas). Fixture em fixtures/financeiro.mjs.
 //
 // Por que SQL pela CLI (como o bloco jobs): os jobs de teste nascem sem a cópia congelada da aprovação, que guarda a
 // moeda do job e que os gatilhos do financeiro exigem; a cópia é montada por public.orcamento_copia, que só o dono do
 // banco executa. O script roda numa transação só na HOMOLOGAÇÃO (ref fixa). A cópia só entra em job que ainda não a
-// tem (depois de gravada, o banco não a deixa mudar).
+// tem (depois de gravada, o banco não a deixa mudar). Com `condicao`, a cópia leva essa condição de pagamento no lugar da
+// do orçamento de teste (o job 30/60/90 da T-83 B2).
+//
+// Parcelas: são a cobrança combinada do job (como a cópia), não lançamento: a limpeza não as mexe. Ids fixos; cada uma
+// só entra se o job não tiver outra parcela vigente (quem testou pode ter trocado as parcelas pela tela).
 //
 // Ids fixos por geração: uuidV5('<tabela>:<chave>:<n>'). Lançamento não se apaga nem se edita: a limpeza estorna
 // (motivo "[TESTE] limpeza") e resolve a pendência; semear de novo cria a geração seguinte. Rodar duas vezes não
@@ -19,6 +24,7 @@ import {
   METAS,
   NOTAS,
   PAGAMENTOS,
+  PARCELAS,
   PENDENCIAS,
   RECEBIMENTOS,
 } from '../fixtures/financeiro.mjs'
@@ -77,6 +83,15 @@ const moedaDoJob = (job) =>
 const clienteDoJob = (job) =>
   `(select o.cliente_id from public.jobs j join public.orcamentos o on o.id = j.orcamento_id where j.id = ${literal(job)})`
 
+/** Cópia do orçamento do job (`j`); com a condição, troca a condição de pagamento da cópia. */
+const copiaDoOrcamento = (condicao) =>
+  condicao
+    ? `jsonb_set(public.orcamento_copia(j.orcamento_id), '{orcamento,condicao_pagamento}', to_jsonb(${literal(condicao)}::text))`
+    : 'public.orcamento_copia(j.orcamento_id)'
+
+/** Id fixo da parcela de teste (sem geração: parcela não se estorna; trocada, fica substituída). */
+export const idDaParcela = (p) => uuidV5(`job_parcelas:${p.job}:${p.numero}`)
+
 /**
  * Script inteiro, numa transação. `ids`: { pessoas: Map chave -> id, atual: (tabela, chave) => id da geração }.
  * Ordem: cópias, comprovante, notas e vínculos, recebimentos, pendências, pagamentos, custos, metas.
@@ -93,7 +108,7 @@ export function sqlDoFinanceiro(ids) {
     cmds.push(
       contar(
         'jobs',
-        `update public.jobs j set orcamento_aprovado = public.orcamento_copia(j.orcamento_id) || jsonb_build_object(\n` +
+        `update public.jobs j set orcamento_aprovado = ${copiaDoOrcamento(c.condicao)} || jsonb_build_object(\n` +
           `  'opcao_id', j.opcao_id, 'valor', ${literal(c.valor)}, 'moeda', o.moeda, 'aprovado_em', j.aprovado_em)\n` +
           `from public.orcamentos o where o.id = j.orcamento_id and j.id = ${literal(job)} and j.orcamento_aprovado is null`,
         'false as criado',
@@ -190,6 +205,22 @@ export function sqlDoFinanceiro(ids) {
       ),
     )
   }
+  // Uma por comando: as anteriores da mesma fixture não contam como "outra parcela vigente".
+  const idsDoJob = (job) => PARCELAS.filter((p) => p.job === job).map((p) => literal(idDaParcela(p)))
+  for (const p of PARCELAS) {
+    const job = idJob(p.job)
+    cmds.push(
+      contar(
+        'job_parcelas',
+        `insert into public.job_parcelas (id, job_id, numero, dias, valor, moeda)\n` +
+          `select ${literal(idDaParcela(p))}, ${literal(job)}, ${literal(p.numero)}, ${literal(p.dias)}, ${literal(p.valor)}, 'BRL'\n` +
+          `where not exists (select 1 from public.job_parcelas where job_id = ${literal(job)} and substituida_em is null\n` +
+          `  and id not in (${idsDoJob(p.job).join(', ')}))\n` +
+          `on conflict (id) do nothing`,
+        'true as criado',
+      ),
+    )
+  }
   for (const m of METAS) {
     cmds.push(
       contar(
@@ -220,6 +251,7 @@ export const linhasNoTotal = () =>
   PENDENCIAS.length +
   PAGAMENTOS.length +
   CUSTOS.length +
+  PARCELAS.length +
   METAS.length
 
 // ---------------------------------------------------------------------------
@@ -277,6 +309,7 @@ export default {
     'pendencias_faturamento',
     'pagamentos_fornecedores',
     'custos',
+    'job_parcelas',
     'metas_mensais',
   ],
 
@@ -284,7 +317,9 @@ export default {
     if (String(ctx.admin?.supabaseUrl ?? '').replace(/\/$/, '') !== URL_HOMOLOGACAO) {
       throw new Error('O bloco financeiro grava só na homologação, e o ambiente aponta para outro projeto.')
     }
-    const jobs = [...new Set([...COPIAS, ...NOTAS, ...RECEBIMENTOS, ...PENDENCIAS, ...CUSTOS].map((x) => x.job))]
+    const jobs = [
+      ...new Set([...COPIAS, ...NOTAS, ...RECEBIMENTOS, ...PENDENCIAS, ...CUSTOS, ...PARCELAS].map((x) => x.job)),
+    ]
     const { data, error } = await ctx.admin
       .from('jobs')
       .select('id')
