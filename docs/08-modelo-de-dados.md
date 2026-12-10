@@ -34,7 +34,7 @@ O protótipo usa um banco de documentos (coleções de JSON). Abaixo está a est
 | `canal`, `criadoEm`, `recebidoEm`, `enviadoEm`, `aprovadoEm`, `recusadoEm`, `entregueEm`, `atualizadoEm` | Datas. |
 | `itens[]` | Ver Item. |
 | `servico`, `servicos[]`, `de`, `para`, `palavras`, `arquivos`, `paginas`, `formatacao`, `entrega`, `tj` | Campos-resumo derivados dos itens. |
-| `moeda` | `BRL` ou `USD`. |
+| `moeda` | `BRL` (desde 09/12/2026, T-140, só reais; no protótipo era `BRL` ou `USD`). |
 | `qtd`, `preco`, `unidade` | Legado (antes dos itens). |
 | `urgente`, `urgPct` | Taxa de urgência. |
 | `dscTipo` (`pct`/`valor`), `dscPct`, `desconto` | Desconto. |
