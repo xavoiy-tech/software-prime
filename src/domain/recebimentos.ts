@@ -420,15 +420,27 @@ export function montarJobFinanceiroSeguro(entrada: EntradaJobFinanceiro): { ok: 
  * A condição de cobrança do job: o modo, o "fora o mês" e os prazos das parcelas são os do cadastro da condição (sem
  * cadastro, "nota" e parcela única); os dias são os congelados no orçamento do job, ou os do cadastro. Mesma regra de
  * `jobFinanceiroDoArquivo` (arquivo.ts) e de `job_cobranca` no banco.
+ *
+ * T-88 B (P-30, provisório): `faturamentoMensal` é a marca do job (`jobs.faturamento_mensal`): verdadeiro = cliente
+ * mensal, falso = nota individual, nulo = o que a condição diz. Cliente antecipado não muda. Espelho de
+ * `job_modo_cobranca` no banco.
  */
 export function condicaoDoJob(
   codigo: string | null,
   diasDoJob: number | null,
   condicoes: ReadonlyMap<string, CondicaoCobranca>,
+  faturamentoMensal: boolean | null = null,
 ): CondicaoCobranca {
   const condicao = codigo ? condicoes.get(codigo) : undefined
+  const modoDaCondicao = condicao?.modo ?? 'nota'
+  const modo =
+    modoDaCondicao === 'antecipado' || faturamentoMensal === null
+      ? modoDaCondicao
+      : faturamentoMensal
+        ? 'mensal'
+        : 'nota'
   return {
-    modo: condicao?.modo ?? 'nota',
+    modo,
     dias: diasDoJob ?? condicao?.dias ?? null,
     foraOMes: condicao?.foraOMes ?? false,
     parcelasDias: condicao?.parcelasDias ?? null,
