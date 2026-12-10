@@ -16,6 +16,7 @@ import type {
   LinhaTipoEtapa,
 } from '@/domain/job/leitura'
 import type { DadosParaLiberar } from '@/domain/job/lista'
+import type { PlanoDeProrrogacao } from '@/domain/job/prazos'
 import { type ServicoCopiavel, servicosParaRefazer as servicosParaRefazerDoDominio } from '@/domain/job/semCobranca'
 import {
   type LinhaDoHistoricoDePrazo,
@@ -41,6 +42,17 @@ const TAMANHO_PAGINA = 100
 /** Colunas de `standby_periodos` que as regras leem (T-73). */
 export const SELECAO_STANDBY = 'standby_periodos(id, inicio, fim, motivo, dias_uteis_parados, dias_uteis_prorrogados)'
 
+/**
+ * Registro dos prazos do job (T-74): o que mudou, o pedido e a resposta, com o nome de quem pediu e de quem respondeu.
+ * `pessoas` é legível por todo perfil logado (nomes são necessários em todas as telas), então a leitura não depende de
+ * política nova. Duas ligações com `pessoas`: sempre pelo nome da chave.
+ */
+const SELECAO_HISTORICO_DE_PRAZO =
+  'prazo_historico(id, campo, origem, situacao, de_data, de_hora, para_data, para_hora, motivo, solicitado_em, ' +
+  'respondido_em, motivo_resposta, ' +
+  'solicitante:pessoas!prazo_historico_solicitado_por_fkey(nome), ' +
+  'respondente:pessoas!prazo_historico_respondido_por_fkey(nome))'
+
 const SELECAO_JOB =
   `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id))), job_parciais(*)'
@@ -52,7 +64,7 @@ const SELECAO_JOB =
  */
 const SELECAO_JOB_UM =
   `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
-  'prazo_historico(id, de_data, de_hora, para_data, para_hora, motivo, situacao, solicitado_em), ' +
+  `${SELECAO_HISTORICO_DE_PRAZO}, ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id, palavras), ' +
   'trabalho_eventos(id), prazo_historico(id))), ' +
   'job_parciais(*)'
@@ -316,13 +328,19 @@ type LinhaDoResumo = Omit<LinhaDoBanco, 'job_etapas'> & {
   pasta_transferida: boolean
   prazo_historico: {
     id: string
+    campo: 'entrega' | 'cliente'
+    origem: 'manual' | 'standby' | 'pedido'
+    situacao: LinhaDoHistoricoDePrazo['situacao']
     de_data: string | null
     de_hora: string | null
     para_data: string
     para_hora: string | null
     motivo: string
-    situacao: LinhaDoHistoricoDePrazo['situacao']
     solicitado_em: string
+    respondido_em: string | null
+    motivo_resposta: string | null
+    solicitante: { nome: string } | null
+    respondente: { nome: string } | null
   }[]
 }
 
@@ -343,6 +361,12 @@ function paraStandBy(
         motivo: h.motivo,
         situacao: h.situacao,
         solicitadoEm: h.solicitado_em,
+        campo: h.campo,
+        origem: h.origem,
+        solicitadoPorNome: h.solicitante?.nome ?? null,
+        respondidoPorNome: h.respondente?.nome ?? null,
+        respondidoEm: h.respondido_em,
+        motivoResposta: h.motivo_resposta,
       })),
     partesParaStandBy: l.job_etapas.flatMap((e) =>
       e.job_etapa_partes.map((p) => ({
@@ -587,6 +611,75 @@ export async function sairStandBy(periodoId: string, hoje: string, plano: PlanoD
   })
   recusar(error)
   return data?.dias_uteis_parados ?? plano.diasUteis
+}
+
+// Prazos do job (T-74): o banco confere perfil, situação do job, o "de" e a regra do prazo ao cliente; as datas novas da
+// prorrogação vêm de src/domain/job/prazos.ts. Prazo vazio vai como nulo (os tipos gerados não marcam o nulo).
+const nulo = null as unknown as string
+
+/** Coordenação: pede ao comercial a mudança do prazo ao cliente (fica pendente; um por job). */
+export async function solicitarPrazoCliente(
+  jobId: string,
+  de: string | null,
+  para: string,
+  motivo: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('solicitar_prazo_cliente', {
+    p_job_id: jobId,
+    p_de: de ?? nulo,
+    p_para: para,
+    p_motivo: motivo,
+  })
+  recusar(error)
+}
+
+/** Comercial: muda o prazo ao cliente na hora, com motivo. */
+export async function alterarPrazoCliente(
+  jobId: string,
+  de: string | null,
+  para: string,
+  motivo: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('alterar_prazo_cliente', {
+    p_job_id: jobId,
+    p_de: de ?? nulo,
+    p_para: para,
+    p_motivo: motivo,
+  })
+  recusar(error)
+}
+
+/** Comercial: autoriza (aplica o prazo) ou recusa o pedido pendente; o motivo da recusa é opcional. */
+export async function responderPedidoDePrazo(
+  pedidoId: string,
+  autorizar: boolean,
+  motivoDaResposta?: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('responder_prazo_cliente', {
+    p_pedido_id: pedidoId,
+    p_autorizar: autorizar,
+    ...(motivoDaResposta?.trim() ? { p_motivo_resposta: motivoDaResposta } : {}),
+  })
+  recusar(error)
+}
+
+/** Coordenação: cancela o pedido pendente. */
+export async function cancelarPedidoDePrazo(pedidoId: string): Promise<void> {
+  const { error } = await supabase.rpc('cancelar_pedido_prazo', { p_pedido_id: pedidoId })
+  recusar(error)
+}
+
+/** Coordenação e comercial: "Prorrogar N dias úteis", exatamente o que a prévia mostrou. */
+export async function prorrogarPrazos(jobId: string, plano: PlanoDeProrrogacao): Promise<void> {
+  const { error } = await supabase.rpc('prorrogar_prazos', {
+    p_job_id: jobId,
+    p_dias: plano.dias,
+    p_entrega_de: plano.entrega.de,
+    p_entrega_para: plano.entrega.para,
+    p_cliente_de: plano.cliente.de ?? nulo,
+    p_cliente_para: plano.cliente.para ?? nulo,
+  })
+  recusar(error)
 }
 
 /** Marcas de cada tipo de etapa (conta como tarefa, mostra imagens, replica parcial). */
