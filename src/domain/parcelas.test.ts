@@ -30,6 +30,7 @@ import {
   vencimentoGravadoDaNotaUnica,
   vencimentoSugeridoDaParcela,
   vencimentosDaNotaUnica,
+  versaoDaCobranca,
 } from './parcelas'
 
 /** Calendário só com os feriados nacionais de 2026-2027 (20/11 e 25/12 caem em sexta). */
@@ -541,5 +542,24 @@ describe('frases de erro', () => {
   })
   it('todas terminam com ponto final', () => {
     for (const frase of [...Object.values(MSG_PARCELAS), msgSomaDasParcelas(1, 2)]) expect(frase).toMatch(/\.$/)
+  })
+})
+
+describe('versão da cobrança (T-88 B)', () => {
+  it('sem base e sem parcelas gravadas é só a barra (igual a job_cobranca_versao no banco)', () => {
+    expect(versaoDaCobranca(null, [])).toBe('|')
+  })
+  it('base do job e ids das parcelas na ordem do número, não na ordem da leitura', () => {
+    const gravadas = [
+      { id: 'b', numero: 2 },
+      { id: 'a', numero: 1 },
+    ]
+    expect(versaoDaCobranca('nota', gravadas)).toBe('nota|a,b')
+  })
+  it('mudar a base ou trocar as parcelas muda a versão', () => {
+    const uma = [{ id: 'a', numero: 1 }]
+    expect(versaoDaCobranca(null, uma)).not.toBe(versaoDaCobranca('entrega', uma))
+    expect(versaoDaCobranca(null, uma)).not.toBe(versaoDaCobranca(null, [{ id: 'c', numero: 1 }]))
+    expect(versaoDaCobranca(null, uma)).toBe(versaoDaCobranca(null, [...uma]))
   })
 })

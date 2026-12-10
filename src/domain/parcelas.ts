@@ -311,6 +311,20 @@ export function podeAjustarCobranca(perfil: Perfil | null, temNotaEmVigor: boole
   return perfil !== null && PERFIS_DA_COBRANCA.includes(perfil) && !temNotaEmVigor
 }
 
+/**
+ * T-88 B: a "versão" da cobrança que a janela leu ao abrir; vai a `salvar_cobranca_job` (p_versao_esperada), que
+ * recusa a gravação se a cobrança mudou desde então (duas pessoas ao mesmo tempo). Espelho de
+ * `job_cobranca_versao` no banco: "<base do job>|<id das parcelas gravadas vigentes, por número>"; base vazia = segue o
+ * cliente; sem parcelas gravadas (vale o padrão da condição), nada depois da barra.
+ */
+export function versaoDaCobranca(
+  baseDoJob: BaseVencimento | null,
+  parcelasGravadas: readonly { id: string; numero: number }[],
+): string {
+  const ids = [...parcelasGravadas].sort((a, b) => a.numero - b.numero).map((p) => p.id)
+  return `${baseDoJob ?? ''}|${ids.join(',')}`
+}
+
 // ---------------------------------------------------------------------------
 // Notas das parcelas
 

@@ -58,6 +58,17 @@ describe('pedidos permitidos no Ver como', () => {
     expect(pode('GET', '/auth/v1/user')).toBe(true)
   })
 
+  it('o link assinado de um arquivo passa (só lê); enviar, trocar e apagar arquivo não', () => {
+    expect(pode('POST', '/storage/v1/object/sign/notas/2026/a.pdf')).toBe(true)
+    expect(pode('POST', '/storage/v1/object/sign/comprovantes-recebimento')).toBe(true)
+    expect(pode('GET', '/storage/v1/object/authenticated/notas/2026/a.pdf')).toBe(true)
+    expect(pode('POST', '/storage/v1/object/notas/2026/a.pdf')).toBe(false)
+    expect(pode('PUT', '/storage/v1/object/notas/2026/a.pdf')).toBe(false)
+    expect(pode('DELETE', '/storage/v1/object/notas')).toBe(false)
+    expect(pode('PUT', '/storage/v1/object/sign/notas/2026/a.pdf')).toBe(false)
+    expect(pode('POST', 'https://outro.exemplo/storage/v1/object/sign/notas/a.pdf')).toBe(false)
+  })
+
   it('demais gravações do login são bloqueadas (trocar senha, cadastro, MFA, outros tipos de sessão)', () => {
     expect(pode('PUT', '/auth/v1/user')).toBe(false)
     expect(pode('POST', '/auth/v1/signup')).toBe(false)

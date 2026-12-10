@@ -10,6 +10,7 @@ import { PERFIS_DO_A_PAGAR } from '../../../src/domain/contasAPagar'
 import { PERFIS_DO_CUSTO } from '../../../src/domain/custos'
 import { PERFIS_DO_ESTORNO } from '../../../src/domain/estorno'
 import { PERFIS_DA_EMISSAO } from '../../../src/domain/faturamento'
+import { PERFIS_DO_FINANCEIRO_DO_JOB } from '../../../src/domain/financeiroDoJob'
 import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
@@ -565,9 +566,28 @@ export const FUNCOES = [
   // 42501 antes de qualquer leitura. Recusas e gravações ficam em scripts/testes-banco/cobranca.sql.
   {
     funcao: 'salvar_cobranca_job',
-    migracao: '20261210110000_cobranca_parcelas.sql',
-    args: { p_job_id: ZERO, p_vencimento_base: 'entrega', p_parcelas: [] },
+    migracao: '20261210130000_financeiro_do_job.sql',
+    args: { p_job_id: ZERO, p_vencimento_base: 'entrega', p_parcelas: [], p_versao_esperada: '|' },
     executam: PERFIS_DA_COBRANCA,
+    semSucesso: true,
+  },
+  // T-88 B: imposto, previsão, pedido de compra, nota individual/mensal, informações para o financeiro e comprovante
+  // do cliente. Quem pode vem de PERFIS_DO_FINANCEIRO_DO_JOB (src/domain/financeiroDoJob.ts). Job zerado: quem pode
+  // recebe "Job não encontrado." (P0001) antes de gravar; os demais, 42501. Recusas e gravações ficam em
+  // scripts/testes-banco/financeiro-do-job.sql.
+  {
+    funcao: 'salvar_financeiro_job',
+    migracao: '20261210130000_financeiro_do_job.sql',
+    args: {
+      p_job_id: ZERO,
+      p_imposto_pct: null,
+      p_previsao_recebimento: null,
+      p_pedido_compra: null,
+      p_faturamento_mensal: null,
+      p_obs_faturamento: null,
+      p_comprovante_path: null,
+    },
+    executam: PERFIS_DO_FINANCEIRO_DO_JOB,
     semSucesso: true,
   },
   // T-10 B: registro de falha. Qualquer pessoa ativa executa; a chamada de teste leva mensagem vazia: passa da

@@ -115,6 +115,8 @@ export function pedidoPermitidoNoVerComo({ metodo, url, baseSupabase }: PedidoDe
   }
   if (METODOS_DE_LEITURA.has(m)) return true
   if (lido === null) return false
+  // Link assinado de arquivo (nota, comprovante): o Supabase o pede por POST, mas só lê; envio e troca continuam bloqueados.
+  if (m === 'POST' && caminho?.startsWith('/storage/v1/object/sign/')) return true
   return loginPermitido(m, lido.caminho, lido.consulta)
 }
 
