@@ -2,16 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { criarCalendario } from './diasUteis'
 import { podeEstornar } from './estorno'
 import {
+  chaveDoPdfDaNota,
+  documentoDoJob,
   type EntradaEmissao,
+  fraseDaBaseDoVencimento,
   indicadorAFaturar,
   type JobParaFaturar,
+  LIMITE_DO_PDF_DA_NOTA,
   listasAFaturar,
   MSG_EMISSAO,
+  MSG_PDF_DA_NOTA,
   podeEmitir,
   podeRegistrarPendencia,
+  podeRegistrarPendenciaNoJob,
+  resumoDeParcelasNaLista,
   rotuloDoBotaoEmitir,
   tituloDaEmissao,
   validarEmissao,
+  validarPdfDaNota,
   valorAFaturar,
   valorDaNotaDoJob,
   valoresDaNota,
@@ -123,14 +131,16 @@ describe('listas a faturar (R1, R2)', () => {
     expect(mensais[0].saldoTotal).toBe(20000)
     expect(porJob.map((j) => j.id)).toEqual(['avulso'])
   })
-  it('mesmo cliente e mês: uma linha só, com a soma de todos os jobs (tudo em reais)', () => {
+  it('mesmo cliente e mês, mas nota e invoice: uma linha para cada documento (uma nota tem um tipo só)', () => {
     const { mensais } = listas([
       job('r1', { condicao: mensal }),
       job('u1', { condicao: mensal, total: brl(5000), documentoFiscal: 'invoice' }),
       job('r2', { condicao: mensal }),
     ])
-    expect(mensais.map((g) => g.jobs.map((j) => j.id))).toEqual([['r1', 'u1', 'r2']])
-    expect(mensais[0].saldoTotal).toBe(25000)
+    expect(mensais.map((g) => [g.documento, g.jobs.map((j) => j.id), g.saldoTotal])).toEqual([
+      ['nota', ['r1', 'r2'], 20000],
+      ['invoice', ['u1'], 5000],
+    ])
   })
   it('stand by não muda nada', () => {
     const parado = { ...job('parado'), emStandBy: true }
@@ -333,5 +343,61 @@ describe('nomes de nota e invoice (R3, R10)', () => {
     expect(rotuloDoBotaoEmitir('invoice', false)).toBe('Emitir invoice')
     expect(rotuloDoBotaoEmitir('nota', true)).toBe('Emitir nota do mês')
     expect(rotuloDoBotaoEmitir('invoice', true)).toBe('Emitir nota do mês')
+  })
+})
+
+describe('o que a lista e a janela mostram (T-86 C)', () => {
+  const lista = (jobs: JobParaFaturar[]) => listasAFaturar(jobs, HOJE, cal).porJob
+
+  it('job em parcelas mostra quantas são e quantas já têm nota', () => {
+    const [semNota] = lista([emParcelas('a')])
+    expect(resumoDeParcelasNaLista(semNota)).toBe('2 parcelas')
+    const [umaComNota] = lista([
+      job('b', { total: brl(300000), condicao: d306090, notas: [notaDaParcela('n1', 1)], nota: { vencimento: null } }),
+    ])
+    expect(resumoDeParcelasNaLista(umaComNota)).toBe('3 parcelas · 1 com nota')
+    expect(umaComNota.saldo).toEqual(brl(200000))
+  })
+  it('job de parcela única não mostra parcelas', () => {
+    expect(resumoDeParcelasNaLista(lista([job('c')])[0])).toBeNull()
+  })
+
+  it("a frase diz de onde o vencimento conta: entrega por padrão, nota quando marcado (R5')", () => {
+    expect(fraseDaBaseDoVencimento(job('a'))).toBe('Conta da entrega')
+    expect(fraseDaBaseDoVencimento(job('b', { baseVencimento: 'nota' }))).toBe('Conta da nota')
+    expect(fraseDaBaseDoVencimento(job('c', { baseVencimento: 'entrega' }))).toBe('Conta da entrega')
+    // Provisório P-46: o antecipado conta da nota.
+    expect(fraseDaBaseDoVencimento(job('d', { condicao: antecipado }))).toBe('Conta da nota')
+  })
+
+  it('pendência só se registra em job sem nenhuma nota em vigor', () => {
+    expect(podeRegistrarPendenciaNoJob(job('a'))).toBe(true)
+    expect(podeRegistrarPendenciaNoJob(emParcelas('b', [notaDaParcela('n1', 1)]))).toBe(false)
+  })
+
+  it('o documento do job é nota ou invoice', () => {
+    expect(documentoDoJob(job('a'))).toBe('nota')
+    expect(documentoDoJob(job('b', { documentoFiscal: 'invoice' }))).toBe('invoice')
+  })
+})
+
+describe('PDF da nota (R12; P-20)', () => {
+  it('aceita PDF até 10 MB', () => {
+    expect(validarPdfDaNota({ name: 'nota.pdf', type: 'application/pdf', size: 1000 })).toBeNull()
+    expect(validarPdfDaNota({ name: 'NOTA.PDF', type: '', size: LIMITE_DO_PDF_DA_NOTA })).toBeNull()
+  })
+  it('recusa foto e outros arquivos', () => {
+    expect(validarPdfDaNota({ name: 'nota.png', type: 'image/png', size: 1000 })).toBe(MSG_PDF_DA_NOTA.tipo)
+    expect(validarPdfDaNota({ name: 'nota.docx', type: '', size: 1000 })).toBe(MSG_PDF_DA_NOTA.tipo)
+  })
+  it('recusa PDF acima de 10 MB', () => {
+    expect(validarPdfDaNota({ name: 'nota.pdf', type: 'application/pdf', size: LIMITE_DO_PDF_DA_NOTA + 1 })).toBe(
+      MSG_PDF_DA_NOTA.tamanho,
+    )
+  })
+  it('a chave é ano/código.pdf, no formato que o banco aceita', () => {
+    const chave = chaveDoPdfDaNota('2026-12-10', '3f2c9a52-1b7e-4c1d-9a55-0d0c7a8f1e11')
+    expect(chave).toBe('2026/3f2c9a52-1b7e-4c1d-9a55-0d0c7a8f1e11.pdf')
+    expect(chave).toMatch(/^([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.pdf$/i)
   })
 })

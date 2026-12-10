@@ -1,0 +1,249 @@
+/**
+ * Janela "Emitir nota fiscal / invoice" (T-86, parte C): o que a janela mostra e confere, sem tela e sem banco.
+ * `faturamento.ts` tem as listas, o vencimento sugerido e as conferências; aqui ficam a montagem do que vai na nota
+ * (valores, vencimento, descrição) e a escolha entre nota única e nota por parcela (Provisório P-09 a P-11, P-15).
+ *
+ * Provisório (T-86, 10/12): a descrição sugerida nomeia o serviço pelo rótulo base do orçamento (`rotuloBaseDoServico`)
+ * e cada idioma de destino do item é um trajeto; a pessoa edita o texto antes de emitir.
+ */
+
+import type { Calendario, DataISO } from './diasUteis'
+import type { Valor } from './dinheiro'
+import {
+  documentoDoJob,
+  fraseDaBaseDoVencimento,
+  type JobAFaturar,
+  type JobParaFaturar,
+  validarEmissao,
+  valorDaNotaDoJob,
+  valoresDaNota,
+  vencimentoSugerido,
+} from './faturamento'
+import {
+  calcularValoresDoJob,
+  notasEmVigorDoJob,
+  parcelasDoJob,
+  regraDoVencimento,
+  semEmissaoDeNota,
+} from './financeiro'
+import {
+  descricaoNota,
+  type ItemDescricaoNota,
+  type JobDescricaoNota,
+  rotuloCurtoPendencia,
+  type TipoPendencia,
+} from './financeiro-nota'
+import {
+  type CatalogoIdiomas,
+  type ItemOrcamento,
+  nomeDoIdioma,
+  rotuloBaseDoServico,
+  temPar,
+  usaSoOrigem,
+} from './orcamento/item'
+import {
+  dataBaseDoVencimento,
+  type ModoDeEmissao,
+  type Parcela,
+  textoDasParcelas,
+  vencimentosDaNotaUnica,
+} from './parcelas'
+
+export const MSG_ESCOLHA_A_PARCELA = 'Escolha a parcela'
+
+/** Tipo da nota gravada: "invoice" pelo documento do cliente, senão nota fiscal (R10). */
+export function tipoDaNota(documento: 'nota' | 'invoice'): 'nf' | 'invoice' {
+  return documento === 'invoice' ? 'invoice' : 'nf'
+}
+
+/** Como a janela abre: nota única quando pode (a maioria dos jobs); só por parcela quando alguma já tem nota. */
+export function modoInicialDaEmissao(modos: readonly ModoDeEmissao[]): ModoDeEmissao {
+  return modos.includes('unica') ? 'unica' : 'parcela'
+}
+
+/** Parcela escolhida ao abrir "só a parcela": a primeira que ainda não tem nota. */
+export function parcelaInicialDaEmissao(job: Pick<JobAFaturar<JobParaFaturar>, 'parcelasSemNota'>): number | null {
+  const primeira = [...job.parcelasSemNota].sort((a, b) => a.numero - b.numero)[0]
+  return primeira ? primeira.numero : null
+}
+
+/** Os motivos de pendência da janela (R6), na ordem do protótipo; o texto vem de `rotuloCurtoPendencia`. */
+export const OPCOES_DE_PENDENCIA: readonly { valor: TipoPendencia; rotulo: string }[] = [
+  { valor: 'pc', rotulo: rotuloCurtoPendencia('pc') },
+  { valor: 'dados', rotulo: rotuloCurtoPendencia('dados') },
+  { valor: 'aprov', rotulo: rotuloCurtoPendencia('aprov') },
+  { valor: 'outro', rotulo: 'Outro' },
+]
+
+// ---------------------------------------------------------------------------
+// Descrição sugerida
+
+/** O item do orçamento como entra na descrição da nota: rótulo do serviço, documentos e trajetos de idioma. */
+export function itemDaDescricaoDaNota(
+  item: Pick<ItemOrcamento, 'servico' | 'idiomaOrigem' | 'destinos' | 'quantidadeArquivos' | 'nomesArquivos'>,
+  catalogo: CatalogoIdiomas,
+): ItemDescricaoNota {
+  const origem = item.idiomaOrigem ? nomeDoIdioma(catalogo, item.idiomaOrigem) : ''
+  const destinos = item.destinos.map((d) => d.idioma).filter((x): x is string => !!x)
+  let trajetos: ItemDescricaoNota['trajetos'] = []
+  if (origem) {
+    if (usaSoOrigem(item.servico)) trajetos = [{ origem, destino: null }]
+    else if (temPar(item.servico)) trajetos = destinos.map((d) => ({ origem, destino: nomeDoIdioma(catalogo, d) }))
+  }
+  return {
+    rotuloServico: rotuloBaseDoServico(item),
+    documentos: item.nomesArquivos.length || item.quantidadeArquivos || 0,
+    trajetos,
+  }
+}
+
+export interface EntradaDaDescricao {
+  /** Itens aprovados de todos os jobs da nota, na ordem. */
+  itens: readonly Pick<
+    ItemOrcamento,
+    'servico' | 'idiomaOrigem' | 'destinos' | 'quantidadeArquivos' | 'nomesArquivos'
+  >[]
+  catalogo: CatalogoIdiomas
+  jobs: readonly JobDescricaoNota[]
+  /** Nota única de job em parcelas: as parcelas e seus vencimentos entram no fim do texto (Provisório P-15). */
+  parcelas?: { parcelas: readonly Parcela[]; vencimentos: readonly (DataISO | null)[] } | null
+}
+
+/** R3. Descrição sugerida (`descricaoNota`) e, na nota única com parcelas, "Parcelas: 1ª R$ …, vence …" (P-15). */
+export function descricaoSugeridaDaNota({ itens, catalogo, jobs, parcelas }: EntradaDaDescricao): string {
+  const base = descricaoNota(
+    itens.map((i) => itemDaDescricaoDaNota(i, catalogo)),
+    jobs,
+  )
+  return parcelas ? `${base} – ${textoDasParcelas(parcelas.parcelas, parcelas.vencimentos)}` : base
+}
+
+// ---------------------------------------------------------------------------
+// Valores, vencimento e conferência
+
+/** R3. Bruto, impostos e líquido da nota: cada job com o imposto efetivo dele, somados (tudo em reais, T-140). */
+export function valoresDaEmissao(entradas: readonly { valor: Valor; impostoPct: number }[]): {
+  bruto: Valor
+  imposto: Valor
+  liquido: Valor
+} {
+  let bruto = 0
+  let imposto = 0
+  for (const e of entradas) {
+    const v = calcularValoresDoJob({ total: e.valor, impostoPct: e.impostoPct, custos: [] })
+    bruto += v.bruto.centavos
+    imposto += v.imposto.centavos
+  }
+  return {
+    bruto: { centavos: bruto, moeda: 'BRL' },
+    imposto: { centavos: imposto, moeda: 'BRL' },
+    liquido: { centavos: bruto - imposto, moeda: 'BRL' },
+  }
+}
+
+export interface EntradaDaEmissao {
+  jobs: readonly JobAFaturar<JobParaFaturar>[]
+  modo: ModoDeEmissao
+  /** Parcela da nota por parcela; ignorada na nota única. */
+  parcelaNumero: number | null
+  emissao: DataISO | null
+  cal: Calendario
+}
+
+export interface DadosDaEmissao {
+  /** Parcela que a nota cobre; nulo = nota única (`p_parcela_numero`). */
+  parcelaNumero: number | null
+  /** O valor de cada job na nota (R4, P-16) e o total. */
+  valores: { jobId: string; valor: Valor }[]
+  total: Valor
+  /** Vencimento sugerido para a emissão dada; nulo = sem sugestão (sem emissão). */
+  vencimentoSugerido: DataISO | null
+  /**
+   * Nota única de job em 2 ou mais parcelas: cada parcela com o vencimento calculado, só para mostrar (P-10). O
+   * vencimento gravado é o da última, e não se digita.
+   */
+  parcelasDaNotaUnica: { parcela: Parcela; vencimento: DataISO | null }[] | null
+  vencimentoDigitavel: boolean
+  /** "Conta da entrega" ou "Conta da nota". */
+  baseDoVencimento: string
+}
+
+/** Tudo o que a janela mostra de valor e vencimento para a escolha atual (nota única ou parcela). */
+export function dadosDaEmissao({ jobs, modo, parcelaNumero, emissao, cal }: EntradaDaEmissao): DadosDaEmissao {
+  const porParcela = modo === 'parcela' && jobs.length === 1
+  const numero = porParcela ? parcelaNumero : null
+  const valores = jobs.map((j) => ({ id: j.id, total: valorDaNotaDoJob(j, numero) }))
+  const { vinculos, total } = valoresDaNota(valores)
+  // Provisório T-86 C: a nota do mês sugere o vencimento pelo primeiro job (os do mês têm a mesma condição do cliente).
+  const primeiro = jobs[0]
+  const sugerido = vencimentoSugerido(primeiro, emissao, cal, numero)
+
+  let parcelasDaNotaUnica: DadosDaEmissao['parcelasDaNotaUnica'] = null
+  if (numero === null && primeiro.parcelas.length >= 2) {
+    const dataBase = dataBaseDoVencimento({
+      base: regraDoVencimento(primeiro).base,
+      liberadoEm: primeiro.liberadoEm,
+      emissaoNota: emissao,
+      semEmissao: semEmissaoDeNota(primeiro),
+    })
+    const vencimentos = vencimentosDaNotaUnica(primeiro.parcelas, dataBase, regraDoVencimento(primeiro), emissao, cal)
+    parcelasDaNotaUnica = primeiro.parcelas.map((parcela, i) => ({ parcela, vencimento: vencimentos[i] }))
+  }
+
+  return {
+    parcelaNumero: numero,
+    valores: vinculos.map((v) => ({ jobId: v.jobId, valor: v.valor })),
+    total,
+    vencimentoSugerido: sugerido,
+    parcelasDaNotaUnica,
+    vencimentoDigitavel: parcelasDaNotaUnica === null,
+    baseDoVencimento: fraseDaBaseDoVencimento(primeiro),
+  }
+}
+
+export interface EntradaDaConferencia {
+  numero: string
+  emissao: DataISO | null
+  vencimento: DataISO | null
+  modo: ModoDeEmissao
+  parcelaNumero: number | null
+  jobs: readonly (JobAFaturar<JobParaFaturar> & { pendenciaAberta: boolean })[]
+}
+
+/**
+ * R4, R6, R15. O que impede "Registrar emissão" (as frases do banco, de `validarEmissao`), mais a escolha da parcela
+ * quando a nota é por parcela. Lista vazia = pode registrar.
+ */
+export function conferirEmissaoDaJanela({
+  numero,
+  emissao,
+  vencimento,
+  modo,
+  parcelaNumero,
+  jobs,
+}: EntradaDaConferencia): string[] {
+  const porParcela = modo === 'parcela' && jobs.length === 1
+  const erros: string[] = []
+  if (porParcela && parcelaNumero === null) erros.push(MSG_ESCOLHA_A_PARCELA)
+  erros.push(
+    ...validarEmissao({
+      numero,
+      emissao,
+      vencimento,
+      parcelaNumero: porParcela ? parcelaNumero : null,
+      jobs: jobs.map((j) => ({
+        clienteId: j.clienteId,
+        pendenciaAberta: j.pendenciaAberta,
+        notaEmVigor: notasEmVigorDoJob(j).length > 0,
+        parcelas: parcelasDoJob(j),
+        notas: notasEmVigorDoJob(j),
+      })),
+    }),
+  )
+  return erros
+}
+
+/** O documento da nota (todos os jobs de uma nota têm o mesmo; a lista já separa por documento). */
+export function documentoDaEmissao(jobs: readonly JobParaFaturar[]): 'nota' | 'invoice' {
+  return documentoDoJob(jobs[0])
+}
