@@ -267,7 +267,7 @@ export function ContasAPagar() {
 
       <div className="filtros">
         <fieldset className="filtros-etiquetas">
-          <legend className="so-leitor">Mostrar</legend>
+          <legend className="so-leitor">Mostrar custos e fornecedores</legend>
           {FILTROS_DO_PAGAR.map((f) => (
             <Botao
               key={f.codigo}
