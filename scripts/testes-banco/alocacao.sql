@@ -1,7 +1,7 @@
 -- Teste de comportamento da gravação da alocação (T-70 e T-71 parte B, salvar_alocacao) contra a HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/alocacao.sql
+--   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/alocacao.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar) só para entrar com cada perfil, e um cliente da homologação
 -- (npm run dados-teste). Os executores (internos com e sem capacidade, administrativo, desativado, externos simples,

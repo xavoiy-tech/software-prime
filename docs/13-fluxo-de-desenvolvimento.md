@@ -63,13 +63,24 @@ Tarefa que cria tabela, política ou função executável por `authenticated` ac
 |---|---|---|---|---|
 | **P0 edição** | a cada arquivo editado pelo Claude | hook `PostToolUse` → Biome no arquivo | ~0 (só fala se houver erro) | formatação, imports e lint |
 | **P1 verify** | fim de cada turno (hook `Stop`), fim do executor (`SubagentStop`) e todo commit (`pre-commit`) | `npm run verify` | ~0 em sucesso (uma linha); pula se nada mudou desde a última verificação | guardas, typecheck, lint, testes (+ build no completo) |
-| **P2 CI** | todo PR e push na main | GitHub Actions (`.github/workflows/ci.yml`) | 0 | o mesmo verify sem correção automática, mais T-xx no título e na branch; em PR, o job `previa` publica um link de teste ligado à homologação (também é check); o job `rls` testa as permissões por perfil na homologação (só em PR que mexe em `supabase/`, `scripts/rls/`, `.github/workflows/`, `package.json` ou `src/lib/`, e sempre no push da main; nunca grava dado) |
+| **P2 CI** | todo PR e push na main | GitHub Actions (`.github/workflows/ci.yml`) | 0 | o mesmo verify sem correção automática, mais T-xx no título e na branch; em PR, o job `previa` publica um link de teste ligado à homologação (também é check); o job `rls` testa as permissões por perfil na homologação (só em PR que mexe em `supabase/`, `scripts/rls/`, `.github/workflows/`, `package.json` ou `src/lib/`, e sempre no push da main; nunca grava dado); `rls` e `e2e` esperam numa fila única da homologação (seção abaixo, T-141) |
 | **P3 revisão por IA** | só se o PR tem `precisa-revisao` (mudou `src/domain/`, `supabase/`, `src/lib/auth\|supabase`, `scripts/migrar*`, `.github/workflows/`, `wrangler.jsonc`) | agente revisor | médio, só onde importa | regra de negócio, RLS correta por perfil, casos de borda |
 | **P4 Fernanda** | só se o PR tem `precisa-fernanda` (mudou `src/app/`, estilos, `public/`) | Fernanda, na prévia cujo link está no comentário do PR, guiada pelo "O que a Fernanda testa" | 0 | aceite de negócio |
 
 Os rótulos são postos automaticamente por `npm run pr -- abrir`. `npm run pr -- integrar <n>` só faz o merge se: título `T-xx:`, todos os checks verdes, sem conflito, `revisado` quando há `precisa-revisao`, e `aprovado-fernanda` quando há `precisa-fernanda`.
 
 Enquanto durar a migração do protótipo, o aceite visual (P4) fica adiado: o gerente põe `aprovado-fernanda` com o comentário "Conferência visual adiada (T-31).".
+
+### Fila única da homologação no CI (T-141)
+Os jobs `rls` e `e2e` usam a **mesma homologação e os mesmos logins `rls.*`**. Dois ao mesmo tempo (dois PRs, ou um PR e a main) derrubavam um ao outro: login sem resposta, "HTTP 0", "Hook timed out", sessões encerradas por um "Sair" de fora. Agora entram numa **fila no banco da homologação**, um de cada vez em todo o repositório, sem cancelar nem perder execução.
+- **Por que no banco e não no GitHub:** `concurrency` do GitHub (`cancel-in-progress: false`) guarda só **uma** execução pendente por grupo e cancela as outras pendentes; com 3 ou mais PRs ela perderia checks. Logins de teste distintos por execução exigiriam criar e desativar contas a cada rodada (e o Auth da homologação já é o ponto frágil). Sem ação de terceiros: só `scripts/ci/fila.mjs` e duas funções do banco.
+- **Como funciona:** tabela `ci_fila` (sem acesso direto para ninguém) e funções `ci_fila_vez(execucao)` e `ci_fila_sair(execucao)` (só a coordenação de teste chama; migração `20261209190000_fila_ci.sql`). Cada job tem a vaga `<execução>-<tentativa>-<job>`. O banco decide a ordem por chegada, com trava, e devolve quantos estão na frente; 0 = é a vez.
+- **Passos de cada job** (`rls` e `e2e`): instalar e construir (sem segurar a vaga) → **Entrar na fila** (espera, até 150 min, avisa a posição no log) → passo de teste (limite próprio: 10 min no `rls`, 15 min no `e2e`) → **Sair da fila** (`if: always()`, roda também se o teste falhar ou o run for cancelado). O limite do job inteiro subiu (180 e 200 min) para caber a espera; o limite que vale para o teste continua o de antes. Falha real de código continua vermelha.
+- **Se um job morrer:** quem espera e some por 3 minutos sai da fila; quem executa por mais de 25 minutos perde a vaga. Ninguém fica preso. A tabela nunca é apagada (cada vaga guarda a hora em que acabou).
+- **Falha da fila não é falha de código:** se o login de teste não entrar por muito tempo (homologação fora do ar), o job diz isso e falha (mensagem "A fila não respondeu..."); rode o job de novo. Migração ainda não aplicada na homologação: mensagem pede para aplicá-la.
+- **Limites:** só vale para o CI. `npm run teste:rls`, `teste:e2e` e os roteiros de concorrência rodados na máquina de alguém **não** entram na fila: não os rode enquanto o CI estiver testando. Execuções de PRs que ainda usam o `ci.yml` antigo (abertos antes desta mudança, até receberem a main) também não entram na fila.
+- **Push só em `gestao/` não roda o CI:** o `push` na main tem `paths-ignore: gestao/**`, então publicar o painel (`npm run tarefa -- publicar`, dezenas por dia) não dispara verify, e2e nem rls. Se o push mexer em `gestao/` **e** em outra pasta, roda tudo. PRs não são afetados (o filtro é só do `push`); `npm run pr -- integrar` lê os checks do PR, não da main, e o GitHub Free não exige checks por proteção de branch, então nenhum check exigido deixa de rodar.
+- Teste do comportamento: `scripts/testes-banco/fila-ci.sql` (parte do `npm run teste:banco`) e `scripts/ci/fila-logica.test.mjs`.
 
 ### Guardas (`scripts/guardas.mjs`)
 Substituem leitura de código pelo revisor:
@@ -105,8 +116,51 @@ Nova regra objetiva que se repete nas revisões? Vira guarda (script), não inst
 
 ## 7. Ainda não implantado
 Registrado como tarefa no painel:
-- **T-02** concluída: homologação no projeto `xavoiy-tech prime` (ver PROJECT.md, Ambientes).
+- **T-02** concluída: homologação no projeto `prime-testes` (recriado na T-143, ref yunoqldzhsbqcoqgvmji) (ver PROJECT.md, Ambientes).
 - **T-03** concluída: prévia por PR e deploy pelo GitHub Actions (skill `deploy-cloudflare`).
 - **T-04**: testes de permissão (RLS) por perfil contra a homologação, no CI (`npm run teste:rls`, job `rls`; PR #37).
 - **T-09** Playwright.
 - **T-10** backup e registro de erros antes da produção.
+
+## 8. Cópia de segurança (T-10)
+
+### 8.1 Para o desenvolvedor (passo a passo)
+**O que é**: todo dia, o seu computador tira uma cópia completa do sistema (cadastros, orçamentos, jobs, valores, logins e os arquivos enviados), tranca essa cópia com uma senha e guarda na Cloudflare. Na Cloudflare fica só o arquivo trancado: sem a senha, ninguém abre.
+
+**A senha da cópia**: fica no seu cofre de senhas, e uma segunda via fica com a Prime. Sem ela, nenhuma cópia pode ser aberta, nem por você.
+
+**Deixar a cópia diária ligada (uma vez só)**, no Agendador de Tarefas do Windows:
+1. Abra o "Agendador de Tarefas" e clique em "Criar Tarefa Básica". Nome: "Cópia Prime".
+2. Quando: **diariamente**, num horário em que o computador costuma estar ligado.
+3. Ação: "Iniciar um programa". Em "Programa", escreva `cmd.exe`. Em "Adicionar argumentos", cole `/c npm.cmd run copia -- fazer >> "%LOCALAPPDATA%\prime-copia.txt" 2>&1`. Em "Iniciar em", cole o endereço da pasta do projeto.
+4. Ao terminar, abra as propriedades da tarefa e marque: "Executar a tarefa assim que possível após uma inicialização agendada ter sido perdida", "Executar estando o usuário conectado ou não" e "Parar a tarefa se ela for executada por mais de **3 horas**".
+
+**Conferir se está funcionando**: uma vez por semana, peça ao Claude "confere a cópia de segurança" (ou rode `npm run copia -- status`). A resposta diz a data da última cópia e avisa se ela tem mais de 2 dias ou se o espaço gratuito da Cloudflare está acabando.
+
+**Se um dia os dados se perderem**: peça ao Claude a restauração. O que só você pode fazer: criar um projeto novo no Supabase e colar o endereço e a chave desse projeto no arquivo de configuração (`.env.local`), nos nomes que o Claude indicar. O Claude restaura a cópia nesse projeto novo, confere se está tudo igual e **fecha o cadastro aberto** do projeto novo (que já vem ligado). Depois, confira no painel do Supabase que a opção de cadastro aberto ("Allow new users to sign up") está desligada.
+
+**Regra**: antes de qualquer mudança no banco da produção, o Claude tira uma cópia.
+
+### 8.2 Técnico
+Programa `npm run copia` (`scripts/copia-seguranca.mjs` e `scripts/copia-seguranca/`). Um arquivo só, trancado com AES-256-GCM (chave por scrypt), enviado ao Cloudflare R2 e conferido. O nome leva só a origem e a data com segundos (`producao/prime-copia-producao-AAAA-MM-DD-HHMMSS.cifrado`); o envio usa `If-None-Match: *` e nunca substitui um arquivo que já exista.
+
+**Conteúdo**: papéis próprios do banco; estrutura de `public` (sem os privilégios padrão de papéis do Supabase, que o usuário `postgres` não pode recriar); políticas de `auth` e `storage` e só os gatilhos nossos (que chamam função de `public`), com `DROP POLICY IF EXISTS` e `CREATE OR REPLACE TRIGGER` para não colidir com o que o projeto novo já tem; as tabelas da publicação `supabase_realtime` (arquivo `realtime.sql`, religadas na restauração); histórico de migrações; todos os dados (`public`, `auth`, `storage`); os arquivos de **todos** os buckets; manifesto com contagens por tabela, tabelas do Realtime, lista de arquivos e assinatura SHA-256. **Não vai**: a função `logins` e as configurações do projeto (estão no Git, em `supabase/`) e os segredos (`LOGIN_DOMAIN`, `ORIGENS_PERMITIDAS`), refeitos à mão.
+
+**Configuração** (só no `.env.local`; nomes em `.env.example`): `COPIA_BANCO_URL` (endereço "Session pooler" da produção, com senha), `COPIA_SENHA` (16+ caracteres), `R2_CONTA`, `R2_CHAVE_ID`, `R2_CHAVE_SECRETA`, `R2_PASTA`; para restaurar, `COPIA_DESTINO_BANCO_URL` e `COPIA_DESTINO_CHAVE_SERVICO`. A chave de serviço da produção é a `SUPABASE_SERVICE_ROLE_KEY`. Faltando algo, o programa diz o nome, nunca o valor. Requer PostgreSQL 17 (PATH ou `C:\Program Files\PostgreSQL\<versão>\bin`). Os programas auxiliares recebem só o ambiente necessário (sem a senha da cópia nem as chaves do R2); cada um tem tempo limite de 2 horas, e os pedidos ao R2 também têm tempo limite.
+
+| Comando | O que faz |
+|---|---|
+| `npm run copia -- fazer` | copia a produção, tranca, reabre e confere, envia, confere tamanho e assinatura no R2, apaga o temporário e limpa as antigas. Falha antes do fim: apaga o temporário, tira do R2 o que subiu nesta execução e não limpa nada |
+| `npm run copia -- fazer --origem homologacao` | o mesmo com a homologação (dados inventados; `COPIA_BANCO_URL` do `.env.homologacao`), para ensaio |
+| `npm run copia -- status` | última cópia de cada origem, quantidade e espaço; avisa com mais de 2 dias ou 8 GB. Não precisa da senha |
+| `npm run copia -- lista` | todas as cópias guardadas |
+| `npm run copia -- conferir [nome]` (ou `abrir`) | baixa, confere a etiqueta antes de extrair, abre num temporário, confere com o manifesto, mostra e apaga |
+| `npm run copia -- restaurar [nome] --destino <ref>` | só em projeto **novo e vazio**; recusa a produção sempre e a homologação para cópia da produção; pede o código do projeto; carga numa transação só; religa o Realtime; devolve os arquivos; compara as contagens |
+
+**Guarda (D3)**: as dos últimos 30 dias e a mais recente de cada um dos últimos 12 meses; só arquivos do programa e da mesma origem; nunca a mais recente. Envio único: acima de 4 GB, recusa.
+
+**Pastas temporárias**: ficam na pasta Temp do usuário, nunca dentro do projeto, com acesso só do usuário (700 no Linux; no Windows, sem permissões herdadas). Cada uma registra o processo dono; no início de todo comando, as que sobraram de uma execução interrompida (computador desligado, tarefa parada) são apagadas. Ctrl+C e sinais de parada também apagam antes de sair.
+
+**Restaurar** (o Claude faz, com o projeto novo criado pelo desenvolvedor): `restaurar` → aplicar as configurações do projeto (`supabase/config.jsonc`: cadastro aberto desligado, MFA) com autorização → publicar a função `logins` e os segredos → conferir no painel que o cadastro aberto está desligado → apontar o sistema para o projeto novo.
+
+**Roteiro do ensaio (C2)**, com dados inventados da homologação num projeto temporário: `fazer --origem homologacao`; `status` e `lista`; `conferir`; `restaurar`; contagens iguais; entrar com um login; baixar um arquivo; **criar um aviso e ver que ele aparece no sino de outra pessoa sem recarregar a página** (Realtime religado); aplicar as configurações e conferir o cadastro aberto desligado; rotação com cópias de datas simuladas na pasta `homologacao/`; avaliar `PGSSLMODE=verify-full` com o certificado do Supabase.
