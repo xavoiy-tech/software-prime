@@ -373,6 +373,49 @@ export function textoDosLigados(quantidade: number): string | null {
   return quantidade > 0 ? `Trabalho sem cobrança: ${quantidade}` : null
 }
 
+// ---------------------------------------------------------------------------
+// Telas (parte C)
+//
+// Regras PROVISÓRIAS (aguardam a Fernanda; todas valem só por estas funções e pelos textos acima):
+//  1. Cria-se a partir de qualquer job ativo, entregue ou em andamento (`podeCriarAPartirDoJob`; pergunta 3 da spec).
+//  2. O número aparece repetido nas listas, com "Sem cobrança" e "do job N" ao lado (`rotuloDoJob`; pergunta 2).
+//  3. O orçamento interno é aprovado direto pelo botão "Aprovar sem cobrança", sem passar por "Enviado" (R9).
+//  4. Job importado com número antigo ("U...") recusa: a mensagem vem do banco, como está.
+
+export const ROTULO_CRIAR_SEM_COBRANCA = 'Criar trabalho sem cobrança'
+export const ROTULO_APROVAR_SEM_COBRANCA = 'Aprovar sem cobrança'
+
+/**
+ * O orçamento interno do trabalho sem cobrança nunca é enviado nem vira documento (R9): não tem Word, PDF, e-mail,
+ * "Enviado" nem edição. Vale para o orçamento comum quando não está ligado a um job original.
+ */
+export function orcamentoTemSaidasEEdicao(orc: { jobOriginalId?: string | null }): boolean {
+  return !orc.jobOriginalId
+}
+
+/** Dos botões do orçamento, o interno só mantém "Descartar" (enquanto não aprovado; o domínio do status decide). */
+export function acoesDoOrcamentoInterno<T extends string>(acoes: readonly T[]): T[] {
+  return acoes.filter((a) => a === 'descartar')
+}
+
+/**
+ * "Aprovar sem cobrança" aparece no orçamento interno ainda sem job e não arquivado, para quem aprova (coordenação e
+ * comercial). O orçamento interno nunca passa por "Aguardando aprovação": a aprovação é direta (R4, R9).
+ */
+export function podeAprovarSemCobranca(e: {
+  jobOriginalId: string | null | undefined
+  temJob: boolean
+  arquivado: boolean
+  perfil: Perfil | null | undefined
+}): boolean {
+  return !!e.jobOriginalId && !e.temJob && !e.arquivado && perfilCriaSemCobranca(e.perfil)
+}
+
+/** "Trabalho sem cobrança 1", "2"… quando há mais de um ligado; um só, o texto simples. */
+export function rotuloDoLigado(posicao: number, total: number): string {
+  return total <= 1 ? 'Ver trabalho sem cobrança' : `Ver o ${posicao}º trabalho sem cobrança`
+}
+
 /** Texto do aviso quando o job é sem cobrança: o mesmo número, com "(sem cobrança)". */
 export function numeroParaAviso(job: Pick<JobParaSemCobranca, 'numero' | 'jobOriginalId'>): string {
   const n = job.numero === null ? '' : String(job.numero)

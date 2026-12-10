@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
 import { ListasAFaturar } from '@/app/financeiro/ListasAFaturar'
 import { useAFaturar } from '@/app/financeiro/useAFaturar'
+import { EtiquetaSemCobranca } from '@/app/jobs/EtiquetaSemCobranca'
 import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { useLiberacao } from '@/app/jobs/useLiberacao'
@@ -157,6 +158,10 @@ export function Orcamentos() {
   if (falhouAoCarregar(consultas)) return <FalhaAoCarregar mensagem="Não foi possível carregar os orçamentos." />
   if (!linhas) return <Carregando />
 
+  /** Orçamentos internos de trabalho sem cobrança (T-120): levam a marca ao lado do número, que repete o do original. */
+  const semCobranca = new Set(
+    (orcamentos.data ?? []).flatMap(({ orcamento: o }) => (o.jobOriginalId && o.id ? [o.id] : [])),
+  )
   const contagem = contarPorAba(linhas)
   const aba: AbaDoOrcamento = filtro === 'a_faturar' ? 'liberados' : filtro
   const naAba = linhas.filter((l) => l.abas.includes(aba))
@@ -175,6 +180,7 @@ export function Orcamentos() {
       celula: (l) => (
         <>
           <b>{l.numero}</b>
+          {semCobranca.has(l.id) && <EtiquetaSemCobranca numero={l.numeroOrdem} />}
           {l.previa && l.aba === 'pendentes' && (
             <span className="nota-celula" title="Orçamento feito com documento ainda não definitivo">
               <span className="linha-celula">prévia</span>

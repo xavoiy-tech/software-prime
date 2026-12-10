@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Botao, useAviso } from '@/app/ui'
 import type { Perfil } from '@/domain/equipe'
+import { acoesDoOrcamentoInterno } from '@/domain/job/semCobranca'
 import type { StatusCalculado } from '@/domain/orcamento/status'
 import {
   type AcaoDoOrcamento,
@@ -25,6 +26,8 @@ interface Props {
   /** O `atualizado_em` lido ao abrir: se outra pessoa mexeu depois, o banco recusa. */
   atualizadoEm: string | null
   status: StatusCalculado
+  /** Orçamento interno do trabalho sem cobrança (T-120): só "Descartar"; nunca é enviado nem arquivado. */
+  soDescartar?: boolean
   perfil: Perfil | null
   /** Depois de dar certo: a janela recarrega o orçamento (nova versão e novo status). */
   aoConcluir: () => void
@@ -43,7 +46,15 @@ const AVISO_DA_ACAO: Record<AcaoDoOrcamento, string> = {
  * Botões "Enviado", "Arquivar" (com o motivo), "Reabrir" e "Descartar" do orçamento salvo (N-26). Só chama as
  * funções do banco; quais botões aparecem vem do domínio, e o banco confere perfil e situação de novo.
  */
-export function AcoesDoOrcamento({ orcamentoId, atualizadoEm, status, perfil, aoConcluir, aoConflito }: Props) {
+export function AcoesDoOrcamento({
+  orcamentoId,
+  atualizadoEm,
+  status,
+  soDescartar = false,
+  perfil,
+  aoConcluir,
+  aoConflito,
+}: Props) {
   const { avisar } = useAviso()
   const qc = useQueryClient()
   const ocupado = useRef(false)
@@ -60,7 +71,8 @@ export function AcoesDoOrcamento({ orcamentoId, atualizadoEm, status, perfil, ao
     return () => clearTimeout(t)
   }, [armadoEm])
 
-  const acoes = acoesDoOrcamento(status, perfil)
+  const todas = acoesDoOrcamento(status, perfil)
+  const acoes = soDescartar ? acoesDoOrcamentoInterno(todas) : todas
   if (acoes.length === 0) return null
 
   async function executar(acao: AcaoDoOrcamento) {

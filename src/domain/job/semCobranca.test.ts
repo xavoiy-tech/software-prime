@@ -17,6 +17,7 @@ import { type ParametrosDoTotal, totalDoOrcamento } from '../orcamento/opcoes'
 import { bloqueioDoOrcamento } from '../orcamento/validacao'
 import { montarAprovacao } from './aprovacao'
 import {
+  acoesDoOrcamentoInterno,
   aprovacaoSemCobranca,
   bloqueioDeDesfazerOriginal,
   type CopiaCongelada,
@@ -38,9 +39,12 @@ import {
   numeroConfereComOriginal,
   numeroDoTrabalhoSemCobranca,
   numeroParaAviso,
+  orcamentoTemSaidasEEdicao,
+  podeAprovarSemCobranca,
   podeCriarAPartirDoJob,
   podeCriarTrabalhoSemCobranca,
   rotuloDoJob,
+  rotuloDoLigado,
   servicosCopiaveis,
   textoDosLigados,
   textoDoValorSemCobranca,
@@ -457,5 +461,42 @@ describe('financeiro com valor zero (R5)', () => {
     })
     expect(jobEstaNoArquivo(j, HOJE, cal)).toBe(true)
     expect(situacaoFinanceira(j, HOJE, cal)).toBeNull()
+  })
+})
+
+describe('telas do trabalho sem cobrança (parte C)', () => {
+  it('orçamento interno: sem Word, PDF, e-mail, "Enviado" nem edição; o comum mantém tudo', () => {
+    expect(orcamentoTemSaidasEEdicao({ jobOriginalId: 'job-1' })).toBe(false)
+    expect(orcamentoTemSaidasEEdicao({ jobOriginalId: null })).toBe(true)
+    expect(orcamentoTemSaidasEEdicao({})).toBe(true)
+  })
+
+  it('orçamento interno só mantém "Descartar"', () => {
+    expect(acoesDoOrcamentoInterno(['enviado', 'arquivar', 'reabrir', 'descartar'])).toEqual(['descartar'])
+    expect(acoesDoOrcamentoInterno(['enviado'])).toEqual([])
+  })
+
+  it('"Aprovar sem cobrança": só o interno, sem job, não arquivado, coordenação e comercial', () => {
+    const base = { jobOriginalId: 'job-1', temJob: false, arquivado: false, perfil: 'coordenacao' as const }
+    expect(podeAprovarSemCobranca(base)).toBe(true)
+    expect(podeAprovarSemCobranca({ ...base, perfil: 'comercial' })).toBe(true)
+    expect(podeAprovarSemCobranca({ ...base, perfil: 'financeiro' })).toBe(false)
+    expect(podeAprovarSemCobranca({ ...base, perfil: 'executor' })).toBe(false)
+    expect(podeAprovarSemCobranca({ ...base, perfil: null })).toBe(false)
+    expect(podeAprovarSemCobranca({ ...base, jobOriginalId: null })).toBe(false)
+    expect(podeAprovarSemCobranca({ ...base, temJob: true })).toBe(false)
+    expect(podeAprovarSemCobranca({ ...base, arquivado: true })).toBe(false)
+  })
+
+  it('texto do botão que leva ao trabalho ligado', () => {
+    expect(rotuloDoLigado(1, 1)).toBe('Ver trabalho sem cobrança')
+    expect(rotuloDoLigado(2, 3)).toBe('Ver o 2º trabalho sem cobrança')
+  })
+
+  it('criar a partir de um trabalho sem cobrança cujo original foi cancelado: recusa (R6)', () => {
+    const original = job({ id: 'a', cancelado: true })
+    const ligado = job({ id: 'b', jobOriginalId: 'a' })
+    expect(podeCriarAPartirDoJob(ligado, [original, ligado], 'coordenacao')).toBe(MSG_ORIGINAL_CANCELADO_SEM_COBRANCA)
+    expect(podeCriarAPartirDoJob(ligado, [ligado], 'coordenacao')).toBe(MSG_ORIGINAL_NAO_ENCONTRADO_SEM_COBRANCA)
   })
 })

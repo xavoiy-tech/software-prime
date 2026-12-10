@@ -46,7 +46,7 @@ export function useOrcamentosArquivados() {
 // Valor, moeda, condição, documento fiscal e tipo do cliente vêm da cópia congelada na aprovação. A base do vencimento
 // é a do job e, sem ela, a marca atual do cadastro do cliente (P-02).
 const SELECAO_JOB =
-  'id, numero, opcao_id, aprovado_em, prazo, prazo_cliente, liberado_em, cancelado_em, aprovacao_desfeita_em, ' +
+  'id, numero, job_original_id, opcao_id, aprovado_em, prazo, prazo_cliente, liberado_em, cancelado_em, aprovacao_desfeita_em, ' +
   'vencimento_base, ' +
   'valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
   'condicao_pagamento:orcamento_aprovado->orcamento->>condicao_pagamento, ' +
@@ -58,6 +58,7 @@ const SELECAO_JOB =
 interface LinhaDoJob {
   id: string
   numero: number | null
+  job_original_id: string | null
   opcao_id: string | null
   aprovado_em: string
   prazo: string | null
@@ -77,7 +78,11 @@ interface LinhaDoJob {
 }
 
 /** Sem o nome do cliente, que a tela busca no cadastro. */
-export type JobLidoDoArquivo = Omit<EntradaJobDoArquivo, 'clienteNome'> & { clienteId: string | null }
+export type JobLidoDoArquivo = Omit<EntradaJobDoArquivo, 'clienteNome'> & {
+  clienteId: string | null
+  /** Trabalho sem cobrança (T-120): o job de onde ele parte; nulo no job comum. */
+  jobOriginalId: string | null
+}
 
 function converter(l: LinhaDoJob, financeiro: FinanceiroDoJob): JobLidoDoArquivo {
   // Só os itens da opção aprovada: o job não mistura as opções que o cliente não escolheu.
@@ -86,6 +91,7 @@ function converter(l: LinhaDoJob, financeiro: FinanceiroDoJob): JobLidoDoArquivo
   return {
     id: l.id,
     numero: l.numero,
+    jobOriginalId: l.job_original_id,
     orcamentoNumero: orc.numero,
     numeroLegado: orc.numeroLegado,
     clienteId: orc.clienteId,

@@ -13,6 +13,7 @@ import {
   prazoDaAprovacao,
 } from '@/domain/job/botaoAprovar'
 import { type DadosDoJobCriado, dadosDoJobCriado } from '@/domain/job/jobCriado'
+import { aprovacaoSemCobranca, podeAprovarSemCobranca, ROTULO_APROVAR_SEM_COBRANCA } from '@/domain/job/semCobranca'
 import type { CalculoDoOrcamento } from '@/domain/orcamento/calculo'
 import type { OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { opcoesAtivas } from '@/domain/orcamento/item'
@@ -36,6 +37,11 @@ interface Props {
    * Quando é chamado, o job JÁ foi criado no banco: não desfaz nada e erros daqui não contam como falha da aprovação.
    */
   aoAprovado?: (job: JobCriado, dados: DadosDoJobCriado) => void
+  /**
+   * Orçamento interno do trabalho sem cobrança (T-120): o botão aparece sem passar por "Aguardando aprovação", o valor
+   * é sempre R$ 0,00 e não há mínimo do cliente. O resto (etapas, executor, prazo) é a aprovação de sempre.
+   */
+  semCobranca?: boolean
 }
 
 type Fase = { tipo: 'fechado' } | { tipo: 'opcao' } | { tipo: 'prazo'; indice: number | null }
@@ -53,6 +59,7 @@ export function BotaoAprovar({
   aoConcluir,
   aoConflito,
   aoAprovado,
+  semCobranca = false,
 }: Props) {
   const { avisar } = useAviso()
   const qc = useQueryClient()
@@ -62,14 +69,21 @@ export function BotaoAprovar({
   const [fase, setFase] = useState<Fase>({ tipo: 'fechado' })
   const [dataDigitada, setDataDigitada] = useState('')
   const [horaDigitada, setHoraDigitada] = useState('')
-  const visivel = podeAprovar(calculo.status, perfil)
+  const visivel = semCobranca
+    ? podeAprovarSemCobranca({
+        jobOriginalId: orc.jobOriginalId,
+        temJob: false,
+        arquivado: orc.marcos.arquivadoEm !== null,
+        perfil,
+      })
+    : podeAprovar(calculo.status, perfil)
   const dados = useDadosParaEtapas(visivel)
 
   if (!visivel) return null
 
   const total = calculo.total
-  const opcoes = total ? opcoesParaEscolher(calculo.itens, orc.comOpcoes, total) : []
-  const comOpcoes = opcoesAtivas(orc.comOpcoes, calculo.itens)
+  const opcoes = total && !semCobranca ? opcoesParaEscolher(calculo.itens, orc.comOpcoes, total) : []
+  const comOpcoes = !semCobranca && opcoesAtivas(orc.comOpcoes, calculo.itens)
 
   function fechar() {
     setFase({ tipo: 'fechado' })
@@ -84,7 +98,7 @@ export function BotaoAprovar({
       void dados.refetch()
       return
     }
-    if (!total) {
+    if (!total && !semCobranca) {
       setErro('Não foi possível calcular os valores. Reabra o orçamento e tente de novo.')
       return
     }
@@ -101,7 +115,7 @@ export function BotaoAprovar({
   }
 
   async function tentar(indice: number | null, prazo: { data: string; hora: string } | null) {
-    if (ocupado.current || !total) return
+    if (ocupado.current || (!total && !semCobranca)) return
     if (!dados.data) {
       setErro(
         dados.isError
@@ -137,7 +151,7 @@ export function BotaoAprovar({
     setGravando(true)
     setErro(null)
     try {
-      const r = montarAprovacao({
+      const entrada = {
         orc,
         indiceDaOpcao: indice,
         catalogo: cad.catalogo,
@@ -147,9 +161,11 @@ export function BotaoAprovar({
         dataAprovacao,
         cal: cad.calendario,
         parametros: cad.parametros.prazo,
-        total,
         prazoInformado,
-      })
+      }
+      // O trabalho sem cobrança aprova com R$ 0,00 e sem mínimo; o total calculado não entra.
+      // (sem o total só chega aqui o trabalho sem cobrança: o orçamento comum sai antes, no começo de `tentar`)
+      const r = semCobranca || !total ? aprovacaoSemCobranca(entrada) : montarAprovacao({ ...entrada, total })
       if (!r.ok) {
         // A opção não tem prazo: pede o prazo e chama de novo.
         setFase({ tipo: 'prazo', indice })
@@ -242,7 +258,7 @@ export function BotaoAprovar({
         </p>
       )}
       <Botao variante="primario" disabled={gravando || fase.tipo !== 'fechado' || dados.isPending} onClick={aoClicar}>
-        Aprovado
+        {semCobranca ? ROTULO_APROVAR_SEM_COBRANCA : 'Aprovado'}
       </Botao>
     </>
   )
