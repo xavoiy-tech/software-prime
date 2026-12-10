@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
-import { ListasAFaturar } from '@/app/financeiro/ListasAFaturar'
+import { FRASE_A_FATURAR, ListasAFaturar } from '@/app/financeiro/ListasAFaturar'
 import { useAFaturar } from '@/app/financeiro/useAFaturar'
 import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
@@ -39,9 +39,6 @@ import { NumeracaoOrcamentos, ProximosNumeros } from './NumeracaoOrcamentos'
 
 /** Os cinco filtros da lista mais "A faturar" (T-86 C), que mostra as duas listas de emissão no lugar da tabela. */
 type FiltroDaTela = AbaDoOrcamento | 'a_faturar'
-
-const FRASE_A_FATURAR =
-  'Jobs liberados ao cliente (pessoa jurídica) aguardando nota fiscal ou invoice. Pessoa física não tem emissão. Quem paga adiantado entra depois do primeiro pagamento.'
 
 const VAZIO_POR_ABA: Record<AbaDoOrcamento, string> = {
   pendentes: 'Nenhum orçamento pendente.',

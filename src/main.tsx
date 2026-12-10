@@ -9,6 +9,7 @@ import { Clientes } from '@/app/clientes/Clientes'
 import { Configuracoes } from '@/app/configuracoes/Configuracoes'
 import { Executores } from '@/app/executores/Executores'
 import { Externos } from '@/app/externos/Externos'
+import { Financeiro } from '@/app/financeiro/Financeiro'
 import { Jobs } from '@/app/jobs/Jobs'
 import { Login } from '@/app/Login'
 import { Orcamentos } from '@/app/orcamentos/Orcamentos'
@@ -61,6 +62,8 @@ function Rotas() {
         <Route path="externos" element={<Externos />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="clientes" element={<Clientes />} />
+        {/* A própria tela devolve quem não é coordenação nem financeiro para o início */}
+        <Route path="financeiro" element={<Financeiro />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="arquivo" element={<Arquivo />} />
         {/* A própria tela devolve quem não é coordenação para o início */}

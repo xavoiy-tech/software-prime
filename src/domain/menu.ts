@@ -14,7 +14,13 @@ export interface Aba {
 
 const ESCRITORIO: readonly Perfil[] = ['coordenacao', 'comercial', 'financeiro']
 
-// Tela que ainda não existe (Financeiro) não ganha item: volta junto com a tela.
+/** A aba Financeiro é só da coordenação e do financeiro (T-87 R5; o comercial vê pagamentos na janela do job). */
+const PERFIS_DO_FINANCEIRO: readonly Perfil[] = ['coordenacao', 'financeiro']
+
+export function podeVerFinanceiro(perfil: Perfil | null | undefined): boolean {
+  return !!perfil && PERFIS_DO_FINANCEIRO.includes(perfil)
+}
+
 const ABAS: ReadonlyArray<Aba & { perfis: readonly Perfil[] }> = [
   { rota: '/', nome: 'Visão Geral', perfis: ESCRITORIO },
   { rota: '/orcamentos', nome: 'Orçamentos', perfis: ESCRITORIO },
@@ -22,6 +28,7 @@ const ABAS: ReadonlyArray<Aba & { perfis: readonly Perfil[] }> = [
   { rota: '/calendario', nome: 'Calendário', perfis: PERFIS_DO_CALENDARIO },
   { rota: '/executores', nome: 'Executores Internos', perfis: ['coordenacao', 'executor'] },
   { rota: '/externos', nome: 'Executores Externos', perfis: ['coordenacao', 'financeiro'] },
+  { rota: '/financeiro', nome: 'Financeiro', perfis: PERFIS_DO_FINANCEIRO },
   { rota: '/arquivo', nome: 'Arquivo', perfis: PERFIS_DO_ARQUIVO },
   { rota: '/clientes', nome: 'Clientes', perfis: ESCRITORIO },
   { rota: '/configuracoes', nome: 'Configurações', perfis: ['coordenacao'] },

@@ -1,0 +1,319 @@
+import { type ReactNode, useMemo, useState } from 'react'
+import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
+import { Botao, Carregando, type Coluna, FalhaAoCarregar, Prazo, Tabela } from '@/app/ui'
+import { saldoDoJob } from '@/domain/financeiro'
+import { type GrupoAReceber, rotuloDocumento } from '@/domain/financeiro-nota'
+import { formatarData, formatarDinheiro } from '@/domain/formato'
+import {
+  FILTROS_DO_RECEBER,
+  type FiltroAReceber,
+  type FiltroDoReceber,
+  filtrarFinanceiroCliente,
+  gruposDoReceber,
+  indicadoresDoReceber,
+  type JobDoGrupo,
+  podeRegistrarRecebimento,
+  textoDaParcelaDaLinha,
+} from '@/domain/recebimentos'
+import { useAuth } from '@/lib/auth'
+import { JanelaPagamentosDoJob } from './JanelaPagamentosDoJob'
+import { JanelaDarBaixa, JanelaRegistrarPagamento } from './JanelasDoRecebimento'
+import { FRASE_A_FATURAR, ListasAFaturar } from './ListasAFaturar'
+import { aFaturarDosJobs } from './useAFaturar'
+import { type JobDaLista, useJobsDoReceber } from './useJobsDoReceber'
+
+const FRASE_DOS_ANTECIPADOS = 'Clientes com pagamento antecipado: o ideal é iniciar a produção só depois do pagamento.'
+
+const VAZIO = {
+  antecipados: 'Nenhum pagamento antecipado pendente.',
+  'a-receber': 'Nada a receber no momento.',
+  vencidos: 'Nenhum pagamento vencido.',
+  pagos: 'Nenhum job quitado ainda.',
+} as const
+
+type GrupoDaLista = GrupoAReceber<JobDoGrupo<JobDaLista>>
+
+function Indicador({ titulo, valor, destaque }: { titulo: string; valor: string; destaque?: boolean }) {
+  return (
+    <div className={destaque ? 'indicador alerta' : 'indicador'}>
+      <span className="indicador-titulo">{titulo}</span>
+      <b className="indicador-valor">{valor}</b>
+    </div>
+  )
+}
+
+/**
+ * Financeiro › Clientes (a receber) (T-87 R2): quatro indicadores, cinco filtros e a lista de cada um. Cada lista vem
+ * pronta de `recebimentos.ts`; aqui só se desenha e se abrem as janelas. Os indicadores são independentes: nenhuma
+ * soma entre eles (um adiantado pago em parte conta em "Antecipado pendente" pelo saldo e em "A faturar" pelo valor).
+ */
+export function ClientesAReceber() {
+  const { pessoa } = useAuth()
+  const pode = podeRegistrarRecebimento(pessoa?.perfil)
+  const { dados, carregando, erro } = useJobsDoReceber()
+  const [filtro, setFiltro] = useState<FiltroDoReceber>('antecipados')
+  const [registrando, setRegistrando] = useState<string | null>(null)
+  const [baixando, setBaixando] = useState<{ filtro: FiltroAReceber; chave: string } | null>(null)
+  const [pagamentosDe, setPagamentosDe] = useState<string | null>(null)
+  const [resumoDoJob, setResumoDoJob] = useState<string | null>(null)
+
+  const indicadores = useMemo(
+    () => (dados ? indicadoresDoReceber(dados.jobs, dados.hoje, dados.calendario) : null),
+    [dados],
+  )
+  const porId = useMemo(() => new Map((dados?.jobs ?? []).map((j) => [j.id, j])), [dados])
+  /** Nota ou fatura pelo código, de todos os jobs lidos. */
+  const notaPorId = useMemo(() => {
+    const mapa = new Map<string, { numero: string; emissao: string; tipo: 'nf' | 'invoice' }>()
+    for (const l of dados?.leitura.values() ?? []) for (const n of l.notas) mapa.set(n.id, n)
+    return mapa
+  }, [dados])
+
+  if (erro && !dados) return <FalhaAoCarregar mensagem="Não foi possível carregar o financeiro dos clientes." />
+  if (carregando || !dados || !indicadores) return <Carregando />
+
+  const { hoje, calendario } = dados
+  const aberto = (id: string | null) => (id ? (porId.get(id) ?? null) : null)
+  const daBaixa = baixando
+    ? ((): { grupo: GrupoDaLista; filtro: FiltroAReceber } | null => {
+        const grupo = gruposDoReceber(dados.jobs, baixando.filtro, hoje, calendario).find(
+          (g) => chaveDoGrupo(g) === baixando.chave,
+        )
+        return grupo ? { grupo, filtro: baixando.filtro } : null
+      })()
+    : null
+
+  const colunasDosJobs = (acao: boolean): Coluna<JobDaLista>[] => [
+    { id: 'job', titulo: 'Job', celula: (j) => <b>{j.rotulo}</b> },
+    { id: 'cliente', titulo: 'Cliente', celula: (j) => j.clienteNome },
+    { id: 'saldo', titulo: 'Saldo', numerica: true, celula: (j) => formatarDinheiro(saldoDoJob(j), 'BRL') },
+    ...(acao && pode
+      ? [
+          {
+            id: 'acao',
+            titulo: '',
+            celula: (j: JobDaLista) => (
+              <Botao tamanho="linha" variante="primario" onClick={() => setRegistrando(j.id)}>
+                Registrar pagamento
+              </Botao>
+            ),
+          },
+        ]
+      : []),
+  ]
+
+  const colunasPagos: Coluna<JobDaLista>[] = [
+    { id: 'job', titulo: 'Job', celula: (j) => <b>{j.rotulo}</b> },
+    { id: 'cliente', titulo: 'Cliente', celula: (j) => j.clienteNome },
+    { id: 'nota', titulo: 'Nota/fatura', celula: (j) => dados.leitura.get(j.id)?.nota?.numero ?? '—' },
+    { id: 'pago', titulo: 'Pago em', celula: (j) => formatarData(j.ultimoRecebimentoEm) },
+    { id: 'valor', titulo: 'Valor', numerica: true, celula: (j) => formatarDinheiro(j.total.centavos, 'BRL') },
+  ]
+
+  const colunasDosGrupos = (f: FiltroAReceber): Coluna<GrupoDaLista>[] => [
+    { id: 'cliente', titulo: 'Cliente', celula: (g) => g.jobs[0].clienteNome },
+    {
+      id: 'nota',
+      titulo: 'Nota/fatura',
+      celula: (g) => {
+        const nota = g.notaId ? notaPorId.get(g.notaId) : undefined
+        if (nota)
+          return (
+            <>
+              <b>{nota.numero}</b>
+              <span className="nota-celula linha-celula">emitida {formatarData(nota.emissao)}</span>
+            </>
+          )
+        return (
+          <span className="nota-celula">
+            {rotuloDocumento(g.jobs[0].documentoFiscal, null) === 'invoice' ? 'sem invoice' : 'sem nota fiscal'}
+          </span>
+        )
+      },
+    },
+    {
+      id: 'jobs',
+      titulo: 'Jobs',
+      celula: (g) =>
+        g.jobs.map((j) => {
+          const parcela = textoDaParcelaDaLinha(
+            porId.get(j.id) ?? j,
+            { filtro: f, parcelaNumero: j.parcelaNumero },
+            hoje,
+            calendario,
+          )
+          return (
+            <span key={j.id} className="linha-celula">
+              {j.rotulo}
+              {parcela && <span className="nota-celula"> · {parcela}</span>}
+            </span>
+          )
+        }),
+    },
+    { id: 'vencimento', titulo: 'Vencimento', celula: (g) => <Prazo data={g.vencimento} hoje={hoje} /> },
+    { id: 'saldo', titulo: 'Saldo', numerica: true, celula: (g) => formatarDinheiro(g.saldoTotal, 'BRL') },
+    ...(pode
+      ? [
+          {
+            id: 'acao',
+            titulo: '',
+            celula: (g: GrupoDaLista) => (
+              <span className="acoes-linha">
+                {/* Pagamento parcial só quando a linha é de um job; nota com vários jobs: "Dar baixa" (T-88 C tem o resto). */}
+                {g.jobs.length === 1 && (
+                  <Botao tamanho="linha" onClick={() => setRegistrando(g.jobs[0].id)}>
+                    Registrar pagamento
+                  </Botao>
+                )}
+                <Botao
+                  tamanho="linha"
+                  variante="primario"
+                  onClick={() => setBaixando({ filtro: f, chave: chaveDoGrupo(g) })}
+                >
+                  Dar baixa
+                </Botao>
+              </span>
+            ),
+          },
+        ]
+      : []),
+  ]
+
+  function lista(): ReactNode {
+    if (!dados) return null
+    switch (filtro) {
+      case 'antecipados':
+        return (
+          <>
+            <p className="nota">{FRASE_DOS_ANTECIPADOS}</p>
+            <section className="card bloco">
+              <Tabela
+                colunas={colunasDosJobs(true)}
+                linhas={filtrarFinanceiroCliente(dados.jobs, 'antecipados', hoje, calendario)}
+                chave={(j) => j.id}
+                aoClicarLinha={(j) => setPagamentosDe(j.id)}
+                vazio={VAZIO.antecipados}
+              />
+            </section>
+          </>
+        )
+      case 'a-faturar':
+        return (
+          <>
+            <p className="nota">{FRASE_A_FATURAR}</p>
+            <ListasAFaturar dados={{ ...aFaturarDosJobs(dados), comErro: 0 }} aoAbrirJob={setResumoDoJob} />
+          </>
+        )
+      case 'a-receber':
+      case 'vencidos':
+        return (
+          <section className="card bloco">
+            <Tabela
+              colunas={colunasDosGrupos(filtro)}
+              linhas={gruposDoReceber(dados.jobs, filtro, hoje, calendario)}
+              chave={chaveDoGrupo}
+              vazio={VAZIO[filtro]}
+            />
+          </section>
+        )
+      case 'pagos':
+        return (
+          <section className="card bloco">
+            <Tabela
+              colunas={colunasPagos}
+              linhas={filtrarFinanceiroCliente(dados.jobs, 'pagos', hoje, calendario)}
+              chave={(j) => j.id}
+              aoClicarLinha={(j) => setPagamentosDe(j.id)}
+              vazio={VAZIO.pagos}
+            />
+          </section>
+        )
+    }
+  }
+
+  const jobParaRegistrar = aberto(registrando)
+  const jobDosPagamentos = aberto(pagamentosDe)
+  return (
+    <>
+      <section className="indicadores" aria-label="Indicadores do financeiro dos clientes">
+        <Indicador titulo="Antecipado pendente" valor={formatarDinheiro(indicadores.antecipadoPendente, 'BRL')} />
+        <Indicador titulo="A faturar" valor={formatarDinheiro(indicadores.aFaturar, 'BRL')} />
+        <Indicador titulo="A receber" valor={formatarDinheiro(indicadores.aReceber, 'BRL')} />
+        <Indicador
+          titulo="Vencido"
+          valor={formatarDinheiro(indicadores.vencido, 'BRL')}
+          destaque={indicadores.haVencido}
+        />
+      </section>
+
+      {dados.comErro.length > 0 && (
+        <section className="card bloco" role="alert">
+          <h2>Jobs com dado inválido, fora das listas e dos indicadores</h2>
+          <Tabela
+            colunas={[
+              { id: 'job', titulo: 'Job', celula: (j) => <b>{j.rotulo}</b> },
+              { id: 'cliente', titulo: 'Cliente', celula: (j) => j.clienteNome },
+              { id: 'erro', titulo: 'Problema', celula: (j) => <span className="erro">{j.erro}</span> },
+            ]}
+            linhas={dados.comErro}
+            chave={(j) => j.id}
+            vazio=""
+          />
+        </section>
+      )}
+
+      <div className="filtros">
+        <fieldset className="filtros-etiquetas">
+          <legend className="so-leitor">Mostrar</legend>
+          {FILTROS_DO_RECEBER.map((f) => (
+            <Botao
+              key={f.codigo}
+              tamanho="pequeno"
+              variante={filtro === f.codigo ? 'primario' : 'neutro'}
+              aria-pressed={filtro === f.codigo}
+              onClick={() => setFiltro(f.codigo)}
+            >
+              {f.rotulo}
+            </Botao>
+          ))}
+        </fieldset>
+      </div>
+
+      {lista()}
+
+      {jobParaRegistrar && <JanelaRegistrarPagamento job={jobParaRegistrar} aoFechar={() => setRegistrando(null)} />}
+      {daBaixa && (
+        <JanelaDarBaixa
+          filtro={daBaixa.filtro}
+          grupo={daBaixa.grupo}
+          nota={textoDaNota(daBaixa.grupo, notaPorId)}
+          jobs={daBaixa.grupo.jobs.map((j) => porId.get(j.id) ?? j)}
+          aoFechar={() => setBaixando(null)}
+        />
+      )}
+      {jobDosPagamentos && (
+        <JanelaPagamentosDoJob
+          job={jobDosPagamentos}
+          recebimentos={dados.leitura.get(jobDosPagamentos.id)?.recebimentos ?? []}
+          numeroDaNota={(id) => (id ? (notaPorId.get(id)?.numero ?? null) : null)}
+          aoFechar={() => setPagamentosDe(null)}
+        />
+      )}
+      {resumoDoJob && <ResumoDoJob jobId={resumoDoJob} aoFechar={() => setResumoDoJob(null)} />}
+    </>
+  )
+}
+
+/** Cliente + nota (ou, sem nota, o job): a mesma chave que agrupa as linhas. */
+function chaveDoGrupo(g: GrupoDaLista): string {
+  return `${g.clienteId}|${g.notaId ?? g.jobs[0].id}`
+}
+
+function textoDaNota(
+  g: GrupoDaLista,
+  notas: ReadonlyMap<string, { numero: string; tipo: 'nf' | 'invoice' }>,
+): string | null {
+  const nota = g.notaId ? notas.get(g.notaId) : undefined
+  if (!nota) return null
+  return `${nota.tipo === 'invoice' ? 'Invoice' : 'Nota'} ${nota.numero}`
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Perfil } from './equipe'
-import { abasDoPerfil, paginaInicial } from './menu'
+import { abasDoPerfil, paginaInicial, podeVerFinanceiro } from './menu'
 
 const nomes = (perfil: Perfil) => abasDoPerfil(perfil).map((a) => a.nome)
 const PERFIS: Perfil[] = ['coordenacao', 'comercial', 'financeiro', 'executor']
@@ -14,6 +14,7 @@ describe('abas por perfil', () => {
       'Calendário',
       'Executores Internos',
       'Executores Externos',
+      'Financeiro',
       'Arquivo',
       'Clientes',
       'Configurações',
@@ -30,6 +31,7 @@ describe('abas por perfil', () => {
       'Orçamentos',
       'Jobs',
       'Executores Externos',
+      'Financeiro',
       'Arquivo',
       'Clientes',
     ])
@@ -39,8 +41,16 @@ describe('abas por perfil', () => {
     expect(abasDoPerfil('executor')).toEqual([{ rota: '/executores', nome: 'Meus serviços' }])
   })
 
-  it('ninguém tem a aba Financeiro, que ainda não existe', () => {
-    for (const p of PERFIS) expect(abasDoPerfil(p).map((a) => a.rota)).not.toContain('/financeiro')
+  it('a aba Financeiro é só da coordenação e do financeiro (T-87 R5)', () => {
+    for (const p of PERFIS) {
+      expect(
+        abasDoPerfil(p)
+          .map((a) => a.rota)
+          .includes('/financeiro'),
+      ).toBe(p === 'coordenacao' || p === 'financeiro')
+      expect(podeVerFinanceiro(p)).toBe(p === 'coordenacao' || p === 'financeiro')
+    }
+    expect(podeVerFinanceiro(null)).toBe(false)
   })
 
   it('sem perfil não há aba', () => {
