@@ -1,7 +1,7 @@
 // Fluxos principais que já existem: login, tela Acessos (só coordenação) e acesso sem login.
 // Usa os logins de teste rls.* da homologação. Só leitura e navegação: nada é criado nem alterado.
 import { expect, test } from '@playwright/test'
-import { entrar, enviarLogin } from './entrar.mjs'
+import { encerrarSessaoDaPagina, entrar, enviarLogin, protegerSessaoCompartilhada, sairSoDestaSessao } from './entrar.mjs'
 
 const SENHA = process.env.RLS_SENHA_TESTE
 
@@ -9,14 +9,10 @@ test.beforeAll(() => {
   if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
 })
 
-// "Sair" no sistema encerra TODAS as sessões do usuário. Os logins rls.* são compartilhados com o teste de permissões
-// e com outras execuções do CI ao mesmo tempo (T-114): aqui o "Sair" encerra só a sessão deste navegador.
+// "Sair" no sistema encerra a sessão no servidor, e ela é compartilhada com os outros testes da execução (T-144):
+// aqui o navegador sai, mas o pedido de saída não chega ao servidor.
 test.beforeEach(async ({ page }) => {
-  await page.route('**/auth/v1/logout*', (route) => {
-    const url = new URL(route.request().url())
-    url.searchParams.set('scope', 'local')
-    return route.continue({ url: url.href })
-  })
+  await protegerSessaoCompartilhada(page)
 })
 
 test('sem login, qualquer endereço mostra a tela de entrada', async ({ page }) => {
@@ -38,9 +34,7 @@ test('coordenação entra, vê a lista de logins na tela Acessos e sai', async (
   await page.getByRole('link', { name: 'Acessos' }).click()
   await expect(page.getByRole('heading', { name: 'Acessos' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'rls.coordenacao', exact: true })).toBeVisible()
-  const saida = page.waitForResponse((r) => r.url().includes('/auth/v1/logout') && r.request().method() === 'POST')
   await page.getByRole('button', { name: 'Sair' }).click()
-  expect((await saida).url()).toContain('scope=local') // sem isto, derrubaria as outras execuções
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
 })
 
@@ -87,8 +81,14 @@ test('coordenação vê o resumo da equipe e os processos sem executor na aba Ex
 })
 
 test('login desativado não consegue usar o sistema', async ({ page }) => {
+  // Este login não usa a sessão compartilhada: se o sistema o desconectar, vale só para ele.
+  await sairSoDestaSessao(page)
   await enviarLogin(page, 'rls.inativo', SENHA)
-  await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sair' })).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Acessos' })).toHaveCount(0)
+  try {
+    await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sair' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Acessos' })).toHaveCount(0)
+  } finally {
+    await encerrarSessaoDaPagina(page) // este login foi aberto pela tela: a sessão dele também é encerrada no fim
+  }
 })

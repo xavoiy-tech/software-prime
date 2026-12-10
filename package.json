@@ -8,6 +8,7 @@
     "dev:homologacao": "node scripts/dev-homologacao.mjs",
     "dados-teste": "node scripts/dados-teste.mjs",
     "rls:preparar": "node scripts/rls/preparar.mjs",
+    "sessoes:limpar": "node --env-file-if-exists=.env.homologacao scripts/rls/limpar-sessoes.mjs",
     "teste:banco": "node scripts/testes-banco/rodar.mjs",
     "teste:concorrencia": "node --env-file-if-exists=.env.homologacao scripts/testes-banco/concorrencia-orcamento.mjs",
     "teste:concorrencia-aprovacao": "node --env-file-if-exists=.env.homologacao scripts/testes-banco/concorrencia-aprovacao.mjs",
@@ -37,7 +38,7 @@
     "fn:deploy": "supabase functions deploy logins --use-api",
     "fn:deploy:hml": "supabase functions deploy logins --use-api --remote=yunoqldzhsbqcoqgvmji",
     "db:types": "supabase gen types --lang=typescript --remote > src/lib/database.types.ts",
-    "teste:e2e": "playwright test"
+    "teste:e2e": "node --env-file-if-exists=.env.homologacao node_modules/@playwright/test/cli.js test"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

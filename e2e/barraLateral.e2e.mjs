@@ -1,7 +1,7 @@
 // Barra lateral do menu (T-134): recolher e expandir, preferência por pessoa, teclado e celular.
 // Usa os logins de teste rls.* da homologação. Só leitura e navegação: nada é criado nem alterado.
 import { expect, test } from '@playwright/test'
-import { entrar } from './entrar.mjs'
+import { entrar, protegerSessaoCompartilhada } from './entrar.mjs'
 
 const SENHA = process.env.RLS_SENHA_TESTE
 
@@ -9,14 +9,10 @@ test.beforeAll(() => {
   if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
 })
 
-// "Sair" no sistema encerra TODAS as sessões do usuário. Os logins rls.* são compartilhados com os outros testes de
-// tela, com o teste de permissões e com outras execuções do CI (T-114): aqui o "Sair" encerra só este navegador.
+// "Sair" no sistema encerra a sessão no servidor, e ela é compartilhada com os outros testes da execução (T-144):
+// aqui o navegador sai, mas o pedido de saída não chega ao servidor.
 test.beforeEach(async ({ page }) => {
-  await page.route('**/auth/v1/logout*', (route) => {
-    const url = new URL(route.request().url())
-    url.searchParams.set('scope', 'local')
-    return route.continue({ url: url.href })
-  })
+  await protegerSessaoCompartilhada(page)
 })
 
 const botaoRecolher = (page) => page.getByRole('button', { name: 'Menu lateral' })
