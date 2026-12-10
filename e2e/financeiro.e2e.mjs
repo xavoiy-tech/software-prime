@@ -10,6 +10,7 @@ test.beforeAll(() => {
 
 // A aba Financeiro tem duas seções com botões, tabelas e frases de mesmo nome ("Pagos", "Vencido"): cada teste procura só
 // dentro da sua seção.
+const secaoDoResumo = (page) => page.getByRole('region', { name: 'Resumo e projeção', exact: true })
 const secaoDosClientes = (page) => page.getByRole('region', { name: 'Clientes (a receber)' })
 const secaoDosFornecedores = (page) => page.getByRole('region', { name: 'Custos e fornecedores (a pagar)' })
 
@@ -17,6 +18,33 @@ const FILTROS_A_PAGAR = ['A pagar', 'Pagos', 'Custo por job']
 const FILTROS = ['Antecipados', 'A faturar', 'A receber', 'Vencidos', 'Pagos']
 
 for (const perfil of ['coordenacao', 'financeiro']) {
+  test(`${perfil} vê o resumo: indicadores, projeção com a meta e a tabela do ano`, async ({ page }) => {
+    await entrar(page, `rls.${perfil}`, SENHA)
+    await page.getByRole('navigation').getByRole('link', { name: 'Financeiro', exact: true }).click()
+    const secao = secaoDoResumo(page)
+    // É a primeira seção da aba.
+    await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Resumo e projeção')
+    const indicadores = secao.getByLabel('Indicadores do resumo')
+    for (const titulo of ['Orçado hoje', 'Orçado no mês', 'Aprovado hoje', 'Aprovado no mês', 'Média por dia útil'])
+      await expect(indicadores.getByText(titulo, { exact: true })).toBeVisible({ timeout: 30_000 })
+
+    const projecao = secao.getByRole('region', { name: 'Projeção', exact: true })
+    await expect(projecao.getByLabel('Meta do mês')).toBeVisible()
+    // Um mês antigo e o mais novo da lista: a tela segue de pé, com a meta do mês ou o convite para informá-la.
+    for (const posicao of [20, 0]) {
+      await projecao.getByLabel('Mês', { exact: true }).selectOption({ index: posicao })
+      await expect(projecao.getByLabel('Meta do mês')).toBeEnabled()
+    }
+
+    const mensal = secao.getByRole('region', { name: 'Mensal', exact: true })
+    await mensal.getByLabel('Ano', { exact: true }).selectOption({ index: 1 })
+    await expect(mensal.getByRole('columnheader', { name: 'Margem de contribuição' })).toBeVisible()
+    await expect(mensal.getByRole('cell', { name: 'Geral', exact: true })).toBeVisible()
+    await expect(
+      mensal.getByText('Orçamentos contados pelo dia em que foram recebidos', { exact: false }),
+    ).toBeVisible()
+  })
+
   test(`${perfil} vê os quatro indicadores e percorre os cinco filtros`, async ({ page }) => {
     await entrar(page, `rls.${perfil}`, SENHA)
     await page.getByRole('navigation').getByRole('link', { name: 'Financeiro', exact: true }).click()
