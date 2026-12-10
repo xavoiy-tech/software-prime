@@ -9,6 +9,8 @@
 
 // E os prontos para aprovar (T-63, ORCAMENTOS_PARA_APROVAR): marcados como enviados; com job ativo não se
 // regravam (a aprovação é de quem testa; para recomeçar, a coordenação desfaz) e não se arquivam na limpeza.
+// Fixture com `parcelas` (T-83 B5-2, parcelas combinadas) grava por salvar_orcamento_e_parcelas, que chama
+// salvar_orcamento por dentro e grava as parcelas na mesma transação.
 
 import { ORCAMENTOS, ORCAMENTOS_DE_JOBS, ORCAMENTOS_PARA_APROVAR } from '../fixtures/orcamentos.mjs'
 import { idsDasPessoas, marcador, PREFIXO_MARCADOR } from '../pessoas.mjs'
@@ -19,7 +21,8 @@ import { idCliente } from './clientes.mjs'
 /** Leitura aninhada do orçamento inteiro (a mesma do app). */
 export const SELECAO_ARVORE =
   '*, orcamento_opcoes(*, orcamento_itens(*, orcamento_item_destinos(*, orcamento_destino_profissionais(*)), ' +
-  'orcamento_item_arquivos(*), orcamento_item_extras(*), orcamento_item_eventos(*), orcamento_item_paginas_previstas(*)))'
+  'orcamento_item_arquivos(*), orcamento_item_extras(*), orcamento_item_eventos(*), orcamento_item_paginas_previstas(*))), ' +
+  'orcamento_parcelas(numero, valor)'
 
 const TODOS = [...ORCAMENTOS, ...ORCAMENTOS_DE_JOBS, ...ORCAMENTOS_PARA_APROVAR]
 const DE_JOBS = new Set(ORCAMENTOS_DE_JOBS.map((f) => marcador(f.chave)))
@@ -155,6 +158,19 @@ export function mesmoConteudo(lido, desejado) {
   return lido === desejado
 }
 
+/** Parcelas combinadas lidas → formato da fixture ([{ numero, valor }], por número). */
+export function parcelasDoLido(l) {
+  return [...(l.orcamento_parcelas ?? [])]
+    .sort((a, b) => a.numero - b.numero)
+    .map((p) => ({ numero: p.numero, valor: p.valor }))
+}
+
+/** O que foi lido tem exatamente o conteúdo desejado, contando as parcelas combinadas quando a fixture as tem? */
+export function mesmoOrcamento(lido, dados, parcelas) {
+  if (!mesmoConteudo(envioDoLido(lido), dados)) return false
+  return parcelas === undefined || mesmoConteudo(parcelasDoLido(lido), parcelas)
+}
+
 /** Marca como enviado o orçamento de `f.enviado` que ainda não foi (marcar_enviado, como a tela). */
 async function enviar(ctx, coord, f, id) {
   if (!f.enviado) return false
@@ -166,11 +182,14 @@ async function enviar(ctx, coord, f, id) {
   return true
 }
 
-async function salvar(coord, dados, atualizadoEm, chave) {
-  const { data, error } = await coord.rpc('salvar_orcamento', {
-    dados,
-    atualizado_em_esperado: atualizadoEm,
-  })
+async function salvar(coord, dados, atualizadoEm, chave, parcelas) {
+  const { data, error } =
+    parcelas === undefined
+      ? await coord.rpc('salvar_orcamento', { dados, atualizado_em_esperado: atualizadoEm })
+      : await coord.rpc('salvar_orcamento_e_parcelas', {
+          dados: { ...dados, parcelas },
+          atualizado_em_esperado: atualizadoEm,
+        })
   if (error) lancar(error, `Salvar o orçamento ${chave}`)
   return data
 }
@@ -188,6 +207,7 @@ export default {
     'orcamento_item_extras',
     'orcamento_item_eventos',
     'orcamento_item_paginas_previstas',
+    'orcamento_parcelas',
   ],
 
   async semear(ctx) {
@@ -217,7 +237,7 @@ export default {
       const dados = resolverOrcamento(f, pessoas)
       const atual = existentes.find((e) => e.id_legado === marcador(f.chave))
       if (!atual) {
-        const gravado = await salvar(coord, dados, null, f.chave)
+        const gravado = await salvar(coord, dados, null, f.chave, f.parcelas)
         const { error: erroMarca } = await ctx.admin
           .from('orcamentos')
           .update({ id_legado: marcador(f.chave) })
@@ -240,7 +260,7 @@ export default {
         if (erroDesarquivar) lancar(erroDesarquivar, `Desarquivar o orçamento ${f.chave}`)
         mudou = true
       }
-      if (!mesmoConteudo(envioDoLido(atual), dados)) {
+      if (!mesmoOrcamento(atual, dados, f.parcelas)) {
         // O desarquivar acima fez o atualizado_em andar: relê para a trava (R11) não recusar.
         const { data: lido, error: erroLeitura } = await ctx.admin
           .from('orcamentos')
@@ -248,7 +268,7 @@ export default {
           .eq('id', atual.id)
           .single()
         if (erroLeitura) lancar(erroLeitura, `Ler o orçamento ${f.chave}`)
-        await salvar(coord, { ...dados, id: atual.id }, lido.atualizado_em, f.chave)
+        await salvar(coord, { ...dados, id: atual.id }, lido.atualizado_em, f.chave, f.parcelas)
         mudou = true
       }
       if (await enviar(ctx, coord, f, atual.id)) mudou = true
