@@ -21,9 +21,13 @@ import {
   type ModeloWord,
   ROTULO_MODELO_WORD,
   ROTULO_TIPO_CHAVE_PIX,
+  ROTULO_TIPO_CHAVE_PIX_CONSULTOR,
   soDigitos,
   TIPOS_CHAVE_PIX,
+  TIPOS_CHAVE_PIX_CONSULTOR,
   type TipoChavePix,
+  type TipoChavePixConsultor,
+  validarChavePixConsultor,
   validarConfiguracao,
 } from '@/domain/configuracao'
 import { formatarDecimalBR } from '@/domain/dinheiro'
@@ -33,10 +37,13 @@ import {
   type AssinaturaConsultor,
   type ConfiguracaoEmpresa,
   mensagemDeErroConfiguracao,
+  type PixDoConsultor,
   useAssinaturas,
   useConfiguracaoEmpresa,
+  usePixDosConsultores,
   useSalvarAssinaturas,
   useSalvarConfiguracao,
+  useSalvarPixDosConsultores,
 } from '@/lib/configuracao'
 import { type PessoaCadastro, usePessoas } from '@/lib/equipe'
 import { type ModeloDocumento, useModelosWord } from '@/lib/modelosWord'
@@ -50,6 +57,11 @@ const OPCOES_TIPO_PIX = [
   ...TIPOS_CHAVE_PIX.map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CHAVE_PIX[t] })),
 ]
 
+const OPCOES_TIPO_PIX_CONSULTOR = [
+  { valor: '', rotulo: '—' },
+  ...TIPOS_CHAVE_PIX_CONSULTOR.map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CHAVE_PIX_CONSULTOR[t] })),
+]
+
 const OPCOES_MODELO = MODELOS_WORD.map((m) => ({ valor: m, rotulo: ROTULO_MODELO_WORD[m] }))
 
 /** Configurações da empresa: só a coordenação vê (aba e rota); a RLS garante no banco. */
@@ -59,16 +71,25 @@ export function Configuracoes() {
   const habilitada = pessoa?.perfil === 'coordenacao'
   const config = useConfiguracaoEmpresa(habilitada)
   const assinaturas = useAssinaturas(habilitada)
+  const pixDosConsultores = usePixDosConsultores(habilitada)
   const pessoas = usePessoas()
   const modelos = useModelosWord(habilitada)
   const precosPadrao = usePrecosPadrao(habilitada)
   const idiomas = useIdiomasDoFormulario()
 
   if (pessoa && pessoa.perfil !== 'coordenacao') return <Navigate to="/" replace />
-  const consultas = [config, assinaturas, pessoas, modelos, precosPadrao, idiomas]
+  const consultas = [config, assinaturas, pixDosConsultores, pessoas, modelos, precosPadrao, idiomas]
   // Só a falta do dado tira a tela; releitura que falha vira aviso e o digitado fica (T-131).
   if (falhouAoCarregar(consultas)) return <FalhaAoCarregar mensagem="Não foi possível carregar as configurações." />
-  if (!config.data || !assinaturas.data || !pessoas.data || !modelos.data || !precosPadrao.data || !idiomas.data)
+  if (
+    !config.data ||
+    !assinaturas.data ||
+    !pixDosConsultores.data ||
+    !pessoas.data ||
+    !modelos.data ||
+    !precosPadrao.data ||
+    !idiomas.data
+  )
     return <Carregando />
 
   return (
@@ -76,6 +97,7 @@ export function Configuracoes() {
       inicial={config.data}
       pessoas={pessoas.data}
       assinaturas={assinaturas.data}
+      pixDosConsultores={pixDosConsultores.data}
       modelos={modelos.data}
       precosPadrao={precosPadrao.data}
       idiomas={idiomas.data}
@@ -85,12 +107,14 @@ export function Configuracoes() {
 }
 
 type AlteracaoAssinatura = { cargo?: string; modelo?: ModeloWord }
+type AlteracaoPix = { tipo?: TipoChavePixConsultor | ''; chave?: string }
 
 /** Um só botão Salvar para a tela inteira: grava a empresa e as assinaturas alteradas. */
 function Formulario({
   inicial,
   pessoas,
   assinaturas,
+  pixDosConsultores,
   modelos,
   precosPadrao,
   idiomas,
@@ -99,6 +123,7 @@ function Formulario({
   inicial: ConfiguracaoEmpresa
   pessoas: PessoaCadastro[]
   assinaturas: AssinaturaConsultor[]
+  pixDosConsultores: PixDoConsultor[]
   modelos: ModeloDocumento[]
   precosPadrao: PrecoPadraoCadastro[]
   idiomas: IdiomaDaLista[]
@@ -107,7 +132,8 @@ function Formulario({
   const { avisar } = useAviso()
   const salvarConfiguracao = useSalvarConfiguracao()
   const salvarAssinaturas = useSalvarAssinaturas()
-  const gravando = salvarConfiguracao.isPending || salvarAssinaturas.isPending
+  const salvarPix = useSalvarPixDosConsultores()
+  const gravando = salvarConfiguracao.isPending || salvarAssinaturas.isPending || salvarPix.isPending
   const [razaoSocial, setRazaoSocial] = useState(inicial.razaoSocial ?? '')
   const [cnpj, setCnpj] = useState(formatarCnpj(inicial.cnpj ?? ''))
   const [tipoPix, setTipoPix] = useState<TipoChavePix | ''>(inicial.tipoChavePix ?? '')
@@ -135,6 +161,21 @@ function Formulario({
   const mudar = (id: string, parte: AlteracaoAssinatura) =>
     setAlterados((a) => ({ ...a, [id]: { ...a[id], ...parte } }))
 
+  // Chave Pix própria do consultor (T-121): em branco, vale a chave da empresa.
+  const pixSalvos = new Map(pixDosConsultores.map((p) => [p.pessoaId, p]))
+  const pixSalvoDe = (id: string) => ({
+    tipo: pixSalvos.get(id)?.tipo ?? ('' as const),
+    chave: pixSalvos.get(id)?.chave ?? '',
+  })
+  const [pixAlterados, setPixAlterados] = useState<Record<string, AlteracaoPix>>({})
+  const [errosPix, setErrosPix] = useState<Record<string, string>>({})
+  const tipoPixDe = (id: string): TipoChavePixConsultor | '' => pixAlterados[id]?.tipo ?? pixSalvoDe(id).tipo
+  const chavePixDe = (id: string) => pixAlterados[id]?.chave ?? pixSalvoDe(id).chave
+  const mudarPix = (id: string, parte: AlteracaoPix) => {
+    setPixAlterados((a) => ({ ...a, [id]: { ...a[id], ...parte } }))
+    setErrosPix(({ [id]: _, ...resto }) => resto)
+  }
+
   async function enviar(e: FormEvent) {
     e.preventDefault()
     const novos: Partial<Record<CampoConfiguracao, string>> = {}
@@ -154,7 +195,22 @@ function Formulario({
     }
     for (const erro of validarConfiguracao(dados)) novos[erro.campo] ??= erro.mensagem
     setErros(novos)
-    if (Object.keys(novos).length > 0) return
+
+    // Chave Pix dos consultores: só as linhas alteradas, conferidas antes de gravar qualquer coisa.
+    const pixPendentes = consultores.filter(
+      (p) => tipoPixDe(p.id) !== pixSalvoDe(p.id).tipo || chavePixDe(p.id).trim() !== pixSalvoDe(p.id).chave,
+    )
+    const novosErrosPix: Record<string, string> = {}
+    for (const p of pixPendentes) {
+      const tipoDoConsultor = tipoPixDe(p.id)
+      const erro = validarChavePixConsultor({
+        chave: chavePixDe(p.id),
+        tipo: tipoDoConsultor === '' ? null : tipoDoConsultor,
+      })
+      if (erro) novosErrosPix[p.id] = `${p.nome}: ${erro.mensagem}`
+    }
+    setErrosPix(novosErrosPix)
+    if (Object.keys(novos).length > 0 || Object.keys(novosErrosPix).length > 0) return
 
     try {
       await salvarConfiguracao.mutateAsync({
@@ -169,7 +225,14 @@ function Formulario({
       await salvarAssinaturas.mutateAsync(
         pendentes.map((p) => ({ pessoaId: p.id, cargo: cargoDe(p.id), modeloWord: modeloDe(p.id) })),
       )
+      await salvarPix.mutateAsync(
+        pixPendentes.map((p) => {
+          const tipoDoConsultor = tipoPixDe(p.id)
+          return { pessoaId: p.id, chave: chavePixDe(p.id), tipo: tipoDoConsultor === '' ? null : tipoDoConsultor }
+        }),
+      )
       setAlterados({})
+      setPixAlterados({})
       avisar('Salvo')
     } catch (erro) {
       avisar(mensagemDeErroConfiguracao(erro))
@@ -273,6 +336,10 @@ function Formulario({
         modeloDe={modeloDe}
         temImagem={(id) => !!salvas.get(id)?.imagemAssinaturaPath}
         mudar={mudar}
+        tipoPixDe={tipoPixDe}
+        chavePixDe={chavePixDe}
+        mudarPix={mudarPix}
+        errosPix={Object.values(errosPix)}
       />
     </form>
   )
@@ -284,12 +351,20 @@ function BlocoAssinaturas({
   modeloDe,
   temImagem,
   mudar,
+  tipoPixDe,
+  chavePixDe,
+  mudarPix,
+  errosPix,
 }: {
   consultores: PessoaCadastro[]
   cargoDe: (id: string) => string
   modeloDe: (id: string) => ModeloWord
   temImagem: (id: string) => boolean
   mudar: (id: string, parte: AlteracaoAssinatura) => void
+  tipoPixDe: (id: string) => TipoChavePixConsultor | ''
+  chavePixDe: (id: string) => string
+  mudarPix: (id: string, parte: AlteracaoPix) => void
+  errosPix: string[]
 }) {
   const colunas: Coluna<PessoaCadastro>[] = [
     { id: 'pessoa', titulo: 'Pessoa', celula: (p) => <b>{p.nome}</b> },
@@ -324,6 +399,36 @@ function BlocoAssinaturas({
       ),
     },
     {
+      id: 'tipoPix',
+      titulo: 'Tipo da chave Pix',
+      celula: (p) => (
+        <select
+          aria-label={`Tipo da chave Pix de ${p.nome}`}
+          value={tipoPixDe(p.id)}
+          onChange={(e) => mudarPix(p.id, { tipo: e.target.value as TipoChavePixConsultor | '' })}
+        >
+          {OPCOES_TIPO_PIX_CONSULTOR.map((o) => (
+            <option key={o.valor} value={o.valor}>
+              {o.rotulo}
+            </option>
+          ))}
+        </select>
+      ),
+    },
+    {
+      id: 'chavePix',
+      titulo: 'Chave Pix',
+      celula: (p) => (
+        <input
+          type="text"
+          aria-label={`Chave Pix de ${p.nome}`}
+          value={chavePixDe(p.id)}
+          autoComplete="off"
+          onChange={(e) => mudarPix(p.id, { chave: e.target.value })}
+        />
+      ),
+    },
+    {
       id: 'imagem',
       titulo: 'Assinatura',
       largura: '1%',
@@ -334,6 +439,12 @@ function BlocoAssinaturas({
   return (
     <section className="card bloco">
       <h3>Assinaturas por consultor</h3>
+      <p className="nota">Em branco, vale a chave Pix da empresa.</p>
+      {errosPix.map((mensagem) => (
+        <p key={mensagem} className="erro" role="alert">
+          {mensagem}
+        </p>
+      ))}
       <Tabela
         colunas={colunas}
         linhas={consultores}

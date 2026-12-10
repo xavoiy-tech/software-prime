@@ -53,6 +53,8 @@ export const PESSOAS_EQUIPE = [
     ativo: true,
     capacidades: [],
     assinatura: { cargo: 'Consultora Comercial (teste)', modelo_word: 'padrao' },
+    // T-121: chave Pix inventada (nunca a verdadeira; a da produção a coordenação digita na tela).
+    pix: { tipo: 'aleatoria', chave: '00000000-0000-4000-8000-000000000321' },
   },
   {
     chave: 'eq-04',

@@ -6,8 +6,42 @@ import {
   duracaoEmHoras,
   modeloDoConsultor,
   nomeDoArquivoDoOrcamento,
+  pixDoDocumento,
   textoCondicaoDoOrcamento,
 } from './documento'
+import { linhaDoPix } from './emailOrcamento'
+
+describe('pixDoDocumento (T-121, R4)', () => {
+  // Chaves inventadas.
+  const empresa = { chave: '11222333000181', tipo: 'cnpj' as const }
+  const consultor = { chave: 'ana@exemplo.invalid', tipo: 'email' as const }
+
+  it('o consultor com chave própria usa a dele', () => {
+    expect(pixDoDocumento(consultor, empresa)).toBe(consultor)
+  })
+
+  it('sem linha do consultor, chave vazia ou só espaços: vale a da empresa', () => {
+    expect(pixDoDocumento(null, empresa)).toBe(empresa)
+    expect(pixDoDocumento({ chave: null, tipo: null }, empresa)).toBe(empresa)
+    expect(pixDoDocumento({ chave: '   ', tipo: 'email' }, empresa)).toBe(empresa)
+  })
+
+  it('sem nenhuma das duas: devolve a vazia da empresa e a linha do Pix avisa', () => {
+    const vazia = { chave: null, tipo: null }
+    const r = pixDoDocumento({ chave: '', tipo: null }, vazia)
+    expect(r).toBe(vazia)
+    expect(linhaDoPix(r, true)).toEqual({ linha: null, aviso: 'pix_nao_configurado' })
+  })
+
+  it('rótulo: CNPJ com o rótulo do CNPJ e a máscara; os demais como digitados; pessoa jurídica sem linha', () => {
+    expect(linhaDoPix(pixDoDocumento(null, empresa), true).linha).toBe('Chave pix (CNPJ): 11.222.333/0001-81')
+    expect(linhaDoPix(pixDoDocumento({ chave: '52998224725', tipo: 'cpf' }, empresa), true).linha).toBe(
+      'Chave pix: 52998224725',
+    )
+    expect(linhaDoPix(pixDoDocumento(consultor, empresa), true).linha).toBe('Chave pix: ana@exemplo.invalid')
+    expect(linhaDoPix(pixDoDocumento(consultor, empresa), false)).toEqual({ linha: null, aviso: null })
+  })
+})
 
 describe('nomeDoArquivoDoOrcamento (R15)', () => {
   it('número - cliente.docx', () => {

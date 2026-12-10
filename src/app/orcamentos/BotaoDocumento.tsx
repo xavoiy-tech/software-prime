@@ -13,7 +13,7 @@ import {
   type PedidoDoWordDoFormulario,
   wordDoFormulario,
 } from '@/domain/orcamento/wordDoFormulario'
-import { useAssinaturas, useConfiguracaoEmpresa } from '@/lib/configuracao'
+import { useAssinaturas, useConfiguracaoEmpresa, usePixDosConsultores } from '@/lib/configuracao'
 import { usePessoas } from '@/lib/equipe'
 import { registrarErro } from '@/lib/erros'
 import { useModelosWord } from '@/lib/modelosWord'
@@ -32,7 +32,7 @@ export interface PropsDoBotaoDocumento {
    * cálculo refeito do estado de agora, não o da última tela desenhada.
    */
   entrada: (recalcular: boolean) => Omit<EntradaDoWordDoFormulario, 'cadastros'> & {
-    cadastros: Omit<EntradaDoWordDoFormulario['cadastros'], 'pessoas' | 'assinaturas' | 'pix'>
+    cadastros: Omit<EntradaDoWordDoFormulario['cadastros'], 'pessoas' | 'assinaturas' | 'pix' | 'pixDosConsultores'>
     padroes: { padraoApostila: number | null; padraoReconhecimento: number | null }
   }
   /** Leva a tela ao campo que falta. */
@@ -93,6 +93,7 @@ export function BotaoDocumento({
   const qc = useQueryClient()
   const pessoas = usePessoas()
   const assinaturas = useAssinaturas()
+  const pixDosConsultores = usePixDosConsultores()
   const config = useConfiguracaoEmpresa()
   const modelos = useModelosWord()
   const [saida] = useState(criarSaida)
@@ -101,7 +102,7 @@ export function BotaoDocumento({
   const [avisos, setAvisos] = useState<string[]>([])
   const f = FORMATOS[formato]
 
-  const pronto = !!pessoas.data && !!assinaturas.data && !!config.data && !!modelos.data
+  const pronto = !!pessoas.data && !!assinaturas.data && !!pixDosConsultores.data && !!config.data && !!modelos.data
   if (!pronto) return null
 
   function montar(recalcular: boolean) {
@@ -111,6 +112,7 @@ export function BotaoDocumento({
       pessoas: pessoas.data ?? [],
       assinaturas: assinaturas.data ?? [],
       pix: { chave: config.data?.chavePix ?? null, tipo: config.data?.tipoChavePix ?? null },
+      pixDosConsultores: pixDosConsultores.data ?? [],
     }
     return { ...e, cadastros }
   }

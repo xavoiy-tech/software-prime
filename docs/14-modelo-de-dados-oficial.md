@@ -115,6 +115,7 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `formas_pagamento` | 1 / T-17 (estrutura da T-18) | Formas de pagamento (cliente e fornecedor) | `codigo` | — | L todos; G C | S | `ativo` |
 | `configuracao_empresa` | 1 / T-14 | Linha única: CNPJ, Pix, cartório, imposto, parâmetros | `id` (boolean) | — | L C, Co, F; G C | S | não apaga |
 | `assinaturas_consultores` | 1 / T-14 | Cargo e modelo de Word por consultor (nome de assinatura fica em `pessoas`) | `pessoa_id` | pessoas | L C, Co, F; G C | S | não apaga |
+| `consultores_pix` | 2 / T-121 | Chave Pix própria do consultor, impressa no Word do orçamento dele (vazia = vale a da empresa) | `pessoa_id` | pessoas | L C, Co, F; G C | S, sem valores | não apaga (remover = nulo) |
 | `feriados_extras` | 1 / T-13 | Feriados além dos nacionais (locais, pontes) | `id` | — | L todos; G C | S | `ativo` |
 | `contadores` | 1 / T-42 | Último número de orçamento e de job | `tipo` | pessoas (`atualizado_por`) | L C, Co; G C, Co (só `ultimo`, ajuste) | S | não apaga |
 | `numeros_livres` | 1 / T-42 | Números liberados para reaproveitar | `id` (`unique (tipo, numero)`) | pessoas (`liberado_por`) | L C, Co; G só por função | S | `usado_em` (linha reaberta, nunca apagada) |
@@ -220,7 +221,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `cliente_dados_fiscais` | L G | L G | L G (#10) | — |
 | `precos_padrao` (T-123) | L G | L | L | — |
 | Referências (`funcoes`, `idiomas`, `taxas_arquivo`, `tipos_etapa`, `feriados_extras`, `condicoes_pagamento`, `formas_pagamento`) | L G | L | L | L |
-| `configuracao_empresa`, `assinaturas_consultores` | L G | L | L | — |
+| `configuracao_empresa`, `assinaturas_consultores`, `consultores_pix` | L G | L | L | — |
 | `contadores`, `numeros_livres` | L G (ajuste do último número; livres só por função) | L G (idem) | — | — |
 | `auditoria` | L | — | — | — |
 | Orçamentos (`orcamentos`, `orcamento_*`) | L G (filhas só por `salvar_orcamento`) | L G (idem; depois de aprovado, não grava) | L | — (só via `minhas_tarefas()`) |
@@ -620,6 +621,21 @@ Nomes, colunas e tipos **da spec da T-14** (linha única com `id boolean primary
 | `criado_em`, `atualizado_em` | `timestamptz` | | |
 
 O **nome de assinatura** fica em `pessoas.nome_assinatura` (T-16), não aqui: o protótipo o edita no formulário da equipe. A tela da T-14 lê o nome de `pessoas` e grava só cargo e modelo. (O corpo da spec da T-14 ainda põe `nome_assinatura` nesta tabela; ajuste para o gerente, §18.2.)
+
+**`consultores_pix`** (T-121, parte B; migração `20261210120000_consultores_pix.sql`)
+
+| Coluna | Tipo | Nulo/padrão | Restrição/observação |
+|---|---|---|---|
+| `pessoa_id` | `uuid` | PK | `references pessoas(id) on delete restrict`; gatilho: só pessoa da equipe interna (`tipo = 'INT'`) |
+| `chave_pix` | `text` | nulo | como digitada; não vazia (`btrim <> ''`) |
+| `tipo_chave_pix` | `text` | nulo | `check in ('cnpj','cpf','email','telefone','aleatoria')` (a da empresa não tem `cpf`) |
+| `criado_em`, `atualizado_em` | `timestamptz` | | |
+
+- Tipo e chave andam juntos: `check ((chave_pix is null) = (tipo_chave_pix is null))`. Os dois nulos = vale a chave da empresa (`configuracao_empresa`); remover a chave é pôr os dois em nulo (ninguém apaga a linha).
+- Tabela própria, e não coluna de `assinaturas_consultores`, porque a auditoria daquela copia os valores (regra 6); esta usa `ativar_auditoria(..., true)` (só o nome do campo alterado, nunca a chave). Não reaproveita `pessoas_dados_sensiveis`: aquele é o dado para **pagar** a pessoa e o comercial não lê.
+- Acesso: leitura coordenação, comercial e financeiro; insere e altera só a coordenação (grant `select, insert, update` a `authenticated`; `select` a `service_role`; nada a `anon`; sem `delete`). A leitura do comercial é **exceção à regra 6**, registrada em §13: a chave sai impressa no orçamento que o comercial gera (T-121, pergunta 4, opção A provisória; se a Fernanda escolher "só coordenação e financeiro", a política e o grant mudam por migração nova).
+- Quem decide a chave impressa é o **consultor do orçamento** (não quem clica, nem o modelo): `pixDoDocumento` em `src/domain/orcamento/documento.ts`. A linha só aparece para cliente pessoa física, como a da empresa. O e-mail segue com a chave da empresa até a pergunta 8 da 2ª rodada.
+- Nenhuma chave real em migração, seed ou teste: os dados de teste usam uma chave inventada em um consultor (bloco `assinaturas`); a verdadeira a coordenação digita em Configurações, só na produção.
 
 ### 4.14 `feriados_extras` (T-13)
 
@@ -1142,6 +1158,7 @@ Implementada na T-42 (N-10), migrações `20261206180000_numeracao.sql`, `202612
 | CPF/CNPJ e contas de fornecedores e da equipe | `pessoas_dados_sensiveis` | coordenação, financeiro (grava: coordenação) | AGENTS.md regra 6 |
 | CPF/CNPJ/Tax ID de clientes | `cliente_dados_fiscais` | coordenação, comercial, financeiro | D16 aprovada (§1.10 B) |
 | CNPJ e chave Pix da empresa | `configuracao_empresa` | coordenação, comercial, financeiro | dado da empresa, não pessoal; não fica no código |
+| Chave Pix própria do consultor (T-121) | `consultores_pix` | coordenação, comercial, financeiro (grava: coordenação) | **exceção à regra 6**: é chave pessoal, mas sai impressa no Word do orçamento que o comercial gera; a auditoria não copia o valor; não fica no código nem em seed |
 | Contato (e-mail, telefone) e observações de pessoas | `pessoas` | todos os logados | não é dado sensível pela regra 6; exposição de `obs` e contato de externos a executores é pergunta pendente (§17.2) |
 | Contato de clientes | `clientes`, `cliente_solicitantes` | coordenação, comercial, financeiro | executor não lê |
 
@@ -1610,6 +1627,7 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 | T-89 (N-57, parte B) | nenhuma tabela, coluna, política ou grant de tabela; `registrar_pagamento_fornecedor` e `estornar_pagamento_fornecedor` (§3.2; só em reais); `custos_valida` recriada (o fornecedor da origem também ao ligar o custo ao pagamento, fecha o item 3 da revisão da T-85 B); casos de permissão, `scripts/testes-banco/pagamentos-fornecedores.sql`; migração `20261209180000` | telas: T-89 C; leitura em `src/lib/contasAPagar.ts` |
 | T-83 (N-51, parte A2) | enums `tipo_nota`, `pendencia_faturamento`; `documentos_fiscais`, `documento_fiscal_jobs`, `recebimentos`, `pendencias_faturamento`, `pagamentos_fornecedores`, `custos`, `metas_mensais` (§8); `jobs.comprovante_path`; buckets `notas` e `comprovantes-recebimento` (§13); internas `financeiro_job`, `financeiro_so_estorno`, `financeiro_confere_nota` e gatilhos de integridade; `src/domain/financeiro-leitura.ts` (com `cambio.ts` e `estorno.ts` da A1); casos de permissão, `scripts/testes-banco/financeiro.sql`, bloco `financeiro` dos dados de teste; migrações `20261208140000` e `20261208140100` | sem funções de gravação: T-85 a T-89 criam as suas (Plano §14 da spec); T-84 faz `desfazer_aprovacao` recusar job com lançamento em vigor ou custo pago |
 | T-83 (N-51, parte B2) | enum `base_vencimento`; `clientes.vencimento_base`, `jobs.vencimento_base`, `condicoes_pagamento.parcelas_dias` e a condição `d306090`; tabela `job_parcelas`; `documento_fiscal_jobs.parcela_id`; `salvar_cobranca_job`; `registrar_emissao` recriada com `p_parcela_numero`; internas `job_cobranca`, `job_parcelas_efetivas`, `job_parcelas_congelar` (§3.2, §8); casos de permissão, `scripts/testes-banco/cobranca.sql`, job 30/60/90 no bloco `financeiro` dos dados de teste; migração `20261210110000` | B3 liga as parcelas e a base ao domínio (`financeiro.ts`, `faturamento.ts`, `recebimentos.ts`); B4 põe "Vencimento conta da" no cadastro do cliente; T-88 C grava pela janela do job (`salvar_cobranca_job`); T-86 C escolhe nota única ou por parcela |
+| T-121 (parte B) | tabela `consultores_pix` (§4.13) e a função interna `consultores_pix_valida`; caso de permissão, `scripts/testes-banco/consultores-pix.sql`, chave inventada no bloco `assinaturas` dos dados de teste; `pixDoDocumento`, `validarChavePixConsultor`, `src/lib/configuracao.ts`, colunas em Configurações; migração `20261210120000` | o Word do orçamento imprime a chave do consultor do orçamento (pessoa física); o e-mail continua com a da empresa, pendente da pergunta 8 da 2ª rodada |
 | T-59 (N-27) | nenhuma tabela; `receber_documento_final()` (§3.2, §5); `src/domain/orcamento/previa.ts` e `formularioPrevia.ts` | usa `salvar_orcamento` por dentro; casos em `scripts/rls/casos/funcoes.mjs` e `scripts/testes-banco/documento-final.sql` |
 | T-23 (numeração passou para a T-42/N-10, T-32 D-02; a T-23 fica só com a importação dos cadastros) | usa `id_legado`/`origem`; confere e corrige `contadores.ultimo` pelo ajuste auditado e, se a pergunta 4 permitir, importa os livres por `liberar_numero` (chave de serviço); opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
 
