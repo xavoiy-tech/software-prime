@@ -2,7 +2,7 @@
 // Função pura: recebe os valores do arquivo .env.homologacao e diz se o alvo é a homologação.
 // Roda ANTES de qualquer conexão. Só a homologação passa; a produção nunca.
 
-export const REF_HOMOLOGACAO = 'bmxhkptivwrtmfisieyi'
+export const REF_HOMOLOGACAO = 'yunoqldzhsbqcoqgvmji'
 export const REF_PRODUCAO = 'vuufhfsmxezfysqrhbiw'
 export const URL_HOMOLOGACAO = `https://${REF_HOMOLOGACAO}.supabase.co`
 
