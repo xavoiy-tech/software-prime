@@ -40,7 +40,10 @@ import {
 } from '@/lib/configuracao'
 import { type PessoaCadastro, usePessoas } from '@/lib/equipe'
 import { type ModeloDocumento, useModelosWord } from '@/lib/modelosWord'
+import { type IdiomaDaLista, useIdiomasDoFormulario } from '@/lib/orcamentos'
+import { type PrecoPadraoCadastro, usePrecosPadrao } from '@/lib/precosPadrao'
 import { AcoesAssinatura, BlocoModelosWord } from './ModelosWord'
+import { BlocoPrecosPadrao } from './PrecosPadrao'
 
 const OPCOES_TIPO_PIX = [
   { valor: '', rotulo: '—' },
@@ -58,12 +61,15 @@ export function Configuracoes() {
   const assinaturas = useAssinaturas(habilitada)
   const pessoas = usePessoas()
   const modelos = useModelosWord(habilitada)
+  const precosPadrao = usePrecosPadrao(habilitada)
+  const idiomas = useIdiomasDoFormulario()
 
   if (pessoa && pessoa.perfil !== 'coordenacao') return <Navigate to="/" replace />
-  const consultas = [config, assinaturas, pessoas, modelos]
+  const consultas = [config, assinaturas, pessoas, modelos, precosPadrao, idiomas]
   // Só a falta do dado tira a tela; releitura que falha vira aviso e o digitado fica (T-131).
   if (falhouAoCarregar(consultas)) return <FalhaAoCarregar mensagem="Não foi possível carregar as configurações." />
-  if (!config.data || !assinaturas.data || !pessoas.data || !modelos.data) return <Carregando />
+  if (!config.data || !assinaturas.data || !pessoas.data || !modelos.data || !precosPadrao.data || !idiomas.data)
+    return <Carregando />
 
   return (
     <Formulario
@@ -71,6 +77,8 @@ export function Configuracoes() {
       pessoas={pessoas.data}
       assinaturas={assinaturas.data}
       modelos={modelos.data}
+      precosPadrao={precosPadrao.data}
+      idiomas={idiomas.data}
       desatualizado={consultas.some((c) => c.isError)}
     />
   )
@@ -84,12 +92,16 @@ function Formulario({
   pessoas,
   assinaturas,
   modelos,
+  precosPadrao,
+  idiomas,
   desatualizado,
 }: {
   inicial: ConfiguracaoEmpresa
   pessoas: PessoaCadastro[]
   assinaturas: AssinaturaConsultor[]
   modelos: ModeloDocumento[]
+  precosPadrao: PrecoPadraoCadastro[]
+  idiomas: IdiomaDaLista[]
   desatualizado: boolean
 }) {
   const { avisar } = useAviso()
@@ -250,6 +262,8 @@ function Formulario({
           />
         </GradeFormulario>
       </section>
+
+      <BlocoPrecosPadrao linhas={precosPadrao} idiomas={idiomas} />
 
       <BlocoModelosWord modelos={modelos} />
 

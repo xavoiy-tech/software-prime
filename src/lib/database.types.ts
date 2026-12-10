@@ -3096,6 +3096,67 @@ export type Database = {
           },
         ]
       }
+      precos_padrao: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          criado_em: string
+          direcao: Database["public"]["Enums"]["direcao"] | null
+          id: string
+          idioma_destino: string | null
+          idioma_origem: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          servico: Database["public"]["Enums"]["servico_preco"]
+          tipo_cliente: Database["public"]["Enums"]["tipo_cliente"]
+          unidade: Database["public"]["Enums"]["unidade"]
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          direcao?: Database["public"]["Enums"]["direcao"] | null
+          id?: string
+          idioma_destino?: string | null
+          idioma_origem: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          servico: Database["public"]["Enums"]["servico_preco"]
+          tipo_cliente: Database["public"]["Enums"]["tipo_cliente"]
+          unidade?: Database["public"]["Enums"]["unidade"]
+          valor: number
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          direcao?: Database["public"]["Enums"]["direcao"] | null
+          id?: string
+          idioma_destino?: string | null
+          idioma_origem?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          servico?: Database["public"]["Enums"]["servico_preco"]
+          tipo_cliente?: Database["public"]["Enums"]["tipo_cliente"]
+          unidade?: Database["public"]["Enums"]["unidade"]
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "precos_padrao_idioma_destino_fkey"
+            columns: ["idioma_destino"]
+            isOneToOne: false
+            referencedRelation: "idiomas"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "precos_padrao_idioma_origem_fkey"
+            columns: ["idioma_origem"]
+            isOneToOne: false
+            referencedRelation: "idiomas"
+            referencedColumns: ["codigo"]
+          },
+        ]
+      }
       recebimentos: {
         Row: {
           atualizado_em: string

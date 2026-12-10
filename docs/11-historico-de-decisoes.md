@@ -70,6 +70,9 @@ Perguntas e respostas completas em `gestao/tarefas/T-35.md`. As regras detalhada
 ## Decisão de 09/12/2026: sem US$ nas escolhas (T-139)
 O desenvolvedor decidiu tirar o dólar (US$) do sistema todo: cliente, orçamento e fornecedor novos não oferecem mais US$ (fornecedor segue com real, euro e dólar canadense). Registro que já está em US$ continua aparecendo, calculando, sendo cobrado e gerando Word, PDF e e-mail em US$; nada é apagado nem convertido, e a moeda retirada só aparece na lista do registro que já a tem. Orçamento novo de cliente antigo em US$ nasce em R$, sem aplicar a tabela e o mínimo em US$ (os avisos de hoje aparecem). O banco continua aceitando US$ (leitura e importação das planilhas). Provisório até a Fernanda responder: invoice de empresa estrangeira em R$; tradutor de fora que cobra em dólar fica só com o que já está gravado.
 
+## Decisão de 09/12/2026: preço padrão por idioma (T-123, T-35 3ª rodada)
+Cada cliente continua com os seus preços por serviço e direção. O que o cliente não tem vem de uma tabela padrão da Prime, por serviço, direção, par de idiomas e tipo de cliente (pessoa jurídica ou física), em reais, editável pela coordenação em Configurações. Sem faixas por idioma e sem moeda estrangeira na tabela. Italiano e alemão: o consultor define o valor; idioma raro: o tradutor externo avalia (cotação). Revisão: em geral metade da lauda da simples (provisório: metade da simples do idioma, ajustável). Mínimo de R$ 180,00 até 3 laudas só na juramentada em francês: parte 2, à espera da resposta sobre o que acontece acima de 3 laudas.
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 

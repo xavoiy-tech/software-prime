@@ -106,6 +106,7 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `clientes` | 1 / T-18 | Cadastro de clientes e condições comerciais | `id` | pessoas (atendente), condicoes_pagamento, formas_pagamento | L C, Co, F; G C, Co, F (F: T-20 #10) | S | `ativo` + `desativado_em` |
 | `cliente_solicitantes` | 1 / T-18 | Contatos (solicitantes) do cliente | `id` | clientes | L C, Co, F; G C, Co, F | S | `ativo` |
 | `cliente_precos` | 1 / T-18 | Tabela de preço do cliente | `id` | clientes, idiomas ×2 | L C, Co, F; G C, Co, F | S | `ativo`; `valor` nulo = sem preço |
+| `precos_padrao` | 2 / T-123 | Tabela padrão de preços da Prime (por serviço, par e tipo de cliente) | `id` | idiomas ×2 | L C, Co, F; G C | S | `ativo`; só reais |
 | `cliente_dados_fiscais` | 1 / T-18 | CPF/CNPJ/Tax ID do cliente | `cliente_id` | clientes | L C, Co, F; G C, Co, F | S\* | não apaga |
 | `idiomas` | 1 / T-17 | Lista de idiomas e suas propriedades | `codigo` | — | L todos; G C | S | `ativo` |
 | `taxas_arquivo` | 1 / T-17 | Taxa por arquivo da juramentada, por idioma | `idioma_codigo` | idiomas | L todos; G C | S | `ativo` |
@@ -216,6 +217,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `pessoas_dados_sensiveis` | L G | — | L (#10: gravar?) | — |
 | `clientes`, `cliente_solicitantes`, `cliente_precos` | L G | L G | L G (#10) | — |
 | `cliente_dados_fiscais` | L G | L G | L G (#10) | — |
+| `precos_padrao` (T-123) | L G | L | L | — |
 | Referências (`funcoes`, `idiomas`, `taxas_arquivo`, `tipos_etapa`, `feriados_extras`, `condicoes_pagamento`, `formas_pagamento`) | L G | L | L | L |
 | `configuracao_empresa`, `assinaturas_consultores` | L G | L | L | — |
 | `contadores`, `numeros_livres` | L G (ajuste do último número; livres só por função) | L G (idem) | — | — |
@@ -699,9 +701,33 @@ Acesso igual a `clientes`.
 - `unique nulls not distinct (cliente_id, servico, direcao, idioma_origem, idioma_destino)` (Postgres 15+).
 - Checks de coerência da T-18: `simples`/`juramentada` exigem `direcao` e unidade `lauda`/`palavra`; `revisao` sem direção, `lauda`/`palavra`; `diagramacao_pagina` sem direção, `pagina`; `imagem` sem direção, `imagem`.
 - "Apagar o preço" na tela = `valor = null` (a T-18 já faz assim); `ativo = false` fica para linhas que deixam de existir (ex.: preço por par desfeito, se a T-20 #15 trouxer par).
-- T-20 #15: hoje as colunas de idioma ficam nulas; se houver preço por par, basta preencher (§17.1).
-- Decidido em 07/12/2026: o preço depende do idioma, para todos. Falta a tabela padrão por idioma e a tela do cliente por idioma (T-123).
+- T-20 #15 (encerrada pela T-123): as colunas de idioma seguem nulas; o preço por idioma é a tabela padrão (§4.17a).
+- Decidido em 09/12/2026 (T-35, 3ª rodada; T-123): **o preço do cliente continua por serviço e direção** (a tela do cliente não muda, as colunas de idioma seguem nulas); o que falta ao cliente vem da tabela padrão da Prime (§4.17a). Sem faixas por idioma.
 - Acesso igual a `clientes`.
+
+### 4.17a `precos_padrao` (T-123, migração `20261209200000_precos_padrao.sql`)
+
+Tabela padrão de preços da Prime, usada só quando o cliente **não tem nenhum preço do serviço** (em nenhuma direção). Tudo em reais, por lauda. Os valores estão no banco e a coordenação os altera em Configurações; nada fica fixo no código (regra 10).
+
+| Coluna | Tipo | Nulo/padrão | Restrição/observação |
+|---|---|---|---|
+| `id` | `uuid` | PK | |
+| `servico` | `servico_preco` | `not null` | só `simples`, `juramentada`, `revisao` (os demais valores do enum não têm padrão) |
+| `direcao` | `direcao` | nulo | `traducao` (destino português) ou `versao` (origem português); nula na revisão |
+| `idioma_origem` | `text` | `not null` | `references idiomas(codigo)`; na revisão, o idioma do texto |
+| `idioma_destino` | `text` | nulo | `references idiomas(codigo)`; nulo na revisão |
+| `tipo_cliente` | `tipo_cliente` | `not null` | só `pf` e `pj`; `agencia` e `estrangeira` usam `pj` (no domínio) |
+| `unidade` | `unidade` | `not null default 'lauda'` | `lauda` ou `palavra` |
+| `valor` | `numeric(14,4)` | `not null` | `>= 0`; zero é preço válido |
+| `moeda` | `moeda` | `not null default 'BRL'` | o padrão só sugere em orçamento da mesma moeda (R23) |
+| `ativo` | `boolean` | `not null default true` | nunca se apaga; desativar = `ativo = false` |
+| `criado_em`, `atualizado_em` | `timestamptz` | | |
+
+- `unique nulls not distinct (servico, direcao, idioma_origem, idioma_destino, tipo_cliente)`. Checks: `valor >= 0`; tipo `pf`/`pj`; unidade `lauda`/`palavra`; simples e juramentada exigem direção e par de idiomas diferentes; revisão sem direção e sem destino.
+- Carga da migração (valores da Fernanda, 09/12): 24 linhas de simples e juramentada (6 pares simples e 6 juramentadas, por pessoa jurídica e pessoa física) e 8 de revisão (decisão provisória: metade da simples do idioma, em inglês, espanhol, português e francês; a coordenação corrige na tela se a resposta for outra). Italiano, alemão e idiomas raros não têm linha: o consultor digita ou vale a cotação.
+- Acesso: leem coordenação, comercial e financeiro; só a coordenação insere e altera; executor e sem login não leem; ninguém apaga. Auditoria com valores (`ativar_auditoria`).
+- Ordem da sugestão (`src/domain/orcamento/precoPadrao.ts`): preço do cliente para a direção pedida; depois o do cliente na outra direção; só então o padrão pelo tipo do cliente. Mudar um valor aqui não altera orçamentos já salvos (o orçamento guarda o preço).
+- Parte 2 da T-123 (mínimo de R$ 180,00 até 3 laudas na juramentada em francês) acrescenta colunas aqui e no item do orçamento, em outra migração.
 
 ### 4.18 `cliente_dados_fiscais` (T-18, D16)
 
@@ -1485,7 +1511,9 @@ Avisos antigos já lidos podem simplesmente não ser importados (decisão da Fas
 | #1 Italiano é raro? | `idiomas` (linha `it`): `orca_interno`, `raro_juramentada`, `raro_simples` | **Não é raro** (glossário): `orca_interno = true` | **É raro / cota externo** (protótipo, padrão provisório): `orca_interno = false`; se também na juramentada, `raro_juramentada = true` | Não: só dados |
 | #2 Alemão raro na simples? | `idiomas` (linha `de`): `raro_simples`; `pessoa_capacidades` | **Equipe também traduz**: `raro_simples = false` | **Só externo** (protótipo, provisório): `raro_simples = true` | Não: só dados |
 | #10 O que o financeiro vê e grava | políticas RLS (§3.1, células "#10") | **Tudo** (protótipo, provisório): lê jobs, etapas, partes, calendário; grava clientes (T-18); só lê regras de cobrança e dados bancários (T-17) | **Só financeiro, orçamentos, clientes, externos, arquivo**: remove as políticas de leitura do financeiro em `job_etapas`, `job_etapa_partes` e visões de produção; e/ou dá gravação em `regras_cobranca` e `pessoas_dados_sensiveis`, ou tira a gravação em clientes | Não: só políticas |
-| #15 Preço por par? | `cliente_precos.idioma_origem/destino` | **Por serviço e direção** (protótipo, provisório): colunas nulas | **Por par**: colunas preenchidas; a busca de preço tenta o par e cai no geral | Não: só dados (e regra de domínio de busca) |
+| #15 Preço por par? | `cliente_precos.idioma_origem/destino` | **Por serviço e direção** (protótipo): colunas nulas | **Por par**: colunas preenchidas; a busca de preço tenta o par e cai no geral | Não: só dados (e regra de domínio de busca) |
+
+> **#15 encerrada em 09/12/2026 (T-123):** vale a resposta A para o cliente (por serviço e direção, colunas nulas) e o preço por idioma vem de uma tabela padrão da Prime (`precos_padrao`, §4.17a), sem faixas por idioma e sem moeda estrangeira.
 
 ### 17.2 Demais contradições de `docs/12` §3 (por fase)
 
@@ -1569,6 +1597,7 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 | T-84 (N-52, parte B) | nenhuma tabela, coluna, política ou grant de tabela; `marcar_disponivel_para_liberar`, `liberar_job`, `reabrir_job`, internas `job_e_da_coordenadora`, `job_tem_servico_aberto`, `job_aguarda_documento_final`, gatilho `job_etapa_partes_disponivel`; `desfazer_aprovacao` redefinida (§3.2, §7); casos de permissão, `scripts/testes-banco/liberacao.sql`; migração `20261208180000` | a tela (PR C) chama as três funções, manda os dias parados quando o job está em stand by, trata `documento_final_pendente` no aviso e classifica as funções como gravação em `verComo.ts` |
 | T-85 (N-53, parte B) | nenhuma tabela, coluna, política ou grant de tabela; `informar_custo` e `limpar_custo_manual` (coordenação e financeiro; §3.2), internas `custo_origem` e `custo_da_parte_esta_pago`, gatilhos de `job_etapa_partes` (parte com custo pago não troca de executor, não se remove nem se reabre; parte com custo não se remove; troca de executor sem pagamento apaga o custo informado, §1.10 G), `custos_valida` com a conferência do fornecedor da origem; casos de permissão, `scripts/testes-banco/custos.sql`; migrações `20261209100000` e `20261209100100` | telas: T-85 C; pagamento: T-89 |
 | T-86 (N-54, parte B) | nenhuma tabela, coluna, política ou grant de tabela; `registrar_emissao`, `registrar_pendencia`, `resolver_pendencia`, `estornar_nota` e `anexar_pdf_nota` (§3.2), interna `faturamento_job`; casos de permissão, `scripts/testes-banco/faturamento.sql`; migrações `20261209110000` e `20261209120000` | telas: T-86 C (e T-87 C, listas); o botão "Estornar nota" fica na janela da T-88 |
+| T-123 (parte 1) | tabela `precos_padrao` (§4.17a) com a carga inicial (simples, juramentada e revisão em reais); caso de permissão, `scripts/testes-banco/precos-padrao.sql`; `src/domain/orcamento/precoPadrao.ts`, `src/lib/precosPadrao.ts`; migração `20261209200000` | a tela de Configurações edita; o formulário do orçamento sugere o preço por ela quando o cliente não tem preço do serviço; parte 2 (mínimo na juramentada em francês) depende da pergunta 2 |
 | T-87 (N-55, parte B) | nenhuma tabela, coluna, política ou grant de tabela; `registrar_recebimentos` e `estornar_recebimento` (§3.2); aviso `faturar` no recebimento (§3.3); casos de permissão, `scripts/testes-banco/recebimentos.sql`; `src/lib/financeiro.ts` (leitura por job); migrações `20261209150000` e `20261209160000` | telas: T-87 C (aba Financeiro, "Registrar pagamento", "Dar baixa", Arquivo); o botão "Estornar pagamento" fica na janela da T-88 |
 | T-89 (N-57, parte B) | nenhuma tabela, coluna, política ou grant de tabela; `registrar_pagamento_fornecedor` e `estornar_pagamento_fornecedor` (§3.2; só em reais); `custos_valida` recriada (o fornecedor da origem também ao ligar o custo ao pagamento, fecha o item 3 da revisão da T-85 B); casos de permissão, `scripts/testes-banco/pagamentos-fornecedores.sql`; migração `20261209180000` | telas: T-89 C; leitura em `src/lib/contasAPagar.ts` |
 | T-83 (N-51, parte A2) | enums `tipo_nota`, `pendencia_faturamento`; `documentos_fiscais`, `documento_fiscal_jobs`, `recebimentos`, `pendencias_faturamento`, `pagamentos_fornecedores`, `custos`, `metas_mensais` (§8); `jobs.comprovante_path`; buckets `notas` e `comprovantes-recebimento` (§13); internas `financeiro_job`, `financeiro_so_estorno`, `financeiro_confere_nota` e gatilhos de integridade; `src/domain/financeiro-leitura.ts` (com `cambio.ts` e `estorno.ts` da A1); casos de permissão, `scripts/testes-banco/financeiro.sql`, bloco `financeiro` dos dados de teste; migrações `20261208140000` e `20261208140100` | sem funções de gravação: T-85 a T-89 criam as suas (Plano §14 da spec); T-84 faz `desfazer_aprovacao` recusar job com lançamento em vigor ou custo pago |
