@@ -6,6 +6,7 @@
 //   semSucesso a chamada nunca pode terminar com sucesso (se terminar, a função gravou: o teste para)
 // Sem login e todos os não listados em `executam` precisam ser recusados (42501).
 
+import { PERFIS_DO_A_PAGAR } from '../../../src/domain/contasAPagar'
 import { PERFIS_DO_CUSTO } from '../../../src/domain/custos'
 import { PERFIS_DO_ESTORNO } from '../../../src/domain/estorno'
 import { PERFIS_DA_EMISSAO } from '../../../src/domain/faturamento'
@@ -540,6 +541,24 @@ export const FUNCOES = [
     executam: PERFIS_DO_RECEBIMENTO,
     semSucesso: true,
   },
+  // T-89 B: pagamento a fornecedor externo e estorno. Quem pode vem de PERFIS_DO_A_PAGAR (src/domain/contasAPagar.ts).
+  // Fornecedor ou pagamento zerados: quem pode passa da autorização e recebe "Fornecedor não encontrado." ou "Pagamento
+  // não encontrado." (P0001) antes de gravar; os demais recebem 42501 antes de qualquer leitura. Recusas e gravações
+  // ficam em scripts/testes-banco/pagamentos-fornecedores.sql.
+  {
+    funcao: 'registrar_pagamento_fornecedor',
+    migracao: '20261209180000_pagamentos_fornecedores_funcoes.sql',
+    args: { p_fornecedor_id: ZERO, p_data: '2000-01-03', p_custos: [{ parte_id: ZERO, valor: 1 }] },
+    executam: PERFIS_DO_A_PAGAR,
+    semSucesso: true,
+  },
+  {
+    funcao: 'estornar_pagamento_fornecedor',
+    migracao: '20261209180000_pagamentos_fornecedores_funcoes.sql',
+    args: { p_id: ZERO, p_motivo: 'teste de permissão' },
+    executam: PERFIS_DO_A_PAGAR,
+    semSucesso: true,
+  },
   // T-10 B: registro de falha. Qualquer pessoa ativa executa; a chamada de teste leva mensagem vazia: passa da
   // autorização e a função recusa o dado (P0001) antes de gravar. Sem login ou com acesso desativado: 42501.
   {
@@ -547,6 +566,23 @@ export const FUNCOES = [
     migracao: '20261209170000_erros_sistema.sql',
     args: { p_origem: 'tela', p_rota: '/teste-rls', p_mensagem: '' },
     executam: ['coordenacao', 'comercial', 'financeiro', 'executor'],
+    semSucesso: true,
+  },
+  // T-141: fila dos testes do CI. Só a coordenação (o login de teste) chama. A chamada de teste leva a identificação
+  // vazia: quem é da coordenação passa da autorização e a função recusa o dado (P0001) antes de gravar; os demais
+  // recebem 42501. Quem espera, entra e sai de verdade é testado em scripts/testes-banco/fila-ci.sql.
+  {
+    funcao: 'ci_fila_vez',
+    migracao: '20261209190000_fila_ci.sql',
+    args: { p_execucao: '' },
+    executam: C,
+    semSucesso: true,
+  },
+  {
+    funcao: 'ci_fila_sair',
+    migracao: '20261209190000_fila_ci.sql',
+    args: { p_execucao: '' },
+    executam: C,
     semSucesso: true,
   },
   {

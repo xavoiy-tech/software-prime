@@ -28,7 +28,7 @@ export function segredosDeTeste() {
       COPIA_DESTINO_CHAVE_SERVICO: `dst${aleatorio(20)}`,
     },
     envHomologacao: {
-      COPIA_BANCO_URL: `postgresql://postgres.${REF_HOMOLOGACAO}:Hml${aleatorio()}@aws-0-us-west-2.pooler.supabase.com:5432/postgres`,
+      COPIA_BANCO_URL: `postgresql://postgres.${REF_HOMOLOGACAO}:Hml${aleatorio()}@aws-0-us-east-1.pooler.supabase.com:5432/postgres`,
       SUPABASE_SERVICE_ROLE_KEY: `hml${aleatorio(20)}`,
     },
   }

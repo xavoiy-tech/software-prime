@@ -1,7 +1,7 @@
 -- Teste de comportamento da aprovação (T-63) contra a HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado (nem o número do job gasto).
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/aprovacao.sql
+--   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/aprovacao.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com a mensagem
 -- "FALHOU: ..."; se tudo passar, devolve uma linha "tudo certo".

@@ -1,7 +1,7 @@
 -- Teste de comportamento das funções do orçamento (T-52) contra a HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado (nem número gasto, nem cliente).
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/orcamento-funcoes.sql
+--   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/orcamento-funcoes.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com a
 -- mensagem "FALHOU: ..."; se tudo passar, devolve uma linha "tudo certo".
