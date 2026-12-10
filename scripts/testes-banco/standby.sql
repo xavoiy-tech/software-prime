@@ -5,7 +5,7 @@
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar) e um cliente da homologação (npm run dados-teste). Se algo
 -- estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo". Cria como dono do banco
--- orçamentos (R$, e US$ de valor zero, sem número: numero_legado "T73-…") e jobs, e confere: privilégios, perfis,
+-- orçamentos (R$, e de valor zero, sem número: numero_legado "T73-…") e jobs, e confere: privilégios, perfis,
 -- cada recusa, entrar/corrigir o motivo, sair no mesmo dia e com dias, prorrogar e depois sair, repetições, dois
 -- períodos no mesmo job, o que as partes e minhas_tarefas veem com o job parado, histórico e auditoria. O banco não
 -- conta dias úteis (a tela calcula): as datas daqui só precisam respeitar "andou pelo menos N dias".
@@ -110,7 +110,7 @@ declare
   v_e3 uuid := gen_random_uuid();  v_e4 uuid := gen_random_uuid();
   v_p0 uuid := gen_random_uuid();  v_p1 uuid := gen_random_uuid();  v_p2 uuid := gen_random_uuid();
   v_p3 uuid := gen_random_uuid();  v_p4 uuid := gen_random_uuid();
-  -- job B: US$ de valor zero, sem prazo de entrega nem do cliente
+  -- job B: de valor zero, sem prazo de entrega nem do cliente
   v_orcb uuid := gen_random_uuid();  v_opb uuid := gen_random_uuid();  v_itb uuid := gen_random_uuid();
   v_db uuid := gen_random_uuid();  v_jobb uuid := gen_random_uuid();  v_eb uuid := gen_random_uuid();
   v_pb uuid := gen_random_uuid();
@@ -160,12 +160,12 @@ begin
   -- 1. Dados (dono do banco; sem gastar número) ---------------------------------------------------------------------
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values (v_orc, 'T73-A-' || v_orc, v_cli, 'BRL');
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda, total_manual, dispensa_minimo)
-    values (v_orcb, 'T73-B-' || v_orcb, v_cli, 'USD', 0, true);
-  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op, v_orc, 'BRL', 1), (v_opb, v_orcb, 'USD', 1);
+    values (v_orcb, 'T73-B-' || v_orcb, v_cli, 'BRL', 0, true);
+  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op, v_orc, 'BRL', 1), (v_opb, v_orcb, 'BRL', 1);
   insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico)
-    values (v_it, v_op, 'BRL', 0, 'simples'), (v_itb, v_opb, 'USD', 0, 'simples');
+    values (v_it, v_op, 'BRL', 0, 'simples'), (v_itb, v_opb, 'BRL', 0, 'simples');
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario)
-    values (v_d, v_it, 'BRL', 0, 0.1), (v_db, v_itb, 'USD', 0, 0);
+    values (v_d, v_it, 'BRL', 0, 0.1), (v_db, v_itb, 'BRL', 0, 0);
   insert into public.jobs (id, orcamento_id, opcao_id, numero, prazo_tipo, prazo, prazo_hora, prazo_cliente)
     values (v_job, v_orc, v_op, 999731, 'fatal', v_hoje + 10, '18:00', v_hoje + 11);
   insert into public.jobs (id, orcamento_id, opcao_id, numero) values (v_jobb, v_orcb, v_opb, 999732);
@@ -416,7 +416,7 @@ begin
     concat_ws('|', v_hoje + 15, v_hoje + 19));
   perform public._t_igual('sem linha nova no histórico', public._t_historico(v_job), '3');
 
-  -- 9. Job sem prazo de entrega nem do cliente (US$, valor zero): data vazia continua vazia --------------------------------
+  -- 9. Job sem prazo de entrega nem do cliente (valor zero): data vazia continua vazia --------------------------------
   perform public._t_como('coordenacao');
   v_per := public.entrar_standby(v_jobb, 'sem prazo');
   reset role;

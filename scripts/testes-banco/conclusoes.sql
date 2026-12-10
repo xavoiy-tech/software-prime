@@ -87,7 +87,7 @@ declare
   v_e4 uuid := gen_random_uuid();
   v_p1 uuid := gen_random_uuid();  v_p2 uuid := gen_random_uuid();  v_p3 uuid := gen_random_uuid();
   v_p4 uuid := gen_random_uuid();
-  -- job B (US$, valor zero): PR JUR dividida sem arquivos (só total) → TRD de um colega interno
+  -- job B (valor zero): PR JUR dividida sem arquivos (só total) → TRD de um colega interno
   v_orcb uuid;  v_opb uuid;  v_ib uuid;  v_db uuid;
   v_jobb uuid := gen_random_uuid();
   v_b1 uuid := gen_random_uuid();  v_b2 uuid := gen_random_uuid();
@@ -132,12 +132,12 @@ begin
   v_orcb := gen_random_uuid();  v_opb := gen_random_uuid();  v_ib := gen_random_uuid();  v_db := gen_random_uuid();
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values (v_orc, 'T72-' || v_orc, v_cli, 'BRL');
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda, total_manual, dispensa_minimo)
-    values (v_orcb, 'T72-' || v_orcb, v_cli, 'USD', 0, true);
-  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op, v_orc, 'BRL', 1), (v_opb, v_orcb, 'USD', 1);
+    values (v_orcb, 'T72-' || v_orcb, v_cli, 'BRL', 0, true);
+  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op, v_orc, 'BRL', 1), (v_opb, v_orcb, 'BRL', 1);
   insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico) values
-    (v_i, v_op, 'BRL', 0, 'simples'), (v_ib, v_opb, 'USD', 0, 'juramentada');
+    (v_i, v_op, 'BRL', 0, 'simples'), (v_ib, v_opb, 'BRL', 0, 'juramentada');
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario) values
-    (v_d, v_i, 'BRL', 0, 0.12), (v_db, v_ib, 'USD', 0, 0);
+    (v_d, v_i, 'BRL', 0, 0.12), (v_db, v_ib, 'BRL', 0, 0);
   insert into public.orcamento_item_arquivos (id, item_id, ordem, nome, paginas, palavras) values
     (v_a1, v_i, 0, 'um.pdf', 1, 100), (v_a2, v_i, 1, 'dois.pdf', 2, 200),
     (v_b1, v_ib, 0, 'tres.pdf', 1, 100), (v_b2, v_ib, 1, 'quatro.pdf', 1, 100);

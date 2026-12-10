@@ -96,7 +96,7 @@ do $teste$
 declare
   v_exec uuid;  v_coord uuid;  v_com uuid;  v_fin uuid;  v_inativo uuid;  v_ext uuid;  v_cli uuid;
   v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
-  -- job A: tudo junto. job B: US$ de valor zero (stand by). job G: o executor de teste não tem parte.
+  -- job A: tudo junto. job B: de valor zero (stand by). job G: o executor de teste não tem parte.
   a record;  b record;  g record;  m record;
   v_trd uuid;  v_trd2 uuid := gen_random_uuid();  v_rev uuid;  v_fin_exec uuid;  v_removida uuid;  v_ext_p uuid;
   v_inativo_p uuid;  v_feita uuid;  v_sem uuid;  v_coord_p uuid;
@@ -148,7 +148,7 @@ begin
   v_sem := public._t_etapa(a.p_job, a.p_item, a.p_destino, 8, 'CERT', null);
   v_coord_p := public._t_etapa(a.p_job, a.p_item, a.p_destino, 9, 'FIN', v_coord);
 
-  select * into b from public._t_novo_job(999802, v_cli, 'USD');
+  select * into b from public._t_novo_job(999802, v_cli, 'BRL');
   v_b := public._t_etapa(b.p_job, b.p_item, b.p_destino, 1, 'TRD', v_exec);
   select etapa_id into v_eb from public.job_etapa_partes where id = v_b;
   select * into g from public._t_novo_job(999803, v_cli, 'BRL');
@@ -271,7 +271,7 @@ begin
     public.registrar_disponiveis(m.p_job, jsonb_build_array(public._t_item(v_m_rev)))::text, '1');
   reset role;
 
-  -- 7. Stand by: parado = 0; depois de encerrado avisa de novo (job em US$ de valor zero) --------------------------
+  -- 7. Stand by: parado = 0; depois de encerrado avisa de novo (job de valor zero) --------------------------
   v_itens := jsonb_build_array(public._t_item(v_b, '01'));
   -- Aviso antigo, ainda não lido, do mesmo serviço.
   insert into public.avisos (pessoa_id, tipo, job_id, dados, criado_em, criado_por) values
@@ -291,7 +291,7 @@ begin
   perform public._t_igual('repetida depois do stand by', public.registrar_disponiveis(b.p_job, v_itens)::text, '0');
   reset role;
   perform public._t_igual('um aviso novo', public._t_conta(b.p_job), '2');
-  perform public._t_igual('job em US$ de valor zero: aviso sem dinheiro',
+  perform public._t_igual('job de valor zero: aviso sem dinheiro',
     (select concat_ws('|', count(*), bool_and(valor is null and moeda is null and texto is null),
        bool_and((select string_agg(k, ',' order by k) from jsonb_object_keys(dados) k) = 'chaves,documentos,etapa'))
      from public.avisos where job_id = b.p_job and criado_por = v_coord), '1|t|t');

@@ -6,7 +6,7 @@
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco um cliente, dois fornecedores
 -- externos, uma regra de cobrança e jobs (partes concluídas ou não, apostilamento, intérpretes) e confere: privilégios,
 -- quem registra e estorna, cada recusa de registrar_pagamento_fornecedor (entrada, fornecedor, origem, valor informado à
--- mão, regra, cotação, outra moeda), tudo-ou-nada, pagamento de partes de dois jobs de uma vez, valor congelado, custo já
+-- mão, regra, cotação), tudo-ou-nada, pagamento de partes de dois jobs de uma vez, valor congelado, custo já
 -- pago, estorno (motivo, duplo, custos soltos), novo pagamento do mesmo custo, valor informado para o fornecedor anterior,
 -- fornecedor da origem ao ligar ao pagamento (custos_valida) e auditoria. Se algo estiver errado, o script para com
 -- "FALHOU: ..."; se tudo passar, devolve "tudo certo".
@@ -80,7 +80,7 @@ grant execute on function public._t_uid(text), public._t_como(text), public._t_e
 --   d6 sem cotação, TRD, parte p3 (executor B, concluída);
 --   d7 sem cotação, TRD, parte p4 (executor A, ainda aberta);
 --   d2 apostilamento sem etapa (A, R$ 80); d3 interpretação com pr1 (A, R$ 100) e pr2 (ninguém escolhido);
---   d4 sem etapa, cotado em euro (A, 50): só para a recusa de outra moeda.
+--   d4 sem etapa (A, 50).
 -- O job nasce sem "realizado" (pronto_em nulo). Devolve os ids.
 create function public._t_job(p_numero integer, p_cli uuid, p_consultor uuid, p_a uuid, p_b uuid)
 returns jsonb language plpgsql as $$
@@ -105,7 +105,7 @@ begin
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario, fornecedor_id, fornecedor_valor,
     fornecedor_moeda) values (v_d3, v_it, 'BRL', 2, 0.1, p_a, 100, 'BRL');
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario, fornecedor_id, fornecedor_valor,
-    fornecedor_moeda) values (v_d4, v_it, 'BRL', 3, 0.1, p_a, 50, 'EUR');
+    fornecedor_moeda) values (v_d4, v_it, 'BRL', 3, 0.1, p_a, 50, 'BRL');
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario)
     values (v_d5, v_it, 'BRL', 4, 0.1);
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario)
@@ -148,7 +148,7 @@ declare
   v_coord uuid;  v_fin uuid;  v_exec uuid;
   v_cli uuid := gen_random_uuid();
   v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
-  v_a uuid;  v_b uuid;  v_regra uuid;  v_regra_b uuid;  v_regra_usd uuid;
+  v_a uuid;  v_b uuid;  v_regra uuid;  v_regra_b uuid;
   v_j jsonb;  v_job uuid;  v_p1 uuid;  v_p2 uuid;  v_p3 uuid;  v_p4 uuid;
   v_d1 uuid;  v_d2 uuid;  v_d3 uuid;  v_d4 uuid;  v_pr1 uuid;  v_pr2 uuid;
   v_j2 jsonb;  v_job2 uuid;  v_p1b uuid;
@@ -184,8 +184,9 @@ begin
     values (v_a, 'REV', 'lauda', 30, 'BRL') returning id into v_regra;
   insert into public.regras_cobranca (pessoa_id, etapa_cod, unidade, valor, moeda)
     values (v_b, 'REV', 'lauda', 25, 'BRL') returning id into v_regra_b;
-  insert into public.regras_cobranca (pessoa_id, etapa_cod, unidade, valor, moeda)
-    values (v_a, 'TRD', 'lauda', 10, 'USD') returning id into v_regra_usd;
+  -- T-140: só reais; regra em outra moeda é recusada.
+  perform public._t_erra(format('insert into public.regras_cobranca (pessoa_id, etapa_cod, unidade, valor, moeda) '
+    'values (%L, ''TRD'', ''lauda'', 10, ''USD'')', v_a), 'regras_cobranca_somente_reais');
 
   v_j := public._t_job(v_n + 1, v_cli, v_coord, v_a, v_b);
   v_job := (v_j ->> 'job')::uuid;
@@ -265,8 +266,6 @@ begin
     'Sem regra nem cotação deste fornecedor com esse valor');
   perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('parte_id', v_p2, to_jsonb(90), gen_random_uuid()))),
     'não é do fornecedor da parte');
-  perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('parte_id', v_p2, to_jsonb(90), v_regra_usd))),
-    'Este custo não está em reais.');
   -- Serviço sem etapa e intérprete só depois de "realizado".
   perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('destino_id', v_d2, to_jsonb(80)))),
     'só se paga depois de marcado como realizado');
@@ -287,8 +286,6 @@ begin
     'Sem valor no orçamento');
   perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('destino_id', v_d2, to_jsonb(80), v_regra))),
     'vem do orçamento');
-  perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('destino_id', v_d4, to_jsonb(50)))),
-    'Este custo não está em reais.');
   reset role;
   -- Parte de etapa removida.
   update public.job_etapas set removida_em = now()

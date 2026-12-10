@@ -223,19 +223,17 @@ begin
   perform public._t_como('comercial');
   perform public._t_erra('select public.reservar_numero_orcamento(jsonb_build_object(''cliente_id'', ''' || (v_r3 ->> 'cliente_id') || '''))', 'Cliente não encontrado ou desativado');
 
-  -- T-139: cliente antigo em US$ reserva número e o orçamento nasce em real (a tabela e o mínimo em US$ não se aplicam)
+  -- T-140: só reais. O cliente não aceita outra moeda e o orçamento novo nasce em real.
   reset role;
-  update public.clientes set moeda = 'USD' where id = v_cli;
+  perform public._t_erra(format('update public.clientes set moeda = ''USD'' where id = %L', v_cli), 'clientes_somente_reais');
+  perform public._t_erra(format('update public.clientes set moeda = ''EUR'' where id = %L', v_cli), 'clientes_somente_reais');
   perform public._t_como('comercial');
   v_r4 := public.reservar_numero_orcamento(jsonb_build_object('cliente_id', v_cli));
   if (select moeda from public.orcamentos where id = (v_r4 ->> 'id')::uuid) <> 'BRL' then
-    raise exception 'FALHOU: orçamento novo de cliente em US$ deveria nascer em BRL';
-  end if;
-  if (select moeda from public.clientes where id = v_cli) <> 'USD' then
-    raise exception 'FALHOU: o cadastro do cliente não deve mudar de moeda';
+    raise exception 'FALHOU: orçamento novo deveria nascer em BRL';
   end if;
   reset role;
-  update public.clientes set moeda = 'BRL' where id = v_cli;
+  perform public._t_erra(format('update public.orcamentos set moeda = ''CAD'' where id = %L', (v_r4 ->> 'id')::uuid), 'orcamentos_somente_reais');
   perform public._t_como('comercial');
 
   -- 5. Solicitante novo ---------------------------------------------------------------------------------------------
