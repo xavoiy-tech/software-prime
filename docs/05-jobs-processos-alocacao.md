@@ -3,6 +3,8 @@
 ## Do orçamento ao job
 Quando o orçamento é aprovado, ele vira job: recebe número de job e uma lista de **processos** (etapas), gerada automaticamente por item a partir do serviço, da formatação e da entrega. O job começa em **ALC** (a alocar).
 
+**Trabalho sem cobrança (T-120).** É um job novo, ligado a um job original ativo (`job_original_id`; se o ponto de partida já é um trabalho sem cobrança, liga-se à raiz, nunca em cadeia), com o **mesmo número** dele, valor R$ 0,00 e etapas normais (`gerada`). Não usa a correção da T-76 (que abre etapas dentro do mesmo job). Entregue, vai ao Arquivo e nunca entra em "A faturar". Desfazer a aprovação do trabalho sem cobrança não devolve o número (é do original); desfazer a do job original é recusado enquanto houver trabalho sem cobrança ativo ligado a ele.
+
 ## Etapas padrão por tipo de serviço
 Regra do protótipo (`modeloIt` no código):
 - **Revisão**: REV, FIN.
