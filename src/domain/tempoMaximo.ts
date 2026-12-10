@@ -1,3 +1,5 @@
+import { pedidoPermitidoNoVerComo } from './verComo'
+
 // Tempo máximo de espera por pedido ao servidor (T-147, auditoria B-01) e leitura do erro de entrada (B-06).
 // Sem isso, um servidor travado deixava o botão de salvar "gravando" para sempre.
 
@@ -96,4 +98,21 @@ export function mensagemDeErroDoLogin(erro: unknown): string {
   if (status === 429) return MENSAGEM_LOGIN_MUITAS_TENTATIVAS
   if (status === 400 || status === 401 || status === 403 || status === 422) return MENSAGEM_LOGIN_INCORRETO
   return MENSAGEM_LOGIN_SEM_REDE
+}
+
+/** No máximo uma releitura das telas por minuto depois de gravação com tempo esgotado (servidor lento não vira ciclo). */
+export const INTERVALO_RELEITURA_MS = 60_000
+
+/**
+ * Gravação de verdade: o que o "Ver como" bloqueia (tabela, função que grava, Edge Function, envio de arquivo).
+ * Leitura (GET, `meus_avisos` e as outras funções de leitura, link assinado de arquivo) não conta.
+ */
+export function ehGravacao(p: { metodo: string; url: string; baseSupabase: string }): boolean {
+  return !pedidoPermitidoNoVerComo(p)
+}
+
+/** Relê as telas só se acabou de estourar uma gravação e a última releitura foi há um minuto ou mais. */
+export function deveReler(p: { gravacao: boolean; agora: number; ultimaReleitura: number | null }): boolean {
+  if (!p.gravacao) return false
+  return p.ultimaReleitura === null || p.agora - p.ultimaReleitura >= INTERVALO_RELEITURA_MS
 }

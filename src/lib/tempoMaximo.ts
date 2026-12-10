@@ -1,6 +1,8 @@
 import {
   CABECALHO_TEMPO_MAXIMO,
   CODIGO_TEMPO_ESGOTADO,
+  deveReler,
+  ehGravacao,
   ehPedidoDeLogin,
   MENSAGEM_TEMPO_ESGOTADO,
   tempoMaximoDoPedido,
@@ -14,11 +16,16 @@ export function comTempoMaximo(ms: number): Record<string, string> {
   return { [CABECALHO_TEMPO_MAXIMO]: String(Math.max(0, Math.floor(ms))) }
 }
 
-const METODOS_DE_LEITURA = new Set(['GET', 'HEAD', 'OPTIONS'])
+let ultimaReleitura: number | null = null
 const ouvintes = new Set<() => void>()
 
+/** Só para os testes: libera de novo a próxima releitura. */
+export function reiniciarIntervaloDeReleitura(): void {
+  ultimaReleitura = null
+}
+
 /**
- * Avisa quando uma GRAVAÇÃO estoura o tempo máximo: ela pode ter chegado ao banco sem resposta, então quem escuta
+ * Avisa quando uma GRAVAÇÃO de verdade estoura o tempo máximo (no máximo uma vez por minuto): ela pode ter chegado ao banco sem resposta, então quem escuta
  * (src/main.tsx) relê os dados na tela antes de a pessoa tentar de novo. Devolve a função que cancela a assinatura.
  */
 export function aoEstourarGravacao(cb: () => void): () => void {
@@ -77,7 +84,11 @@ export function criarFetchComTempoMaximo(baseSupabase: string, fetchReal: typeof
       if (!estourou) throw erro
       // Login e renovação da sessão: o corte tem de parecer queda de rede, senão a sessão é apagada (ver o domínio).
       if (ehPedidoDeLogin(url, baseSupabase)) throw new TypeError('Failed to fetch')
-      if (!METODOS_DE_LEITURA.has(metodo.toUpperCase())) for (const cb of ouvintes) cb()
+      const agora = Date.now()
+      if (deveReler({ gravacao: ehGravacao({ metodo, url, baseSupabase }), agora, ultimaReleitura })) {
+        ultimaReleitura = agora
+        for (const cb of ouvintes) cb()
+      }
       return respostaTempoEsgotado()
     } finally {
       clearTimeout(relogio)

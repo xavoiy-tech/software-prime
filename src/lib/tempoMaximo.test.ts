@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CODIGO_TEMPO_ESGOTADO, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
-import { aoEstourarGravacao, comTempoMaximo, criarFetchComTempoMaximo } from './tempoMaximo'
+import {
+  aoEstourarGravacao,
+  comTempoMaximo,
+  criarFetchComTempoMaximo,
+  reiniciarIntervaloDeReleitura,
+} from './tempoMaximo'
 
 const BASE = 'https://abc.supabase.co'
 
@@ -13,6 +18,7 @@ function fetchPendurado(): typeof fetch {
 }
 
 beforeEach(() => {
+  reiniciarIntervaloDeReleitura()
   vi.useFakeTimers()
 })
 afterEach(() => {
@@ -117,6 +123,35 @@ describe('fetch com tempo máximo', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     await gravacao
     expect(avisos).toHaveBeenCalledTimes(1)
+    parar()
+  })
+
+  it('função de leitura que estoura (ex.: os avisos do sino) não manda reler as telas', async () => {
+    const avisos = vi.fn()
+    const parar = aoEstourarGravacao(avisos)
+    const f = criarFetchComTempoMaximo(BASE, fetchPendurado())
+    const sino = f(`${BASE}/rest/v1/rpc/meus_avisos`, { method: 'POST' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await sino
+    expect(avisos).not.toHaveBeenCalled()
+    parar()
+  })
+
+  it('várias gravações estouradas: relê no máximo uma vez por minuto', async () => {
+    const avisos = vi.fn()
+    const parar = aoEstourarGravacao(avisos)
+    const f = criarFetchComTempoMaximo(BASE, fetchPendurado())
+    const estourar = async () => {
+      const p = f(`${BASE}/rest/v1/rpc/registrar_recebimentos`, { method: 'POST' })
+      await vi.advanceTimersByTimeAsync(30_000)
+      await p
+    }
+    await estourar()
+    await estourar()
+    expect(avisos).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(31_000)
+    await estourar()
+    expect(avisos).toHaveBeenCalledTimes(2)
     parar()
   })
 })

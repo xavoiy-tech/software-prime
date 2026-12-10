@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   CODIGO_TEMPO_ESGOTADO,
+  deveReler,
+  ehGravacao,
   ehPedidoDeLogin,
   ehTempoEsgotado,
+  INTERVALO_RELEITURA_MS,
   lerTempoDoCabecalho,
   MENSAGEM_LOGIN_INCORRETO,
   MENSAGEM_LOGIN_MUITAS_TENTATIVAS,
@@ -103,5 +106,30 @@ describe('mensagem do erro de entrada', () => {
 
   it('muitas tentativas seguidas tem frase própria', () => {
     expect(mensagemDeErroDoLogin({ status: 429 })).toBe(MENSAGEM_LOGIN_MUITAS_TENTATIVAS)
+  })
+})
+
+describe('quando reler as telas depois de um tempo esgotado', () => {
+  const pedido = (metodo: string, caminho: string) => ({ metodo, url: `${BASE}${caminho}`, baseSupabase: BASE })
+
+  it('só gravação de verdade conta', () => {
+    expect(ehGravacao(pedido('POST', '/rest/v1/rpc/registrar_recebimentos'))).toBe(true)
+    expect(ehGravacao(pedido('PATCH', '/rest/v1/clientes?id=eq.x'))).toBe(true)
+    expect(ehGravacao(pedido('POST', '/functions/v1/logins'))).toBe(true)
+    expect(ehGravacao(pedido('POST', '/storage/v1/object/modelos/a.docx'))).toBe(true)
+  })
+
+  it('leitura não conta, nem a função do sino', () => {
+    expect(ehGravacao(pedido('GET', '/rest/v1/clientes?select=id'))).toBe(false)
+    expect(ehGravacao(pedido('POST', '/rest/v1/rpc/meus_avisos'))).toBe(false)
+    expect(ehGravacao(pedido('POST', '/rest/v1/rpc/minhas_tarefas'))).toBe(false)
+    expect(ehGravacao(pedido('POST', '/storage/v1/object/sign/notas/b.pdf'))).toBe(false)
+  })
+
+  it('no máximo uma releitura por minuto', () => {
+    expect(deveReler({ gravacao: true, agora: 1000, ultimaReleitura: null })).toBe(true)
+    expect(deveReler({ gravacao: true, agora: 1000 + INTERVALO_RELEITURA_MS - 1, ultimaReleitura: 1000 })).toBe(false)
+    expect(deveReler({ gravacao: true, agora: 1000 + INTERVALO_RELEITURA_MS, ultimaReleitura: 1000 })).toBe(true)
+    expect(deveReler({ gravacao: false, agora: 1000, ultimaReleitura: null })).toBe(false)
   })
 })
