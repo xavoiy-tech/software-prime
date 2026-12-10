@@ -9,6 +9,7 @@ import {
   GERACOES,
   geracaoAtual,
   idDaGeracao,
+  idDaParcela,
   linhasNoTotal,
   sqlDoFinanceiro,
 } from './blocos/financeiro.mjs'
@@ -20,6 +21,7 @@ import {
   METAS,
   NOTAS,
   PAGAMENTOS,
+  PARCELAS,
   PENDENCIAS,
   RECEBIMENTOS,
 } from './fixtures/financeiro.mjs'
@@ -77,7 +79,20 @@ describe('fixture do financeiro', () => {
   })
 
   it('nada ligado aos logins de teste de permissão', () => {
-    expect(JSON.stringify({ NOTAS, RECEBIMENTOS, PENDENCIAS, PAGAMENTOS, CUSTOS })).not.toMatch(/rls/)
+    expect(JSON.stringify({ NOTAS, RECEBIMENTOS, PENDENCIAS, PAGAMENTOS, CUSTOS, PARCELAS })).not.toMatch(/rls/)
+  })
+
+  it('parcelas (T-83 B2): job liberado com cópia em 30/60/90, números 1..n, dias crescentes, soma = valor do job', () => {
+    for (const job of new Set(PARCELAS.map((p) => p.job))) {
+      const copia = COPIAS.find((c) => c.job === job)
+      expect(copia?.condicao, job).toBe('d306090')
+      expect(jobDaFixture(job)?.liberado_em, job).toBeTruthy()
+      const doJob = PARCELAS.filter((p) => p.job === job)
+      expect(doJob.map((p) => p.numero)).toEqual(doJob.map((_, i) => i + 1))
+      expect(doJob.map((p) => p.dias)).toEqual([30, 60, 90])
+      for (const p of doJob) expect(escala(p.valor, 2) > 0n).toBe(true)
+      expect(doJob.reduce((s, p) => s + escala(p.valor, 2), 0n)).toBe(escala(copia.valor, 2))
+    }
   })
 })
 
@@ -123,6 +138,14 @@ describe('sqlDoFinanceiro', () => {
     expect(caminhoDoComprovante('job-06')).toMatch(/^\d{4}\/[0-9a-f-]{36}\.png$/)
     expect(sql).toContain(caminhoDoPdf('nota-01'))
     expect(sql).toContain(caminhoDoComprovante('job-06'))
+  })
+
+  it('cópia com a condição trocada só onde a fixture pede; parcela só sem outra vigente', () => {
+    expect(sql.match(/jsonb_set\(public\.orcamento_copia/g)?.length).toBe(COPIAS.filter((c) => c.condicao).length)
+    expect(sql).toContain("'{orcamento,condicao_pagamento}', to_jsonb('d306090'::text)")
+    for (const p of PARCELAS) expect(sql).toContain(idDaParcela(p))
+    expect(sql.match(/insert into public\.job_parcelas/g)?.length).toBe(PARCELAS.length)
+    expect(sql).toContain('and substituida_em is null')
   })
 
   it('pessoa que falta: erro claro', () => {

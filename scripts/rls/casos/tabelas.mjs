@@ -370,6 +370,16 @@ export const TABELAS = [
     permiteInserir: CF,
     permiteAlterar: CF,
   }),
+  // T-83 B2: parcelas do job. Só se gravam por salvar_cobranca_job e registrar_emissao (congela na primeira nota): sem
+  // grant de insert/update para ninguém (42501). Financeiro do cliente: coordenação, comercial e financeiro leem; o
+  // executor não. A linha-testemunha vem do job-14 (30/60/90) do bloco "financeiro" dos dados de teste.
+  base('20261210110000_cobranca_parcelas.sql', {
+    tabela: 'job_parcelas',
+    colunaNula: 'valor',
+    leitura: CCF,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
+  }),
   // T-123: tabela padrão de preços. Coordenação, comercial e financeiro leem (o formulário do orçamento sugere o
   // preço); só a coordenação grava; executor e sem login não leem. A carga da migração garante a linha-alvo.
   base('20261209200000_precos_padrao.sql', {
