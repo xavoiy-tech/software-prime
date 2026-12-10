@@ -221,6 +221,7 @@ function Formulario({
     }
     setErrosPix(novosErrosPix)
     const precosAlterados = edicaoPrecos.conferir()
+    if (precosAlterados === null) setErroAoSalvar('Corrija os preços destacados na tabela de preços. Nada foi salvo.')
     if (Object.keys(novos).length > 0 || Object.keys(novosErrosPix).length > 0 || precosAlterados === null) return
 
     try {
@@ -242,21 +243,25 @@ function Formulario({
           return { pessoaId: p.id, chave: chavePixDe(p.id), tipo: tipoDoConsultor === '' ? null : tipoDoConsultor }
         }),
       )
+      setAlterados({})
+      setPixAlterados({})
       if (precosAlterados.length > 0) {
         try {
           await salvarPrecos.mutateAsync(precosAlterados)
         } catch (erro) {
-          setErroAoSalvar(mensagemDeErroPrecosPadrao(erro))
+          setErroAoSalvar(
+            `Os dados da empresa, as assinaturas e o Pix foram salvos. Os preços não: ${mensagemDeErroPrecosPadrao(erro)}`,
+          )
           return
         }
       }
-      setAlterados({})
-      setPixAlterados({})
       edicaoPrecos.limpar()
       avisar('Salvo')
     } catch (erro) {
       // Fica na tela até a próxima tentativa; o que foi gravado antes do erro já está salvo.
-      setErroAoSalvar(mensagemDeErroConfiguracao(erro))
+      setErroAoSalvar(
+        `Os preços não foram salvos. Parte dos dados da empresa pode não ter sido salva: ${mensagemDeErroConfiguracao(erro)}`,
+      )
     }
   }
 
@@ -271,7 +276,7 @@ function Formulario({
 
       {erroAoSalvar && (
         <p className="erro" role="alert">
-          Não foi possível salvar tudo: {erroAoSalvar}
+          {erroAoSalvar}
         </p>
       )}
 
