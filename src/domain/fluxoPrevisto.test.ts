@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { previstosEmProducao } from './contasAPagar'
+import { indicadoresAPagar, itensAPagar, previstosEmProducao } from './contasAPagar'
 import type { Custo } from './custos'
 import { criarCalendario } from './diasUteis'
 import type { Valor } from './dinheiro'
@@ -9,12 +9,15 @@ import {
   indicadoresDoFluxo,
   type JobParaOFluxo,
   type LancamentoPrevisto,
+  lerEntradas,
+  lerSaidas,
   montarFluxoPrevisto,
   type OrigemDaEntrada,
   type OrigemParaOFluxo,
   periodosDoFluxo,
   saidasPrevistas,
   textoDoPeriodo,
+  textoDosComProblema,
   textoDosSemData,
   textoDosSemValor,
 } from './fluxoPrevisto'
@@ -383,20 +386,95 @@ describe('entradasPrevistas: antecipado, zero, stand by, inativo', () => {
     expect(entradasPrevistas([job({ total: reais(0), liberadoEm: '2026-12-01' })], HOJE, cal)).toEqual([])
   })
 
-  it('stand by e job inativo: fora da conta', () => {
-    expect(entradasPrevistas([job({ emStandBy: true })], HOJE, cal)).toEqual([])
-    expect(entradasPrevistas([liberadoComNota('2026-12-18', { emStandBy: true })], HOJE, cal)).toEqual([])
+  it('job inativo: fora da conta', () => {
     expect(entradasPrevistas([job({ ativo: false })], HOJE, cal)).toEqual([])
+  })
+
+  it('stand by tira só a previsão de job em produção; o que já é devido continua', () => {
+    expect(entradasPrevistas([job({ emStandBy: true })], HOJE, cal)).toEqual([])
+    expect(entradasPrevistas([job({ emStandBy: true, condicao: COND_30_60 })], HOJE, cal)).toEqual([])
+    // nota emitida, trabalho entregue sem nota e antecipado ainda não pago continuam no fluxo
+    const cobrada = entradasPrevistas([liberadoComNota('2026-12-18', { emStandBy: true })], HOJE, cal)
+    expect(valores(cobrada)).toEqual([100000])
+    const aFaturar = entradasPrevistas([job({ liberadoEm: '2026-12-01', emStandBy: true })], HOJE, cal)
+    expect(valores(aFaturar)).toEqual([100000])
+    const antecipado = entradasPrevistas(
+      [
+        job({
+          condicao: { modo: 'antecipado', dias: null, foraOMes: false },
+          aprovadoEm: '2026-12-14',
+          emStandBy: true,
+        }),
+      ],
+      HOJE,
+      cal,
+    )
+    expect(antecipado).toHaveLength(1)
+    expect(antecipado[0]).toMatchObject({ data: '2026-12-14', valor: 100000, confirmado: true })
+  })
+
+  it('"A faturar" já vencida não entra em "Atrasado": vai para o primeiro dia útil de hoje em diante, confirmada', () => {
+    // liberado em 01/10: +30 = 31/10 (sábado) -> 03/11 (Finados é feriado, segunda 02/11) -> antes de hoje
+    const [e] = entradasPrevistas([job({ liberadoEm: '2026-10-01' })], HOJE, cal)
+    expect(e).toMatchObject({ data: HOJE, valor: 100000, confirmado: true })
+    expect((e.origem as OrigemDaEntrada).fase).toBe('a-faturar')
+    const fluxo = periodosDoFluxo({
+      lancamentos: [e],
+      hoje: HOJE,
+      visao: 'semana',
+      horizonte: 4,
+      incluirPrevisoes: false,
+    })
+    expect(fluxo.atrasado.entradas).toBe(0)
+    expect(fluxo.periodos[0].entradas).toBe(100000)
+  })
+
+  it('"A faturar" vencida com hoje em fim de semana vai à segunda; a que ainda vai vencer não muda', () => {
+    expect(entradasPrevistas([job({ liberadoEm: '2026-10-01' })], '2026-12-12', cal)[0].data).toBe('2026-12-14')
+    expect(entradasPrevistas([job({ liberadoEm: '2026-12-01' })], HOJE, cal)[0].data).toBe('2026-12-31')
+  })
+
+  it('30/60: a 1ª parcela cobrada e vencida fica em "Atrasado"; a 2ª, a faturar e vencida, vai para hoje', () => {
+    const ls = entradasPrevistas(
+      [
+        job({
+          condicao: COND_30_60,
+          liberadoEm: '2026-09-01',
+          notaId: 'n1',
+          notas: [{ id: 'n1', parcelaNumero: 1, emissao: '2026-09-02', vencimento: null }],
+        }),
+      ],
+      HOJE,
+      cal,
+    )
+    expect(datas(ls)).toEqual(['2026-10-01', HOJE])
+    expect(ls.map((l) => (l.origem as OrigemDaEntrada).fase)).toEqual(['cobrada', 'a-faturar'])
+  })
+
+  it('previsão manual numa parcela já cobrada: vale a manual (como em previsaoRecebimento)', () => {
+    const [e] = entradasPrevistas([liberadoComNota('2026-12-04', { previsaoManual: '2026-12-22' })], HOJE, cal)
+    expect(e.data).toBe('2026-12-22')
+    expect((e.origem as OrigemDaEntrada).fase).toBe('cobrada')
   })
 
   it('totalmente pago: nada a prever', () => {
     expect(entradasPrevistas([liberadoComNota('2026-12-18', { pagamentos: [reais(100000)] })], HOJE, cal)).toEqual([])
   })
 
-  it('outra moeda é erro, nunca somada em silêncio', () => {
-    expect(() =>
-      entradasPrevistas([job({ total: { centavos: 100, moeda: 'USD' } as unknown as Valor })], HOJE, cal),
-    ).toThrow()
+  it('job com dado ruim (outra moeda, data inexistente) é ignorado e contado; os outros seguem', () => {
+    const usd = job({ id: 'ruim1', total: { centavos: 100, moeda: 'USD' } as unknown as Valor })
+    const dataRuim = job({ id: 'ruim2', prazo: '2026-02-30' })
+    const valorRuim = job({ id: 'ruim3', total: { centavos: 10.5, moeda: 'BRL' } })
+    const bom = liberadoComNota('2026-12-18', { id: 'bom' })
+    const lido = lerEntradas([usd, bom, dataRuim, valorRuim], HOJE, cal)
+    expect(lido.comProblema).toEqual([
+      { jobId: 'ruim1', chave: null },
+      { jobId: 'ruim2', chave: null },
+      { jobId: 'ruim3', chave: null },
+    ])
+    expect(valores(lido.lancamentos)).toEqual([100000])
+    expect(() => entradasPrevistas([usd, bom], HOJE, cal)).not.toThrow()
+    expect(valores(entradasPrevistas([usd, bom], HOJE, cal))).toEqual([100000])
   })
 
   it('hoje inválido é erro', () => {
@@ -557,19 +635,47 @@ describe('saidasPrevistas', () => {
     expect(soma(previstas)).toBe(previstosEmProducao(origens).reduce((t, v) => t + v.centavos, 0))
   })
 
-  it('outra moeda é erro', () => {
-    expect(() =>
-      saidasPrevistas(
-        [
-          origem({
-            concluidaEm: '2026-11-30',
-            custo: { tipo: 'valor', valor: { centavos: 100, moeda: 'USD' } as unknown as Valor, origem: 'regra' },
-          }),
-        ],
-        HOJE,
-        cal,
-      ),
-    ).toThrow()
+  it('trabalho com dado ruim (outra moeda, data inexistente) é ignorado e contado; os outros seguem', () => {
+    const usd = origem({
+      chave: 'ruim1',
+      jobId: 'jr1',
+      concluidaEm: '2026-11-30',
+      custo: { tipo: 'valor', valor: { centavos: 100, moeda: 'USD' } as unknown as Valor, origem: 'regra' },
+    })
+    const dataRuim = origem({ chave: 'ruim2', jobId: 'jr2', prazoDaParte: '2026-02-30' })
+    const bom = origem({ chave: 'bom', concluidaEm: '2026-11-30' })
+    const lido = lerSaidas([usd, bom, dataRuim], HOJE, cal)
+    expect(lido.comProblema).toEqual([
+      { jobId: 'jr1', chave: 'ruim1' },
+      { jobId: 'jr2', chave: 'ruim2' },
+    ])
+    expect(valores(lido.lancamentos)).toEqual([50000])
+    expect(valores(saidasPrevistas([usd, bom], HOJE, cal))).toEqual([50000])
+  })
+
+  it('"Atrasado" das saídas é igual ao "Vencido" das contas a pagar, e o confirmado ao "A pagar"', () => {
+    const origens = [
+      origem({ chave: 'a', concluidaEm: '2026-10-20' }), // vence 19/11: vencido
+      origem({ chave: 'b', concluidaEm: '2026-10-25', custo: { tipo: 'valor', valor: reais(7000), origem: 'manual' } }), // 24/11
+      origem({ chave: 'c', concluidaEm: '2026-11-30' }), // 30/12: a vencer
+      origem({ chave: 'd', concluidaEm: '2026-11-10', quandoPagar: { modo: 'dias', dias: 30 } }), // 10/12: hoje, ainda não venceu
+      origem({ chave: 'e', prazoDaParte: '2026-09-01' }), // previsão antiga: vai para hoje, não é vencido
+      origem({ chave: 'f', concluidaEm: '2026-10-20', custo: SEM_VALOR }),
+    ]
+    const itens = itensAPagar(origens, cal)
+    const indicadores = indicadoresAPagar(itens, previstosEmProducao(origens), HOJE)
+    const saidas = saidasPrevistas(origens, HOJE, cal)
+    const fluxo = periodosDoFluxo({
+      lancamentos: saidas,
+      hoje: HOJE,
+      visao: 'mes',
+      horizonte: 3,
+      incluirPrevisoes: true,
+    })
+    expect(indicadores.vencido).toBe(57000)
+    expect(fluxo.atrasado.saidas).toBe(indicadores.vencido)
+    expect(soma(saidas.filter((l) => l.confirmado))).toBe(indicadores.aPagar)
+    expect(soma(saidas.filter((l) => !l.confirmado))).toBe(indicadores.previsto)
   })
 })
 
@@ -854,6 +960,30 @@ describe('montarFluxoPrevisto', () => {
     expect(f.semValorCalculado).toBe(1)
     expect(f.indicadores.aReceber).toBe(100000) // só a nota de 18/12; a previsão de 14/01 está fora dos 30 dias
     expect(f.indicadores.aPagar).toBe(50000)
+  })
+
+  it('um job com dado ruim não derruba a seção: é ignorado e contado', () => {
+    const f = montarFluxoPrevisto({
+      jobs: [
+        liberadoComNota('2026-12-18'),
+        job({ id: 'ruim', total: { centavos: 100, moeda: 'USD' } as unknown as Valor }),
+      ],
+      origens: [
+        origem({ concluidaEm: '2026-11-30' }),
+        origem({ chave: 'x', jobId: 'ruim', prazoDaParte: '2026-02-30' }),
+        origem({ chave: 'y', jobId: 'outro-ruim', concluidaEm: 'ontem' }),
+      ],
+      hoje: HOJE,
+      calendario: cal,
+      visao: 'semana',
+      horizonte: 4,
+      incluirPrevisoes: true,
+    })
+    expect(f.comProblema).toEqual(['outro-ruim', 'ruim'])
+    expect(f.total).toEqual({ entradas: 100000, saidas: 50000, saldo: 50000 })
+    expect(textoDosComProblema(f.comProblema.length)).toBe('2 jobs com dado inválido, fora do fluxo')
+    expect(textoDosComProblema(1)).toBe('1 job com dado inválido, fora do fluxo')
+    expect(textoDosComProblema(0)).toBeNull()
   })
 
   it('os horizontes oferecidos e o padrão', () => {

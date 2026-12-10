@@ -16,9 +16,21 @@
  * - P-92-04: previsão manual em job com parcelas vale para a próxima parcela em aberto.
  * - P-92-05: parte de fornecedor ainda aberta vence no prazo da parte (ou do job) mais o "quando pagar".
  * - P-92-06: parcela sem nota conta da entrega; com base "nota" e sem nota, fica sem data.
- * - P-92-07: job em stand by fica fora das previsões.
+ * - P-92-07: job em stand by fica fora das previsões (ver P-92-13 para o que continua).
  * - P-92-08: custo "a informar", equipe interna e o que já foi pago ficam fora.
  * - P-92-10: impostos e despesas fixas não entram.
+ * Decisões extras do executor (revisão do PR #163, D3), para virarem perguntas abertas na spec:
+ * - P-92-11: previsão (job em produção, parte aberta de fornecedor) que cairia antes de hoje vai para o primeiro dia útil
+ *   de hoje em diante, em vez de inflar o "Atrasado" (job em produção não está vencido em lista nenhuma).
+ * - P-92-12: cliente antecipado com saldo conta como confirmado (a data é a da aprovação, não depende da entrega).
+ * - P-92-13: stand by tira do fluxo só as previsões de job em produção e as partes abertas de fornecedor. Continuam: o
+ *   antecipado que ainda não pagou, as parcelas cobradas ou a faturar e os custos já concluídos a pagar (as listas
+ *   atuais não escondem job em stand by).
+ * - P-92-14: parcela "A faturar" (liberada, sem nota) já vencida não vai para "Atrasado" (a Prime ainda não emitiu a
+ *   nota): conta como previsão de data e vai para o primeiro dia útil de hoje em diante. Continua confirmada (trabalho
+ *   já entregue), então o botão "incluir jobs em produção" não a esconde.
+ * - P-92-15: job ou trabalho com dado ruim (valor ou moeda inesperados, data inexistente) é ignorado e contado à parte
+ *   (`comProblema`); nunca derruba a seção inteira.
  */
 
 import { mesDe, nomeDoMes, segundaDaSemana, somarMeses, ultimoDiaDoMes } from './calendario'
@@ -122,8 +134,9 @@ function paraDiaUtil(data: DataISO, cal: Calendario): DataISO {
 }
 
 /**
- * Provisório P-92-03: previsão (não confirmada) nunca cai antes de hoje. Job ainda em produção não deve nada vencido;
- * a previsão atrasada vai para o primeiro dia útil de hoje em diante, em vez de inflar o "Atrasado".
+ * Provisório P-92-11 (vale para P-92-03, P-92-05 e, na parcela a faturar, P-92-14): data que não é de nota emitida nunca
+ * cai antes de hoje. Job ainda em produção (ou sem nota) não deve nada vencido; a data atrasada vai para o primeiro dia
+ * útil de hoje em diante, em vez de inflar o "Atrasado", que assim bate com os "Vencidos" das listas.
  */
 function previsaoDeHojeEmDiante(data: DataISO | null, hoje: DataISO, cal: Calendario): DataISO | null {
   if (data === null) return null
@@ -141,7 +154,7 @@ export interface JobParaOFluxo extends JobDoReceber {
   prazo: DataISO | null
   /** Previsão de recebimento informada à mão (`jobs.previsao_recebimento`, T-49). */
   previsaoManual: DataISO | null
-  /** Provisório P-92-07: job em stand by não entra na conta. */
+  /** Provisório P-92-13: job em stand by perde só as previsões de job em produção. */
   emStandBy: boolean
 }
 
@@ -180,7 +193,13 @@ function notaDaParcela(job: JobParaOFluxo, numero: number): string | null {
 }
 
 function entradasDoJob(job: JobParaOFluxo, hoje: DataISO, cal: Calendario): LancamentoPrevisto[] {
-  if (!job.ativo || job.emStandBy || job.total.centavos <= 0) return []
+  const lancamentos = entradasDoJobSemStandBy(job, hoje, cal)
+  // Provisório P-92-13: stand by tira só a previsão de job em produção; o resto continua devido.
+  return job.emStandBy ? lancamentos.filter((l) => (l.origem as OrigemDaEntrada).fase !== 'em-producao') : lancamentos
+}
+
+function entradasDoJobSemStandBy(job: JobParaOFluxo, hoje: DataISO, cal: Calendario): LancamentoPrevisto[] {
+  if (!job.ativo || job.total.centavos <= 0) return []
   somaEmReais([job.total]) // só reais (T-140): outra moeda é erro, nunca é somada em silêncio
   const base = { sentido: 'entrada' as const }
   const origemBase = { tipo: 'cliente' as const, jobId: job.id, clienteId: job.clienteId }
@@ -206,7 +225,7 @@ function entradasDoJob(job: JobParaOFluxo, hoje: DataISO, cal: Calendario): Lanc
         ...base,
         data: data === null ? null : paraDiaUtil(data, cal),
         valor: saldo,
-        confirmado: true,
+        confirmado: true, // Provisório P-92-12
         origem: { ...origemBase, fase: 'antecipado', notaId: job.notaId, parcelaNumero: null, totalDeParcelas: 1 },
       },
     ]
@@ -256,7 +275,8 @@ function entradasDoJob(job: JobParaOFluxo, hoje: DataISO, cal: Calendario): Lanc
         cal,
       )
     }
-    if (!confirmado) data = previsaoDeHojeEmDiante(data, hoje, cal)
+    // Provisório P-92-11 e P-92-14: o que ainda não tem nota não fica em "Atrasado".
+    if (fase !== 'cobrada') data = previsaoDeHojeEmDiante(data, hoje, cal)
 
     return {
       ...base,
@@ -278,11 +298,12 @@ function entradasDoJob(job: JobParaOFluxo, hoje: DataISO, cal: Calendario): Lanc
  * R3 e R10. O que falta receber dos clientes, uma linha por parcela com saldo (parcela única = uma linha).
  * - Cobrada (nota emitida, ou cliente "sem emissão" liberado): o vencimento de `parcelasComVencimento`, o mesmo das listas
  *   "A receber" e "Vencidos".
- * - Liberada e ainda sem nota ("A faturar"): entrega + dias da parcela (P-92-06); base "nota" sem nota = sem data.
+ * - Liberada e ainda sem nota ("A faturar"): entrega + dias da parcela (P-92-06); base "nota" sem nota = sem data. Já
+ *   vencida, vai para o primeiro dia útil de hoje em diante, nunca para "Atrasado" (P-92-14).
  * - Job ainda em produção: prazo do job + dias da parcela (sem prazo, de hoje), marcada como previsão (P-92-03).
  * - Cliente antecipado com saldo: a data da aprovação (a que já passou cai em "Atrasado").
  * - Previsão manual do job: vale para a próxima parcela em aberto (P-92-04), em dia útil.
- * Fica de fora: job inativo, em stand by (P-92-07), sem cobrança (valor zero, P-43) e o que já foi pago. O pago abate
+ * Fica de fora: job inativo, a previsão de job em stand by (P-92-13), sem cobrança (valor zero, P-43) e o que já foi pago. O pago abate
  * as parcelas na ordem (P-12); o recebimento estornado já não vem em `pagamentos`, então a parcela volta a ser prevista.
  */
 export function entradasPrevistas(
@@ -290,8 +311,37 @@ export function entradasPrevistas(
   hoje: DataISO,
   cal: Calendario,
 ): LancamentoPrevisto[] {
+  return lerEntradas(jobs, hoje, cal).lancamentos
+}
+
+/** Um job (ou trabalho de fornecedor) que não pôde ser lido: fica fora do fluxo e é contado (P-92-15). */
+export interface ItemComProblema {
+  jobId: string
+  /** `OrigemParaOFluxo.chave` do trabalho; nulo quando o problema é do job inteiro (entradas). */
+  chave: string | null
+}
+
+/**
+ * `entradasPrevistas` com o aviso do que não foi lido. Provisório P-92-15: job com dado ruim (moeda ou valor inesperados,
+ * data inexistente) é ignorado inteiro e vai para `comProblema`; os demais seguem. `hoje` inválido continua sendo erro
+ * (é de quem chama, não do job).
+ */
+export function lerEntradas(
+  jobs: readonly JobParaOFluxo[],
+  hoje: DataISO,
+  cal: Calendario,
+): { lancamentos: LancamentoPrevisto[]; comProblema: ItemComProblema[] } {
   validarData(hoje)
-  return jobs.flatMap((job) => entradasDoJob(job, hoje, cal))
+  const lancamentos: LancamentoPrevisto[] = []
+  const comProblema: ItemComProblema[] = []
+  for (const job of jobs) {
+    try {
+      lancamentos.push(...entradasDoJob(job, hoje, cal))
+    } catch {
+      comProblema.push({ jobId: job.id, chave: null })
+    }
+  }
+  return { lancamentos, comProblema }
 }
 
 // ---------------------------------------------------------------------------
@@ -309,7 +359,7 @@ export interface OrigemParaOFluxo extends OrigemAPagar {
   prazoDaParte: DataISO | null
   /** Prazo do job, a segunda opção para a data prevista de conclusão. */
   prazoDoJob: DataISO | null
-  /** Provisório P-92-07: parte aberta de job em stand by fica fora da previsão. */
+  /** Provisório P-92-13: parte aberta de job em stand by fica fora da previsão (o concluído continua devido). */
   emStandBy: boolean
 }
 
@@ -339,29 +389,56 @@ function saidaDe(o: OrigemParaOFluxo, data: DataISO | null, valor: Centavos, con
  *   produção)"): prazo da parte, senão o do job, mais o "quando pagar" do fornecedor (`vencimentoFornecedor`); sem
  *   nenhum prazo, sem data (P-92-05). Marcada como previsão.
  * Fica de fora o concluído sem valor calculado (`semValorCalculado`, que a tela só conta), a equipe interna (sem custo) e
- * a parte aberta de job em stand by (P-92-07). O concluído em job em stand by continua devido ao fornecedor.
+ * a parte aberta de job em stand by (P-92-13). O concluído em job em stand by continua devido ao fornecedor.
  */
 export function saidasPrevistas(
   origens: readonly OrigemParaOFluxo[],
   hoje: DataISO,
   cal: Calendario,
 ): LancamentoPrevisto[] {
+  return lerSaidas(origens, hoje, cal).lancamentos
+}
+
+/** Parte aberta de job em produção, com valor: a previsão (a mesma conta de `previstosEmProducao`). */
+function saidaAberta(o: OrigemParaOFluxo, hoje: DataISO, cal: Calendario): LancamentoPrevisto[] {
+  const { concluidaEm, jobEmProducao, custo } = o
+  if (concluidaEm !== null || !jobEmProducao || o.emStandBy) return []
+  if (custo.tipo !== 'valor' || custo.origem === 'pago') return []
+  const valor = somaEmReais([custo.valor])
+  if (valor <= 0) return []
+  const dataPrevista = o.prazoDaParte ?? o.prazoDoJob
+  const vencimento =
+    dataPrevista === null ? null : vencimentoFornecedor(dataPrevista, o.quandoPagar.modo, o.quandoPagar.dias, cal)
+  return [saidaDe(o, previsaoDeHojeEmDiante(vencimento, hoje, cal), valor, false)]
+}
+
+/**
+ * `saidasPrevistas` com o aviso do que não foi lido. Provisório P-92-15: trabalho com dado ruim (moeda ou valor
+ * inesperados, data inexistente) é ignorado e vai para `comProblema`; os demais seguem. Primeiro vêm os concluídos, depois
+ * as previsões.
+ */
+export function lerSaidas(
+  origens: readonly OrigemParaOFluxo[],
+  hoje: DataISO,
+  cal: Calendario,
+): { lancamentos: LancamentoPrevisto[]; comProblema: ItemComProblema[] } {
   validarData(hoje)
-  const concluidas = itensAPagar(origens, cal).map((i: ItemAPagar<OrigemParaOFluxo>) =>
-    saidaDe(i, i.vencimento, somaEmReais([i.valor]), true),
-  )
-  const abertas = origens.flatMap((o): LancamentoPrevisto[] => {
-    const { concluidaEm, jobEmProducao, custo } = o
-    if (concluidaEm !== null || !jobEmProducao || o.emStandBy) return []
-    if (custo.tipo !== 'valor' || custo.origem === 'pago') return []
-    const valor = somaEmReais([custo.valor])
-    if (valor <= 0) return []
-    const dataPrevista = o.prazoDaParte ?? o.prazoDoJob
-    const vencimento =
-      dataPrevista === null ? null : vencimentoFornecedor(dataPrevista, o.quandoPagar.modo, o.quandoPagar.dias, cal)
-    return [saidaDe(o, previsaoDeHojeEmDiante(vencimento, hoje, cal), valor, false)]
-  })
-  return [...concluidas, ...abertas]
+  const concluidas: LancamentoPrevisto[] = []
+  const abertas: LancamentoPrevisto[] = []
+  const comProblema: ItemComProblema[] = []
+  for (const o of origens) {
+    try {
+      const doTrabalho = itensAPagar([o], cal).map((i: ItemAPagar<OrigemParaOFluxo>) =>
+        saidaDe(i, i.vencimento, somaEmReais([i.valor]), true),
+      )
+      const previstas = saidaAberta(o, hoje, cal)
+      concluidas.push(...doTrabalho)
+      abertas.push(...previstas)
+    } catch {
+      comProblema.push({ jobId: o.jobId, chave: o.chave })
+    }
+  }
+  return { lancamentos: [...concluidas, ...abertas], comProblema }
 }
 
 /** R7. Quantos trabalhos concluídos ainda não têm valor calculado: não entram no fluxo, só no aviso. */
@@ -624,6 +701,12 @@ export function textoDosSemValor(quantidade: number): string | null {
   return `${quantidade} ${quantidade === 1 ? 'trabalho concluído sem valor calculado, fora' : 'trabalhos concluídos sem valor calculado, fora'} do fluxo`
 }
 
+/** P-92-15. "1 job com dado inválido, fora do fluxo"; nenhum = nulo. */
+export function textoDosComProblema(quantidade: number): string | null {
+  if (quantidade <= 0) return null
+  return `${quantidade} ${quantidade === 1 ? 'job com dado inválido, fora' : 'jobs com dado inválido, fora'} do fluxo`
+}
+
 /**
  * Tudo junto, na ordem da tela: entradas, saídas, períodos e o aviso do que ficou de fora. É a função que a leitura
  * (parte B) chama, só com o que leu do banco.
@@ -644,11 +727,15 @@ export function montarFluxoPrevisto({
   visao: VisaoDoFluxo
   horizonte: number
   incluirPrevisoes: boolean
-}): FluxoPrevisto & { semValorCalculado: number; indicadores: IndicadoresDoFluxo } {
-  const lancamentos = [...entradasPrevistas(jobs, hoje, calendario), ...saidasPrevistas(origens, hoje, calendario)]
+}): FluxoPrevisto & { semValorCalculado: number; comProblema: string[]; indicadores: IndicadoresDoFluxo } {
+  const entradas = lerEntradas(jobs, hoje, calendario)
+  const saidas = lerSaidas(origens, hoje, calendario)
+  const lancamentos = [...entradas.lancamentos, ...saidas.lancamentos]
   return {
     ...periodosDoFluxo({ lancamentos, hoje, visao, horizonte, incluirPrevisoes }),
     semValorCalculado: contarSemValorCalculado(origens),
+    // Provisório P-92-15: os jobs ignorados por dado ruim, sem repetir (as entradas e as saídas podem ser do mesmo job).
+    comProblema: [...new Set([...entradas.comProblema, ...saidas.comProblema].map((x) => x.jobId))].sort(),
     indicadores: indicadoresDoFluxo({ lancamentos, hoje, incluirPrevisoes }),
   }
 }
