@@ -59,10 +59,7 @@ function contexto(extra: Partial<ContextoDoCalculo> = {}): ContextoDoCalculo {
       padraoReconhecimento: 1200,
       acrescimoCartorioPct: 0,
       acrescimoCotacaoPct: 3000,
-      taxasArquivo: [
-        { idioma: 'en', moeda: 'BRL', valor: 1000 },
-        { idioma: 'en', moeda: 'USD', valor: 700 },
-      ],
+      taxasArquivo: [{ idioma: 'en', valor: 1000 }],
     },
     cliente: { nome: 'Maria', tipo: 'pf', moeda: 'BRL', valorMinimo: null, solicitantes: [] },
     temJob: false,
@@ -102,36 +99,6 @@ describe('cálculo do orçamento na tela', () => {
     expect(zerado.status).toBe('A completar')
   })
 
-  it('orçamento em US$ com cotação em R$ sem valor ao cliente: nada é somado entre moedas', () => {
-    const it = bloco('simples', 'ja', 'pt', {
-      destinos: [
-        {
-          id: novoId(),
-          idioma: 'pt',
-          preco: null,
-          precoVideo: null,
-          precoLegendaMinuto: null,
-          cotacao: {
-            fornecedorId: null,
-            fornecedorValor: 50000,
-            fornecedorMoeda: 'BRL',
-            fornecedorPrazoDu: 5,
-            acrescimoPct: null,
-            valorClienteManual: null,
-            estimada: false,
-            interpretes: [],
-          },
-        },
-      ],
-    })
-    const c = calcularOrcamento(estado([it], { moeda: 'USD' }), contexto())
-    expect(c.erro).toBeNull()
-    expect(c.subtotais[0].total).toBe(0)
-    expect(c.valores.valorAoClienteDaCotacao(0, 0)).toBeNull()
-    expect(c.totaisPorOpcao).toEqual([0])
-    expect(c.status).not.toBe('Pronto para envio')
-  })
-
   it('opções: um total por opção e o total do orçamento é o menor', () => {
     const barata = comPreco(bloco('simples', 'pt', 'en'), 1000)
     const cara = comPreco(bloco('certificada', 'pt', 'en'), 3000)
@@ -149,16 +116,16 @@ describe('cálculo do orçamento na tela', () => {
     expect(com.totaisPorOpcao).toEqual(sem.totaisPorOpcao)
   })
 
-  it('mínimo do cliente vale na mesma moeda e não em outra', () => {
+  it('mínimo do cliente vale quando o total fica abaixo dele', () => {
     const it = comPreco(bloco('simples', 'pt', 'en'), 1000)
-    const cli = (moeda: 'BRL' | 'USD') => ({
-      cliente: { nome: 'Maria', tipo: 'pf' as const, moeda, valorMinimo: 1_000_000, solicitantes: [] },
-    })
-    const mesma = calcularOrcamento(estado([it]), contexto(cli('BRL')))
-    expect(total(mesma)).toBe(1_000_000)
-    const outra = calcularOrcamento(estado([it]), contexto(cli('USD')))
-    expect(outra.total?.blocos[0].minimoEmOutraMoeda).toBe(true)
-    expect(total(outra)).toBeLessThan(1_000_000)
+    const cliente = {
+      nome: 'Maria',
+      tipo: 'pf' as const,
+      moeda: 'BRL' as const,
+      valorMinimo: 1_000_000,
+      solicitantes: [],
+    }
+    expect(total(calcularOrcamento(estado([it]), contexto({ cliente })))).toBe(1_000_000)
   })
 
   it('arquivado sem mínimo congelado: o mínimo do cadastro não entra (situação recusado)', () => {
@@ -176,11 +143,10 @@ describe('cálculo do orçamento na tela', () => {
     expect(c.status).toBe('Arquivado')
   })
 
-  it('juramentada PT → EN: a taxa por arquivo da moeda do orçamento entra mesmo sem preço', () => {
+  it('juramentada PT → EN: a taxa por arquivo entra mesmo sem preço', () => {
     const it = bloco('juramentada', 'pt', 'en', { entrega: 'digital' })
     const dois = { ...definirNomesDosArquivos(it, ['a.pdf', 'b.pdf'], novoId), quantidadeArquivos: 2 }
     expect(calcularOrcamento(estado([dois]), contexto()).totaisPorOpcao).toEqual([2000])
-    expect(calcularOrcamento(estado([dois], { moeda: 'USD' }), contexto()).totaisPorOpcao).toEqual([1400])
   })
 
   it('só Interpretação sem prazo: não pede o prazo', () => {

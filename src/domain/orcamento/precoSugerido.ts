@@ -71,31 +71,24 @@ function melhorLinha(linhas: readonly PrecoDoCliente[], origem: string | null, d
   return melhor
 }
 
-function comMoeda(linha: PrecoDoCliente | null, moedaOrcamento: Moeda): Sugestao | null {
+function comValor(linha: PrecoDoCliente | null): Sugestao | null {
   if (!linha || linha.valor === null) return null
-  // R23: moeda do cliente diferente da do orçamento = sem sugestão (nunca misturar moedas).
-  if (linha.moeda !== moedaOrcamento) return null
   return { valor: linha.valor, unidade: linha.unidade }
 }
 
 /**
- * R19, R20, R23: preço sugerido para um alvo do item.
+ * R19, R20: preço sugerido para um alvo do item.
  * Direção = versão quando o tipo (R3) começa por "Versão"; sem preço na direção pedida, usa a
  * outra. Em cada direção, a linha do par prevalece sobre a geral.
  */
-export function precoSugerido(
-  item: ItemOrcamento,
-  precos: readonly PrecoDoCliente[],
-  moedaOrcamento: Moeda,
-  alvo = 0,
-): Sugestao | null {
+export function precoSugerido(item: ItemOrcamento, precos: readonly PrecoDoCliente[], alvo = 0): Sugestao | null {
   const servico = servicoDoPreco(item.servico)
   if (!servico) return null
   const validas = precos.filter((l) => l.ativo && l.servico === servico && l.valor !== null)
   const origem = item.idiomaOrigem
   // Serviço sem par (Revisão) tem destino nulo: só a linha geral ou a da origem servem.
   const destino = alvosDoItem(item)[alvo]?.idioma ?? null
-  if (servico === 'revisao') return comMoeda(melhorLinha(validas, origem, destino), moedaOrcamento)
+  if (servico === 'revisao') return comValor(melhorLinha(validas, origem, destino))
   const pedida = tipoDeTraducao(item).startsWith('Versão') ? 'versao' : 'traducao'
   const outra = pedida === 'versao' ? 'traducao' : 'versao'
   const linha =
@@ -109,7 +102,7 @@ export function precoSugerido(
       origem,
       destino,
     )
-  return comMoeda(linha, moedaOrcamento)
+  return comValor(linha)
 }
 
 /**
@@ -119,7 +112,6 @@ export function precoSugerido(
 export function precoSugeridoFormatacao(
   item: Pick<ItemOrcamento, 'servico' | 'formatacao'>,
   precos: readonly PrecoDoCliente[],
-  moedaOrcamento: Moeda,
 ): Sugestao | null {
   const cobranca = cobrancaDaFormatacao(item)
   if (!cobranca) return null
@@ -129,7 +121,7 @@ export function precoSugeridoFormatacao(
     null,
     null,
   )
-  return comMoeda(linha, moedaOrcamento)
+  return comValor(linha)
 }
 
 /**

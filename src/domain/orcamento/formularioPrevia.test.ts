@@ -24,7 +24,6 @@ import {
   TITULO_DAS_LAUDAS,
   valorAntesDoDocumentoFinal,
 } from './formularioPrevia'
-import { AVISO_MOEDA_NO_DOCUMENTO_FINAL, mudarMoeda } from './formularioValores'
 import {
   type ItemGravavel,
   MARCOS_VAZIOS,
@@ -172,16 +171,6 @@ describe('depois do documento final registrado', () => {
   })
 })
 
-describe('moeda durante o documento final', () => {
-  it('não troca (o valor de antes está na moeda gravada); depois de salvar, troca normal', () => {
-    const f = iniciarDocumentoFinal(estado([bloco()]), 10000)
-    const r = mudarMoeda(f, 'USD')
-    expect(r.estado).toBe(f)
-    expect(r.aviso).toBe(AVISO_MOEDA_NO_DOCUMENTO_FINAL)
-    expect(mudarMoeda(estado([bloco()]), 'USD').estado.orc.moeda).toBe('USD')
-  })
-})
-
 describe('linhas de páginas previstas (R2, R4)', () => {
   it('digitar na linha em branco cria a linha; só descrição, só páginas ou só palavras', () => {
     let e = alterarPaginaPrevista(estado([bloco()]), 0, 0, { descricao: 'Notarização' }, ctx).estado
@@ -268,8 +257,7 @@ describe('as previstas entram no valor e nas laudas (R3)', () => {
     expect(laudasDoCliente({ palavras: null, paginasPrevistas: [] }, true).centesimos).toBeNull()
   })
 
-  it('vale em dólar e com preço zero', () => {
-    expect(calcular(estado([com()], { moeda: 'USD' })).valores.total).toBe(11600)
+  it('vale com preço zero', () => {
     const gratis = com()
     gratis.destinos = [{ ...gratis.destinos[0], preco: 0 }]
     expect(calcular(estado([gratis])).valores.total).toBe(0)
@@ -354,7 +342,6 @@ describe('ao clicar no botão (R6)', () => {
 
   it('a instrução mostra o valor anterior na moeda', () => {
     expect(espacos(instrucaoDoDocumentoFinal(123456, 'BRL'))).toContain('valor anterior (R$ 1.234,56)')
-    expect(espacos(instrucaoDoDocumentoFinal(100, 'USD'))).toContain('(US$ 1,00)')
     expect(instrucaoDoDocumentoFinal(null, 'BRL')).not.toContain('valor anterior')
   })
 
@@ -383,14 +370,14 @@ describe('desfecho ao salvar (R7)', () => {
     })
   })
 
-  it('não enviado: sem a segunda parte; diminuiu; milhar e dólar', () => {
+  it('não enviado: sem a segunda parte; diminuiu; milhar e aumento', () => {
     expect(semNbsp(d(123456, 100000))).toEqual({
       mudou: true,
       reenviar: false,
       aviso: 'Valor mudou de R$ 1.234,56 para R$ 1.000,00',
     })
-    expect(espacos(desfechoDoDocumentoFinal({ antes: 100, depois: 250, enviado: false, moeda: 'USD' }).aviso)).toBe(
-      'Valor mudou de US$ 1,00 para US$ 2,50',
+    expect(espacos(desfechoDoDocumentoFinal({ antes: 100, depois: 250, enviado: false, moeda: 'BRL' }).aviso)).toBe(
+      'Valor mudou de R$ 1,00 para R$ 2,50',
     )
   })
 })

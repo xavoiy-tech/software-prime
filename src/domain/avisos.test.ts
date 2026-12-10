@@ -117,10 +117,10 @@ describe('frases', () => {
     const f = frasePorAviso(aviso({ valor: 99, moeda: 'BRL' }), { ocultarValor: true })
     expect(f.corpo).toBe('foi aprovado')
   })
-  it('aprovado com valor zero não mostra valor; USD usa o símbolo da moeda', () => {
+  it('aprovado com valor zero não mostra valor; com valor mostra em R$', () => {
     expect(frasePorAviso(aviso({ valor: 0, moeda: 'BRL' })).corpo).toBe('foi aprovado')
-    expect(frasePorAviso(aviso({ valor: 10, moeda: 'USD' })).corpo).toContain('10,00')
-    expect(frasePorAviso(aviso({ valor: 10, moeda: 'USD' })).corpo).not.toContain('R$')
+    expect(frasePorAviso(aviso({ valor: 10, moeda: 'BRL' })).corpo).toContain('R$')
+    expect(frasePorAviso(aviso({ valor: 10, moeda: 'BRL' })).corpo).toContain('10,00')
   })
   it('disponível usa etapa e documentos: "Doc." só para arquivo, parcial sem ele', () => {
     const corpo = (documentos: string[]) =>

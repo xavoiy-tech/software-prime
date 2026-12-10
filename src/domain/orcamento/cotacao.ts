@@ -6,11 +6,10 @@
  * Valores em centavos (`Centavos`); acréscimo em percentual de escala 2 (100% = 10000), no máximo
  * 999,99%. Todas as contas passam por `dinheiro.ts`.
  *
- * Moeda diferente entre fornecedor e orçamento: o sistema NÃO converte. O valor ao cliente é
- * digitado à mão e entra como está; sem ele a linha conta zero (nulo aqui).
+ * Tudo em reais (T-140): não há moeda diferente entre fornecedor e orçamento, nem conversão.
  */
 
-import { aplicarPercentual, type Centavos, dividirArredondando, type Moeda } from '../dinheiro'
+import { aplicarPercentual, type Centavos, dividirArredondando } from '../dinheiro'
 
 /** Teto do percentual da coluna `numeric(6,2)`: 999,99% na escala 2. */
 const LIMITE_PERCENTUAL = 99_999
@@ -22,13 +21,10 @@ export interface InterpreteDeValor {
 
 /** O que a conta da cotação lê além do valor do fornecedor guardado no destino. */
 export interface CotacaoDeValor {
-  moedaFornecedor: Moeda
   /** Acréscimo em escala 2; nulo = padrão da configuração (`acrescimo_cotacao_pct`). */
   acrescimoPct: number | null
   /** Só na interpretação: vários intérpretes; o valor do fornecedor é a soma deles. */
   interpretes?: readonly InterpreteDeValor[]
-  /** Valor ao cliente digitado à mão; só vale quando a moeda do fornecedor difere da do orçamento. */
-  valorClienteManual: Centavos | null
 }
 
 function exigirCentavos(x: number, nome: string): void {
@@ -64,20 +60,13 @@ export function totalDosInterpretes(interpretes: readonly InterpreteDeValor[]): 
 
 /**
  * R14, R17: valor ao cliente da cotação, em centavos; nulo = sem valor (conta zero).
- * Mesma moeda: valor do fornecedor × (1 + acréscimo%), arredondado uma vez (meio para cima).
- * Moeda diferente: só vale o valor digitado à mão.
+ * Valor do fornecedor × (1 + acréscimo%), arredondado uma vez (meio para cima).
  */
 export function valorAoCliente(
   fornecedor: Centavos | null,
-  cotacao: Pick<CotacaoDeValor, 'moedaFornecedor' | 'acrescimoPct' | 'valorClienteManual'>,
-  moedaDoOrcamento: Moeda,
+  cotacao: Pick<CotacaoDeValor, 'acrescimoPct'>,
   acrescimoPadraoPct: number,
 ): Centavos | null {
-  if (cotacao.moedaFornecedor !== moedaDoOrcamento) {
-    if (cotacao.valorClienteManual === null) return null
-    exigirCentavos(cotacao.valorClienteManual, 'valor ao cliente')
-    return cotacao.valorClienteManual
-  }
   if (fornecedor === null) return null
   exigirCentavos(fornecedor, 'valor do fornecedor')
   const pct = cotacao.acrescimoPct ?? acrescimoPadraoPct

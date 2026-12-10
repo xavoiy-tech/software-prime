@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Autocompletar, Botao, CaixaMarcar, CampoSelecao, CampoValor } from '@/app/ui'
+import { Autocompletar, Botao, CaixaMarcar, CampoValor } from '@/app/ui'
 import { Rotulado } from '@/app/ui/Campos'
-import { MOEDAS_DO_FORNECEDOR, type Moeda, moedasParaEscolha, opcoesDeMoeda, simboloMoeda } from '@/domain/dinheiro'
+import { simboloMoeda } from '@/domain/dinheiro'
 import { formatarDinheiro, formatarValor, lerCampoValor } from '@/domain/formato'
 import {
   ATALHOS_DE_ACRESCIMO,
@@ -9,7 +9,6 @@ import {
   escolherFornecedor,
   marcarEstimada,
   mudarAcrescimo,
-  mudarMoedaDoFornecedor,
   mudarPrazoDoFornecedor,
   mudarValorDoFornecedor,
   usarAtalhoDeAcrescimo,
@@ -27,7 +26,6 @@ import { CampoNumero } from '../CamposDoBloco'
 import { useFormularioOrcamento } from '../ProvedorDoFormulario'
 import { CampoPorcentagem } from './CampoPorcentagem'
 import { Interpretes } from './Interpretes'
-import { useMoedaRetirada } from './useMoedaRetirada'
 
 /**
  * "Valor ao cliente": o texto é local e só vale ao sair do campo (o acréscimo recalculado muda o valor, e o campo
@@ -94,11 +92,6 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
   const { estado, alterar, calculo, cadastros, somenteLeitura, registrarCampo } = useFormularioOrcamento()
   const { externos } = useFornecedoresDoOrcamento()
   const idUnidade = useId()
-  // T-139: o US$ fica na lista se a cotação ou o orçamento já o têm (cotação nova em orçamento antigo nasce em US$).
-  const usdVisto = useMoedaRetirada(
-    [estado.orc.itens[n]?.destinos[k]?.cotacao?.fornecedorMoeda ?? null, estado.orc.moeda],
-    MOEDAS_DO_FORNECEDOR,
-  )
   const it = estado.orc.itens[n]
   const d = it?.destinos[k]
   if (!it || !d) return null
@@ -114,7 +107,6 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
   const equipe = cadastros.pessoas.filter((p) => p.tipo === 'INT')
   const digitado = fornecedorDigitado(c?.fornecedorNome ?? '', externos, equipe)
   const aviso = avisoDoNome(digitado)
-  const moedaDoFornecedor = texto.moedaDoFornecedor
   const campoDaFalta = registrarCampo({ nome: 'cotacao', item: n, alvo: k })
 
   return (
@@ -141,7 +133,7 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
               />
             </div>
             <CampoValor
-              rotulo={`Valor do fornecedor (${simboloMoeda(moedaDoFornecedor)})`}
+              rotulo={`Valor do fornecedor (${simboloMoeda(moeda)})`}
               centavos={c?.fornecedorValor ?? null}
               aoMudar={(centavos, valido) => {
                 if (valido) alterar((e, ctx) => mudarValorDoFornecedor(e, n, k, centavos, ctx))
@@ -162,22 +154,11 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
           </div>
         )}
         <div className="orc-cotacao-grupo">
-          <CampoSelecao
-            rotulo="Moeda do fornecedor"
-            opcoes={opcoesDeMoeda(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, usdVisto))}
-            value={moedaDoFornecedor}
-            onChange={(e) => {
-              const nova = e.target.value as Moeda
-              alterar((x, ctx) => mudarMoedaDoFornecedor(x, n, k, nova, ctx))
-            }}
+          <CampoPorcentagem
+            rotulo="Acréscimo"
+            pct={c?.acrescimoPct ?? texto.acrescimoEfetivo}
+            aoMudar={(pct) => alterar((e, ctx) => mudarAcrescimo(e, n, k, pct, ctx))}
           />
-          {texto.mesmaMoeda && (
-            <CampoPorcentagem
-              rotulo="Acréscimo"
-              pct={c?.acrescimoPct ?? texto.acrescimoEfetivo}
-              aoMudar={(pct) => alterar((e, ctx) => mudarAcrescimo(e, n, k, pct, ctx))}
-            />
-          )}
           <ValorAoCliente
             rotulo={`Valor ao cliente (${simboloMoeda(moeda)})`}
             centavos={texto.valorAoCliente}
@@ -189,7 +170,7 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
       {texto.totalDosInterpretes && <p className="nota">{texto.totalDosInterpretes}</p>}
       {texto.avisoDoPrazo && <p className="aviso-texto">{texto.avisoDoPrazo}</p>}
       <div className="orc-cotacao-atalhos">
-        {texto.mesmaMoeda && !somenteLeitura && (
+        {!somenteLeitura && (
           <span className="orc-botoes">
             {ATALHOS_DE_ACRESCIMO.map((pct) => (
               <Botao
@@ -208,7 +189,6 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
         </b>
       </div>
       {texto.nossoValor && <p className="nota">{texto.nossoValor}</p>}
-      {texto.moedasDiferentes && <p className="aviso-texto">{texto.moedasDiferentes}</p>}
       {!interpretacao && (
         <CaixaMarcar
           rotulo="Valor estimado"

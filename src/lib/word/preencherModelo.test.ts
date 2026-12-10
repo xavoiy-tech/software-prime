@@ -478,9 +478,9 @@ describe('instantâneos do texto', () => {
     expect(gerar(c).paragrafos.filter(Boolean)).toMatchSnapshot()
   })
 
-  it('empresa estrangeira em dólar', () => {
+  it('empresa estrangeira em reais', () => {
     const c = conteudoDoWord(
-      { itens: [simples()], moeda: 'USD', numero: '34410' },
+      { itens: [simples()], moeda: 'BRL', numero: '34410' },
       {
         cliente: { tipo: 'estrangeira', nome: 'Fictional Corp', contato: 'John Doe' },
         condicao: 'À vista · emissão de invoice',
@@ -489,7 +489,6 @@ describe('instantâneos do texto', () => {
     )
     const r = gerar(c)
     conferirTudo(r, c)
-    expect(r.texto).not.toContain('R$')
     expect(r.paragrafos.filter(Boolean)).toMatchSnapshot()
   })
 })

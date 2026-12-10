@@ -1,6 +1,6 @@
 /**
  * Ações sobre os valores do formulário do orçamento (T-56, N-24): preços, unidade, taxa por arquivo, cotação do
- * fornecedor e dos intérpretes, extras da juramentada, apostilamento avulso, moeda, urgência, desconto, B.V., total
+ * fornecedor e dos intérpretes, extras da juramentada, apostilamento avulso, urgência, desconto, B.V., total
  * digitado, mínimo, condição e forma de pagamento.
  * Protótipo: `cotHtml` l. 237–243, `cotNovo` l. 246, `cotPct` l. 1777, `addInt` l. 1775, `xRows` l. 437–444,
  * `apoHtml` l. 450–453, `arred` l. 1773, `cpgAplica` l. 1423, `defaultsCli` l. 275.
@@ -39,7 +39,6 @@ import { chaveDeNome } from './transicoes'
 // ---------------------------------------------------------------------------
 // Textos
 
-export const AVISO_MOEDA_TROCADA = 'Moeda trocada. Os valores digitados não foram convertidos: confira.'
 export const AVISO_SEM_VALOR_DO_FORNECEDOR = 'Informe o valor do fornecedor antes do valor ao cliente.'
 export const AVISO_VALOR_MENOR_QUE_O_DO_FORNECEDOR = 'O valor ao cliente não pode ser menor que o do fornecedor.'
 export const AVISO_ACRESCIMO_ALTO = 'O acréscimo não pode passar de 999,99%.'
@@ -134,13 +133,13 @@ export function recolocarTaxaPorArquivo(estado: EstadoDoFormulario, n: number): 
 // ---------------------------------------------------------------------------
 // Cotação do fornecedor e dos intérpretes (V8–V13)
 
-/** A cotação nasce na moeda do orçamento; em Interpretação, já com um intérprete vazio. */
-export function cotacaoNova(moeda: Moeda, novoId: () => string, interpretacao = false): CotacaoGravavel {
+/** A cotação nasce em reais; em Interpretação, já com um intérprete vazio. */
+export function cotacaoNova(novoId: () => string, interpretacao = false): CotacaoGravavel {
   return {
     fornecedorId: null,
     fornecedorNome: null,
     fornecedorValor: null,
-    fornecedorMoeda: moeda,
+    fornecedorMoeda: 'BRL',
     fornecedorPrazoDu: null,
     acrescimoPct: null,
     valorClienteManual: null,
@@ -182,7 +181,7 @@ function resolverEscolha(
   return id ? { id, nome: null } : { id: null, nome: escolha.nome }
 }
 
-/** Muda a cotação do destino; a primeira alteração cria a cotação (moeda do fornecedor = a do orçamento). */
+/** Muda a cotação do destino; a primeira alteração cria a cotação (em reais). */
 function mudarCotacao(
   estado: EstadoDoFormulario,
   n: number,
@@ -191,7 +190,7 @@ function mudarCotacao(
   f: (c: CotacaoGravavel, it: ItemGravavel) => CotacaoGravavel,
 ): EstadoDoFormulario {
   return trocarDestino(estado, n, k, (d, it) => {
-    const base = d.cotacao ?? cotacaoNova(estado.orc.moeda, ctx.novoId, it.servico === 'interpretacao')
+    const base = d.cotacao ?? cotacaoNova(ctx.novoId, it.servico === 'interpretacao')
     const nova = f(base, it)
     return nova === d.cotacao ? d : { ...d, cotacao: nova }
   })
@@ -270,9 +269,8 @@ export function valorDoFornecedor(c: CotacaoGravavel, it: Pick<ItemGravavel, 'se
 }
 
 /**
- * "Valor ao cliente" digitado. Mesma moeda: o acréscimo é recalculado (R$ 300 e final R$ 600 = 100%); recusa, com
- * aviso e o estado intacto, o final menor que o do fornecedor, o acréscimo acima de 999,99% e a falta do valor do
- * fornecedor. Moedas diferentes: o valor é guardado como está (o sistema não converte, F-1 da T-26).
+ * "Valor ao cliente" digitado: o acréscimo é recalculado (R$ 300 e final R$ 600 = 100%); recusa, com aviso e o
+ * estado intacto, o final menor que o do fornecedor, o acréscimo acima de 999,99% e a falta do valor do fornecedor.
  */
 export function definirValorAoCliente(
   estado: EstadoDoFormulario,
@@ -284,15 +282,8 @@ export function definirValorAoCliente(
   const it = estado.orc.itens[n]
   const c = it?.destinos[k]?.cotacao
   if (!it || !c) {
-    // Sem cotação ainda: só o valor digitado à mão faz sentido quando a moeda for outra; sem cotação, nada.
+    // Sem cotação ainda não há valor do fornecedor para calcular o acréscimo.
     return centavos === null ? resultado(estado) : resultado(estado, AVISO_SEM_VALOR_DO_FORNECEDOR)
-  }
-  if (c.fornecedorMoeda !== estado.orc.moeda) {
-    return resultado(
-      mudarCotacao(estado, n, k, ctx, (x) =>
-        x.valorClienteManual === centavos ? x : { ...x, valorClienteManual: centavos },
-      ),
-    )
   }
   if (centavos === null) {
     return resultado(
@@ -309,23 +300,6 @@ export function definirValorAoCliente(
     return resultado(estado, AVISO_ACRESCIMO_ALTO)
   }
   return resultado(mudarCotacao(estado, n, k, ctx, (x) => (x.acrescimoPct === pct ? x : { ...x, acrescimoPct: pct })))
-}
-
-/** Moeda do fornecedor (qualquer das `MOEDAS`): trocar zera o valor ao cliente digitado (era na do orçamento). */
-export function mudarMoedaDoFornecedor(
-  estado: EstadoDoFormulario,
-  n: number,
-  k: number,
-  moeda: Moeda,
-  ctx: Pick<ContextoDoFormulario, 'novoId'>,
-): ResultadoDaAcao {
-  return resultado(
-    mudarCotacao(estado, n, k, ctx, (c) =>
-      c.fornecedorMoeda === moeda && c.valorClienteManual === null
-        ? c
-        : { ...c, fornecedorMoeda: moeda, valorClienteManual: null },
-    ),
-  )
 }
 
 /** "Valor estimado: o fornecedor confirma o valor final depois". */
@@ -466,36 +440,7 @@ export function mudarApostilamento(
 }
 
 // ---------------------------------------------------------------------------
-// Orçamento: moeda, urgência, desconto, B.V., total, mínimo, pagamento (V17–V24)
-
-export const AVISO_MOEDA_NO_DOCUMENTO_FINAL = 'Salve o documento final antes de trocar a moeda'
-
-/**
- * V22: trocar a moeda não converte nada. A cotação cuja moeda era a do orçamento acompanha a nova; o valor ao
- * cliente digitado (era na moeda antiga) é zerado; o aviso lembra de conferir.
- */
-export function mudarMoeda(estado: EstadoDoFormulario, moeda: Moeda): ResultadoDaAcao {
-  const antiga = estado.orc.moeda
-  if (antiga === moeda) return resultado(estado)
-  // T-59: o valor de antes do documento final está na moeda gravada; comparar com outra gravaria valor errado.
-  if (estado.documentoFinal) return resultado(estado, AVISO_MOEDA_NO_DOCUMENTO_FINAL)
-  const itens = estado.orc.itens.map((it) => ({
-    ...it,
-    destinos: it.destinos.map((d) =>
-      d.cotacao
-        ? {
-            ...d,
-            cotacao: {
-              ...d.cotacao,
-              fornecedorMoeda: d.cotacao.fornecedorMoeda === antiga ? moeda : d.cotacao.fornecedorMoeda,
-              valorClienteManual: null,
-            },
-          }
-        : d,
-    ),
-  }))
-  return resultado(comOrc(estado, { moeda, itens }), AVISO_MOEDA_TROCADA)
-}
+// Orçamento: urgência, desconto, B.V., total, mínimo, pagamento (V17–V24)
 
 /** "Taxa de urgência?": ligar ou desligar e o percentual. Desligar limpa o valor. */
 export function mudarUrgencia(
@@ -536,7 +481,7 @@ export function definirTotalManual(estado: EstadoDoFormulario, centavos: Centavo
   return resultado(comOrc(estado, { totalManual: centavos }))
 }
 
-/** "Arredondar": o próximo múltiplo de 5 acima do total CALCULADO (nunca do digitado), nas duas moedas. */
+/** "Arredondar": o próximo múltiplo de 5 acima do total CALCULADO (nunca do digitado). */
 export function arredondarTotal(estado: EstadoDoFormulario, calculado: Centavos): ResultadoDaAcao {
   return definirTotalManual(estado, arredondarParaCima5(calculado))
 }
@@ -579,7 +524,7 @@ export function preencherFormaDoCliente(estado: EstadoDoFormulario, formaDoClien
 // ---------------------------------------------------------------------------
 // Preço sugerido pela tabela do cliente (V3)
 
-/** A tabela do cliente no formato da regra de sugestão (T-36): a moeda é a do cliente e todas as linhas valem. */
+/** A tabela do cliente no formato da regra de sugestão (T-36): todas as linhas valem. */
 export function precosDoCliente(cliente: { precos: readonly PrecoCliente[]; moeda: Moeda }): PrecoDoCliente[] {
   return cliente.precos.map((p) => ({
     servico: p.servico,
@@ -597,7 +542,7 @@ const unidadeDeTexto = (u: Unidade): 'palavra' | 'lauda' => (u === 'lauda' ? 'la
 
 /**
  * Quando a sugestão deve ser conferida de novo (V3): muda o cliente, o tipo do cliente novo (T-123: pessoa física ou
- * jurídica troca o preço padrão), o serviço, o idioma, a formatação ou a moeda. Digitar um preço, uma quantidade ou
+ * jurídica troca o preço padrão), o serviço, o idioma ou a formatação. Digitar um preço, uma quantidade ou
  * um extra não muda a chave.
  */
 export function chaveDaSugestao(estado: EstadoDoFormulario): string {
@@ -627,13 +572,9 @@ export interface SugestaoAnterior {
   tipoCliente?: TipoCliente | null
 }
 
-/** O que a regra do padrão precisa: a tabela, o tipo do cliente e a moeda do cliente cadastrado. */
-function contextoDoPadrao(
-  cliente: TabelaDoCliente | null,
-  padrao: readonly PrecoPadrao[] | undefined,
-  tipoCliente: TipoCliente | null | undefined,
-) {
-  return { padrao: padrao ?? [], tipoCliente: tipoCliente ?? null, moedaDoCliente: cliente?.moeda ?? null }
+/** O que a regra do padrão precisa: a tabela padrão e o tipo do cliente. */
+function contextoDoPadrao(padrao: readonly PrecoPadrao[] | undefined, tipoCliente: TipoCliente | null | undefined) {
+  return { padrao: padrao ?? [], tipoCliente: tipoCliente ?? null }
 }
 
 /**
@@ -654,10 +595,7 @@ function sugestaoAnteriorDoDestino(
   const dominio = itemDoDominio(it)
   if (!alvosDoItem(dominio).some((a) => a.indice === k) || vaiParaCotacao(dominio, k, catalogo)) return null
   const tabela = cliente ? precosDoCliente(cliente) : []
-  return (
-    precoSugeridoComPadrao(dominio, tabela, contextoDoPadrao(cliente, padrao, tipoCliente), estado.orc.moeda, k)
-      ?.valor ?? null
-  )
+  return precoSugeridoComPadrao(dominio, tabela, contextoDoPadrao(padrao, tipoCliente), k)?.valor ?? null
 }
 
 /** O preço da formatação que a tabela anterior sugeria para o item, ou nulo. */
@@ -665,7 +603,7 @@ function sugestaoAnteriorDaFormatacao(anterior: SugestaoAnterior, itemId: string
   const { estado, cliente } = anterior
   const it = estado.orc.itens.find((x) => x.id === itemId)
   if (!cliente?.precos.length || !it || it.origemExtraDe || !cobrancaDaFormatacao(it)) return null
-  return precoSugeridoFormatacao(itemDoDominio(it), precosDoCliente(cliente), estado.orc.moeda)?.valor ?? null
+  return precoSugeridoFormatacao(itemDoDominio(it), precosDoCliente(cliente))?.valor ?? null
 }
 
 /**
@@ -674,7 +612,7 @@ function sugestaoAnteriorDaFormatacao(anterior: SugestaoAnterior, itemId: string
  * sugeria para aquele mesmo destino (cada destino tem a sua sugestão; com a troca de cliente, a tabela do novo
  * cliente entra onde o preço ainda era sugestão): o que a pessoa digitou nunca é sobrescrito. Sem `anterior` (a
  * tela acabou de abrir), vale a última sugestão guardada no item. Se o novo cliente não tem preço para o destino, a
- * sugestão antiga que sobrou é tirada (o campo volta a vazio). Tabela em outra moeda não sugere (R23).
+ * sugestão antiga que sobrou é tirada (o campo volta a vazio).
  * Sem nada para mudar devolve o mesmo estado.
  *
  * O preço da formatação segue a mesma regra: entra quando vazio ou ainda igual ao que a tabela anterior sugeria.
@@ -705,8 +643,7 @@ export function aplicarPrecosDoCliente(
   )
     return resultado(estado)
   const tabela = cliente ? precosDoCliente(cliente) : []
-  const contextoPadrao = contextoDoPadrao(cliente, padrao, tipoCliente)
-  const moeda = estado.orc.moeda
+  const contextoPadrao = contextoDoPadrao(padrao, tipoCliente)
   let mudou = false
   const itens = estado.orc.itens.map((it) => {
     if (it.servico === 'apostilamento' || it.servico === 'interpretacao') return it
@@ -718,7 +655,7 @@ export function aplicarPrecosDoCliente(
     let primeira = true
     const destinos = it.destinos.map((d, k) => {
       if (!alvosDoItem(dominio).some((a) => a.indice === k) || vaiParaCotacao(dominio, k, catalogo)) return d
-      const s = precoSugeridoComPadrao(dominio, tabela, contextoPadrao, moeda, k)
+      const s = precoSugeridoComPadrao(dominio, tabela, contextoPadrao, k)
       const antes = anterior ? sugestaoAnteriorDoDestino(anterior, it.id, d.id, catalogo) : guardada
       let preco: Dezmilesimos | null
       if (s) {
@@ -743,7 +680,7 @@ export function aplicarPrecosDoCliente(
       else if (it.servico !== 'video' && it.unidade !== unidade) novo = { ...novo, unidade }
     }
     if (!it.origemExtraDe && cobrancaDaFormatacao(it)) {
-      const f = precoSugeridoFormatacao(dominio, tabela, moeda)
+      const f = precoSugeridoFormatacao(dominio, tabela)
       const fAntes = anterior ? sugestaoAnteriorDaFormatacao(anterior, it.id) : null
       if (f && (it.precoFormatacao === null || it.precoFormatacao === fAntes))
         novo = { ...novo, precoFormatacao: f.valor }

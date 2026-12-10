@@ -171,7 +171,7 @@ describe('jobs concluídos (R2, R3, R5)', () => {
     expect(dias({ condicaoCodigo: 'dfm30' })).toEqual({ modo: 'nota', dias: 30, foraOMes: true })
   })
   it('monta a linha com "job_orçamento", datas, antes do prazo e valor na moeda', () => {
-    const linha = jobConcluidoDaLista(entradaJob({ clientePessoaFisica: true, moeda: 'USD' }), ctx)
+    const linha = jobConcluidoDaLista(entradaJob({ clientePessoaFisica: true, moeda: 'BRL' }), ctx)
     expect(linha).toMatchObject({
       numero: '21466_34396',
       clienteNome: 'Acme Ltda',
@@ -179,7 +179,7 @@ describe('jobs concluídos (R2, R3, R5)', () => {
       prazo: '2026-12-09',
       liberadoEm: '2026-12-07',
       antesDoPrazo: 'liberado 2 dias úteis antes do prazo',
-      moeda: 'USD',
+      moeda: 'BRL',
       valor: 10000,
     })
     expect(linha?.servico).not.toBe('')
@@ -294,8 +294,8 @@ describe('orçamentos arquivados (R8)', () => {
   })
   it('com opções mostra um valor por opção; sem valor fica vazio', () => {
     const itens = [item('simples', 'pt', ['en']), item('juramentada', 'pt', ['en'])]
-    expect(linha({ itens, comOpcoes: true, totaisPorOpcao: [10000, null], moeda: 'USD' })).toMatchObject({
-      moeda: 'USD',
+    expect(linha({ itens, comOpcoes: true, totaisPorOpcao: [10000, null], moeda: 'BRL' })).toMatchObject({
+      moeda: 'BRL',
       valores: [
         { opcao: 1, valor: 10000 },
         { opcao: 2, valor: null },

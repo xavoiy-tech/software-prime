@@ -90,8 +90,8 @@ export interface ComplementoDeValor extends EntradaDeQuantidade {
   /** Duração, em segundos, dos arquivos de áudio/vídeo do item (legendagem da Tradução Simples). */
   segundosAudioVideo: number
   /**
-   * Cotação de cada destino em cotação externa, com a moeda do fornecedor. Obrigatória quando há
-   * valor do fornecedor: sem ela o cálculo recusa (não assume a moeda do orçamento, docs/12 §5 bug 2).
+   * Cotação de cada destino em cotação externa. Obrigatória quando há valor do fornecedor: sem ela o
+   * cálculo recusa.
    */
   cotacoes: readonly (CotacaoDeValor | null)[]
   /** Acréscimo da apostila, do reconhecimento e do apostilamento avulso (escala 2); nulo = padrão. */
@@ -125,8 +125,7 @@ export interface ParametrosDeValor {
   /** `configuracao_empresa.acrescimo_cotacao_pct` (escala 2). */
   acrescimoCotacaoPct: number
   /**
-   * `taxas_arquivo`: código do idioma que não é português → taxa por arquivo, já na moeda do
-   * orçamento (quem monta o mapa deixa de fora a taxa de outra moeda).
+   * `taxas_arquivo`: código do idioma que não é português → taxa por arquivo (em reais).
    */
   taxasPorArquivo: ReadonlyMap<string, Centavos>
 }
@@ -210,14 +209,13 @@ function valorDaCotacao(item: ItemOrcamento, k: number, c: ComplementoDeValor, p
     cot?.interpretes?.length && item.servico === 'interpretacao'
       ? totalDosInterpretes(cot.interpretes)
       : (destino.cotacao?.fornecedorValor ?? null)
-  // Sem a cotação do destino não se sabe a moeda do fornecedor: nunca assumir a do orçamento
-  // (docs/12 §5 bug 2). Sem valor do fornecedor, a linha só conta zero.
+  // Valor do fornecedor sem a cotação do destino é dado incompleto; sem valor do fornecedor, a linha só conta zero.
   if (!cot) {
     if (fornecedor !== null)
-      throw new Error(`destino ${k + 1} em cotação com valor do fornecedor, mas sem a moeda do fornecedor`)
+      throw new Error(`destino ${k + 1} em cotação com valor do fornecedor, mas sem a cotação do destino`)
     return null
   }
-  return valorAoCliente(fornecedor, cot, p.moeda, p.acrescimoCotacaoPct)
+  return valorAoCliente(fornecedor, cot, p.acrescimoCotacaoPct)
 }
 
 /**

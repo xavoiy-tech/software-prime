@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { type AvisoLista, LIMITE_AVISOS, marcarComoLidos } from '@/domain/avisos'
+import { moedaDoBanco } from '@/domain/dinheiro'
 import type { Json } from './database.types'
 import { supabase } from './supabase'
 
@@ -37,7 +38,7 @@ export function useAvisos(pessoaId: string, ativo: boolean, releitura = false) {
         texto: a.texto,
         dados: comoObjeto(a.dados),
         valor: a.valor,
-        moeda: a.moeda,
+        moeda: a.moeda === null ? null : moedaDoBanco(a.moeda),
         criadoEm: a.criado_em,
         lidoEm: a.lido_em,
         jobId: a.job_id,

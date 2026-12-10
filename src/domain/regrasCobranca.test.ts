@@ -121,14 +121,6 @@ describe('custoPorRegra', () => {
     expect(custoPorRegra(regra({ valor: null }), { ...base, palavras: 100 })).toEqual({ tipo: 'sem_dados' })
   })
 
-  it('USD devolve USD, sem converter', () => {
-    expect(custoPorRegra(regra({ moeda: 'USD' }), { ...base, palavras: 180 })).toEqual({
-      tipo: 'valor',
-      centavos: 1800,
-      moeda: 'USD',
-    })
-  })
-
   it('palavras inválidas são erro', () => {
     expect(() => custoPorRegra(regra(), { ...base, palavras: -1 })).toThrow(RangeError)
     expect(() => custoPorRegra(regra(), { ...base, palavras: 1.5 })).toThrow(RangeError)
@@ -249,7 +241,6 @@ describe('textoRegra e textoValores', () => {
     expect(textoRegra(regra({ unidade: 'fixo', valor: 1235000 }))).toBe('R$ 123,50 fixo')
     expect(textoRegra(regra({ unidade: 'manual', valor: null }))).toBe('informado pelo tradutor')
     expect(textoRegra(regra({ unidade: 'pagina', valor: 50000 }))).toBe('R$ 5,00 por página')
-    expect(textoRegra(regra({ moeda: 'USD' }))).toBe('US$ 18,00 a lauda')
   })
 
   it('página com faixas mostra as faixas e o físico', () => {
@@ -273,25 +264,19 @@ describe('textoRegra e textoValores', () => {
   })
 })
 
-describe('euro e dólar canadense', () => {
-  it.each(['EUR', 'CAD'] as const)('o custo sai na moeda da regra (%s), inclusive zero', (moeda) => {
-    expect(custoPorRegra(regra({ moeda }), { ...base, palavras: 180 })).toEqual({
-      tipo: 'valor',
-      centavos: 1800,
-      moeda,
-    })
-    expect(custoPorRegra(regra({ moeda, valor: 0 }), { ...base, palavras: 180 })).toEqual({
+describe('moeda: só real', () => {
+  it('o custo sai em reais, inclusive zero', () => {
+    expect(custoPorRegra(regra(), { ...base, palavras: 180 })).toEqual({ tipo: 'valor', centavos: 1800, moeda: 'BRL' })
+    expect(custoPorRegra(regra({ valor: 0 }), { ...base, palavras: 180 })).toEqual({
       tipo: 'valor',
       centavos: 0,
-      moeda,
+      moeda: 'BRL',
     })
   })
 
-  it('o resumo mostra o símbolo, também nas faixas', () => {
-    expect(textoRegra(regra({ unidade: 'palavra', valor: 800, moeda: 'EUR' }))).toBe('€\u00a00,08 por palavra')
-    expect(textoRegra(regra({ unidade: 'fixo', valor: 2000000, moeda: 'CAD' }))).toBe('CA$\u00a0200,00 fixo')
-    const porPagina = { unidade: 'pagina', valor: null, faixasDigital: faixas('1:12') } as const
-    expect(textoRegra(regra({ ...porPagina, moeda: 'EUR' }))).toMatch(/^faixas em €: /)
-    expect(textoRegra(regra(porPagina))).toMatch(/^faixas: /)
+  it('o resumo é em R$ e as faixas não ganham sufixo de moeda', () => {
+    expect(textoRegra(regra({ unidade: 'palavra', valor: 800 }))).toBe('R$\u00a00,08 por palavra')
+    expect(textoRegra(regra({ unidade: 'fixo', valor: 2000000 }))).toBe('R$\u00a0200,00 fixo')
+    expect(textoRegra(regra({ unidade: 'pagina', valor: null, faixasDigital: faixas('1:12') }))).toMatch(/^faixas: /)
   })
 })

@@ -83,7 +83,7 @@ const JOBS: JobFicticio[] = [
     prazo: '2026-12-01',
     standBy: true,
     centavos: 45050,
-    moeda: 'EUR',
+    moeda: 'BRL',
   },
   {
     id: '4',
@@ -268,10 +268,10 @@ export function Vitrine() {
           <CampoValor rotulo="Valor (R$)" centavos={valor} aoMudar={setValor} />
           <CampoData rotulo="Prazo" defaultValue={HOJE} />
           <CampoSelecao
-            rotulo="Moeda"
+            rotulo="Forma de pagamento"
             opcoes={[
-              { valor: 'BRL', rotulo: 'Real' },
-              { valor: 'EUR', rotulo: 'Euro' },
+              { valor: 'pix', rotulo: 'Pix' },
+              { valor: 'transferencia', rotulo: 'Transferência' },
             ]}
           />
           <CampoTexto rotulo="Referência" erro="Preencha a referência" />

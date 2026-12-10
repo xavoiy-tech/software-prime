@@ -12,7 +12,7 @@ import {
 } from './financeiro-nota'
 
 const brl = (centavos: number) => ({ centavos, moeda: 'BRL' as const })
-const usd = (centavos: number) => ({ centavos, moeda: 'USD' as const })
+const usd = (centavos: number) => ({ centavos, moeda: 'USD' as never })
 
 const item = (extra: Partial<ItemDescricaoNota> = {}): ItemDescricaoNota => ({
   rotuloServico: 'Tradução Juramentada',

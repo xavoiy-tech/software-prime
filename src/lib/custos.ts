@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { type Centavos, deNumericBanco, ehMoeda, paraNumericBanco, type Valor } from '@/domain/dinheiro'
+import { type Centavos, deNumericBanco, moedaDoBanco, paraNumericBanco, type Valor } from '@/domain/dinheiro'
 import { type LinhaDeCusto, MOEDA_DO_CUSTO_INFORMADO, type OrigemDaGravacao } from '@/domain/job/custosDoJob'
 import type { RegraCobranca } from '@/domain/regrasCobranca'
 import { COLUNAS_DA_REGRA, regraDoBanco } from './externos'
@@ -15,8 +15,8 @@ export const chaveDosCustos = (jobId: string) => ['jobs', 'custos', jobId] as co
 /** Valor ilegível nunca vira R$ 0,00 em silêncio: a leitura falha e a janela avisa. */
 function valorDe(v: string | number, moeda: unknown): Valor {
   const centavos = deNumericBanco(v, 2)
-  if (centavos === null || !ehMoeda(moeda)) throw new Error('Não foi possível ler o valor de um custo.')
-  return { centavos, moeda }
+  if (centavos === null) throw new Error('Não foi possível ler o valor de um custo.')
+  return { centavos, moeda: moedaDoBanco(moeda) }
 }
 
 /** Linhas de `custos` do job, com o pagamento em vigor de cada uma (o estornado não conta). */

@@ -4,7 +4,7 @@ import type { Moeda, Valor } from './dinheiro'
 import { formatarDinheiro } from './formato'
 
 const brl = (centavos: number): Valor => ({ centavos, moeda: 'BRL' })
-const usd = (centavos: number): Valor => ({ centavos, moeda: 'USD' })
+const fora = (centavos: number): Valor => ({ centavos, moeda: 'USD' as never })
 
 function job(parcial: Partial<JobEmAberto> = {}): JobEmAberto {
   return { clienteId: 'a', ativo: true, total: brl(100000), recebimentos: [], ...parcial }
@@ -47,7 +47,7 @@ describe('em aberto por cliente', () => {
   })
 
   it('pagamento ou total fora do real deixa só aquele job fora e conta o erro', () => {
-    const r = emAbertoPorCliente([job({ recebimentos: [usd(100)] }), job({ total: brl(5000) })]).get('a')
+    const r = emAbertoPorCliente([job({ recebimentos: [fora(100)] }), job({ total: brl(5000) })]).get('a')
     expect(r?.comErro).toBe(1)
     expect(textoEmAberto(r?.emAberto)).toBe(reais(5000))
   })

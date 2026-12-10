@@ -103,7 +103,7 @@ describe('agruparAPagar', () => {
   })
 
   it('valor fora do real nunca é somado em silêncio', () => {
-    expect(() => agruparAPagar(itensAPagar([origem(), origem({ custo: valor(15000, 'EUR') })], cal))).toThrow()
+    expect(() => agruparAPagar(itensAPagar([origem(), origem({ custo: valor(15000, 'EUR' as never) })], cal))).toThrow()
   })
 
   it('vencimentos diferentes são grupos diferentes, do mais antigo para o mais novo', () => {
@@ -206,7 +206,7 @@ describe('custoPorJob', () => {
   })
 
   it('custo fora do real não é somado em silêncio', () => {
-    expect(() => custoPorJob([job({ custos: [valor(5000, 'EUR')] })])).toThrow()
+    expect(() => custoPorJob([job({ custos: [valor(5000, 'EUR' as never)] })])).toThrow()
   })
 
   it('custo zero aparece; o que falta informar é contado e não soma', () => {

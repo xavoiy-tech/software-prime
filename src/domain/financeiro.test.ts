@@ -18,7 +18,7 @@ import {
 const HOJE = '2026-12-10'
 const cal = criarCalendario()
 const brl = (centavos: number) => ({ centavos, moeda: 'BRL' as const })
-const usd = (centavos: number) => ({ centavos, moeda: 'USD' as const })
+const usd = (centavos: number) => ({ centavos, moeda: 'USD' as never })
 
 /** Job base: PJ aprovado de R$ 100,00, nota à vista, ainda não liberado, sem nota emitida. */
 function job(extra: Partial<JobFinanceiro> = {}): JobFinanceiro {
@@ -193,10 +193,6 @@ describe('situacaoFinanceira (R2)', () => {
   })
   it('job cancelado ou com aprovação desfeita não tem situação', () => {
     expect(situacao(job({ ativo: false }))).toBeNull()
-  })
-  it('job em US$ funciona igual', () => {
-    const j = job({ total: usd(5000), pagamentos: [usd(1000)], liberadoEm: '2026-12-08' })
-    expect(situacao(j)).toBe('A faturar')
   })
   it('rejeita "hoje" inválido', () => {
     expect(() => situacao(job(), '2026-13-01')).toThrow()

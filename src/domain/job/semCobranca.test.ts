@@ -352,8 +352,8 @@ describe('aprovação a R$ 0,00 (R4)', () => {
     parametros: PARAMETROS_DE_PRAZO,
   })
 
-  it('o valor é sempre R$ 0,00 em reais, mesmo com o orçamento original em dólar (o banco grava o interno em BRL)', () => {
-    const r = aprovacaoSemCobranca(base(orc({ moeda: 'USD' })))
+  it('o valor é sempre R$ 0,00 em reais', () => {
+    const r = aprovacaoSemCobranca(base(orc()))
     if (!r.ok) throw new Error('esperava ok')
     expect(r.envio.p_valor).toBe('0.00')
     expect(r.valor).toEqual({ centavos: 0, moeda: 'BRL' })

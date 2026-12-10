@@ -1,21 +1,18 @@
 import { useState } from 'react'
 import { Botao, CaixaMarcar, CampoSelecao, CampoValor } from '@/app/ui'
-import { MOEDAS_DO_CLIENTE, type Moeda, moedasParaEscolha, mostraEscolhaDeMoeda, simboloMoeda } from '@/domain/dinheiro'
+import { type Moeda, simboloMoeda } from '@/domain/dinheiro'
 import {
-  AVISO_MOEDA_NO_DOCUMENTO_FINAL,
   arredondarTotal,
   definirTotalManual,
   dispensarMinimo,
   mudarBV,
   mudarDesconto,
-  mudarMoeda,
   mudarUrgencia,
 } from '@/domain/orcamento/formularioValores'
 import type { TipoValor } from '@/domain/orcamento/gravacao'
 import { ajustesDoTotal } from '@/domain/orcamento/valoresDaTela'
 import { useFormularioOrcamento } from '../ProvedorDoFormulario'
 import { CampoPorcentagem } from './CampoPorcentagem'
-import { useMoedaRetirada } from './useMoedaRetirada'
 
 /** Tipo do desconto e do B.V.: percentual ou valor na moeda do orçamento. */
 const tiposDe = (moeda: Moeda) => [
@@ -31,8 +28,6 @@ export function AjustesDoTotal() {
   const [totalLigado, setTotalLigado] = useState(false)
   const orc = estado.orc
   const moeda = orc.moeda
-  // T-139: o US$ não é mais oferecido; só aparece (com o R$) no orçamento que já está em US$.
-  const moedasDoCampo = moedasParaEscolha(MOEDAS_DO_CLIENTE, useMoedaRetirada([moeda], MOEDAS_DO_CLIENTE))
   const a = ajustesDoTotal(estado, calculo, cadastros.cliente)
 
   const temDesconto = (orc.descontoPct ?? 0) > 0 || (orc.descontoValor ?? 0) > 0
@@ -43,22 +38,6 @@ export function AjustesDoTotal() {
 
   return (
     <div className="orc-ajustes">
-      {mostraEscolhaDeMoeda(moedasDoCampo) && (
-        <div className="orc-linha">
-          <CampoSelecao
-            rotulo="Moeda do orçamento"
-            opcoes={moedasDoCampo.map((m) => ({ valor: m, rotulo: simboloMoeda(m) }))}
-            value={moeda}
-            disabled={!!estado.documentoFinal}
-            title={estado.documentoFinal ? AVISO_MOEDA_NO_DOCUMENTO_FINAL : undefined}
-            onChange={(e) => {
-              const nova = e.target.value as Moeda
-              alterar((x) => mudarMoeda(x, nova))
-            }}
-          />
-        </div>
-      )}
-
       {a.minimo && (
         <div className="orc-ajuste">
           <p className="nota">{a.minimo.frase}</p>

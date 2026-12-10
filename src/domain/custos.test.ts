@@ -66,7 +66,7 @@ function ctx(mudancas: Partial<ContextoDoCusto> = {}): ContextoDoCusto {
   }
 }
 
-const cotacao = { destinoId: 'dest1', fornecedorId: 'ext1', valor: { centavos: 15000, moeda: 'EUR' as const } }
+const cotacao = { destinoId: 'dest1', fornecedorId: 'ext1', valor: { centavos: 15000, moeda: 'BRL' as const } }
 
 function gravado(mudancas: Partial<CustoGravado> = {}): CustoGravado {
   return {
@@ -152,16 +152,16 @@ describe('custoDaParte pela regra de cobrança', () => {
   })
 
   it('valor fixo não precisa de palavras', () => {
-    const c = ctx({ regrasDoFornecedor: [regra({ unidade: 'fixo', valor: 800000, moeda: 'CAD' })] })
+    const c = ctx({ regrasDoFornecedor: [regra({ unidade: 'fixo', valor: 800000, moeda: 'BRL' })] })
     expect(custoDaParte(parte({ palavrasContadas: null, palavrasPrevistas: null }), c)).toMatchObject(
-      peloValor(8000, 'regra', 'CAD'),
+      peloValor(8000, 'regra', 'BRL'),
     )
   })
 })
 
 describe('custoDaParte pela cotação', () => {
-  it('o fornecedor cotado recebe o valor da cotação, na moeda dela', () => {
-    expect(custoDaParte(parte(), ctx({ cotacao }))).toEqual(peloValor(15000, 'cotacao', 'EUR'))
+  it('o fornecedor cotado recebe o valor da cotação, em reais', () => {
+    expect(custoDaParte(parte(), ctx({ cotacao }))).toEqual(peloValor(15000, 'cotacao', 'BRL'))
   })
 
   it('outro executor ou outro destino vão pela regra', () => {
@@ -208,10 +208,10 @@ describe('custoDaParte informado à mão e pago', () => {
   })
 
   it('pago não muda com regra nova nem com troca do executor', () => {
-    const pago = gravado({ valorManual: null, pago: true, valorFinal: { centavos: 25000, moeda: 'USD' } })
+    const pago = gravado({ valorManual: null, pago: true, valorFinal: { centavos: 25000, moeda: 'BRL' } })
     const c = ctx({ gravado: pago, regrasDoFornecedor: [regra({ valor: 990000 })] })
-    expect(custoDaParte(parte(), c)).toEqual(peloValor(25000, 'pago', 'USD'))
-    expect(custoDaParte(parte({ executorId: null }), c)).toEqual(peloValor(25000, 'pago', 'USD'))
+    expect(custoDaParte(parte(), c)).toEqual(peloValor(25000, 'pago', 'BRL'))
+    expect(custoDaParte(parte({ executorId: null }), c)).toEqual(peloValor(25000, 'pago', 'BRL'))
   })
 })
 
@@ -246,7 +246,7 @@ describe('custoDaParte sem custo', () => {
 describe('custoDoRealizado (interpretação e apostilamento)', () => {
   const realizado = {
     prontoMarcado: true,
-    valor: { centavos: 90000, moeda: 'USD' as const },
+    valor: { centavos: 90000, moeda: 'BRL' as const },
     fornecedorId: 'ext1',
     gravado: null,
   }
@@ -255,8 +255,8 @@ describe('custoDoRealizado (interpretação e apostilamento)', () => {
     expect(custoDoRealizado({ ...realizado, prontoMarcado: false })).toEqual({ tipo: 'nao_se_aplica' })
   })
 
-  it('depois, vale o valor do orçamento, na moeda dele', () => {
-    expect(custoDoRealizado(realizado)).toEqual(peloValor(90000, 'cotacao', 'USD'))
+  it('depois, vale o valor do orçamento, em reais', () => {
+    expect(custoDoRealizado(realizado)).toEqual(peloValor(90000, 'cotacao', 'BRL'))
   })
 
   it('sem fornecedor externo não há custo; sem valor no orçamento fica a informar', () => {

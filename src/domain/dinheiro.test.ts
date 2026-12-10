@@ -5,20 +5,14 @@ import {
   centavosParaEscala4,
   deNumericBanco,
   dividirArredondando,
-  ehMoeda,
   escala4ParaCentavos,
   formatarDecimalBR,
   formatarValorUnitario,
   lerDecimalBR,
-  MOEDAS,
-  MOEDAS_DO_CLIENTE,
-  MOEDAS_DO_FORNECEDOR,
   type MotivoValorInvalido,
-  moedaRetiradaEntre,
-  moedasParaEscolha,
-  mostraEscolhaDeMoeda,
+  MSG_MOEDA_FORA_DO_REAL,
+  moedaDoBanco,
   multiplicarPreco,
-  opcoesDeMoeda,
   paraNumericBanco,
   simboloMoeda,
   somarValores,
@@ -34,90 +28,36 @@ function motivo(fn: () => unknown): MotivoValorInvalido | 'sem erro' | 'outro er
   }
 }
 
-describe('moedas', () => {
-  it('lista e confere as moedas', () => {
-    expect(MOEDAS).toEqual(['BRL', 'USD', 'EUR', 'CAD'])
-    for (const m of MOEDAS) expect(ehMoeda(m)).toBe(true)
-    expect(ehMoeda('GBP')).toBe(false)
-    expect(ehMoeda(null)).toBe(false)
-  })
-
-  it('cliente e orçamento novos só em real; fornecedor sem o dólar (T-139), mas o dólar continua válido para ler', () => {
-    expect(MOEDAS_DO_CLIENTE).toEqual(['BRL'])
-    expect(MOEDAS_DO_FORNECEDOR).toEqual(['BRL', 'EUR', 'CAD'])
-    expect(MOEDAS).toContain('USD')
-    expect(ehMoeda('USD')).toBe(true)
-  })
-
-  it('a moeda retirada só entra na lista quando é a gravada', () => {
-    expect(moedasParaEscolha(MOEDAS_DO_CLIENTE, null)).toEqual(['BRL'])
-    expect(moedasParaEscolha(MOEDAS_DO_CLIENTE, 'BRL')).toEqual(['BRL'])
-    expect(moedasParaEscolha(MOEDAS_DO_CLIENTE, 'USD')).toEqual(['BRL', 'USD'])
-    expect(moedasParaEscolha(MOEDAS_DO_CLIENTE, 'EUR')).toEqual(['BRL', 'EUR'])
-    expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, null)).toEqual(['BRL', 'EUR', 'CAD'])
-    expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, 'USD')).toEqual(['BRL', 'USD', 'EUR', 'CAD'])
-    expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, 'EUR')).toEqual(['BRL', 'EUR', 'CAD'])
-  })
-
-  it('a moeda retirada que fica na lista é a da cotação ou, se for outra, a do orçamento', () => {
-    expect(moedaRetiradaEntre(['USD', 'BRL'], MOEDAS_DO_FORNECEDOR)).toBe('USD')
-    // orçamento antigo em US$ com cotação gravada em € ou R$: o US$ continua na lista do fornecedor
-    expect(moedaRetiradaEntre(['EUR', 'USD'], MOEDAS_DO_FORNECEDOR)).toBe('USD')
-    expect(moedaRetiradaEntre(['BRL', 'USD'], MOEDAS_DO_FORNECEDOR)).toBe('USD')
-    expect(moedaRetiradaEntre(['EUR', 'BRL'], MOEDAS_DO_FORNECEDOR)).toBeNull()
-    expect(moedaRetiradaEntre([null, null], MOEDAS_DO_FORNECEDOR)).toBeNull()
-    expect(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, moedaRetiradaEntre(['EUR', 'USD'], MOEDAS_DO_FORNECEDOR))).toEqual([
-      'BRL',
-      'USD',
-      'EUR',
-      'CAD',
-    ])
-  })
-
-  it('lista com uma única opção não aparece', () => {
-    expect(mostraEscolhaDeMoeda(moedasParaEscolha(MOEDAS_DO_CLIENTE, null))).toBe(false)
-    expect(mostraEscolhaDeMoeda(moedasParaEscolha(MOEDAS_DO_CLIENTE, 'USD'))).toBe(true)
-    expect(mostraEscolhaDeMoeda(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, null))).toBe(true)
-  })
-
-  it('símbolo e opções de cada moeda, iguais aos do Intl em português', () => {
-    expect(MOEDAS.map(simboloMoeda)).toEqual(['R$', 'US$', '€', 'CA$'])
-    for (const m of MOEDAS) {
-      const partes = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: m }).formatToParts(1)
-      expect(partes.find((p) => p.type === 'currency')?.value).toBe(simboloMoeda(m))
+describe('moeda: só real (T-140)', () => {
+  it('moedaDoBanco: BRL passa; qualquer outra lança "moeda fora do real"', () => {
+    expect(moedaDoBanco('BRL')).toBe('BRL')
+    for (const x of ['USD', 'EUR', 'CAD', 'GBP', null, undefined, '']) {
+      expect(() => moedaDoBanco(x)).toThrow(MSG_MOEDA_FORA_DO_REAL)
     }
-    expect(opcoesDeMoeda(MOEDAS).map((o) => o.rotulo)).toEqual([
-      'Real (R$)',
-      'Dólar (US$)',
-      'Euro (€)',
-      'Dólar canadense (CA$)',
-    ])
-  })
-})
-
-describe('euro e dólar canadense', () => {
-  it('lê o valor com o símbolo no começo', () => {
-    expect(lerDecimalBR('€ 150,00', 2)).toBe(15000)
-    expect(lerDecimalBR('CA$ 1.234,56', 2)).toBe(123456)
-    expect(lerDecimalBR('€ 0,08', 4)).toBe(800)
-    expect(lerDecimalBR('-€ 10', 2, { permitirNegativo: true })).toBe(-1000)
-    expect(lerDecimalBR('€ 0', 2)).toBe(0)
-    expect(motivo(() => lerDecimalBR('-€ 10', 2))).toBe('negativo')
-    expect(motivo(() => lerDecimalBR('1€2', 2))).toBe('formato')
-    expect(motivo(() => lerDecimalBR('10 CA$', 2))).toBe('formato')
   })
 
-  it('formata com o símbolo certo, inclusive zero', () => {
-    expect(formatarValorUnitario(800, 'EUR')).toBe('€\u00a00,08')
-    expect(formatarValorUnitario(2000000, 'CAD')).toBe('CA$\u00a0200,00')
-    expect(formatarValorUnitario(0, 'EUR')).toBe('€\u00a00,00')
+  it('símbolo e formatação em R$', () => {
+    expect(simboloMoeda('BRL')).toBe('R$')
+    expect(formatarValorUnitario(800, 'BRL')).toBe('R$\u00a00,08')
+    expect(formatarValorUnitario(0, 'BRL')).toBe('R$\u00a00,00')
   })
 
-  it('não soma euro com real nem com dólar canadense', () => {
-    const euro = { centavos: 100, moeda: 'EUR' } as const
-    expect(() => somarValores([euro], 'BRL')).toThrow('não é possível somar EUR com BRL')
-    expect(() => somarValores([euro], 'CAD')).toThrow('não é possível somar EUR com CAD')
-    expect(somarValores([euro, euro], 'EUR')).toEqual({ centavos: 200, moeda: 'EUR' })
+  it('outros símbolos de moeda não são mais lidos', () => {
+    expect(lerDecimalBR('R$ 1.234,56', 2)).toBe(123456)
+    expect(motivo(() => lerDecimalBR('US$ 1,00', 2))).toBe('formato')
+    expect(motivo(() => lerDecimalBR('€ 1,00', 2))).toBe('formato')
+    expect(motivo(() => lerDecimalBR('CA$ 1,00', 2))).toBe('formato')
+  })
+
+  it('valor zero e negativo em R$', () => {
+    expect(lerDecimalBR('R$ 0,00', 2)).toBe(0)
+    expect(lerDecimalBR('-R$ 10', 2, { permitirNegativo: true })).toBe(-1000)
+    expect(motivo(() => lerDecimalBR('-R$ 10', 2))).toBe('negativo')
+  })
+
+  it('somar moeda que não é BRL é erro (guarda contra dado fora do real)', () => {
+    const fora = { centavos: 100, moeda: 'EUR' as never }
+    expect(() => somarValores([fora], 'BRL')).toThrow('não é possível somar EUR com BRL')
   })
 })
 
@@ -129,7 +69,6 @@ describe('lerDecimalBR, 2 casas', () => {
     expect(lerDecimalBR('1.234', 2)).toBe(123400)
     expect(lerDecimalBR('R$ 10,00', 2)).toBe(1000)
     expect(lerDecimalBR('R$ 10,00', 2)).toBe(1000)
-    expect(lerDecimalBR('US$ 1.000,01', 2)).toBe(100001)
     expect(lerDecimalBR(' 0,29 ', 2)).toBe(29)
     expect(lerDecimalBR('1,15', 2)).toBe(115)
   })
@@ -239,12 +178,11 @@ describe('formatarDecimalBR', () => {
 describe('simboloMoeda e formatarValorUnitario', () => {
   it('símbolos', () => {
     expect(simboloMoeda('BRL')).toBe('R$')
-    expect(simboloMoeda('USD')).toBe('US$')
   })
 
   it('preço unitário com espaço inseparável', () => {
     expect(formatarValorUnitario(850, 'BRL')).toBe('R$ 0,085')
-    expect(formatarValorUnitario(355000, 'USD')).toBe('US$ 35,50')
+    expect(formatarValorUnitario(355000, 'BRL')).toBe('R$\u00a035,50')
     expect(formatarValorUnitario(0, 'BRL')).toBe('R$ 0,00')
     expect(formatarValorUnitario(-850, 'BRL')).toBe('-R$ 0,085')
   })
@@ -365,24 +303,24 @@ describe('somarValores', () => {
     expect(
       somarValores(
         [
-          { centavos: 1000, moeda: 'USD' },
-          { centavos: 1, moeda: 'USD' },
+          { centavos: 1000, moeda: 'BRL' },
+          { centavos: 1, moeda: 'BRL' },
         ],
-        'USD',
+        'BRL',
       ),
-    ).toEqual({ centavos: 1001, moeda: 'USD' })
+    ).toEqual({ centavos: 1001, moeda: 'BRL' })
   })
 
   it('lista vazia dá zero na moeda pedida', () => {
-    expect(somarValores([], 'USD')).toEqual({ centavos: 0, moeda: 'USD' })
+    expect(somarValores([], 'BRL')).toEqual({ centavos: 0, moeda: 'BRL' })
   })
 
-  it('BRL com USD é erro', () => {
+  it('valor fora do real é erro', () => {
     expect(() =>
       somarValores(
         [
           { centavos: 100, moeda: 'BRL' },
-          { centavos: 100, moeda: 'USD' },
+          { centavos: 100, moeda: 'USD' as never },
         ],
         'BRL',
       ),
