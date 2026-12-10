@@ -168,9 +168,10 @@ export function rotuloCurtoPendencia(tipo: TipoPendencia, texto?: string | null)
 }
 
 /**
- * R8. Forma de pagamento sugerida ao registrar: sempre Transferência/Pix (tudo em reais, T-140). Wire/Swift continua
+ * R8. Forma de pagamento sugerida ao registrar: sempre Transferência/Pix (tudo em reais, T-140; Provisório P-23).
+ * Devolve o CÓDIGO de `formas_pagamento` (é o que `registrar_recebimentos` recebe), não o nome. Wire/Swift continua
  * na lista de formas, mas não é mais sugerida por moeda (docs/12 §5 bug 19 não tem mais objeto).
  */
 export function formaPagamentoPadrao(): string {
-  return 'Transferência/Pix'
+  return 'transferencia_pix'
 }
