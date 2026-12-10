@@ -1,0 +1,262 @@
+import type { PostgrestError } from '@supabase/supabase-js'
+import type { CustoPago } from '@/domain/contasAPagar'
+import type { CustoGravado } from '@/domain/custos'
+import { deNumericBanco, ehMoeda, type Moeda, type Valor } from '@/domain/dinheiro'
+import { supabase } from './supabase'
+
+// Leitura e gravação das contas a pagar a fornecedores (T-89, parte B). Só coordenação e financeiro leem estas
+// tabelas (RLS); quem grava é o banco, pelas funções `registrar_pagamento_fornecedor` e `estornar_pagamento_fornecedor`.
+// Nenhuma regra fica aqui: o custo de cada parte, a lista "A pagar", o vencimento e os indicadores estão em
+// src/domain/ (custos.ts, contasAPagar.ts). A tela (parte C) junta as leituras abaixo com as regras dos fornecedores
+// (`useExternos(true)`, src/lib/externos.ts), os recebimentos em vigor (`lerFinanceiroDosJobs`, src/lib/financeiro.ts;
+// o domínio filtra os estornados com `somenteEmVigor`) e as partes dos jobs.
+//
+// Tudo em reais (decisão de 09/12/2026): o banco não aceita pagamento em outra moeda.
+
+const PAGINA = 1000
+const LOTE_DE_IDS = 100
+
+type Pagina<T> = PromiseLike<{ data: T[] | null; error: PostgrestError | null }>
+
+async function todasAsLinhas<T>(consulta: (de: number, ate: number) => Pagina<T>): Promise<T[]> {
+  const todas: T[] = []
+  for (let de = 0; ; de += PAGINA) {
+    const { data, error } = await consulta(de, de + PAGINA - 1)
+    if (error) throw error
+    todas.push(...(data ?? []))
+    if ((data ?? []).length < PAGINA) return todas
+  }
+}
+
+function emLotes<T>(itens: readonly T[]): T[][] {
+  const lotes: T[][] = []
+  for (let i = 0; i < itens.length; i += LOTE_DE_IDS) lotes.push(itens.slice(i, i + LOTE_DE_IDS))
+  return lotes
+}
+
+function valorDe(centavos: string | number, moeda: string): Valor {
+  const c = deNumericBanco(centavos, 2)
+  if (c === null || !ehMoeda(moeda)) throw new Error('Valor do custo ilegível.')
+  return { centavos: c, moeda: moeda as Moeda }
+}
+
+// ---------------------------------------------------------------------------
+// Custos gravados
+
+/** Linha de `custos` com o estado do pagamento (as estornadas vêm com `pagamentoEstornado`). */
+export interface CustoLido {
+  id: string
+  jobId: string
+  parteId: string | null
+  destinoId: string | null
+  profissionalId: string | null
+  fornecedorId: string
+  regraId: string | null
+  valorManual: Valor | null
+  valorFinal: Valor
+  vencimento: string | null
+  pagamentoId: string | null
+  /** O pagamento foi estornado: o custo voltou a "a pagar" (o banco mantém o vínculo, só histórico). */
+  pagamentoEstornado: boolean
+}
+
+interface LinhaDoCusto {
+  id: string
+  job_id: string
+  parte_id: string | null
+  destino_id: string | null
+  profissional_id: string | null
+  fornecedor_id: string
+  regra_id: string | null
+  valor_manual: number | string | null
+  valor_final: number | string
+  moeda: string
+  vencimento: string | null
+  pagamento_id: string | null
+  pagamentos_fornecedores: { estornado_em: string | null } | null
+}
+
+const COLUNAS_DO_CUSTO =
+  'id, job_id, parte_id, destino_id, profissional_id, fornecedor_id, regra_id, valor_manual, valor_final, moeda, vencimento, pagamento_id, pagamentos_fornecedores(estornado_em)'
+
+export function custoLidoDe(l: LinhaDoCusto): CustoLido {
+  return {
+    id: l.id,
+    jobId: l.job_id,
+    parteId: l.parte_id,
+    destinoId: l.destino_id,
+    profissionalId: l.profissional_id,
+    fornecedorId: l.fornecedor_id,
+    regraId: l.regra_id,
+    valorManual: l.valor_manual === null ? null : valorDe(l.valor_manual, l.moeda),
+    valorFinal: valorDe(l.valor_final, l.moeda),
+    vencimento: l.vencimento,
+    pagamentoId: l.pagamento_id,
+    pagamentoEstornado: l.pagamentos_fornecedores?.estornado_em != null,
+  }
+}
+
+/** O que `custoDaParte` e `custoDoRealizado` esperam: "pago" só com o pagamento em vigor (estornado não conta). */
+export function custoGravadoDe(c: CustoLido): CustoGravado {
+  return {
+    fornecedorId: c.fornecedorId,
+    valorManual: c.valorManual,
+    pago: c.pagamentoId !== null && !c.pagamentoEstornado,
+    valorFinal: c.valorFinal,
+  }
+}
+
+/** Chave de uma origem (parte, destino sem etapa ou intérprete), para achar o custo gravado dela. */
+export function chaveDaOrigem(o: {
+  parteId: string | null
+  destinoId: string | null
+  profissionalId: string | null
+}): string {
+  if (o.parteId !== null) return `parte:${o.parteId}`
+  if (o.destinoId !== null) return `destino:${o.destinoId}`
+  return `profissional:${o.profissionalId}`
+}
+
+/** Custos gravados dos jobs dados, por chave da origem (uma linha por origem, o banco garante). */
+export async function lerCustosGravados(jobIds: readonly string[]): Promise<Map<string, CustoLido>> {
+  const porOrigem = new Map<string, CustoLido>()
+  for (const lote of emLotes([...new Set(jobIds)])) {
+    const linhas = await todasAsLinhas<LinhaDoCusto>(
+      (de, ate) =>
+        supabase
+          .from('custos')
+          .select(COLUNAS_DO_CUSTO)
+          .in('job_id', lote)
+          .order('id')
+          .range(de, ate) as unknown as Pagina<LinhaDoCusto>,
+    )
+    for (const l of linhas) {
+      const c = custoLidoDe(l)
+      porOrigem.set(chaveDaOrigem(c), c)
+    }
+  }
+  return porOrigem
+}
+
+// ---------------------------------------------------------------------------
+// Pagamentos em vigor ("Pagos")
+
+/** Um custo dentro de um pagamento em vigor, no formato de `pagos()` (src/domain/contasAPagar.ts). */
+export interface CustoPagoLido extends CustoPago {
+  custoId: string
+  pagamentoId: string
+  fornecedorId: string
+  jobId: string
+  parteId: string | null
+  destinoId: string | null
+  profissionalId: string | null
+  /** Forma de pagamento do cadastro do fornecedor na hora do pagamento; nulo = o cadastro não informava. */
+  formaPagamento: string | null
+}
+
+interface LinhaDoPagamento {
+  id: string
+  fornecedor_id: string
+  data: string
+  forma_pagamento: string | null
+  estornado_em: string | null
+  custos: {
+    id: string
+    job_id: string
+    parte_id: string | null
+    destino_id: string | null
+    profissional_id: string | null
+    valor_final: number | string
+    moeda: string
+  }[]
+}
+
+const COLUNAS_DO_PAGAMENTO =
+  'id, fornecedor_id, data, forma_pagamento, estornado_em, custos(id, job_id, parte_id, destino_id, profissional_id, valor_final, moeda)'
+
+export function custosPagosDe(pagamento: LinhaDoPagamento): CustoPagoLido[] {
+  return pagamento.custos.map((c) => ({
+    custoId: c.id,
+    pagamentoId: pagamento.id,
+    fornecedorId: pagamento.fornecedor_id,
+    jobId: c.job_id,
+    parteId: c.parte_id,
+    destinoId: c.destino_id,
+    profissionalId: c.profissional_id,
+    formaPagamento: pagamento.forma_pagamento,
+    data: pagamento.data,
+    estornadoEm: pagamento.estornado_em,
+    // O valor gravado ao pagar: nunca é recalculado (docs/12 §5 bug 4).
+    valor: valorDe(c.valor_final, c.moeda),
+  }))
+}
+
+/**
+ * Os pagamentos em vigor mais recentes (até `limite`), com todos os custos de cada um. Estornado não vem. O corte é por
+ * pagamento, não por custo: assim a janela do estorno nunca mostra um pagamento pela metade (revisão da T-89 A, D-b).
+ */
+export async function lerPagosEmVigor(limite = 150): Promise<CustoPagoLido[]> {
+  const { data, error } = await supabase
+    .from('pagamentos_fornecedores')
+    .select(COLUNAS_DO_PAGAMENTO)
+    .is('estornado_em', null)
+    .order('data', { ascending: false })
+    .order('criado_em', { ascending: false })
+    .limit(limite)
+  if (error) throw error
+  return (data as unknown as LinhaDoPagamento[]).flatMap(custosPagosDe)
+}
+
+// ---------------------------------------------------------------------------
+// Gravação (funções do banco)
+
+export interface CustoParaPagar {
+  /** Exatamente uma das três origens. */
+  parteId?: string
+  destinoId?: string
+  profissionalId?: string
+  /** Reais, com até duas casas: o valor do domínio (ou o informado à mão) que se paga por este custo. */
+  valor: string
+  regraId?: string
+  vencimento?: string
+}
+
+export interface PagamentoRegistrado {
+  pagamentoId: string
+  valor: string
+  custos: number
+}
+
+function objeto(json: unknown): Record<string, unknown> {
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) throw new Error('Resposta inesperada do banco.')
+  return json as Record<string, unknown>
+}
+
+/** Registra o pagamento (em reais) a um fornecedor externo. A mensagem de erro do banco já é para a tela. */
+export async function registrarPagamentoFornecedor(
+  fornecedorId: string,
+  data: string,
+  custos: readonly CustoParaPagar[],
+): Promise<PagamentoRegistrado> {
+  const { data: r, error } = await supabase.rpc('registrar_pagamento_fornecedor', {
+    p_fornecedor_id: fornecedorId,
+    p_data: data,
+    p_custos: custos.map((c) => ({
+      parte_id: c.parteId,
+      destino_id: c.destinoId,
+      profissional_id: c.profissionalId,
+      valor: c.valor,
+      regra_id: c.regraId,
+      vencimento: c.vencimento,
+    })),
+  })
+  if (error) throw error
+  const o = objeto(r)
+  return { pagamentoId: String(o.pagamento_id), valor: String(o.valor), custos: Number(o.custos) }
+}
+
+/** Estorna o pagamento (motivo obrigatório); os custos voltam a "a pagar". */
+export async function estornarPagamentoFornecedor(pagamentoId: string, motivo: string): Promise<void> {
+  const { error } = await supabase.rpc('estornar_pagamento_fornecedor', { p_id: pagamentoId, p_motivo: motivo })
+  if (error) throw error
+}
