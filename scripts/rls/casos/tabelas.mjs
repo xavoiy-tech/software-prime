@@ -372,5 +372,11 @@ export const TABELAS = [
   }),
 ]
 
-/** Tabelas que não precisam de caso, com o motivo (vazio hoje). */
-export const TABELAS_ISENTAS = {}
+/** Tabelas que não precisam de caso, com o motivo. */
+export const TABELAS_ISENTAS = {
+  // T-141: fila dos testes do CI. Ninguém lê nem grava direto (sem grant para authenticated e anon); só as funções
+  // ci_fila_vez e ci_fila_sair, que têm caso em funcoes.mjs. O caso por tabela exige uma linha-testemunha legível,
+  // que esta tabela de propósito não tem.
+  ci_fila:
+    'sem acesso direto para nenhum perfil; o acesso é só pelas funções ci_fila_vez e ci_fila_sair (casos em funcoes.mjs)',
+}

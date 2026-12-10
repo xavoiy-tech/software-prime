@@ -6,6 +6,10 @@ on:
   pull_request:
   push:
     branches: [main]
+    # Publicar o painel (npm run tarefa -- publicar) só toca gestao/: não precisa de rodada de testes (T-141). PRs não são afetados
+    # (o filtro vale só para push) e a proteção de branch não existe no plano atual, então nenhum check exigido deixa de rodar.
+    paths-ignore:
+      - "gestao/**"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -133,7 +137,7 @@ jobs:
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
       || github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 180 # inclui a espera na fila (até 150 min); o teste em si tem limite de 10 min no passo
     permissions:
       contents: read
     steps:
@@ -172,7 +176,7 @@ jobs:
         if: steps.escopo.outputs.rodar == 'sim'
         run: npm ci --no-audit --no-fund
 
-      - name: Testar as permissões na homologação
+      - name: Conferir configuração do teste de permissões
         if: steps.escopo.outputs.rodar == 'sim'
         env:
           VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
@@ -195,7 +199,40 @@ jobs:
             *vuufhfsmxezfysqrhbiw*) echo "::error::HML_SUPABASE_URL aponta para a produção; o teste de permissões usa só a homologação"; faltam=1 ;;
           esac
           [ "$faltam" = 0 ] || exit 1
-          npm run teste:rls
+
+      # Fila única (T-141): um job de cada vez em todo o repositório (PRs e main) usa a homologação e os logins
+      # rls.*. A espera não conta no limite dos testes: o limite do job é folgado e cada passo de teste tem o seu.
+      - name: Entrar na fila da homologação
+        if: steps.escopo.outputs.rodar == 'sim'
+        timeout-minutes: 150
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
+          FILA_JOB: rls
+        run: node scripts/ci/fila.mjs entrar
+
+      - name: Testar as permissões na homologação
+        if: steps.escopo.outputs.rodar == 'sim'
+        timeout-minutes: 10
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
+        run: npm run teste:rls
+
+      - name: Sair da fila da homologação
+        if: ${{ always() && steps.escopo.outputs.rodar == 'sim' }}
+        timeout-minutes: 3
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
+          FILA_JOB: rls
+        run: node scripts/ci/fila.mjs sair
 
   # Testes de tela (Playwright, T-09) contra a HOMOLOGAÇÃO: login, tela Acessos e acesso sem login.
   # Só leitura e navegação; nenhum teste grava dado. Não roda no verify local. Em PR roda só quando o PR
@@ -206,7 +243,7 @@ jobs:
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
       || github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 200 # inclui a espera na fila (até 150 min); o teste em si tem limite de 15 min no passo
     permissions:
       contents: read
     steps:
@@ -245,7 +282,7 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
 
-      - name: Construir com o Supabase de homologação e testar as telas
+      - name: Conferir configuração dos testes de tela
         if: steps.escopo.outputs.rodar == 'sim'
         env:
           VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
@@ -268,5 +305,45 @@ jobs:
             *vuufhfsmxezfysqrhbiw*) echo "::error::HML_SUPABASE_URL aponta para a produção; os testes de tela usam só a homologação"; faltam=1 ;;
           esac
           [ "$faltam" = 0 ] || exit 1
-          npx vite build
-          npm run teste:e2e
+
+      - name: Construir com o Supabase de homologação
+        if: steps.escopo.outputs.rodar == 'sim'
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+        run: npx vite build
+
+      # Fila única (T-141): um job de cada vez em todo o repositório (PRs e main) usa a homologação e os logins
+      # rls.*. A espera não conta no limite dos testes: o limite do job é folgado e cada passo de teste tem o seu.
+      - name: Entrar na fila da homologação
+        if: steps.escopo.outputs.rodar == 'sim'
+        timeout-minutes: 150
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
+          FILA_JOB: e2e
+        run: node scripts/ci/fila.mjs entrar
+
+      - name: Testar as telas na homologação
+        if: steps.escopo.outputs.rodar == 'sim'
+        timeout-minutes: 15
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
+        run: npm run teste:e2e
+
+      - name: Sair da fila da homologação
+        if: ${{ always() && steps.escopo.outputs.rodar == 'sim' }}
+        timeout-minutes: 3
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
+          FILA_JOB: e2e
+        run: node scripts/ci/fila.mjs sair

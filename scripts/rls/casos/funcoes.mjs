@@ -568,6 +568,23 @@ export const FUNCOES = [
     executam: ['coordenacao', 'comercial', 'financeiro', 'executor'],
     semSucesso: true,
   },
+  // T-141: fila dos testes do CI. Só a coordenação (o login de teste) chama. A chamada de teste leva a identificação
+  // vazia: quem é da coordenação passa da autorização e a função recusa o dado (P0001) antes de gravar; os demais
+  // recebem 42501. Quem espera, entra e sai de verdade é testado em scripts/testes-banco/fila-ci.sql.
+  {
+    funcao: 'ci_fila_vez',
+    migracao: '20261209190000_fila_ci.sql',
+    args: { p_execucao: '' },
+    executam: C,
+    semSucesso: true,
+  },
+  {
+    funcao: 'ci_fila_sair',
+    migracao: '20261209190000_fila_ci.sql',
+    args: { p_execucao: '' },
+    executam: C,
+    semSucesso: true,
+  },
   {
     funcao: 'login_registrar_senha',
     migracao: '20261206170100_logins_senha.sql',

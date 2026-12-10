@@ -31,6 +31,7 @@ const ARQUIVOS = [
   'scripts/testes-banco/recebimentos.sql',
   'scripts/testes-banco/pagamentos-fornecedores.sql',
   'scripts/testes-banco/erros.sql',
+  'scripts/testes-banco/fila-ci.sql',
 ]
 
 /** O arquivo precisa abrir uma transação e terminar em rollback, sem commit: senão o teste gravaria dados. */
