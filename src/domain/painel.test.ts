@@ -7,7 +7,6 @@ import {
   indicadoresDaVisaoGeral,
   type JobParaPainel,
   juntarJobsDoPainel,
-  notaDasOutrasMoedas,
   type OrcamentoParaPainel,
   proximosPrazos,
   textoDaCarga,
@@ -104,31 +103,28 @@ const aba = (orcamentos: OrcamentoParaPainel[], jobs: JobParaPainel[] = []) =>
 // ---------------------------------------------------------------------------
 
 describe('Visão Geral: orçamentos feitos e jobs aprovados', () => {
-  it('soma por moeda sem misturar R$ e US$', () => {
-    const r = visao([orc({ total: 1000_00 }), orc({ total: 50_00, moeda: 'USD' }), orc({ total: 5_00 })])
+  it('soma tudo em reais, num texto só', () => {
+    const r = visao([orc({ total: 1000_00 }), orc({ total: 50_00 }), orc({ total: 5_00 })])
     expect(r.orcamentosFeitos.quantidade).toBe(3)
-    expect(r.orcamentosFeitos.somas).toEqual({ BRL: 1005_00, USD: 50_00, EUR: 0, CAD: 0 })
-    expect(textoDaSoma(3, r.orcamentosFeitos.somas)).toBe(
-      `${formatarDinheiro(1005_00, 'BRL')} · ${formatarDinheiro(50_00, 'USD')}`,
-    )
+    expect(r.orcamentosFeitos.total).toBe(1055_00)
+    expect(textoDaSoma(3, r.orcamentosFeitos.total)).toBe(formatarDinheiro(1055_00, 'BRL'))
   })
 
-  it('só US$ escreve só US$', () => {
-    const r = visao([orc({ total: 50_00, moeda: 'USD' })])
-    expect(textoDaSoma(r.orcamentosFeitos.quantidade, r.orcamentosFeitos.somas)).toBe(formatarDinheiro(50_00, 'USD'))
+  it('valor fora do real não é somado em silêncio', () => {
+    expect(() => visao([orc({ total: 50_00, moeda: 'USD' })])).toThrow()
   })
 
   it('valor zero conta na quantidade e soma R$ 0,00', () => {
     const r = visao([orc({ total: 0 })])
     expect(r.orcamentosFeitos.quantidade).toBe(1)
-    expect(textoDaSoma(1, r.orcamentosFeitos.somas)).toBe(formatarDinheiro(0, 'BRL'))
+    expect(textoDaSoma(1, r.orcamentosFeitos.total)).toBe(formatarDinheiro(0, 'BRL'))
   })
 
   it('sem nenhum item, "nenhum ainda"', () => {
     const r = visao([])
     expect(r.orcamentosFeitos.quantidade).toBe(0)
-    expect(textoDaSoma(0, r.orcamentosFeitos.somas)).toBe('nenhum ainda')
-    expect(textoDaSoma(r.jobsAprovados.quantidade, r.jobsAprovados.somas)).toBe('nenhum ainda')
+    expect(textoDaSoma(0, r.orcamentosFeitos.total)).toBe('nenhum ainda')
+    expect(textoDaSoma(r.jobsAprovados.quantidade, r.jobsAprovados.total)).toBe('nenhum ainda')
   })
 
   it('o dia é o de São Paulo: 23h30 conta no dia; 01h UTC conta no dia anterior', () => {
@@ -152,12 +148,12 @@ describe('Visão Geral: orçamentos feitos e jobs aprovados', () => {
       [],
       [
         job({ aprovadoEm: '2026-12-10T02:30:00Z', total: 10_10 }),
-        job({ aprovadoEm: MEIO_DIA, total: 20_00, moeda: 'USD' }),
+        job({ aprovadoEm: MEIO_DIA, total: 20_00 }),
         job({ aprovadoEm: '2026-12-09T01:00:00Z', total: 999_00 }),
       ],
     )
     expect(r.jobsAprovados.quantidade).toBe(2)
-    expect(r.jobsAprovados.somas).toEqual({ BRL: 10_10, USD: 20_00, EUR: 0, CAD: 0 })
+    expect(r.jobsAprovados.total).toBe(30_10)
   })
 
   it('não altera a entrada', () => {
@@ -180,19 +176,19 @@ describe('Visão Geral: o que cada perfil vê', () => {
 })
 
 describe('Visão Geral: orçamento só com o que o número usa', () => {
-  it('conta sem status nem número (arquivado e "A completar" entram) e não mistura as quatro moedas', () => {
-    const feito = (moeda: 'BRL' | 'USD' | 'EUR' | 'CAD', total: number) => ({
-      moeda,
+  it('conta sem status nem número (arquivado e "A completar" entram)', () => {
+    const feito = (total: number) => ({
+      moeda: 'BRL' as const,
       total,
       criadoEm: MEIO_DIA,
       importado: false,
     })
     const r = indicadoresDaVisaoGeral({
-      orcamentos: [feito('BRL', 1_00), feito('USD', 2_00), feito('EUR', 3_00), feito('CAD', 4_00)],
+      orcamentos: [feito(1_00), feito(2_00), feito(3_00), feito(4_00)],
       jobs: [],
       hoje: HOJE,
     })
-    expect(r.orcamentosFeitos).toEqual({ quantidade: 4, somas: { BRL: 1_00, USD: 2_00, EUR: 3_00, CAD: 4_00 } })
+    expect(r.orcamentosFeitos).toEqual({ quantidade: 4, total: 10_00 })
   })
 })
 
@@ -426,39 +422,17 @@ describe('Aba Orçamentos: feitos e aprovados', () => {
 })
 
 describe('Aba Orçamentos: valor orçado e aprovado', () => {
-  it('soma só R$ em centavos inteiros', () => {
+  it('soma em reais, em centavos inteiros', () => {
     const r = aba([orc({ total: 10 }), orc({ total: 20 })])
-    expect(r.valorOrcado).toEqual({ centavos: 30, outrasMoedas: [] })
+    expect(r.valorOrcado).toBe(30)
   })
 
-  it('com US$ no grupo, a soma continua só em R$ e o US$ é citado', () => {
-    const r = aba([orc({ total: 100_00 }), orc({ total: 999_00, moeda: 'USD' })])
-    expect(r.valorOrcado).toEqual({ centavos: 100_00, outrasMoedas: ['USD'] })
+  it('valor fora do real não é somado em silêncio', () => {
+    expect(() => aba([orc({ total: 50_00, moeda: 'USD' })])).toThrow()
   })
 
-  it('grupo só em US$ dá R$ 0,00 com aviso', () => {
-    expect(aba([orc({ total: 50_00, moeda: 'USD' })]).valorOrcado).toEqual({ centavos: 0, outrasMoedas: ['USD'] })
-  })
-
-  it('€ e CA$ ficam fora da soma em reais, citados na ordem das moedas', () => {
-    const r = aba([orc({ total: 10, moeda: 'CAD' }), orc({ total: 20, moeda: 'EUR' }), orc({ total: 30 })])
-    expect(r.valorOrcado).toEqual({ centavos: 30, outrasMoedas: ['EUR', 'CAD'] })
-  })
-
-  it('grupo só em moeda de fora tem total zero em reais', () => {
-    const r = aba([orc({ total: 50_00, moeda: 'EUR' })])
-    expect(r.valorOrcado).toEqual({ centavos: 0, outrasMoedas: ['EUR'] })
-  })
-
-  it('a nota diz quais moedas ficaram de fora', () => {
-    expect(notaDasOutrasMoedas([])).toBeNull()
-    expect(notaDasOutrasMoedas(['USD'])).toBe('sem os orçamentos em US$')
-    expect(notaDasOutrasMoedas(['USD', 'EUR'])).toBe('sem os orçamentos em US$ e €')
-    expect(notaDasOutrasMoedas(['USD', 'EUR', 'CAD'])).toBe('sem os orçamentos em US$, € e CA$')
-  })
-
-  it('grupo vazio não tem aviso', () => {
-    expect(aba([]).valorOrcado).toEqual({ centavos: 0, outrasMoedas: [] })
+  it('grupo vazio soma zero', () => {
+    expect(aba([]).valorOrcado).toBe(0)
   })
 
   it('valor aprovado soma os jobs aprovados hoje em R$', () => {
@@ -467,11 +441,10 @@ describe('Aba Orçamentos: valor orçado e aprovado', () => {
       [
         job({ aprovadoEm: MEIO_DIA, total: 10 }),
         job({ aprovadoEm: MEIO_DIA, total: 20 }),
-        job({ aprovadoEm: MEIO_DIA, total: 500_00, moeda: 'USD' }),
         job({ aprovadoEm: MEIO_DIA, total: 900_00, cancelado: true }),
       ],
     )
-    expect(r.valorAprovado).toEqual({ centavos: 30, outrasMoedas: ['USD'] })
+    expect(r.valorAprovado).toBe(30)
   })
 })
 
@@ -554,7 +527,7 @@ describe('Job com aprovação desfeita', () => {
   it('fica fora da Visão Geral (aprovados e em andamento)', () => {
     const r = visao([], [desfeito(), job({ aprovadoEm: MEIO_DIA })])
     expect(r.jobsAprovados.quantidade).toBe(1)
-    expect(r.jobsAprovados.somas).toEqual({ BRL: 100_00, USD: 0, EUR: 0, CAD: 0 })
+    expect(r.jobsAprovados.total).toBe(100_00)
     expect(r.jobsEmAndamento).toEqual({ quantidade: 1, emStandBy: 0 })
   })
 

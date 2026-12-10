@@ -8,7 +8,7 @@
 // semana l.644, cel l.646, NAOPAL l.643, sums/fmtSums l.147-148, late/ativo l.525-526.
 //
 // Reaproveita sem copiar: andamento.ts (statusDoJob, statusParaConsultor, etapasAtuais via status), fila.ts
-// (cargaDaEquipe), financeiro.ts (somarPorMoeda, formatarSomas), prazo-rotulo.ts (rotuloPrazo, diasAte),
+// (cargaDaEquipe), financeiro.ts (somaEmReais), prazo-rotulo.ts (rotuloPrazo, diasAte),
 // diasUteis.ts (dataDeInstante). O total do orçamento vem pronto (`totalDoOrcamento`, N-12) e o status do
 // orçamento de `statusDoOrcamento` (N-04); aqui entram como `total` em centavos e `status`.
 //
@@ -27,8 +27,8 @@
 //   foi descartada e o status é calculado, docs/14 §13). "Aprovados hoje" exclui aprovação desfeita e cancelado.
 // - Não reproduz o código morto do protótipo: atrasados, sem executor, pendentes, a pagar e vencidos eram
 //   calculados e nunca exibidos (docs/12 §5 bug 11). "Orçado no mês" é do resumo do Financeiro (Fase 5).
-// - Aba Orçamentos: outra moeda nunca é somada em R$ (a função devolve `outrasMoedas`, e `notaDasOutrasMoedas`
-//   escreve "sem os orçamentos em US$"). A Visão Geral soma por moeda, sem misturar (docs/12 §5 bug 2).
+// - Tudo em reais (T-140): as somas da aba Orçamentos e da Visão Geral são só em R$; não há "outras moedas" nem a
+//   nota "sem os orçamentos em US$" (docs/12 §5 bug 2 não tem mais objeto).
 // - "A liberar hoje" e "atrasados" usam o prazo ao cliente (ou, na falta, o do job); `jobAtrasado` (andamento.ts)
 //   usa só o do job. Tudo em dias corridos, como no protótipo.
 //
@@ -38,10 +38,11 @@
 import type { StatusJob, StatusParaConsultor } from './andamento'
 import { jobAtrasado, statusDoJob, statusParaConsultor } from './andamento'
 import { dataDeInstante } from './diasUteis'
-import { type Centavos, MOEDAS, type Moeda, simboloMoeda } from './dinheiro'
+import type { Centavos, Moeda } from './dinheiro'
 import type { Perfil } from './equipe'
 import { type CargaDoExecutor, cargaDaEquipe, type FaixaDeCarga, type JobParaFila } from './fila'
-import { formatarSomas, type SomasPorMoeda, somarPorMoeda } from './financeiro'
+import { somaEmReais } from './financeiro'
+import { formatarDinheiro } from './formato'
 import { numeroComMilhar } from './orcamento/saidas'
 import type { StatusCalculado } from './orcamento/status'
 import { type RotuloPrazo, rotuloPrazo } from './prazo-rotulo'
@@ -144,8 +145,8 @@ export function juntarJobsDoPainel(
 }
 
 export interface IndicadoresDaVisaoGeral {
-  orcamentosFeitos: { quantidade: number; somas: SomasPorMoeda }
-  jobsAprovados: { quantidade: number; somas: SomasPorMoeda }
+  orcamentosFeitos: { quantidade: number; total: Centavos }
+  jobsAprovados: { quantidade: number; total: Centavos }
   jobsLiberados: { quantidade: number; numeros: number[]; temMais: boolean }
   jobsEmAndamento: { quantidade: number; emStandBy: number }
 }
@@ -173,11 +174,11 @@ export function indicadoresDaVisaoGeral(entrada: {
   return {
     orcamentosFeitos: {
       quantidade: feitos.length,
-      somas: somarPorMoeda(feitos.map((o) => ({ centavos: o.total, moeda: o.moeda }))),
+      total: somaEmReais(feitos.map((o) => ({ centavos: o.total, moeda: o.moeda }))),
     },
     jobsAprovados: {
       quantidade: aprovados.length,
-      somas: somarPorMoeda(aprovados.map((j) => ({ centavos: j.total, moeda: j.moeda }))),
+      total: somaEmReais(aprovados.map((j) => ({ centavos: j.total, moeda: j.moeda }))),
     },
     jobsLiberados: {
       quantidade: liberados.length,
@@ -194,9 +195,9 @@ export function indicadoresDaVisaoGeral(entrada: {
 
 const NENHUM_AINDA = 'nenhum ainda'
 
-/** Texto da soma: "nenhum ainda" sem itens; com itens, "R$ 1.000,00 · US$ 50,00". */
-export function textoDaSoma(quantidade: number, somas: SomasPorMoeda): string {
-  return quantidade === 0 ? NENHUM_AINDA : formatarSomas(somas)
+/** Texto da soma: "nenhum ainda" sem itens; com itens, "R$ 1.000,00". */
+export function textoDaSoma(quantidade: number, total: Centavos): string {
+  return quantidade === 0 ? NENHUM_AINDA : formatarDinheiro(total, 'BRL')
 }
 
 /** "21465, 21466…" ou "nenhum ainda". */
@@ -284,37 +285,21 @@ export function textoDaCarga(faixa: FaixaDeCarga): { principal: string; compleme
 // ---------------------------------------------------------------------------
 // Faixa da aba Orçamentos
 
-export interface ValorEmReais {
-  centavos: Centavos
-  /** Moedas que não são real e aparecem em algum item do grupo, na ordem de `MOEDAS`; ficaram fora da soma. */
-  outrasMoedas: Moeda[]
-}
-
-/** "sem os orçamentos em US$", "sem os orçamentos em US$ e €"; nulo quando só há reais. */
-export function notaDasOutrasMoedas(outras: readonly Moeda[]): string | null {
-  if (outras.length === 0) return null
-  const simbolos = outras.map(simboloMoeda)
-  const ultimo = simbolos.pop()
-  return `sem os orçamentos em ${simbolos.length > 0 ? `${simbolos.join(', ')} e ` : ''}${ultimo}`
-}
-
 export interface IndicadoresDaAbaOrcamentos {
   feitos: number
   aprovados: number
-  valorOrcado: ValorEmReais
-  valorAprovado: ValorEmReais
+  /** Em reais. */
+  valorOrcado: Centavos
+  /** Em reais. */
+  valorAprovado: Centavos
   aLiberarHoje: number
   /** A tela mostra "+ N atrasado(s)" em vermelho quando N > 0. */
   atrasados: number
   liberados: number
 }
 
-function somaEmReais(itens: readonly { moeda: Moeda; total: Centavos }[]): ValorEmReais {
-  let centavos = 0
-  for (const i of itens) {
-    if (i.moeda === 'BRL') centavos += i.total
-  }
-  return { centavos, outrasMoedas: MOEDAS.filter((m) => m !== 'BRL' && itens.some((i) => i.moeda === m)) }
+function totalEmReais(itens: readonly { moeda: Moeda; total: Centavos }[]): Centavos {
+  return somaEmReais(itens.map((i) => ({ centavos: i.total, moeda: i.moeda })))
 }
 
 /** `orcPainel` l.670-676: os 6 indicadores da faixa da aba Orçamentos. */
@@ -343,8 +328,8 @@ export function indicadoresDaAbaOrcamentos(entrada: {
   return {
     feitos: feitos.length,
     aprovados: aprovados.length,
-    valorOrcado: somaEmReais(feitos),
-    valorAprovado: somaEmReais(aprovados),
+    valorOrcado: totalEmReais(feitos),
+    valorAprovado: totalEmReais(aprovados),
     aLiberarHoje: aLiberar.length,
     atrasados: atrasados.length,
     liberados: liberados.length,

@@ -1,7 +1,7 @@
 // Clientes de teste (T-109, tabelas da T-18). Tudo inventado: nomes "... Exemplo", documento só com zeros,
 // e-mail em domínio reservado (.invalid) e telefone zerado. Marcador: clientes.id_legado = 'teste:<chave>'.
 // Dinheiro: valores em 2 casas, preço unitário até 4 casas, sempre na moeda do cliente.
-// Casos de borda: pessoa jurídica, pessoa física, agência, exterior em US$ (0,0850 por palavra), um desativado,
+// Casos de borda: pessoa jurídica, pessoa física, agência, exterior em reais (0,0850 por palavra), um desativado,
 // um com cadastro pendente, condição "outro prazo", preço zero e serviço sem preço, follow-up atrasado.
 
 const FONE = '(00) 00000-0000'
@@ -119,15 +119,14 @@ export const CLIENTES = [
     ],
   },
   {
-    // Cliente do exterior, em dólar, 0,0850 por palavra (4 casas), invoice e Wire/Swift.
+    // Cliente do exterior, em reais (T-140: o sistema não tem moeda estrangeira), 0,0850 por palavra (4 casas), invoice e Wire/Swift.
     chave: 'cli-04',
     nome: 'Exemplo Global Inc.',
     tipo: 'estrangeira',
     email: 'billing@exemplo.invalid',
     telefone: FONE,
     cliente_desde: '2025-01-20',
-    // Registro antigo em dólar (T-139): o US$ não é mais oferecido, mas fica aqui para provar que a leitura continua.
-    moeda: 'USD',
+    moeda: 'BRL',
     valor_minimo: 50,
     urgencia_pct: 25,
     bv_tipo: 'pct',

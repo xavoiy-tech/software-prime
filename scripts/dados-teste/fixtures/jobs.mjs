@@ -152,7 +152,7 @@ export const JOBS = [
     ],
   }),
 
-  // 2. Juramentada em US$: PR JUR concluída com palavras por arquivo; TRD dividida por arquivo entre interno e
+  // 2. Juramentada de cliente do exterior (em R$): PR JUR concluída com palavras por arquivo; TRD dividida por arquivo entre interno e
   //    externo (iniciada, pausada, priorizada); REV com finalização; ASS do juramentado.
   job('job-02', 102, 'orc-j02', {
     prazo_tipo: 'fatal',

@@ -17,7 +17,7 @@ Sistema web interno da **Prime Translations** que substitui as planilhas de orç
 | Formatar e corrigir lint | `npm run format` |
 | Painel de tarefas | `npm run tarefa -- nova\|status\|editar\|lista\|ver\|checar\|publicar` |
 | PR: abrir / situação / integrar | `npm run pr -- abrir` · `npm run pr -- situacao <n>` · `npm run pr -- integrar <n>` |
-| Dados de teste inventados **só na homologação** (lê só `.env.homologacao`; recusa produção antes de conectar) | `npm run dados-teste` · `-- limpar` (desativa, nunca apaga) · `-- status` · `--so equipe,externos,clientes` · `--yes` |
+| Dados de teste inventados **só na homologação** (lê só `.env.homologacao`; recusa produção antes de conectar) | `npm run dados-teste` · `-- limpar` (desativa, nunca apaga) · `-- status` · `--so equipe,externos,clientes` · `--yes` · `-- --so-moeda-real [--simular]` (passa para reais o que a homologação ainda tem em outra moeda, T-140) |
 | Logins de teste de permissão **só na homologação** (cria/reativa `rls.*`, gera a senha e a grava em `.env.homologacao` sem mostrá-la; recusa produção) | `npm run rls:preparar` · `-- --rotacionar` (senha nova) · `-- --enviar-github` · `--yes` |
 | Testar permissões por perfil na homologação (nunca grava; roda no CI no job `rls`) | `npm run teste:rls` |
 | Abrir o sistema apontando para a homologação | `npm run dev:homologacao` |

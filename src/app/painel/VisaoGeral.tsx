@@ -208,13 +208,13 @@ function Numeros({ indicadores }: { indicadores: IndicadoresDaVisaoGeral }) {
       <Indicador
         titulo="Orçamentos feitos hoje"
         valor={orcamentosFeitos.quantidade}
-        nota={textoDaSoma(orcamentosFeitos.quantidade, orcamentosFeitos.somas)}
+        nota={textoDaSoma(orcamentosFeitos.quantidade, orcamentosFeitos.total)}
         para="/orcamentos"
       />
       <Indicador
         titulo="Jobs aprovados hoje"
         valor={jobsAprovados.quantidade}
-        nota={textoDaSoma(jobsAprovados.quantidade, jobsAprovados.somas)}
+        nota={textoDaSoma(jobsAprovados.quantidade, jobsAprovados.total)}
         para="/jobs"
       />
       <Indicador

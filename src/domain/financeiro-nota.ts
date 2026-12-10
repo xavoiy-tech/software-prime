@@ -3,8 +3,8 @@
 
 import { type MesISO, mesDe } from './calendario'
 import type { DataISO } from './diasUteis'
-import type { Moeda, Valor } from './dinheiro'
-import { type SomasPorMoeda, somarPorMoeda } from './financeiro'
+import type { Centavos, Valor } from './dinheiro'
+import { somaEmReais } from './financeiro'
 
 /** Um trajeto de idiomas. `destino` nulo = serviço de um idioma só (ex.: revisão, transcrição). */
 export interface TrajetoNota {
@@ -54,7 +54,7 @@ export interface JobParaNotaMensal {
   clienteId: string
   modo: 'antecipado' | 'nota' | 'mensal'
   liberadoEm: DataISO | null
-  /** Saldo a faturar, com a moeda do job. */
+  /** Saldo a faturar (em reais). */
   saldo: Valor
 }
 
@@ -63,12 +63,13 @@ export interface GrupoNotaMensal<J extends JobParaNotaMensal = JobParaNotaMensal
   /** Mês da liberação; nulo = "sem data". */
   mes: MesISO | null
   jobs: J[]
-  saldos: SomasPorMoeda
+  /** Soma do saldo dos jobs do grupo. */
+  saldoTotal: Centavos
 }
 
 /**
  * R8. Nota mensal: jobs "mensal" agrupados por cliente + mês da liberação (sem liberação: mês nulo, "sem data"),
- * somando o saldo por moeda. Os demais ficam em `porJob`. A ordem é a de entrada.
+ * somando o saldo. Os demais ficam em `porJob`. A ordem é a de entrada.
  */
 export function agruparNotaMensal<J extends JobParaNotaMensal>(
   jobs: readonly J[],
@@ -84,13 +85,13 @@ export function agruparNotaMensal<J extends JobParaNotaMensal>(
     const chave = `${job.clienteId}|${mes ?? ''}`
     let grupo = grupos.get(chave)
     if (!grupo) {
-      grupo = { clienteId: job.clienteId, mes, jobs: [], saldos: somarPorMoeda([]) }
+      grupo = { clienteId: job.clienteId, mes, jobs: [], saldoTotal: 0 }
       grupos.set(chave, grupo)
     }
     grupo.jobs.push(job)
   }
   const mensais = [...grupos.values()]
-  for (const g of mensais) g.saldos = somarPorMoeda(g.jobs.map((j) => j.saldo))
+  for (const g of mensais) g.saldoTotal = somaEmReais(g.jobs.map((j) => j.saldo))
   return { mensais, porJob }
 }
 
@@ -110,7 +111,8 @@ export interface GrupoAReceber<J extends JobAReceber = JobAReceber> {
   /** Vencimento do primeiro job do grupo (como o protótipo). */
   vencimento: DataISO | null
   jobs: J[]
-  saldos: SomasPorMoeda
+  /** Soma do saldo dos jobs do grupo. */
+  saldoTotal: Centavos
 }
 
 /**
@@ -128,14 +130,14 @@ export function agruparAReceber<J extends JobAReceber>(jobs: readonly J[]): Grup
         notaId: job.notaId,
         vencimento: job.vencimento,
         jobs: [],
-        saldos: somarPorMoeda([]),
+        saldoTotal: 0,
       }
       grupos.set(chave, grupo)
     }
     grupo.jobs.push(job)
   }
   const lista = [...grupos.values()]
-  for (const g of lista) g.saldos = somarPorMoeda(g.jobs.map((j) => j.saldo))
+  for (const g of lista) g.saldoTotal = somaEmReais(g.jobs.map((j) => j.saldo))
   return lista.sort((a, b) => (a.vencimento ?? '').localeCompare(b.vencimento ?? ''))
 }
 
@@ -165,7 +167,10 @@ export function rotuloCurtoPendencia(tipo: TipoPendencia, texto?: string | null)
   return TEXTO_PENDENCIA[tipo].split(' (')[0]
 }
 
-/** R8. Forma de pagamento sugerida ao registrar: Transferência/Pix em R$, Wire/Swift nas outras moedas. */
-export function formaPagamentoPadrao(moeda: Moeda): string {
-  return moeda === 'BRL' ? 'Transferência/Pix' : 'Wire/Swift'
+/**
+ * R8. Forma de pagamento sugerida ao registrar: sempre Transferência/Pix (tudo em reais, T-140). Wire/Swift continua
+ * na lista de formas, mas não é mais sugerida por moeda (docs/12 §5 bug 19 não tem mais objeto).
+ */
+export function formaPagamentoPadrao(): string {
+  return 'Transferência/Pix'
 }

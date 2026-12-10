@@ -10,7 +10,7 @@ function job(parcial: Partial<JobEmAberto> = {}): JobEmAberto {
   return { clienteId: 'a', ativo: true, total: brl(100000), recebimentos: [], ...parcial }
 }
 
-const textoDe = (jobs: JobEmAberto[], id = 'a') => textoEmAberto(emAbertoPorCliente(jobs).get(id)?.somas)
+const textoDe = (jobs: JobEmAberto[], id = 'a') => textoEmAberto(emAbertoPorCliente(jobs).get(id)?.emAberto)
 const ZERO = formatarDinheiro(0, 'BRL')
 const reais = (centavos: number) => formatarDinheiro(centavos, 'BRL')
 
@@ -26,9 +26,9 @@ describe('em aberto por cliente', () => {
     expect(textoDe(jobs, 'b')).toBe(reais(700))
   })
 
-  it('moedas não se somam', () => {
-    const jobs = [job({ recebimentos: [brl(40000)] }), job({ total: usd(5000) })]
-    expect(textoDe(jobs)).toBe(`${reais(60000)} · ${formatarDinheiro(5000, 'USD')}`)
+  it('o texto é só em reais, sem outra moeda ao lado', () => {
+    const jobs = [job({ recebimentos: [brl(40000)] }), job({ total: brl(5000) })]
+    expect(textoDe(jobs)).toBe(reais(65000))
   })
 
   it('pago a mais não vira crédito nem abate outro job', () => {
@@ -46,10 +46,10 @@ describe('em aberto por cliente', () => {
     expect(textoDe([job({ total: brl(0) })])).toBe(ZERO)
   })
 
-  it('pagamento em outra moeda deixa só aquele job fora e conta o erro', () => {
+  it('pagamento ou total fora do real deixa só aquele job fora e conta o erro', () => {
     const r = emAbertoPorCliente([job({ recebimentos: [usd(100)] }), job({ total: brl(5000) })]).get('a')
     expect(r?.comErro).toBe(1)
-    expect(textoEmAberto(r?.somas)).toBe(reais(5000))
+    expect(textoEmAberto(r?.emAberto)).toBe(reais(5000))
   })
 
   it('total ou moeda inválidos não derrubam a lista', () => {

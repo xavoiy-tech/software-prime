@@ -2,7 +2,7 @@ import type { PostgrestError } from '@supabase/supabase-js'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { type DataISO, dataDeInstante } from '@/domain/diasUteis'
-import { deNumericBanco, ehMoeda } from '@/domain/dinheiro'
+import { deNumericBanco, moedaDoBanco } from '@/domain/dinheiro'
 import {
   type LinhaNota,
   type LinhaRecebimento,
@@ -49,8 +49,6 @@ export interface RecebimentoLido extends LinhaRecebimento {
   job_id: string
   data: DataISO
   forma_pagamento: string
-  cotacao: number | string | null
-  valor_brl: number | string | null
   documento_fiscal_id: string | null
   motivo_estorno: string | null
   criado_em: string
@@ -64,7 +62,7 @@ export interface FinanceiroDoJob {
 }
 
 const COLUNAS_DO_RECEBIMENTO =
-  'id, job_id, valor, moeda, data, forma_pagamento, cotacao, valor_brl, documento_fiscal_id, estornado_em, motivo_estorno, criado_em'
+  'id, job_id, valor, moeda, data, forma_pagamento, documento_fiscal_id, estornado_em, motivo_estorno, criado_em'
 const COLUNAS_DA_NOTA = 'id, tipo, numero, emissao, vencimento, valor, moeda, criado_em, estornado_em'
 
 /**
@@ -153,7 +151,7 @@ export interface JobDoFinanceiro {
   orcamentoNumero: number | null
   numeroLegado: string | null
   aprovadoEm: string
-  /** Recebimentos do job, com forma, cotação e estorno, para a janela do financeiro do job. */
+  /** Recebimentos do job, com forma e estorno, para a janela do financeiro do job. */
   recebimentos: RecebimentoLido[]
   /** Nota em vigor, com número, emissão e vencimento. */
   nota: NotaDoJob | null
@@ -186,7 +184,8 @@ export function useJobsDoFinanceiro() {
         linhas.push(...(data as unknown as LinhaDoJobFinanceiro[]))
         if (data.length < PAGINA_DE_JOBS) break
       }
-      const comValor = linhas.filter((l) => l.valor !== null && ehMoeda(l.moeda))
+      const comValor = linhas.filter((l) => l.valor !== null && l.moeda !== null)
+      for (const l of comValor) moedaDoBanco(l.moeda) // fora do real: erro claro, nunca R$ em silêncio
       const financeiro = await lerFinanceiroDosJobs(comValor.map((l) => l.id))
       return comValor.map((linha) => ({ linha, financeiro: financeiro.get(linha.id) as FinanceiroDoJob }))
     },
@@ -197,10 +196,10 @@ export function useJobsDoFinanceiro() {
     if (!brutos.data || !condicoes.data) return undefined
     const porCodigo = new Map(condicoes.data.map((c) => [c.codigo, c]))
     return brutos.data.flatMap(({ linha: l, financeiro }): JobDoFinanceiro[] => {
-      const moeda = l.moeda
+      const moeda = l.moeda === null ? null : moedaDoBanco(l.moeda)
       const clienteId = l.orcamentos.cliente_id
       const valor = deNumericBanco(l.valor, 2)
-      if (!ehMoeda(moeda) || valor === null || clienteId === null) return []
+      if (moeda === null || valor === null || clienteId === null) return []
       return [
         {
           entrada: {

@@ -1,5 +1,5 @@
 // Testes do bloco "financeiro" (T-83), sem rede. Confere que a fixture respeita as regras do banco que dá para ver
-// sem ele (valor em reais = valor × cotação, valores maiores que zero, custo e pagamento na mesma moeda e do mesmo
+// sem ele (tudo em reais e sem cotação do dia, valores maiores que zero, custo e pagamento na mesma moeda e do mesmo
 // fornecedor, partes e jobs que existem na fixture dos jobs, executor externo), a escolha da geração de cada
 // lançamento e o SQL gerado. A gravação de verdade só se confere na homologação.
 import { describe, expect, it } from 'vitest'
@@ -31,17 +31,16 @@ const escala = (texto, casas) => {
   const [inteira, fracao = ''] = texto.split('.')
   return BigInt(inteira) * 10n ** BigInt(casas) + BigInt(fracao.padEnd(casas, '0'))
 }
-/** round(valor × cotação, 2), meio para cima (valores positivos). */
-const emReais = (valor, cotacao) => (escala(valor, 2) * escala(cotacao, 4) + 5000n) / 10000n
-
 const jobDaFixture = (chave) => JOBS.find((j) => j.chave === chave)
 const comCopia = new Set(COPIAS.map((c) => c.job))
 
 describe('fixture do financeiro', () => {
-  it('valor em reais = valor × cotação, arredondado como o banco', () => {
-    for (const l of [...RECEBIMENTOS, ...PAGAMENTOS].filter((x) => x.cotacao)) {
-      expect(escala(l.valor_brl, 2)).toBe(emReais(l.valor, l.cotacao))
+  it('tudo em reais: sem cotação do dia, sem valor em reais à parte, sem outra moeda (T-140)', () => {
+    for (const l of [...RECEBIMENTOS, ...PAGAMENTOS]) {
+      expect(l, l.chave).not.toHaveProperty('cotacao')
+      expect(l, l.chave).not.toHaveProperty('valor_brl')
     }
+    for (const l of [...PAGAMENTOS, ...CUSTOS]) expect(l.moeda, l.chave).toBe('BRL')
   })
 
   it('lançamentos maiores que zero; custo pode ser zero; meta no dia 1', () => {

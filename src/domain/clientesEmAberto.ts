@@ -1,9 +1,10 @@
 // "Em aberto" da lista de clientes (T-91; docs/07; protótipo vCli): quanto cada cliente ainda deve,
-// somando o saldo dos jobs dele, separado por moeda. Puro: valor em centavos junto da moeda.
-// O saldo é o do financeiro (`saldoDoJob`) e as somas também (`somarPorMoeda`, `formatarSomas`).
+// somando o saldo dos jobs dele, tudo em reais (T-140). Puro: valor em centavos junto da moeda.
+// O saldo é o do financeiro (`saldoDoJob`) e a soma também (`somaEmReais`).
 
-import { ehMoeda, somarValores, type Valor } from './dinheiro'
-import { formatarSomas, type SomasPorMoeda, saldoDoJob, somarPorMoeda } from './financeiro'
+import { type Centavos, somarValores, type Valor } from './dinheiro'
+import { saldoDoJob, somaEmReais } from './financeiro'
+import { formatarDinheiro } from './formato'
 
 export interface JobEmAberto {
   clienteId: string
@@ -15,25 +16,24 @@ export interface JobEmAberto {
 }
 
 export interface EmAbertoDoCliente {
-  somas: SomasPorMoeda
+  /** Soma do saldo dos jobs ativos, em reais. */
+  emAberto: Centavos
   /** Jobs ativos com dado errado, que ficaram fora da soma. */
   comErro: number
 }
 
-/** Saldo do job com a moeda; nulo quando o dado está errado (ex.: pagamento em outra moeda). */
+/** Saldo do job; nulo quando o dado está errado (ex.: total ou pagamento fora do real). */
 function saldoConferido(job: JobEmAberto): Valor | null {
-  const { moeda } = job.total
-  if (!ehMoeda(moeda)) return null
   try {
-    somarValores([job.total], moeda) // total quebrado (não inteiro) também é dado errado
-    return { centavos: saldoDoJob({ ativo: job.ativo, total: job.total, pagamentos: job.recebimentos }), moeda }
+    somarValores([job.total], 'BRL') // total quebrado (não inteiro) ou fora do real também é dado errado
+    return { centavos: saldoDoJob({ ativo: job.ativo, total: job.total, pagamentos: job.recebimentos }), moeda: 'BRL' }
   } catch {
     return null
   }
 }
 
 /**
- * Em aberto por cliente: soma, por moeda, o saldo dos jobs ativos. Pagamento a mais num job não abate
+ * Em aberto por cliente: soma o saldo dos jobs ativos. Pagamento a mais num job não abate
  * os outros. Um job com dado errado não derruba a lista: fica fora da soma e é contado em `comErro`.
  * Cliente sem nenhum job não aparece no mapa (`textoEmAberto` mostra "R$ 0,00").
  */
@@ -48,11 +48,11 @@ export function emAbertoPorCliente(jobs: readonly JobEmAberto[]): Map<string, Em
     else cliente.comErro += 1
   }
   return new Map(
-    [...porCliente].map(([id, { saldos, comErro }]) => [id, { somas: somarPorMoeda(saldos), comErro }] as const),
+    [...porCliente].map(([id, { saldos, comErro }]) => [id, { emAberto: somaEmReais(saldos), comErro }] as const),
   )
 }
 
-/** Texto da coluna: "R$ 600,00 · US$ 50,00"; nada em aberto (ou cliente sem jobs) → "R$ 0,00". */
-export function textoEmAberto(somas: SomasPorMoeda | undefined): string {
-  return formatarSomas(somas ?? somarPorMoeda([]))
+/** Texto da coluna: "R$ 600,00"; nada em aberto (ou cliente sem jobs) → "R$ 0,00". */
+export function textoEmAberto(emAberto: Centavos | undefined): string {
+  return formatarDinheiro(emAberto ?? 0, 'BRL')
 }

@@ -145,9 +145,9 @@ describe('casos de borda do Plano §10 presentes', () => {
     expect(j.etapas.some((e) => e.partes.every((p) => p.concluida_em))).toBe(true)
   })
 
-  it('(2) juramentada em US$, TRD por 3 arquivos, interno e externo, iniciada, pausada, priorizada, palavras por arquivo, ASS', () => {
+  it('(2) juramentada de cliente do exterior em R$, TRD por 3 arquivos, interno e externo, iniciada, pausada, priorizada, palavras por arquivo, ASS', () => {
     const j = porChave['job-02']
-    expect(orcamentoDe(j).dados.moeda).toBe('USD')
+    expect(orcamentoDe(j).dados.moeda).toBe('BRL')
     const trd = j.etapas.find((e) => e.etapa_cod === 'TRD')
     expect(trd.partes.flatMap((p) => p.arquivos)).toHaveLength(3)
     const tipos = new Set(trd.partes.map((p) => dadosDe(p.executor).tipo ?? 'EXT'))

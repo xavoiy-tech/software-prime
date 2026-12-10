@@ -7,14 +7,13 @@
  */
 
 import { type Calendario, type DataISO, dataEhValida } from './diasUteis'
-import { type Moeda, somarValores, type Valor } from './dinheiro'
+import { type Centavos, somarValores, type Valor } from './dinheiro'
 import type { Perfil } from './equipe'
 import {
   type CondicaoCobranca,
   type JobFinanceiro,
-  type SomasPorMoeda,
   situacaoFinanceira,
-  somarPorMoeda,
+  somaEmReais,
   vencimentoCliente,
 } from './financeiro'
 import {
@@ -46,7 +45,6 @@ export type JobAFaturar<J extends JobParaFaturar> = J & JobParaNotaMensal
 /**
  * R1 e R2. As duas listas de "A faturar": nota mensal (cliente + mês da liberação) e por job.
  * O valor a faturar é o valor do job, não o que falta receber (R4): o antecipado já pago continua com o valor cheio.
- * Cliente com jobs em moedas diferentes no mesmo mês tem uma linha por moeda, porque uma nota não mistura moedas.
  */
 export function listasAFaturar<J extends JobParaFaturar>(
   jobs: readonly J[],
@@ -57,20 +55,12 @@ export function listasAFaturar<J extends JobParaFaturar>(
     .filter((job) => situacaoFinanceira(job, hoje, cal) === 'A faturar')
     .map((job): JobAFaturar<J> => ({ ...job, modo: job.condicao.modo, saldo: job.total }))
   const { mensais, porJob } = agruparNotaMensal(aFaturar)
-  return { mensais: mensais.flatMap(separarPorMoeda), porJob }
+  return { mensais, porJob }
 }
 
-function separarPorMoeda<J extends JobParaNotaMensal>(grupo: GrupoNotaMensal<J>): GrupoNotaMensal<J>[] {
-  const moedas = [...new Set(grupo.jobs.map((j) => j.saldo.moeda))]
-  return moedas.map((moeda) => {
-    const jobs = grupo.jobs.filter((j) => j.saldo.moeda === moeda)
-    return { ...grupo, jobs, saldos: somarPorMoeda(jobs.map((j) => j.saldo)) }
-  })
-}
-
-/** Total a faturar por moeda. Recebe os jobs que já estão nas listas de "A faturar". */
-export function indicadorAFaturar(aFaturar: readonly Pick<JobFinanceiro, 'total'>[]): SomasPorMoeda {
-  return somarPorMoeda(aFaturar.map((j) => j.total))
+/** Total a faturar, em reais. Recebe os jobs que já estão nas listas de "A faturar". */
+export function indicadorAFaturar(aFaturar: readonly Pick<JobFinanceiro, 'total'>[]): Centavos {
+  return somaEmReais(aFaturar.map((j) => j.total))
 }
 
 /**
@@ -90,7 +80,6 @@ export const MSG_EMISSAO = {
   emissao: 'Informe a data de emissão',
   pendencia: 'Há pendência registrada: clique em “Pendência resolvida” antes de emitir',
   clientes: 'Jobs de clientes diferentes não entram na mesma nota',
-  moedas: 'Jobs em moedas diferentes não entram na mesma nota',
   jaTemNota: 'Este job já tem nota emitida',
 } as const
 
@@ -99,7 +88,6 @@ export interface EntradaEmissao {
   emissao: DataISO | null
   jobs: readonly {
     clienteId: string
-    moeda: Moeda
     pendenciaAberta: boolean
     /** Já está numa nota não estornada. */
     notaEmVigor: boolean
@@ -116,7 +104,6 @@ export function validarEmissao({ numero, emissao, jobs }: EntradaEmissao): strin
   if (!dataEhValida(emissao)) erros.push(MSG_EMISSAO.emissao)
   if (jobs.some((j) => j.pendenciaAberta)) erros.push(MSG_EMISSAO.pendencia)
   if (new Set(jobs.map((j) => j.clienteId)).size > 1) erros.push(MSG_EMISSAO.clientes)
-  if (new Set(jobs.map((j) => j.moeda)).size > 1) erros.push(MSG_EMISSAO.moedas)
   if (jobs.some((j) => j.notaEmVigor)) erros.push(MSG_EMISSAO.jaTemNota)
   return erros
 }
@@ -128,7 +115,7 @@ export interface ValoresDaNota {
 
 /**
  * R4. Cada job entra na nota pelo seu valor; o valor da nota é a soma.
- * Sem job ou com moedas diferentes é erro (valide antes com `validarEmissao`).
+ * Sem job é erro (valide antes com `validarEmissao`).
  */
 export function valoresDaNota(jobs: readonly { id: string; total: Valor }[]): ValoresDaNota {
   if (jobs.length === 0) throw new Error('Nota sem job.')
@@ -137,7 +124,7 @@ export function valoresDaNota(jobs: readonly { id: string; total: Valor }[]): Va
     vinculos,
     total: somarValores(
       vinculos.map((v) => v.valor),
-      jobs[0].total.moeda,
+      'BRL',
     ),
   }
 }

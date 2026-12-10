@@ -3,6 +3,8 @@
 //   npm run dados-teste                      enche a homologação com dados fictícios (idempotente)
 //   npm run dados-teste -- limpar            desativa só o que é de teste (nunca apaga; semear de novo reativa)
 //   npm run dados-teste -- status            mostra o que existe, sem gravar
+//   npm run dados-teste -- --so-moeda-real [--simular]   passa para reais o que a homologação ainda tem em outra moeda
+//                                           (T-140; --simular faz tudo e desfaz no fim)
 //   opções: --so equipe,externos,clientes   (só esses blocos)   --yes   (não pergunta; uso do Claude)
 //
 // Lê SÓ o arquivo .env.homologacao (não olha .env.local nem variáveis do terminal). Veja .env.example.
@@ -13,7 +15,9 @@ import { basename } from 'node:path'
 import { argv, exit, stdin } from 'node:process'
 import { lerAmbiente } from './dados-teste/ambiente.mjs'
 import { BLOCOS } from './dados-teste/blocos/index.mjs'
+import { rodarNaHomologacao } from './dados-teste/blocos/jobs.mjs'
 import { criarContexto, SENHA_MINIMA } from './dados-teste/contexto.mjs'
+import { sqlMoedaReal } from './dados-teste/moeda-real.mjs'
 import { verificarSemDadoReal } from './dados-teste/seguranca.mjs'
 import { criarRelatorio, executarBlocos, formatarRelatorio } from './dados-teste/sincronia.mjs'
 import { perguntar, perguntarOculto } from './dados-teste/terminal.mjs'
@@ -31,6 +35,8 @@ const modosPedidos = args.filter((a) => MODOS.includes(a))
 if (modosPedidos.length > 1) falhar(`Peça só uma ação por vez (recebi: ${modosPedidos.join(', ')}).`)
 const modo = modosPedidos[0] ?? 'semear'
 const semPerguntar = args.includes('--yes')
+const soMoedaReal = args.includes('--so-moeda-real')
+const simular = args.includes('--simular')
 const valorDe = (opcao) => {
   const i = args.indexOf(opcao)
   return i >= 0 ? (args[i + 1] ?? '') : null
@@ -40,10 +46,17 @@ const so = valorDe('--so')?.split(',').filter(Boolean) ?? null
 // --ambiente <arquivo>: outro arquivo no lugar do .env.homologacao (a trava vale igual; serve aos testes).
 const arquivoAmbiente = valorDe('--ambiente')
 const desconhecidos = args.filter(
-  (a, i) => !MODOS.includes(a) && !['--yes', '--so', '--ambiente'].includes(a) && !indicesDeValor.includes(i),
+  (a, i) =>
+    !MODOS.includes(a) &&
+    !['--yes', '--so', '--ambiente', '--so-moeda-real', '--simular'].includes(a) &&
+    !indicesDeValor.includes(i),
 )
 if (desconhecidos.length)
-  falhar(`Não entendi: ${desconhecidos.join(' ')}. Use: semear, limpar, status, --so a,b, --yes.`)
+  falhar(
+    `Não entendi: ${desconhecidos.join(' ')}. Use: semear, limpar, status, --so a,b, --so-moeda-real, --simular, --yes.`,
+  )
+if (simular && !soMoedaReal) falhar('--simular só vale junto com --so-moeda-real.')
+if (soMoedaReal && (modosPedidos.length || so)) falhar('--so-moeda-real não se combina com outra ação nem com --so.')
 if (args.includes('--so') && !so?.length) falhar('Depois de --so, escreva os blocos separados por vírgula.')
 if (args.includes('--ambiente') && !arquivoAmbiente) falhar('Depois de --ambiente, escreva o caminho do arquivo.')
 const nomes = BLOCOS.map((b) => b.nome)
@@ -71,16 +84,19 @@ const descricao = {
   limpar: 'DESATIVAR os dados de teste de',
   status: 'consultar',
 }[modo]
+const oQueVouFazer = soMoedaReal
+  ? `PASSAR PARA REAIS${simular ? ' (simulação, desfeita no fim)' : ''} os dados de teste em outra moeda de`
+  : descricao
 console.log(`Alvo: ${URL_HOMOLOGACAO} (homologação)`)
-if (modo !== 'status' && !semPerguntar) {
+if (modo !== 'status' && !semPerguntar && !simular) {
   if (!stdin.isTTY) falhar('Sem terminal para perguntar. Rode num terminal, ou use --yes se for de propósito.')
-  const resposta = await perguntar(`Vou ${descricao} a homologação. Para continuar, digite "homologacao": `)
+  const resposta = await perguntar(`Vou ${oQueVouFazer} a homologação. Para continuar, digite "homologacao": `)
   if (resposta.toLowerCase() !== 'homologacao') falhar('Cancelado.')
 }
 
 // 4. Senha dos logins de teste (não vale para status) --------------------------------------------
 let senha = valores.DADOS_TESTE_SENHA
-if (modo !== 'status' && (!senha || senha.length < SENHA_MINIMA)) {
+if (modo !== 'status' && !soMoedaReal && (!senha || senha.length < SENHA_MINIMA)) {
   if (senha) console.log(`DADOS_TESTE_SENHA tem menos de ${SENHA_MINIMA} caracteres; vou pedir outra.`)
   if (!stdin.isTTY) falhar('Defina DADOS_TESTE_SENHA (mínimo 12 caracteres) no .env.homologacao.')
   senha = await perguntarOculto(`Senha dos logins de teste (mín. ${SENHA_MINIMA} caracteres; vale só na homologação): `)
@@ -94,6 +110,17 @@ const limpo = await verificarSemDadoReal(ctx.admin)
 if (!limpo.ok) falhar(`RECUSADO: ${limpo.motivo}`)
 
 // 6. Execução ------------------------------------------------------------------------------------
+if (soMoedaReal) {
+  const r = rodarNaHomologacao(sqlMoedaReal({ aplicar: !simular }), 'a conversão para reais')
+  console.log(
+    simular
+      ? `Simulação (nada foi gravado): ${r.atualizados} linhas mudariam.`
+      : `Conversão concluída: ${r.atualizados} linhas passaram para reais.`,
+  )
+  for (const [tabela, n] of Object.entries(r.por_tabela ?? {})) console.log(`  ${tabela}: ${n}`)
+  exit(0)
+}
+
 if (modo === 'status') {
   await mostrarStatus()
   exit(0)

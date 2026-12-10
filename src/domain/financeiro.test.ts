@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { criarCalendario } from './diasUteis'
 import {
   calcularValoresDoJob,
-  formatarSomas,
   impostoEfetivoPct,
   type JobFinanceiro,
   jobEstaEmLiberados,
@@ -11,11 +10,10 @@ import {
   previsaoRecebimento,
   saldoDoJob,
   situacaoFinanceira,
-  somarPorMoeda,
+  somaEmReais,
   vencimentoCliente,
   vencimentoDoJob,
 } from './financeiro'
-import { formatarDinheiro } from './formato'
 
 const HOJE = '2026-12-10'
 const cal = criarCalendario()
@@ -50,11 +48,8 @@ describe('saldoDoJob (R1)', () => {
   })
   it('pagamento acima do total dá saldo 0', () => expect(saldoDoJob(job({ pagamentos: [brl(12000)] }))).toBe(0))
   it('job não ativo tem saldo 0', () => expect(saldoDoJob(job({ ativo: false }))).toBe(0))
-  it('pagamento em moeda diferente lança erro', () => {
+  it('pagamento fora do real lança erro', () => {
     expect(() => saldoDoJob(job({ pagamentos: [usd(1000)] }))).toThrow()
-  })
-  it('job em US$ com pagamento em US$', () => {
-    expect(saldoDoJob(job({ total: usd(5000), pagamentos: [usd(2000)] }))).toBe(3000)
   })
 })
 
@@ -314,15 +309,13 @@ describe('valores do job (R6)', () => {
     expect(cem.imposto).toEqual(brl(10000))
     expect(cem.liquido).toEqual(brl(0))
   })
-  it('margem com custos na mesma moeda', () => {
+  it('margem = líquido menos custos, tudo em reais', () => {
     const v = calcularValoresDoJob({ total: brl(10000), impostoPct: 1000, custos: [brl(2000), brl(1500)] })
-    expect(v.custosPorMoeda).toEqual([brl(3500)])
+    expect(v.custos).toEqual(brl(3500))
     expect(v.margem).toEqual(brl(5500))
   })
-  it('job em US$ com custo em R$: margem nula e custos à parte', () => {
-    const v = calcularValoresDoJob({ total: usd(10000), impostoPct: 0, custos: [brl(2000), usd(500)] })
-    expect(v.margem).toBeNull()
-    expect(v.custosPorMoeda).toEqual([brl(2000), usd(500)])
+  it('custo fora do real não entra na conta em silêncio', () => {
+    expect(() => calcularValoresDoJob({ total: brl(10000), impostoPct: 0, custos: [brl(2000), usd(500)] })).toThrow()
   })
   it('custo zero e job de valor zero', () => {
     expect(calcularValoresDoJob({ total: brl(10000), impostoPct: 0, custos: [brl(0)] }).margem).toEqual(brl(10000))
@@ -332,41 +325,15 @@ describe('valores do job (R6)', () => {
   })
 })
 
-describe('somas por moeda (R7)', () => {
-  it('R$ e US$ ficam separados', () => {
-    const s = somarPorMoeda([brl(100000), usd(5000), brl(50)])
-    expect(s).toEqual({ BRL: 100050, USD: 5000, EUR: 0, CAD: 0 })
-    expect(formatarSomas(s)).toBe(`${formatarDinheiro(100050, 'BRL')} · ${formatarDinheiro(5000, 'USD')}`)
-    expect(formatarSomas(s)).toContain('1.000,50')
+describe('soma em reais (R7)', () => {
+  it('soma os valores em reais', () => {
+    expect(somaEmReais([brl(100000), brl(5000), brl(50)])).toBe(105050)
   })
-  it('moeda com valor zero some', () => {
-    expect(formatarSomas(somarPorMoeda([usd(5000), brl(0)]))).toBe(formatarDinheiro(5000, 'USD'))
+  it('lista vazia e valor zero somam zero', () => {
+    expect(somaEmReais([])).toBe(0)
+    expect(somaEmReais([brl(0)])).toBe(0)
   })
-  it('tudo zero mostra R$ 0,00', () => {
-    expect(formatarSomas(somarPorMoeda([]))).toBe(formatarDinheiro(0, 'BRL'))
-  })
-  it('as quatro moedas ficam separadas e saem sempre na mesma ordem', () => {
-    const s = somarPorMoeda([
-      { centavos: 400, moeda: 'CAD' },
-      { centavos: 300, moeda: 'EUR' },
-      usd(200),
-      brl(100),
-      { centavos: 1, moeda: 'EUR' },
-    ])
-    expect(s).toEqual({ BRL: 100, USD: 200, EUR: 301, CAD: 400 })
-    expect(formatarSomas(s)).toBe(
-      [
-        formatarDinheiro(100, 'BRL'),
-        formatarDinheiro(200, 'USD'),
-        formatarDinheiro(301, 'EUR'),
-        formatarDinheiro(400, 'CAD'),
-      ].join(' · '),
-    )
-  })
-  it('job em R$ com custo em €: margem nula e o custo continua em euro', () => {
-    const euro = { centavos: 15000, moeda: 'EUR' } as const
-    const v = calcularValoresDoJob({ total: brl(100000), impostoPct: 0, custos: [euro] })
-    expect(v.margem).toBeNull()
-    expect(v.custosPorMoeda).toEqual([euro])
+  it('valor fora do real lança erro, nunca vira R$ em silêncio', () => {
+    expect(() => somaEmReais([brl(100), usd(5000)])).toThrow()
   })
 })

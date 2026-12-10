@@ -16,7 +16,6 @@ import {
   type SituacaoFinanceira,
   situacaoFinanceira,
 } from './financeiro'
-import { MSG_RECEBIMENTO_EM_OUTRA_MOEDA } from './financeiro-leitura'
 import { identificacaoPedido } from './numeracao'
 import type { MotivoArquivamento } from './orcamento/gravacao'
 import type { CatalogoIdiomas, ItemOrcamento } from './orcamento/item'
@@ -119,16 +118,14 @@ export interface JobConcluido {
   antesDoPrazo: string
   moeda: Moeda
   valor: Centavos
-  /** Coluna "Financeiro" (T-87 R9): a situação do pagamento; nulo = sem cobrança (valor zero) ou com erro. */
+  /** Coluna "Financeiro" (T-87 R9): a situação do pagamento; nulo = sem cobrança (valor zero). */
   situacao: SituacaoFinanceira | null
-  /** Dado errado só deste job (ex.: recebimento em moeda diferente): a lista não cai, o aviso fica na linha. */
-  erroFinanceiro: string | null
 }
 
 /**
  * O que as regras do financeiro precisam do job. Único ponto da montagem: recebimentos em vigor e a nota (T-87).
- * Sem valor gravado devolve `null`. Recebimento em outra moeda que a do job quebra a soma: quem chama confere antes
- * com `temRecebimentoEmOutraMoeda` (R8).
+ * Sem valor gravado devolve `null`. Tudo em reais (T-140): recebimento em outra moeda nem chega aqui, a leitura do
+ * banco recusa (`moedaDoBanco`).
  */
 export function jobFinanceiroDoArquivo(
   e: EntradaJobDoArquivo,
@@ -152,22 +149,11 @@ export function jobFinanceiroDoArquivo(
   }
 }
 
-/** R8. Recebimento em moeda diferente da do job: erro só dele, nunca da lista inteira. */
-export function temRecebimentoEmOutraMoeda(e: Pick<EntradaJobDoArquivo, 'moeda' | 'recebimentos'>): boolean {
-  return e.recebimentos.some((r) => r.moeda !== e.moeda)
-}
-
-/**
- * A linha do job, ou `null` quando ele não é do Arquivo. Com recebimento em outra moeda a situação não se calcula:
- * o job liberado entra com o aviso `erroFinanceiro` e sem etiqueta (R8), para o erro aparecer e não sumir.
- */
+/** A linha do job, ou `null` quando ele não é do Arquivo. */
 export function jobConcluidoDaLista(e: EntradaJobDoArquivo, ctx: ContextoDosJobs): JobConcluido | null {
   const financeiro = jobFinanceiroDoArquivo(e, ctx.condicoes)
   if (!financeiro || e.numero === null || e.liberadoEm === null) return null
-  const comErro = temRecebimentoEmOutraMoeda(e)
-  if (comErro) {
-    if (!financeiro.ativo) return null
-  } else if (!jobEstaNoArquivo(financeiro, ctx.hoje, ctx.calendario)) return null
+  if (!jobEstaNoArquivo(financeiro, ctx.hoje, ctx.calendario)) return null
   const liberadoEm = dataDeInstante(e.liberadoEm)
   const prazo = e.prazoCliente ?? e.prazo
   return {
@@ -183,8 +169,7 @@ export function jobConcluidoDaLista(e: EntradaJobDoArquivo, ctx: ContextoDosJobs
     antesDoPrazo: textoDaLiberacaoNoPrazo({ liberadoEm, prazo, houveStandBy: e.houveStandBy, cal: ctx.calendario }),
     moeda: financeiro.total.moeda,
     valor: financeiro.total.centavos,
-    situacao: comErro ? null : situacaoFinanceira(financeiro, ctx.hoje, ctx.calendario),
-    erroFinanceiro: comErro ? MSG_RECEBIMENTO_EM_OUTRA_MOEDA : null,
+    situacao: situacaoFinanceira(financeiro, ctx.hoje, ctx.calendario),
   }
 }
 
