@@ -4,6 +4,7 @@
 // O número de verdade é sempre o que o banco entrega (proximo_numero). Estas funções só servem à
 // tela: mostrar o próximo número previsto, ler o ajuste do último número e montar a identificação.
 
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from './tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from './verComo'
 
 /** Maior valor aceito para o último número: o banco usa integer e o próximo (último + 1) tem de caber. */
@@ -84,6 +85,7 @@ export function mensagemDeSalvoEmParte(salvo: TipoDeNumero, falhou: TipoDeNumero
  */
 export function mensagemDeErroNumeracao(erro: unknown): string {
   if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
   const e = erro as { code?: string; message?: string } | null
   const mensagem = e?.message ?? ''
   if (e?.code === 'SALVO_EM_PARTE' && mensagem) return mensagem

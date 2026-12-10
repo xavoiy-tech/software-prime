@@ -14,8 +14,12 @@ export const TEMPO_MAXIMO_ARQUIVO_MS = 300_000
 export const CABECALHO_TEMPO_MAXIMO = 'x-prime-tempo-maximo-ms'
 
 export const CODIGO_TEMPO_ESGOTADO = 'TEMPO_ESGOTADO'
+/**
+ * O servidor pode ter gravado mesmo sem responder a tempo: quem clica de novo sem conferir lança o mesmo pagamento
+ * ou orçamento duas vezes. Por isso toda mensagem de gravação com tempo esgotado manda conferir antes.
+ */
 export const MENSAGEM_TEMPO_ESGOTADO =
-  'O sistema não respondeu a tempo. Confira se a alteração foi salva antes de tentar de novo.'
+  'O sistema não respondeu a tempo. Antes de tentar de novo, confira se a alteração já foi salva.'
 
 function caminhoDe(url: string, baseSupabase: string): string | null {
   try {
@@ -49,11 +53,34 @@ export function tempoMaximoDoPedido(p: {
   return TEMPO_MAXIMO_PADRAO_MS
 }
 
-/** O erro devolvido quando o pedido estourou o tempo máximo (`code` do banco ou `codigo` já traduzido). */
+/**
+ * O erro devolvido quando o pedido estourou o tempo máximo: `code` do banco, `codigo` já traduzido, ou o status 408
+ * (o Storage devolve só o status, em `status` ou `statusCode`).
+ */
 export function ehTempoEsgotado(erro: unknown): boolean {
   if (typeof erro !== 'object' || erro === null) return false
-  const e = erro as { code?: unknown; codigo?: unknown }
-  return e.code === CODIGO_TEMPO_ESGOTADO || e.codigo === CODIGO_TEMPO_ESGOTADO
+  const e = erro as { code?: unknown; codigo?: unknown; status?: unknown; statusCode?: unknown }
+  return (
+    e.code === CODIGO_TEMPO_ESGOTADO ||
+    e.codigo === CODIGO_TEMPO_ESGOTADO ||
+    e.status === 408 ||
+    e.statusCode === 408 ||
+    e.statusCode === '408'
+  )
+}
+
+/** Repetição automática de leitura: até 3 vezes, mas nunca depois de tempo esgotado (a tela mostra "Tentar de novo"). */
+export function repetirLeitura(tentativasFeitas: number, erro: unknown): boolean {
+  return tentativasFeitas < 3 && !ehTempoEsgotado(erro)
+}
+
+/**
+ * Pedido de login e de renovação da sessão (`/auth/v1/`). O cliente de login só trata como "falha de rede, tente
+ * de novo" o erro sem resposta; um 408 comum faria a renovação do token apagar a sessão (a pessoa seria
+ * desconectada). Por isso, nesses pedidos o corte precisa parecer queda de rede.
+ */
+export function ehPedidoDeLogin(url: string, baseSupabase: string): boolean {
+  return caminhoDe(url, baseSupabase)?.startsWith('/auth/v1/') ?? false
 }
 
 export const MENSAGEM_LOGIN_INCORRETO = 'Usuário ou senha incorretos.'

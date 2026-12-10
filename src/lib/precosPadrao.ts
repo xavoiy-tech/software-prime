@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { deNumericBanco, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
 import type { PrecoPadrao } from '@/domain/orcamento/precoPadrao'
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from './supabase'
 
@@ -50,6 +51,7 @@ export function usePrecosPadrao(habilitada = true) {
 /** Mensagem para a tela. */
 export function mensagemDeErroPrecosPadrao(erro: unknown): string {
   if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
   const e = erro as { code?: string } | null
   if (e?.code === '42501') return 'Só a coordenação pode alterar os preços padrão.'
   if (e?.code === '23505') return 'Esse par já está na tabela.'

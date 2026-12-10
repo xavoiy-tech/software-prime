@@ -11,6 +11,7 @@
 
 import { type Centavos, lerDecimalBR, ValorInvalido } from '../dinheiro'
 import type { Perfil } from '../equipe'
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '../tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '../verComo'
 import type { MotivoArquivamento } from './gravacao'
 import type { StatusCalculado } from './status'
@@ -178,6 +179,7 @@ export function nomeDaPasta(p: {
  */
 export function mensagemDeErroFuncaoOrcamento(erro: unknown): string {
   if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
   const e = erro as { code?: string; message?: string } | null
   const mensagem = e?.message ?? ''
   if (e?.code === '42501') {

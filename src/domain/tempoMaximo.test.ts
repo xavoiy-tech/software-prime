@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   CODIGO_TEMPO_ESGOTADO,
+  ehPedidoDeLogin,
   ehTempoEsgotado,
   lerTempoDoCabecalho,
   MENSAGEM_LOGIN_INCORRETO,
   MENSAGEM_LOGIN_MUITAS_TENTATIVAS,
   MENSAGEM_LOGIN_SEM_REDE,
+  MENSAGEM_TEMPO_ESGOTADO,
   mensagemDeErroDoLogin,
+  repetirLeitura,
   TEMPO_MAXIMO_ARQUIVO_MS,
   TEMPO_MAXIMO_PADRAO_MS,
   tempoMaximoDoPedido,
@@ -55,6 +58,31 @@ describe('tempo máximo do pedido', () => {
     expect(ehTempoEsgotado({ codigo: CODIGO_TEMPO_ESGOTADO })).toBe(true)
     expect(ehTempoEsgotado({ code: 'P0001' })).toBe(false)
     expect(ehTempoEsgotado(null)).toBe(false)
+  })
+
+  it('o Storage devolve só o status 408: também conta', () => {
+    expect(ehTempoEsgotado({ statusCode: '408', message: 'x' })).toBe(true)
+    expect(ehTempoEsgotado({ status: 408 })).toBe(true)
+    expect(ehTempoEsgotado({ status: 400 })).toBe(false)
+  })
+
+  it('a frase manda conferir antes de gravar de novo', () => {
+    expect(MENSAGEM_TEMPO_ESGOTADO).toContain('confira se a alteração já foi salva')
+  })
+
+  it('leitura repete até 3 vezes, mas nunca depois de tempo esgotado', () => {
+    expect(repetirLeitura(0, new Error('rede'))).toBe(true)
+    expect(repetirLeitura(2, new Error('rede'))).toBe(true)
+    expect(repetirLeitura(3, new Error('rede'))).toBe(false)
+    expect(repetirLeitura(0, { code: CODIGO_TEMPO_ESGOTADO })).toBe(false)
+    expect(repetirLeitura(0, { statusCode: '408' })).toBe(false)
+  })
+
+  it('reconhece o pedido de login e de renovação da sessão', () => {
+    expect(ehPedidoDeLogin(`${BASE}/auth/v1/token?grant_type=refresh_token`, BASE)).toBe(true)
+    expect(ehPedidoDeLogin(`${BASE}/auth/v1/token?grant_type=password`, BASE)).toBe(true)
+    expect(ehPedidoDeLogin(`${BASE}/rest/v1/clientes`, BASE)).toBe(false)
+    expect(ehPedidoDeLogin('https://outro.exemplo/auth/v1/token', BASE)).toBe(false)
   })
 })
 

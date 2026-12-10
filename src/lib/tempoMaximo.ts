@@ -1,6 +1,7 @@
 import {
   CABECALHO_TEMPO_MAXIMO,
   CODIGO_TEMPO_ESGOTADO,
+  ehPedidoDeLogin,
   MENSAGEM_TEMPO_ESGOTADO,
   tempoMaximoDoPedido,
 } from '@/domain/tempoMaximo'
@@ -11,6 +12,20 @@ import { descreverPedido } from './verComo'
 /** Cabeçalho de exceção para um pedido que pode demorar mais: `{ headers: comTempoMaximo(120_000) }`; `0` = sem limite. */
 export function comTempoMaximo(ms: number): Record<string, string> {
   return { [CABECALHO_TEMPO_MAXIMO]: String(Math.max(0, Math.floor(ms))) }
+}
+
+const METODOS_DE_LEITURA = new Set(['GET', 'HEAD', 'OPTIONS'])
+const ouvintes = new Set<() => void>()
+
+/**
+ * Avisa quando uma GRAVAÇÃO estoura o tempo máximo: ela pode ter chegado ao banco sem resposta, então quem escuta
+ * (src/main.tsx) relê os dados na tela antes de a pessoa tentar de novo. Devolve a função que cancela a assinatura.
+ */
+export function aoEstourarGravacao(cb: () => void): () => void {
+  ouvintes.add(cb)
+  return () => {
+    ouvintes.delete(cb)
+  }
 }
 
 /** Resposta no formato de erro do banco (PostgREST) e da Edge Function `logins`, para as telas mostrarem a mensagem. */
@@ -32,8 +47,9 @@ function respostaTempoEsgotado(): Response {
 export function criarFetchComTempoMaximo(baseSupabase: string, fetchReal: typeof fetch): typeof fetch {
   return async (input, init) => {
     const cabecalhos = new Headers(init?.headers)
+    const { metodo, url } = descreverPedido(input, init)
     const limite = tempoMaximoDoPedido({
-      ...descreverPedido(input, init),
+      url,
       baseSupabase,
       cabecalho: cabecalhos.get(CABECALHO_TEMPO_MAXIMO),
     })
@@ -58,8 +74,11 @@ export function criarFetchComTempoMaximo(baseSupabase: string, fetchReal: typeof
     try {
       return await fetchReal(input, { ...semCabecalho, signal: controle.signal })
     } catch (erro) {
-      if (estourou) return respostaTempoEsgotado()
-      throw erro
+      if (!estourou) throw erro
+      // Login e renovação da sessão: o corte tem de parecer queda de rede, senão a sessão é apagada (ver o domínio).
+      if (ehPedidoDeLogin(url, baseSupabase)) throw new TypeError('Failed to fetch')
+      if (!METODOS_DE_LEITURA.has(metodo.toUpperCase())) for (const cb of ouvintes) cb()
+      return respostaTempoEsgotado()
     } finally {
       clearTimeout(relogio)
     }

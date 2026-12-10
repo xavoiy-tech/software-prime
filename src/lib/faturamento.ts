@@ -5,6 +5,7 @@ import type { TipoPendencia } from '@/domain/financeiro-nota'
 import type { LinhaOrcamento } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
 import type { ItemOrcamento } from '@/domain/orcamento/item'
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { MENSAGEM_VER_COMO } from '@/domain/verComo'
 import type { Database } from './database.types'
 import { jaRegistrado, registrarErro } from './erros'
@@ -159,7 +160,11 @@ export async function enviarPdfDaNota(arquivo: File, chave: string): Promise<voi
   if (error) {
     registrarErro(error, 'gravacao')
     const traduzido = new Error(
-      error.message === MENSAGEM_VER_COMO ? MENSAGEM_VER_COMO : 'Não foi possível enviar o PDF. Tente de novo.',
+      error.message === MENSAGEM_VER_COMO
+        ? MENSAGEM_VER_COMO
+        : ehTempoEsgotado(error)
+          ? MENSAGEM_TEMPO_ESGOTADO
+          : 'Não foi possível enviar o PDF. Tente de novo.',
     )
     jaRegistrado(traduzido)
     throw traduzido

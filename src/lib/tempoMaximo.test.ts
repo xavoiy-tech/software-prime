@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CODIGO_TEMPO_ESGOTADO, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
-import { comTempoMaximo, criarFetchComTempoMaximo } from './tempoMaximo'
+import { aoEstourarGravacao, comTempoMaximo, criarFetchComTempoMaximo } from './tempoMaximo'
 
 const BASE = 'https://abc.supabase.co'
 
@@ -95,5 +95,28 @@ describe('fetch com tempo máximo', () => {
     }
     const f = criarFetchComTempoMaximo(BASE, real)
     await expect(f(`${BASE}/rest/v1/clientes`)).rejects.toThrow('Failed to fetch')
+  })
+
+  it('renovação da sessão que estoura o tempo parece queda de rede, não um 408 (senão a sessão é apagada)', async () => {
+    const f = criarFetchComTempoMaximo(BASE, fetchPendurado())
+    const pedido = f(`${BASE}/auth/v1/token?grant_type=refresh_token`, { method: 'POST' })
+    const falha = expect(pedido).rejects.toThrow(TypeError)
+    await vi.advanceTimersByTimeAsync(30_000)
+    await falha
+  })
+
+  it('gravação que estoura o tempo avisa quem escuta (para reler as telas); leitura não', async () => {
+    const avisos = vi.fn()
+    const parar = aoEstourarGravacao(avisos)
+    const f = criarFetchComTempoMaximo(BASE, fetchPendurado())
+    const leitura = f(`${BASE}/rest/v1/clientes`)
+    await vi.advanceTimersByTimeAsync(30_000)
+    await leitura
+    expect(avisos).not.toHaveBeenCalled()
+    const gravacao = f(`${BASE}/rest/v1/rpc/registrar_recebimentos`, { method: 'POST' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await gravacao
+    expect(avisos).toHaveBeenCalledTimes(1)
+    parar()
   })
 })

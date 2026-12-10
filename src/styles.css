@@ -445,6 +445,19 @@ textarea[aria-invalid="true"] {
   z-index: 11;
   max-width: min(640px, 90vw);
 }
+/* Dentro da ficha: aviso de sucesso acima do aviso do Esc; falha no fluxo da ficha, depois do conteúdo, grudada na
+   borda de baixo ao rolar, sem cobrir os botões "Salvar" e "Cancelar" */
+.aviso.na-janela {
+  bottom: 64px;
+}
+.janela .aviso-erro {
+  position: sticky;
+  bottom: 8px;
+  left: auto;
+  transform: none;
+  width: fit-content;
+  margin: 12px auto 0;
+}
 @media (prefers-reduced-motion: reduce) {
   .aviso {
     transition: none;
