@@ -217,6 +217,34 @@ export type Database = {
           },
         ]
       }
+      ci_fila: {
+        Row: {
+          entrou_em: string
+          execucao: string
+          id: number
+          iniciou_em: string | null
+          terminou_em: string | null
+          visto_em: string
+        }
+        ComputedFields: never
+        Insert: {
+          entrou_em?: string
+          execucao: string
+          id?: never
+          iniciou_em?: string | null
+          terminou_em?: string | null
+          visto_em?: string
+        }
+        Update: {
+          entrou_em?: string
+          execucao?: string
+          id?: never
+          iniciou_em?: string | null
+          terminou_em?: string | null
+          visto_em?: string
+        }
+        Relationships: []
+      }
       cliente_dados_fiscais: {
         Row: {
           atualizado_em: string
@@ -389,6 +417,7 @@ export type Database = {
           tipo: Database["public"]["Enums"]["tipo_cliente"]
           urgencia_pct: number
           valor_minimo: number | null
+          vencimento_base: Database["public"]["Enums"]["base_vencimento"]
         }
         ComputedFields: never
         Insert: {
@@ -422,6 +451,7 @@ export type Database = {
           tipo?: Database["public"]["Enums"]["tipo_cliente"]
           urgencia_pct?: number
           valor_minimo?: number | null
+          vencimento_base?: Database["public"]["Enums"]["base_vencimento"]
         }
         Update: {
           atendente_id?: string | null
@@ -454,6 +484,7 @@ export type Database = {
           tipo?: Database["public"]["Enums"]["tipo_cliente"]
           urgencia_pct?: number
           valor_minimo?: number | null
+          vencimento_base?: Database["public"]["Enums"]["base_vencimento"]
         }
         Relationships: [
           {
@@ -497,6 +528,7 @@ export type Database = {
           modo: Database["public"]["Enums"]["modo_cobranca"]
           nome: string
           ordem: number
+          parcelas_dias: number[] | null
         }
         ComputedFields: never
         Insert: {
@@ -509,6 +541,7 @@ export type Database = {
           modo: Database["public"]["Enums"]["modo_cobranca"]
           nome: string
           ordem?: number
+          parcelas_dias?: number[] | null
         }
         Update: {
           ativo?: boolean
@@ -520,6 +553,7 @@ export type Database = {
           modo?: Database["public"]["Enums"]["modo_cobranca"]
           nome?: string
           ordem?: number
+          parcelas_dias?: number[] | null
         }
         Relationships: []
       }
@@ -759,6 +793,7 @@ export type Database = {
           id: string
           job_id: string
           moeda: Database["public"]["Enums"]["moeda"]
+          parcela_id: string | null
           valor: number
         }
         ComputedFields: never
@@ -770,6 +805,7 @@ export type Database = {
           id?: string
           job_id: string
           moeda: Database["public"]["Enums"]["moeda"]
+          parcela_id?: string | null
           valor: number
         }
         Update: {
@@ -780,6 +816,7 @@ export type Database = {
           id?: string
           job_id?: string
           moeda?: Database["public"]["Enums"]["moeda"]
+          parcela_id?: string | null
           valor?: number
         }
         Relationships: [
@@ -803,6 +840,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "documentos_fiscais"
             referencedColumns: ["id", "moeda"]
+          },
+          {
+            foreignKeyName: "documento_fiscal_jobs_parcela"
+            columns: ["parcela_id", "job_id"]
+            isOneToOne: false
+            referencedRelation: "job_parcelas"
+            referencedColumns: ["id", "job_id"]
           },
         ]
       }
@@ -1367,6 +1411,71 @@ export type Database = {
           },
         ]
       }
+      job_parcelas: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          dias: number
+          id: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          numero: number
+          substituida_em: string | null
+          substituida_por: string | null
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          dias: number
+          id?: string
+          job_id: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          numero: number
+          substituida_em?: string | null
+          substituida_por?: string | null
+          valor: number
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          dias?: number
+          id?: string
+          job_id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          numero?: number
+          substituida_em?: string | null
+          substituida_por?: string | null
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_parcelas_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_parcelas_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_parcelas_substituida_por_fkey"
+            columns: ["substituida_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_parciais: {
         Row: {
           arquivo_id: string | null
@@ -1470,6 +1579,7 @@ export type Database = {
           pronto_em: string | null
           pronto_por: string | null
           valor_revisto_em: string | null
+          vencimento_base: Database["public"]["Enums"]["base_vencimento"] | null
         }
         ComputedFields: never
         Insert: {
@@ -1505,6 +1615,9 @@ export type Database = {
           pronto_em?: string | null
           pronto_por?: string | null
           valor_revisto_em?: string | null
+          vencimento_base?:
+            | Database["public"]["Enums"]["base_vencimento"]
+            | null
         }
         Update: {
           aprovacao_desfeita_em?: string | null
@@ -1539,6 +1652,9 @@ export type Database = {
           pronto_em?: string | null
           pronto_por?: string | null
           valor_revisto_em?: string | null
+          vencimento_base?:
+            | Database["public"]["Enums"]["base_vencimento"]
+            | null
         }
         Relationships: [
           {
@@ -3681,6 +3797,8 @@ export type Database = {
         Returns: number
       }
       chave_de_nome: { Args: { p_texto: string }; Returns: string }
+      ci_fila_sair: { Args: { p_execucao: string }; Returns: undefined }
+      ci_fila_vez: { Args: { p_execucao: string }; Returns: number }
       concluir_parte: {
         Args: {
           p_atualizado_em?: string
@@ -3945,6 +4063,16 @@ export type Database = {
         Args: { p_job_id: string }
         Returns: boolean
       }
+      job_cobranca: {
+        Args: { p_job_id: string }
+        Returns: {
+          cc_dias: number
+          cc_modo: Database["public"]["Enums"]["modo_cobranca"]
+          cc_parcelas_dias: number[]
+          cc_pessoa_fisica: boolean
+          cc_valor: number
+        }[]
+      }
       job_e_da_coordenadora: {
         Args: { p_job_id: string; p_pessoa_id?: string }
         Returns: boolean
@@ -3987,6 +4115,7 @@ export type Database = {
           pronto_em: string | null
           pronto_por: string | null
           valor_revisto_em: string | null
+          vencimento_base: Database["public"]["Enums"]["base_vencimento"] | null
         }
         SetofOptions: {
           from: "*"
@@ -3994,6 +4123,16 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      job_parcelas_congelar: { Args: { p_job_id: string }; Returns: number }
+      job_parcelas_efetivas: {
+        Args: { p_job_id: string }
+        Returns: {
+          dias: number
+          numero: number
+          parcela_id: string
+          valor: number
+        }[]
       }
       job_tem_servico_aberto: { Args: { p_job_id: string }; Returns: boolean }
       job_travar: {
@@ -4031,6 +4170,7 @@ export type Database = {
           pronto_em: string | null
           pronto_por: string | null
           valor_revisto_em: string | null
+          vencimento_base: Database["public"]["Enums"]["base_vencimento"] | null
         }
         SetofOptions: {
           from: "*"
@@ -4439,6 +4579,7 @@ export type Database = {
           p_emissao: string
           p_job_ids: string[]
           p_numero: string
+          p_parcela_numero?: number
           p_pdf_path?: string
           p_tipo: Database["public"]["Enums"]["tipo_nota"]
           p_vencimento?: string
@@ -4559,6 +4700,14 @@ export type Database = {
         Args: { atualizado_em_esperado?: string; dados: Json }
         Returns: string
       }
+      salvar_cobranca_job: {
+        Args: {
+          p_job_id: string
+          p_parcelas: Json
+          p_vencimento_base: Database["public"]["Enums"]["base_vencimento"]
+        }
+        Returns: Json
+      }
       salvar_conclusoes: {
         Args: { p_acoes: Json; p_job_id: string }
         Returns: Json
@@ -4628,6 +4777,7 @@ export type Database = {
     }
     Enums: {
       acao_auditoria: "insert" | "update" | "delete"
+      base_vencimento: "entrega" | "nota"
       categoria_externo: "simples" | "juramentada" | "interpretacao"
       direcao: "traducao" | "versao"
       documento_fiscal: "nf" | "invoice" | "sem"
@@ -4839,6 +4989,7 @@ export const Constants = {
   public: {
     Enums: {
       acao_auditoria: ["insert", "update", "delete"],
+      base_vencimento: ["entrega", "nota"],
       categoria_externo: ["simples", "juramentada", "interpretacao"],
       direcao: ["traducao", "versao"],
       documento_fiscal: ["nf", "invoice", "sem"],
