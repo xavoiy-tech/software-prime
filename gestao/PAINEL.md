@@ -148,7 +148,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-137 | Tirar as explicações sob os campos em todo o sistema | feat | 2 | dificil | concluida | [spec](tarefas/T-137.md) | #129 | 2026-12-09 |
 | T-138 | Tipo de cliente: tirar Agência e Empresa estrangeira | fix | 1 | media | concluida | [spec](tarefas/T-138.md) | #122 | 2026-12-09 |
 | T-139 | Orçamento: tirar a opção US$ da moeda | decisao | 2 | dificil | concluida | [spec](tarefas/T-139.md) | #124 | 2026-12-09 |
-| T-140 | Dólar em lugar nenhum: retirar o suporte a US$ (ordem do desenvolvedor, 09/12) | feat | 2 | dificil | concluida | [spec](tarefas/T-140.md) | #143 | 2026-12-10 |
+| T-140 | Dólar em lugar nenhum: retirar o suporte a US$ (ordem do desenvolvedor, 09/12) | feat | 2 | dificil | planejada | [spec](tarefas/T-140.md) | #143 | 2026-12-10 |
 | T-141 | Testes de tela e permissões em fila única no GitHub (sem colisão entre PRs) | infra | 0 | dificil | concluida | [spec](tarefas/T-141.md) | #137 | 2026-12-09 |
 | T-142 | Auditoria das regras de negócio: regra, fonte, código e teste (o que é claro, o que é provisório, o que depende da Fernanda) | pesquisa | 0 | muito-complexa | concluida | [spec](tarefas/T-142.md) |  | 2026-12-09 |
 | T-143 | Apontar tudo para o novo projeto de testes (prime-testes) | infra | 0 | dificil | concluida | [spec](tarefas/T-143.md) | #138 | 2026-12-09 |
