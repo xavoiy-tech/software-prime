@@ -280,8 +280,14 @@ async function lerEmPaginas<T>(selecao: string, liberados: boolean, liberadosDes
   return todos
 }
 
-const chaveDaLista = (tipo: string, liberados: boolean, liberadosDesde?: string) =>
+export const chaveDaLista = (tipo: string, liberados: boolean, liberadosDesde?: string) =>
   ['jobs', tipo, liberados ? 'liberados' : 'abertos', ...(liberados && liberadosDesde ? [liberadosDesde] : [])] as const
+
+/**
+ * As chaves das duas listas de jobs em aberto (completa e resumida): a releitura automática da Visão Geral invalida as
+ * duas, para que a lista de comercial e financeiro também se atualize (T-125).
+ */
+export const CHAVES_DAS_LISTAS_ABERTAS = [chaveDaLista('lista', false), chaveDaLista('lista-resumida', false)] as const
 
 /**
  * Jobs com aprovação em vigor, SEM etapas: o job, o orçamento aprovado, o stand by e as entregas parciais. É a leitura

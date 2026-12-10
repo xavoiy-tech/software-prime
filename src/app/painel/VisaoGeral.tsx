@@ -145,7 +145,16 @@ function Painel({ perfil }: { perfil: PerfilDaVisaoGeral }) {
   ])
 
   const falhaNosNumeros = [feitos, jobsDoDia].some((c) => c.isError)
-  const falhaNosJobs = [abertos, abertosSemEtapas, jobsDoDia, tipos, pessoas, clientes, idiomas].some((c) => c.isError)
+  // Etapas e nomes de executor só importam à coordenação: uma falha neles não pesa para comercial e financeiro.
+  const consultasDosJobs = [
+    abertos,
+    abertosSemEtapas,
+    jobsDoDia,
+    clientes,
+    idiomas,
+    ...(comEtapas ? [tipos, pessoas] : []),
+  ]
+  const falhaNosJobs = consultasDosJobs.some((c) => c.isError)
 
   return (
     <>

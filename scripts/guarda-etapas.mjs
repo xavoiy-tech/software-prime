@@ -4,13 +4,23 @@
 //  1. As tabelas de etapas e partes só aparecem em `src/lib/jobs.ts`, dentro dos blocos `[leitura-completa]` (leitura da
 //     coordenação), e em `src/lib/meusServicos.ts` (o executor lê só a própria parte). Em mais nenhum arquivo de src/ que
 //     não seja de domínio, teste ou os tipos gerados.
-//  2. `leituraParaCustos` (job sem as etapas de interno) só é usado em `src/lib/custosDosJobs.ts`: ele não serve para status
+//  2. A leitura completa (`useJobsDaLista`, `useJob`, `lerJob`, `chaveDoJob`) só nas telas da coordenação e em src/lib.
+//  3. `leituraParaCustos` (job sem as etapas de interno) só é usado em `src/lib/custosDosJobs.ts`: ele não serve para status
 //     nem lista.
 // Comentários não contam. Função pura: recebe os arquivos e devolve os problemas.
 
 const TABELAS = /\b(job_etapas|job_etapa_partes|parte_arquivos|parte_arquivo_palavras|trabalho_eventos)\b/
 const PODEM_LER_TUDO = ['src/lib/meusServicos.ts']
 const COM_BLOCOS = 'src/lib/jobs.ts'
+// Leitura completa (com etapas): só as telas da coordenação (e src/lib). Em tela de comercial ou financeiro ela devolveria
+// etapas vazias sem erro depois do corte e o status sairia errado em silêncio.
+const LEITURA_COMPLETA = /\b(useJobsDaLista|useJob|lerJob|chaveDoJob)\b/
+const TELAS_DA_COORDENACAO = [
+  'src/app/jobs/Jobs.tsx',
+  'src/app/jobs/JanelaDoJob.tsx',
+  'src/app/painel/VisaoGeral.tsx',
+  'src/app/executores/ExecutoresDaCoordenacao.tsx',
+]
 const USA_LEITURA_PARA_CUSTOS = 'src/lib/custosDosJobs.ts'
 
 const semComentarios = (texto) => texto.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1')
@@ -56,6 +66,16 @@ export function problemasDeLeituraDeEtapas(arquivos) {
     if (achou)
       problemas.push(
         `${caminho} lê ${achou[1]}: comercial e financeiro não leem etapas, partes nem executores (T-125). Use a leitura resumida (useJobsResumidos, useJobResumido) e, para o custo, src/lib/custosDosJobs.ts; a leitura completa é só da coordenação, nos blocos [leitura-completa] de src/lib/jobs.ts`,
+      )
+  }
+  for (const [caminho, texto] of Object.entries(arquivos)) {
+    if (!/^src\/.+\.(ts|tsx)$/.test(caminho) || /\.test\.(ts|tsx)$/.test(caminho)) continue
+    if (caminho.startsWith('src/domain/') || caminho.startsWith('src/lib/') || TELAS_DA_COORDENACAO.includes(caminho))
+      continue
+    const completa = semComentarios(texto).match(LEITURA_COMPLETA)
+    if (completa)
+      problemas.push(
+        `${caminho} usa ${completa[1]}, a leitura completa (com etapas) da coordenação: comercial e financeiro usam useJobsResumidos e useJobResumido (T-125)`,
       )
   }
   for (const [caminho, texto] of Object.entries(arquivos)) {

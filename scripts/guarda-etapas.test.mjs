@@ -67,6 +67,32 @@ describe('guarda de leitura de etapas', () => {
     ).toEqual([])
   })
 
+  it('leitura completa (useJobsDaLista, useJob, lerJob, chaveDoJob) só nas telas da coordenação', () => {
+    for (const nome of ['useJobsDaLista', 'useJob', 'lerJob', 'chaveDoJob']) {
+      const p = problemasDeLeituraDeEtapas({ 'src/app/financeiro/Tela.tsx': `const j = ${nome}(id)` })
+      expect(p, nome).toHaveLength(1)
+      expect(p[0]).toContain(`usa ${nome}`)
+    }
+    for (const caminho of [
+      'src/app/jobs/Jobs.tsx',
+      'src/app/jobs/JanelaDoJob.tsx',
+      'src/app/painel/VisaoGeral.tsx',
+      'src/app/executores/ExecutoresDaCoordenacao.tsx',
+      'src/lib/jobs.ts',
+    ]) {
+      expect(problemasDeLeituraDeEtapas({ [caminho]: 'const j = useJobsDaLista(false)' })).toEqual([])
+    }
+  })
+
+  it('as leituras resumidas e o comentário não contam como leitura completa', () => {
+    expect(
+      problemasDeLeituraDeEtapas({
+        'src/app/financeiro/Tela.tsx':
+          '// useJob e lerJob\nconst a = useJobResumido(id)\nconst b = useJobsResumidos(false)\nconst c = chaveDoJobResumido(id)',
+      }),
+    ).toEqual([])
+  })
+
   it('o código de hoje passa', () => {
     const arquivos = {}
     const percorrer = (dir) => {

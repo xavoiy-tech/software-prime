@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { pagos } from '@/domain/contasAPagar'
 import {
   type ContasAPagar,
@@ -71,7 +71,7 @@ export function useContasAPagar() {
   const pagosLidos = usePagosEmVigor()
   const feriados = useCalendario()
 
-  const dados = useMemo((): DadosDasContas | undefined => {
+  const calculados = useMemo((): DadosDasContas | undefined => {
     const calendario = feriados.calendario
     if (
       !abertos.data ||
@@ -179,10 +179,18 @@ export function useContasAPagar() {
     diaDeHoje,
   ])
 
+  // Quando o conjunto de jobs muda (alguém aprova ou libera um job), as partes dos jobs novos ainda estão sendo lidas: as
+  // antigas não servem para eles (o custo sairia incompleto). Enquanto isso fica na tela o último resultado completo: a
+  // janela de pagamento ou de estorno aberta não é desmontada e o que foi digitado não se perde.
+  const anteriores = useRef<DadosDasContas | undefined>(undefined)
+  if (calculados) anteriores.current = calculados
+  const dados = calculados ?? anteriores.current
+
   const consultas = [abertos, liberados, partes, pessoas, clientes, externos, custos, pagosLidos]
   return {
     dados,
-    carregando: consultas.some((c) => c.isLoading) || !feriados.pronto,
+    // Só a primeira leitura mostra "Carregando"; as seguintes atualizam por baixo, mantendo a tela.
+    carregando: (!anteriores.current && consultas.some((c) => c.isLoading)) || !feriados.pronto,
     erro: consultas.find((c) => c.error)?.error ?? feriados.erro,
   }
 }

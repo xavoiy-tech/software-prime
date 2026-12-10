@@ -7,7 +7,7 @@ import type { LinhaOrcamento } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
 import { totalDaLinha, valoresDaLista } from '@/domain/orcamento/lista'
 import type { JobParaPainel, OrcamentoFeito } from '@/domain/painel'
-import { type LinhaStandBy, periodosDeStandBy, SELECAO_STANDBY } from './jobs'
+import { CHAVES_DAS_LISTAS_ABERTAS, type LinhaStandBy, periodosDeStandBy, SELECAO_STANDBY } from './jobs'
 import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
 
@@ -182,7 +182,7 @@ export function useReleituraDaVisaoGeral() {
     const intervalo = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return
       setDia(hoje())
-      void queryClient.invalidateQueries({ queryKey: ['jobs', 'lista', 'abertos'] })
+      for (const queryKey of CHAVES_DAS_LISTAS_ABERTAS) void queryClient.invalidateQueries({ queryKey })
       void queryClient.invalidateQueries({ queryKey: CHAVE })
     }, RELEITURA_MS)
     document.addEventListener('visibilitychange', virarODia)

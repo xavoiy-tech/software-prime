@@ -93,14 +93,28 @@ function daFuncao(l: LinhaDaParte): ParteExternaLida {
   }
 }
 
-/** As partes de um conjunto de jobs; se a resposta chegar ao corte do servidor, divide o conjunto e junta. */
+/**
+ * Lê um conjunto de jobs; se a resposta chegar ao corte do servidor (1000 linhas), divide o conjunto ao meio e junta. Um job
+ * só que chega ao corte falha: resposta cortada em silêncio daria custo errado (destino sem etapa vira "serviço sem etapa").
+ */
+async function lerDividindo<T>(ids: readonly string[], ler: (ids: readonly string[]) => Promise<T[]>): Promise<T[]> {
+  const linhas = await ler(ids)
+  if (linhas.length < LINHAS_POR_RESPOSTA) return linhas
+  if (ids.length < 2) throw new Error('A resposta do servidor chegou ao limite de linhas e pode estar cortada.')
+  const meio = Math.ceil(ids.length / 2)
+  return [...(await lerDividindo(ids.slice(0, meio), ler)), ...(await lerDividindo(ids.slice(meio), ler))]
+}
+
 async function lerPartes(ids: readonly string[]): Promise<LinhaDaParte[]> {
   const { data, error } = await supabase.rpc('partes_externas_dos_jobs', { p_job_ids: [...ids] })
   if (error) throw error
-  const linhas = data as unknown as LinhaDaParte[]
-  if (linhas.length < LINHAS_POR_RESPOSTA || ids.length < 2) return linhas
-  const meio = Math.ceil(ids.length / 2)
-  return [...(await lerPartes(ids.slice(0, meio))), ...(await lerPartes(ids.slice(meio)))]
+  return data as unknown as LinhaDaParte[]
+}
+
+async function lerDestinos(ids: readonly string[]): Promise<LinhaDoDestino[]> {
+  const { data, error } = await supabase.rpc('destinos_com_etapas_dos_jobs', { p_job_ids: [...ids] })
+  if (error) throw error
+  return data as unknown as LinhaDoDestino[]
 }
 
 /** Lê, em chamadas de até 100 jobs, as partes de externos e os destinos com etapa dos jobs pedidos. */
@@ -109,15 +123,9 @@ export async function lerPartesParaCustos(jobIds: readonly string[]): Promise<Pa
   const destinosPorJob = new Map<string, string[]>()
   for (let de = 0; de < jobIds.length; de += JOBS_POR_CHAMADA) {
     const ids = jobIds.slice(de, de + JOBS_POR_CHAMADA)
-    const [daParte, doDestino] = await Promise.all([
-      lerPartes(ids),
-      supabase.rpc('destinos_com_etapas_dos_jobs', { p_job_ids: ids }),
-    ])
-    if (doDestino.error) throw doDestino.error
+    const [daParte, doDestino] = await Promise.all([lerDividindo(ids, lerPartes), lerDividindo(ids, lerDestinos)])
     for (const l of daParte) partesPorJob.set(l.job_id, [...(partesPorJob.get(l.job_id) ?? []), daFuncao(l)])
-    for (const d of doDestino.data as unknown as LinhaDoDestino[]) {
-      destinosPorJob.set(d.job_id, [...(destinosPorJob.get(d.job_id) ?? []), d.destino_id])
-    }
+    for (const d of doDestino) destinosPorJob.set(d.job_id, [...(destinosPorJob.get(d.job_id) ?? []), d.destino_id])
   }
   return { partesPorJob, destinosPorJob }
 }
