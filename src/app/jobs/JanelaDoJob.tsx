@@ -8,7 +8,7 @@ import { type Calendario, hoje } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
 import { type DadosExecutores, type ListaExecutores, msgSemFornecedor } from '@/domain/executores'
 import type { JobParaFila } from '@/domain/fila'
-import { formatarDataCurta } from '@/domain/formato'
+import { formatarData, formatarDataCurta } from '@/domain/formato'
 import {
   abaInicial,
   abasDoJob,
@@ -73,6 +73,7 @@ import { jobParaFila } from '@/domain/job/leitura'
 import type { JobParaLiberacao } from '@/domain/job/liberacao'
 import { liberacaoDoJob } from '@/domain/job/lista'
 import type { PalavrasDigitadas } from '@/domain/job/meusServicos'
+import { pedidoPendente, perfilMexeNosPrazos, prazoClienteVisivel } from '@/domain/job/prazos'
 import { blocosDoResumo } from '@/domain/job/resumo'
 import { avisoDaParada, type Parada, parada, pararPeloStandBy, passosDoSalvar } from '@/domain/job/salvarDaJanela'
 import {
@@ -114,6 +115,7 @@ import {
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
 import { useReler } from '@/lib/meusServicos'
 import { ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
+import { BlocoPrazos } from './BlocoPrazos'
 import { BlocoStandBy } from './BlocoStandBy'
 import { LinhaDaEtapa } from './LinhaDaEtapa'
 import { PainelDeParciais, type PedidoDeParciais } from './PainelDeParciais'
@@ -310,7 +312,6 @@ interface Foto {
   /** A FIN do revisor já aparece com quem vai ser gravado (revisão do PR #62, detalhe 2). */
   aberto: EstadoDaAlocacao
   periodos: JobDoResumo['periodosDeStandBy']
-  historico: JobDoResumo['historicoDePrazo']
   /** Prazo de entrega, para o botão "Prorrogar". */
   prazo: string | null
   /** Quando e por quem cada parte foi concluída, por id da parte. */
@@ -364,7 +365,6 @@ function Conteudo({
       inicial,
       aberto: aplicarRevisorFinaliza(inicial),
       periodos: lido.periodosDeStandBy,
-      historico: lido.historicoDePrazo,
       prazo: lido.job.prazo,
       concluidasEm: lido.concluidasEm,
       concluidasPor: lido.concluidasPor,
@@ -753,6 +753,13 @@ function Conteudo({
   }
 
   const diaDeHoje = hoje()
+  // Os prazos e o registro vêm do job lido agora: mudar o prazo não depende do "Salvar" nem apaga o que foi digitado.
+  const prazoCliente = prazoClienteVisivel({
+    prazo: job.job.prazo,
+    prazoCliente: job.prazoCliente,
+    podeMexer: perfilMexeNosPrazos(perfil),
+    haPedido: pedidoPendente(job.historicoDePrazo) !== null,
+  })
 
   return (
     <>
@@ -768,7 +775,7 @@ function Conteudo({
         }
       >
         <div className="ficha-campos" ref={raiz}>
-          {(prazo.data || solicitante) && (
+          {(prazo.data || solicitante || prazoCliente) && (
             <div className="grade-form">
               {prazo.data && (
                 <Campo rotulo="Prazo de entrega">
@@ -783,6 +790,7 @@ function Conteudo({
                   />
                 </Campo>
               )}
+              {prazoCliente && <Campo rotulo="Prazo para o cliente">{formatarData(prazoCliente)}</Campo>}
               {solicitante && <Campo rotulo="Solicitante">{solicitante}</Campo>}
             </div>
           )}
@@ -822,7 +830,7 @@ function Conteudo({
             erroDoCalendario={foto.periodos.length > 0 ? calendario.erro : null}
             // Com a caixa desmarcada o job está para sair: o Salvar já adia tudo, sem "Prorrogar".
             prorrogacao={mexeNoStandBy && marcado ? prorrogacaoNoDia(diaDeHoje) : null}
-            historico={foto.historico}
+            historico={job.historicoDePrazo}
             gravando={gravando}
             aoMarcar={(v) => {
               limparErro()
@@ -836,6 +844,8 @@ function Conteudo({
             }}
             aoProrrogar={() => void prorrogar()}
           />
+
+          <BlocoPrazos job={job} />
 
           {abas.length > 0 && (
             <fieldset className="filtros-etiquetas">
