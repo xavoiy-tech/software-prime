@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
+import { deNumericBanco, moedaDoBanco, type Valor } from '@/domain/dinheiro'
 import type { IdiomaRaro } from '@/domain/executores'
 import type { MudancasDaAlocacao } from '@/domain/job/alocacao'
 import { type AcaoDeConclusao, acoesParaOEnvio } from '@/domain/job/conclusao'
+import { type ItemParaCusto, itensParaCusto } from '@/domain/job/custosDoJob'
 import type { ItemParaAlocacao } from '@/domain/job/janelaDoJob'
 import type {
   EntradaLeituraJob,
@@ -22,6 +24,7 @@ import {
   type PlanoDeSaida,
   situacaoDoStandBy,
 } from '@/domain/job/standby'
+import { identificacaoPedido } from '@/domain/numeracao'
 import type { LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
 import type { ItemOrcamento } from '@/domain/orcamento/item'
@@ -70,6 +73,14 @@ export interface JobDoBanco {
   standByDesde: string | null
   /** Entrada pronta para `jobParaFila`; `tipoDoExecutor` entra na tela (vem das pessoas). */
   leitura: Omit<EntradaLeituraJob, 'tiposEtapa' | 'tipoDoExecutor'>
+  /** "21465_34395": o número do pedido como aparece na nota (T-89 C: contas a pagar). */
+  rotulo: string
+  /** Valor do job na cópia congelada na aprovação, em reais; nulo = a cópia não tem valor. */
+  total: Valor | null
+  /** Quando o job foi marcado como "Realizado" (instante); nulo = ainda não. */
+  prontoEm: string | null
+  /** Itens da opção aprovada com o que o custo do fornecedor lê (cotações e intérpretes). */
+  paraCusto: ItemParaCusto[]
 }
 
 interface LinhaDoBanco {
@@ -85,6 +96,8 @@ interface LinhaDoBanco {
   cancelado_em: string | null
   aprovacao_desfeita_em: string | null
   documento_final_recebido_em: string | null
+  /** Cópia congelada na aprovação (`valor` em texto e `moeda`). */
+  orcamento_aprovado: { valor?: string | number | null; moeda?: string | null } | null
   orcamentos: LinhaOrcamento
   job_etapas: (LinhaEtapa & {
     job_etapa_partes: (LinhaParte & { parte_arquivos: { parte_id: string; arquivo_id: string | null }[] })[]
@@ -111,6 +124,17 @@ export function periodosDeStandBy(linhas: readonly LinhaStandBy[]): PeriodoDeSta
     diasUteisParados: s.dias_uteis_parados,
     diasUteisProrrogados: s.dias_uteis_prorrogados,
   }))
+}
+
+/** O valor do job em reais, ou nulo quando a cópia não o tem (ou não está em reais): nada de R$ 0,00 em silêncio. */
+function totalDoJob(copia: LinhaDoBanco['orcamento_aprovado']): Valor | null {
+  if (copia?.valor === undefined || copia.valor === null || !copia.moeda) return null
+  try {
+    const centavos = deNumericBanco(copia.valor, 2)
+    return centavos === null ? null : { centavos, moeda: moedaDoBanco(copia.moeda) }
+  } catch {
+    return null
+  }
 }
 
 type LinhaDeItem = NonNullable<LinhaOrcamento['orcamento_opcoes']>[number]['orcamento_itens'][number]
@@ -170,6 +194,10 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
       aprovacao_desfeita_em: l.aprovacao_desfeita_em,
     },
     numero: l.numero,
+    rotulo: identificacaoPedido(l.orcamentos.numero ?? l.orcamentos.numero_legado ?? '', l.numero),
+    total: totalDoJob(l.orcamento_aprovado),
+    prontoEm: l.pronto_em,
+    paraCusto: itensParaCusto(orc.itens),
     jobOriginalId: l.job_original_id,
     prazoTipo: l.prazo_tipo,
     itensDoOrcamento: validos.map((v) => v.item),
@@ -202,17 +230,28 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
   }
 }
 
-/** Jobs com aprovação em vigor (em aberto, ou só os liberados), com etapas, partes, parciais e o orçamento aprovado. Lê em páginas. */
-export function useJobsDaLista(liberados: boolean, habilitado = true) {
+/**
+ * Jobs com aprovação em vigor (em aberto, ou só os liberados), com etapas, partes, parciais e o orçamento aprovado. Lê em
+ * páginas. `liberadosDesde` (AAAA-MM-DD, só com `liberados`) limita aos liberados daquele dia em diante.
+ */
+export function useJobsDaLista(liberados: boolean, habilitado = true, liberadosDesde?: string) {
   return useQuery({
     enabled: habilitado,
-    queryKey: ['jobs', 'lista', liberados ? 'liberados' : 'abertos'],
+    queryKey: [
+      'jobs',
+      'lista',
+      liberados ? 'liberados' : 'abertos',
+      ...(liberados && liberadosDesde ? [liberadosDesde] : []),
+    ],
     queryFn: async (): Promise<JobDoBanco[]> => {
       const todos: LinhaDoBanco[] = []
       for (let de = 0; ; de += TAMANHO_PAGINA) {
         // Os liberados (o histórico, que só cresce) vêm separados: só se buscam quando a tela os pede.
         const base = supabase.from('jobs').select(SELECAO_JOB).is('aprovacao_desfeita_em', null)
-        const { data, error } = await (liberados ? base.not('liberado_em', 'is', null) : base.is('liberado_em', null))
+        const dosLiberados = liberadosDesde
+          ? base.not('liberado_em', 'is', null).gte('liberado_em', liberadosDesde)
+          : base.not('liberado_em', 'is', null)
+        const { data, error } = await (liberados ? dosLiberados : base.is('liberado_em', null))
           .order('id')
           .range(de, de + TAMANHO_PAGINA - 1)
         if (error) throw error

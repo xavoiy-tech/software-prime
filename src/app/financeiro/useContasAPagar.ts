@@ -1,0 +1,186 @@
+import { useMemo } from 'react'
+import { pagos } from '@/domain/contasAPagar'
+import {
+  type ContasAPagar,
+  inicioDosLiberadosNoPagar,
+  type JobParaAPagar,
+  montarContasAPagar,
+  type PagamentoFeito,
+  pagamentosDosCustos,
+} from '@/domain/contasAPagarDosJobs'
+import type { DataISO } from '@/domain/diasUteis'
+import type { LinhaDeCusto } from '@/domain/job/custosDoJob'
+import { jobParaFila } from '@/domain/job/leitura'
+import type { PagamentoFornecedor } from '@/domain/pagamentoFornecedor'
+import type { RegraCobranca } from '@/domain/regrasCobranca'
+import { useHoje } from '@/lib/calendario'
+import { useClientes } from '@/lib/clientes'
+import { type CustoPagoLido, chaveDaOrigem, useCustosGravados, usePagosEmVigor } from '@/lib/contasAPagar'
+import { usePessoas } from '@/lib/equipe'
+import { useExternos } from '@/lib/externos'
+import { useCalendario } from '@/lib/feriados'
+import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
+
+/** Um serviço pago, com o que a lista "Pagos" escreve (o valor é o gravado ao pagar, nunca recalculado). */
+export interface ServicoPago extends CustoPagoLido {
+  fornecedorNome: string
+  jobRotulo: string
+  processo: string
+}
+
+export interface JobComProblema {
+  id: string
+  rotulo: string
+}
+
+export interface DadosDasContas {
+  contas: ContasAPagar
+  /** Os 150 serviços pagos mais recentes (R7), um por linha. */
+  pagos: ServicoPago[]
+  /** Os mesmos pagamentos, inteiros: a janela do estorno mostra todos os serviços de cada um. */
+  pagamentos: PagamentoFeito<ServicoPago>[]
+  nomeDoFornecedor: (id: string) => string
+  /** "30 dias após a entrega", "Dia 20 do mês seguinte"…: o cadastro de cada fornecedor. */
+  pagamentoDoFornecedor: (id: string) => PagamentoFornecedor | undefined
+  /** Forma de pagamento do cadastro (código); nulo = não informada. */
+  formaDoFornecedor: (id: string) => string | null
+  clienteDoJob: (jobId: string) => string
+  /** Jobs que não puderam ser lidos (dado inválido): ficam fora das listas e dos totais. */
+  comProblema: JobComProblema[]
+  hoje: DataISO
+}
+
+/**
+ * Contas a pagar a fornecedores (T-89 C): lê os jobs, os custos gravados, os cadastros dos fornecedores e os pagamentos, e
+ * entrega tudo pronto pelas regras de `contasAPagarDosJobs.ts`. Nenhuma regra fica aqui. Só coordenação e financeiro
+ * chegam a esta tela (a RLS também nega a leitura aos outros).
+ */
+export function useContasAPagar() {
+  const abertos = useJobsDaLista(false)
+  const diaDeHoje = useHoje() as DataISO
+  const liberados = useJobsDaLista(true, true, inicioDosLiberadosNoPagar(diaDeHoje))
+  const tipos = useTiposDeEtapa()
+  const pessoas = usePessoas()
+  const clientes = useClientes()
+  const externos = useExternos(true)
+  const custos = useCustosGravados()
+  const pagosLidos = usePagosEmVigor()
+  const feriados = useCalendario()
+
+  const dados = useMemo((): DadosDasContas | undefined => {
+    const calendario = feriados.calendario
+    if (
+      !abertos.data ||
+      !liberados.data ||
+      !tipos.data ||
+      !pessoas.data ||
+      !clientes.data ||
+      !externos.data ||
+      !custos.data ||
+      !pagosLidos.data ||
+      !calendario
+    )
+      return undefined
+
+    const tipoDoExecutor = new Map(
+      pessoas.data.map((p) => [p.id, p.tipo === 'EXT' ? ('EXT' as const) : ('INT' as const)]),
+    )
+    const externosIds = new Set(pessoas.data.flatMap((p) => (p.tipo === 'EXT' ? [p.id] : [])))
+    const nomes = new Map(pessoas.data.map((p) => [p.id, p.nome]))
+    const regras = new Map<string, readonly RegraCobranca[]>(externos.data.map((e) => [e.id, e.regras]))
+    const cadastro = new Map(externos.data.map((e) => [e.id, e]))
+    const nomeDoCliente = new Map(clientes.data.map((c) => [c.id, c.nome]))
+
+    const gravadosPorJob = new Map<string, LinhaDeCusto[]>()
+    for (const c of custos.data) {
+      const lista = gravadosPorJob.get(c.jobId) ?? []
+      lista.push({
+        parteId: c.parteId,
+        destinoId: c.destinoId,
+        profissionalId: c.profissionalId,
+        fornecedorId: c.fornecedorId,
+        valorManual: c.valorManual,
+        valorFinal: c.valorFinal,
+        pago: c.pagamentoId !== null && !c.pagamentoEstornado,
+      })
+      gravadosPorJob.set(c.jobId, lista)
+    }
+
+    const clientePorJob = new Map<string, string>()
+    const comProblema: JobComProblema[] = []
+    const jobs: JobParaAPagar[] = []
+    for (const j of [...abertos.data, ...liberados.data]) {
+      try {
+        const fila = jobParaFila({ ...j.leitura, tiposEtapa: tipos.data, tipoDoExecutor })
+        clientePorJob.set(j.job.id, (j.clienteId && nomeDoCliente.get(j.clienteId)) || '—')
+        jobs.push({
+          id: j.job.id,
+          numero: j.numero,
+          rotulo: j.rotulo,
+          ativo: j.job.cancelado_em === null,
+          liberado: j.job.liberado_em !== null,
+          total: j.total,
+          prontoEm: j.prontoEm,
+          entrada: {
+            fila,
+            itens: j.paraCusto,
+            regras,
+            gravados: gravadosPorJob.get(j.job.id) ?? [],
+            hoje: diaDeHoje,
+            externos: externosIds,
+            nomes,
+          },
+        })
+      } catch {
+        comProblema.push({ id: j.job.id, rotulo: j.rotulo })
+      }
+    }
+
+    const contas = montarContasAPagar({
+      jobs,
+      quandoPagarDe: (id) => cadastro.get(id)?.pagamento,
+      hoje: diaDeHoje,
+      calendario,
+    })
+
+    const jobDe = new Map(jobs.map((j) => [j.id, j]))
+    const processoDe = new Map(contas.origens.map((o) => [o.chave, o.processo]))
+    const servicos = pagosLidos.data.map(
+      (c): ServicoPago => ({
+        ...c,
+        fornecedorNome: nomes.get(c.fornecedorId) ?? '—',
+        jobRotulo: jobDe.get(c.jobId)?.rotulo ?? '—',
+        processo: processoDe.get(chaveDaOrigem(c)) ?? '—',
+      }),
+    )
+    return {
+      contas,
+      pagos: pagos(servicos),
+      pagamentos: pagamentosDosCustos(servicos),
+      nomeDoFornecedor: (id) => nomes.get(id) ?? '—',
+      pagamentoDoFornecedor: (id) => cadastro.get(id)?.pagamento,
+      formaDoFornecedor: (id) => cadastro.get(id)?.formaPagamento ?? null,
+      clienteDoJob: (id) => clientePorJob.get(id) ?? '—',
+      comProblema: [...comProblema, ...contas.comProblema],
+      hoje: diaDeHoje,
+    }
+  }, [
+    abertos.data,
+    liberados.data,
+    tipos.data,
+    pessoas.data,
+    clientes.data,
+    externos.data,
+    custos.data,
+    pagosLidos.data,
+    feriados.calendario,
+    diaDeHoje,
+  ])
+
+  const consultas = [abertos, liberados, tipos, pessoas, clientes, externos, custos, pagosLidos]
+  return {
+    dados,
+    carregando: consultas.some((c) => c.isLoading) || !feriados.pronto,
+    erro: consultas.find((c) => c.error)?.error ?? feriados.erro,
+  }
+}
