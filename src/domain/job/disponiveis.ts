@@ -94,3 +94,25 @@ export function itensParaRegistrar(novos: readonly ServicoDisponivel[]): ItemPar
   )
   return [...itens.values()]
 }
+
+/** Quantos itens o banco aceita por chamada (`registrar_disponiveis`). */
+export const ITENS_POR_CHAMADA = 200
+
+/**
+ * Os itens em blocos de até 200, um bloco por chamada. Ordena por executor para o mesmo executor ficar junto: só
+ * quem passa de um bloco para outro recebe mais de um aviso (job com mais de 200 documentos liberados de uma vez).
+ * Lista vazia = nenhuma chamada.
+ */
+export function blocosParaRegistrar(
+  novos: readonly ServicoDisponivel[],
+  tamanho: number = ITENS_POR_CHAMADA,
+): ItemParaRegistrar[][] {
+  const porExecutor = novos
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => (a.s.executorId < b.s.executorId ? -1 : a.s.executorId > b.s.executorId ? 1 : a.i - b.i))
+    .map(({ s }) => s)
+  const itens = itensParaRegistrar(porExecutor)
+  const blocos: ItemParaRegistrar[][] = []
+  for (let i = 0; i < itens.length; i += tamanho) blocos.push(itens.slice(i, i + tamanho))
+  return blocos
+}

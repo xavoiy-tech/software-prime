@@ -31,6 +31,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'prorrogar_standby',
   'reabrir_orcamento',
   'receber_documento_final',
+  'registrar_disponiveis',
   'registrar_documento_orcamento',
   'registrar_erro',
   'registrar_pagamento_fornecedor',

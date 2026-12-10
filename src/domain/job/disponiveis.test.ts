@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EtapaDaFila, ItemDaFila, JobParaFila, ParteDaFila } from '../fila'
-import { itensParaRegistrar, novosDisponiveis, servicosDisponiveis } from './disponiveis'
+import { blocosParaRegistrar, itensParaRegistrar, novosDisponiveis, servicosDisponiveis } from './disponiveis'
 
 const ANA = 'ana'
 const BRUNA = 'bruna'
@@ -262,5 +262,44 @@ describe('itens para registrar', () => {
       { parte_id: 't1', documento: '02' },
     ])
     expect(itensParaRegistrar([])).toEqual([])
+  })
+})
+
+describe('blocos para registrar', () => {
+  const numeros = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1).padStart(3, '0'))
+  const servicos = (docs: string[], executorId: string) =>
+    docs.map((documento) => ({
+      chave: `${executorId}|e|${documento}`,
+      executorId,
+      etapaId: 'e',
+      etapaCod: 'TRD',
+      parteId: `p-${executorId}`,
+      documento,
+    }))
+
+  it('lista vazia não chama o banco', () => {
+    expect(blocosParaRegistrar([])).toEqual([])
+  })
+
+  it('até 200 itens vão em uma chamada só', () => {
+    expect(blocosParaRegistrar(servicos(numeros(200), 'ana')).map((b) => b.length)).toEqual([200])
+  })
+
+  it('mais de 200 documentos se dividem em blocos de até 200, sem perder nenhum', () => {
+    const blocos = blocosParaRegistrar([...servicos(numeros(250), 'ana'), ...servicos(numeros(30), 'bruna')])
+    expect(blocos.map((b) => b.length)).toEqual([200, 80])
+    expect(blocos.flat()).toHaveLength(280)
+  })
+
+  it('o mesmo executor fica junto no mesmo bloco', () => {
+    const misturado = [
+      ...servicos(['01', '02'], 'bruna'),
+      ...servicos(['01', '02'], 'ana'),
+      ...servicos(['03'], 'bruna'),
+    ]
+    const blocos = blocosParaRegistrar(misturado, 3)
+    expect(blocos.map((b) => b.length)).toEqual([3, 2])
+    // Ana (2) + o primeiro de Bruna no primeiro bloco; Bruna não é dividida além do necessário.
+    expect(blocos[0].map((i) => i.documento)).toEqual(['01', '02', '01'])
   })
 })
