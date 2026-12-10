@@ -194,6 +194,10 @@ describe('dividirEmParcelas (P-05)', () => {
     expect(dividirEmParcelas(100000, 3)).toEqual([33333, 33333, 33334])
     expect(dividirEmParcelas(100001, 2)).toEqual([50000, 50001])
   })
+  it('divide para baixo em centavos (os mesmos casos de scripts/testes-banco/cobranca.sql, espelho do banco)', () => {
+    expect(dividirEmParcelas(20000, 3)).toEqual([6666, 6666, 6668])
+    expect(dividirEmParcelas(5, 3)).toEqual([1, 1, 3])
+  })
   it('total menor que o número de parcelas: uma só', () => {
     expect(dividirEmParcelas(2, 3)).toEqual([2])
   })

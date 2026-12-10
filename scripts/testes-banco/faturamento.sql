@@ -117,7 +117,7 @@ begin
 
   -- 0. Privilégios ---------------------------------------------------------------------------------------------------
   foreach v_f in array array[
-      'public.registrar_emissao(uuid[], public.tipo_nota, text, date, date, text, text)',
+      'public.registrar_emissao(uuid[], public.tipo_nota, text, date, date, text, text, smallint)',
       'public.registrar_pendencia(uuid[], public.pendencia_faturamento, text)', 'public.resolver_pendencia(uuid[])',
       'public.estornar_nota(uuid, text)', 'public.anexar_pdf_nota(uuid, text)'] loop
     perform public._t_igual('authenticated executa ' || v_f, has_function_privilege('authenticated', v_f, 'execute')::text, 'true');
