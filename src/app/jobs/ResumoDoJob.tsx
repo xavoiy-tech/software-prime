@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { BotaoFinanceiroDoJob } from '@/app/financeiro/BotaoFinanceiroDoJob'
 import { Etiqueta, EtiquetaStatus, Janela, Prazo } from '@/app/ui'
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
@@ -160,6 +161,8 @@ function Conteudo({
               <span style={{ whiteSpace: 'pre-line' }}>{orc.obs}</span>
             </Campo>
           )}
+
+          <BotaoFinanceiroDoJob jobId={job.job.id} />
         </div>
       </Janela>
 

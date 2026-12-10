@@ -696,6 +696,11 @@ select.ver-como {
 .aviso-texto {
   color: var(--warn);
 }
+/* Lançamento estornado (pagamento do cliente) fica riscado; o motivo aparece ao lado, sem risco. */
+.riscado {
+  color: var(--mut);
+  text-decoration: line-through;
+}
 
 /* Orçamentos: formulário (T-54) */
 .orc-titulo {
