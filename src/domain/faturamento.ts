@@ -20,12 +20,7 @@ import {
   somaEmReais,
   vencimentoCliente,
 } from './financeiro'
-import {
-  agruparNotaMensal,
-  type GrupoNotaMensal,
-  type JobParaNotaMensal,
-  type rotuloDocumento,
-} from './financeiro-nota'
+import { agruparNotaMensal, type GrupoNotaMensal, type JobParaNotaMensal, rotuloDocumento } from './financeiro-nota'
 import {
   dataBaseDoVencimento,
   type ModoDeEmissao,
@@ -84,15 +79,26 @@ export function valorDaNotaDoJob(job: JobFinanceiro, parcelaNumero: number | nul
   return { centavos: parcela.valor, moeda: job.total.moeda }
 }
 
+type Documento = ReturnType<typeof rotuloDocumento>
+
+/** "nota" ou "invoice", pelo documento fiscal do job (R10). */
+export function documentoDoJob(job: Pick<JobFinanceiro, 'documentoFiscal'>): Documento {
+  return rotuloDocumento(job.documentoFiscal, null)
+}
+
+/** Grupo da nota mensal: o cliente, o mês da liberação e o documento (uma nota tem um tipo só). */
+export type GrupoMensalAFaturar<J extends JobParaNotaMensal> = GrupoNotaMensal<J> & { documento: Documento }
+
 /**
  * R1 e R2. As duas listas de "A faturar": nota mensal (cliente + mês da liberação) e por job.
  * O valor a faturar é `valorAFaturar` (P-16). Job em parcelas fica na lista enquanto alguma parcela não tem nota (P-11).
+ * A nota mensal se divide também por documento: uma nota cobre só notas ou só invoices (revisão da parte A, item 4).
  */
 export function listasAFaturar<J extends JobParaFaturar>(
   jobs: readonly J[],
   hoje: DataISO,
   cal: Calendario,
-): { mensais: GrupoNotaMensal<JobAFaturar<J>>[]; porJob: JobAFaturar<J>[] } {
+): { mensais: GrupoMensalAFaturar<JobAFaturar<J>>[]; porJob: JobAFaturar<J>[] } {
   const aFaturar = jobs
     .filter((job) => situacaoFinanceira(job, hoje, cal) === 'A faturar')
     .map((job): JobAFaturar<J> => {
@@ -107,7 +113,85 @@ export function listasAFaturar<J extends JobParaFaturar>(
       }
     })
   const { mensais, porJob } = agruparNotaMensal(aFaturar)
-  return { mensais, porJob }
+  const porDocumento = mensais.flatMap((grupo) => {
+    const docs = new Map<Documento, JobAFaturar<J>[]>()
+    for (const j of grupo.jobs) docs.set(documentoDoJob(j), [...(docs.get(documentoDoJob(j)) ?? []), j])
+    return [...docs].map(
+      ([documento, doDocumento]): GrupoMensalAFaturar<JobAFaturar<J>> => ({
+        ...grupo,
+        documento,
+        jobs: doDocumento,
+        saldoTotal: somaEmReais(doDocumento.map((j) => j.saldo)),
+      }),
+    )
+  })
+  return { mensais: porDocumento, porJob }
+}
+
+/**
+ * Quando o mesmo cliente e mês têm uma nota mensal de nota e outra de invoice, as duas linhas ficariam iguais:
+ * devolve "Nota" ou "Invoice" para distinguir. Sem o par, `null` (nenhuma etiqueta redundante).
+ */
+export function documentoQueDistingueOGrupo(
+  grupo: Pick<GrupoMensalAFaturar<JobParaNotaMensal>, 'clienteId' | 'mes' | 'documento'>,
+  todos: readonly Pick<GrupoMensalAFaturar<JobParaNotaMensal>, 'clienteId' | 'mes' | 'documento'>[],
+): 'Nota' | 'Invoice' | null {
+  const par = todos.some(
+    (g) => g.clienteId === grupo.clienteId && g.mes === grupo.mes && g.documento !== grupo.documento,
+  )
+  if (!par) return null
+  return grupo.documento === 'invoice' ? 'Invoice' : 'Nota'
+}
+
+/** Texto da linha do job em parcelas ("3 parcelas · 1 com nota"); job de parcela única não tem. */
+export function resumoDeParcelasNaLista(job: {
+  parcelas: readonly Parcela[]
+  parcelasSemNota: readonly Parcela[]
+}): string | null {
+  const n = job.parcelas.length
+  if (n < 2) return null
+  const comNota = n - job.parcelasSemNota.length
+  return comNota > 0 ? `${n} parcelas · ${comNota} com nota` : `${n} parcelas`
+}
+
+/**
+ * "Conta da entrega" ou "Conta da nota": de onde o vencimento sugerido conta (R5'). O antecipado conta da nota
+ * (Provisório P-46, o mesmo de `vencimentoSugerido`).
+ */
+export function fraseDaBaseDoVencimento(job: Pick<JobFinanceiro, 'condicao' | 'baseVencimento'>): string {
+  if (job.condicao.modo === 'antecipado') return 'Conta da nota'
+  return regraDoVencimento(job).base === 'nota' ? 'Conta da nota' : 'Conta da entrega'
+}
+
+/**
+ * "Registrar pendência" só aparece em job que está em "A faturar" e ainda não tem nenhuma nota em vigor: o banco
+ * recusa pendência em job com nota (revisão da parte B, item 3). Quem chama passa jobs das listas de "A faturar".
+ */
+export function podeRegistrarPendenciaNoJob(job: JobFinanceiro): boolean {
+  return notasEmVigorDoJob(job).length === 0
+}
+
+// ---------------------------------------------------------------------------
+// PDF da nota (R12; Provisório P-20)
+
+/** Tamanho máximo do PDF da nota: o do bucket `notas` (10 MB). */
+export const LIMITE_DO_PDF_DA_NOTA = 10 * 1024 * 1024
+
+export const MSG_PDF_DA_NOTA = {
+  tipo: 'O arquivo da nota precisa ser um PDF.',
+  tamanho: 'O PDF da nota pode ter no máximo 10 MB.',
+} as const
+
+/** R12. Só PDF, até 10 MB. Devolve a frase do problema, ou `null` quando o arquivo serve. */
+export function validarPdfDaNota(arquivo: { name: string; type: string; size: number }): string | null {
+  if (arquivo.type !== 'application/pdf' && !/\.pdf$/i.test(arquivo.name)) return MSG_PDF_DA_NOTA.tipo
+  if (arquivo.size > LIMITE_DO_PDF_DA_NOTA) return MSG_PDF_DA_NOTA.tamanho
+  return null
+}
+
+/** Chave do PDF no bucket `notas` (`AAAA/<código>.pdf`), no formato que `registrar_emissao` aceita. */
+export function chaveDoPdfDaNota(hoje: DataISO, codigo: string): string {
+  return `${hoje.slice(0, 4)}/${codigo}.pdf`
 }
 
 /** Total a faturar, em reais (`valorAFaturar` de cada um). Recebe os jobs que já estão nas listas de "A faturar". */
@@ -149,6 +233,7 @@ export function vencimentoSugerido(
 export const MSG_EMISSAO = {
   numero: 'Informe o número da nota/fatura',
   emissao: 'Informe a data de emissão',
+  emissaoFutura: 'A data de emissão não pode ser no futuro.',
   pendencia: 'Há pendência registrada: clique em “Pendência resolvida” antes de emitir',
   clientes: 'Jobs de clientes diferentes não entram na mesma nota',
   jaTemNota: 'Este job já tem nota emitida',
@@ -163,6 +248,8 @@ export const MSG_EMISSAO = {
 export interface EntradaEmissao {
   numero: string
   emissao: DataISO | null
+  /** Hoje; com ele, emissão depois de hoje é recusada (só a tela confere: o banco aceita). */
+  hoje?: DataISO
   /** Vencimento escolhido; nulo ou ausente = sem vencimento. */
   vencimento?: DataISO | null
   /** Nota de uma parcela (P-09); nulo ou ausente = nota única. */
@@ -201,11 +288,12 @@ function errosDaParcela(parcelaNumero: number, jobs: EntradaEmissao['jobs']): st
  * - Vencimento antes da emissão é recusado (Provisório P-22, a frase do banco).
  * Número repetido só o banco sabe (parte B).
  */
-export function validarEmissao({ numero, emissao, vencimento, parcelaNumero, jobs }: EntradaEmissao): string[] {
+export function validarEmissao({ numero, emissao, hoje, vencimento, parcelaNumero, jobs }: EntradaEmissao): string[] {
   const erros: string[] = []
   if (numero.trim() === '') erros.push(MSG_EMISSAO.numero)
   const emissaoValida = dataEhValida(emissao)
   if (!emissaoValida) erros.push(MSG_EMISSAO.emissao)
+  else if (hoje && emissao > hoje) erros.push(MSG_EMISSAO.emissaoFutura)
   if (emissaoValida && dataEhValida(vencimento) && vencimento < emissao) erros.push(MSG_EMISSAO.vencimentoAntes)
   if (jobs.some((j) => j.pendenciaAberta)) erros.push(MSG_EMISSAO.pendencia)
   if (new Set(jobs.map((j) => j.clienteId)).size > 1) erros.push(MSG_EMISSAO.clientes)
@@ -235,8 +323,6 @@ export function valoresDaNota(jobs: readonly { id: string; total: Valor }[]): Va
     ),
   }
 }
-
-type Documento = ReturnType<typeof rotuloDocumento>
 
 /** R3 e R10. Título da janela de emissão. */
 export function tituloDaEmissao(documento: Documento): string {
