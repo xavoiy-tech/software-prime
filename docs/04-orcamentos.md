@@ -49,6 +49,7 @@ Cabeçalho: cliente (cadastrado ou digitado), tipo de cliente, solicitante (cont
 - Tipos: **Ideal** (interno; cliente recebe ideal + 1 dia útil, ex.: "2-3 dias úteis após a aprovação"), **Fatal** (data limite), **Data** (o cliente pediu uma data).
 - **Sugestão automática de prazo**: laudas ÷ 20 por dia (mín. 1) + páginas de formatação ÷ 30 por dia + minutos de vídeo ÷ 5 por dia + dias extras de CDT, apostilamento, reconhecimento de firma e Correios. Se houver fornecedor externo, o prazo é o do fornecedor + 3 dias úteis de folga.
 - As seções de prazo e valores só aparecem quando já há arquivos/itens suficientes. Se os arquivos forem removidos, somem de novo.
+- O **prazo ao cliente nunca é anterior ao prazo de entrega** (na aprovação é o de entrega mais a folga; depois, em toda mudança de prazo do job, T-74 R3). Mesmo dia vale.
 
 ## Orçamento prévio
 Quando o cliente manda uma versão preliminar do documento:
