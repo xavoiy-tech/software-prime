@@ -120,9 +120,9 @@ describe('grade de preços ↔ linhas', () => {
     expect(g).toEqual(cheia)
   })
 
-  it('a moeda de cada linha gravada é a do cliente', () => {
-    const gravar = precosParaGravar(gradeParaPrecos(cheia), 'USD')
-    expect(gravar.every((l) => l.moeda === 'USD')).toBe(true)
+  it('a moeda de cada linha gravada é o real', () => {
+    const gravar = precosParaGravar(gradeParaPrecos(cheia), 'BRL')
+    expect(gravar.every((l) => l.moeda === 'BRL')).toBe(true)
   })
 
   it('preço com 4 casas passa inteiro: 0,0850 por palavra', () => {
@@ -221,9 +221,9 @@ describe('resumoTabelaPrecos', () => {
     ])
   })
 
-  it('em dólar e por palavra: "US$ 0,085/pal."', () => {
+  it('por palavra: "R$ 0,085/pal."', () => {
     const l = gradeParaPrecos(grade({ simples: { versao: null, traducao: 850, unidade: 'palavra' } }))
-    expect(resumo(l, 'USD')).toEqual(['Simples: V — · T US$ 0,085/pal.'])
+    expect(resumo(l, 'BRL')).toEqual(['Simples: V — · T R$ 0,085/pal.'])
   })
 
   it('preço zero aparece; sem nenhum preço → "—"', () => {

@@ -36,7 +36,7 @@ exports[`arquivo PDF (T-67, Node, o pdfmake do navegador) > empresa com um servi
 ]
 `;
 
-exports[`arquivo PDF (T-67, Node, o pdfmake do navegador) > empresa estrangeira em dólar: PDF de 1 página, com acentos, moeda e número legíveis 1`] = `
+exports[`arquivo PDF (T-67, Node, o pdfmake do navegador) > empresa estrangeira em reais: PDF de 1 página, com acentos, moeda e número legíveis 1`] = `
 [
   "Orçamento: 34410",
   "São Paulo, 5 de dezembro de 2026",
@@ -50,7 +50,7 @@ exports[`arquivo PDF (T-67, Node, o pdfmake do navegador) > empresa estrangeira 
   "Se tradução/versão simples em PDF ou imagem não editável:",
   "Editoração",
   "Não aplicável",
-  "Valor total: US$ 100,00",
+  "Valor total: R$ 100,00",
   "Prazo de entrega: 2-3 dias úteis após a aprovação",
   "Condições de pagamento: À vista · emissão de invoice",
   "Forma de pagamento: Transferência internacional",

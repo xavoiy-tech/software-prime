@@ -15,10 +15,6 @@ describe('formatarDinheiro', () => {
     expect(nb(formatarDinheiro(-123456, 'BRL'))).toBe('-R$ 1.234,56')
   })
 
-  it('formata dólar como US$', () => {
-    expect(nb(formatarDinheiro(123456, 'USD'))).toBe('US$ 1.234,56')
-  })
-
   it('usa o espaço inseparável do Intl', () => {
     expect(formatarDinheiro(100, 'BRL')).toBe('R$ 1,00')
   })
@@ -55,7 +51,7 @@ describe('lerValor', () => {
   it('ignora o símbolo da moeda', () => {
     expect(lerValor('R$ 10')).toBe(1000)
     expect(lerValor('R$ 10,00')).toBe(1000)
-    expect(lerValor('US$ 1.000,01')).toBe(100001)
+    expect(lerValor('US$ 1.000,01')).toBeNull() // só real (T-140)
   })
 
   it('negativo só com permitirNegativo', () => {

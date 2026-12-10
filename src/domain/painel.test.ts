@@ -111,7 +111,7 @@ describe('Visão Geral: orçamentos feitos e jobs aprovados', () => {
   })
 
   it('valor fora do real não é somado em silêncio', () => {
-    expect(() => visao([orc({ total: 50_00, moeda: 'USD' })])).toThrow()
+    expect(() => visao([orc({ total: 50_00, moeda: 'USD' as never })])).toThrow()
   })
 
   it('valor zero conta na quantidade e soma R$ 0,00', () => {
@@ -428,7 +428,7 @@ describe('Aba Orçamentos: valor orçado e aprovado', () => {
   })
 
   it('valor fora do real não é somado em silêncio', () => {
-    expect(() => aba([orc({ total: 50_00, moeda: 'USD' })])).toThrow()
+    expect(() => aba([orc({ total: 50_00, moeda: 'USD' as never })])).toThrow()
   })
 
   it('grupo vazio soma zero', () => {

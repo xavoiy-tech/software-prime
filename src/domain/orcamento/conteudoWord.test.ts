@@ -225,15 +225,15 @@ describe('valores (R9)', () => {
     expect(conteudoDoWord({ itens: [it] }).valores[0].valor).toBe('R$ 100,00 (valor estimado, a confirmar)')
   })
 
-  it('dólar: US$ em todos os valores, texto em português, sem Pix', () => {
+  it('empresa estrangeira: R$ em todos os valores, texto em português, sem Pix', () => {
     const c = conteudoDoWord(
-      { itens: [simples()], moeda: 'USD' },
+      { itens: [simples()], moeda: 'BRL' },
       {
         cliente: { tipo: 'estrangeira', nome: 'Fictional Corp', contato: null },
         condicao: 'À vista · emissão de invoice',
       },
     )
-    expect(c.valores[0].valor).toBe('US$ 100,00')
+    expect(c.valores[0].valor).toBe('R$ 100,00')
     expect(c.condicao).toBe('À vista · emissão de invoice')
     expect(c.pagamento).toEqual({ rotulo: 'Forma de pagamento:', valor: 'Boleto bancário' })
     expect(c.avisos).toEqual([])
@@ -422,14 +422,14 @@ describe('valor por arquivo (T-121, R3)', () => {
     expect(s).toMatchObject({ arquivos: nomesArquivos, valorDoServico: null })
   })
 
-  it('dólar e arquivo de valor zero', () => {
+  it('arquivo de valor zero', () => {
     const s = servico({
       itens: [simples({ nomesArquivos })],
       ...comValor,
-      moeda: 'USD',
+      moeda: 'BRL',
       arquivosComValor: [[tabela[0], { nome: 'vazio.pdf', valor: 0 }]],
     })
-    expect(s.arquivos).toEqual(['contrato.pdf: US$ 120,00', 'vazio.pdf: US$ 0,00'])
+    expect(s.arquivos).toEqual(['contrato.pdf: R$ 120,00', 'vazio.pdf: R$ 0,00'])
   })
 
   it('sem tabela por arquivo: nomes e "Valor:" do serviço', () => {

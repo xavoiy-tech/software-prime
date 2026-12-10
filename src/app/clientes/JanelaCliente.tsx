@@ -27,16 +27,7 @@ import {
   type UnidadeTexto,
   validarCliente,
 } from '@/domain/clientes'
-import {
-  type Dezmilesimos,
-  formatarDecimalBR,
-  MOEDAS_DO_CLIENTE,
-  type Moeda,
-  moedasParaEscolha,
-  mostraEscolhaDeMoeda,
-  opcoesDeMoeda,
-  simboloMoeda,
-} from '@/domain/dinheiro'
+import { type Dezmilesimos, formatarDecimalBR, simboloMoeda } from '@/domain/dinheiro'
 import { avisoDocumento } from '@/domain/documentos'
 import { lerCampoPrecoUnitario, lerCampoValor } from '@/domain/formato'
 import {
@@ -157,7 +148,6 @@ function Formulario({
   const [diag, setDiag] = useState(textoPreco(grade0.diagramacaoPagina))
   const [imagens, setImagens] = useState(textoPreco(grade0.imagem))
 
-  const [moeda, setMoeda] = useState<Moeda>(cliente?.moeda ?? padroes.moeda)
   const [valorMinimo, setValorMinimo] = useState(textoValor(cliente?.valorMinimo ?? null))
   const [urgencia, setUrgencia] = useState(textoPct(cliente?.urgenciaPct ?? padroes.urgenciaPct))
   const [bvTipo, setBvTipo] = useState<TipoValor>(cliente?.bvTipo ?? padroes.bvTipo)
@@ -188,9 +178,7 @@ function Formulario({
   const [erros, setErros] = useState<string[]>([])
   const [confirmando, setConfirmando] = useState(false)
 
-  const simbolo = simboloMoeda(moeda)
-  // T-139: o US$ não é mais oferecido; só aparece (com o Real) para o cliente que já está gravado em US$.
-  const moedasDoCampo = moedasParaEscolha(MOEDAS_DO_CLIENTE, cliente?.moeda ?? null)
+  const simbolo = simboloMoeda('BRL')
   const ocupado = salvar.isPending || alterarAtivo.isPending
   const aviso = avisoDocumento(tipo, documento)
 
@@ -305,7 +293,7 @@ function Formulario({
         telefone: telefone.trim(),
         clienteDesde: desde || null,
         atendenteId: atendente || null,
-        moeda,
+        moeda: 'BRL',
         valorMinimo: valorMinimoLido,
         urgenciaPct: urgenciaLida ?? 0,
         bvTipo,
@@ -524,14 +512,6 @@ function Formulario({
             value={valorMinimo}
             onChange={(e) => setValorMinimo(e.target.value)}
           />
-          {mostraEscolhaDeMoeda(moedasDoCampo) && (
-            <CampoSelecao
-              rotulo="Moeda"
-              opcoes={opcoesDeMoeda(moedasDoCampo)}
-              value={moeda}
-              onChange={(e) => setMoeda(e.target.value as Moeda)}
-            />
-          )}
           <CampoTexto
             rotulo="Urgência (%)"
             className="num"

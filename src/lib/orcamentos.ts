@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { deNumericBanco } from '@/domain/dinheiro'
+import { deNumericBanco, moedaDoBanco } from '@/domain/dinheiro'
 import type { ParametrosDeCalculo } from '@/domain/orcamento/calculo'
 import type { DadosSalvarOrcamento, LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas } from '@/domain/orcamento/gravacao'
@@ -141,7 +141,8 @@ export function useParametrosDoOrcamento() {
           acrescimoCotacaoPct: deNumericBanco(c.acrescimo_cotacao_pct, 2) ?? 0,
           taxasArquivo: taxas.data.flatMap((t) => {
             const valor = deNumericBanco(t.valor, 2)
-            return valor === null ? [] : [{ idioma: t.idioma_codigo, moeda: t.moeda, valor }]
+            moedaDoBanco(t.moeda)
+            return valor === null ? [] : [{ idioma: t.idioma_codigo, valor }]
           }),
         },
         prazo: {

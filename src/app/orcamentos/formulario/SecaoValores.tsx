@@ -15,7 +15,7 @@ import { useSugestaoDePrecos } from './valores/useSugestaoDePrecos'
 export function SecaoValores() {
   const { estado, calculo, cadastros } = useFormularioOrcamento()
   useSugestaoDePrecos()
-  const frases = frasesDeCobranca(estado, calculo, cadastros.cliente, cadastros.catalogo)
+  const frases = frasesDeCobranca(calculo, cadastros.cliente, cadastros.catalogo)
 
   return (
     <section className="orc-valores">

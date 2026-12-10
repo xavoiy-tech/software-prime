@@ -10,7 +10,7 @@
 
 import { type ClienteCadastro, type CondicaoPagamento, resumoTabelaPrecos } from '../clientes'
 import type { Calendario, DataISO } from '../diasUteis'
-import { type Centavos, type Dezmilesimos, formatarDecimalBR, type Moeda, simboloMoeda } from '../dinheiro'
+import { type Centavos, type Dezmilesimos, formatarDecimalBR, type Moeda } from '../dinheiro'
 import type { CategoriaExterno, Par } from '../externos'
 import { formatarDinheiro } from '../formato'
 import { infoFornecedor, textoInfoFornecedor } from '../prazo-orcamento'
@@ -109,7 +109,6 @@ function contarAlvos(calculo: Pick<CalculoDoOrcamento, 'itens'>, catalogo: Catal
 
 /** V2: a frase sob o título "Valores" (e, quando útil, o resumo da tabela do cliente). */
 export function frasesDeCobranca(
-  estado: EstadoDoFormulario,
   calculo: Pick<CalculoDoOrcamento, 'itens'>,
   cliente: ClienteDaTela | null,
   catalogo: CatalogoIdiomas,
@@ -126,10 +125,6 @@ export function frasesDeCobranca(
   const frases: string[] = []
   if (!temTabela) {
     frases.push(`${cliente.nome} não tem preço no cadastro: digite o valor de cada linha.`)
-  } else if (cliente.moeda !== estado.orc.moeda) {
-    frases.push(
-      `A tabela de ${cliente.nome} está em ${simboloMoeda(cliente.moeda)} e este orçamento é em ${simboloMoeda(estado.orc.moeda)}: digite o valor de cada linha.`,
-    )
   } else {
     frases.push(
       `Tabela de ${cliente.nome}: já preenchido abaixo conforme o serviço (simples, juramentada, revisão) e a direção (tradução ou versão); pode ser alterado.`,
@@ -492,8 +487,6 @@ export interface ContextoDaCotacao {
 export interface TextoDaCotacao {
   /** "Nosso valor em cima: R$ x". */
   nossoValor: string | null
-  /** Moedas diferentes: o valor ao cliente é digitado à mão. */
-  moedasDiferentes: string | null
   /** "N intérpretes · total dos intérpretes: R$ x". */
   totalDosInterpretes: string | null
   /** O aviso quando o prazo do orçamento não é posterior à entrega do fornecedor. */
@@ -502,14 +495,11 @@ export interface TextoDaCotacao {
   valorAoCliente: Centavos | null
   /** O acréscimo que vale (digitado ou o padrão). */
   acrescimoEfetivo: number
-  moedaDoFornecedor: Moeda
-  moedaDoOrcamento: Moeda
-  mesmaMoeda: boolean
 }
 
 /**
  * V9–V12: as frases e os valores da cotação do destino `k`. O valor ao cliente vem do cálculo; "nosso valor em
- * cima" só existe na mesma moeda (nunca se misturam moedas). O aviso do prazo usa dias úteis (T-37).
+ * cima" é o valor ao cliente menos o do fornecedor. O aviso do prazo usa dias úteis (T-37).
  */
 export function textoDaCotacao(
   estado: EstadoDoFormulario,
@@ -523,29 +513,21 @@ export function textoDaCotacao(
   if (!it) return null
   const moeda = estado.orc.moeda
   const c: CotacaoGravavel | null = it.destinos[k]?.cotacao ?? null
-  const moedaDoFornecedor = c?.fornecedorMoeda ?? moeda
-  const mesmaMoeda = moedaDoFornecedor === moeda
   const interpretacao = it.servico === 'interpretacao'
   const fornecedor = c ? valorDoFornecedor(c, it) : null
   const aoCliente = calculo.valores.valorAoClienteDaCotacao(n, k)
-  const emCima = mesmaMoeda ? nossoValorEmCima(fornecedor, aoCliente) : null
+  const emCima = nossoValorEmCima(fornecedor, aoCliente)
   const info =
     interpretacao || !c ? null : infoFornecedor(c.fornecedorPrazoDu, estado.orc.prazo, ctx.hoje, ctx.calendario)
   return {
     nossoValor: emCima === null ? null : `Nosso valor em cima: ${dinheiro(emCima, moeda)}`,
-    moedasDiferentes: mesmaMoeda
-      ? null
-      : `O fornecedor cota em ${simboloMoeda(moedaDoFornecedor)} e o orçamento é em ${simboloMoeda(moeda)}: digite o valor ao cliente, o sistema não converte.`,
     totalDosInterpretes:
       interpretacao && c
-        ? `${c.interpretes.length} intérprete${c.interpretes.length === 1 ? '' : 's'} · total dos intérpretes: ${fornecedor === null ? '—' : dinheiro(fornecedor, moedaDoFornecedor)}`
+        ? `${c.interpretes.length} intérprete${c.interpretes.length === 1 ? '' : 's'} · total dos intérpretes: ${fornecedor === null ? '—' : dinheiro(fornecedor, moeda)}`
         : null,
     avisoDoPrazo: info ? textoInfoFornecedor(info).aviso : null,
     valorAoCliente: aoCliente,
     acrescimoEfetivo: c?.acrescimoPct ?? parametros.acrescimoCotacaoPct,
-    moedaDoFornecedor,
-    moedaDoOrcamento: moeda,
-    mesmaMoeda,
   }
 }
 
@@ -560,11 +542,10 @@ export interface PadroesDoCartorio {
 }
 
 /**
- * "Salvar como padrão": o padrão do cartório não tem moeda e vale para todo orçamento em R$ (o cartório cobra em
- * reais), então só se oferece o botão com o orçamento em R$ (decisão do gerente; pergunta à Fernanda na T-35).
+ * "Salvar como padrão": o padrão do cartório vale para todo orçamento (tudo é em R$, T-140).
  */
-function podeSalvarPadrao(moeda: Moeda, valor: Centavos | null, padrao: Centavos | null): boolean {
-  return moeda === 'BRL' && deveOferecerSalvarPadrao(valor, padrao)
+function podeSalvarPadrao(valor: Centavos | null, padrao: Centavos | null): boolean {
+  return deveOferecerSalvarPadrao(valor, padrao)
 }
 
 /** Os padrões do cartório (configuração da empresa) no formato que a tela lê. */
@@ -624,7 +605,7 @@ export function extrasDoItem(
       acrescimo: e.acrescimoPct,
       acrescimoEfetivo: e.acrescimoPct ?? padroes.acrescimoPct,
       subtotal: sub(tipo),
-      salvarComoPadrao: podeSalvarPadrao(estado.orc.moeda, e.valorUnitario, padrao) ? e.valorUnitario : null,
+      salvarComoPadrao: podeSalvarPadrao(e.valorUnitario, padrao) ? e.valorUnitario : null,
       falta: tipo,
     })
   }
@@ -696,9 +677,7 @@ export function apostilamentoDoItem(
     taxaServico: a?.taxaServico ?? null,
     subtotal,
     frase,
-    salvarComoPadrao: podeSalvarPadrao(moeda, a?.valorCartorio ?? null, padroes.apostila)
-      ? (a?.valorCartorio ?? null)
-      : null,
+    salvarComoPadrao: podeSalvarPadrao(a?.valorCartorio ?? null, padroes.apostila) ? (a?.valorCartorio ?? null) : null,
   }
 }
 
@@ -749,19 +728,12 @@ export function ajustesDoTotal(
       calculado: 0,
     }
   // O mínimo: o primeiro bloco em que vale (com opções cada uma é calculada à parte).
-  const bloco = total.blocos.find((b) => b.minimoAplicavel || b.minimoEmOutraMoeda) ?? total.blocos[0]
+  const bloco = total.blocos.find((b) => b.minimoAplicavel) ?? total.blocos[0]
   const minimoValor = orc.marcos.valorMinimo ?? cliente?.valorMinimo ?? null
-  const minimoMoeda: Moeda = orc.marcos.valorMinimo !== null ? moeda : (cliente?.moeda ?? moeda)
   let minimo: AjustesDaTela['minimo'] = null
-  if (bloco?.minimoEmOutraMoeda && minimoValor !== null) {
+  if (bloco?.minimoAplicavel && minimoValor !== null) {
     minimo = {
-      frase: `Valor mínimo de cobrança deste cliente: ${dinheiro(minimoValor, minimoMoeda)}. Está em outra moeda que a do orçamento, por isso não foi aplicado.`,
-      mostrarCaixa: false,
-      dispensado: false,
-    }
-  } else if (bloco?.minimoAplicavel && minimoValor !== null) {
-    minimo = {
-      frase: `Valor mínimo de cobrança deste cliente: ${dinheiro(minimoValor, minimoMoeda)} · os serviços somam ${dinheiro(bloco.brutoSemMinimo, moeda)}, então o orçamento sai pelo mínimo.`,
+      frase: `Valor mínimo de cobrança deste cliente: ${dinheiro(minimoValor, moeda)} · os serviços somam ${dinheiro(bloco.brutoSemMinimo, moeda)}, então o orçamento sai pelo mínimo.`,
       mostrarCaixa: true,
       dispensado: orc.dispensaMinimo,
     }
@@ -909,12 +881,11 @@ export function tabelasPorArquivo(
   return saida
 }
 
-/** O mapa de taxas por arquivo na moeda do orçamento (como o cálculo monta). */
-export function taxasNaMoeda(
+/** O mapa de taxas por arquivo (como o cálculo monta). */
+export function mapaDeTaxasPorArquivo(
   taxas: ParametrosDeCalculo['taxasArquivo'],
-  moeda: Moeda,
 ): ParametrosDeValor['taxasPorArquivo'] {
-  return new Map(taxas.filter((t) => t.moeda === moeda).map((t) => [t.idioma, t.valor] as const))
+  return new Map(taxas.map((t) => [t.idioma, t.valor] as const))
 }
 
 // ---------------------------------------------------------------------------

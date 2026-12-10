@@ -19,7 +19,7 @@ import {
 const HOJE = '2026-12-10'
 const cal = criarCalendario()
 const brl = (centavos: number) => ({ centavos, moeda: 'BRL' as const })
-const usd = (centavos: number) => ({ centavos, moeda: 'USD' as const })
+const usd = (centavos: number) => ({ centavos, moeda: 'USD' as never })
 
 /** Job base: PJ liberado em 07/12, R$ 100,00, nota por job, ainda sem nota. */
 function job(id: string, extra: Partial<JobParaFaturar> = {}): JobParaFaturar {

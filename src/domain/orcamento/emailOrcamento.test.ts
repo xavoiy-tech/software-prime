@@ -16,7 +16,7 @@ import { montarModeloDasSaidas } from './saidas'
 
 // Espaço inseparável entre o símbolo e o número, como o formatador de dinheiro do sistema.
 const rs = (v: string) => `R$ ${v}`
-const us = (v: string) => `US$ ${v}`
+const us = (v: string) => `R$ ${v}`
 
 const CONTEXTO_PJ: ContextoDoEmail = {
   clientePessoaFisica: false,
@@ -528,26 +528,25 @@ describe('ehAVista (R3, pergunta 5)', () => {
   })
 })
 
-describe('cliente em dólar (R6)', () => {
-  it('valores em US$, texto em português, sem Pix e fechamento padrão', () => {
+describe('cliente do exterior, em reais (R6)', () => {
+  it('valores em R$, texto em português, sem Pix e fechamento padrão', () => {
     const { texto, avisos } = email(
-      { itens: [simples()], moeda: 'USD', subtotais: [123456], bruto: 123456, total: 123456 },
+      { itens: [simples()], moeda: 'BRL', subtotais: [123456], bruto: 123456, total: 123456 },
       { clientePessoaFisica: false, pix: { chave: '11222333000181', tipo: 'cnpj' } },
     )
     expect(texto).toContain(`Valor total: ${us('1.234,56')}`)
     expect(texto).toContain('Prazo de entrega: 2-3 dias úteis após a aprovação')
     expect(texto).toContain(APROVACAO)
     expect(texto).not.toContain('Chave pix')
-    expect(texto).not.toContain('R$')
     expect(avisos).toEqual([])
   })
 
-  it('com opções: cada valor em US$', () => {
+  it('com opções: cada valor em R$', () => {
     const itens = [simples(), simples()]
     const prazo = { tipo: 'fatal' as const, prazoDias: 3, prazo: null, prazoHora: null, soInterpretacao: false }
     const { texto } = email({
       itens,
-      moeda: 'USD',
+      moeda: 'BRL',
       comOpcoes: true,
       opcoes: [
         { bruto: 123456, total: 123456, prazo },

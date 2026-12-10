@@ -168,7 +168,7 @@ describe('indicadoresDoResumo', () => {
   })
 
   it('orçamento fora do real nunca é somado em silêncio', () => {
-    expect(() => calcular([orcamento(), orcamento({ moeda: 'USD', total: 999_999 })], [])).toThrow()
+    expect(() => calcular([orcamento(), orcamento({ moeda: 'USD' as never, total: 999_999 })], [])).toThrow()
   })
 
   it('"A completar" e cancelado não contam; arquivado conta', () => {

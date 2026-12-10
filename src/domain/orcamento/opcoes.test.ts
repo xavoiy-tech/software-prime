@@ -84,11 +84,6 @@ describe('opções (R9, R10)', () => {
     const r = totalDoOrcamento(itens, com({ comOpcoes: true, bv: { tipo: 'pct', pct: 1000 } }))
     expect(r.bv).toEqual({ valor: 1_000, liquido: 9_000, pct: 1000, pctUmaCasa: 100 })
   })
-
-  it('moeda diferente entre os subtotais é recusada', () => {
-    const usd = itemComLinhas('simples', [['servico', 1_000]], 'USD')
-    expect(() => totalDoOrcamento([trad(10_000), usd], com({ comOpcoes: true }))).toThrow()
-  })
 })
 
 describe('total sem opções (R6, R11, R17)', () => {

@@ -18,7 +18,14 @@
 
 import { type ArquivoDoItem, paginasUsadas, riscoDeFormatacao, tipoDeArquivo } from '../arquivos'
 import { type DataISO, dataDeInstante } from '../diasUteis'
-import { type Centavos, type Dezmilesimos, deNumericBanco, ehMoeda, type Moeda, paraNumericBanco } from '../dinheiro'
+import {
+  type Centavos,
+  type Dezmilesimos,
+  deNumericBanco,
+  type Moeda,
+  moedaDoBanco,
+  paraNumericBanco,
+} from '../dinheiro'
 import type { ExtraDoItem, ItemParaPrazo, PrazoTipo } from '../prazo-orcamento'
 import { type CotacaoDeValor, totalDosInterpretes } from './cotacao'
 import {
@@ -241,8 +248,8 @@ export interface OrcamentoGravavel {
   itens: ItemGravavel[]
 }
 
-/** Orçamento vazio (novo) na moeda dada. */
-export function novoOrcamento(moeda: Moeda = 'BRL'): OrcamentoGravavel {
+/** Orçamento vazio (novo), em reais. */
+export function novoOrcamento(): OrcamentoGravavel {
   return {
     id: null,
     numero: null,
@@ -255,7 +262,7 @@ export function novoOrcamento(moeda: Moeda = 'BRL'): OrcamentoGravavel {
     coordenadorId: null,
     canal: null,
     recebidoEm: null,
-    moeda,
+    moeda: 'BRL',
     mesmoServicoEPar: null,
     comOpcoes: false,
     opcoesMesmosArquivos: true,
@@ -679,11 +686,6 @@ const hora = (s: string | null | undefined): string | null => (s ? s.slice(0, 5)
 const porOrdem = <T extends { ordem: number }>(xs: readonly T[] | null | undefined): T[] =>
   [...(xs ?? [])].sort((a, b) => a.ordem - b.ordem)
 
-function moedaLida(x: string | null | undefined, onde: string): Moeda {
-  if (!ehMoeda(x)) throw new Error(`moeda inválida em ${onde}: ${String(x)}`)
-  return x
-}
-
 function minutosParaEnvio(x: number | null): NumericTexto | null {
   return x === null ? null : paraNumericBanco(centesimosDeDecimal(x), 2)
 }
@@ -946,7 +948,7 @@ function destinoLido(d: LinhaDestino): DestinoGravavel {
       ? {
           fornecedorId: d.fornecedor_id,
           fornecedorValor: de2(d.fornecedor_valor),
-          fornecedorMoeda: moedaLida(d.fornecedor_moeda, 'cotação'),
+          fornecedorMoeda: moedaDoBanco(d.fornecedor_moeda),
           fornecedorPrazoDu: d.fornecedor_prazo_du,
           acrescimoPct: de2(d.acrescimo_pct),
           valorClienteManual: de2(d.valor_cliente_manual),
@@ -1059,7 +1061,7 @@ export function deLinhas(l: LinhaOrcamento): OrcamentoGravavel {
     coordenadorId: l.coordenador_id,
     canal: l.canal,
     recebidoEm: l.recebido_em,
-    moeda: moedaLida(l.moeda, 'orçamento'),
+    moeda: moedaDoBanco(l.moeda),
     mesmoServicoEPar: l.mesmo_servico_e_par,
     comOpcoes: l.com_opcoes,
     opcoesMesmosArquivos: l.opcoes_mesmos_arquivos,
@@ -1172,7 +1174,7 @@ export function itemDoDominio(it: ItemGravavel): ItemOrcamento {
 
 /**
  * O complemento de valor do item (T-43), montado do que está gravado. Nunca o vazio: a unidade vem do
- * item e cada cotação leva a moeda do fornecedor (nunca a do orçamento por suposição, docs/12 §5 bug 2).
+ * item. Tudo em reais (T-140).
  */
 export function complementoDoItem(it: ItemGravavel, previa = true): ComplementoDeValor {
   const paginasDosDocumentos = it.arquivos
@@ -1184,9 +1186,7 @@ export function complementoDoItem(it: ItemGravavel, previa = true): ComplementoD
   const cotacoes = it.destinos.map((d): CotacaoDeValor | null => {
     if (!d.cotacao) return null
     const c: CotacaoDeValor = {
-      moedaFornecedor: d.cotacao.fornecedorMoeda,
       acrescimoPct: d.cotacao.acrescimoPct,
-      valorClienteManual: d.cotacao.valorClienteManual,
     }
     if (it.servico === 'interpretacao') c.interpretes = d.cotacao.interpretes.map((p) => ({ valor: p.valor }))
     return c

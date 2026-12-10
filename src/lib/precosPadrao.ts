@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { deNumericBanco, ehMoeda, paraNumericBanco } from '@/domain/dinheiro'
+import { deNumericBanco, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
 import type { PrecoPadrao } from '@/domain/orcamento/precoPadrao'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from './supabase'
@@ -38,7 +38,7 @@ export function usePrecosPadrao(habilitada = true) {
             tipoCliente: l.tipo_cliente,
             unidade: l.unidade,
             valor: deNumericBanco(l.valor, 4),
-            moeda: ehMoeda(l.moeda) ? l.moeda : 'BRL',
+            moeda: moedaDoBanco(l.moeda),
             ativo: l.ativo,
           },
         ]

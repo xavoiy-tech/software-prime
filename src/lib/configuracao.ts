@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ehModeloWord, ehTipoChavePix, type ModeloWord, type TipoChavePix } from '@/domain/configuracao'
-import { type Centavos, deNumericBanco, ehMoeda, type Moeda, paraNumericBanco } from '@/domain/dinheiro'
+import { type Centavos, deNumericBanco, type Moeda, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from './supabase'
 
@@ -51,7 +51,7 @@ export function useConfiguracaoEmpresa(habilitada = true) {
         titularPix: data.titular_pix,
         precoApostila: deNumericBanco(data.preco_apostila, 2),
         precoReconhecimentoFirma: deNumericBanco(data.preco_reconhecimento_firma, 2),
-        moedaPrecos: ehMoeda(data.moeda_precos) ? data.moeda_precos : 'BRL',
+        moedaPrecos: moedaDoBanco(data.moeda_precos),
         impostoPct: deNumericBanco(data.imposto_padrao_pct, 2),
       }
     },

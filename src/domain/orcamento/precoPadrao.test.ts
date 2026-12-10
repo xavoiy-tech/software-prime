@@ -80,7 +80,6 @@ const doCliente = (p: Partial<PrecoDoCliente>): PrecoDoCliente => ({
 const contexto = (c: Partial<ContextoDoPadrao> = {}): ContextoDoPadrao => ({
   padrao: tabela,
   tipoCliente: 'pj',
-  moedaDoCliente: 'BRL',
   ...c,
 })
 
@@ -98,115 +97,96 @@ describe('preço padrão da Prime', () => {
   it('cada par e tipo devolve o valor da tabela, na direção derivada do par', () => {
     for (const [servico, de, para, pj, pf] of PARES) {
       const ex = item(servico, de, [para])
-      expect(precoPadraoSugerido(ex, tabela, 'pj', 'BRL')).toEqual({ valor: pj, unidade: 'lauda' })
-      expect(precoPadraoSugerido(ex, tabela, 'pf', 'BRL')).toEqual({ valor: pf, unidade: 'lauda' })
+      expect(precoPadraoSugerido(ex, tabela, 'pj')).toEqual({ valor: pj, unidade: 'lauda' })
+      expect(precoPadraoSugerido(ex, tabela, 'pf')).toEqual({ valor: pf, unidade: 'lauda' })
     }
   })
   it('exemplos da spec: PJ simples PT>EN 20,00; PF versão juramentada PT>ES 40,00; PJ juramentada FR>PT 40,00', () => {
-    expect(precoPadraoSugerido(item('simples', 'pt', ['en']), tabela, 'pj', 'BRL')?.valor).toBe(200000)
-    expect(precoPadraoSugerido(item('juramentada', 'pt', ['es']), tabela, 'pf', 'BRL')?.valor).toBe(400000)
-    expect(precoPadraoSugerido(item('juramentada', 'fr', ['pt']), tabela, 'pj', 'BRL')?.valor).toBe(400000)
+    expect(precoPadraoSugerido(item('simples', 'pt', ['en']), tabela, 'pj')?.valor).toBe(200000)
+    expect(precoPadraoSugerido(item('juramentada', 'pt', ['es']), tabela, 'pf')?.valor).toBe(400000)
+    expect(precoPadraoSugerido(item('juramentada', 'fr', ['pt']), tabela, 'pj')?.valor).toBe(400000)
   })
   it('Certificada e vídeo usam o simples', () => {
-    expect(precoPadraoSugerido(item('certificada', 'en', ['pt']), tabela, 'pj', 'BRL')?.valor).toBe(200000)
-    expect(precoPadraoSugerido(item('video', 'en', ['pt']), tabela, 'pj', 'BRL')?.valor).toBe(200000)
+    expect(precoPadraoSugerido(item('certificada', 'en', ['pt']), tabela, 'pj')?.valor).toBe(200000)
+    expect(precoPadraoSugerido(item('video', 'en', ['pt']), tabela, 'pj')?.valor).toBe(200000)
   })
   it('não cai na outra direção: só existe linha de tradução para PT>EN? Então a versão não sugere', () => {
     const so = [linha({ idiomaOrigem: 'en', idiomaDestino: 'pt', direcao: 'traducao' })]
-    expect(precoPadraoSugerido(item('simples', 'pt', ['en']), so, 'pj', 'BRL')).toBeNull()
+    expect(precoPadraoSugerido(item('simples', 'pt', ['en']), so, 'pj')).toBeNull()
   })
   it('par sem linha (italiano, alemão, idioma raro, EN>ES) não sugere', () => {
-    expect(precoPadraoSugerido(item('simples', 'it', ['pt']), tabela, 'pj', 'BRL')).toBeNull()
-    expect(precoPadraoSugerido(item('simples', 'pt', ['de']), tabela, 'pj', 'BRL')).toBeNull()
-    expect(precoPadraoSugerido(item('juramentada', 'ja', ['pt']), tabela, 'pj', 'BRL')).toBeNull()
-    expect(precoPadraoSugerido(item('simples', 'en', ['es']), tabela, 'pj', 'BRL')).toBeNull()
+    expect(precoPadraoSugerido(item('simples', 'it', ['pt']), tabela, 'pj')).toBeNull()
+    expect(precoPadraoSugerido(item('simples', 'pt', ['de']), tabela, 'pj')).toBeNull()
+    expect(precoPadraoSugerido(item('juramentada', 'ja', ['pt']), tabela, 'pj')).toBeNull()
+    expect(precoPadraoSugerido(item('simples', 'en', ['es']), tabela, 'pj')).toBeNull()
   })
   it('sem tipo de cliente, sem sugestão', () => {
-    expect(precoPadraoSugerido(item('simples', 'en', ['pt']), tabela, null, 'BRL')).toBeNull()
+    expect(precoPadraoSugerido(item('simples', 'en', ['pt']), tabela, null)).toBeNull()
   })
   it('serviço sem preço de tabela (transcrição, interpretação, apostilamento) não sugere', () => {
-    expect(precoPadraoSugerido(item('transcricao', 'en'), tabela, 'pj', 'BRL')).toBeNull()
-    expect(precoPadraoSugerido(item('interpretacao', 'en', ['pt']), tabela, 'pj', 'BRL')).toBeNull()
-    expect(precoPadraoSugerido(item('apostilamento'), tabela, 'pj', 'BRL')).toBeNull()
-  })
-  it('só em reais: orçamento em dólar, euro ou dólar canadense não sugere; em reais, sim', () => {
-    const ex = item('simples', 'en', ['pt'])
-    for (const moeda of ['USD', 'EUR', 'CAD'] as const) expect(precoPadraoSugerido(ex, tabela, 'pj', moeda)).toBeNull()
-    expect(precoPadraoSugerido(ex, tabela, 'pj', 'BRL')?.valor).toBe(200000)
+    expect(precoPadraoSugerido(item('transcricao', 'en'), tabela, 'pj')).toBeNull()
+    expect(precoPadraoSugerido(item('interpretacao', 'en', ['pt']), tabela, 'pj')).toBeNull()
+    expect(precoPadraoSugerido(item('apostilamento'), tabela, 'pj')).toBeNull()
   })
   it('linha desativada, sem valor ou de outro tipo não conta', () => {
     const ex = item('simples', 'en', ['pt'])
-    expect(precoPadraoSugerido(ex, [linha({ ativo: false })], 'pj', 'BRL')).toBeNull()
-    expect(precoPadraoSugerido(ex, [linha({ valor: null })], 'pj', 'BRL')).toBeNull()
-    expect(precoPadraoSugerido(ex, [linha({ tipoCliente: 'pf' })], 'pj', 'BRL')).toBeNull()
+    expect(precoPadraoSugerido(ex, [linha({ ativo: false })], 'pj')).toBeNull()
+    expect(precoPadraoSugerido(ex, [linha({ valor: null })], 'pj')).toBeNull()
+    expect(precoPadraoSugerido(ex, [linha({ tipoCliente: 'pf' })], 'pj')).toBeNull()
   })
   it('valor zero é preço válido', () => {
-    expect(precoPadraoSugerido(item('simples', 'en', ['pt']), [linha({ valor: 0 })], 'pj', 'BRL')?.valor).toBe(0)
+    expect(precoPadraoSugerido(item('simples', 'en', ['pt']), [linha({ valor: 0 })], 'pj')?.valor).toBe(0)
   })
   it('mais de um destino: cada destino com a sua sugestão', () => {
     const ex = item('simples', 'pt', ['en', 'es', 'fr'])
-    expect(precoPadraoSugerido(ex, tabela, 'pj', 'BRL', 0)?.valor).toBe(200000)
-    expect(precoPadraoSugerido(ex, tabela, 'pj', 'BRL', 1)?.valor).toBe(200000)
-    expect(precoPadraoSugerido(ex, tabela, 'pj', 'BRL', 2)?.valor).toBe(270000)
+    expect(precoPadraoSugerido(ex, tabela, 'pj', 0)?.valor).toBe(200000)
+    expect(precoPadraoSugerido(ex, tabela, 'pj', 1)?.valor).toBe(200000)
+    expect(precoPadraoSugerido(ex, tabela, 'pj', 2)?.valor).toBe(270000)
   })
   it('versão dupla (EN para ES e PT): só o destino português tem par no padrão', () => {
     const ex = item('simples', 'en', ['pt', 'es'])
-    expect(precoPadraoSugerido(ex, tabela, 'pj', 'BRL', 0)?.valor).toBe(200000)
-    expect(precoPadraoSugerido(ex, tabela, 'pj', 'BRL', 1)).toBeNull()
+    expect(precoPadraoSugerido(ex, tabela, 'pj', 0)?.valor).toBe(200000)
+    expect(precoPadraoSugerido(ex, tabela, 'pj', 1)).toBeNull()
   })
   it('revisão: a linha do idioma do texto, pelo tipo do cliente', () => {
-    expect(precoPadraoSugerido(item('revisao', 'en'), tabela, 'pj', 'BRL')?.valor).toBe(100000)
-    expect(precoPadraoSugerido(item('revisao', 'en'), tabela, 'pf', 'BRL')?.valor).toBe(125000)
-    expect(precoPadraoSugerido(item('revisao', 'it'), tabela, 'pj', 'BRL')).toBeNull()
+    expect(precoPadraoSugerido(item('revisao', 'en'), tabela, 'pj')?.valor).toBe(100000)
+    expect(precoPadraoSugerido(item('revisao', 'en'), tabela, 'pf')?.valor).toBe(125000)
+    expect(precoPadraoSugerido(item('revisao', 'it'), tabela, 'pj')).toBeNull()
   })
 })
 
 describe('preço sugerido: cliente primeiro, padrão depois (T-123)', () => {
   const ex = item('simples', 'pt', ['en'])
   it('cliente sem tabela: padrão pelo tipo', () => {
-    expect(precoSugeridoComPadrao(ex, [], contexto(), 'BRL')?.valor).toBe(200000)
-    expect(precoSugeridoComPadrao(ex, [], contexto({ tipoCliente: 'pf' }), 'BRL')?.valor).toBe(250000)
+    expect(precoSugeridoComPadrao(ex, [], contexto())?.valor).toBe(200000)
+    expect(precoSugeridoComPadrao(ex, [], contexto({ tipoCliente: 'pf' }))?.valor).toBe(250000)
   })
   it('cliente com preço próprio do serviço usa o dele, nunca o padrão', () => {
-    expect(precoSugeridoComPadrao(ex, [doCliente({ direcao: 'versao' })], contexto(), 'BRL')?.valor).toBe(150000)
+    expect(precoSugeridoComPadrao(ex, [doCliente({ direcao: 'versao' })], contexto())?.valor).toBe(150000)
   })
   it('cliente só com preço de tradução e pedido de versão: usa o do cliente (outra direção), não o padrão', () => {
-    expect(precoSugeridoComPadrao(ex, [doCliente({ direcao: 'traducao' })], contexto(), 'BRL')?.valor).toBe(150000)
+    expect(precoSugeridoComPadrao(ex, [doCliente({ direcao: 'traducao' })], contexto())?.valor).toBe(150000)
   })
   it('preço zero do cliente é preço válido e vence o padrão', () => {
-    expect(precoSugeridoComPadrao(ex, [doCliente({ valor: 0 })], contexto(), 'BRL')?.valor).toBe(0)
+    expect(precoSugeridoComPadrao(ex, [doCliente({ valor: 0 })], contexto())?.valor).toBe(0)
   })
   it('cliente com linha só de revisão pedindo simples: padrão', () => {
     const t = [doCliente({ servico: 'revisao', direcao: null })]
-    expect(precoSugeridoComPadrao(ex, t, contexto(), 'BRL')?.valor).toBe(200000)
+    expect(precoSugeridoComPadrao(ex, t, contexto())?.valor).toBe(200000)
   })
   it('linha do cliente desativada ou sem valor não conta: padrão', () => {
-    expect(precoSugeridoComPadrao(ex, [doCliente({ ativo: false })], contexto(), 'BRL')?.valor).toBe(200000)
-    expect(precoSugeridoComPadrao(ex, [doCliente({ valor: null })], contexto(), 'BRL')?.valor).toBe(200000)
+    expect(precoSugeridoComPadrao(ex, [doCliente({ ativo: false })], contexto())?.valor).toBe(200000)
+    expect(precoSugeridoComPadrao(ex, [doCliente({ valor: null })], contexto())?.valor).toBe(200000)
   })
-  it('cliente com preço do serviço em outra moeda: sem sugestão (nunca cai no padrão)', () => {
-    const t = [doCliente({ moeda: 'USD' })]
-    expect(precoSugeridoComPadrao(ex, t, contexto({ moedaDoCliente: 'USD' }), 'BRL')).toBeNull()
-  })
-  it('cliente em outra moeda sem preço próprio: sem sugestão do padrão', () => {
-    expect(precoSugeridoComPadrao(ex, [], contexto({ moedaDoCliente: 'EUR' }), 'BRL')).toBeNull()
-  })
-  it('cliente novo (sem moeda cadastrada) com tipo escolhido recebe o padrão do tipo', () => {
-    expect(precoSugeridoComPadrao(ex, [], contexto({ moedaDoCliente: null, tipoCliente: 'pf' }), 'BRL')?.valor).toBe(
-      250000,
-    )
-    expect(precoSugeridoComPadrao(ex, [], contexto({ moedaDoCliente: null, tipoCliente: 'pj' }), 'BRL')?.valor).toBe(
-      200000,
-    )
+  it('cliente novo com tipo escolhido recebe o padrão do tipo', () => {
+    expect(precoSugeridoComPadrao(ex, [], contexto({ tipoCliente: 'pf' }))?.valor).toBe(250000)
+    expect(precoSugeridoComPadrao(ex, [], contexto({ tipoCliente: 'pj' }))?.valor).toBe(200000)
   })
   it('sem tipo de cliente, sem sugestão do padrão', () => {
-    expect(precoSugeridoComPadrao(ex, [], contexto({ tipoCliente: null }), 'BRL')).toBeNull()
-  })
-  it('orçamento em dólar: sem padrão', () => {
-    expect(precoSugeridoComPadrao(ex, [], contexto({ moedaDoCliente: null }), 'USD')).toBeNull()
+    expect(precoSugeridoComPadrao(ex, [], contexto({ tipoCliente: null }))).toBeNull()
   })
   it('agência vale como pessoa jurídica', () => {
-    expect(precoSugeridoComPadrao(ex, [], contexto({ tipoCliente: 'agencia' }), 'BRL')?.valor).toBe(200000)
+    expect(precoSugeridoComPadrao(ex, [], contexto({ tipoCliente: 'agencia' }))?.valor).toBe(200000)
   })
 })
 

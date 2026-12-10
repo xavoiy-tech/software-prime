@@ -154,14 +154,10 @@ describe('valor mínimo do cliente (R3)', () => {
     expect(totalDoBloco([trad(8_000)], com({ minimo: R(0) })).minimoAplicavel).toBe(false)
   })
 
-  it('mínimo em outra moeda não se aplica e a saída avisa', () => {
-    const r = totalDoBloco([trad(8_000, 'USD')], com({ moeda: 'USD', minimo: R(10_000, 'BRL') }))
-    expect(r.minimoEmOutraMoeda).toBe(true)
-    expect(r.minimoAplicavel).toBe(false)
-    expect(r.calculado).toBe(8_000)
-    const mesma = totalDoBloco([trad(8_000, 'USD')], com({ moeda: 'USD', minimo: R(10_000, 'USD') }))
-    expect(mesma.minimoEmOutraMoeda).toBe(false)
-    expect(mesma.calculado).toBe(10_000)
+  it('mínimo maior que o bruto vale e é aplicado', () => {
+    const r = totalDoBloco([trad(8_000)], com({ minimo: R(10_000) }))
+    expect(r.minimoAplicavel).toBe(true)
+    expect(r.calculado).toBe(10_000)
   })
 
   it('sem itens e com mínimo: o bruto é o mínimo (como no protótipo)', () => {
@@ -343,16 +339,16 @@ describe('B.V. (R8)', () => {
 })
 
 describe('moeda', () => {
-  it('subtotal em outra moeda é recusado', () => {
-    expect(() => totalDoBloco([trad(1_000, 'USD')], SEM_NADA)).toThrow()
+  it('subtotal fora do real é recusado', () => {
+    expect(() => totalDoBloco([trad(1_000, 'USD' as never)], SEM_NADA)).toThrow()
   })
 
-  it('US$ de ponta a ponta', () => {
+  it('R$ de ponta a ponta', () => {
     const r = totalDoBloco(
-      [trad(10_000, 'USD')],
-      com({ moeda: 'USD', urgencia: { ativa: true, pct: 1000 }, desconto: { tipo: 'valor', valor: 500 } }),
+      [trad(10_000)],
+      com({ urgencia: { ativa: true, pct: 1000 }, desconto: { tipo: 'valor', valor: 500 } }),
     )
-    expect(r.moeda).toBe('USD')
+    expect(r.moeda).toBe('BRL')
     expect(r.calculado).toBe(10_500)
   })
 

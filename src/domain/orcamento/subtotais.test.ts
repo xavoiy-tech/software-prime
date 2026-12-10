@@ -31,8 +31,8 @@ const dest = (idioma: string | null, resto: Partial<DestinoItem> = {}): DestinoI
   ...resto,
 })
 
-/** Cotação do fornecedor em reais, sem acréscimo próprio (a moeda sempre vem junto da cotação). */
-const EM_REAIS: CotacaoDeValor = { moedaFornecedor: 'BRL', acrescimoPct: null, valorClienteManual: null }
+/** Cotação do fornecedor sem acréscimo próprio (vale o padrão da configuração). */
+const EM_REAIS: CotacaoDeValor = { acrescimoPct: null }
 
 const cotacaoDe = (fornecedorValor: number | null) => ({ fornecedorValor, estimada: false })
 
@@ -134,7 +134,7 @@ describe('cotação do fornecedor (R5, R14 a R17)', () => {
     expect(r.total).toBe(20_000)
   })
   it('acréscimo próprio da cotação', () => {
-    const cotacao: CotacaoDeValor = { moedaFornecedor: 'BRL', acrescimoPct: 3733, valorClienteManual: null }
+    const cotacao: CotacaoDeValor = { acrescimoPct: 3733 }
     expect(calc(externo(30_000), { cotacoes: [cotacao] }).total).toBe(41_199)
   })
   it('acréscimo padrão vem da configuração', () => {
@@ -143,26 +143,12 @@ describe('cotação do fornecedor (R5, R14 a R17)', () => {
   it('fornecedor ainda sem valor = zero', () => {
     expect(calc(externo(null)).total).toBe(0)
   })
-  it('orçamento em dólar com fornecedor em reais: só vale o valor digitado, sem converter', () => {
-    const usd: ParametrosDeValor = { ...P, moeda: 'USD' }
-    const manual: CotacaoDeValor = { moedaFornecedor: 'BRL', acrescimoPct: null, valorClienteManual: 50_000 }
-    const r = calc(externo(10_000), { cotacoes: [manual] }, usd)
-    expect(r.total).toBe(50_000)
-    expect(r.moeda).toBe('USD')
-    expect(calc(externo(10_000), { cotacoes: [{ ...manual, valorClienteManual: null }] }, usd).total).toBe(0)
-  })
-  it('orçamento em dólar com fornecedor em dólar funciona', () => {
-    const usd: ParametrosDeValor = { ...P, moeda: 'USD' }
-    const c: CotacaoDeValor = { moedaFornecedor: 'USD', acrescimoPct: null, valorClienteManual: null }
-    expect(calc(externo(10_000), { cotacoes: [c] }, usd).total).toBe(20_000)
-  })
-  it('orçamento em dólar com a cotação do destino ausente: recusa, não assume a moeda do fornecedor', () => {
-    const usd: ParametrosDeValor = { ...P, moeda: 'USD' }
-    expect(() => calc(externo(10_000), {}, usd)).toThrow(/moeda do fornecedor/)
-    expect(() => calc(externo(10_000), { cotacoes: [null] }, usd)).toThrow(/moeda do fornecedor/)
+  it('cotação do destino ausente com valor do fornecedor: recusa', () => {
+    expect(() => calc(externo(10_000), {})).toThrow(/sem a cotação do destino/)
+    expect(() => calc(externo(10_000), { cotacoes: [null] })).toThrow(/sem a cotação do destino/)
   })
   it('cotação ausente sem valor do fornecedor conta zero', () => {
-    expect(calc(externo(null), {}, { ...P, moeda: 'USD' }).total).toBe(0)
+    expect(calc(externo(null), {}).total).toBe(0)
   })
   it('item misto: um destino interno e um externo', () => {
     const it = item('simples', 'en', ['pt', 'it'], {
@@ -181,7 +167,7 @@ describe('cotação do fornecedor (R5, R14 a R17)', () => {
 describe('interpretação (R16)', () => {
   const interpretacao = (c: Partial<CotacaoDeValor>, fornecedor: number | null = null) =>
     calc(item('interpretacao', 'en', ['pt'], { destinos: [dest('pt', { cotacao: cotacaoDe(fornecedor) })] }), {
-      cotacoes: [{ moedaFornecedor: 'BRL', acrescimoPct: null, valorClienteManual: null, ...c }],
+      cotacoes: [{ acrescimoPct: null, ...c }],
     })
 
   it('dois intérpretes somam e recebem o acréscimo', () => {

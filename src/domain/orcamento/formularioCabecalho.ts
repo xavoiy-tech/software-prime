@@ -8,7 +8,6 @@
 
 import { atendentePadrao, type ClienteCadastro } from '../clientes'
 import type { DataISO } from '../diasUteis'
-import { MOEDAS_DO_CLIENTE } from '../dinheiro'
 import { ordenarEquipe, type PessoaEquipe } from '../equipe'
 import type { EstadoDoFormulario } from './formulario'
 import { novoOrcamento, type OrcamentoGravavel } from './gravacao'
@@ -85,8 +84,7 @@ function aplicarSolicitante(estado: EstadoDoFormulario, clientes: readonly Clien
 
 /**
  * R10: o que o cliente traz para o orçamento novo (moeda, urgência, B.V., condição, documento fiscal, forma).
- * A moeda só vem do cliente se ainda for oferecida; cliente antigo em US$ gera orçamento em real (T-139 R8): a tabela e
- * o mínimo em US$ não são aplicados e nada é convertido.
+ * Tudo em reais (T-140): o orçamento novo é sempre em R$.
  */
 export function padroesDoCliente(
   cliente: ClienteCadastro,
@@ -104,7 +102,7 @@ export function padroesDoCliente(
 > {
   const temBv = cliente.bvValor !== null && cliente.bvValor > 0
   return {
-    moeda: MOEDAS_DO_CLIENTE.includes(cliente.moeda) ? cliente.moeda : 'BRL',
+    moeda: 'BRL',
     urgenciaPct: cliente.urgenciaPct,
     bvTipo: temBv ? cliente.bvTipo : 'pct',
     bvValor: temBv ? cliente.bvValor : null,

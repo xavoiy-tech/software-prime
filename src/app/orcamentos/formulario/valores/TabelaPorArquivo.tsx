@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { type Coluna, Tabela } from '@/app/ui'
 import { formatarDinheiro } from '@/domain/formato'
-import { tabelasPorArquivo, taxasNaMoeda } from '@/domain/orcamento/valoresDaTela'
+import { mapaDeTaxasPorArquivo, tabelasPorArquivo } from '@/domain/orcamento/valoresDaTela'
 import type { ValorDoArquivo } from '@/domain/orcamento/valorPorArquivo'
 import { useFormularioOrcamento } from '../ProvedorDoFormulario'
 
@@ -17,8 +17,8 @@ const COLUNAS: Coluna<ValorDoArquivo>[] = [
 export function TabelaPorArquivo() {
   const { estado, calculo, cadastros } = useFormularioOrcamento()
   const taxas = useMemo(
-    () => taxasNaMoeda(cadastros.parametros.calculo.taxasArquivo, estado.orc.moeda),
-    [cadastros.parametros.calculo.taxasArquivo, estado.orc.moeda],
+    () => mapaDeTaxasPorArquivo(cadastros.parametros.calculo.taxasArquivo),
+    [cadastros.parametros.calculo.taxasArquivo],
   )
   const tabelas = tabelasPorArquivo(estado, calculo, cadastros.catalogo, taxas)
   if (!tabelas.length) return null

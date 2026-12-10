@@ -21,8 +21,8 @@ import {
   fornecedoresDoAlvo,
   frasesDeCobranca,
   linhasDoItem,
+  mapaDeTaxasPorArquivo,
   tabelasPorArquivo,
-  taxasNaMoeda,
   textoDaCotacao,
   totalDaTela,
 } from './valoresDaTela'
@@ -71,8 +71,8 @@ function contextoDoCalculo(extra: Partial<ContextoDoCalculo> = {}): ContextoDoCa
       acrescimoCartorioPct: 10000,
       acrescimoCotacaoPct: 10000,
       taxasArquivo: [
-        { idioma: 'en', moeda: 'BRL', valor: 1200 },
-        { idioma: 'es', moeda: 'BRL', valor: 1500 },
+        { idioma: 'en', valor: 1200 },
+        { idioma: 'es', valor: 1500 },
       ],
     },
     cliente: { nome: 'Maria', tipo: 'pf', moeda: 'BRL', valorMinimo: null, solicitantes: [] },
@@ -81,7 +81,7 @@ function contextoDoCalculo(extra: Partial<ContextoDoCalculo> = {}): ContextoDoCa
   }
 }
 
-const taxas = taxasNaMoeda(contextoDoCalculo().parametros.taxasArquivo, 'BRL')
+const taxas = mapaDeTaxasPorArquivo(contextoDoCalculo().parametros.taxasArquivo)
 const calc = (e: EstadoDoFormulario, extra: Partial<ContextoDoCalculo> = {}) =>
   calcularOrcamento(e, contextoDoCalculo(extra))
 
@@ -96,8 +96,8 @@ const clienteSemTabela = { nome: 'Acme', moeda: 'BRL' as const, precos: [], valo
 describe('frases de cobrança', () => {
   const normal = estado([bloco('simples', 'en', 'pt')])
   const raro = estado([bloco('simples', 'ja', 'pt')])
-  const frases = (e: EstadoDoFormulario, c: Parameters<typeof frasesDeCobranca>[2]) =>
-    frasesDeCobranca(e, calc(e), c, catalogo)
+  const frases = (e: EstadoDoFormulario, c: Parameters<typeof frasesDeCobranca>[1]) =>
+    frasesDeCobranca(calc(e), c, catalogo)
 
   it('sem cliente cadastrado', () => {
     expect(frases(normal, null)).toEqual(['Sem cliente cadastrado: digite o valor de cada linha.'])
@@ -139,11 +139,6 @@ describe('frases de cobrança', () => {
     const r = frases(estado([bloco('simples', 'en', 'pt'), bloco('interpretacao', 'ja', 'pt')]), clienteComTabela)
     expect(r[0]).toMatch(/^Tabela de Acme/)
     expect(r.join(' ')).not.toContain('Os outros idiomas')
-  })
-
-  it('tabela em outra moeda não é a do orçamento', () => {
-    const r = frases(normal, { ...clienteComTabela, moeda: 'USD' })
-    expect(r[0]).toBe('A tabela de Acme está em US$ e este orçamento é em R$: digite o valor de cada linha.')
   })
 })
 
@@ -375,29 +370,6 @@ describe('texto da cotação', () => {
     expect(t?.valorAoCliente).toBe(60000)
   })
 
-  it('moedas diferentes: sem "nosso valor em cima" e a frase pede o valor ao cliente', () => {
-    let e = mudarValorDoFornecedor(raro({ moeda: 'USD' }), 0, 0, 30000, ctx()).estado
-    e = {
-      ...e,
-      orc: {
-        ...e.orc,
-        itens: e.orc.itens.map((it) => ({
-          ...it,
-          destinos: it.destinos.map((d) => ({
-            ...d,
-            cotacao: d.cotacao && { ...d.cotacao, fornecedorMoeda: 'BRL' as const },
-          })),
-        })),
-      },
-    }
-    const t = texto(e)
-    expect(t?.nossoValor).toBeNull()
-    expect(t?.mesmaMoeda).toBe(false)
-    expect(t?.moedasDiferentes).toBe(
-      'O fornecedor cota em R$ e o orçamento é em US$: digite o valor ao cliente, o sistema não converte.',
-    )
-  })
-
   it('prazo do fornecedor em dias úteis (feriado no caminho) e o aviso de prazo não posterior', () => {
     let e = mudarPrazoDoFornecedor(raro(), 0, 0, 5, ctx()).estado
     // Segunda 21/12 + 5 dias úteis: 22, 23, 24, (25 é feriado), 28, 29: o fornecedor entrega em 29/12.
@@ -472,19 +444,14 @@ describe('extras e apostilamento', () => {
     expect(com(null).salvarComoPadrao).toBeNull()
   })
 
-  it('orçamento em US$: o padrão do cartório não tem moeda, então "Salvar como padrão" não é oferecido', () => {
-    const e = jur({ ...vazio, apostila: { valorUnitario: 1500, acrescimoPct: null, diasUteis: null } })
-    const emDolar = { ...e, orc: { ...e.orc, moeda: 'USD' as const } }
-    expect(extrasDoItem(emDolar, calc(emDolar), 0, padroes)[0].salvarComoPadrao).toBeNull()
+  it('apostilamento avulso: "Salvar como padrão" é oferecido em R$', () => {
     const avulso = estado([bloco('apostilamento', null, null)])
     const item = {
       ...avulso.orc.itens[0],
       apostilamento: { quantidade: 2, valorCartorio: 1500, acrescimoPct: null, taxaServico: 0 },
     }
     const real = estado([item])
-    const dolar = estado([item], { moeda: 'USD' })
     expect(apostilamentoDoItem(real, calc(real), 0, padroes)?.salvarComoPadrao).toBe(1500)
-    expect(apostilamentoDoItem(dolar, calc(dolar), 0, padroes)?.salvarComoPadrao).toBeNull()
   })
 
   it('envio ao cliente só quando a entrega pede; "+ idioma" de origem não tem extras', () => {
@@ -543,7 +510,7 @@ describe('extras e apostilamento', () => {
 describe('ajustes e total', () => {
   const um = (resto: Partial<OrcamentoGravavel> = {}) =>
     estado([comPreco(bloco('simples', 'en', 'pt', { unidade: 'palavra' }), 100_000)], resto)
-  const cliente = (valorMinimo: number | null, moeda: 'BRL' | 'USD' = 'BRL') => ({ valorMinimo, moeda })
+  const cliente = (valorMinimo: number | null, moeda: 'BRL' = 'BRL') => ({ valorMinimo, moeda })
   const ajustes = (e: EstadoDoFormulario, c: ReturnType<typeof cliente> | null = null) =>
     ajustesDoTotal(
       e,
@@ -570,13 +537,6 @@ describe('ajustes e total', () => {
     })
     expect(ajustes(um({ dispensaMinimo: true }), cliente(1_500_000)).minimo?.dispensado).toBe(true)
     expect(ajustes(um(), cliente(500)).minimo).toBeNull()
-  })
-
-  it('mínimo em outra moeda: não aplica e a frase avisa', () => {
-    const a = ajustes(um(), cliente(1_500_000, 'USD'))
-    expect(a.minimo?.mostrarCaixa).toBe(false)
-    expect(a.minimo?.frase).toContain('US$ 15.000,00')
-    expect(a.minimo?.frase).toContain('não foi aplicado')
   })
 
   it('desconto: equivalente em R$ (percentual) e em % (valor); escondido só com Apostilamento', () => {

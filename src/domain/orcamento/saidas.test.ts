@@ -390,15 +390,15 @@ describe('alinhamento com os resultados da T-44', () => {
     expect(modelo({ itens, subtotais: [8_000], urgente: true, bruto: 10_000, total: 10_000 }).urgenciaValor).toBe(2_000)
   })
 
-  it('dólar: moeda e valores do total chegam ao modelo', () => {
+  it('moeda e valores do total chegam ao modelo', () => {
     const t = totalDoOrcamento(
-      [itemComLinhas('simples', [['servico', 8_000]], 'USD')],
-      params({ moeda: 'USD', minimo: { valor: 10_000, moeda: 'USD' } }),
+      [itemComLinhas('simples', [['servico', 8_000]], 'BRL')],
+      params({ moeda: 'BRL', minimo: { valor: 10_000, moeda: 'BRL' } }),
     )
     const campos = valoresDaEntradaPeloTotal(t)
-    expect(campos.moeda).toBe('USD')
+    expect(campos.moeda).toBe('BRL')
     const m = modelo({ itens: [item('simples', 'en', ['pt'])], subtotais: [8_000], urgente: true, ...campos })
-    expect(m.moeda).toBe('USD')
+    expect(m.moeda).toBe('BRL')
     expect(m.urgenciaValor).toBe(800)
   })
 
@@ -425,14 +425,14 @@ describe('alinhamento com os resultados da T-44', () => {
 
   it('valor por arquivo: usa o total de cada arquivo e recusa outra moeda', () => {
     const r: ResultadoPorArquivo = {
-      moeda: 'USD',
-      arquivos: [{ nome: 'a.pdf', moeda: 'USD', palavras: 100, traducao: 900, formatacao: 100, total: 1_000 }],
+      moeda: 'BRL',
+      arquivos: [{ nome: 'a.pdf', moeda: 'BRL', palavras: 100, traducao: 900, formatacao: 100, total: 1_000 }],
       totalDoServico: 1_000,
       diferencaDoServico: 0,
       ajustado: false,
     }
-    expect(arquivosComValorDoResultado(r, 'USD')).toEqual([{ nome: 'a.pdf', valor: 1_000 }])
-    expect(() => arquivosComValorDoResultado(r, 'BRL')).toThrow()
+    expect(arquivosComValorDoResultado(r, 'BRL')).toEqual([{ nome: 'a.pdf', valor: 1_000 }])
+    expect(() => arquivosComValorDoResultado(r, 'USD' as never)).toThrow()
     expect(arquivosComValorDoResultado(null, 'BRL')).toBeUndefined()
   })
 })

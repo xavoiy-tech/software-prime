@@ -12,7 +12,7 @@ import type {
 } from '@/domain/clientes'
 import { consultoresDeClientes } from '@/domain/clientes'
 import { hoje } from '@/domain/diasUteis'
-import { type Centavos, deNumericBanco, ehMoeda, type Moeda, paraNumericBanco } from '@/domain/dinheiro'
+import { type Centavos, deNumericBanco, type Moeda, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { usePessoas } from './equipe'
 import { supabase } from './supabase'
@@ -61,7 +61,7 @@ export function useClientes() {
           telefone: c.telefone,
           clienteDesde: c.cliente_desde,
           atendenteId: c.atendente_id,
-          moeda: ehMoeda(c.moeda) ? c.moeda : 'BRL',
+          moeda: moedaDoBanco(c.moeda),
           valorMinimo: deNumericBanco(c.valor_minimo, 2),
           urgenciaPct: deNumericBanco(c.urgencia_pct, 2) ?? 0,
           bvTipo: c.bv_tipo,
