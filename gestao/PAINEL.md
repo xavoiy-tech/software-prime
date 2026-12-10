@@ -91,7 +91,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | concluida | [spec](tarefas/T-80.md) | #134 | 2026-12-09 |
 | T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | dificil | planejada | [spec](tarefas/T-81.md) | #113 | 2026-12-08 |
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | dificil | concluida | [spec](tarefas/T-82.md) | #76 | 2026-12-07 |
-| T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | em-andamento | [spec](tarefas/T-83.md) | #136 | 2026-12-10 |
+| T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | em-revisao | [spec](tarefas/T-83.md) | #145 | 2026-12-10 |
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | concluida | [spec](tarefas/T-84.md) | #130 | 2026-12-09 |
 | T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | concluida | [spec](tarefas/T-85.md) | #135 | 2026-12-10 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | planejada | [spec](tarefas/T-86.md) | #121 | 2026-12-09 |
@@ -99,7 +99,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | planejada | [spec](tarefas/T-88.md) | #144 | 2026-12-10 |
 | T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | planejada | [spec](tarefas/T-89.md) | #131 | 2026-12-09 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | planejada | [spec](tarefas/T-90.md) | #107 | 2026-12-09 |
-| T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | planejada | [spec](tarefas/T-91.md) | #106 | 2026-12-09 |
+| T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | aguardando-fernanda | [spec](tarefas/T-91.md) | #146 | 2026-12-10 |
 | T-92 | N-60: Fluxo previsto de entradas e saídas | feat | 5 | dificil | backlog | [spec](tarefas/T-92.md) |  | 2026-12-07 |
 | T-93 | N-61: Histórico das planilhas: tabelas, siglas antigas e permissões | feat | 6 | dificil | cancelada | [spec](tarefas/T-93.md) |  | 2026-12-07 |
 | T-94 | N-62: Importar o histórico das planilhas (script) | feat | 6 | muito-complexa | cancelada | [spec](tarefas/T-94.md) |  | 2026-12-07 |
