@@ -105,7 +105,7 @@ Nova regra objetiva que se repete nas revisões? Vira guarda (script), não inst
 
 ## 7. Ainda não implantado
 Registrado como tarefa no painel:
-- **T-02** concluída: homologação no projeto `xavoiy-tech prime` (ver PROJECT.md, Ambientes).
+- **T-02** concluída: homologação no projeto `prime-testes` (recriado na T-143, ref yunoqldzhsbqcoqgvmji) (ver PROJECT.md, Ambientes).
 - **T-03** concluída: prévia por PR e deploy pelo GitHub Actions (skill `deploy-cloudflare`).
 - **T-04**: testes de permissão (RLS) por perfil contra a homologação, no CI (`npm run teste:rls`, job `rls`; PR #37).
 - **T-09** Playwright.

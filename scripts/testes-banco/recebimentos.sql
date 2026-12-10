@@ -1,7 +1,7 @@
 -- Teste de comportamento do banco dos recebimentos (T-87, parte B) contra a HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/recebimentos.sql
+--   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/recebimentos.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco clientes e jobs (em reais e em dólar,
 -- antecipados, pessoa física, "sem emissão", valor zero, cancelado, com a aprovação desfeita) e confere: privilégios, quem
