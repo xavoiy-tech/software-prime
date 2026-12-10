@@ -425,6 +425,26 @@ textarea[aria-invalid="true"] {
 .aviso.on {
   opacity: 1;
 }
+/* Falha: fica até a pessoa fechar (T-147); acima do aviso rápido e do aviso do Esc */
+.aviso-erro {
+  position: fixed;
+  bottom: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg);
+  color: var(--late);
+  border: 2px solid var(--late);
+  padding: 10px 14px 10px 18px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.3);
+  z-index: 11;
+  max-width: min(640px, 90vw);
+}
 @media (prefers-reduced-motion: reduce) {
   .aviso {
     transition: none;

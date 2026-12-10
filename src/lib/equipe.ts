@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Capacidade, CapacidadeSelecionada, Funcao, Perfil, PessoaEquipe, TipoEtapa } from '@/domain/equipe'
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO, type PessoaDoVerComo } from '@/domain/verComo'
 import { supabase } from './supabase'
 
@@ -138,6 +139,7 @@ export interface DadosPessoaInterna {
 /** Mensagem para a tela: as do banco já vêm em português (raise exception); o resto é genérico. */
 export function mensagemDeErro(erro: unknown): string {
   if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
   const e = erro as { code?: string; message?: string } | null
   if (e?.code === 'P0001' && e.message) return e.message
   if (e?.code === '42501') return 'Só a coordenação pode alterar a equipe.'
