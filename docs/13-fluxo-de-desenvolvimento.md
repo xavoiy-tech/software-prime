@@ -105,8 +105,51 @@ Nova regra objetiva que se repete nas revisões? Vira guarda (script), não inst
 
 ## 7. Ainda não implantado
 Registrado como tarefa no painel:
-- **T-02** concluída: homologação no projeto `xavoiy-tech prime` (ver PROJECT.md, Ambientes).
+- **T-02** concluída: homologação no projeto `prime-testes` (recriado na T-143, ref yunoqldzhsbqcoqgvmji) (ver PROJECT.md, Ambientes).
 - **T-03** concluída: prévia por PR e deploy pelo GitHub Actions (skill `deploy-cloudflare`).
 - **T-04**: testes de permissão (RLS) por perfil contra a homologação, no CI (`npm run teste:rls`, job `rls`; PR #37).
 - **T-09** Playwright.
 - **T-10** backup e registro de erros antes da produção.
+
+## 8. Cópia de segurança (T-10)
+
+### 8.1 Para o desenvolvedor (passo a passo)
+**O que é**: todo dia, o seu computador tira uma cópia completa do sistema (cadastros, orçamentos, jobs, valores, logins e os arquivos enviados), tranca essa cópia com uma senha e guarda na Cloudflare. Na Cloudflare fica só o arquivo trancado: sem a senha, ninguém abre.
+
+**A senha da cópia**: fica no seu cofre de senhas, e uma segunda via fica com a Prime. Sem ela, nenhuma cópia pode ser aberta, nem por você.
+
+**Deixar a cópia diária ligada (uma vez só)**, no Agendador de Tarefas do Windows:
+1. Abra o "Agendador de Tarefas" e clique em "Criar Tarefa Básica". Nome: "Cópia Prime".
+2. Quando: **diariamente**, num horário em que o computador costuma estar ligado.
+3. Ação: "Iniciar um programa". Em "Programa", escreva `cmd.exe`. Em "Adicionar argumentos", cole `/c npm.cmd run copia -- fazer >> "%LOCALAPPDATA%\prime-copia.txt" 2>&1`. Em "Iniciar em", cole o endereço da pasta do projeto.
+4. Ao terminar, abra as propriedades da tarefa e marque: "Executar a tarefa assim que possível após uma inicialização agendada ter sido perdida", "Executar estando o usuário conectado ou não" e "Parar a tarefa se ela for executada por mais de **3 horas**".
+
+**Conferir se está funcionando**: uma vez por semana, peça ao Claude "confere a cópia de segurança" (ou rode `npm run copia -- status`). A resposta diz a data da última cópia e avisa se ela tem mais de 2 dias ou se o espaço gratuito da Cloudflare está acabando.
+
+**Se um dia os dados se perderem**: peça ao Claude a restauração. O que só você pode fazer: criar um projeto novo no Supabase e colar o endereço e a chave desse projeto no arquivo de configuração (`.env.local`), nos nomes que o Claude indicar. O Claude restaura a cópia nesse projeto novo, confere se está tudo igual e **fecha o cadastro aberto** do projeto novo (que já vem ligado). Depois, confira no painel do Supabase que a opção de cadastro aberto ("Allow new users to sign up") está desligada.
+
+**Regra**: antes de qualquer mudança no banco da produção, o Claude tira uma cópia.
+
+### 8.2 Técnico
+Programa `npm run copia` (`scripts/copia-seguranca.mjs` e `scripts/copia-seguranca/`). Um arquivo só, trancado com AES-256-GCM (chave por scrypt), enviado ao Cloudflare R2 e conferido. O nome leva só a origem e a data com segundos (`producao/prime-copia-producao-AAAA-MM-DD-HHMMSS.cifrado`); o envio usa `If-None-Match: *` e nunca substitui um arquivo que já exista.
+
+**Conteúdo**: papéis próprios do banco; estrutura de `public` (sem os privilégios padrão de papéis do Supabase, que o usuário `postgres` não pode recriar); políticas de `auth` e `storage` e só os gatilhos nossos (que chamam função de `public`), com `DROP POLICY IF EXISTS` e `CREATE OR REPLACE TRIGGER` para não colidir com o que o projeto novo já tem; as tabelas da publicação `supabase_realtime` (arquivo `realtime.sql`, religadas na restauração); histórico de migrações; todos os dados (`public`, `auth`, `storage`); os arquivos de **todos** os buckets; manifesto com contagens por tabela, tabelas do Realtime, lista de arquivos e assinatura SHA-256. **Não vai**: a função `logins` e as configurações do projeto (estão no Git, em `supabase/`) e os segredos (`LOGIN_DOMAIN`, `ORIGENS_PERMITIDAS`), refeitos à mão.
+
+**Configuração** (só no `.env.local`; nomes em `.env.example`): `COPIA_BANCO_URL` (endereço "Session pooler" da produção, com senha), `COPIA_SENHA` (16+ caracteres), `R2_CONTA`, `R2_CHAVE_ID`, `R2_CHAVE_SECRETA`, `R2_PASTA`; para restaurar, `COPIA_DESTINO_BANCO_URL` e `COPIA_DESTINO_CHAVE_SERVICO`. A chave de serviço da produção é a `SUPABASE_SERVICE_ROLE_KEY`. Faltando algo, o programa diz o nome, nunca o valor. Requer PostgreSQL 17 (PATH ou `C:\Program Files\PostgreSQL\<versão>\bin`). Os programas auxiliares recebem só o ambiente necessário (sem a senha da cópia nem as chaves do R2); cada um tem tempo limite de 2 horas, e os pedidos ao R2 também têm tempo limite.
+
+| Comando | O que faz |
+|---|---|
+| `npm run copia -- fazer` | copia a produção, tranca, reabre e confere, envia, confere tamanho e assinatura no R2, apaga o temporário e limpa as antigas. Falha antes do fim: apaga o temporário, tira do R2 o que subiu nesta execução e não limpa nada |
+| `npm run copia -- fazer --origem homologacao` | o mesmo com a homologação (dados inventados; `COPIA_BANCO_URL` do `.env.homologacao`), para ensaio |
+| `npm run copia -- status` | última cópia de cada origem, quantidade e espaço; avisa com mais de 2 dias ou 8 GB. Não precisa da senha |
+| `npm run copia -- lista` | todas as cópias guardadas |
+| `npm run copia -- conferir [nome]` (ou `abrir`) | baixa, confere a etiqueta antes de extrair, abre num temporário, confere com o manifesto, mostra e apaga |
+| `npm run copia -- restaurar [nome] --destino <ref>` | só em projeto **novo e vazio**; recusa a produção sempre e a homologação para cópia da produção; pede o código do projeto; carga numa transação só; religa o Realtime; devolve os arquivos; compara as contagens |
+
+**Guarda (D3)**: as dos últimos 30 dias e a mais recente de cada um dos últimos 12 meses; só arquivos do programa e da mesma origem; nunca a mais recente. Envio único: acima de 4 GB, recusa.
+
+**Pastas temporárias**: ficam na pasta Temp do usuário, nunca dentro do projeto, com acesso só do usuário (700 no Linux; no Windows, sem permissões herdadas). Cada uma registra o processo dono; no início de todo comando, as que sobraram de uma execução interrompida (computador desligado, tarefa parada) são apagadas. Ctrl+C e sinais de parada também apagam antes de sair.
+
+**Restaurar** (o Claude faz, com o projeto novo criado pelo desenvolvedor): `restaurar` → aplicar as configurações do projeto (`supabase/config.jsonc`: cadastro aberto desligado, MFA) com autorização → publicar a função `logins` e os segredos → conferir no painel que o cadastro aberto está desligado → apontar o sistema para o projeto novo.
+
+**Roteiro do ensaio (C2)**, com dados inventados da homologação num projeto temporário: `fazer --origem homologacao`; `status` e `lista`; `conferir`; `restaurar`; contagens iguais; entrar com um login; baixar um arquivo; **criar um aviso e ver que ele aparece no sino de outra pessoa sem recarregar a página** (Realtime religado); aplicar as configurações e conferir o cadastro aberto desligado; rotação com cópias de datas simuladas na pasta `homologacao/`; avaliar `PGSSLMODE=verify-full` com o certificado do Supabase.
