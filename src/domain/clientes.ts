@@ -10,6 +10,7 @@ import { type DataISO, diasCorridosEntre, somarDias } from './diasUteis'
 import { type Centavos, type Dezmilesimos, formatarValorUnitario, type Moeda } from './dinheiro'
 import { soDigitos } from './documentos'
 import { ordenarEquipe, type PessoaEquipe } from './equipe'
+import type { BaseVencimento } from './parcelas'
 import { normalizarBusca } from './sugestoes'
 
 // ---------------------------------------------------------------------------
@@ -129,6 +130,8 @@ export interface ClienteCadastro {
   condicaoDias: number | null
   condicaoTexto: string | null
   documentoFiscal: DocumentoFiscal
+  /** De onde o vencimento conta: entrega do serviço (padrão) ou emissão da nota (T-83 B4). */
+  vencimentoBase: BaseVencimento
   formaPagamento: string | null
   particularidadesTrabalho: string | null
   particularidadesFinanceiro: string | null

@@ -34,6 +34,7 @@ function cliente(id: string, nome: string, extra: Partial<ClienteCadastro> = {})
     condicaoDias: null,
     condicaoTexto: null,
     documentoFiscal: 'nf',
+    vencimentoBase: 'entrega',
     formaPagamento: null,
     particularidadesTrabalho: null,
     particularidadesFinanceiro: null,

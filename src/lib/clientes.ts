@@ -13,6 +13,7 @@ import type {
 import { consultoresDeClientes } from '@/domain/clientes'
 import { hoje } from '@/domain/diasUteis'
 import { type Centavos, deNumericBanco, type Moeda, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
+import type { BaseVencimento } from '@/domain/parcelas'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { usePessoas } from './equipe'
 import { supabase } from './supabase'
@@ -70,6 +71,7 @@ export function useClientes() {
           condicaoDias: c.condicao_dias,
           condicaoTexto: c.condicao_texto,
           documentoFiscal: c.documento_fiscal,
+          vencimentoBase: c.vencimento_base,
           formaPagamento: c.forma_pagamento,
           particularidadesTrabalho: c.particularidades_trabalho,
           particularidadesFinanceiro: c.particularidades_financeiro,
@@ -173,6 +175,9 @@ export interface DadosCliente {
   bvValor: number | null
   condicao: CondicaoDoCliente
   documentoFiscal: DocumentoFiscal
+  vencimentoBase: BaseVencimento
+  /** Base já gravada: só atualiza `vencimento_base` se mudou. */
+  vencimentoBaseLida?: BaseVencimento
   formaPagamento: string | null
   particularidadesTrabalho: string
   particularidadesFinanceiro: string
@@ -241,6 +246,15 @@ export function useSalvarCliente() {
         atualizado_em_esperado: d.atualizadoEmLido,
       })
       if (error) throw error
+      if (d.vencimentoBase !== (d.vencimentoBaseLida ?? 'entrega')) {
+        const { data: linhas, error: erroBase } = await supabase
+          .from('clientes')
+          .update({ vencimento_base: d.vencimentoBase })
+          .eq('id', data)
+          .select('id')
+        if (erroBase) throw erroBase
+        exigirLinha(linhas)
+      }
       return data
     },
     onSettled: invalidar,

@@ -30,6 +30,7 @@ import {
 import { type Dezmilesimos, formatarDecimalBR, simboloMoeda } from '@/domain/dinheiro'
 import { avisoDocumento } from '@/domain/documentos'
 import { lerCampoPrecoUnitario, lerCampoValor } from '@/domain/formato'
+import type { BaseVencimento } from '@/domain/parcelas'
 import {
   type FormaPagamentoCliente,
   mensagemDeErroCliente,
@@ -168,6 +169,7 @@ function Formulario({
         : ''),
   )
   const [docFiscal, setDocFiscal] = useState<DocumentoFiscal>(cliente?.documentoFiscal ?? padroes.documentoFiscal)
+  const [vencBase, setVencBase] = useState<BaseVencimento>(cliente?.vencimentoBase ?? 'entrega')
   const [forma, setForma] = useState(cliente?.formaPagamento ?? '')
   const [trabalho, setTrabalho] = useState(cliente?.particularidadesTrabalho ?? '')
   const [financeiro, setFinanceiro] = useState(cliente?.particularidadesFinanceiro ?? '')
@@ -300,6 +302,8 @@ function Formulario({
         bvValor: bvLido,
         condicao: cond,
         documentoFiscal: docFiscal,
+        vencimentoBase: vencBase,
+        vencimentoBaseLida: cliente?.vencimentoBase,
         formaPagamento: forma || null,
         particularidadesTrabalho: trabalho,
         particularidadesFinanceiro: financeiro,
@@ -547,6 +551,15 @@ function Formulario({
             opcoes={DOCUMENTOS_FISCAIS.map((d) => ({ valor: d, rotulo: ROTULO_DOCUMENTO_FISCAL[d] }))}
             value={docFiscal}
             onChange={(e) => setDocFiscal(e.target.value as DocumentoFiscal)}
+          />
+          <CampoSelecao
+            rotulo="Vencimento conta da"
+            opcoes={[
+              { valor: 'entrega', rotulo: 'Entrega do serviço' },
+              { valor: 'nota', rotulo: 'Emissão da nota' },
+            ]}
+            value={vencBase}
+            onChange={(e) => setVencBase(e.target.value as BaseVencimento)}
           />
           {condicao === 'mensal' && (
             <CampoTexto
