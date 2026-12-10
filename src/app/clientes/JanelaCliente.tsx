@@ -32,6 +32,7 @@ import { avisoDocumento } from '@/domain/documentos'
 import { lerCampoPrecoUnitario, lerCampoValor } from '@/domain/formato'
 import type { BaseVencimento } from '@/domain/parcelas'
 import {
+  ErroVencimentoBaseNaoGravado,
   type FormaPagamentoCliente,
   mensagemDeErroCliente,
   useAlterarAtivoCliente,
@@ -177,6 +178,8 @@ function Formulario({
   const [fupUltimo, setFupUltimo] = useState(cliente?.followUpUltimo ?? '')
   const [fupDias, setFupDias] = useState(String(cliente?.followUpDias ?? FOLLOW_UP_PADRAO_DIAS))
 
+  // Depois de um salvamento parcial a janela passa a editar o cliente já gravado (sem cadastrar em duplicado).
+  const [salvo, setSalvo] = useState<{ id: string; atualizadoEm: string | undefined } | null>(null)
   const [erros, setErros] = useState<string[]>([])
   const [confirmando, setConfirmando] = useState(false)
 
@@ -287,8 +290,8 @@ function Formulario({
 
     try {
       await salvar.mutateAsync({
-        id: cliente?.id,
-        atualizadoEmLido: cliente?.atualizadoEm,
+        id: salvo?.id ?? cliente?.id,
+        atualizadoEmLido: salvo ? salvo.atualizadoEm : cliente?.atualizadoEm,
         nome: nome.trim(),
         tipo,
         email: email.trim(),
@@ -317,6 +320,9 @@ function Formulario({
       avisar(cliente ? 'Cliente atualizado' : 'Cliente cadastrado')
       aoFechar()
     } catch (erro) {
+      if (erro instanceof ErroVencimentoBaseNaoGravado) {
+        setSalvo({ id: erro.idSalvo, atualizadoEm: erro.atualizadoEm })
+      }
       setErros([mensagemDeErroCliente(erro)])
     }
   }

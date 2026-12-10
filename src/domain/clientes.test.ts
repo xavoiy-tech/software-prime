@@ -15,6 +15,7 @@ import {
   normalizarCondicao,
   type PrecoCliente,
   padroesNovoCliente,
+  precisaGravarVencimentoBase,
   precoDoCliente,
   precosParaGrade,
   precosParaGravar,
@@ -506,5 +507,18 @@ describe('tipos de cliente oferecidos (T-138)', () => {
   it('cliente com tipo antigo mantém esse tipo na lista', () => {
     expect(tiposParaEscolha('agencia')).toEqual(['pf', 'pj', 'agencia'])
     expect(tiposParaEscolha('estrangeira')).toEqual(['pf', 'pj', 'estrangeira'])
+  })
+})
+
+describe('vencimento conta da (T-83 B4)', () => {
+  it('só grava à parte quando mudou', () => {
+    expect(precisaGravarVencimentoBase('entrega', 'entrega')).toBe(false)
+    expect(precisaGravarVencimentoBase('nota', 'nota')).toBe(false)
+    expect(precisaGravarVencimentoBase('nota', 'entrega')).toBe(true)
+    expect(precisaGravarVencimentoBase('entrega', 'nota')).toBe(true)
+  })
+  it('cliente novo: o padrão é entrega', () => {
+    expect(precisaGravarVencimentoBase('entrega', undefined)).toBe(false)
+    expect(precisaGravarVencimentoBase('nota', undefined)).toBe(true)
   })
 })
