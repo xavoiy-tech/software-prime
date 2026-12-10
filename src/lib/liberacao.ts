@@ -72,7 +72,7 @@ export function useJobsDosAvisos(ids: readonly string[], ativo: boolean) {
       const { data, error } = await supabase
         .from('jobs')
         .select(
-          `id, pronto_em, liberado_em, cancelado_em, aprovacao_desfeita_em, documento_final_recebido_em, ${SELECAO_STANDBY}, orcamentos(previa, documento_final_em, consultor_id)`,
+          `id, pronto_em, liberado_em, cancelado_em, aprovacao_desfeita_em, documento_final_recebido_em, ${SELECAO_STANDBY}, orcamentos!jobs_orcamento_id_fkey(previa, documento_final_em, consultor_id)`,
         )
         .in('id', chave)
       if (error) throw error

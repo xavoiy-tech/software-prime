@@ -154,7 +154,7 @@ const SELECAO_JOB_FINANCEIRO =
   'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
   'cliente_tipo:orcamento_aprovado->cliente->>tipo, ' +
-  'orcamentos(cliente_id, numero, numero_legado, clientes(vencimento_base))'
+  'orcamentos!jobs_orcamento_id_fkey(cliente_id, numero, numero_legado, clientes(vencimento_base))'
 
 interface LinhaDoJobFinanceiro {
   id: string
