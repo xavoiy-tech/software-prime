@@ -372,7 +372,6 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, catalogo, calendari
       </section>
 
       <section className="ficha-campos">
-        <h3>Emissão</h3>
         <div className="grade-form">
           <CampoTexto rotulo="Nº da nota/fatura" value={numero} onChange={(e) => setNumero(e.target.value)} />
           <CampoData rotulo="Emissão" value={emissao} onChange={(e) => setEmissao(e.target.value)} />
@@ -483,7 +482,11 @@ function FormularioDaPendencia({
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
         />
-        <Botao onClick={() => void aoSalvar(tipo, texto)}>Salvar pendência</Botao>
+      </div>
+      <div className="ficha-acoes">
+        <Botao tamanho="pequeno" onClick={() => void aoSalvar(tipo, texto)}>
+          Salvar pendência
+        </Botao>
       </div>
     </details>
   )
