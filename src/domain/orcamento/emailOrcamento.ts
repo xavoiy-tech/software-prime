@@ -9,7 +9,7 @@
  */
 
 import type { ModoCobranca } from '../clientes'
-import { formatarCnpj, type TipoChavePix } from '../configuracao'
+import { formatarCnpj, type TipoChavePixConsultor } from '../configuracao'
 import { formatarDecimalBR } from '../dinheiro'
 import { formatarDinheiro } from '../formato'
 import type { LinhaDasSaidas, ModeloDasSaidas } from './saidas'
@@ -22,7 +22,8 @@ export type AvisoDoEmail =
 
 export interface ConfiguracaoDoPix {
   chave: string | null
-  tipo: TipoChavePix | null
+  /** A chave da empresa nunca é CPF; a do consultor (T-121) pode ser. */
+  tipo: TipoChavePixConsultor | null
 }
 
 export interface ContextoDoEmail {

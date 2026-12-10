@@ -2,7 +2,7 @@
 // Regras puras, sem tela. Dinheiro em centavos e percentual na escala 2 (15,5% = 1550), como em dinheiro.ts.
 
 import { type Centavos, lerDecimalBR, ValorInvalido } from './dinheiro'
-import { soDigitos, validarCnpj } from './documentos'
+import { soDigitos, validarCnpj, validarCpf } from './documentos'
 
 // CNPJ e dígitos vivem em documentos.ts (T-17); reexportados para quem já importava daqui.
 export { soDigitos, validarCnpj }
@@ -16,6 +16,22 @@ export const ROTULO_TIPO_CHAVE_PIX: Record<TipoChavePix, string> = {
   email: 'E-mail',
   telefone: 'Telefone',
   aleatoria: 'Chave aleatória',
+}
+
+/**
+ * Tipos de chave Pix do consultor (coluna `consultores_pix.tipo_chave_pix`, T-121): os da empresa mais o CPF, que é
+ * a chave comum de pessoa física. A chave da empresa nunca é CPF (a coluna dela não aceita).
+ */
+export const TIPOS_CHAVE_PIX_CONSULTOR = [...TIPOS_CHAVE_PIX, 'cpf'] as const
+export type TipoChavePixConsultor = (typeof TIPOS_CHAVE_PIX_CONSULTOR)[number]
+
+export const ROTULO_TIPO_CHAVE_PIX_CONSULTOR: Record<TipoChavePixConsultor, string> = {
+  ...ROTULO_TIPO_CHAVE_PIX,
+  cpf: 'CPF',
+}
+
+export function ehTipoChavePixConsultor(x: unknown): x is TipoChavePixConsultor {
+  return typeof x === 'string' && (TIPOS_CHAVE_PIX_CONSULTOR as readonly string[]).includes(x)
 }
 
 /** Modelos de Word por consultor (coluna `assinaturas_consultores.modelo_word`). */
@@ -116,4 +132,29 @@ export function validarConfiguracao(d: DadosConfiguracao): ErroConfiguracao[] {
     erros.push({ campo: 'impostoPct', mensagem: 'O imposto vai de 0 a 100' })
 
   return erros
+}
+
+export interface ErroChavePixConsultor {
+  campo: 'tipo' | 'chave'
+  mensagem: string
+}
+
+/**
+ * Confere a chave Pix de um consultor (T-121, R4). Os dois campos andam juntos: os dois vazios é válido (vale a
+ * chave da empresa). CNPJ, CPF e e-mail precisam ser válidos; telefone e chave aleatória ficam como digitados.
+ * Devolve o primeiro problema, ou null.
+ */
+export function validarChavePixConsultor(d: {
+  chave: string
+  tipo: TipoChavePixConsultor | null
+}): ErroChavePixConsultor | null {
+  const chave = d.chave.trim()
+  if (chave === '' && d.tipo === null) return null
+  if (d.tipo === null) return { campo: 'tipo', mensagem: 'Escolha o tipo da chave Pix' }
+  if (chave === '') return { campo: 'chave', mensagem: 'Informe a chave Pix ou limpe o tipo' }
+  if (d.tipo === 'cnpj' && !validarCnpj(chave)) return { campo: 'chave', mensagem: 'A chave Pix não é um CNPJ válido' }
+  if (d.tipo === 'cpf' && !validarCpf(chave)) return { campo: 'chave', mensagem: 'A chave Pix não é um CPF válido' }
+  if (d.tipo === 'email' && !EMAIL.test(chave))
+    return { campo: 'chave', mensagem: 'A chave Pix não é um e-mail válido' }
+  return null
 }

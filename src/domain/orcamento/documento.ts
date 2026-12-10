@@ -9,6 +9,7 @@
 import { type CondicaoDoCliente, type CondicaoPagamento, type DocumentoFiscal, textoCondicao } from '../clientes'
 import type { ModeloWord } from '../configuracao'
 import type { DataISO } from '../diasUteis'
+import type { ConfiguracaoDoPix } from './emailOrcamento'
 
 // ---------------------------------------------------------------------------
 // R15: nome do arquivo
@@ -95,6 +96,15 @@ export interface AssinaturaDoConsultor {
 /** R3: o modelo vem da configuração do consultor; sem linha, o padrão. Nunca pelo nome ou pela função. */
 export function modeloDoConsultor(assinatura: Pick<AssinaturaDoConsultor, 'modeloWord'> | null): ModeloWord {
   return assinatura?.modeloWord ?? 'padrao'
+}
+
+/**
+ * T-121, R4: a chave Pix impressa é a do consultor do orçamento, se ele tem uma; em branco, a da empresa. Quem
+ * decide é o consultor do orçamento (não quem clica, nem o modelo). Sem nenhuma das duas, a chave vem vazia e
+ * `linhaDoPix` devolve o aviso. A chave da empresa chega por argumento e nunca fica no código.
+ */
+export function pixDoDocumento(doConsultor: ConfiguracaoDoPix | null, daEmpresa: ConfiguracaoDoPix): ConfiguracaoDoPix {
+  return doConsultor?.chave?.trim() ? doConsultor : daEmpresa
 }
 
 export type AvisoDaAssinatura = 'cargo_nao_configurado'

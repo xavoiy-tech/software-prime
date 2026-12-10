@@ -633,6 +633,39 @@ export type Database = {
         }
         Relationships: []
       }
+      consultores_pix: {
+        Row: {
+          atualizado_em: string
+          chave_pix: string | null
+          criado_em: string
+          pessoa_id: string
+          tipo_chave_pix: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          chave_pix?: string | null
+          criado_em?: string
+          pessoa_id: string
+          tipo_chave_pix?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          chave_pix?: string | null
+          criado_em?: string
+          pessoa_id?: string
+          tipo_chave_pix?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "consultores_pix_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: true
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contadores: {
         Row: {
           atualizado_em: string

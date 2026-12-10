@@ -3,9 +3,11 @@ import {
   type DadosConfiguracao,
   ehModeloWord,
   ehTipoChavePix,
+  ehTipoChavePixConsultor,
   formatarCnpj,
   lerImposto,
   soDigitos,
+  validarChavePixConsultor,
   validarCnpj,
   validarConfiguracao,
   validarImposto,
@@ -119,6 +121,41 @@ describe('validarConfiguracao', () => {
   })
 })
 
+describe('validarChavePixConsultor (T-121)', () => {
+  // Valores inventados: CPF de exemplo conhecido para validação, e-mail de domínio reservado.
+  const CPF = '52998224725'
+
+  it('os dois vazios é válido (vale a chave da empresa)', () => {
+    expect(validarChavePixConsultor({ chave: '', tipo: null })).toBeNull()
+    expect(validarChavePixConsultor({ chave: '   ', tipo: null })).toBeNull()
+  })
+  it('tipo e chave andam juntos', () => {
+    expect(validarChavePixConsultor({ chave: 'abc', tipo: null })).toEqual({
+      campo: 'tipo',
+      mensagem: 'Escolha o tipo da chave Pix',
+    })
+    expect(validarChavePixConsultor({ chave: '  ', tipo: 'aleatoria' })).toEqual({
+      campo: 'chave',
+      mensagem: 'Informe a chave Pix ou limpe o tipo',
+    })
+  })
+  it('CNPJ e CPF precisam ser válidos, com ou sem máscara', () => {
+    expect(validarChavePixConsultor({ chave: CNPJ, tipo: 'cnpj' })).toBeNull()
+    expect(validarChavePixConsultor({ chave: '11.222.333/0001-81', tipo: 'cnpj' })).toBeNull()
+    expect(validarChavePixConsultor({ chave: '11222333000182', tipo: 'cnpj' })?.mensagem).toMatch(/CNPJ/)
+    expect(validarChavePixConsultor({ chave: CPF, tipo: 'cpf' })).toBeNull()
+    expect(validarChavePixConsultor({ chave: '529.982.247-25', tipo: 'cpf' })).toBeNull()
+    expect(validarChavePixConsultor({ chave: '52998224726', tipo: 'cpf' })?.mensagem).toMatch(/CPF/)
+    expect(validarChavePixConsultor({ chave: CNPJ, tipo: 'cpf' })?.mensagem).toMatch(/CPF/)
+  })
+  it('e-mail confere o formato; telefone e chave aleatória ficam como digitados', () => {
+    expect(validarChavePixConsultor({ chave: 'a@exemplo.invalid', tipo: 'email' })).toBeNull()
+    expect(validarChavePixConsultor({ chave: 'a@exemplo', tipo: 'email' })?.mensagem).toMatch(/e-mail/)
+    expect(validarChavePixConsultor({ chave: '(21) 99999-0000', tipo: 'telefone' })).toBeNull()
+    expect(validarChavePixConsultor({ chave: '00000000-0000-4000-8000-000000000321', tipo: 'aleatoria' })).toBeNull()
+  })
+})
+
 describe('listas fechadas', () => {
   it('modelo de Word', () => {
     expect(ehModeloWord('padrao')).toBe(true)
@@ -129,5 +166,11 @@ describe('listas fechadas', () => {
   it('tipo de chave Pix', () => {
     expect(ehTipoChavePix('email')).toBe(true)
     expect(ehTipoChavePix('cpf')).toBe(false)
+  })
+  it('tipo de chave Pix do consultor aceita também o CPF', () => {
+    expect(ehTipoChavePixConsultor('cpf')).toBe(true)
+    expect(ehTipoChavePixConsultor('aleatoria')).toBe(true)
+    expect(ehTipoChavePixConsultor('boleto')).toBe(false)
+    expect(ehTipoChavePixConsultor(null)).toBe(false)
   })
 })

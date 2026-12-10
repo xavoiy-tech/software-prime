@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ehModeloWord, ehTipoChavePix, type ModeloWord, type TipoChavePix } from '@/domain/configuracao'
+import {
+  ehModeloWord,
+  ehTipoChavePix,
+  ehTipoChavePixConsultor,
+  type ModeloWord,
+  type TipoChavePix,
+  type TipoChavePixConsultor,
+} from '@/domain/configuracao'
 import { type Centavos, deNumericBanco, type Moeda, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from './supabase'
@@ -77,6 +84,32 @@ export function useAssinaturas(habilitada = true) {
   })
 }
 
+/** Chave Pix própria do consultor (T-121, R4). Os dois campos vêm juntos ou nenhum (vale a chave da empresa). */
+export interface PixDoConsultor {
+  pessoaId: string
+  chave: string | null
+  tipo: TipoChavePixConsultor | null
+}
+
+const CHAVE_PIX_CONSULTORES = ['consultores_pix'] as const
+
+/** Lê as chaves Pix dos consultores (coordenação, comercial e financeiro; a chave sai impressa no orçamento). */
+export function usePixDosConsultores(habilitada = true) {
+  return useQuery({
+    enabled: habilitada,
+    queryKey: CHAVE_PIX_CONSULTORES,
+    queryFn: async (): Promise<PixDoConsultor[]> => {
+      const { data, error } = await supabase.from('consultores_pix').select('pessoa_id, chave_pix, tipo_chave_pix')
+      if (error) throw error
+      return data.map((p) => {
+        const tipo = ehTipoChavePixConsultor(p.tipo_chave_pix) ? p.tipo_chave_pix : null
+        // Tipo e chave andam juntos: se um dos dois não serve, a linha vale como vazia (chave da empresa).
+        return { pessoaId: p.pessoa_id, chave: tipo ? p.chave_pix : null, tipo }
+      })
+    },
+  })
+}
+
 const vazioParaNulo = (texto: string): string | null => {
   const t = texto.trim()
   return t === '' ? null : t
@@ -149,5 +182,27 @@ export function useSalvarAssinaturas() {
       if (error) throw error
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: CHAVE_ASSINATURAS }),
+  })
+}
+
+/**
+ * Grava a chave Pix de cada consultor alterado (upsert por pessoa_id). Chave e tipo vazios põem os dois em nulo
+ * (nunca apaga a linha): volta a valer a chave da empresa. Já conferido por `validarChavePixConsultor`.
+ */
+export function useSalvarPixDosConsultores() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (linhas: { pessoaId: string; chave: string; tipo: TipoChavePixConsultor | null }[]) => {
+      if (linhas.length === 0) return
+      const { error } = await supabase.from('consultores_pix').upsert(
+        linhas.map((l) => {
+          const chave = vazioParaNulo(l.chave)
+          return { pessoa_id: l.pessoaId, chave_pix: chave, tipo_chave_pix: chave === null ? null : l.tipo }
+        }),
+        { onConflict: 'pessoa_id' },
+      )
+      if (error) throw error
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: CHAVE_PIX_CONSULTORES }),
   })
 }

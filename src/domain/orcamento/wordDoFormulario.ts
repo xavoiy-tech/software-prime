@@ -13,6 +13,7 @@ import {
   assinaturaDoConsultor,
   modeloDoConsultor,
   nomeDoArquivoDoOrcamento,
+  pixDoDocumento,
   textoCondicaoDoOrcamento,
 } from './documento'
 import type { ConfiguracaoDoPix } from './emailOrcamento'
@@ -26,7 +27,10 @@ export interface CadastrosDoWord {
   formas: readonly { codigo: string; nome: string }[]
   pessoas: readonly { id: string; nome: string; nomeAssinatura: string | null }[]
   assinaturas: readonly (AssinaturaDoConsultor & { pessoaId: string })[]
+  /** Chave Pix da empresa (`configuracao_empresa`): vale quando o consultor do orçamento não tem a própria. */
   pix: ConfiguracaoDoPix
+  /** Chave Pix própria de cada consultor (`consultores_pix`, T-121, R4); quem não tem linha usa a da empresa. */
+  pixDosConsultores: readonly (ConfiguracaoDoPix & { pessoaId: string })[]
   /** Dia da geração em São Paulo (`hoje()`), lido no clique: é a data impressa (T-121, R1). */
   hoje: DataISO
 }
@@ -110,7 +114,7 @@ export function wordDoFormulario(
     data: cadastros.hoje,
     cliente: { tipo: cliente.tipo, nome: cliente.nome, contato: calculo.paraValidar.solicitante },
     assinatura: assinaturaDoConsultor(pessoa, linha),
-    pix: cadastros.pix,
+    pix: pixDoDocumento(cadastros.pixDosConsultores.find((p) => p.pessoaId === orc.consultorId) ?? null, cadastros.pix),
     condicao: textoCondicaoDoOrcamento(
       { codigo: orc.condicaoPagamento, dias: orc.condicaoDias, texto: orc.condicaoTexto },
       cadastros.condicoes,
