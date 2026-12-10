@@ -45,14 +45,14 @@ Respostas da Fernanda (`gestao/tarefas/T-35.md`). O financeiro ainda não foi co
 
 - **Moedas**: a Fernanda disse que clientes pagam quase sempre em reais (raro em dólar) e que alguns fornecedores recebem em euro ou dólar canadense. **Substituído em 09/12/2026 (T-140):** o desenvolvedor decidiu que o sistema trabalha só em reais, sem nenhuma moeda estrangeira. Cliente de fora tem orçamento e invoice em R$; o custo do tradutor de fora é digitado em R$ pela coordenação. Nada é convertido pelo sistema. Provisório até a Fernanda confirmar.
 - **Cotação do dia** (câmbio): **sem objeto desde 09/12/2026 (T-140)**, já que tudo é em reais. A cotação do orçamento com fornecedor externo (valor e prazo do tradutor) continua.
-- **30/60**: duas parcelas, com valores que **variam** conforme o combinado.
+- **30/60**: duas parcelas, com valores que **variam** conforme o combinado. **Quem registra** (3ª rodada, item 4; T-83 B5, regras provisórias P-47 a P-53): o consultor, **no orçamento**, quando o cliente é empresa e a condição tem parcelas (30/60 ou 30/60/90, nota por job). Ele digita o valor de cada parcela **menos a última**, que fica com o que sobrar do valor aprovado; sem digitar nada, as parcelas são iguais (o centavo que sobra vai na última). Na aprovação as parcelas vão para o job; se a soma das digitadas não deixar sobrar ao menos R$ 0,01 para a última, a aprovação é recusada. Depois de aprovado, as parcelas mudam só no "Financeiro do job", antes da nota. Word, PDF e e-mail do orçamento continuam só com o texto da condição.
 - **Vencimento**: conta conforme o cliente (a maioria a partir da **entrega**, alguns a partir da **nota**); caindo em sábado, domingo ou feriado, passa para o **próximo dia útil**. Vale também para o pagamento dos tradutores.
 - **Empresa que paga adiantado**: a nota é emitida **quando o dinheiro entra**.
 - **Estornar** (recebimento, nota, pagamento a tradutor): coordenação e financeiro. O lançamento não se apaga (T-83, T-86, T-87, T-89).
 - **Interpretação e apostilamento**: depois de marcados como realizados, o pagamento ao externo entra em contas a pagar, com o valor do orçamento.
 - **Desde o começo**: **custo do trabalho da equipe interna** (T-127) e **previsão de entradas e saídas** (T-92).
 
-Em aberto (2ª rodada): quem registra as parcelas e quantas notas; onde se marca a base do vencimento; como calcular o custo interno.
+Em aberto (2ª rodada): quem registra as parcelas e quantas notas; onde se marca a base do vencimento; como calcular o custo interno. (Parcelas e notas respondidas na 3ª rodada e implementadas na T-83 com regras provisórias, §15 da spec.)
 
 ## Indicadores do painel
 - Orçamentos feitos hoje, aprovados hoje, liberados hoje.

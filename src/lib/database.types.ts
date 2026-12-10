@@ -2451,6 +2451,45 @@ export type Database = {
           },
         ]
       }
+      orcamento_parcelas: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          numero: number
+          orcamento_id: string
+          valor: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          numero: number
+          orcamento_id: string
+          valor?: number | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          numero?: number
+          orcamento_id?: string
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_parcelas_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orcamentos: {
         Row: {
           arquivado_em: string | null
@@ -4974,6 +5013,10 @@ export type Database = {
         Returns: Json
       }
       salvar_orcamento: {
+        Args: { atualizado_em_esperado?: string; dados: Json }
+        Returns: Json
+      }
+      salvar_orcamento_e_parcelas: {
         Args: { atualizado_em_esperado?: string; dados: Json }
         Returns: Json
       }

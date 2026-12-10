@@ -246,7 +246,9 @@ export const TABELAS = [
       job_original_id: '00000000-0000-0000-0000-000000000000',
     },
   }),
-  // As 8 tabelas filhas só se gravam por salvar_orcamento: sem grant de insert/update para ninguém (42501).
+  // As 9 tabelas filhas só se gravam por salvar_orcamento (e as parcelas combinadas, T-83 B5-2, por
+  // salvar_orcamento_e_parcelas): sem grant de insert/update para ninguém (42501). A linha-testemunha das parcelas vem
+  // do orçamento orc-ap7 (30/60/90) do bloco "orcamentos" dos dados de teste.
   ...[
     ['orcamento_opcoes', 'numero'],
     ['orcamento_itens', 'ordem'],
@@ -256,8 +258,9 @@ export const TABELAS = [
     ['orcamento_item_extras', 'tipo'],
     ['orcamento_item_eventos', 'ordem'],
     ['orcamento_item_paginas_previstas', 'ordem'],
-  ].map(([tabela, colunaNula]) =>
-    base('20261206190000_orcamentos.sql', {
+    ['orcamento_parcelas', 'numero', '20261210160000_orcamento_parcelas.sql'],
+  ].map(([tabela, colunaNula, migracao = '20261206190000_orcamentos.sql']) =>
+    base(migracao, {
       tabela,
       colunaNula,
       leitura: CCF,
