@@ -23,6 +23,7 @@
 //    dele não conte como orçado. Decisão de negócio em aberto.
 // 4. A margem só vale onde os custos foram lidos: jobs em produção e liberados no último ano (`custosPorJobDasOrigens`,
 //    `jobsSemCustoLido`). Job de fora fica sem margem e é contado à parte, para não contar como "custo a informar".
+//    O mês (e o "Geral") com algum job desses não mostra margem (`semCustoLidoPorMes`): nunca R$ 0,00 nem valor parcial.
 
 import { type MesISO, mesDe, somarMeses, ultimoDiaDoMes } from './calendario'
 import type { Custo } from './custos'
@@ -403,13 +404,28 @@ export function custosPorJobDasOrigens(
   return porJob
 }
 
-/** Jobs aprovados do ano cujos custos não foram lidos (e que por isso ficam sem margem). */
+/** Jobs aprovados de cada mês do ano cujos custos não foram lidos (e que por isso ficam sem margem). */
+export function semCustoLidoPorMes(
+  jobs: readonly JobDoAnoParaResumo[],
+  custosPorJob: ReadonlyMap<string, readonly (Centavos | null)[]>,
+  ano: number,
+): Map<MesISO, number> {
+  const porMes = new Map<MesISO, number>()
+  for (const j of jobsAprovados(jobs)) {
+    if (!j.dia.startsWith(`${ano}-`) || custosPorJob.has(j.id)) continue
+    const mes = mesDe(j.dia)
+    porMes.set(mes, (porMes.get(mes) ?? 0) + 1)
+  }
+  return porMes
+}
+
+/** Jobs aprovados do ano cujos custos não foram lidos. */
 export function jobsSemCustoLido(
   jobs: readonly JobDoAnoParaResumo[],
   custosPorJob: ReadonlyMap<string, readonly (Centavos | null)[]>,
   ano: number,
 ): number {
-  return jobsAprovados(jobs).filter((j) => j.dia.startsWith(`${ano}-`) && !custosPorJob.has(j.id)).length
+  return [...semCustoLidoPorMes(jobs, custosPorJob, ano).values()].reduce((a, n) => a + n, 0)
 }
 
 // ---------------------------------------------------------------------------
@@ -444,7 +460,7 @@ export function notasDaMargem({ semMargem, semCustoLido }: { semMargem: number; 
         semCustoLido,
         'job liberado há mais de um ano ou ilegível',
         'jobs liberados há mais de um ano ou ilegíveis',
-      )}, fora da margem.`,
+      )}. A margem dos meses com esses jobs não aparece.`,
     )
   return notas
 }

@@ -18,6 +18,7 @@ import {
   percentual,
   projecaoDoMes,
   realizadoDoMes,
+  semCustoLidoPorMes,
   tabelaMensal,
   textoDaMeta,
   textoDeQuantidade,
@@ -451,6 +452,26 @@ describe('jobsSemCustoLido', () => {
     expect(jobsSemCustoLido(jobs, new Map([['lido', []]]), 2026)).toBe(1)
   })
 
+  it('conta por mês: o mês com job sem custo lido não pode mostrar margem', () => {
+    const jobs = [
+      jobDoAno({ id: 'a', aprovadoEm: '2025-03-10T15:00:00Z' }),
+      jobDoAno({ id: 'b', aprovadoEm: '2025-03-20T15:00:00Z' }),
+      jobDoAno({ id: 'c', aprovadoEm: '2025-04-05T15:00:00Z' }),
+      jobDoAno({ id: 'd', aprovadoEm: '2025-05-05T15:00:00Z' }),
+      jobDoAno({ id: 'e', aprovadoEm: '2025-05-06T15:00:00Z', cancelado: true }),
+    ]
+    const custosPorJob = new Map<string, (number | null)[]>([
+      ['a', [1_000]],
+      ['c', []],
+    ])
+    const porMes = semCustoLidoPorMes(jobs, custosPorJob, 2025)
+    expect(porMes.get('2025-03')).toBe(1) // misto: margem parcial, então fica sem margem
+    expect(porMes.get('2025-04')).toBeUndefined() // tudo lido: margem vale
+    expect(porMes.get('2025-05')).toBe(1) // só o job sem custo lido (o cancelado não conta)
+    expect(jobsSemCustoLido(jobs, custosPorJob, 2025)).toBe(2)
+    expect(semCustoLidoPorMes(jobs, custosPorJob, 2024).size).toBe(0)
+  })
+
   it('a contagem da margem separa o que não foi lido do que falta informar', () => {
     const jobs = [jobDoAno({ id: 'lido' }), jobDoAno({ id: 'informar' }), jobDoAno({ id: 'antigo' })]
     const custosPorJob = new Map<string, (number | null)[]>([
@@ -467,7 +488,7 @@ describe('jobsSemCustoLido', () => {
     expect(semCustoLido).toBe(1)
     expect(notasDaMargem({ semMargem: geral.margem.semMargem, semCustoLido })).toEqual([
       '1 job com custo a informar, fora da margem.',
-      '1 job liberado há mais de um ano ou ilegível, fora da margem.',
+      '1 job liberado há mais de um ano ou ilegível. A margem dos meses com esses jobs não aparece.',
     ])
   })
 })

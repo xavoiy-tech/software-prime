@@ -10,13 +10,13 @@ import {
   diasUteisDoMes,
   indicadoresDoResumo,
   jobsParaOResumo,
-  jobsSemCustoLido,
   type LinhaMensal,
   mesesDoFiltro,
   metaParaGravar,
   notasDaMargem,
   projecaoDoMes,
   realizadoDoMes,
+  semCustoLidoPorMes,
   type TotaisDaTabela,
   tabelaMensal,
   textoDaMeta,
@@ -153,11 +153,11 @@ export function ResumoEProjecao() {
     diasUteis: dias,
   })
   const { linhas, geral } = tabelaMensal({ ano: anoDaTabela, orcamentos, jobs })
+  // Mês (e "Geral") com job sem custo lido: sem margem, nunca R$ 0,00 nem valor parcial.
+  const semCustoLido = custosDaMargem ? semCustoLidoPorMes(lido.dados.jobs, custosDaMargem, anoDaTabela) : null
+  const totalSemCustoLido = [...(semCustoLido?.values() ?? [])].reduce((a, n) => a + n, 0)
   const notas = custosDaMargem
-    ? notasDaMargem({
-        semMargem: geral.margem.semMargem,
-        semCustoLido: jobsSemCustoLido(lido.dados.jobs, custosDaMargem, anoDaTabela),
-      })
+    ? notasDaMargem({ semMargem: geral.margem.semMargem, semCustoLido: totalSemCustoLido })
     : []
   const semLeituraDosCustos = (!contas.dados && !!contas.erro) || configuracao.isError
 
@@ -333,14 +333,14 @@ export function ResumoEProjecao() {
                   <td>
                     <b>{NOME_CURTO(l.mes)}</b>
                   </td>
-                  <CelulasDaLinha t={l} margemPronta={margemPronta} />
+                  <CelulasDaLinha t={l} margemPronta={margemPronta && !semCustoLido?.has(l.mes)} />
                 </tr>
               ))}
               <tr className="total">
                 <td>
                   <b>Geral</b>
                 </td>
-                <CelulasDaLinha t={geral} margemPronta={margemPronta} />
+                <CelulasDaLinha t={geral} margemPronta={margemPronta && totalSemCustoLido === 0} />
               </tr>
             </tbody>
           </table>

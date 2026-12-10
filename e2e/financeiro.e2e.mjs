@@ -1,4 +1,5 @@
 // Aba Financeiro › Clientes (a receber) (T-87 C). Só leitura e navegação: nenhuma janela de pagamento é confirmada.
+// Única gravação: a meta de um mês antigo no Resumo e projeção (T-90 C), apagada no fim do próprio teste.
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
 
@@ -35,6 +36,19 @@ for (const perfil of ['coordenacao', 'financeiro']) {
       await projecao.getByLabel('Mês', { exact: true }).selectOption({ index: posicao })
       await expect(projecao.getByLabel('Meta do mês')).toBeEnabled()
     }
+
+    // Digita e apaga a meta do mês mais antigo da lista (só homologação); ao fim a meta volta a "sem meta" (zero).
+    await projecao.getByLabel('Mês', { exact: true }).selectOption({ index: 35 })
+    const campo = projecao.getByLabel('Meta do mês')
+    await expect(campo).toBeEnabled()
+    await campo.fill('125.000')
+    await campo.blur()
+    await expect(projecao.getByText('Diferença', { exact: false })).toBeVisible()
+    await expect(campo).toHaveValue('125.000,00')
+    await campo.fill('')
+    await campo.blur()
+    await expect(projecao.getByText('Informe a meta do mês para ver a projeção.')).toBeVisible()
+    await expect(campo).toHaveValue('')
 
     const mensal = secao.getByRole('region', { name: 'Mensal', exact: true })
     await mensal.getByLabel('Ano', { exact: true }).selectOption({ index: 1 })
