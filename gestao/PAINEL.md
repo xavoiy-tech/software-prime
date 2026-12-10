@@ -153,4 +153,6 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-142 | Auditoria das regras de negócio: regra, fonte, código e teste (o que é claro, o que é provisório, o que depende da Fernanda) | pesquisa | 0 | muito-complexa | concluida | [spec](tarefas/T-142.md) |  | 2026-12-09 |
 | T-143 | Apontar tudo para o novo projeto de testes (prime-testes) | infra | 0 | dificil | concluida | [spec](tarefas/T-143.md) | #138 | 2026-12-09 |
 | T-144 | Testes mais leves para o banco de testes (menos logins e limpeza de sessões) | infra | 0 | dificil | planejada | [spec](tarefas/T-144.md) |  | 2026-12-10 |
+| T-145 | Auditoria geral do sistema: permissões, segurança, erros e testes (só leitura) | pesquisa | 0 | muito-complexa | em-andamento | [spec](tarefas/T-145.md) |  | 2026-12-10 |
+| T-146 | Auditoria de design e experiência de uso das telas (só leitura; etapa 1 pelo código) | pesquisa | 0 | dificil | em-andamento | [spec](tarefas/T-146.md) |  | 2026-12-10 |
 <!-- tabela:fim -->
