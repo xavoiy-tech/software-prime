@@ -770,4 +770,30 @@ export const ORCAMENTOS_PARA_APROVAR = [
       ]),
     ],
   }),
+
+  // (g) empresa em 30/60/90 com parcelas combinadas (T-83 B5-2): 1ª R$ 1.000,00, 2ª R$ 1.200,00 e a 3ª fica com o
+  // que sobrar do valor aprovado. As parcelas ficam fora de `dados` (o envio de salvar_orcamento) e o bloco grava
+  // por salvar_orcamento_e_parcelas.
+  {
+    ...paraAprovar('orc-ap7', {
+      condicao_pagamento: 'd306090',
+      condicao_dias: 30,
+      prazo_tipo: 'ideal',
+      prazo_dias: 5,
+      opcoes: [
+        opcao('o1', 1, [
+          item('i1', 0, 'simples', {
+            idioma_origem: 'pt',
+            palavras: 20000,
+            destinos: [destino('d1', 0, 'en', { preco_unitario: '0.1500' })],
+          }),
+        ]),
+      ],
+    }),
+    parcelas: [
+      { numero: 1, valor: '1000.00' },
+      { numero: 2, valor: '1200.00' },
+      { numero: 3, valor: null },
+    ],
+  },
 ]

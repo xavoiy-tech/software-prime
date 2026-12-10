@@ -9,6 +9,8 @@
 ## Estrutura de um orçamento
 Cabeçalho: cliente (cadastrado ou digitado), tipo de cliente, solicitante (contato, para PJ), consultor (Leonardo ou Fernanda), canal, "Criado em", moeda (sempre R$: desde 09/12/2026, T-140, o sistema não tem moeda estrangeira), condição e forma de pagamento, observações, observações para faturamento.
 
+**Parcelas combinadas** (T-83 B5; provisório, P-47 a P-53): com a condição em parcelas (30/60 ou 30/60/90), cliente empresa e orçamento comum, o consultor pode registrar o valor de cada parcela, menos a última, que fica com o que sobrar do valor aprovado (opção escolhida, mínimo, desconto e urgência mudam só a última). Os prazos vêm da condição. Sem registrar nada, as parcelas são iguais. Trocar a condição ou o cliente limpa as parcelas. Na aprovação elas vão para o job; se não sobrar ao menos R$ 0,01 para a última, a aprovação é recusada. Depois de aprovado, mudam só no "Financeiro do job". Word, PDF e e-mail não mostram as parcelas. Regras no `docs/07` ("30/60").
+
 **Itens** (um por serviço/arquivo/par). Cada item tem:
 - serviço: Tradução Simples, Juramentada, Certificada, Revisão, Tradução de Vídeo (áudio/vídeo), Interpretação, Apostilamento;
 - **De** (idioma de origem; pode ter "+ idioma" para arquivos com partes em mais de um idioma, todos indo para o mesmo destino) e **Para** (um ou mais destinos);
