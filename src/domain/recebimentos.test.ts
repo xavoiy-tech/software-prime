@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { criarCalendario } from './diasUteis'
 import type { Valor } from './dinheiro'
-import type { JobFinanceiro } from './financeiro'
+import type { CondicaoCobranca, JobFinanceiro } from './financeiro'
 import {
   avisoNoRecebimento,
   baixaIntegral,
@@ -638,6 +638,30 @@ describe('condicaoDoJob', () => {
   it('"30/60" leva os prazos das parcelas do cadastro (T-83 B3)', () => {
     expect(condicaoDoJob('d3060', null, cadastro)).toEqual({
       modo: 'nota',
+      dias: 30,
+      foraOMes: false,
+      parcelasDias: [30, 60],
+    })
+  })
+  it('a marca do job (T-88 B, P-30) muda entre nota individual e cliente mensal; o antecipado não muda', () => {
+    const comAvista = new Map<string, CondicaoCobranca>([
+      ['d30', { modo: 'nota', dias: 30, foraOMes: false, parcelasDias: null }],
+      ['mes', { modo: 'mensal', dias: null, foraOMes: true, parcelasDias: null }],
+      ['d3060', { modo: 'nota', dias: 30, foraOMes: false, parcelasDias: [30, 60] }],
+      ['avista', { modo: 'antecipado', dias: 0, foraOMes: false, parcelasDias: null }],
+    ])
+    expect(condicaoDoJob('d30', null, comAvista, true).modo).toBe('mensal')
+    expect(condicaoDoJob('d30', null, comAvista, false).modo).toBe('nota')
+    expect(condicaoDoJob('d30', null, comAvista, null).modo).toBe('nota')
+    expect(condicaoDoJob('mes', null, comAvista, false).modo).toBe('nota')
+    expect(condicaoDoJob('mes', null, comAvista, true).modo).toBe('mensal')
+    expect(condicaoDoJob('mes', null, comAvista, null).modo).toBe('mensal')
+    expect(condicaoDoJob(null, null, comAvista, true).modo).toBe('mensal')
+    for (const marca of [true, false, null])
+      expect(condicaoDoJob('avista', null, comAvista, marca).modo).toBe('antecipado')
+    // O resto da condição fica como está.
+    expect(condicaoDoJob('d3060', null, comAvista, true)).toEqual({
+      modo: 'mensal',
       dias: 30,
       foraOMes: false,
       parcelasDias: [30, 60],
