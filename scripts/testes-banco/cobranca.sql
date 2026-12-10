@@ -68,6 +68,17 @@ $$;
 grant execute on function public._t_uid(text), public._t_como(text), public._t_erra(text, text),
   public._t_igual(text, text, text) to public;
 
+-- salvar_cobranca_job pede a versão que a tela leu (T-88 B): estes testes (da B2) chamam pelo atalho que lê a versão
+-- atual e a repassa; a conferência da versão em si é testada em scripts/testes-banco/financeiro-do-job.sql.
+create function public._t_ver(p_job uuid) returns text
+language sql security definer set search_path = public as $$ select public.job_cobranca_versao(p_job) $$;
+create function public._t_salva(p_job uuid, p_base public.base_vencimento, p_parcelas jsonb) returns jsonb
+language plpgsql as $$
+begin
+  return public.salvar_cobranca_job(p_job, p_base, p_parcelas, public._t_ver(p_job));
+end $$;
+grant execute on function public._t_ver(uuid), public._t_salva(uuid, public.base_vencimento, jsonb) to public;
+
 -- Job num orçamento novo, em reais, com a cópia congelada que a cobrança e a emissão leem. Sem etapas.
 create function public._t_job(
   p_numero integer, p_cli uuid, p_consultor uuid, p_condicao text default 'd306090', p_valor text default '1000.00',
@@ -112,13 +123,13 @@ begin
 
   -- 0. Privilégios --------------------------------------------------------------------------------------------------------
   foreach v_f in array array[
-      'public.salvar_cobranca_job(uuid, public.base_vencimento, jsonb)',
+      'public.salvar_cobranca_job(uuid, public.base_vencimento, jsonb, text)',
       'public.registrar_emissao(uuid[], public.tipo_nota, text, date, date, text, text, smallint)'] loop
     perform public._t_igual('authenticated executa ' || v_f, has_function_privilege('authenticated', v_f, 'execute')::text, 'true');
     perform public._t_igual('anon não executa ' || v_f, has_function_privilege('anon', v_f, 'execute')::text, 'false');
     perform public._t_igual('service_role não executa ' || v_f, has_function_privilege('service_role', v_f, 'execute')::text, 'false');
   end loop;
-  foreach v_f in array array['public.job_cobranca(uuid)', 'public.job_parcelas_efetivas(uuid)',
+  foreach v_f in array array['public.job_cobranca(uuid)', 'public.job_cobranca_versao(uuid)', 'public.job_parcelas_efetivas(uuid)',
       'public.job_parcelas_congelar(uuid)', 'public.job_parcelas_protege()'] loop
     perform public._t_igual('interna sem grant ' || v_f, (has_function_privilege('authenticated', v_f, 'execute')
       or has_function_privilege('anon', v_f, 'execute') or has_function_privilege('service_role', v_f, 'execute'))::text, 'false');
@@ -183,49 +194,49 @@ begin
   v_a := public._t_job(v_n + 21, v_cli, v_com);   -- R$ 1.000,00 em 30/60/90, liberado
   foreach v_txt in array array['executor', 'inativo'] loop
     perform public._t_como(v_txt);
-    perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, null)', v_a), '[42501]');
+    perform public._t_erra(format('select public._t_salva(%L, null, null)', v_a), '[42501]');
     reset role;
   end loop;
 
   -- 4. Recusas de salvar_cobranca_job (frases de lerParcelas) ----------------------------------------------------------------
   perform public._t_como('comercial');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, null)', gen_random_uuid()), 'Job não encontrado.');
-  perform public._t_erra('select public.salvar_cobranca_job(null, null, null)', 'Job não encontrado.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, ''{"dias": 30}'')', v_a),
+  perform public._t_erra(format('select public._t_salva(%L, null, null)', gen_random_uuid()), 'Job não encontrado.');
+  perform public._t_erra('select public._t_salva(null, null, null)', 'Job não encontrado.');
+  perform public._t_erra(format('select public._t_salva(%L, null, ''{"dias": 30}'')', v_a),
     'Informe as parcelas numa lista.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 30, "valor": "500.00"}, {"dias": 60, "valor": "499.99"}]'),
     'A soma das parcelas (R$ 999,99) precisa ser igual ao valor do job (R$ 1.000,00).');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 60, "valor": "500.00"}, {"dias": 30, "valor": "500.00"}]'), 'Os dias das parcelas precisam ser crescentes.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 30, "valor": "500.00"}, {"dias": 30, "valor": "500.00"}]'), 'Os dias das parcelas precisam ser crescentes.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 30, "valor": "0.00"}, {"dias": 60, "valor": "1000.00"}]'), 'O valor de cada parcela precisa ser maior que zero.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 30, "valor": "-10.00"}, {"dias": 60, "valor": "1010.00"}]'), 'O valor de cada parcela precisa ser maior que zero.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 30, "valor": "500.005"}, {"dias": 60, "valor": "499.995"}]'),
     'Use no máximo 2 casas decimais no valor de cada parcela.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 30, "valor": "1.000,00"}]'), 'O valor de cada parcela é inválido.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 30, "valor": "1000000000000.00"}]'), 'O valor de cada parcela é grande demais.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 30}]'), 'Informe o valor de cada parcela.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"valor": "1000.00"}]'), 'Informe os dias de cada parcela.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": -30, "valor": "1000.00"}]'), 'Informe os dias de cada parcela.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 30.5, "valor": "1000.00"}]'), 'Informe os dias de cada parcela.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a,
     '[{"dias": 10000, "valor": "1000.00"}]'), 'Os dias de cada parcela vão até 9999.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a, '["30"]'),
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a, '["30"]'),
     'Informe os dias de cada parcela.');
   select jsonb_agg(jsonb_build_object('dias', i * 10, 'valor', case when i = 13 then '880.00' else '10.00' end))
     into v_treze from generate_series(1, 13) i;
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_a, v_treze), 'No máximo 12 parcelas.');
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_a, v_treze), 'No máximo 12 parcelas.');
   reset role;
 
   v_x := public._t_job(v_n + 22, v_cli, v_com, 'mensal');
@@ -234,15 +245,15 @@ begin
   v_c := public._t_job(v_n + 25, v_cli, v_com, 'd306090', '0.00');
   perform public._t_como('financeiro');
   foreach v_d in array array[v_x, v_y, v_b] loop
-    perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_d,
+    perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_d,
       '[{"dias": 30, "valor": "500.00"}, {"dias": 60, "valor": "500.00"}]'), 'Parcelas só valem para nota por job.');
   end loop;
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, null, %L)', v_c,
+  perform public._t_erra(format('select public._t_salva(%L, null, %L)', v_c,
     '[{"dias": 30, "valor": "500.00"}]'), 'Trabalho sem cobrança não tem parcelas.');
   reset role;
   -- Sem parcelas, a base vale para todos (pessoa física também guarda o ajuste; o domínio conta da liberação, P-04).
   perform public._t_como('financeiro');
-  perform public.salvar_cobranca_job(v_b, 'nota', '[]');
+  perform public._t_salva(v_b, 'nota', '[]');
   reset role;
   perform public._t_igual('base gravada sem parcelas', (select vencimento_base::text from public.jobs where id = v_b), 'nota');
 
@@ -251,15 +262,15 @@ begin
   v_y := public._t_job(v_n + 27, v_cli, v_com);
   update public.jobs set aprovacao_desfeita_em = now(), numero = null where id = v_y;
   perform public._t_como('coordenacao');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, ''nota'', null)', v_x), 'Este job foi cancelado.');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, ''nota'', null)', v_y), 'Este job não está mais ativo.');
+  perform public._t_erra(format('select public._t_salva(%L, ''nota'', null)', v_x), 'Este job foi cancelado.');
+  perform public._t_erra(format('select public._t_salva(%L, ''nota'', null)', v_y), 'Este job não está mais ativo.');
   reset role;
   perform public._t_igual('nada gravado pelas recusas', (select count(*)::text from public.job_parcelas p
     join public.jobs j on j.id = p.job_id join public.orcamentos o on o.id = j.orcamento_id where o.cliente_id = v_cli), '0');
 
   -- 5. Gravar, repetir, voltar ao padrão: só substitui ---------------------------------------------------------------------
   perform public._t_como('comercial');
-  v_r := public.salvar_cobranca_job(v_a, 'nota', '[{"dias": 30, "valor": "400.00"}, {"dias": 45, "valor": 600}]');
+  v_r := public._t_salva(v_a, 'nota', '[{"dias": 30, "valor": "400.00"}, {"dias": 45, "valor": 600}]');
   reset role;
   perform public._t_igual('resposta com as parcelas', concat_ws(' ', v_r ->> 'vencimento_base', v_r ->> 'parcelas_trocadas',
     jsonb_array_length(v_r -> 'parcelas')), 'nota true 2');
@@ -268,12 +279,12 @@ begin
   perform public._t_igual('quem gravou', (select string_agg(distinct (criado_por = v_com)::text, ',') from public.job_parcelas
     where job_id = v_a), 'true');
   perform public._t_como('financeiro');
-  v_r := public.salvar_cobranca_job(v_a, 'nota', '[{"dias": 30, "valor": "400"}, {"dias": 45, "valor": "600.00"}]');
+  v_r := public._t_salva(v_a, 'nota', '[{"dias": 30, "valor": "400"}, {"dias": 45, "valor": "600.00"}]');
   reset role;
   perform public._t_igual('as mesmas parcelas não substituem nada', (v_r ->> 'parcelas_trocadas') || ' ' || public._t_gravadas(v_a),
     'false 2/2');
   perform public._t_como('coordenacao');
-  v_r := public.salvar_cobranca_job(v_a, null, '[]');
+  v_r := public._t_salva(v_a, null, '[]');
   reset role;
   perform public._t_igual('lista vazia volta à condição', public._t_efetivas(v_a), '1:30:333.33|2:60:333.33|3:90:333.34');
   perform public._t_igual('as antigas ficam, substituídas', public._t_gravadas(v_a), '0/2');
@@ -300,7 +311,7 @@ begin
   perform public._t_erra(format('update public.job_parcelas set substituida_em = null, substituida_por = null where job_id = %L', v_a),
     'Esta parcela já foi substituída.');
   perform public._t_como('financeiro');
-  perform public.salvar_cobranca_job(v_a, null, '[{"dias": 30, "valor": "1000.00"}]');
+  perform public._t_salva(v_a, null, '[{"dias": 30, "valor": "1000.00"}]');
   reset role;
   perform public._t_erra(format('update public.job_parcelas set valor = 999 where job_id = %L and substituida_em is null', v_a),
     'Parcela registrada não se altera: grave as parcelas de novo.');
@@ -314,7 +325,7 @@ begin
     'job_parcelas_valor');
   perform public._t_igual('uma parcela gravada vale sozinha', public._t_efetivas(v_a), '1:30:1000.00');
   perform public._t_como('financeiro');
-  perform public.salvar_cobranca_job(v_a, null, '[]');
+  perform public._t_salva(v_a, null, '[]');
   reset role;
 
   -- 7. Nota por parcela (P-09) -----------------------------------------------------------------------------------------------
@@ -354,7 +365,7 @@ begin
     'Esta parcela já tem nota emitida.');
   perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''U-9'', current_date)', v_a),
     'Este job já tem nota emitida');
-  perform public._t_erra(format('select public.salvar_cobranca_job(%L, ''nota'', null)', v_a),
+  perform public._t_erra(format('select public._t_salva(%L, ''nota'', null)', v_a),
     'Este job já tem nota emitida: estorne a nota antes de mudar a cobrança.');
   v_r := public.registrar_emissao(array[v_a], 'nf', 'P-2', v_hoje, null, null, null, 2::smallint);
   reset role;
@@ -383,7 +394,7 @@ begin
     'Este job já tem nota emitida');
   -- Estornada a nota, a cobrança volta a poder mudar (as congeladas são substituídas, nada se apaga).
   perform public.estornar_nota((v_r ->> 'documento_fiscal_id')::uuid, 'teste');
-  perform public.salvar_cobranca_job(v_d, 'entrega', '[{"dias": 30, "valor": "1000.00"}, {"dias": 60, "valor": "2000.00"}]');
+  perform public._t_salva(v_d, 'entrega', '[{"dias": 30, "valor": "1000.00"}, {"dias": 60, "valor": "2000.00"}]');
   reset role;
   perform public._t_igual('novas parcelas depois do estorno', public._t_efetivas(v_d), '1:30:1000.00|2:60:2000.00');
   perform public._t_igual('as congeladas ficaram, substituídas', public._t_gravadas(v_d), '2/4');

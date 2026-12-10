@@ -1591,6 +1591,7 @@ export type Database = {
           criado_em: string
           criado_por: string | null
           documento_final_recebido_em: string | null
+          faturamento_mensal: boolean | null
           id: string
           id_legado: string | null
           imposto_pct: number | null
@@ -1627,6 +1628,7 @@ export type Database = {
           criado_em?: string
           criado_por?: string | null
           documento_final_recebido_em?: string | null
+          faturamento_mensal?: boolean | null
           id?: string
           id_legado?: string | null
           imposto_pct?: number | null
@@ -1664,6 +1666,7 @@ export type Database = {
           criado_em?: string
           criado_por?: string | null
           documento_final_recebido_em?: string | null
+          faturamento_mensal?: boolean | null
           id?: string
           id_legado?: string | null
           imposto_pct?: number | null
@@ -4106,11 +4109,19 @@ export type Database = {
           cc_valor: number
         }[]
       }
+      job_cobranca_versao: { Args: { p_job_id: string }; Returns: string }
       job_e_da_coordenadora: {
         Args: { p_job_id: string; p_pessoa_id?: string }
         Returns: boolean
       }
       job_em_standby: { Args: { p_job_id: string }; Returns: boolean }
+      job_modo_cobranca: {
+        Args: {
+          p_faturamento_mensal: boolean
+          p_modo_da_condicao: Database["public"]["Enums"]["modo_cobranca"]
+        }
+        Returns: Database["public"]["Enums"]["modo_cobranca"]
+      }
       job_motivo_standby: { Args: { p_job_id: string }; Returns: string }
       job_para_executor: { Args: { p_job_id: string }; Returns: Json }
       job_para_standby: {
@@ -4127,6 +4138,7 @@ export type Database = {
           criado_em: string
           criado_por: string | null
           documento_final_recebido_em: string | null
+          faturamento_mensal: boolean | null
           id: string
           id_legado: string | null
           imposto_pct: number | null
@@ -4182,6 +4194,7 @@ export type Database = {
           criado_em: string
           criado_por: string | null
           documento_final_recebido_em: string | null
+          faturamento_mensal: boolean | null
           id: string
           id_legado: string | null
           imposto_pct: number | null
@@ -4738,11 +4751,25 @@ export type Database = {
           p_job_id: string
           p_parcelas: Json
           p_vencimento_base: Database["public"]["Enums"]["base_vencimento"]
+          p_versao_esperada: string
         }
         Returns: Json
       }
       salvar_conclusoes: {
         Args: { p_acoes: Json; p_job_id: string }
+        Returns: Json
+      }
+      salvar_financeiro_job: {
+        Args: {
+          p_atualizado_em_esperado?: string
+          p_comprovante_path: string
+          p_faturamento_mensal: boolean
+          p_imposto_pct: number
+          p_job_id: string
+          p_obs_faturamento: string
+          p_pedido_compra: string
+          p_previsao_recebimento: string
+        }
         Returns: Json
       }
       salvar_orcamento: {
