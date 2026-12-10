@@ -5,7 +5,7 @@
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar), um cliente e um executor externo da homologação (npm run
 -- dados-teste). Se algo estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo".
--- Cria como dono do banco orçamentos (R$, e US$ de valor zero, sem número: numero_legado "T78-…") e jobs com
+-- Cria como dono do banco orçamentos (R$, e de valor zero, sem número: numero_legado "T78-…") e jobs com
 -- PR JUR (exige palavras, 3 arquivos) → TRD → REV (revisor finaliza) → FIN, partes do rls:executor, de outra pessoa
 -- (rls:coordenacao) e de um externo, e confere: permissões por perfil, cada recusa, ação repetida sem gravar nada,
 -- eventos, divisão para iniciar, palavras, propagação, FIN do revisor, avisos (destinatários, texto, dados sem
@@ -121,7 +121,7 @@ declare
   v_p1 uuid := gen_random_uuid();  v_p2 uuid := gen_random_uuid();  v_p3 uuid := gen_random_uuid();
   v_p4 uuid := gen_random_uuid();  v_p5 uuid := gen_random_uuid();  v_p6 uuid := gen_random_uuid();
   v_p7 uuid := gen_random_uuid();  v_p8a uuid := gen_random_uuid();  v_p8b uuid := gen_random_uuid();
-  -- job B (US$, valor zero): um TRD
+  -- job B (valor zero): um TRD
   v_orcb uuid := gen_random_uuid();  v_opb uuid := gen_random_uuid();  v_ib uuid := gen_random_uuid();
   v_db uuid := gen_random_uuid();  v_ab uuid := gen_random_uuid();  v_jobb uuid := gen_random_uuid();
   v_eb uuid := gen_random_uuid();  v_pb uuid := gen_random_uuid();
@@ -183,16 +183,16 @@ begin
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda, consultor_id)
     values (v_orc, 'T78-A-' || v_orc, v_cli, 'BRL', v_com);
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda, total_manual, dispensa_minimo)
-    values (v_orcb, 'T78-B-' || v_orcb, v_cli, 'USD', 0, true);
+    values (v_orcb, 'T78-B-' || v_orcb, v_cli, 'BRL', 0, true);
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values (v_orcc, 'T78-C-' || v_orcc, v_cli, 'BRL');
   insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero)
-    values (v_op, v_orc, 'BRL', 1), (v_opb, v_orcb, 'USD', 1), (v_opc, v_orcc, 'BRL', 1);
+    values (v_op, v_orc, 'BRL', 1), (v_opb, v_orcb, 'BRL', 1), (v_opc, v_orcc, 'BRL', 1);
   insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico) values
     (v_i1, v_op, 'BRL', 0, 'juramentada'), (v_i2, v_op, 'BRL', 1, 'simples'),
-    (v_ib, v_opb, 'USD', 0, 'simples'), (v_ic, v_opc, 'BRL', 0, 'juramentada');
+    (v_ib, v_opb, 'BRL', 0, 'simples'), (v_ic, v_opc, 'BRL', 0, 'juramentada');
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario) values
     (v_d1, v_i1, 'BRL', 0, 95), (v_d2, v_i1, 'BRL', 1, 95), (v_d3, v_i2, 'BRL', 0, 0.085),
-    (v_db, v_ib, 'USD', 0, 0), (v_dc, v_ic, 'BRL', 0, 80);
+    (v_db, v_ib, 'BRL', 0, 0), (v_dc, v_ic, 'BRL', 0, 80);
   insert into public.orcamento_item_arquivos (id, item_id, ordem, nome, paginas, palavras) values
     (v_a1, v_i1, 0, 'certidao.pdf', 10, 1000), (v_a2, v_i1, 1, 'historico.pdf', 4, 400),
     (v_a3, v_i1, 2, 'diploma.pdf', 2, 200), (v_a4, v_i2, 0, 'manual.docx', 5, 500),
@@ -666,7 +666,7 @@ begin
     (select count(*)::text from jsonb_array_elements(v_json2 -> 'parte_arquivo_palavras') w where (w ->> 'parte_id')::uuid = v_p1), '3');
   perform public._t_igual('fila: nenhuma chave de valor', public._t_chave_proibida(v_json), null);
   select x into v_json2 from jsonb_array_elements(v_json -> 'jobs') x where (x ->> 'id')::uuid = v_jobb;
-  perform public._t_igual('fila: job em US$ sem chave de valor', public._t_chave_proibida(v_json2), null);
+  perform public._t_igual('fila: job de valor zero sem chave de valor', public._t_chave_proibida(v_json2), null);
   perform public._t_igual('fila: pessoas e tipos', (exists (select 1 from jsonb_array_elements(v_json -> 'pessoas') p
     where (p ->> 'id')::uuid = v_ext and p ->> 'tipo' = 'EXT'))::text || '|' ||
     (exists (select 1 from jsonb_array_elements(v_json -> 'tipos_etapa') t where t ->> 'codigo' = 'PR JUR' and (t ->> 'exige_palavras')::boolean))::text,
@@ -709,7 +709,7 @@ begin
     (public.meu_historico(v_exec, '2026-10') ->> 'pessoa_id'), v_exec::text);
   reset role;
 
-  -- 16. Job em US$ e valor zero: conclusão que deixa o job pronto -------------------------------------------------------
+  -- 16. Job de valor zero: conclusão que deixa o job pronto -------------------------------------------------------
   perform public._t_como('executor');
   perform public.iniciar_parte(v_pb);
   perform public.concluir_parte(v_pb, 500);

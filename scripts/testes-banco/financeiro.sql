@@ -4,7 +4,7 @@
 --   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/financeiro.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco dois clientes, um fornecedor
--- externo, orçamentos e jobs (em reais, em dólar, de outro cliente, com a aprovação desfeita e sem a cópia congelada)
+-- externo, orçamentos e jobs (em reais, de outro cliente, com a aprovação desfeita e sem a cópia congelada)
 -- e confere: privilégios, quem grava direto (ninguém, só metas), cada recusa dos gatilhos e dos checks (moeda, cliente,
 -- valor em reais, estorno, lançamento que não se edita, custo pago congelado), metas, quem lê, buckets e auditoria.
 -- Se algo estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo".
@@ -73,7 +73,7 @@ do $teste$
 declare
   v_exec uuid;  v_coord uuid;  v_ext uuid;  v_ext2 uuid;
   v_cli uuid := gen_random_uuid();  v_cli2 uuid := gen_random_uuid();
-  -- Orçamentos (um job ativo por orçamento): em reais (cliente 1), em dólar (cliente 1), em reais (cliente 2), de fora
+  -- Orçamentos (um job ativo por orçamento): em reais (cliente 1), de valor alto (cliente 1), em reais (cliente 2), de fora
   -- (custo de outro job), o da aprovação desfeita e o do job sem a cópia congelada.
   v_orc uuid := gen_random_uuid();  v_orcu uuid := gen_random_uuid();  v_orc2 uuid := gen_random_uuid();
   v_orcx uuid := gen_random_uuid();  v_orcd uuid := gen_random_uuid();  v_orcs uuid := gen_random_uuid();
@@ -82,7 +82,7 @@ declare
   v_it uuid := gen_random_uuid();  v_itx uuid := gen_random_uuid();
   v_d1 uuid := gen_random_uuid();  v_d2 uuid := gen_random_uuid();  v_dx uuid := gen_random_uuid();
   v_pr uuid := gen_random_uuid();
-  -- Jobs: em reais, em dólar, do cliente 2, com a aprovação desfeita, sem a cópia congelada, de fora.
+  -- Jobs: em reais, de outra nota, do cliente 2, com a aprovação desfeita, sem a cópia congelada, de fora.
   v_job uuid := gen_random_uuid();  v_jobu uuid := gen_random_uuid();  v_job2 uuid := gen_random_uuid();
   v_jobd uuid := gen_random_uuid();  v_jobs uuid := gen_random_uuid();  v_jobx uuid := gen_random_uuid();
   v_e1 uuid := gen_random_uuid();  v_ex uuid := gen_random_uuid();
@@ -138,11 +138,11 @@ begin
   insert into public.pessoas (nome, tipo, funcao) values ('T83 Fornecedor 2', 'EXT', 'Tradutor externo')
     returning id into v_ext2;
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values
-    (v_orc, 'T83-' || v_orc, v_cli, 'BRL'), (v_orcu, 'T83-U-' || v_orcu, v_cli, 'USD'),
+    (v_orc, 'T83-' || v_orc, v_cli, 'BRL'), (v_orcu, 'T83-U-' || v_orcu, v_cli, 'BRL'),
     (v_orc2, 'T83-2-' || v_orc2, v_cli2, 'BRL'), (v_orcx, 'T83-X-' || v_orcx, v_cli, 'BRL'),
     (v_orcd, 'T83-D-' || v_orcd, v_cli, 'BRL'), (v_orcs, 'T83-S-' || v_orcs, v_cli, 'BRL');
   insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values
-    (v_op, v_orc, 'BRL', 1), (v_opu, v_orcu, 'USD', 1), (v_op2, v_orc2, 'BRL', 1), (v_opx, v_orcx, 'BRL', 1),
+    (v_op, v_orc, 'BRL', 1), (v_opu, v_orcu, 'BRL', 1), (v_op2, v_orc2, 'BRL', 1), (v_opx, v_orcx, 'BRL', 1),
     (v_opd, v_orcd, 'BRL', 1), (v_ops, v_orcs, 'BRL', 1);
   insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico, idioma_origem) values
     (v_it, v_op, 'BRL', 0, 'simples', 'pt'), (v_itx, v_opx, 'BRL', 0, 'simples', 'pt');
@@ -155,7 +155,7 @@ begin
     (v_pr, v_d2, 'BRL', 0, v_ext, 150);
   insert into public.jobs (id, orcamento_id, opcao_id, numero, orcamento_aprovado) values
     (v_job, v_orc, v_op, 999831, '{"moeda": "BRL", "valor": "250.00"}'),
-    (v_jobu, v_orcu, v_opu, 999832, '{"moeda": "USD", "valor": "400.00"}'),
+    (v_jobu, v_orcu, v_opu, 999832, '{"moeda": "BRL", "valor": "400.00"}'),
     (v_job2, v_orc2, v_op2, 999833, '{"moeda": "BRL", "valor": "90.00"}'),
     (v_jobd, v_orcd, v_opd, 999834, '{"moeda": "BRL", "valor": "250.00"}'),
     (v_jobs, v_orcs, v_ops, 999835, null),
@@ -210,17 +210,15 @@ begin
     'values (%L, ''nf'', ''T83-1'', current_date, 9, ''BRL'')', v_cli2), 'documentos_fiscais_numero_em_vigor');
   -- Mesmo número em invoice é outro documento.
   insert into public.documentos_fiscais (cliente_id, tipo, numero, emissao, valor, moeda)
-    values (v_cli, 'invoice', 'T83-1', current_date, 400, 'USD') returning id into v_notau;
+    values (v_cli, 'invoice', 'T83-1', current_date, 400, 'BRL') returning id into v_notau;
   insert into public.documentos_fiscais (cliente_id, tipo, numero, emissao, valor, moeda)
     values (v_cli2, 'nf', 'T83-2', current_date, 90, 'BRL') returning id into v_nota2;
 
   insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda) values (v_nota, v_job, 250, 'BRL');
-  insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda) values (v_notau, v_jobu, 400, 'USD');
+  insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda) values (v_notau, v_jobu, 400, 'BRL');
   insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda) values (v_nota2, v_job2, 90, 'BRL');
   perform public._t_erra(format('insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda) '
-    'values (%L, %L, 1, ''USD'')', v_nota, v_jobu), 'documento_fiscal_jobs_nota');           -- moeda ≠ da nota
-  perform public._t_erra(format('insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda) '
-    'values (%L, %L, 1, ''BRL'')', v_nota, v_jobu), 'A moeda da nota precisa ser a do job.');
+    'values (%L, %L, 1, ''USD'')', v_nota, v_jobu), 'A moeda da nota precisa ser a do job.');   -- T-140: nota só em reais (o gatilho recusa antes do check)
   perform public._t_erra(format('insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda) '
     'values (%L, %L, 1, ''BRL'')', v_nota, v_job2), 'A nota precisa ser do mesmo cliente do job.');
   perform public._t_erra(format('insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda) '
@@ -258,25 +256,25 @@ begin
   perform public._t_erra(format('insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento, valor_brl) '
     'values (%L, 10, ''BRL'', current_date, ''boleto'', 10)', v_job), 'recebimentos_em_reais');    -- reais com valor_brl
   perform public._t_erra(format('insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento) '
-    'values (%L, 400, ''USD'', current_date, ''wire_swift'')', v_jobu), 'recebimentos_em_reais');  -- dólar sem reais
+    'values (%L, 400, ''USD'', current_date, ''wire_swift'')', v_jobu), 'A moeda do recebimento precisa ser a do job.');  -- T-140: dólar recusado
+  -- T-140: mesmo com a conta certa (US$ 400,00 × 5,2 = R$ 2.080,00), outra moeda e qualquer cotação são recusadas.
   perform public._t_erra(format('insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento, cotacao, '
-    'valor_brl) values (%L, 400, ''USD'', current_date, ''wire_swift'', 5.2, 2079.50)', v_jobu), 'recebimentos_em_reais');
+    'valor_brl) values (%L, 400, ''USD'', current_date, ''wire_swift'', 5.2, 2080)', v_jobu), 'A moeda do recebimento precisa ser a do job.');
+  perform public._t_erra(format('insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento, valor_brl) '
+    'values (%L, 1, ''EUR'', current_date, ''wire_swift'', 5.01)', v_jobu), 'A moeda do recebimento precisa ser a do job.');
   perform public._t_erra(format('insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento, cotacao, '
-    'valor_brl) values (%L, 400, ''USD'', current_date, ''wire_swift'', 0, 0)', v_jobu), 'recebimentos_cotacao');
-  perform public._t_erra(format('insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento) '
-    'values (%L, 10, ''BRL'', current_date, ''boleto'')', v_jobu), 'A moeda do recebimento precisa ser a do job.');
+    'valor_brl) values (%L, 400, ''BRL'', current_date, ''boleto'', 0, 0)', v_job), 'recebimentos_cotacao');
   perform public._t_erra(format('insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento) '
     'values (%L, 10, ''BRL'', current_date, ''pix'')', v_job), 'Esta forma de pagamento não é de cliente.');
   perform public._t_erra(format('insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento) '
     'values (%L, 10, ''BRL'', current_date, ''boleto'')', v_jobd), 'A aprovação deste job foi desfeita.');
   perform public._t_erra(format('insert into public.recebimentos (job_id, documento_fiscal_id, valor, moeda, data, '
     'forma_pagamento) values (%L, %L, 10, ''BRL'', current_date, ''boleto'')', v_job, v_nota2), 'A nota não cobre este job.');
-  -- Aceitos: dólar com cotação (US$ 400,00 × 5,2000 = R$ 2.080,00), dólar com o valor em reais sem cotação, reais com nota.
-  insert into public.recebimentos (job_id, documento_fiscal_id, valor, moeda, data, forma_pagamento, cotacao, valor_brl)
-    values (v_jobu, v_notau, 400, 'USD', current_date, 'wire_swift', 5.2, 2080);
-  insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento, valor_brl)
-    values (v_jobu, 1, 'USD', current_date, 'wire_swift', 5.01);
-  perform public._t_igual('US$ 1,00 × 5,0050 = R$ 5,01 (meio centavo para cima)', round(1.00 * 5.0050, 2)::text, '5.01');
+  -- Aceitos: em reais, com e sem nota.
+  insert into public.recebimentos (job_id, documento_fiscal_id, valor, moeda, data, forma_pagamento)
+    values (v_jobu, v_notau, 400, 'BRL', current_date, 'wire_swift');
+  insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento)
+    values (v_jobu, 1, 'BRL', current_date, 'wire_swift');
   insert into public.recebimentos (job_id, documento_fiscal_id, valor, moeda, data, forma_pagamento)
     values (v_job, v_nota, 100, 'BRL', current_date, 'boleto');
 
@@ -349,9 +347,16 @@ begin
     'values (%L, 150, ''EUR'', current_date)', v_ext), 'pagamentos_fornecedores_em_reais');
   perform public._t_erra(format('insert into public.pagamentos_fornecedores (fornecedor_id, valor, moeda, data, cotacao, '
     'valor_brl) values (%L, 150, ''EUR'', current_date, 6.1234, 918.50)', v_ext), 'pagamentos_fornecedores_em_reais');
-  -- € 150,00 × 6,1234 = R$ 918,51.
-  insert into public.pagamentos_fornecedores (fornecedor_id, valor, moeda, data, forma_pagamento, cotacao, valor_brl)
-    values (v_ext, 150, 'EUR', current_date, 'pix', 6.1234, 918.51) returning id into v_pageur;
+  -- T-140: mesmo com a conta certa (€ 150,00 × 6,1234 = R$ 918,51), outra moeda e qualquer cotação são recusadas.
+  perform public._t_erra(format('insert into public.pagamentos_fornecedores (fornecedor_id, valor, moeda, data, '
+    'forma_pagamento, cotacao, valor_brl) values (%L, 150, ''EUR'', current_date, ''pix'', 6.1234, 918.51)', v_ext),
+    'pagamentos_fornecedores_sem_cotacao');
+  perform public._t_erra(format('insert into public.pagamentos_fornecedores (fornecedor_id, valor, moeda, data, '
+    'forma_pagamento, valor_brl) values (%L, 150, ''CAD'', current_date, ''pix'', 918.51)', v_ext),
+    'pagamentos_fornecedores_sem_cotacao');
+  -- Pagamento em reais de outro fornecedor (usado abaixo: não quita o custo deste).
+  insert into public.pagamentos_fornecedores (fornecedor_id, valor, moeda, data, forma_pagamento)
+    values (v_ext2, 150, 'BRL', current_date, 'pix') returning id into v_pageur;
   insert into public.pagamentos_fornecedores (fornecedor_id, valor, moeda, data, forma_pagamento)
     values (v_ext, 200, 'BRL', current_date, 'pix') returning id into v_pag;
   insert into public.pagamentos_fornecedores (fornecedor_id, valor, moeda, data)
@@ -395,7 +400,7 @@ begin
     'O job e a origem do custo não mudam.');
   perform public._t_erra(format('update public.custos set job_id = %L where id = %L', v_jobx, v_custo),
     'O job e a origem do custo não mudam.');
-  -- Pagamento de outra moeda ou de outro fornecedor não quita (D8).
+  -- Pagamento de outro fornecedor não quita (D8).
   perform public._t_erra(format('update public.custos set pagamento_id = %L where id = %L', v_pageur, v_custo),
     'custos_pagamento');
   perform public._t_erra(format('update public.custos set pagamento_id = %L where id = %L', v_pag2, v_custo),

@@ -6,9 +6,9 @@
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com a mensagem
 -- "FALHOU: ..."; se tudo passar, devolve uma linha "tudo certo".
 -- Monta como dono do banco (orçamentos com número legado "T63-…", sem gastar número de orçamento): clientes em
--- R$ e US$ com mínimo, fornecedor ativo e desativado e os orçamentos A (simples, 2 destinos com cotação), B
--- (3 opções, uma "+ idioma"), C (juramentada em US$), D (valor zero, cotação de fornecedor desativado), E (prévia,
--- em US$ com cliente em R$), F (só interpretação), G (arquivado) e H (sem consultor). Confere aprovar_orcamento,
+-- R$ com mínimos diferentes, fornecedor ativo e desativado e os orçamentos A (simples, 2 destinos com cotação), B
+-- (3 opções, uma "+ idioma"), C (juramentada, cliente com mínimo menor), D (valor zero, cotação de fornecedor desativado), E (prévia,
+-- em R$), F (só interpretação), G (arquivado) e H (sem consultor). Confere aprovar_orcamento,
 -- confirmar_job_criado, desfazer_aprovacao, marcar_documento_final_recebido, a regra "job desfeito sem número" e as
 -- permissões (Plano §7, casos 1 a 10). O que precisa de duas sessões fica em concorrencia-aprovacao.mjs.
 
@@ -79,7 +79,7 @@ declare
   v_f1      uuid;            -- fornecedor externo ativo
   v_f2      uuid;            -- fornecedor externo desativado
   v_cli     uuid;            -- R$, mínimo 150
-  v_cli_usd uuid;            -- US$, mínimo 80
+  v_cli_usd uuid;            -- R$, mínimo 80
   v_antigo  timestamptz := '2026-01-01T00:00:00Z';
   v_ultimo  integer;
   v_livres  integer;
@@ -134,7 +134,7 @@ begin
     returning id into v_f2;
   insert into public.clientes (nome, tipo, moeda, valor_minimo) values ('T63 Cliente R$', 'pj', 'BRL', 150)
     returning id into v_cli;
-  insert into public.clientes (nome, tipo, moeda, valor_minimo) values ('T63 Cliente US$', 'pj', 'USD', 80)
+  insert into public.clientes (nome, tipo, moeda, valor_minimo) values ('T63 Cliente R$ com mínimo menor', 'pj', 'BRL', 80)
     returning id into v_cli_usd;
   -- Fila do job sem livres: o número esperado é o último + 1 (desfeito no rollback).
   update public.numeros_livres set usado_em = now() where tipo = 'job' and usado_em is null;
@@ -145,24 +145,24 @@ begin
                                  com_opcoes, previa, arquivado_em, motivo_arquivamento, atualizado_em) values
     (v_oA, 'T63-A-' || v_oA, v_cli, 'BRL', v_com, 'ideal', '2026-12-10', '2026-12-11', false, false, null, null, v_antigo),
     (v_oB, 'T63-B-' || v_oB, v_cli, 'BRL', v_com, 'ideal', '2026-12-10', null, true, false, null, null, v_antigo),
-    (v_oC, 'T63-C-' || v_oC, v_cli_usd, 'USD', v_com, 'fatal', '2026-12-18', null, false, false, null, null, v_antigo),
+    (v_oC, 'T63-C-' || v_oC, v_cli_usd, 'BRL', v_com, 'fatal', '2026-12-18', null, false, false, null, null, v_antigo),
     (v_oD, 'T63-D-' || v_oD, v_cli, 'BRL', v_coord, 'ideal', '2026-12-10', null, false, false, null, null, v_antigo),
-    (v_oE, 'T63-E-' || v_oE, v_cli, 'USD', v_com, 'data', '2026-12-20', null, false, true, null, null, v_antigo),
+    (v_oE, 'T63-E-' || v_oE, v_cli, 'BRL', v_com, 'data', '2026-12-20', null, false, true, null, null, v_antigo),
     (v_oF, 'T63-F-' || v_oF, v_cli, 'BRL', v_com, null, null, null, false, false, null, null, v_antigo),
     (v_oG, 'T63-G-' || v_oG, v_cli, 'BRL', v_com, 'ideal', '2026-12-10', null, false, false, now(), 'recusado', v_antigo),
     (v_oH, 'T63-H-' || v_oH, v_cli, 'BRL', null, 'ideal', '2026-12-10', null, false, false, null, null, v_antigo);
   insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values
     (v_opA, v_oA, 'BRL', 1), (v_opB1, v_oB, 'BRL', 1), (v_opB2, v_oB, 'BRL', 2), (v_opB3, v_oB, 'BRL', 3),
-    (v_opC, v_oC, 'USD', 1), (v_opD, v_oD, 'BRL', 1), (v_opE, v_oE, 'USD', 1), (v_opF, v_oF, 'BRL', 1),
+    (v_opC, v_oC, 'BRL', 1), (v_opD, v_oD, 'BRL', 1), (v_opE, v_oE, 'BRL', 1), (v_opF, v_oF, 'BRL', 1),
     (v_opG, v_oG, 'BRL', 1), (v_opH, v_oH, 'BRL', 1);
   insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico, idioma_origem, item_origem_de_id) values
     (v_iA, v_opA, 'BRL', 0, 'simples', 'pt', null),
     (v_iB1, v_opB1, 'BRL', 0, 'simples', 'pt', null),
     (v_iB2, v_opB2, 'BRL', 1, 'simples', 'es', v_iB1),
     (v_iB3, v_opB3, 'BRL', 2, 'juramentada', 'pt', null),
-    (v_iC, v_opC, 'USD', 0, 'juramentada', 'pt', null),
+    (v_iC, v_opC, 'BRL', 0, 'juramentada', 'pt', null),
     (v_iD, v_opD, 'BRL', 0, 'simples', 'pt', null),
-    (v_iE, v_opE, 'USD', 0, 'simples', 'pt', null),
+    (v_iE, v_opE, 'BRL', 0, 'simples', 'pt', null),
     (v_iF, v_opF, 'BRL', 0, 'interpretacao', 'pt', null),
     (v_iG, v_opG, 'BRL', 0, 'simples', 'pt', null),
     (v_iH, v_opH, 'BRL', 0, 'simples', 'pt', null);
@@ -173,9 +173,9 @@ begin
     (v_dB1, v_iB1, 'BRL', 0, 'en', null, null, null, null),
     (v_dB2, v_iB2, 'BRL', 0, 'en', null, null, null, null),
     (v_dB3, v_iB3, 'BRL', 0, 'fr', null, null, null, null),
-    (v_dC, v_iC, 'USD', 0, 'en', null, null, null, null),
+    (v_dC, v_iC, 'BRL', 0, 'en', null, null, null, null),
     (v_dD, v_iD, 'BRL', 0, 'en', v_f2, 'BRL', 0, 2),
-    (v_dE, v_iE, 'USD', 0, 'en', null, null, null, null),
+    (v_dE, v_iE, 'BRL', 0, 'en', null, null, null, null),
     (v_dF, v_iF, 'BRL', 0, 'en', null, 'BRL', null, null);
   insert into public.orcamento_item_arquivos (id, item_id, ordem, nome, paginas) values (v_aA, v_iA, 0, 'manual.docx', 5);
 
@@ -326,7 +326,7 @@ begin
   perform public._t_erra(public._t_aprova(v_oA, v_opA, v_etA, v_prazo, '250'), 'Este orçamento já foi aprovado.');
   reset role;
 
-  -- 4. Comercial aprova B (opção 2 com a etapa do item ligado), C (US$), D (zero), E (prévia), F (interpretação) ------
+  -- 4. Comercial aprova B (opção 2 com a etapa do item ligado), C, D (zero), E (prévia), F (interpretação) ------
   perform public._t_como('comercial');
   v_jB := (public.aprovar_orcamento(v_oB, v_opB2, v_etB, '{"prazo": "2026-12-12"}', 180.5) ->> 'job_id')::uuid;
   v_jC := (public.aprovar_orcamento(v_oC, v_opC, v_etC, '{"prazo": "2026-12-18", "prazo_hora": "18:00"}', 123.45) ->> 'job_id')::uuid;
@@ -340,11 +340,11 @@ begin
     (select orcamento_aprovado -> 'itens_aprovados' from public.jobs where id = v_jB)::text, jsonb_build_array(v_iB1, v_iB2)::text);
   perform public._t_igual('B: as outras opções continuam', (select count(*) from public.orcamento_opcoes where orcamento_id = v_oB)::text, '3');
   perform public._t_igual('B: cópia com as 3 opções', (select jsonb_array_length(orcamento_aprovado -> 'opcoes') from public.jobs where id = v_jB)::text, '3');
-  perform public._t_igual('C: US$ na cópia', (select orcamento_aprovado ->> 'moeda' || '|' || (orcamento_aprovado ->> 'valor') from public.jobs where id = v_jC), 'USD|123.45');
+  perform public._t_igual('C: BRL na cópia', (select orcamento_aprovado ->> 'moeda' || '|' || (orcamento_aprovado ->> 'valor') from public.jobs where id = v_jC), 'BRL|123.45');
   perform public._t_igual('C: fatal com hora', (select prazo_tipo || '|' || prazo_hora from public.jobs where id = v_jC), 'fatal|18:00:00');
-  perform public._t_igual('C: mínimo do cliente em US$', (select valor_minimo::text from public.orcamentos where id = v_oC), '80.00');
+  perform public._t_igual('C: mínimo do cliente (menor)', (select valor_minimo::text from public.orcamentos where id = v_oC), '80.00');
   perform public._t_igual('D: valor zero', (select orcamento_aprovado ->> 'valor' from public.jobs where id = v_jD), '0.00');
-  perform public._t_igual('E: cliente em outra moeda não congela o mínimo', (select valor_minimo::text from public.orcamentos where id = v_oE), null);
+  perform public._t_igual('E: prévia congela o mínimo do cliente', (select valor_minimo::text from public.orcamentos where id = v_oE), '150.00');
   perform public._t_igual('F: só interpretação, sem etapas e sem prazo',
     (select count(*) from public.job_etapas where job_id = v_jF) || '|' || (select coalesce(prazo::text, '-') || coalesce(prazo_tipo::text, '-') from public.jobs where id = v_jF), '0|--');
   perform public._t_igual('números seguidos',
@@ -388,10 +388,10 @@ begin
   perform public._t_como('comercial');
   perform public._t_erra(format('select public.confirmar_job_criado(%L::uuid)', v_jB), 'Depois de fechada a janela');
   perform public._t_erra(format('select public.confirmar_job_criado(%L::uuid)', v_jB), '[42501]');
-  perform public._t_igual('janela US$', public.confirmar_job_criado(v_jC) ->> 'avisos_criados', v_qtd_fin::text);
+  perform public._t_igual('janela C', public.confirmar_job_criado(v_jC) ->> 'avisos_criados', v_qtd_fin::text);
   reset role;
-  perform public._t_igual('aviso em US$ sem opção',
-    (select string_agg(distinct concat_ws('|', valor, moeda, dados::text), ';') from public.avisos where job_id = v_jC), '123.45|USD|{}');
+  perform public._t_igual('aviso sem opção',
+    (select string_agg(distinct concat_ws('|', valor, moeda, dados::text), ';') from public.avisos where job_id = v_jC), '123.45|BRL|{}');
   perform public._t_como('coordenacao');
   perform public._t_igual('janela valor zero', public.confirmar_job_criado(v_jA) ->> 'avisos_criados', v_qtd_fin::text);
   reset role;

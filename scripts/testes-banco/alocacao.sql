@@ -139,7 +139,7 @@ declare
   v_p1 uuid := gen_random_uuid();  v_p2 uuid := gen_random_uuid();  v_p3 uuid := gen_random_uuid();
   v_p4 uuid := gen_random_uuid();  v_p5 uuid := gen_random_uuid();  v_p6 uuid := gen_random_uuid();
   v_p7 uuid := gen_random_uuid();  v_p8 uuid := gen_random_uuid();  v_p9 uuid := gen_random_uuid();
-  -- job U (US$, valor zero): um TRD
+  -- job U (valor zero): um TRD
   v_orcu uuid := gen_random_uuid();  v_opu uuid := gen_random_uuid();  v_iu uuid := gen_random_uuid();
   v_du uuid := gen_random_uuid();  v_jobu uuid := gen_random_uuid();  v_eu uuid := gen_random_uuid();
   v_pu uuid := gen_random_uuid();
@@ -227,13 +227,13 @@ begin
 
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values (v_orc, 'T70-A-' || v_orc, v_cli, 'BRL');
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda, total_manual, dispensa_minimo)
-    values (v_orcu, 'T70-U-' || v_orcu, v_cli, 'USD', 0, true);
-  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op, v_orc, 'BRL', 1), (v_opu, v_orcu, 'USD', 1);
+    values (v_orcu, 'T70-U-' || v_orcu, v_cli, 'BRL', 0, true);
+  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op, v_orc, 'BRL', 1), (v_opu, v_orcu, 'BRL', 1);
   insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico) values
-    (v_i1, v_op, 'BRL', 0, 'juramentada'), (v_i2, v_op, 'BRL', 1, 'simples'), (v_iu, v_opu, 'USD', 0, 'simples');
+    (v_i1, v_op, 'BRL', 0, 'juramentada'), (v_i2, v_op, 'BRL', 1, 'simples'), (v_iu, v_opu, 'BRL', 0, 'simples');
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario, fornecedor_id, fornecedor_moeda, fornecedor_valor) values
     (v_d1, v_i1, 'BRL', 0, 95, v_extc, 'BRL', 50), (v_d2, v_i1, 'BRL', 1, 95, null, null, null),
-    (v_d3, v_i2, 'BRL', 0, 0.085, null, null, null), (v_du, v_iu, 'USD', 0, 0, null, null, null);
+    (v_d3, v_i2, 'BRL', 0, 0.085, null, null, null), (v_du, v_iu, 'BRL', 0, 0, null, null, null);
   insert into public.orcamento_item_arquivos (id, item_id, ordem, nome, paginas) values
     (v_ua1, v_iu, 0, 'U1', 3), (v_ua2, v_iu, 1, 'U2', 4);
 
@@ -487,10 +487,10 @@ begin
   perform public._t_igual('nada mais muda no job',
     (select count(*)::text from public.auditoria where tabela = 'jobs' and registro_id = v_job::text and acao = 'update'), '0');
 
-  -- 8. Job em US$ e valor zero (a função não lê dinheiro) ---------------------------------------------------------------
+  -- 8. Job de valor zero (a função não lê dinheiro) ---------------------------------------------------------------
   perform public._t_como('coordenacao');
   v_json := public.salvar_alocacao(v_jobu, '[]', jsonb_build_array(public._t_p(v_pu, v_int1, '2026-12-18', null)));
-  perform public._t_igual('job em US$: gravado', jsonb_array_length(v_json -> 'partes')::text, '1');
+  perform public._t_igual('job de valor zero: gravado', jsonb_array_length(v_json -> 'partes')::text, '1');
   -- desmarcar a FIN do revisor em REV não concluída é aceito
   v_json := public.salvar_alocacao(v_job, jsonb_build_array(public._t_e(v_e3, 3, false, false)), '[]');
   perform public._t_igual('desmarcar as caixas', jsonb_array_length(v_json -> 'etapas')::text, '1');
@@ -766,12 +766,12 @@ begin
              and exists (select 1 from public.parte_arquivos pa where pa.parte_id = p.id and pa.arquivo_id = v_ka1))::text
      from public.job_etapa_partes p where p.id = v_kp6a), 'true');
 
-  -- 9.9 Job em US$ e valor zero: dividir dá o mesmo resultado (a função não lê dinheiro)
+  -- 9.9 Job de valor zero: dividir dá o mesmo resultado (a função não lê dinheiro)
   perform public._t_como('coordenacao');
   v_json := public.salvar_alocacao(v_jobu, '[]', '[]', public._t_d1(v_eu, jsonb_build_array(
     public._t_pt(v_pu, v_int1, '2026-12-18', null, null, array[v_ua1]),
     public._t_pt(null, v_int1, '2026-12-18', null, null, array[v_ua2]))));
-  perform public._t_igual('job em US$: dividido', jsonb_array_length(v_json -> 'divisoes' -> 0 -> 'partes')::text, '2');
+  perform public._t_igual('job de valor zero: dividido', jsonb_array_length(v_json -> 'divisoes' -> 0 -> 'partes')::text, '2');
   reset role;
   perform public._t_igual('divisões não mexem no job',
     (select count(*)::text from public.auditoria where tabela = 'jobs' and registro_id in (v_jobk::text, v_jobu::text)

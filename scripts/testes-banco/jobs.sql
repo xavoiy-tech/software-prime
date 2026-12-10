@@ -5,7 +5,7 @@
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com a
 -- mensagem "FALHOU: ..."; se tudo passar, devolve uma linha "tudo certo".
--- Cria como dono do banco um orçamento em R$ e outro em US$ (sem número: numero_legado "T60-…"), dois jobs,
+-- Cria como dono do banco dois orçamentos em R$ (sem número: numero_legado "T60-…"), dois jobs,
 -- etapas, parciais, partes (uma do rls:executor, outra de outra pessoa), arquivos, palavras e eventos; confere
 -- cada recusa do critério de aceite, as leituras por perfil, que ninguém grava nem apaga direto, a aprovação
 -- desfeita (etapas desfeitas, número solto, orçamento livre para remover o que só o job desfeito usava) e a trava.
@@ -66,12 +66,12 @@ declare
   v_com    uuid;
   v_cli    uuid;
   v_orc    uuid := gen_random_uuid();   -- R$, com consultor (rls:comercial)
-  v_orc2   uuid := gen_random_uuid();   -- US$, valor zero
+  v_orc2   uuid := gen_random_uuid();   -- valor zero
   v_op     uuid := gen_random_uuid();
   v_op2    uuid := gen_random_uuid();
   v_i1     uuid := gen_random_uuid();   -- juramentada, 2 destinos, 2 arquivos
   v_i2     uuid := gen_random_uuid();   -- simples, 1 destino, 1 arquivo
-  v_i3     uuid := gen_random_uuid();   -- do orçamento em US$
+  v_i3     uuid := gen_random_uuid();   -- do orçamento de valor zero
   v_d1     uuid := gen_random_uuid();
   v_d2     uuid := gen_random_uuid();
   v_d3     uuid := gen_random_uuid();
@@ -91,7 +91,7 @@ declare
   v_e2     uuid := gen_random_uuid();   -- TRD d1
   v_e3     uuid := gen_random_uuid();   -- REV d1
   v_e4     uuid := gen_random_uuid();   -- TRD d2
-  v_eb     uuid := gen_random_uuid();   -- etapa do job em US$
+  v_eb     uuid := gen_random_uuid();   -- etapa do job de valor zero
   v_e6     uuid := gen_random_uuid();
   v_e7     uuid := gen_random_uuid();
   v_pc1    uuid := gen_random_uuid();
@@ -144,11 +144,11 @@ begin
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda, consultor_id)
     values (v_orc, 'T60-A-' || v_orc, v_cli, 'BRL', v_com);
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda, total_manual, dispensa_minimo)
-    values (v_orc2, 'T60-B-' || v_orc2, v_cli, 'USD', 0, true);
+    values (v_orc2, 'T60-B-' || v_orc2, v_cli, 'BRL', 0, true);
   insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero)
-    values (v_op, v_orc, 'BRL', 1), (v_op2, v_orc2, 'USD', 1);
+    values (v_op, v_orc, 'BRL', 1), (v_op2, v_orc2, 'BRL', 1);
   insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico) values
-    (v_i1, v_op, 'BRL', 0, 'juramentada'), (v_i2, v_op, 'BRL', 1, 'simples'), (v_i3, v_op2, 'USD', 0, 'simples');
+    (v_i1, v_op, 'BRL', 0, 'juramentada'), (v_i2, v_op, 'BRL', 1, 'simples'), (v_i3, v_op2, 'BRL', 0, 'simples');
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario) values
     (v_d1, v_i1, 'BRL', 0, 95), (v_d2, v_i1, 'BRL', 1, 95), (v_d3, v_i2, 'BRL', 0, 0.085);
   insert into public.orcamento_item_arquivos (id, item_id, ordem, nome, paginas) values
@@ -161,7 +161,7 @@ begin
     values (v_job, v_orc, v_op, 999901, 'fatal', '2026-12-18', '18:00');
   insert into public.jobs (id, orcamento_id, opcao_id, numero) values (v_job2, v_orc2, v_op2, 999902);
   perform public._t_igual('com job', public.orcamento_tem_job(v_orc)::text, 'true');
-  perform public._t_igual('job em US$ e valor zero', public.orcamento_tem_job(v_orc2)::text, 'true');
+  perform public._t_igual('job de valor zero', public.orcamento_tem_job(v_orc2)::text, 'true');
 
   insert into public.job_parciais (id, job_id, item_id, arquivo_id, numero, pagina_de, pagina_ate) values
     (v_pc1, v_job, v_i1, v_a1, 1, 1, 6), (v_pc2, v_job, v_i2, v_a3, 1, 1, 5);

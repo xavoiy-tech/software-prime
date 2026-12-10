@@ -145,8 +145,8 @@ begin
   -- 5. Valor e moeda ----------------------------------------------------------------------------------------------------------
   perform public._t_igual('zero em BRL',
     public.avisar('aprovado', p_pessoas := array[v_fin], p_texto := 'T61-f', p_valor := 0, p_moeda := 'BRL')::text, '1');
-  perform public._t_igual('zero em USD',
-    public.avisar('aprovado', p_pessoas := array[v_fin], p_texto := 'T61-f', p_valor := 0, p_moeda := 'USD')::text, '1');
+  perform public._t_igual('zero em reais',
+    public.avisar('aprovado', p_pessoas := array[v_fin], p_texto := 'T61-f', p_valor := 0, p_moeda := 'BRL')::text, '1');
   perform public._t_erra(format($f$select public.avisar('aprovado', p_pessoas := array[%L::uuid], p_valor := 1)$f$, v_fin),
     'valor e a moeda');
   perform public._t_erra(format($f$select public.avisar('aprovado', p_pessoas := array[%L::uuid], p_moeda := 'BRL')$f$, v_fin),
@@ -264,7 +264,7 @@ begin
   insert into public.avisos (pessoa_id, tipo, job_id, texto, valor, moeda, criado_em)
   values (v_exec, 'aprovado', v_job1, 'T61-valor', 99.9, 'BRL', now());
   insert into public.avisos (pessoa_id, tipo, parte_id, job_id, texto, valor, moeda, criado_por, criado_em)
-  values (v_fin, 'aprovado', v_parte2, v_job2, 'T61-rotulos', 7, 'USD', v_coord, now() + interval '1 hour');
+  values (v_fin, 'aprovado', v_parte2, v_job2, 'T61-rotulos', 7, 'BRL', v_coord, now() + interval '1 hour');
 
   perform public._t_como('financeiro');
   select count(*) into v_n from public.meus_avisos();
@@ -284,7 +284,7 @@ begin
   -- rótulos
   perform public._t_igual('rótulos do job e do cliente',
     (select (m.job_numero = j.numero and m.orcamento_numero is not distinct from o.numero and m.cliente_nome = c.nome
-             and m.etapa_cod = e.etapa_cod and m.criado_por_nome = pe.nome and m.valor = 7 and m.moeda = 'USD')::text
+             and m.etapa_cod = e.etapa_cod and m.criado_por_nome = pe.nome and m.valor = 7 and m.moeda = 'BRL')::text
      from public.meus_avisos(1) m
      join public.jobs j on j.id = m.job_id join public.orcamentos o on o.id = j.orcamento_id
      join public.clientes c on c.id = o.cliente_id

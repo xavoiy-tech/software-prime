@@ -60,7 +60,7 @@ end $$;
 grant execute on function public._t_uid(text), public._t_como(text), public._t_erra(text, text),
   public._t_igual(text, text, text), public._t_custo(text, uuid) to public;
 
--- Job num orçamento novo, em reais, com: item com 3 serviços (destinos): d1 = TRD com cotação do fornecedor em euro,
+-- Job num orçamento novo, em reais, com: item com 3 serviços (destinos): d1 = TRD com cotação do fornecedor,
 -- d2 = apostilamento sem etapa (valor em reais do fornecedor), d3 = interpretação com dois intérpretes (um escolhido,
 -- um não), uma TRD de uma parte do fornecedor (concluída) e o job pronto para liberar. Devolve os ids.
 create function public._t_job(p_numero integer, p_cli uuid, p_consultor uuid, p_ext uuid, p_concluida boolean default true)
@@ -76,15 +76,15 @@ begin
   insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op, v_orc, 'BRL', 1);
   insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico) values (v_it, v_op, 'BRL', 0, 'simples');
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario, fornecedor_id, fornecedor_valor,
-    fornecedor_moeda) values (v_d1, v_it, 'BRL', 0, 0.1, p_ext, 150, 'EUR');
+    fornecedor_moeda) values (v_d1, v_it, 'BRL', 0, 0.1, p_ext, 150, 'BRL');
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario, fornecedor_id, fornecedor_valor,
     fornecedor_moeda) values (v_d2, v_it, 'BRL', 1, 0.1, p_ext, 80, 'BRL');
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario, fornecedor_id, fornecedor_valor,
-    fornecedor_moeda) values (v_d3, v_it, 'BRL', 2, 0.1, p_ext, 100, 'USD');
+    fornecedor_moeda) values (v_d3, v_it, 'BRL', 2, 0.1, p_ext, 100, 'BRL');
   insert into public.orcamento_destino_profissionais (id, destino_id, moeda, ordem, pessoa_id, valor)
-    values (v_pr1, v_d3, 'USD', 0, p_ext, 100);
+    values (v_pr1, v_d3, 'BRL', 0, p_ext, 100);
   insert into public.orcamento_destino_profissionais (id, destino_id, moeda, ordem, pessoa_id, valor)
-    values (v_pr2, v_d3, 'USD', 1, null, null);
+    values (v_pr2, v_d3, 'BRL', 1, null, null);
   insert into public.jobs (id, orcamento_id, opcao_id, numero, orcamento_aprovado) values (
     v_job, v_orc, v_op, p_numero, jsonb_build_object('moeda', 'BRL', 'valor', '250.00'));
   insert into public.job_etapas (id, job_id, item_id, destino_id, cadeia, ordem, etapa_cod)
@@ -179,7 +179,7 @@ begin
   -- Serviço sem etapa e intérprete só depois de "realizado" (job ainda não marcado).
   perform public._t_erra(format('select public.informar_custo(p_destino_id => %L, p_valor => 1, p_moeda => ''BRL'')', v_d2),
     'depois de marcado como realizado');
-  perform public._t_erra(format('select public.informar_custo(p_profissional_id => %L, p_valor => 1, p_moeda => ''USD'')', v_pr1),
+  perform public._t_erra(format('select public.informar_custo(p_profissional_id => %L, p_valor => 1, p_moeda => ''BRL'')', v_pr1),
     'marcado como realizado');
   reset role;
   perform public._t_igual('recusas não gravam', public._t_custo('parte_id', v_parte), 'sem custo');
@@ -205,10 +205,19 @@ begin
     '120.50 - 120.50 BRL T85 Fornecedor A - false');
   perform public._t_igual('o job do custo é o da parte', (v_c.job_id = v_job)::text, 'true');
   perform public._t_como('financeiro');
-  perform public.informar_custo(p_parte_id => v_parte, p_valor => 200, p_moeda => 'USD');
+  perform public.informar_custo(p_parte_id => v_parte, p_valor => 200, p_moeda => 'BRL');
   reset role;
-  perform public._t_igual('corrigido pelo financeiro, em outra moeda', public._t_custo('parte_id', v_parte),
-    '200.00 - 200.00 USD T85 Fornecedor A - false');
+  perform public._t_igual('corrigido pelo financeiro', public._t_custo('parte_id', v_parte),
+    '200.00 - 200.00 BRL T85 Fornecedor A - false');
+  -- T-140: só reais; outra moeda é recusada e o custo anterior continua.
+  perform public._t_como('financeiro');
+  perform public._t_erra(format('select public.informar_custo(p_parte_id => %L, p_valor => 1, p_moeda => ''USD'')', v_parte),
+    'custos_somente_reais');
+  perform public._t_erra(format('select public.informar_custo(p_parte_id => %L, p_valor => 1, p_moeda => ''EUR'')', v_parte),
+    'custos_somente_reais');
+  reset role;
+  perform public._t_igual('outra moeda recusada, custo igual', public._t_custo('parte_id', v_parte),
+    '200.00 - 200.00 BRL T85 Fornecedor A - false');
   perform public._t_como('financeiro');
   perform public.informar_custo(p_parte_id => v_parte, p_valor => 0, p_moeda => 'BRL');
   reset role;
@@ -223,7 +232,7 @@ begin
     'p_regra_id => %L)', v_parte, v_regra2), 'não é do fornecedor da parte');
   perform public._t_erra(format('select public.limpar_custo_manual(p_parte_id => %L, p_valor_calculado => 300, '
     'p_regra_id => %L)', v_parte, gen_random_uuid()), 'não é do fornecedor da parte');
-  -- Sem regra: vale só a cotação do destino da etapa (R$ 150 em euro) quando o valor enviado é o dela.
+  -- Sem regra: vale só a cotação do destino da etapa (R$ 150) quando o valor enviado é o dela.
   perform public._t_erra(format('select public.limpar_custo_manual(p_parte_id => %L, p_valor_calculado => 99)', v_parte),
     'não há valor calculado');
   perform public._t_erra(format('select public.limpar_custo_manual(p_destino_id => %L, p_valor_calculado => 5)', v_d2),
@@ -243,12 +252,12 @@ begin
   reset role;
   perform public._t_igual('informado de novo, calculado preservado', public._t_custo('parte_id', v_parte),
     '310.00 300.00 310.00 BRL T85 Fornecedor A 30.0000 false');
-  -- Cotação: informado e depois "voltar ao calculado" pela cotação (150 EUR).
+  -- Cotação: informado e depois "voltar ao calculado" pela cotação (R$ 150).
   perform public._t_como('coordenacao');
   perform public.limpar_custo_manual(p_parte_id => v_parte, p_valor_calculado => 150);
   reset role;
-  perform public._t_igual('voltou pela cotação, em euro', public._t_custo('parte_id', v_parte),
-    '- 150.00 150.00 EUR T85 Fornecedor A - false');
+  perform public._t_igual('voltou pela cotação, em reais', public._t_custo('parte_id', v_parte),
+    '- 150.00 150.00 BRL T85 Fornecedor A - false');
 
   -- 5. Parte realocada: o custo informado não passa para o outro fornecedor (revisão da T-85, item 3) --------------------------
   perform public._t_como('coordenacao');
@@ -308,7 +317,7 @@ begin
     'moeda) values (%L, %L, %L, 10, 10, ''BRL'')', v_job, v_d2, v_ext2),
     'O fornecedor do custo precisa ser o executor da parte');
   perform public._t_erra(format('insert into public.custos (job_id, profissional_id, fornecedor_id, valor_manual, '
-    'valor_final, moeda) values (%L, %L, %L, 10, 10, ''USD'')', v_job, v_pr1, v_ext2),
+    'valor_final, moeda) values (%L, %L, %L, 10, 10, ''BRL'')', v_job, v_pr1, v_ext2),
     'O fornecedor do custo precisa ser o executor da parte');
 
   -- 7. Parte com custo não pago não se remove ---------------------------------------------------------------------------------
@@ -362,16 +371,16 @@ begin
   perform public.marcar_disponivel_para_liberar(v_job);
   perform public._t_erra(format('select public.informar_custo(p_destino_id => %L, p_valor => 1, p_moeda => ''BRL'')', v_d1),
     'Este serviço tem etapas: o custo é de cada parte.');
-  perform public._t_erra(format('select public.informar_custo(p_destino_id => %L, p_valor => 1, p_moeda => ''USD'')', v_d3),
+  perform public._t_erra(format('select public.informar_custo(p_destino_id => %L, p_valor => 1, p_moeda => ''BRL'')', v_d3),
     'Este serviço tem intérpretes: o custo é de cada um.');
-  perform public._t_erra(format('select public.informar_custo(p_profissional_id => %L, p_valor => 1, p_moeda => ''USD'')', v_pr2),
+  perform public._t_erra(format('select public.informar_custo(p_profissional_id => %L, p_valor => 1, p_moeda => ''BRL'')', v_pr2),
     'Este intérprete ainda não foi escolhido.');
   perform public.informar_custo(p_destino_id => v_d2, p_valor => 70, p_moeda => 'BRL');
-  perform public.informar_custo(p_profissional_id => v_pr1, p_valor => 0, p_moeda => 'USD');
+  perform public.informar_custo(p_profissional_id => v_pr1, p_valor => 0, p_moeda => 'BRL');
   reset role;
   perform public._t_igual('apostilamento informado', public._t_custo('destino_id', v_d2), '70.00 - 70.00 BRL T85 Fornecedor A - false');
   perform public._t_igual('intérprete informado (zero vale)', public._t_custo('profissional_id', v_pr1),
-    '0.00 - 0.00 USD T85 Fornecedor A - false');
+    '0.00 - 0.00 BRL T85 Fornecedor A - false');
   perform public._t_como('coordenacao');
   perform public._t_erra(format('select public.limpar_custo_manual(p_destino_id => %L, p_valor_calculado => 80, '
     'p_regra_id => %L)', v_d2, v_regra), 'vem do orçamento');
@@ -382,8 +391,8 @@ begin
   reset role;
   perform public._t_igual('apostilamento voltou ao orçamento', public._t_custo('destino_id', v_d2),
     '- 80.00 80.00 BRL T85 Fornecedor A - false');
-  perform public._t_igual('intérprete voltou ao orçamento (dólar)', public._t_custo('profissional_id', v_pr1),
-    '- 100.00 100.00 USD T85 Fornecedor A - false');
+  perform public._t_igual('intérprete voltou ao orçamento', public._t_custo('profissional_id', v_pr1),
+    '- 100.00 100.00 BRL T85 Fornecedor A - false');
 
   -- 10. Auditoria ----------------------------------------------------------------------------------------------------------------
   perform public._t_igual('custo informado auditado',

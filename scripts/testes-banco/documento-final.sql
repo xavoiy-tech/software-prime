@@ -123,7 +123,7 @@ declare
   v_enviado timestamptz := '2026-02-01T00:00:00Z';
   v_a       uuid;   -- enviado, valor muda
   v_b       uuid;   -- enviado, valor igual
-  v_c       uuid;   -- US$, não enviado, valor muda
+  v_c       uuid;   -- não enviado, valor muda
   v_s       uuid;   -- sem valor de antes
   v_d       uuid;   -- recusas
   v_e       uuid;   -- não prévio
@@ -143,7 +143,7 @@ begin
 
   v_a := public._t_previa(v_cli, v_com, 'BRL', v_enviado);
   v_b := public._t_previa(v_cli, v_com, 'BRL', v_enviado);
-  v_c := public._t_previa(v_cli, v_com, 'USD');
+  v_c := public._t_previa(v_cli, v_com, 'BRL');
   v_s := public._t_previa(v_cli, v_com, 'BRL', v_enviado);
   v_d := public._t_previa(v_cli, v_com, 'BRL', v_enviado);
   v_e := public._t_previa(v_cli, v_com, 'BRL', null, false);
@@ -199,7 +199,7 @@ begin
                                                     v_o.valor_revisto_em::text, 'nulo'), 'nulo');
   perform public._t_igual('2 continua enviado', (v_o.enviado_em = v_enviado)::text, 'true');
 
-  -- 3. Não enviado (US$) com valor mudado em 1 centavo: revisto sem reenviar ------------------------------------
+  -- 3. Não enviado com valor mudado em 1 centavo: revisto sem reenviar ------------------------------------
   perform public._t_como('comercial');
   v_r := public.receber_documento_final(v_c, public._t_dados(v_c), 100.00, 100.01);
   reset role;
@@ -207,7 +207,7 @@ begin
   perform public._t_igual('3 reenviar', v_r ->> 'reenviar', 'false');
   select * into v_o from public.orcamentos where id = v_c;
   perform public._t_igual('3 revisto para', v_o.valor_revisto_para::text, '100.01');
-  perform public._t_igual('3 moeda', v_o.moeda::text, 'USD');
+  perform public._t_igual('3 moeda', v_o.moeda::text, 'BRL');
 
   -- Sem valor de antes: não há revisão
   perform public._t_como('comercial');

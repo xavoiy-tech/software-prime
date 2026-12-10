@@ -3,10 +3,10 @@
 --
 --   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/recebimentos.sql
 --
--- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco clientes e jobs (em reais e em dólar,
+-- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco clientes e jobs (em reais,
 -- antecipados, pessoa física, "sem emissão", valor zero, cancelado, com a aprovação desfeita) e confere: privilégios, quem
 -- registra e estorna, cada recusa de registrar_recebimentos (valor, data, forma, moeda, cotação, job), tudo-ou-nada,
--- baixa de um grupo com uma cotação (valor em reais = round(valor * cotacao, 2)), recebimento ligado à nota em vigor
+-- baixa de um grupo, recebimento ligado à nota em vigor
 -- (R6), valor acima do saldo (R10), o aviso "Pagamento recebido: emitir nota" (R7: uma vez por job, nunca com nota
 -- emitida, pessoa física, "sem emissão" ou valor zero), estorno (motivo, duplo, volta a registrar) e auditoria. Se algo
 -- estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo".
@@ -97,7 +97,7 @@ declare
   v_coord uuid;  v_com uuid;  v_fin uuid;
   v_cli uuid := gen_random_uuid();
   v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
-  v_a uuid;  v_b uuid;  v_c uuid;  v_u1 uuid;  v_u2 uuid;  v_x uuid;  v_y uuid;
+  v_a uuid;  v_b uuid;  v_c uuid;  v_x uuid;  v_y uuid;
   v_ant uuid;  v_inv uuid;  v_pf uuid;  v_sem uuid;  v_zero uuid;  v_nota uuid;  v_d30 uuid;  v_antn uuid;
   v_cancel uuid;  v_desf uuid;
   v_ncom integer := cardinality(public.pessoas_por_perfil('{comercial}'));   -- quem recebe o aviso "faturar"
@@ -172,23 +172,8 @@ begin
     'Este job foi cancelado.');
   reset role;
 
-  -- Dólar: sem cotação, cotação com 5 casas, cotação zero, valor em reais zerado, moedas misturadas.
-  v_u1 := public._t_job(v_n + 21, v_cli, v_com, true, 'd30', 'invoice', 'pj', '400.00', 'USD');
-  v_u2 := public._t_job(v_n + 22, v_cli, v_com, true, 'd30', 'invoice', 'pj', '100.00', 'USD');
-  perform public._t_como('coordenacao');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_u1, to_jsonb(10)))), 'Informe a cotação.');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_u1, to_jsonb(10))), 'current_date', 'boleto', '0'), 'Informe a cotação.');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_u1, to_jsonb(10))), 'current_date', 'boleto', '5.12345'),
-    'Use no máximo 4 casas decimais');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_u1, to_jsonb(10))), 'current_date', 'boleto', '1000000'),
-    'Cotação grande demais');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_u1, to_jsonb(0.01))), 'current_date', 'boleto', '0.0001'),
-    'O valor em reais ficou zerado');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_u1, to_jsonb(10)), public._t_it(v_a, to_jsonb(10))), 'current_date', 'boleto', '5.2'),
-    'Jobs em moedas diferentes não se baixam juntos.');
-  reset role;
   perform public._t_igual('nada foi gravado pelas recusas',
-    (select count(*)::text from public.recebimentos where job_id in (v_a, v_b, v_c, v_cancel, v_desf, v_u1, v_u2)), '0');
+    (select count(*)::text from public.recebimentos where job_id in (v_a, v_b, v_c, v_cancel, v_desf)), '0');
 
   -- 3. Em reais: um pagamento parcial e a baixa de um grupo ---------------------------------------------------------------
   perform public._t_como('coordenacao');
@@ -212,20 +197,6 @@ begin
   perform public.registrar_recebimentos(jsonb_build_array(public._t_it(v_c, to_jsonb(350))), v_hoje, 'boleto');
   reset role;
   perform public._t_igual('acima do saldo, aceito', public._t_receb(v_c), '2/2 650.00');
-
-  -- 4. Em dólar: uma cotação para o grupo, valor em reais calculado no banco (R4) ---------------------------------------------
-  perform public._t_como('coordenacao');
-  v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_u1, to_jsonb(400)), public._t_it(v_u2, '33.33'::jsonb)),
-    v_hoje, 'boleto', 5.2);
-  reset role;
-  perform public._t_igual('dólar: valor, cotação e valor em reais', (select string_agg(concat_ws(' ', valor, moeda, cotacao, valor_brl), '|'
-    order by valor) from public.recebimentos where job_id in (v_u1, v_u2)), '33.33 USD 5.2000 173.32|400.00 USD 5.2000 2080.00');
-  -- Meio centavo para cima, como paraReais: US$ 1,00 × 5,0050 = R$ 5,01.
-  v_x := public._t_job(v_n + 23, v_cli, v_com, true, 'd30', 'invoice', 'pj', '10.00', 'USD');
-  perform public._t_como('financeiro');
-  perform public.registrar_recebimentos(jsonb_build_array(public._t_it(v_x, to_jsonb(1))), v_hoje, 'boleto', 5.005);
-  reset role;
-  perform public._t_igual('arredondamento', (select valor_brl::text from public.recebimentos where job_id = v_x), '5.01');
 
   -- 5. Nota em vigor (R6): o recebimento aponta para ela; estornada, deixa de apontar -----------------------------------------
   v_y := public._t_job(v_n + 31, v_cli, v_com, true, 'd30', 'nf', 'pj', '200.00');

@@ -204,7 +204,7 @@ begin
     'só recebe a nota depois do primeiro pagamento');
   reset role;
 
-  -- Pendência aberta impede (R6); clientes e moedas diferentes não se misturam (R4).
+  -- Pendência aberta impede (R6); clientes diferentes não se misturam (R4).
   perform public._t_como('comercial');
   perform public.registrar_pendencia(array[v_c], 'pc');
   perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''X'', current_date)', v_c),
@@ -212,12 +212,10 @@ begin
   perform public.resolver_pendencia(array[v_c]);
   reset role;
   v_x := public._t_job(v_n + 21, v_cli2, v_com);
-  v_u := public._t_job(v_n + 22, v_cli, v_com, true, 'd30', 'invoice', 'pj', '400.00', 'USD');
+  v_u := public._t_job(v_n + 22, v_cli, v_com, true, 'd30', 'invoice', 'pj', '400.00');
   perform public._t_como('comercial');
   perform public._t_erra(format('select public.registrar_emissao(array[%L, %L]::uuid[], ''nf'', ''X'', current_date)', v_a, v_x),
     'Jobs de clientes diferentes não entram na mesma nota');
-  perform public._t_erra(format('select public.registrar_emissao(array[%L, %L]::uuid[], ''nf'', ''X'', current_date)', v_a, v_u),
-    'Jobs em moedas diferentes não entram na mesma nota');
   perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''X'', current_date)', v_u),
     'O tipo da nota não confere com o documento fiscal do job.');
   reset role;
@@ -301,11 +299,11 @@ begin
   reset role;
   perform public._t_igual('nenhum dos dois ganhou nota', public._t_nota_do_job(v_x) || public._t_nota_do_job(v_o), '--');
 
-  -- Invoice em dólar (documento do job), outro número do mesmo tipo e tipos diferentes (nf 1001 × invoice 1001).
+  -- Invoice (documento do job), outro número do mesmo tipo e tipos diferentes (nf 1001 × invoice 1001).
   perform public._t_como('comercial');
   v_r := public.registrar_emissao(array[v_u], 'invoice', '1001', v_hoje);
   reset role;
-  perform public._t_igual('invoice em dólar', (v_r ->> 'valor') || ' ' || (v_r ->> 'moeda'), '400.00 USD');
+  perform public._t_igual('invoice em reais', (v_r ->> 'valor') || ' ' || (v_r ->> 'moeda'), '400.00 BRL');
 
   -- 5. Antecipado: pago antes da nota; o recebimento passa a apontar para a nota (R8) -------------------------------------
   v_ant := public._t_job(v_n + 41, v_cli, v_com, false, 'avista');
