@@ -21,7 +21,13 @@ function montar({ respostas, logins } = {}) {
   const chamadas = []
   const entradas = [...(logins ?? [])]
   const saidas = { ci_fila_vez: [], ci_fila_sair: [], ...respostas }
+  const encerramentos = []
   const criar = () => ({
+    contador: { porOrigem: () => ({ inicio: 1 }) },
+    async encerrar() {
+      encerramentos.push(1)
+      return { encerradas: 1, falhas: 0 }
+    },
     async entrar() {
       const e = entradas.length ? entradas.shift() : { ok: true }
       if (e.ok) return { cliente: cliente(), token: 't' }
@@ -36,7 +42,7 @@ function montar({ respostas, logins } = {}) {
       return proxima ?? { data: null, error: { message: 'sem resposta combinada' } }
     },
   })
-  const saida = { logs: [], erros: [] }
+  const saida = { logs: [], erros: [], resumos: [] }
   const deps = {
     env: ENV,
     criar,
@@ -45,11 +51,11 @@ function montar({ respostas, logins } = {}) {
       return () => (t += 1000)
     })(),
     dormir: async () => {},
-    log: (t) => saida.logs.push(t),
+    log: (t) => (/^fila: logins/.test(t) ? saida.resumos : saida.logs).push(t),
     erro: (t) => saida.erros.push(t),
     pausaSairMs: 0,
   }
-  return { deps, chamadas, saida }
+  return { deps, chamadas, saida, encerramentos }
 }
 
 describe('interpretarFrente', () => {
@@ -143,6 +149,29 @@ describe('principal entrar', () => {
     expect(await principal('entrar', deps)).toBe(1)
     expect(chamadas).toHaveLength(0)
     expect(saida.erros[0]).toMatch(/RECUSADO/)
+  })
+})
+
+describe('sessão do login da fila (T-144)', () => {
+  it('entrar encerra a sessão que abriu e registra a contagem de logins', async () => {
+    const { deps, saida, encerramentos } = montar({ respostas: { ci_fila_vez: [{ data: 0, error: null }] } })
+    expect(await principal('entrar', deps)).toBe(0)
+    expect(encerramentos).toHaveLength(1)
+    expect(saida.resumos.at(-1)).toMatch(/logins desta execução: 1 \(inicio 1\); sessões encerradas no fim: 1/)
+  })
+
+  it('sair encerra a sessão mesmo quando a vaga não é liberada', async () => {
+    const falhas = Array.from({ length: 4 }, () => ({ data: null, error: { message: 'timeout' } }))
+    const { deps, encerramentos } = montar({ respostas: { ci_fila_sair: falhas } })
+    expect(await principal('sair', deps)).toBe(0)
+    expect(encerramentos).toHaveLength(1)
+  })
+
+  it('produção recusada: nada é aberto, então nada precisa ser encerrado', async () => {
+    const { deps, encerramentos } = montar()
+    deps.env = { ...ENV, VITE_SUPABASE_URL: 'https://vuufhfsmxezfysqrhbiw.supabase.co' }
+    expect(await principal('entrar', deps)).toBe(1)
+    expect(encerramentos).toHaveLength(0)
   })
 })
 
