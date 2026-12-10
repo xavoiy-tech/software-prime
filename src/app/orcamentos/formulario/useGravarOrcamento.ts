@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useAviso } from '@/app/ui'
-import type { ClienteCadastro } from '@/domain/clientes'
+import type { ClienteCadastro, CondicaoPagamento } from '@/domain/clientes'
 import { type CalculoDoOrcamento, type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import type { EstadoDoFormulario } from '@/domain/orcamento/formulario'
 import { clienteDoEstado, faltaParaReservar, tipoDoCliente } from '@/domain/orcamento/formularioCabecalho'
@@ -17,6 +17,7 @@ import {
   prepararParaSalvar,
   traduzirErroDaGravacao,
 } from '@/domain/orcamento/formularioGravacao'
+import { comParcelasParaSalvar, faltaDasParcelas } from '@/domain/orcamento/formularioParcelas'
 import { desfechoDoDocumentoFinal, montarEnvioDocumentoFinal } from '@/domain/orcamento/formularioPrevia'
 import type { DadosSalvarOrcamento } from '@/domain/orcamento/gravacao'
 import { nomeDaPasta } from '@/domain/orcamento/transicoes'
@@ -39,6 +40,8 @@ interface Parametros {
   definirEstado: (estado: EstadoDoFormulario) => void
   contextoDoCalculo: (estado: EstadoDoFormulario) => ContextoDoCalculo
   clientes: readonly ClienteCadastro[]
+  /** Condições de pagamento: dizem se o orçamento pode ter parcelas combinadas (T-83 B5). */
+  condicoes: readonly Pick<CondicaoPagamento, 'codigo' | 'modo' | 'parcelasDias'>[]
   pessoaId: string | null
   novoId: () => string
   /** Mostra a falta e leva o foco ao campo. */
@@ -118,11 +121,17 @@ export function useGravarOrcamento(p: Parametros) {
   async function salvar({ manterAberta = false }: { manterAberta?: boolean } = {}): Promise<boolean> {
     if (!comecar()) return false
     try {
-      const atual = p.lerEstado()
+      // As parcelas só vão se o bloco está à vista e casa com a condição de agora; senão vai lista vazia (T-83 B5).
+      const atual = comParcelasParaSalvar(p.lerEstado(), { condicoes: p.condicoes, clientes: p.clientes })
       const eraNovo = atual.orc.id === null
       const preparo = prepararParaSalvar(atual, calcularOrcamento(atual, p.contextoDoCalculo(atual)), p)
       if (preparo.falta) {
         p.mostrarFalta({ mensagem: preparo.falta.mensagem, origem: 'salvar' }, preparo.falta.campo)
+        return false
+      }
+      const faltaParcelas = faltaDasParcelas(preparo.estado.orc.parcelas)
+      if (faltaParcelas) {
+        p.mostrarFalta({ mensagem: faltaParcelas, origem: 'salvar' }, { nome: 'condicaoPagamento' })
         return false
       }
       let e = preparo.estado
@@ -172,7 +181,11 @@ export function useGravarOrcamento(p: Parametros) {
         }
       } else {
         dados = envioDoFormulario(e, calculo)
-        g = await salvarOrcamento.mutateAsync({ dados, atualizadoEmLido: e.orc.atualizadoEm })
+        g = await salvarOrcamento.mutateAsync({
+          dados,
+          atualizadoEmLido: e.orc.atualizadoEm,
+          parcelas: e.orc.parcelas,
+        })
       }
       const salvo = { ...aplicarGravacao(e, g, dados), documentoFinal: null }
       p.definirEstado(salvo)

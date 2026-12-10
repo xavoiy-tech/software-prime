@@ -34,6 +34,13 @@ describe('rascunho (R31)', () => {
     expect(lerRascunho(JSON.stringify(r))).toEqual(r)
   })
 
+  it('rascunho de antes das parcelas combinadas volta com a lista vazia', () => {
+    const r = criarRascunho(estado('Maria', true), AGORA)
+    const { parcelas: _, ...orcSemParcelas } = r.estado.orc
+    const antigo = { ...r, estado: { ...r.estado, orc: orcSemParcelas } }
+    expect(lerRascunho(JSON.stringify(antigo))?.estado.orc.parcelas).toEqual([])
+  })
+
   it('texto inválido ou versão diferente = nulo', () => {
     expect(lerRascunho(null)).toBeNull()
     expect(lerRascunho('{nada')).toBeNull()

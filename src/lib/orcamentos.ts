@@ -3,6 +3,7 @@ import { deNumericBanco, moedaDoBanco } from '@/domain/dinheiro'
 import type { ParametrosDeCalculo } from '@/domain/orcamento/calculo'
 import type { DadosSalvarOrcamento, LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas } from '@/domain/orcamento/gravacao'
+import { type ParcelaCombinada, parcelasParaEnvio } from '@/domain/orcamento/parcelasDoOrcamento'
 import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
 import type { ParametrosPrazo } from '@/domain/prazo-orcamento'
 import type { Json } from './database.types'
@@ -10,14 +11,16 @@ import { supabase } from './supabase'
 
 // Leitura e gravação do orçamento inteiro (T-51). A conversão entre o formato do domínio e o do banco está em
 // src/domain/orcamento/gravacao.ts; a permissão é a RLS (executor não lê nada) e a função salvar_orcamento
-// (coordenação e comercial), que grava tudo numa transação só e recusa se outra pessoa salvou antes.
+// (coordenação e comercial), que grava tudo numa transação só e recusa se outra pessoa salvou antes. A tela chama
+// salvar_orcamento_e_parcelas (T-83 B5): a mesma gravação mais as parcelas combinadas, na mesma transação.
 
 const CHAVE_ORCAMENTOS = ['orcamentos'] as const
 
 /** Leitura aninhada do orçamento com opções, itens, destinos, intérpretes, arquivos, extras, eventos e previstas. */
 export const SELECAO_ARVORE =
   '*, orcamento_opcoes(*, orcamento_itens(*, orcamento_item_destinos(*, orcamento_destino_profissionais(*)), ' +
-  'orcamento_item_arquivos(*), orcamento_item_extras(*), orcamento_item_eventos(*), orcamento_item_paginas_previstas(*)))'
+  'orcamento_item_arquivos(*), orcamento_item_extras(*), orcamento_item_eventos(*), orcamento_item_paginas_previstas(*))), ' +
+  'orcamento_parcelas(numero, valor)'
 
 /** O orçamento inteiro; `null` quando não existe ou a pessoa não pode ler. */
 export function useOrcamento(id: string | null) {
@@ -49,15 +52,20 @@ export interface PedidoSalvarOrcamento {
   dados: DadosSalvarOrcamento
   /** `OrcamentoGravavel.atualizadoEm` lido ao abrir (nulo no orçamento novo). */
   atualizadoEmLido: string | null
+  /**
+   * As parcelas combinadas a gravar. Sempre vai a chave: lista vazia remove as que existem (caixa desmarcada ou bloco
+   * escondido), e o banco recusa lista não vazia quando o orçamento não pode ter parcelas.
+   */
+  parcelas: readonly ParcelaCombinada[]
 }
 
-/** Grava o orçamento inteiro (cabeçalho e partes) numa única chamada; devolve id, número e o novo atualizado_em. */
+/** Grava o orçamento inteiro (cabeçalho, partes e parcelas) numa única chamada; devolve id, número e o novo atualizado_em. */
 export function useSalvarOrcamento() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ dados, atualizadoEmLido }: PedidoSalvarOrcamento): Promise<OrcamentoGravado> => {
-      const { data, error } = await supabase.rpc('salvar_orcamento', {
-        dados: dados as unknown as Json,
+    mutationFn: async ({ dados, atualizadoEmLido, parcelas }: PedidoSalvarOrcamento): Promise<OrcamentoGravado> => {
+      const { data, error } = await supabase.rpc('salvar_orcamento_e_parcelas', {
+        dados: { ...dados, parcelas: parcelasParaEnvio(parcelas) } as unknown as Json,
         ...(atualizadoEmLido ? { atualizado_em_esperado: atualizadoEmLido } : {}),
       })
       if (error) throw error

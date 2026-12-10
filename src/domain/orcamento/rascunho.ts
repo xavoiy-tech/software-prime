@@ -45,6 +45,8 @@ export function lerRascunho(texto: string | null): Rascunho | null {
   const e = dado.estado
   if (!ehObjeto(e) || typeof e.clienteTexto !== 'string' || typeof e.solicitanteTexto !== 'string') return null
   if (!ehObjeto(e.orc) || !Array.isArray(e.orc.itens) || !Array.isArray(e.orc.idsDasOpcoes)) return null
+  // Rascunho de antes das parcelas combinadas (T-83 B5) não tem a lista: vale "sem combinar".
+  if (!Array.isArray(e.orc.parcelas)) e.orc.parcelas = []
   return dado as unknown as Rascunho
 }
 

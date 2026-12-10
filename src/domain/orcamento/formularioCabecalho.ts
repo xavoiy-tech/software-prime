@@ -158,7 +158,8 @@ export function escolherCliente(
     clienteTexto: texto,
     clienteTipoNovo: cliente ? null : estado.clienteTipoNovo,
     solicitanteTexto: solicitanteFica ? estado.solicitanteTexto : '',
-    orc: { ...estado.orc, clienteId: cliente?.id ?? null },
+    // Provisório P-52: outro cliente apaga as parcelas combinadas (o cadastro dele pode ter outra condição).
+    orc: { ...estado.orc, clienteId: cliente?.id ?? null, ...(outroCliente ? { parcelas: [] } : {}) },
   }
   if (idEscolhido) e = aplicarPadroesDoCliente(e, clientes, consultores)
   return aplicarSolicitante(e, clientes)
@@ -180,7 +181,15 @@ export function escolherTipoDoClienteNovo(
   clientes: readonly ClienteCadastro[],
 ): EstadoDoFormulario {
   if (estado.orc.clienteId) return estado
-  return aplicarSolicitante({ ...estado, clienteTipoNovo: tipo }, clientes)
+  // Provisório P-52: mudar o tipo do cliente novo apaga as parcelas combinadas (pessoa física não tem parcelas).
+  return aplicarSolicitante(
+    {
+      ...estado,
+      clienteTipoNovo: tipo,
+      orc: estado.orc.parcelas.length ? { ...estado.orc, parcelas: [] } : estado.orc,
+    },
+    clientes,
+  )
 }
 
 /** Texto do campo Solicitante (R5). */

@@ -311,10 +311,16 @@ export interface FaltaMostrada {
  */
 export function faltaAindaVale(
   f: FaltaMostrada,
-  agora: { faltaAoSalvar: Falta | null; erro: string | null; faltaParaReservar: string | null },
+  agora: {
+    faltaAoSalvar: Falta | null
+    erro: string | null
+    faltaParaReservar: string | null
+    /** A frase das parcelas combinadas incompletas (T-83 B5); só vale quando nada mais falta. */
+    faltaDasParcelas?: string | null
+  },
 ): boolean {
   if (f.origem === 'reservar') return agora.faltaParaReservar === f.mensagem
-  return (agora.faltaAoSalvar?.mensagem ?? agora.erro) === f.mensagem
+  return (agora.faltaAoSalvar?.mensagem ?? agora.erro ?? agora.faltaDasParcelas ?? null) === f.mensagem
 }
 
 /** Chave estável do campo de uma falta ("item:2:destino:1"), para a tela levar o foco. */

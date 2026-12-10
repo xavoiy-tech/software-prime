@@ -10,6 +10,7 @@ import {
 } from '@/domain/orcamento/valoresDaTela'
 import { CampoNumero } from '../CamposDoBloco'
 import { useFormularioOrcamento } from '../ProvedorDoFormulario'
+import { ParcelasDoOrcamento } from './ParcelasDoOrcamento'
 
 /** Condição de pagamento (V23) e forma de pagamento (V24; escondida para pessoa física). */
 export function PagamentoDoOrcamento() {
@@ -43,50 +44,53 @@ export function PagamentoDoOrcamento() {
   ]
 
   return (
-    <div className="orc-linha">
-      <CampoSelecao
-        rotulo="Condição de pagamento *"
-        opcoes={opcoesDaCondicao}
-        value={orc.condicaoPagamento ?? ''}
-        onChange={(e) => {
-          const codigo = e.target.value || null
-          setTextoOutro('')
-          alterar((x) => mudarCondicao(x, { codigo, dias: null, texto: null }, lista))
-        }}
-        {...registrarCampo({ nome: 'condicaoPagamento' })}
-      />
-      {extra === 'dias' && (
-        <CampoNumero
-          rotulo="Prazo (dias)"
-          valor={orc.condicaoDias}
-          aoMudar={(dias) =>
-            alterar((x) => mudarCondicao(x, { codigo: orc.condicaoPagamento, dias, texto: null }, lista))
-          }
-        />
-      )}
-      {extra === 'texto' && (
-        <CampoTexto
-          rotulo="Especificar"
-          value={textoOutro}
-          onChange={(e) => {
-            const texto = e.target.value
-            setTextoOutro(texto)
-            alterar((x) => mudarCondicao(x, { codigo: orc.condicaoPagamento, dias: null, texto }, lista))
-          }}
-        />
-      )}
-      {mostrarForma && (
+    <>
+      <div className="orc-linha">
         <CampoSelecao
-          rotulo="Forma de pagamento"
-          opcoes={opcoesDaForma}
-          value={orc.formaPagamento ?? ''}
+          rotulo="Condição de pagamento *"
+          opcoes={opcoesDaCondicao}
+          value={orc.condicaoPagamento ?? ''}
           onChange={(e) => {
-            const forma = e.target.value || null
-            alterar((x) => mudarFormaPagamento(x, forma))
+            const codigo = e.target.value || null
+            setTextoOutro('')
+            alterar((x) => mudarCondicao(x, { codigo, dias: null, texto: null }, lista))
           }}
-          {...registrarCampo({ nome: 'formaPagamento' })}
+          {...registrarCampo({ nome: 'condicaoPagamento' })}
         />
-      )}
-    </div>
+        {extra === 'dias' && (
+          <CampoNumero
+            rotulo="Prazo (dias)"
+            valor={orc.condicaoDias}
+            aoMudar={(dias) =>
+              alterar((x) => mudarCondicao(x, { codigo: orc.condicaoPagamento, dias, texto: null }, lista))
+            }
+          />
+        )}
+        {extra === 'texto' && (
+          <CampoTexto
+            rotulo="Especificar"
+            value={textoOutro}
+            onChange={(e) => {
+              const texto = e.target.value
+              setTextoOutro(texto)
+              alterar((x) => mudarCondicao(x, { codigo: orc.condicaoPagamento, dias: null, texto }, lista))
+            }}
+          />
+        )}
+        {mostrarForma && (
+          <CampoSelecao
+            rotulo="Forma de pagamento"
+            opcoes={opcoesDaForma}
+            value={orc.formaPagamento ?? ''}
+            onChange={(e) => {
+              const forma = e.target.value || null
+              alterar((x) => mudarFormaPagamento(x, forma))
+            }}
+            {...registrarCampo({ nome: 'formaPagamento' })}
+          />
+        )}
+      </div>
+      <ParcelasDoOrcamento />
+    </>
   )
 }
