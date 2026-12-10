@@ -121,7 +121,8 @@ export function indicadorAFaturar(aFaturar: readonly JobFinanceiro[]): Centavos 
  * emissão), com os dias da parcela (Provisório P-03 para "fora o mês" e mensal):
  * - nota única: o vencimento da última parcela (P-10); com parcela única, o dela;
  * - nota de uma parcela (`parcelaNumero`): o daquela parcela.
- * O antecipado continua contando da emissão (a nota sai depois do pagamento). Sem data de emissão, ou parcela que o
+ * Provisório P-46: o antecipado continua contando da emissão, como antes das parcelas (a nota sai depois do
+ * pagamento, e com base "entrega" o job ainda não liberado ficaria sem sugestão). Sem data de emissão, ou parcela que o
  * job não tem, não há sugestão.
  */
 export function vencimentoSugerido(
@@ -131,7 +132,7 @@ export function vencimentoSugerido(
   parcelaNumero: number | null = null,
 ): DataISO | null {
   if (emissao === null || emissao === '') return null
-  if (job.condicao.modo === 'antecipado') return vencimentoCliente(emissao, job.condicao, cal)
+  if (job.condicao.modo === 'antecipado') return vencimentoCliente(emissao, job.condicao, cal) // P-46
   const regra = regraDoVencimento(job)
   const dataBase = dataBaseDoVencimento({
     base: regra.base,
