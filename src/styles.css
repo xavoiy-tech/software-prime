@@ -1229,12 +1229,6 @@ select.ver-como {
   align-items: flex-start;
   gap: 8px 18px;
 }
-.orc-prazo-tipo {
-  display: grid;
-  justify-items: start;
-  gap: 4px;
-  max-width: 240px;
-}
 .orc-prazo-sugestao,
 .orc-prazo-cliente,
 .orc-prazo-aviso,

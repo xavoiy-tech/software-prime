@@ -60,14 +60,10 @@ export function SecaoServicos() {
         valor={sim}
         aoEscolher={(s) => alterar((e) => responderMesmoServico(e, s))}
       />
-      {sim === null && <p className="nota">Se for um arquivo só, responda Sim.</p>}
 
       {sim !== null && (
         <fieldset className="orc-pergunta" {...registrarCampo({ nome: 'servicos' })}>
-          <legend>
-            {sim ? 'Serviço *' : 'Serviços *'}
-            {!sim && <span className="nota-celula"> · pode marcar mais de um, na ordem em que serão feitos</span>}
-          </legend>
+          <legend>{sim ? 'Serviço *' : 'Serviços *'}</legend>
           <span className="orc-botoes">
             {SERVICOS_DA_TELA.map((s) =>
               sim ? (
@@ -99,14 +95,7 @@ export function SecaoServicos() {
       {sim === false && quantidadeDeBlocos(orc.itens) >= 2 && (
         <>
           <CaixaMarcar
-            rotulo={
-              <span>
-                <b>O cliente vai escolher um desses serviços</b>{' '}
-                <span className="nota-celula">
-                  (orçamento com opções: cada serviço vira uma opção com valor próprio, sem somar)
-                </span>
-              </span>
-            }
+            rotulo={<b>O cliente vai escolher um desses serviços</b>}
             checked={orc.comOpcoes}
             onChange={(ev) => {
               const ligado = ev.target.checked

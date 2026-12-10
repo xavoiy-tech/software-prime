@@ -400,20 +400,18 @@ describe('texto da cotação', () => {
 
   it('prazo do fornecedor em dias úteis (feriado no caminho) e o aviso de prazo não posterior', () => {
     let e = mudarPrazoDoFornecedor(raro(), 0, 0, 5, ctx()).estado
-    // Segunda 21/12 + 5 dias úteis: 22, 23, 24, (25 é feriado), 28, 29.
-    const t = texto(e, '2026-12-21')
-    expect(t?.prazo?.texto).toContain('Fornecedor entrega em 5 dias úteis (se aprovado hoje, 29/12/2026)')
-    expect(t?.prazo?.aviso).toBeNull()
-    e = { ...e, orc: { ...e.orc, prazo: '2026-12-28' } }
-    expect(texto(e, '2026-12-21')?.prazo?.aviso).toBe(
-      'O prazo do orçamento (28/12/2026) não é posterior à entrega do fornecedor.',
+    // Segunda 21/12 + 5 dias úteis: 22, 23, 24, (25 é feriado), 28, 29: o fornecedor entrega em 29/12.
+    expect(texto(e, '2026-12-21')?.avisoDoPrazo).toBeNull()
+    e = { ...e, orc: { ...e.orc, prazo: '2026-12-29' } }
+    expect(texto(e, '2026-12-21')?.avisoDoPrazo).toBe(
+      'O prazo do orçamento (29/12/2026) não é posterior à entrega do fornecedor.',
     )
+    e = { ...e, orc: { ...e.orc, prazo: '2026-12-30' } }
+    expect(texto(e, '2026-12-21')?.avisoDoPrazo).toBeNull()
   })
 
-  it('sem prazo informado: o prazo ao cliente é manual', () => {
-    expect(texto(raro())?.prazo?.texto).toBe(
-      'O prazo ao cliente é definido manualmente, a partir do prazo que o fornecedor informar.',
-    )
+  it('sem prazo informado: nenhum aviso de prazo', () => {
+    expect(texto(raro())?.avisoDoPrazo).toBeNull()
   })
 
   it('interpretação: total dos intérpretes e sem frase de prazo próprio', () => {
@@ -426,7 +424,7 @@ describe('texto da cotação', () => {
       { acrescimoCotacaoPct: 10000 },
       { hoje: '2026-12-14', calendario: criarCalendario() },
     )
-    expect(sem?.prazo).toBeNull()
+    expect(sem?.avisoDoPrazo).toBeNull()
     expect(sem?.totalDosInterpretes).toBeNull()
   })
 })
@@ -455,7 +453,6 @@ describe('extras e apostilamento', () => {
       padrao: 4500,
       valor: null,
       acrescimoEfetivo: 10000,
-      arquivos: 2,
       salvarComoPadrao: null,
     })
     expect(extras[2].subtotal).toBe(1500)

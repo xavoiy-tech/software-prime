@@ -115,7 +115,6 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
   const digitado = fornecedorDigitado(c?.fornecedorNome ?? '', externos, equipe)
   const aviso = avisoDoNome(digitado)
   const moedaDoFornecedor = texto.moedaDoFornecedor
-  const etapa2 = it.dupla?.etapa === 2
   const campoDaFalta = registrarCampo({ nome: 'cotacao', item: n, alvo: k })
 
   return (
@@ -188,7 +187,7 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
       </div>
       {aviso && !interpretacao && <p className="nota">{aviso}</p>}
       {texto.totalDosInterpretes && <p className="nota">{texto.totalDosInterpretes}</p>}
-      {texto.prazo?.aviso && <p className="aviso-texto">{texto.prazo.aviso}</p>}
+      {texto.avisoDoPrazo && <p className="aviso-texto">{texto.avisoDoPrazo}</p>}
       <div className="orc-cotacao-atalhos">
         {texto.mesmaMoeda && !somenteLeitura && (
           <span className="orc-botoes">
@@ -212,12 +211,7 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
       {texto.moedasDiferentes && <p className="aviso-texto">{texto.moedasDiferentes}</p>}
       {!interpretacao && (
         <CaixaMarcar
-          rotulo={
-            <>
-              Valor estimado: o fornecedor confirma o valor final depois
-              {etapa2 && <span className="nota-celula"> (quando receber a tradução intermediária)</span>}
-            </>
-          }
+          rotulo="Valor estimado"
           checked={c?.estimada ?? false}
           onChange={(e) => {
             const marcada = e.target.checked

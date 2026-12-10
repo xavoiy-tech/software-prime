@@ -201,7 +201,6 @@ export function JanelaJobCriado({ job, dados, perfil, aoEncerrar, aoDesfazer, ao
       <div className="ficha-acoes">
         {confirmaCancelar ? (
           <>
-            <span className="nota">O orçamento volta para a lista e o número do job é liberado.</span>
             <Botao variante="perigo" disabled={gravando} onClick={() => void cancelarAprovacao()}>
               Confirmar: cancelar aprovação
             </Botao>

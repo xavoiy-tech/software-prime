@@ -332,10 +332,8 @@ describe('textos da sugestão', () => {
     expect(decomposicaoSugestao({ tipo: 'sem_dados' })).toBe('')
   })
 
-  it('mensagens de manual, falta e sem dados', () => {
-    expect(textoSugestao({ tipo: 'manual_fornecedor' })).toBe(
-      'Prazo definido manualmente: há idioma com tradutor externo. Use o prazo informado pelo fornecedor (com folga para revisão).',
-    )
+  it('mensagens de falta e sem dados; com tradutor externo a tela não diz nada', () => {
+    expect(textoSugestao({ tipo: 'manual_fornecedor' })).toBeNull()
     expect(textoSugestao({ tipo: 'falta_dias_extra', faltam: ['cdt'] })).toBe(
       'Sugestão de prazo: informe quantos dias úteis a mais CDT acrescenta (campo "+ dias úteis" na entrega).',
     )
@@ -484,7 +482,7 @@ describe('fornecedor externo', () => {
   it('5 d.u. com hoje sábado → 14/12/2026', () => {
     const info = infoFornecedor(5, null, SABADO, cal)
     expect(info).toEqual({ dias: 5, data: '2026-12-14', prazoOrcamento: null, prazoNaoPosterior: false })
-    expect(textoInfoFornecedor(info)).toEqual({
+    expect(info && textoInfoFornecedor(info)).toEqual({
       texto:
         'Fornecedor entrega em 5 dias úteis (se aprovado hoje, 14/12/2026). Defina o prazo ao cliente com folga para revisão e possíveis atrasos.',
       aviso: null,
@@ -492,21 +490,18 @@ describe('fornecedor externo', () => {
   })
 
   it('prazo do orçamento igual à entrega → aviso; posterior → sem aviso', () => {
-    expect(textoInfoFornecedor(infoFornecedor(5, '2026-12-14', SABADO, cal)).aviso).toBe(
-      'O prazo do orçamento (14/12/2026) não é posterior à entrega do fornecedor.',
-    )
-    expect(textoInfoFornecedor(infoFornecedor(5, '2026-12-15', SABADO, cal)).aviso).toBeNull()
+    const aviso = (prazo: string) => {
+      const info = infoFornecedor(5, prazo, SABADO, cal)
+      return info ? textoInfoFornecedor(info).aviso : undefined
+    }
+    expect(aviso('2026-12-14')).toBe('O prazo do orçamento (14/12/2026) não é posterior à entrega do fornecedor.')
+    expect(aviso('2026-12-15')).toBeNull()
   })
 
-  it('1 d.u. no singular; sem prazo do fornecedor → frase de prazo manual', () => {
-    expect(textoInfoFornecedor(infoFornecedor(1, null, SABADO, cal)).texto).toContain(
-      'Fornecedor entrega em 1 dia útil',
-    )
+  it('1 d.u. no singular; sem prazo do fornecedor não há informação', () => {
+    const info = infoFornecedor(1, null, SABADO, cal)
+    expect(info && textoInfoFornecedor(info).texto).toContain('Fornecedor entrega em 1 dia útil')
     expect(infoFornecedor(null, '2026-12-15', SABADO, cal)).toBeNull()
-    expect(textoInfoFornecedor(null)).toEqual({
-      texto: 'O prazo ao cliente é definido manualmente, a partir do prazo que o fornecedor informar.',
-      aviso: null,
-    })
   })
 })
 

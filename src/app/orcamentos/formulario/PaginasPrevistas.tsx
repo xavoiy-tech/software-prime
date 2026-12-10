@@ -19,8 +19,7 @@ export function PaginasPrevistas({ n }: { n: number }) {
   return (
     <fieldset className="orc-previstas w">
       <legend>
-        <b>Páginas previstas</b>{' '}
-        <span className="nota">· ainda não recebidas (ex.: assinaturas, notarização, apostila). Entram no valor.</span>
+        <b>Páginas previstas</b>
       </legend>
       {linhasDePaginasPrevistas(it).map((linha, j) => (
         // A linha em branco ainda não tem id: a posição é a chave (os campos são controlados pelo estado).

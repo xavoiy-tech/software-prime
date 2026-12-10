@@ -517,15 +517,6 @@ export function usaArquivosDoAnterior(itens: readonly ItemOrcamento[], n: number
   return it.mesmoArquivoAnterior && podeMesmoArquivo(itens, n)
 }
 
-/** R17: texto da caixa "mesmo arquivo". */
-export function textoDoMesmoArquivo(itens: readonly ItemOrcamento[], n: number): string {
-  const it = itens[n]
-  if (it?.dupla?.etapa === 2) return 'Traduz a tradução intermediária da etapa 1 (mesmos arquivos)'
-  if (it && itens[n - 1]?.servico === 'revisao' && temPar(it.servico) && it.servico !== 'apostilamento')
-    return `Tradução do documento revisado no bloco ${n} (revisão do original)`
-  return 'Mesmo arquivo do bloco anterior'
-}
-
 /**
  * "Revisão do original" (`revOrg` l. 352): o item `n` é Revisão e o seguinte traduz o
  * documento revisado. A T-39 usa para gerar REV ORG.
