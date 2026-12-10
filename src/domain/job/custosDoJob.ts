@@ -105,6 +105,9 @@ export interface CustoNaTela {
 export interface CustoDeServico extends CustoNaTela {
   /** "Intérprete · Nome" ou "Apostilamento · Nome". */
   rotulo: string
+  /** Só "Intérprete", "Apostilamento" ou "Serviço" (a janela do financeiro mostra o fornecedor à parte). */
+  processo: string
+  fornecedorId: string
 }
 
 export interface CustosDoJob {
@@ -164,13 +167,13 @@ export function textoDoCusto(custo: Custo): string {
 
 const removida = (e: Pick<EtapaDaFila, 'removida'>) => e.removida === true
 
-function origemDaEtapa(e: Pick<EtapaDaFila, 'correcao' | 'rodada'>): OrigemEtapa {
+export function origemDaEtapa(e: Pick<EtapaDaFila, 'correcao' | 'rodada'>): OrigemEtapa {
   if (e.correcao) return 'correcao'
   return e.rodada > 1 ? 'rodada' : 'gerada'
 }
 
 /** Páginas de cada documento da parte (só a regra por página usa): a parcial, os arquivos da parte ou todos. */
-function documentosDaParte(
+export function documentosDaParte(
   parte: ParteDaFila,
   arquivos: readonly ArquivoParaDivisao[],
   parciais: readonly ParcialDoItem[],
@@ -183,7 +186,7 @@ function documentosDaParte(
   return ids.map((id) => arquivos.find((a) => a.id === id)?.paginas || 0)
 }
 
-function paraGravado(linha: LinhaDeCusto | undefined): CustoGravado | null {
+export function paraGravado(linha: LinhaDeCusto | undefined): CustoGravado | null {
   if (!linha) return null
   return {
     fornecedorId: linha.fornecedorId,
@@ -303,7 +306,7 @@ export function custosDoJob(e: EntradaDosCustos): CustosDoJob {
  * Provisório (T-85 C): serviço sem etapa (intérprete, apostilamento) só mostra custo depois do "Realizado", com o valor
  * do orçamento (cotação do destino ou do intérprete) como custo calculado.
  */
-function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaFila[]): CustoDeServico[] {
+export function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaFila[]): CustoDeServico[] {
   const prontoMarcado = e.fila.prontoMarcado === true
   const comEtapas = new Set(etapas.flatMap((x) => (x.destinoId ? [x.destinoId] : [])))
   const gravadoDe = (chave: 'destinoId' | 'profissionalId', id: string) => e.gravados.find((g) => g[chave] === id)
@@ -323,6 +326,7 @@ function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaFila[]):
                     fornecedorId: i.pessoaId,
                     valor: i.valor,
                     gravada: gravadoDe('profissionalId', i.id),
+                    processo: 'Intérprete',
                     rotulo: `Intérprete · ${nome(i.pessoaId)}`,
                   },
                 ]
@@ -335,6 +339,7 @@ function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaFila[]):
                 fornecedorId: d.fornecedorId,
                 valor: d.valor,
                 gravada: gravadoDe('destinoId', d.id),
+                processo: item.servico === 'apostilamento' ? 'Apostilamento' : 'Serviço',
                 rotulo: `${item.servico === 'apostilamento' ? 'Apostilamento' : 'Serviço'} · ${nome(d.fornecedorId)}`,
               },
             ]
@@ -346,7 +351,12 @@ function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaFila[]):
         const custo = custoDoRealizado({ ...entrada, gravado })
         if (custo.tipo === 'nao_se_aplica') continue
         const calculado = custoDoRealizado({ ...entrada, gravado: null })
-        linhas.push({ ...paraTela(a.origem, custo, calculado), rotulo: a.rotulo })
+        linhas.push({
+          ...paraTela(a.origem, custo, calculado),
+          rotulo: a.rotulo,
+          processo: a.processo,
+          fornecedorId: a.fornecedorId,
+        })
       }
     }
   }

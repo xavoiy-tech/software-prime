@@ -49,7 +49,7 @@ async function lerCustos(jobId: string): Promise<LinhaDeCusto[]> {
 }
 
 /** Regras de cobrança ativas dos fornecedores, por fornecedor. */
-async function lerRegras(fornecedores: readonly string[]): Promise<Map<string, RegraCobranca[]>> {
+export async function lerRegras(fornecedores: readonly string[]): Promise<Map<string, RegraCobranca[]>> {
   const porFornecedor = new Map<string, RegraCobranca[]>()
   if (fornecedores.length === 0) return porFornecedor
   const { data, error } = await supabase

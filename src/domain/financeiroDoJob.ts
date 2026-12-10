@@ -15,16 +15,20 @@
 
 import { type Custo, type SituacaoDoCusto, situacaoDoCusto } from './custos'
 import { type Calendario, type DataISO, dataEhValida, validarData } from './diasUteis'
-import { type Centavos, lerDecimalBR, ValorInvalido } from './dinheiro'
+import { type Centavos, formatarDecimalBR, lerDecimalBR, ValorInvalido } from './dinheiro'
 import type { Perfil } from './equipe'
 import { calcularValoresDoJob, previsaoParaGravar, vencimentosDasParcelas } from './financeiro'
 import { type PagamentoFornecedor, vencimentoFornecedor } from './pagamentoFornecedor'
 import {
   type BaseVencimento,
   baseDoVencimento,
+  type CondicaoDasParcelas,
+  lerParcelas,
   type NotaDaParcela,
   type Parcela,
   type ParcelaNoResumo,
+  parcelasEfetivas,
+  podeTerParcelas,
   type RegraDoVencimento,
   resumoDasParcelas,
 } from './parcelas'
@@ -188,6 +192,13 @@ export function linhasDeCusto(trabalhos: readonly TrabalhoComCusto[], cal: Calen
   })
 }
 
+export const ROTULO_DA_SITUACAO_DO_CUSTO: Record<SituacaoDoCusto, string> = {
+  'em produção': 'Em produção',
+  'a informar': 'A informar',
+  'a pagar': 'A pagar',
+  pago: 'Pago',
+}
+
 /** Os valores das linhas, na forma que `valoresDoJob` pede. */
 export function custosDasLinhas(linhas: readonly LinhaDeCusto[]): (Centavos | null)[] {
   return linhas.map((l) => l.valor)
@@ -196,22 +207,55 @@ export function custosDasLinhas(linhas: readonly LinhaDeCusto[]): (Centavos | nu
 // ---------------------------------------------------------------------------
 // Faturamento: nota individual ou cliente mensal
 
+export type ModoDaCondicao = 'antecipado' | 'nota' | 'mensal'
+
 /**
- * D1, provisório (R5): `jobs.faturamento_mensal` nulo segue a condição do cliente; verdadeiro entra na nota do mês;
- * falso é nota individual.
+ * D1, provisório (R5, P-30): `jobs.faturamento_mensal` nulo segue a condição do cliente; verdadeiro entra na nota do
+ * mês; falso é nota individual. Cliente que paga antes não entra na nota do mês, qualquer que seja a marca (espelho de
+ * `job_modo_cobranca` no banco, que recusa gravar "mensal" para ele: revisão da T-88 B, item 3).
  */
-export function faturamentoMensalEfetivo(
-  modoDaCondicao: 'antecipado' | 'nota' | 'mensal',
-  faturamentoMensal: boolean | null,
-): boolean {
+export function faturamentoMensalEfetivo(modoDaCondicao: ModoDaCondicao, faturamentoMensal: boolean | null): boolean {
+  if (modoDaCondicao === 'antecipado') return false
   return faturamentoMensal ?? modoDaCondicao === 'mensal'
 }
 
-export function textoDoFaturamento(
-  modoDaCondicao: 'antecipado' | 'nota' | 'mensal',
-  faturamentoMensal: boolean | null,
-): string {
+export function textoDoFaturamento(modoDaCondicao: ModoDaCondicao, faturamentoMensal: boolean | null): string {
   return faturamentoMensalEfetivo(modoDaCondicao, faturamentoMensal) ? 'Cliente mensal' : 'Nota individual'
+}
+
+/** "Nota individual / Cliente mensal" só se escolhe quando o cliente não paga antes (revisão da T-88 A, item 4). */
+export function podeEscolherFaturamento(modoDaCondicao: ModoDaCondicao): boolean {
+  return modoDaCondicao !== 'antecipado'
+}
+
+/**
+ * O que gravar em `jobs.faturamento_mensal` depois da escolha na tela. Escolher o que já vale (a condição do cliente,
+ * ou a marca atual) não grava marca nova: o job continua seguindo o cliente (D1).
+ */
+export function faturamentoParaGravar(
+  marcaAtual: boolean | null,
+  escolheuMensal: boolean,
+  modoDaCondicao: ModoDaCondicao,
+): boolean | null {
+  if (!podeEscolherFaturamento(modoDaCondicao)) return marcaAtual
+  return escolheuMensal === faturamentoMensalEfetivo(modoDaCondicao, marcaAtual) ? marcaAtual : escolheuMensal
+}
+
+export type PassoDoSalvar = 'financeiro' | 'cobranca'
+
+/**
+ * Ordem das duas gravações da janela (revisão da T-88 B, item 2). Indo para "Cliente mensal", as parcelas ajustadas
+ * têm de sair antes (o banco recusa o modo mensal com parcelas gravadas): cobrança primeiro. Nos outros casos, o
+ * financeiro vai primeiro (o banco recusa parcelas enquanto o job ainda é mensal).
+ */
+export function ordemDosSalvamentos({
+  mensalAntes,
+  mensalDepois,
+}: {
+  mensalAntes: boolean
+  mensalDepois: boolean
+}): readonly [PassoDoSalvar, PassoDoSalvar] {
+  return !mensalAntes && mensalDepois ? ['cobranca', 'financeiro'] : ['financeiro', 'cobranca']
 }
 
 // ---------------------------------------------------------------------------
@@ -282,6 +326,73 @@ export function dadosParaGravar(entrada: EntradaParaGravar): LeituraDosDados {
   }
 }
 
+/** O que o job tem gravado hoje, na forma que `salvar_financeiro_job` recebe (para saber se a janela mudou algo). */
+export function dadosAtuaisDoJob(job: {
+  impostoPct: number | null
+  previsaoManual: DataISO | null
+  pedidoCompra: string | null
+  faturamentoMensal: boolean | null
+  obsFaturamento: string | null
+  comprovantePath: string | null
+}): DadosParaGravar {
+  return {
+    impostoPct: job.impostoPct,
+    previsaoRecebimento: job.previsaoManual,
+    pedidoCompra: ounulo(job.pedidoCompra),
+    faturamentoMensal: job.faturamentoMensal,
+    obsFaturamento: ounulo(job.obsFaturamento),
+    comprovantePath: ounulo(job.comprovantePath),
+  }
+}
+
+/** Os dois conjuntos são iguais: a janela não mudou nada do financeiro e não precisa chamar o banco. */
+export function dadosIguais(a: DadosParaGravar, b: DadosParaGravar): boolean {
+  return (
+    a.impostoPct === b.impostoPct &&
+    a.previsaoRecebimento === b.previsaoRecebimento &&
+    a.pedidoCompra === b.pedidoCompra &&
+    a.faturamentoMensal === b.faturamentoMensal &&
+    a.obsFaturamento === b.obsFaturamento &&
+    a.comprovantePath === b.comprovantePath
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Comprovante de pagamento do cliente (R6, P-26)
+
+export const LIMITE_DO_COMPROVANTE = 10 * 1024 * 1024
+export const MSG_COMPROVANTE = {
+  tipo: 'O comprovante precisa ser um PDF ou uma imagem (PNG ou JPEG).',
+  tamanho: 'O comprovante precisa ter no máximo 10 MB.',
+} as const
+
+type ExtensaoDoComprovante = 'pdf' | 'png' | 'jpg'
+
+/** Tipo do arquivo pelo tipo informado e, na falta dele, pela extensão do nome; nulo = não serve. */
+export function extensaoDoComprovante(arquivo: { name: string; type: string }): ExtensaoDoComprovante | null {
+  if (arquivo.type === 'application/pdf') return 'pdf'
+  if (arquivo.type === 'image/png') return 'png'
+  if (arquivo.type === 'image/jpeg') return 'jpg'
+  if (arquivo.type !== '') return null
+  const nome = arquivo.name.toLowerCase()
+  if (nome.endsWith('.pdf')) return 'pdf'
+  if (nome.endsWith('.png')) return 'png'
+  if (nome.endsWith('.jpg') || nome.endsWith('.jpeg')) return 'jpg'
+  return null
+}
+
+/** Só PDF, PNG ou JPEG, até 10 MB (o bucket confere de novo). Devolve a frase do problema, ou `null`. */
+export function validarComprovante(arquivo: { name: string; type: string; size: number }): string | null {
+  if (extensaoDoComprovante(arquivo) === null) return MSG_COMPROVANTE.tipo
+  if (arquivo.size > LIMITE_DO_COMPROVANTE) return MSG_COMPROVANTE.tamanho
+  return null
+}
+
+/** Chave do comprovante no bucket `comprovantes-recebimento` (`AAAA/<código>.<ext>`), no formato que o banco aceita. */
+export function chaveDoComprovante(hoje: DataISO, codigo: string, extensao: ExtensaoDoComprovante): string {
+  return `${hoje.slice(0, 4)}/${codigo}.${extensao}`
+}
+
 // ---------------------------------------------------------------------------
 // Cobrança: base do vencimento e parcelas (R13)
 
@@ -307,6 +418,78 @@ export function opcoesDaBase(doCliente: BaseVencimento | null): { valor: BaseVen
     { valor: 'entrega', rotulo: ROTULO_DA_BASE.entrega },
     { valor: 'nota', rotulo: ROTULO_DA_BASE.nota },
   ]
+}
+
+/** Uma linha da tabela de parcelas como a pessoa a vê e digita. */
+export interface LinhaDeParcelaDigitada {
+  diasTexto: string
+  valorTexto: string
+}
+
+export function linhasDigitadasDasParcelas(parcelas: readonly Parcela[]): LinhaDeParcelaDigitada[] {
+  return parcelas.map((p) => ({ diasTexto: String(p.dias), valorTexto: formatarDecimalBR(p.valor, 2) }))
+}
+
+export interface EntradaDaCobranca {
+  /** Base gravada no job (nulo = segue o cliente) e a escolhida na janela. */
+  baseDoJob: BaseVencimento | null
+  baseEscolhida: BaseVencimento | null
+  /** As linhas da tabela como estão digitadas. */
+  linhas: readonly LinhaDeParcelaDigitada[]
+  /** "Voltar ao padrão da condição": ignora as linhas e vale o padrão (P-05). */
+  noPadrao: boolean
+  /** Parcelas gravadas no job (vigentes); nulo ou vazio = valem as da condição. */
+  parcelasGravadas: readonly Parcela[] | null
+  total: Centavos
+  /** A condição como vale AGORA na janela (com o "Nota individual / Cliente mensal" escolhido). */
+  condicao: CondicaoDasParcelas
+}
+
+export type CobrancaParaGravar =
+  | {
+      ok: true
+      /** A cobrança é diferente da gravada: só então `salvar_cobranca_job` é chamada. */
+      mudou: boolean
+      base: BaseVencimento | null
+      /** O que `salvar_cobranca_job` recebe; vazio = o padrão da condição. */
+      parcelas: Parcela[]
+      /** Há parcelas gravadas que a escolha da janela desfaz (o job deixou de poder ter parcelas). */
+      desfazAjustadas: boolean
+    }
+  | { ok: false; mensagens: string[] }
+
+function mesmasParcelas(a: readonly Parcela[], b: readonly Parcela[]): boolean {
+  return a.length === b.length && a.every((p, i) => p.dias === b[i].dias && p.valor === b[i].valor)
+}
+
+/**
+ * R13. O que a janela grava na cobrança (base e parcelas), conferido como o banco confere (`lerParcelas`).
+ * - Job que não pode ter parcelas (cliente mensal, antecipado, pessoa física, sem valor): parcelas gravadas saem.
+ * - Linhas iguais às que já valem (as gravadas, ou as da condição quando não há gravadas) não gravam nada: a cobrança
+ *   não é congelada à toa.
+ * - "Voltar ao padrão" (ou lista vazia) manda lista vazia: o banco volta às parcelas da condição.
+ */
+export function cobrancaParaGravar(e: EntradaDaCobranca): CobrancaParaGravar {
+  const gravadas = [...(e.parcelasGravadas ?? [])].sort((a, b) => a.numero - b.numero)
+  let parcelas: Parcela[]
+  let desfazAjustadas = false
+  const pode = podeTerParcelas({
+    modo: e.condicao.modo,
+    totalCentavos: e.total,
+    clientePessoaFisica: e.condicao.clientePessoaFisica,
+  })
+  if (!pode) {
+    parcelas = []
+    desfazAjustadas = gravadas.length > 0
+  } else {
+    const lido = lerParcelas(e.noPadrao ? [] : e.linhas, e.total, e.condicao)
+    if (!lido.ok) return lido
+    if (lido.padrao) parcelas = []
+    else if (mesmasParcelas(lido.parcelas, parcelasEfetivas(gravadas, e.total, e.condicao))) parcelas = gravadas
+    else parcelas = lido.parcelas
+  }
+  const mudou = e.baseEscolhida !== e.baseDoJob || !mesmasParcelas(parcelas, gravadas)
+  return { ok: true, mudou, base: e.baseEscolhida, parcelas, desfazAjustadas }
 }
 
 /** Nota em vigor do job, com o que a tabela de parcelas precisa: nota única tem `parcelaNumero` nulo. */
