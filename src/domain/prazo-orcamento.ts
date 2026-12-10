@@ -310,11 +310,14 @@ export function decomposicaoSugestao(s: SugestaoPrazo): string {
     .join(' · ')
 }
 
-/** Frase da sugestão para a tela (protótipo sugPzHtml). */
-export function textoSugestao(s: SugestaoPrazo): string {
+/**
+ * Frase da sugestão para a tela (protótipo sugPzHtml). Nula quando não há o que dizer: com tradutor externo o prazo
+ * é digitado e a tela não explica (T-137).
+ */
+export function textoSugestao(s: SugestaoPrazo): string | null {
   switch (s.tipo) {
     case 'manual_fornecedor':
-      return 'Prazo definido manualmente: há idioma com tradutor externo. Use o prazo informado pelo fornecedor (com folga para revisão).'
+      return null
     case 'falta_dias_extra':
       return `Sugestão de prazo: informe quantos dias úteis a mais ${juntarComE(
         s.faltam.map((f) => NOME_EXTRA_NA_FALTA[f]),
@@ -472,13 +475,7 @@ export function infoFornecedor(
 }
 
 /** Frase do fornecedor e, separado, o aviso quando o prazo do orçamento não é posterior (protótipo cotPz). */
-export function textoInfoFornecedor(info: InfoFornecedor | null): { texto: string; aviso: string | null } {
-  if (!info) {
-    return {
-      texto: 'O prazo ao cliente é definido manualmente, a partir do prazo que o fornecedor informar.',
-      aviso: null,
-    }
-  }
+export function textoInfoFornecedor(info: InfoFornecedor): { texto: string; aviso: string | null } {
   return {
     texto: `Fornecedor entrega em ${rotuloDiasUteis(info.dias)} (se aprovado hoje, ${formatarData(
       info.data,

@@ -450,11 +450,7 @@ export function CamposDaLegenda({ n }: { n: number }) {
   return (
     <>
       <CaixaMarcar
-        rotulo={
-          <>
-            Com legendagem <span className="nota-celula">(áudio/vídeo)</span>
-          </>
-        }
+        rotulo="Com legendagem"
         checked={it.legenda}
         onChange={(e) => alterarItem(n, { legenda: e.target.checked })}
       />

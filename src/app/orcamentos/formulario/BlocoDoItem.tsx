@@ -6,13 +6,11 @@ import {
   fazerDiretoNoFormulario,
   igualarAOpcao1,
   marcarMesmoArquivo,
-  opcoesEspelhadas,
   podeAdicionarParte,
   removerBloco,
-  textoDoEspelho,
   trocarTipoDoVideo,
 } from '@/domain/orcamento/formulario'
-import { opcoesAtivas, podeMesmoArquivo, rotuloDoBloco, textoDoMesmoArquivo } from '@/domain/orcamento/item'
+import { opcoesAtivas, podeMesmoArquivo, rotuloDoBloco } from '@/domain/orcamento/item'
 import { itemAceitaPaginasPrevistas } from '@/domain/orcamento/previa'
 import { type GrupoDoItem, gruposVisiveisDoItem } from '@/domain/orcamento/revelacao'
 import {
@@ -37,7 +35,6 @@ export function BlocoDoItem({ n }: { n: number }) {
   const it = orc.itens[n]
   if (!it) return null
   const itens = calculo.itens
-  const espelhada = n > 0 && opcoesEspelhadas(orc)
   const comOpcoes = opcoesAtivas(orc.comOpcoes, orc.itens)
   const grupos = gruposVisiveisDoItem(orc, n, cadastros.catalogo, { mostrarTudo: somenteLeitura })
   const mesmo = podeMesmoArquivo(itens, n)
@@ -94,19 +91,16 @@ export function BlocoDoItem({ n }: { n: number }) {
 
   return (
     <section className={mesmo && it.mesmoArquivoAnterior ? 'orc-bloco ligado' : 'orc-bloco'}>
-      {mesmo &&
-        (it.dupla?.etapa === 2 ? (
-          <p className="nota">{textoDoMesmoArquivo(itens, n)}</p>
-        ) : (
-          <CaixaMarcar
-            rotulo={textoDoMesmoArquivo(itens, n)}
-            checked={it.mesmoArquivoAnterior}
-            onChange={(e) => {
-              const marcado = e.target.checked
-              alterar((x) => marcarMesmoArquivo(x, n, marcado))
-            }}
-          />
-        ))}
+      {mesmo && it.dupla?.etapa !== 2 && (
+        <CaixaMarcar
+          rotulo="Mesmo arquivo do bloco anterior"
+          checked={it.mesmoArquivoAnterior}
+          onChange={(e) => {
+            const marcado = e.target.checked
+            alterar((x) => marcarMesmoArquivo(x, n, marcado))
+          }}
+        />
+      )}
       <header className="orc-bloco-topo">
         <h3>{rotuloDoBloco(itens, n, orc.comOpcoes)}</h3>
         {ehVideo && (
@@ -161,7 +155,6 @@ export function BlocoDoItem({ n }: { n: number }) {
           ×
         </Botao>
       </header>
-      {espelhada && <p className="nota">{textoDoEspelho(it, cadastros.catalogo)}</p>}
       <div className="orc-grade">{grupos.map(campo)}</div>
     </section>
   )

@@ -140,11 +140,6 @@ export function CaixaDeArquivos({
           if (!editando) colar(texto)
         }}
       />
-      <p className="nota">
-        {video ? 'Opcional: com os arquivos, a duração é lida sozinha. ' : ''}
-        Selecione os arquivos ou a pasta, arraste-os para esta caixa ou cole os nomes, um por linha ou separados por
-        ponto e vírgula.
-      </p>
       <div className="orc-botoes">
         <Botao tamanho="pequeno" disabled={ocupado} onClick={() => arquivosRef.current?.click()}>
           Selecionar arquivos

@@ -337,9 +337,10 @@ describe('sugestão da tela (R3)', () => {
     expect(situacaoDoPrazo(estado([item]).orc, ctx).textoSugestao).toContain('informe quantos dias úteis a mais CDT')
   })
 
-  it('com tradutor externo: prazo definido manualmente', () => {
+  it('com tradutor externo: a sugestão é manual e a tela não mostra frase', () => {
     const s = situacaoDoPrazo(estado([japones('a', null)]).orc, ctx)
-    expect(s.textoSugestao).toContain('Prazo definido manualmente: há idioma com tradutor externo')
+    expect(s.sugestao.tipo).toBe('manual_fornecedor')
+    expect(s.textoSugestao).toBeNull()
   })
 
   it('usa os mesmos itens da janela (um por item gravável)', () => {
@@ -537,7 +538,7 @@ describe('fornecedor externo (R8, R13)', () => {
       'Fornecedor entrega em 5 dias úteis (se aprovado hoje, 14/12/2026). Defina o prazo ao cliente com folga para revisão e possíveis atrasos.',
     )
     expect(linha.aviso).toBe('O prazo do orçamento (14/12/2026) não é posterior à entrega do fornecedor.')
-    expect(linha).toMatchObject({ idiomaOrigem: 'ja', idiomaDestino: 'pt', comPrazo: true })
+    expect(linha).toMatchObject({ idiomaOrigem: 'ja', idiomaDestino: 'pt' })
     const depois = digitarDataDoPrazo(base, '2026-12-15', ctx).estado
     expect(situacaoDoPrazo(depois.orc, ctx).fornecedores[0].aviso).toBeNull()
   })
@@ -547,19 +548,14 @@ describe('fornecedor externo (R8, R13)', () => {
     expect(situacaoDoPrazo(e.orc, ctx).fornecedores[0].texto).toContain('Fornecedor entrega em 1 dia útil (')
   })
 
-  it('sem prazo do fornecedor: frase de prazo manual uma vez só, mesmo com dois destinos', () => {
+  it('sem prazo do fornecedor: nenhuma linha de fornecedor, mesmo com dois destinos', () => {
     const a = japones('a', null)
     const dois = {
       ...a,
       destinos: [a.destinos[0], { ...a.destinos[0], id: 'a-d2', idioma: 'es' }],
     }
     const e = estado([dois, japones('b', null)])
-    const { fornecedores } = situacaoDoPrazo(e.orc, ctx)
-    expect(fornecedores).toHaveLength(1)
-    expect(fornecedores[0].comPrazo).toBe(false)
-    expect(fornecedores[0].texto).toBe(
-      'O prazo ao cliente é definido manualmente, a partir do prazo que o fornecedor informar.',
-    )
+    expect(situacaoDoPrazo(e.orc, ctx).fornecedores).toEqual([])
   })
 
   it('destino externo em Interpretação não conta', () => {

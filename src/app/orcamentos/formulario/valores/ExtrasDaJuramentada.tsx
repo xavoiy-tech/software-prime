@@ -58,11 +58,6 @@ function LinhaDoExtra({ n, extra }: { n: number; extra: ExtraDaTela }) {
       {porArquivo && extra.valor === null && extra.padrao !== null && (
         <p className="nota">Sem valor digitado, vale o padrão do cartório: {formatarDinheiro(extra.padrao, moeda)}.</p>
       )}
-      {porArquivo && extra.arquivos !== null && (
-        <p className="nota">
-          {extra.arquivos} arquivo{extra.arquivos === 1 ? '' : 's'} × valor por arquivo, com o acréscimo.
-        </p>
-      )}
     </div>
   )
 }

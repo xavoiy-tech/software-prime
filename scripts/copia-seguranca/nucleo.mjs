@@ -9,7 +9,7 @@ export const FUSO = 'America/Sao_Paulo'
 
 /** Projetos conhecidos (PROJECT.md, Ambientes). A ref não é segredo. */
 export const REF_PRODUCAO = 'vuufhfsmxezfysqrhbiw'
-export const REF_HOMOLOGACAO = 'bmxhkptivwrtmfisieyi'
+export const REF_HOMOLOGACAO = 'yunoqldzhsbqcoqgvmji'
 export const ORIGENS = { producao: REF_PRODUCAO, homologacao: REF_HOMOLOGACAO }
 export const NOME_DA_ORIGEM = { producao: 'Produção', homologacao: 'Homologação' }
 

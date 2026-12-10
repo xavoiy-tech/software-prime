@@ -212,7 +212,7 @@ describe('endereço do banco', () => {
     expect(direto.ref).toBe(REF_PRODUCAO)
     expect(direto.ambiente).toMatchObject({ PGUSER: 'postgres', PGPASSWORD: 'x@y', PGSSLMODE: 'require' })
     const pooler = lerEnderecoDoBanco(
-      `postgres://postgres.${REF_HOMOLOGACAO}:abc@aws-0-us-west-2.pooler.supabase.com:6543/postgres`,
+      `postgres://postgres.${REF_HOMOLOGACAO}:abc@aws-0-us-east-1.pooler.supabase.com:6543/postgres`,
       'V',
     )
     expect(pooler.ref).toBe(REF_HOMOLOGACAO)

@@ -89,6 +89,7 @@ import {
 import { type CatalogoIdiomas, nomeDoIdioma } from '@/domain/orcamento/item'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
+import { type LeitorDoJob, lerDisponiveis, registrarDisponiveis } from '@/lib/disponiveis'
 import { useCapacidades, useFuncoes, usePessoas, useTiposEtapa } from '@/lib/equipe'
 import { useExternos } from '@/lib/externos'
 import { useCalendario } from '@/lib/feriados'
@@ -199,6 +200,7 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
       job={j}
       fila={fila}
       desatualizado={job.isError || outras.some((c) => c.isError)}
+      lerFila={filaDe}
       lerAlocacao={(lido) =>
         jobDaAlocacao({
           fila: filaDe(lido),
@@ -240,6 +242,8 @@ interface ConteudoProps {
   desatualizado: boolean
   /** Lido ao abrir e depois de gravar: atualizações do banco não apagam o que está sendo digitado. */
   lerAlocacao: (lido: JobDoResumo) => ReturnType<typeof jobDaAlocacao>
+  /** O job no formato da fila, para o aviso "disponível para você" (T-80). */
+  lerFila: (lido: JobDoResumo) => JobParaFila
   blocos: ReturnType<typeof blocosDoResumo>
   clienteNome: string
   solicitante: string | null
@@ -279,6 +283,7 @@ function Conteudo({
   fila,
   desatualizado,
   lerAlocacao,
+  lerFila,
   blocos,
   clienteNome,
   solicitante,
@@ -583,52 +588,64 @@ function Conteudo({
       let releitura: Releitura | null = null
       let gravou = false
       let saida: string | null = null
-      for (const [i, passo] of passos.entries()) {
-        const restantes = passos.slice(i)
-        const parar = (p: Parada) => {
-          setErro(avisoDaParada(p, saida, restantes))
-          atualizarTelas()
-        }
-        try {
-          // Relê o que este Salvar acabou de gravar; a saída do stand by sempre calcula sobre o gravado agora.
-          if (gravou || (passo.tipo === 'sair' && !releitura)) {
-            releitura = await reler()
-            gravou = false
-            const aviso = pararPeloStandBy(releitura.standBy, restantes)
-            if (aviso) return parar({ aviso, standByDescartado: true })
-          }
-          if (passo.tipo === 'alocacao') await salvarAlocacao(job.job.id, mudancas)
-          if (passo.tipo === 'conclusoes') {
-            const p = await enviarConclusoes(naTela, releitura?.foto ?? foto, passo.acoes)
-            if (p) return parar(p)
-          }
-          if (passo.tipo === 'sair' && releitura && cal && periodoId) {
-            const { lido } = releitura
-            const periodo = lido.periodosDeStandBy.find((p) => p.id === periodoId)
-            if (!periodo) throw new Error(MSG_RELEITURA)
-            const dia = hoje()
-            const plano = planoDeSaida({
-              inicio: periodo.inicio,
-              prorrogados: periodo.diasUteisProrrogados,
-              hoje: dia,
-              cal,
-              prazo: lido.job.prazo,
-              prazoCliente: lido.prazoCliente,
-              partes: lido.partesParaStandBy,
-            })
-            saida = mensagemDaSaida(await sairStandBy(periodoId, dia, plano))
-            mudarStandBy(STANDBY_ENCERRADO)
-          }
-          if (passo.tipo === 'entrar') await entrarStandBy(job.job.id, motivo, null)
-          if (passo.tipo === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
-          gravou = true
-        } catch (e) {
-          // Com o stand by já encerrado, o erro sozinho esconderia isso.
-          if (!saida || !(e instanceof Error)) throw e
-          throw new Error(avisoDaParada({ aviso: e.message, standByDescartado: false }, saida, restantes))
-        }
+      // Aviso "disponível para você" (T-80): o "antes" é lido do banco agora, e o aviso sai mesmo que o Salvar pare
+      // no meio (o que foi gravado conta). Entrar em stand by não libera nada. Falha ao avisar não atrapalha (R8).
+      const jobId = job.job.id
+      const ler: LeitorDoJob = async () => {
+        const lido = await lerJob(jobId)
+        return lido ? lerFila(lido) : null
       }
-      // Ponto único depois do sucesso: a T-80 liga aqui o aviso de "disponível".
+      const libera = passos.some((p) => p.tipo === 'alocacao' || p.tipo === 'conclusoes' || p.tipo === 'sair')
+      const antes = libera ? await lerDisponiveis(ler) : null
+      try {
+        for (const [i, passo] of passos.entries()) {
+          const restantes = passos.slice(i)
+          const parar = (p: Parada) => {
+            setErro(avisoDaParada(p, saida, restantes))
+            atualizarTelas()
+          }
+          try {
+            // Relê o que este Salvar acabou de gravar; a saída do stand by sempre calcula sobre o gravado agora.
+            if (gravou || (passo.tipo === 'sair' && !releitura)) {
+              releitura = await reler()
+              gravou = false
+              const aviso = pararPeloStandBy(releitura.standBy, restantes)
+              if (aviso) return parar({ aviso, standByDescartado: true })
+            }
+            if (passo.tipo === 'alocacao') await salvarAlocacao(job.job.id, mudancas)
+            if (passo.tipo === 'conclusoes') {
+              const p = await enviarConclusoes(naTela, releitura?.foto ?? foto, passo.acoes)
+              if (p) return parar(p)
+            }
+            if (passo.tipo === 'sair' && releitura && cal && periodoId) {
+              const { lido } = releitura
+              const periodo = lido.periodosDeStandBy.find((p) => p.id === periodoId)
+              if (!periodo) throw new Error(MSG_RELEITURA)
+              const dia = hoje()
+              const plano = planoDeSaida({
+                inicio: periodo.inicio,
+                prorrogados: periodo.diasUteisProrrogados,
+                hoje: dia,
+                cal,
+                prazo: lido.job.prazo,
+                prazoCliente: lido.prazoCliente,
+                partes: lido.partesParaStandBy,
+              })
+              saida = mensagemDaSaida(await sairStandBy(periodoId, dia, plano))
+              mudarStandBy(STANDBY_ENCERRADO)
+            }
+            if (passo.tipo === 'entrar') await entrarStandBy(job.job.id, motivo, null)
+            if (passo.tipo === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
+            gravou = true
+          } catch (e) {
+            // Com o stand by já encerrado, o erro sozinho esconderia isso.
+            if (!saida || !(e instanceof Error)) throw e
+            throw new Error(avisoDaParada({ aviso: e.message, standByDescartado: false }, saida, restantes))
+          }
+        }
+      } finally {
+        if (libera) void registrarDisponiveis({ jobId, antes, ler, quemAgiu: pessoa?.id ?? null })
+      }
       atualizarTelas()
       avisar(saida ?? MSG_ALOCACAO_SALVA)
       aoFechar()

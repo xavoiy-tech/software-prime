@@ -38,7 +38,6 @@ import {
   removerBloco,
   responderMesmoServico,
   textoDaDuracao,
-  textoDoEspelho,
   trocarTipoDoVideo,
 } from './formulario'
 import { type ItemGravavel, novoItemGravavel, novoOrcamento } from './gravacao'
@@ -343,9 +342,6 @@ describe('opções (R14)', () => {
     expect(b.arquivos[0].id).toBe('b-arq-1')
     expect(b.arquivos[1].id).not.toBe('arq-2')
     expect(b.formatacao).toBeNull()
-    expect(textoDoEspelho(b, ctx.catalogo)).toBe(
-      'Mesmos arquivos, idiomas e palavras da opção 1 · 2 arquivo(s) · Inglês → Português · 1.234 palavras',
-    )
   })
   it('"Igualar à opção 1" copia formatação e quantidades, com ids novos', () => {
     const ctx = contexto()

@@ -496,8 +496,8 @@ export interface TextoDaCotacao {
   moedasDiferentes: string | null
   /** "N intérpretes · total dos intérpretes: R$ x". */
   totalDosInterpretes: string | null
-  /** A frase da entrega do fornecedor e o aviso quando o prazo do orçamento não é posterior. */
-  prazo: { texto: string; aviso: string | null } | null
+  /** O aviso quando o prazo do orçamento não é posterior à entrega do fornecedor. */
+  avisoDoPrazo: string | null
   /** O valor ao cliente (centavos, na moeda do orçamento) para o campo. */
   valorAoCliente: Centavos | null
   /** O acréscimo que vale (digitado ou o padrão). */
@@ -509,7 +509,7 @@ export interface TextoDaCotacao {
 
 /**
  * V9–V12: as frases e os valores da cotação do destino `k`. O valor ao cliente vem do cálculo; "nosso valor em
- * cima" só existe na mesma moeda (nunca se misturam moedas). A frase do prazo usa dias úteis (T-37).
+ * cima" só existe na mesma moeda (nunca se misturam moedas). O aviso do prazo usa dias úteis (T-37).
  */
 export function textoDaCotacao(
   estado: EstadoDoFormulario,
@@ -540,7 +540,7 @@ export function textoDaCotacao(
       interpretacao && c
         ? `${c.interpretes.length} intérprete${c.interpretes.length === 1 ? '' : 's'} · total dos intérpretes: ${fornecedor === null ? '—' : dinheiro(fornecedor, moedaDoFornecedor)}`
         : null,
-    prazo: interpretacao ? null : textoInfoFornecedor(info),
+    avisoDoPrazo: info ? textoInfoFornecedor(info).aviso : null,
     valorAoCliente: aoCliente,
     acrescimoEfetivo: c?.acrescimoPct ?? parametros.acrescimoCotacaoPct,
     moedaDoFornecedor,
@@ -584,8 +584,6 @@ export interface ExtraDaTela {
   /** Só apostila e reconhecimento: acréscimo digitado e o que vale. */
   acrescimo: number | null
   acrescimoEfetivo: number | null
-  /** Arquivos que multiplicam o valor por arquivo. */
-  arquivos: number | null
   subtotal: Centavos
   /** "Salvar como padrão": o valor digitado que pode virar o padrão do cartório. */
   salvarComoPadrao: Centavos | null
@@ -602,11 +600,10 @@ export function extrasDoItem(
   const it = estado.orc.itens[n]
   const dominio = calculo.itens[n]
   if (!it || !dominio || it.servico !== 'juramentada' || ehOrigemExtra(calculo.itens, n)) return []
-  const arquivos = arquivosEfetivos(calculo.itens)[n] ?? 0
   const sub = (tipo: TipoDeLinha) => acharLinha(calculo, n, tipo, null)?.centavos ?? 0
   const x = it.extras
   const lista: ExtraDaTela[] = []
-  const vazio = { padrao: null, acrescimo: null, acrescimoEfetivo: null, arquivos: null, salvarComoPadrao: null }
+  const vazio = { padrao: null, acrescimo: null, acrescimoEfetivo: null, salvarComoPadrao: null }
   if (x.cdt)
     lista.push({
       ...vazio,
@@ -626,7 +623,6 @@ export function extrasDoItem(
       padrao,
       acrescimo: e.acrescimoPct,
       acrescimoEfetivo: e.acrescimoPct ?? padroes.acrescimoPct,
-      arquivos,
       subtotal: sub(tipo),
       salvarComoPadrao: podeSalvarPadrao(estado.orc.moeda, e.valorUnitario, padrao) ? e.valorUnitario : null,
       falta: tipo,

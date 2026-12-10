@@ -29,7 +29,7 @@ let usuariosAuth = []
 let auditoriaAntes = null
 
 const mensagemRede = (e) =>
-  `A homologação não respondeu (${e}). O projeto pode estar pausado: abra o painel do Supabase (projeto "xavoiy-tech prime") e reative.`
+  `A homologação não respondeu (${e}). O projeto pode estar pausado: abra o painel do Supabase (projeto "prime-testes") e reative.`
 
 beforeAll(async () => {
   if (!ambiente.ok) throw new Error(ambiente.motivo)

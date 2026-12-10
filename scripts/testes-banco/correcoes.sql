@@ -1,7 +1,7 @@
 -- Teste de comportamento das correções (T-76: criar_rodada_de_correcao, pedir_correcao_ao_tradutor e
 -- desfazer_correcao; T-81: devolver_para_edt) contra a HOMOLOGAÇÃO. Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/correcoes.sql
+--   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/correcoes.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar), um cliente e um executor externo da homologação (npm run
 -- dados-teste). Se algo estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo".

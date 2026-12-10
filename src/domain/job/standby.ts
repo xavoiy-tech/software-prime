@@ -292,19 +292,78 @@ export interface LinhaDoHistoricoDePrazo {
   situacao: 'pendente' | 'autorizado' | 'recusado' | 'aplicado'
   /** Instante em que a linha foi gravada; vira data no fuso de São Paulo. */
   solicitadoEm: string
+  /** T-74: qual prazo mudou. Ausente = prazo de entrega (as linhas da T-73). */
+  campo?: 'entrega' | 'cliente'
+  /** T-74. Ausente = não importa para o texto. */
+  origem?: 'manual' | 'standby' | 'pedido'
+  /** T-74: nome de quem fez a mudança ou o pedido. */
+  solicitadoPorNome?: string | null
+  /** T-74: nome de quem respondeu (autorizou, recusou ou cancelou o pedido). */
+  respondidoPorNome?: string | null
+  /** T-74: instante da resposta. */
+  respondidoEm?: string | null
+  /** T-74: motivo da recusa (opcional) ou o texto fixo do cancelamento. */
+  motivoResposta?: string | null
+}
+
+/** Texto gravado em `motivo_resposta` quando quem pediu cancela o próprio pedido (T-74, D5). */
+export const MOTIVO_DO_CANCELAMENTO = 'Pedido cancelado por quem pediu.'
+
+/** Começo do motivo gravado nas duas linhas do registro de uma prorrogação (T-74, R5 e R8). */
+export const PREFIXO_DA_PRORROGACAO = 'prorrogado em '
+
+/** O motivo da prorrogação de 1 dia útil, literal para o banco (PR B): sem "(s)" nem "(eis)". */
+export const MOTIVO_DA_PRORROGACAO_DE_1_DIA = 'prorrogado em 1 dia útil'
+
+/** Com N dias: `prorrogado em N dias úteis` (N diferente de 1). Literal para o banco (PR B). */
+export const MOTIVO_DA_PRORROGACAO_DE_N_DIAS = 'prorrogado em N dias úteis'
+
+/** Motivo gravado nas duas linhas do registro de uma prorrogação (T-74, R5 e R8). */
+export function motivoDaProrrogacao(dias: number): string {
+  return dias === 1 ? MOTIVO_DA_PRORROGACAO_DE_1_DIA : MOTIVO_DA_PRORROGACAO_DE_N_DIAS.replace('N', String(dias))
 }
 
 function dataEHora(data: DataISO | null, hora: string | null): string {
   return formatarDataCurta(data) + (hora ? ` ${hora.slice(0, 5)}` : '')
 }
 
-/** Frase do registro. Só linhas aplicadas; as outras situações chegam com a T-74 (devolve nulo). */
+/** "prazo ao cliente" ou "prazo de entrega" (o rótulo do campo no meio de uma frase). */
+export function rotuloDoPrazo(campo: 'entrega' | 'cliente' | undefined): string {
+  return campo === 'cliente' ? 'prazo ao cliente' : 'prazo de entrega'
+}
+
+/**
+ * Frase do registro (R8 da T-74). Devolve nulo para o pedido pendente: ele aparece na faixa, não na lista.
+ * - aplicado (stand by, mudança direta, prorrogação): "Prazo [ao cliente ]alterado de A para B em dd/mm · motivo"
+ * - autorizado: igual, mais " · autorizado por Nome" (a data é a da resposta)
+ * - recusado: "Pedido de alteração do prazo ao cliente para dd/mm recusado por Nome em dd/mm[ · motivo]"
+ * - cancelado por quem pediu: o mesmo texto com "cancelado".
+ */
 export function textoDoHistoricoDePrazo(linha: LinhaDoHistoricoDePrazo): string | null {
-  if (linha.situacao !== 'aplicado') return null
+  if (linha.situacao === 'pendente') return null
+  const cliente = linha.campo === 'cliente'
+  if (linha.situacao === 'recusado') {
+    const cancelado = linha.motivoResposta === MOTIVO_DO_CANCELAMENTO
+    const verbo = cancelado ? 'cancelado' : 'recusado'
+    const quando = formatarDataCurta(dataDeInstante(linha.respondidoEm ?? linha.solicitadoEm))
+    const quem = linha.respondidoPorNome ? ` por ${linha.respondidoPorNome}` : ''
+    const motivo = !cancelado && linha.motivoResposta?.trim() ? ` · ${linha.motivoResposta.trim()}` : ''
+    return `Pedido de alteração do ${rotuloDoPrazo(linha.campo)} para ${dataEHora(linha.paraData, linha.paraHora)} ${verbo}${quem} em ${quando}${motivo}`
+  }
+  const autorizado = linha.situacao === 'autorizado'
   const de = dataEHora(linha.deData, linha.deHora)
   const para = dataEHora(linha.paraData, linha.paraHora)
-  const quando = formatarDataCurta(dataDeInstante(linha.solicitadoEm))
-  return `Prazo alterado de ${de} para ${para} em ${quando} · ${linha.motivo}`
+  const instante = autorizado ? (linha.respondidoEm ?? linha.solicitadoEm) : linha.solicitadoEm
+  const quando = formatarDataCurta(dataDeInstante(instante))
+  const inicio = cliente ? 'Prazo ao cliente alterado' : 'Prazo alterado'
+  let texto = `${inicio} de ${de} para ${para} em ${quando} · ${linha.motivo}`
+  if (autorizado && linha.respondidoPorNome) texto += ` · autorizado por ${linha.respondidoPorNome}`
+  // A prorrogação fica sem o nome, como no exemplo da R8; a mudança direta do comercial mostra quem fez.
+  const prorrogacao = linha.motivo.startsWith(PREFIXO_DA_PRORROGACAO)
+  if (!autorizado && !prorrogacao && linha.origem === 'manual' && linha.solicitadoPorNome) {
+    texto += ` · por ${linha.solicitadoPorNome}`
+  }
+  return texto
 }
 
 /** Dica da etiqueta na lista, para a coordenação: "motivo (desde dd/mm)". */

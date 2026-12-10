@@ -511,7 +511,6 @@ export async function sairStandBy(periodoId: string, hoje: string, plano: PlanoD
     p_partes: plano.partes,
   })
   recusar(error)
-  // Ponto único depois da saída: a T-80 liga aqui o aviso de "disponível".
   return data?.dias_uteis_parados ?? plano.diasUteis
 }
 

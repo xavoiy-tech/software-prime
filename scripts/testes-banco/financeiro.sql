@@ -1,7 +1,7 @@
 -- Teste de comportamento do banco do financeiro (T-83, parte A2) contra a HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/financeiro.sql
+--   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/financeiro.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco dois clientes, um fornecedor
 -- externo, orçamentos e jobs (em reais, em dólar, de outro cliente, com a aprovação desfeita e sem a cópia congelada)

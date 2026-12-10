@@ -279,10 +279,8 @@ describe('textos', () => {
     expect(textoDoHistoricoDePrazo({ ...linha, solicitadoEm: '2026-12-09T01:30:00Z' })).toContain('em 08/12 ·')
   })
 
-  it('linhas não aplicadas ficam para a T-74', () => {
-    for (const situacao of ['pendente', 'autorizado', 'recusado'] as const) {
-      expect(textoDoHistoricoDePrazo({ ...linha, situacao })).toBeNull()
-    }
+  it('o pedido pendente não aparece na lista (as outras situações têm texto próprio, T-74)', () => {
+    expect(textoDoHistoricoDePrazo({ ...linha, situacao: 'pendente' })).toBeNull()
   })
 
   it('singular e plural dos dias e da mensagem de saída', () => {
