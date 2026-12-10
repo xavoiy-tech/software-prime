@@ -30,7 +30,7 @@ test('senha errada não entra e mostra o aviso', async ({ page }) => {
 })
 
 test('coordenação entra, vê a lista de logins na tela Acessos e sai', async ({ page }) => {
-  await entrar(page, 'rls.coordenacao', SENHA)
+  await entrar(page, 'rls.coordenacao')
   await page.getByRole('link', { name: 'Acessos' }).click()
   await expect(page.getByRole('heading', { name: 'Acessos' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'rls.coordenacao', exact: true })).toBeVisible()
@@ -40,7 +40,7 @@ test('coordenação entra, vê a lista de logins na tela Acessos e sai', async (
 
 for (const perfil of ['comercial', 'financeiro', 'executor']) {
   test(`${perfil} entra, não vê o link Acessos e não abre a tela por endereço`, async ({ page }) => {
-    await entrar(page, `rls.${perfil}`, SENHA)
+    await entrar(page, `rls.${perfil}`)
     await expect(page.getByRole('link', { name: 'Acessos' })).toHaveCount(0)
     await page.goto('/acessos')
     await expect(page.getByText('Página não encontrada')).toBeVisible()
@@ -53,7 +53,7 @@ test('executor entra em "Meus serviços" e não vê as outras abas', async ({ pa
   const leituraDaMarca = page.waitForResponse(
     (r) => r.url().includes('ve_indicadores_de_carga') && r.request().method() === 'GET',
   )
-  await entrar(page, 'rls.executor', SENHA)
+  await entrar(page, 'rls.executor')
   await expect(page.getByRole('heading', { name: 'Meus serviços' })).toBeVisible()
   // rls.executor tem a função Preparador: a marca vem falsa do banco.
   const marca = await leituraDaMarca
@@ -70,7 +70,7 @@ test('executor entra em "Meus serviços" e não vê as outras abas', async ({ pa
 })
 
 test('coordenação vê o resumo da equipe e os processos sem executor na aba Executores', async ({ page }) => {
-  await entrar(page, 'rls.coordenacao', SENHA)
+  await entrar(page, 'rls.coordenacao')
   await page.goto('/executores')
   await expect(page.getByRole('heading', { name: 'Executores Internos' })).toBeVisible()
   await expect(page.getByLabel('Ver trabalho de')).toHaveValue('')

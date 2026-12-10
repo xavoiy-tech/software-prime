@@ -56,8 +56,8 @@ export async function encerrarSessaoDaPagina(page) {
     .catch(() => null)
 }
 
-/** Entra e só volta com o sistema aberto. `senha` não é mais usada: a sessão vem do começo da execução. */
-export async function entrar(page, usuario, _senha) {
+/** Entra e só volta com o sistema aberto. Sem senha: a sessão vem do começo da execução (global-setup). */
+export async function entrar(page, usuario) {
   const perfil = usuario.replace(/^rls\./, '')
   const sessao = await sessaoDe(perfil)
   await page.route(`**${PAGINA_EM_BRANCO}`, (route) =>

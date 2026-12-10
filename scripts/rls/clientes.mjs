@@ -29,13 +29,17 @@ export function criarFabrica(valores, { teto = TETO_LOGIN_MS } = {}) {
       const cliente = createClient(url, chave, SEM_SESSAO)
       contador.registrar(origem)
       let resposta
+      const tentativa = cliente.auth.signInWithPassword({
+        email: emailDe(perfil, dominio),
+        password: valores.RLS_SENHA_TESTE,
+      })
       try {
-        resposta = await comTeto(
-          cliente.auth.signInWithPassword({ email: emailDe(perfil, dominio), password: valores.RLS_SENHA_TESTE }),
-          teto,
-          mensagemDoTeto(usuarioDe(perfil), teto),
-        )
+        resposta = await comTeto(tentativa, teto, mensagemDoTeto(usuarioDe(perfil), teto))
       } catch (e) {
+        // Passou do teto, mas o servidor ainda pode responder: se vier uma sessão, ela é encerrada na hora (sem sobra).
+        tentativa
+          .then(({ data }) => (data?.session ? cliente.auth.signOut({ scope: 'local' }) : null))
+          .catch(() => null)
         return { erro: e instanceof Error ? e.message : 'falha de rede', status: 0 }
       }
       const { data, error } = resposta

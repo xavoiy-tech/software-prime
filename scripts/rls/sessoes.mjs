@@ -73,9 +73,20 @@ export function precisaRenovar(sessao, agoraMs = Date.now(), margemS = MARGEM_RE
   return vence - agoraMs / 1000 < margemS
 }
 
+/** O login não chegou a ser respondido (tempo esgotado, sem rede) ou o servidor deu erro 5xx: vale tentar de novo. */
+export const falhaPassageira = (e) => e?.status === undefined || e.status === 0 || e.status >= 500
+
+/** Uma segunda tentativa (e só uma) quando a falha é passageira; senha recusada (4xx) nunca repete. */
+export async function tentarEntrar(entrar, tentativas = 2) {
+  let e = await entrar()
+  for (let i = 1; i < tentativas && e.erro && falhaPassageira(e); i++) e = await entrar()
+  return e
+}
+
 /**
  * Encerra SÓ esta sessão no servidor (escopo local): as de outras execuções continuam valendo.
- * 204 ou "já não existia" (401/403/404) contam como encerrada. Nunca lança.
+ * 204 ou "já não existia" (403/404) contam como encerrada. 401 não: é token vencido, e a sessão pode seguir aberta
+ * no servidor (execução com mais de 1 h). Nunca lança.
  */
 export async function encerrarSessao({ url, chave, token, buscar = fetch, teto = TETO_LOGIN_MS }) {
   try {
@@ -84,7 +95,7 @@ export async function encerrarSessao({ url, chave, token, buscar = fetch, teto =
       headers: { apikey: chave, Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(teto),
     })
-    return r.ok || [401, 403, 404].includes(r.status)
+    return r.ok || [403, 404].includes(r.status)
   } catch {
     return false
   }

@@ -10,6 +10,7 @@ import {
   precisaRenovar,
   publicarResumo,
   resumoDeLogins,
+  tentarEntrar,
 } from './sessoes.mjs'
 
 const chave = (ref) => `x.${Buffer.from(JSON.stringify({ ref, role: 'anon' })).toString('base64url')}.y`
@@ -105,10 +106,11 @@ describe('encerrarSessao', () => {
     expect(opcoes.headers.Authorization).toBe('Bearer t')
   })
 
-  it('sessão que já não existia conta como encerrada', async () => {
-    for (const status of [401, 403, 404]) {
+  it('sessão que já não existia (403/404) conta como encerrada; token vencido (401) não', async () => {
+    for (const status of [403, 404]) {
       expect(await chamar(() => ({ ok: false, status })).run()).toBe(true)
     }
+    expect(await chamar(() => ({ ok: false, status: 401 })).run()).toBe(false)
   })
 
   it('erro do servidor ou sem rede: não encerrou, mas não lança', async () => {
@@ -177,5 +179,39 @@ describe('limparSessoesDeTeste', () => {
     expect(m.saidas.map(([p]) => p)).toEqual(['coordenacao', 'financeiro', 'executor', 'inativo'])
     expect(r.linhas.join('\n')).toMatch(/rls\.comercial: não entrou \(timeout\)/)
     expect(r.linhas.join('\n')).toMatch(/rls\.executor: entrou, mas não consegui encerrar/)
+  })
+})
+
+describe('tentarEntrar', () => {
+  const sequencia = (...respostas) => {
+    const entrar = vi.fn(async () => respostas.shift())
+    return entrar
+  }
+  const ok = { cliente: {} }
+
+  it('entrou de primeira: uma só tentativa', async () => {
+    const entrar = sequencia(ok)
+    expect(await tentarEntrar(entrar)).toBe(ok)
+    expect(entrar).toHaveBeenCalledTimes(1)
+  })
+
+  it('tempo esgotado ou erro 5xx: tenta uma segunda vez', async () => {
+    for (const falha of [{ erro: 'lento', status: 0 }, { erro: 'x', status: 504 }, { erro: 'x' }]) {
+      const entrar = sequencia(falha, ok)
+      expect(await tentarEntrar(entrar)).toBe(ok)
+      expect(entrar).toHaveBeenCalledTimes(2)
+    }
+  })
+
+  it('só uma repetição: falhando duas vezes, devolve a falha', async () => {
+    const entrar = sequencia({ erro: 'lento', status: 0 }, { erro: 'lento 2', status: 0 }, ok)
+    expect((await tentarEntrar(entrar)).erro).toBe('lento 2')
+    expect(entrar).toHaveBeenCalledTimes(2)
+  })
+
+  it('senha recusada (4xx) não repete', async () => {
+    const entrar = sequencia({ erro: 'Invalid login credentials', status: 400 }, ok)
+    expect((await tentarEntrar(entrar)).status).toBe(400)
+    expect(entrar).toHaveBeenCalledTimes(1)
   })
 })

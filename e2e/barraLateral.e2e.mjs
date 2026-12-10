@@ -3,12 +3,6 @@
 import { expect, test } from '@playwright/test'
 import { entrar, protegerSessaoCompartilhada } from './entrar.mjs'
 
-const SENHA = process.env.RLS_SENHA_TESTE
-
-test.beforeAll(() => {
-  if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
-})
-
 // "Sair" no sistema encerra a sessão no servidor, e ela é compartilhada com os outros testes da execução (T-144):
 // aqui o navegador sai, mas o pedido de saída não chega ao servidor.
 test.beforeEach(async ({ page }) => {
@@ -29,7 +23,7 @@ async function sair(page) {
 }
 
 test('a barra começa expandida, recolhe só com ícones e a escolha sobrevive ao recarregar', async ({ page }) => {
-  await entrar(page, 'rls.coordenacao', SENHA)
+  await entrar(page, 'rls.coordenacao')
   await expect(barra(page)).toBeVisible()
   await expect(botaoRecolher(page)).toHaveAttribute('aria-expanded', 'true')
   expect(await largura(page)).toBeGreaterThan(200)
@@ -57,22 +51,22 @@ test('a barra começa expandida, recolhe só com ícones e a escolha sobrevive a
 })
 
 test('a escolha é separada por pessoa no mesmo navegador', async ({ page }) => {
-  await entrar(page, 'rls.coordenacao', SENHA)
+  await entrar(page, 'rls.coordenacao')
   await botaoRecolher(page).click()
   await expect(botaoRecolher(page)).toHaveAttribute('aria-expanded', 'false')
   await sair(page)
 
   // Outra pessoa começa expandida, e a escolha dela não muda a da coordenação
-  await entrar(page, 'rls.comercial', SENHA)
+  await entrar(page, 'rls.comercial')
   await expect(botaoRecolher(page)).toHaveAttribute('aria-expanded', 'true')
   await sair(page)
 
-  await entrar(page, 'rls.coordenacao', SENHA)
+  await entrar(page, 'rls.coordenacao')
   await expect(botaoRecolher(page)).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('só a coordenação vê Acessos, e o item da tela aberta aparece marcado', async ({ page }) => {
-  await entrar(page, 'rls.coordenacao', SENHA)
+  await entrar(page, 'rls.coordenacao')
   await expect(page.getByRole('link', { name: 'Acessos' })).toBeVisible()
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Visão Geral' })).toHaveAttribute(
     'aria-current',
@@ -80,12 +74,12 @@ test('só a coordenação vê Acessos, e o item da tela aberta aparece marcado',
   )
   await sair(page)
 
-  await entrar(page, 'rls.comercial', SENHA)
+  await entrar(page, 'rls.comercial')
   await expect(page.getByRole('link', { name: 'Acessos' })).toHaveCount(0)
 })
 
 test('teclado: "Ir para o conteúdo", botão de recolher e foco visível', async ({ page }) => {
-  await entrar(page, 'rls.coordenacao', SENHA)
+  await entrar(page, 'rls.coordenacao')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
 
@@ -108,7 +102,7 @@ test('teclado: "Ir para o conteúdo", botão de recolher e foco visível', async
 
 test.describe('celular', () => {
   test('a barra fica escondida, abre por cima, fecha ao escolher, ao tocar fora e com Esc', async ({ page }) => {
-    await entrar(page, 'rls.coordenacao', SENHA)
+    await entrar(page, 'rls.coordenacao')
     await page.setViewportSize({ width: 390, height: 800 })
 
     const abrir = page.getByRole('button', { name: 'Abrir menu' })

@@ -16,6 +16,7 @@ import {
   precisaRenovar,
   publicarResumo,
   resumoDeLogins,
+  tentarEntrar,
 } from '../scripts/rls/sessoes.mjs'
 
 /** Perfis que os testes de tela usam (o `inativo` entra pela tela, de propósito, para provar a recusa). */
@@ -44,11 +45,14 @@ function ambienteOuErro() {
 async function entrarComo(perfil, origem) {
   const valores = ambienteOuErro()
   const fabrica = criarFabrica(valores)
-  const e = await fabrica.entrar(perfil, origem)
+  // Uma segunda tentativa só se a homologação não respondeu a tempo (ou deu erro 5xx); senha errada não repete.
+  const e = await tentarEntrar(() => {
+    registrarLogin(origem)
+    return fabrica.entrar(perfil, origem)
+  })
   if (e.erro) throw new Error(`O login de teste rls.${perfil} não entrou (${e.erro}).`)
   // A sessão inteira (como o navegador a guarda). Não fica no relatório: só no arquivo temporário.
   const { data } = await e.cliente.auth.getSession()
-  registrarLogin(origem)
   return data.session
 }
 
@@ -95,10 +99,17 @@ export const chaveDaSessao = () => chaveDeArmazenamento(ambienteOuErro().VITE_SU
 export async function fecharSessoes() {
   const dir = process.env[VARIAVEL]
   if (!dir) return
-  const valores = ambienteOuErro()
   let encerradas = 0
   let falhas = 0
-  for (const arquivo of readdirSync(dir).filter((a) => a.endsWith('.json'))) {
+  let valores
+  let arquivos = []
+  try {
+    valores = ambienteOuErro()
+    arquivos = readdirSync(dir).filter((a) => a.endsWith('.json'))
+  } catch {
+    // sem ambiente ou sem a pasta: nada a encerrar, e isto não esconde o erro de quem chamou
+  }
+  for (const arquivo of arquivos) {
     try {
       const sessao = JSON.parse(readFileSync(join(dir, arquivo), 'utf8'))
       const ok = await encerrarSessao({
@@ -118,8 +129,12 @@ export async function fecharSessoes() {
   } catch {
     // sem registro: o resumo mostra 0
   }
-  rmSync(dir, { recursive: true, force: true })
-  publicarResumo(
-    `testes de tela: ${resumoDeLogins({ porOrigem: contador.porOrigem(), encerradas, falhasAoEncerrar: falhas })}`,
-  )
+  try {
+    rmSync(dir, { recursive: true, force: true })
+    publicarResumo(
+      `testes de tela: ${resumoDeLogins({ porOrigem: contador.porOrigem(), encerradas, falhasAoEncerrar: falhas })}`,
+    )
+  } catch {
+    // só limpeza e informação
+  }
 }

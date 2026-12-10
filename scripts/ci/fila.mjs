@@ -2,8 +2,8 @@
 //   node scripts/ci/fila.mjs entrar   espera a vez (um job de cada vez em todo o repositório) e só então devolve
 //   node scripts/ci/fila.mjs sair     libera a vaga (roda sempre, mesmo se o teste falhar)
 // Entra como o login de teste da coordenação (rls.coordenacao): chave pública + senha, nunca chave de serviço.
-// A trava dos dados de teste roda antes de qualquer conexão: produção nunca. Não faz "Sair" do login (isso
-// derrubaria as sessões dos testes que estão rodando); a sessão é só usada para chamar as duas funções.
+// A trava dos dados de teste roda antes de qualquer conexão: produção nunca. No fim encerra só a
+// sessão que abriu (escopo local, T-144): o "Sair" global derrubaria as sessões dos testes que estão rodando.
 
 import { fileURLToPath } from 'node:url'
 import { conferirAmbiente } from '../rls/ambiente.mjs'
