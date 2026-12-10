@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { validarBaixaFornecedor } from './contasAPagar'
 import {
+  inicioDosLiberadosNoPagar,
   type JobParaAPagar,
   linhasDoCustoPorJob,
   montarContasAPagar,
@@ -272,6 +273,51 @@ describe('montarContasAPagar', () => {
     const r = montar([job({}, { gravados: [gravado] })])
     expect(r.grupos).toEqual([])
     expect(r.custoPorJob[0]).toMatchObject({ custoExterno: 25000, pct: 2500, aInformar: 0 })
+  })
+})
+
+describe('montarContasAPagar: casos de borda', () => {
+  const montar = (jobs: JobParaAPagar[]) =>
+    montarContasAPagar({ jobs, quandoPagarDe: () => ({ modo: 'aprovacao', dias: null }), hoje: HOJE, calendario: cal })
+
+  it('concluído num feriado nacional e "mediante aprovação": vence no dia útil seguinte', () => {
+    // 20/11/2026 (sexta) é feriado nacional.
+    const noFeriado = job({}, { fila: fila([etapa([parte({ concluidaEm: '2026-11-20T15:00:00Z' })])]) })
+    expect(montar([noFeriado]).grupos[0].vencimento).toBe('2026-11-23')
+  })
+
+  it('custo informado em R$ 0,00 não entra em "a pagar" nem em "sem valor", mas aparece no custo por job', () => {
+    const zero = { centavos: 0, moeda: 'BRL' as const }
+    const gravado: LinhaDeCusto = {
+      parteId: 'p1',
+      destinoId: null,
+      profissionalId: null,
+      fornecedorId: 'ext1',
+      valorManual: zero,
+      valorFinal: zero,
+      pago: false,
+    }
+    const r = montar([job({}, { gravados: [gravado] })])
+    expect(r.grupos).toEqual([])
+    expect(r.semValor).toEqual([])
+    expect(r.custoPorJob).toHaveLength(1)
+    expect(r.custoPorJob[0]).toMatchObject({ custoExterno: 0, pct: 0 })
+  })
+
+  it('um job com dado ruim vai para "comProblema" e os outros continuam', () => {
+    const quebrado = job(
+      { id: 'ruim', rotulo: '9_9' },
+      { fila: undefined as unknown as JobParaAPagar['entrada']['fila'] },
+    )
+    const r = montar([quebrado, job()])
+    expect(r.comProblema).toEqual([{ id: 'ruim', rotulo: '9_9' }])
+    expect(r.grupos).toHaveLength(1)
+  })
+})
+
+describe('janela dos liberados lidos', () => {
+  it('começa um ano antes de hoje', () => {
+    expect(inicioDosLiberadosNoPagar('2026-12-10')).toBe('2025-12-10')
   })
 })
 

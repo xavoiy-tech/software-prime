@@ -3,6 +3,7 @@ import { Botao, CampoAreaTexto, Etiqueta, EtiquetaStatus, Janela, useAviso } fro
 import { hoje } from '@/domain/diasUteis'
 import type { PessoaEquipe } from '@/domain/equipe'
 import type { DadosDoJobCriado } from '@/domain/job/jobCriado'
+import { ETIQUETA_SEM_COBRANCA, orcamentoTemSaidasEEdicao } from '@/domain/job/semCobranca'
 import { proximoNumeroPrevisto } from '@/domain/numeracao'
 import { saidasDoOrcamento } from '@/domain/orcamento/botaoWord'
 import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
@@ -272,7 +273,9 @@ function Formulario({
   // Só quem reserva número (coordenação e comercial) vê o e-mail; a chave Pix vem da configuração da empresa.
   const config = useConfiguracaoEmpresa(podeEditarPerfil)
 
-  const podeEditar = podeEditarPerfil && !temJob
+  // O orçamento interno do trabalho sem cobrança (T-120) só se aprova ou se descarta: sem edição, Word, PDF nem e-mail.
+  const semCobranca = !orcamentoTemSaidasEEdicao(orcamento ?? {})
+  const podeEditar = podeEditarPerfil && !temJob && !semCobranca
   const somenteLeitura = !podeEditar || !emEdicao
 
   const definirEstado = useCallback((e: EstadoDoFormulario) => {
@@ -397,7 +400,8 @@ function Formulario({
           nº {orc.numero ?? proximoNumero}
         </Etiqueta>
       )}
-      {!novo && <EtiquetaStatus status={statusNaTela} />}
+      {!novo && semCobranca && <Etiqueta tom="mudo">{ETIQUETA_SEM_COBRANCA}</Etiqueta>}
+      {!novo && (!semCobranca || temJob) && <EtiquetaStatus status={statusNaTela} />}
       {!novo && orc.previa && !temJob && <Etiqueta>prévia</Etiqueta>}
       {novo && orc.id === null && podeEditar && (
         <Botao
@@ -456,7 +460,7 @@ function Formulario({
     return gravar.salvar({ manterAberta: true })
   }
   // Com "Recebi o documento final" em andamento, gerar arquivo não deve gravar os marcos do orçamento prévio.
-  const saidasLiberadas = podeEditarPerfil && !estado.documentoFinal
+  const saidasLiberadas = podeEditarPerfil && !estado.documentoFinal && !semCobranca
   const emailVisivel =
     saidasLiberadas &&
     saidasDoOrcamento({
@@ -709,6 +713,7 @@ function Formulario({
                 aoConcluir={() => void aoRecarregar(orc.id as string)}
                 aoConflito={setConflitoDaAcao}
                 aoAprovado={aoAprovado}
+                semCobranca={semCobranca}
               />
             )}
             {orc.id && somenteLeitura && !temJob && (
@@ -716,6 +721,7 @@ function Formulario({
                 orcamentoId={orc.id}
                 atualizadoEm={orc.atualizadoEm}
                 status={calculo.status}
+                soDescartar={semCobranca}
                 perfil={pessoa?.perfil ?? null}
                 aoConcluir={() => void aoRecarregar(orc.id as string)}
                 aoConflito={setConflitoDaAcao}

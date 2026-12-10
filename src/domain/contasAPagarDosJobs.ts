@@ -25,11 +25,25 @@ import {
   semValorCalculado,
 } from './contasAPagar'
 import type { Custo } from './custos'
-import { type Calendario, type DataISO, dataDeInstante } from './diasUteis'
+import { type Calendario, type DataISO, dataDeInstante, somarDias } from './diasUteis'
 import { type Centavos, somarValores, type Valor } from './dinheiro'
 import { type CustoNaTela, custosDoJob, type EntradaDosCustos, type OrigemDaGravacao } from './job/custosDoJob'
 import { DIAS_PADRAO, type PagamentoFornecedor } from './pagamentoFornecedor'
 import { textoDoPercentual } from './resumoFinanceiro'
+
+/**
+ * Provisório (revisão do PR #155, I1): a tela lê, além dos jobs em produção, só os liberados no último ano. Job liberado há
+ * mais tempo e ainda sem pagar ao fornecedor não aparece até esta regra mudar (ou até haver leitura só do que tem custo
+ * a pagar).
+ */
+export const DIAS_DOS_LIBERADOS_NO_PAGAR = 365
+
+/** O dia (AAAA-MM-DD) em que começa a janela dos liberados lidos pela tela. */
+export function inicioDosLiberadosNoPagar(hoje: DataISO): DataISO {
+  return somarDias(hoje, -DIAS_DOS_LIBERADOS_NO_PAGAR)
+}
+
+export const MSG_JOB_ILEGIVEL = 'Não foi possível ler este job. Avise a coordenação.'
 
 /** Provisório: fornecedor externo sem "quando pagar" cadastrado vence em 30 dias da conclusão. */
 export const QUANDO_PAGAR_PADRAO: Pick<PagamentoFornecedor, 'modo' | 'dias'> = { modo: 'dias', dias: DIAS_PADRAO }
@@ -218,9 +232,11 @@ export interface ContasAPagar {
   semValor: ReturnType<typeof semValorCalculado<OrigemDoJob>>
   indicadores: IndicadoresAPagar
   custoPorJob: LinhaDoCustoPorJob[]
+  /** Jobs cujo custo não pôde ser calculado (dado estranho): ficam fora das listas e dos totais. */
+  comProblema: { id: string; rotulo: string }[]
 }
 
-/** R1 a R5 e R8 sobre os jobs lidos. */
+/** R1 a R5 e R8 sobre os jobs lidos. Um job com dado ruim não derruba a lista: vai para `comProblema`. */
 export function montarContasAPagar({
   jobs,
   quandoPagarDe,
@@ -232,7 +248,15 @@ export function montarContasAPagar({
   hoje: DataISO
   calendario: Calendario
 }): ContasAPagar {
-  const doJob = jobs.map((job) => ({ job, ...trabalhosDoJob(job, quandoPagarDe) }))
+  const comProblema: { id: string; rotulo: string }[] = []
+  const doJob = jobs.flatMap((job) => {
+    try {
+      return [{ job, ...trabalhosDoJob(job, quandoPagarDe) }]
+    } catch {
+      comProblema.push({ id: job.id, rotulo: job.rotulo })
+      return []
+    }
+  })
   const origens = doJob.flatMap((d) => d.origens)
   const itens = itensAPagar(origens, calendario)
   const semValor = semValorCalculado(origens).sort(
@@ -244,6 +268,7 @@ export function montarContasAPagar({
     semValor,
     indicadores: indicadoresAPagar(itens, previstosEmProducao(origens), hoje),
     custoPorJob: linhasDoCustoPorJob(doJob.map((d) => ({ ...d.job, custos: d.custos }))),
+    comProblema,
   }
 }
 

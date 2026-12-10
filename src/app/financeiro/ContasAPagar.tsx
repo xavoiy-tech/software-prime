@@ -9,6 +9,8 @@ import {
   FILTROS_DO_PAGAR,
   type FiltroDoPagar,
   type LinhaDoCustoPorJob,
+  MSG_JOB_ILEGIVEL,
+  QUANDO_PAGAR_PADRAO,
   textoDoPctDoCusto,
   VAZIO_DO_PAGAR,
 } from '@/domain/contasAPagarDosJobs'
@@ -128,12 +130,14 @@ export function ContasAPagar() {
       titulo: 'Fornecedor',
       celula: (g) => {
         const quando = dados.pagamentoDoFornecedor(g.fornecedorId)
+        // Sem "quando pagar" no cadastro vale o padrão da empresa: a tela diz que é o padrão (revisão do PR #155, D-m).
+        const texto = quando
+          ? textoPagamento(quando.modo, quando.dias, quando.texto)
+          : `${textoPagamento(QUANDO_PAGAR_PADRAO.modo, QUANDO_PAGAR_PADRAO.dias, null)} (padrão)`
         return (
           <>
             <b>{dados.nomeDoFornecedor(g.fornecedorId)}</b>
-            {quando && (
-              <span className="nota-celula linha-celula">{textoPagamento(quando.modo, quando.dias, quando.texto)}</span>
-            )}
+            <span className="nota-celula linha-celula">{texto}</span>
           </>
         )
       },
@@ -182,7 +186,7 @@ export function ContasAPagar() {
             titulo: '',
             celula: (c: ServicoPago) => (
               <Botao tamanho="linha" onClick={() => setEstornando(c.pagamentoId)}>
-                Estornar
+                Estornar pagamento
               </Botao>
             ),
           },
@@ -248,11 +252,11 @@ export function ContasAPagar() {
 
       {dados.comProblema.length > 0 && (
         <section className="card bloco" role="alert">
-          <h2>Jobs com problema nos dados (fora das listas e dos totais)</h2>
+          <h2>Jobs que não puderam ser lidos (ficam fora das listas e dos totais)</h2>
           <Tabela
             colunas={[
               { id: 'job', titulo: 'Job', celula: (j) => <b>{j.rotulo}</b> },
-              { id: 'erro', titulo: 'Problema', celula: (j) => <span className="erro">{j.erro}</span> },
+              { id: 'erro', titulo: 'Situação', celula: () => <span className="erro">{MSG_JOB_ILEGIVEL}</span> },
             ]}
             linhas={dados.comProblema}
             chave={(j) => j.id}
@@ -277,6 +281,7 @@ export function ContasAPagar() {
           ))}
         </fieldset>
       </div>
+      <p className="nota">Considera os jobs em produção e os liberados no último ano.</p>
 
       {filtro === 'a-pagar' && (
         <>

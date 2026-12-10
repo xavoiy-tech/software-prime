@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { pagos } from '@/domain/contasAPagar'
 import {
   type ContasAPagar,
+  inicioDosLiberadosNoPagar,
   type JobParaAPagar,
   montarContasAPagar,
   type PagamentoFeito,
@@ -30,7 +31,6 @@ export interface ServicoPago extends CustoPagoLido {
 export interface JobComProblema {
   id: string
   rotulo: string
-  erro: string
 }
 
 export interface DadosDasContas {
@@ -57,7 +57,8 @@ export interface DadosDasContas {
  */
 export function useContasAPagar() {
   const abertos = useJobsDaLista(false)
-  const liberados = useJobsDaLista(true)
+  const diaDeHoje = useHoje() as DataISO
+  const liberados = useJobsDaLista(true, true, inicioDosLiberadosNoPagar(diaDeHoje))
   const tipos = useTiposDeEtapa()
   const pessoas = usePessoas()
   const clientes = useClientes()
@@ -65,7 +66,6 @@ export function useContasAPagar() {
   const custos = useCustosGravados()
   const pagosLidos = usePagosEmVigor()
   const feriados = useCalendario()
-  const diaDeHoje = useHoje() as DataISO
 
   const dados = useMemo((): DadosDasContas | undefined => {
     const calendario = feriados.calendario
@@ -131,12 +131,8 @@ export function useContasAPagar() {
             nomes,
           },
         })
-      } catch (e) {
-        comProblema.push({
-          id: j.job.id,
-          rotulo: j.rotulo,
-          erro: e instanceof Error ? e.message : 'Dado inválido.',
-        })
+      } catch {
+        comProblema.push({ id: j.job.id, rotulo: j.rotulo })
       }
     }
 
@@ -165,7 +161,7 @@ export function useContasAPagar() {
       pagamentoDoFornecedor: (id) => cadastro.get(id)?.pagamento,
       formaDoFornecedor: (id) => cadastro.get(id)?.formaPagamento ?? null,
       clienteDoJob: (id) => clientePorJob.get(id) ?? '—',
-      comProblema,
+      comProblema: [...comProblema, ...contas.comProblema],
       hoje: diaDeHoje,
     }
   }, [
