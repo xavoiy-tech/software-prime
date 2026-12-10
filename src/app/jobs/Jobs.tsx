@@ -34,6 +34,7 @@ import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
 import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { EtiquetaSemCobranca } from './EtiquetaSemCobranca'
 import { JanelaDoJob } from './JanelaDoJob'
 import { ResumoDoJob } from './ResumoDoJob'
 import { useLiberacao } from './useLiberacao'
@@ -113,6 +114,8 @@ export function Jobs() {
 
   const nomeDe = new Map(pessoas.data.map((p) => [p.id, p.nome]))
   const standByDesde = new Map((jobs ?? []).map((j) => [j.job.id, j.standByDesde]))
+  /** Trabalhos sem cobrança (T-120): levam a marca ao lado do número, que repete o do job original. */
+  const ligados = new Set((jobs ?? []).filter((j) => j.jobOriginalId !== null).map((j) => j.job.id))
   // Comercial e financeiro não acompanham a alocação: sem o filtro "A alocar".
   const filtros = ehCoordenacao ? FILTROS_DE_JOBS : FILTROS_DE_JOBS.filter((f) => f.filtro !== 'alocar')
   const naLista = listarJobs(todos, filtro, busca, ordem)
@@ -130,7 +133,13 @@ export function Jobs() {
     {
       id: 'job',
       titulo: 'Job',
-      celula: ({ job, linha }) => (linha.primeira ? <b>{job.numero}</b> : null),
+      celula: ({ job, linha }) =>
+        linha.primeira ? (
+          <>
+            <b>{job.numero}</b>
+            {ligados.has(job.id) && <EtiquetaSemCobranca numero={job.numero} />}
+          </>
+        ) : null,
     },
     {
       id: 'cliente',

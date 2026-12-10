@@ -81,6 +81,11 @@ export interface EntradaDosCustos {
   externos: ReadonlySet<string>
   /** Nome de cada pessoa, para as linhas dos serviços sem etapa. */
   nomes: ReadonlyMap<string, string>
+  /**
+   * Inclui também a parte ainda aberta de executor externo, com o custo previsto (a tela de contas a pagar, T-89 C, soma
+   * o "previsto em produção" e o custo do job). Sem isto, só a parte concluída mostra custo (T-85 C).
+   */
+  incluirEmProducao?: boolean
 }
 
 /** De onde vem o custo; é o que as funções do banco recebem. */
@@ -105,8 +110,9 @@ export interface CustoNaTela {
 export interface CustoDeServico extends CustoNaTela {
   /** "Intérprete · Nome" ou "Apostilamento · Nome". */
   rotulo: string
-  /** Só "Intérprete", "Apostilamento" ou "Serviço" (a janela do financeiro mostra o fornecedor à parte). */
+  /** "Intérprete", "Apostilamento" ou "Serviço": o que a lista de contas a pagar escreve na coluna do processo. */
   processo: string
+  /** Fornecedor do serviço ou o intérprete. */
   fornecedorId: string
 }
 
@@ -167,13 +173,13 @@ export function textoDoCusto(custo: Custo): string {
 
 const removida = (e: Pick<EtapaDaFila, 'removida'>) => e.removida === true
 
-export function origemDaEtapa(e: Pick<EtapaDaFila, 'correcao' | 'rodada'>): OrigemEtapa {
+function origemDaEtapa(e: Pick<EtapaDaFila, 'correcao' | 'rodada'>): OrigemEtapa {
   if (e.correcao) return 'correcao'
   return e.rodada > 1 ? 'rodada' : 'gerada'
 }
 
 /** Páginas de cada documento da parte (só a regra por página usa): a parcial, os arquivos da parte ou todos. */
-export function documentosDaParte(
+function documentosDaParte(
   parte: ParteDaFila,
   arquivos: readonly ArquivoParaDivisao[],
   parciais: readonly ParcialDoItem[],
@@ -186,7 +192,7 @@ export function documentosDaParte(
   return ids.map((id) => arquivos.find((a) => a.id === id)?.paginas || 0)
 }
 
-export function paraGravado(linha: LinhaDeCusto | undefined): CustoGravado | null {
+function paraGravado(linha: LinhaDeCusto | undefined): CustoGravado | null {
   if (!linha) return null
   return {
     fornecedorId: linha.fornecedorId,
@@ -243,7 +249,7 @@ export function custosDoJob(e: EntradaDosCustos): CustosDoJob {
     const concluida = p.concluida
     const pagaEmVigor = gravada?.pago === true
     // Provisório (T-85 C): a parte em produção não mostra custo; só a concluída (revisão da parte B).
-    if (!concluida && !pagaEmVigor) continue
+    if (!concluida && !pagaEmVigor && !e.incluirEmProducao) continue
     if (!pagaEmVigor && !p.executorExterno) continue
 
     const item = itemPorId.get(et.itemId)
@@ -306,7 +312,7 @@ export function custosDoJob(e: EntradaDosCustos): CustosDoJob {
  * Provisório (T-85 C): serviço sem etapa (intérprete, apostilamento) só mostra custo depois do "Realizado", com o valor
  * do orçamento (cotação do destino ou do intérprete) como custo calculado.
  */
-export function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaFila[]): CustoDeServico[] {
+function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaFila[]): CustoDeServico[] {
   const prontoMarcado = e.fila.prontoMarcado === true
   const comEtapas = new Set(etapas.flatMap((x) => (x.destinoId ? [x.destinoId] : [])))
   const gravadoDe = (chave: 'destinoId' | 'profissionalId', id: string) => e.gravados.find((g) => g[chave] === id)
@@ -326,8 +332,8 @@ export function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaF
                     fornecedorId: i.pessoaId,
                     valor: i.valor,
                     gravada: gravadoDe('profissionalId', i.id),
-                    processo: 'Intérprete',
                     rotulo: `Intérprete · ${nome(i.pessoaId)}`,
+                    processo: 'Intérprete',
                   },
                 ]
               : [],
@@ -339,8 +345,8 @@ export function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaF
                 fornecedorId: d.fornecedorId,
                 valor: d.valor,
                 gravada: gravadoDe('destinoId', d.id),
-                processo: item.servico === 'apostilamento' ? 'Apostilamento' : 'Serviço',
                 rotulo: `${item.servico === 'apostilamento' ? 'Apostilamento' : 'Serviço'} · ${nome(d.fornecedorId)}`,
+                processo: item.servico === 'apostilamento' ? 'Apostilamento' : 'Serviço',
               },
             ]
           : []

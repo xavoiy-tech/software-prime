@@ -102,7 +102,7 @@ function Tela({ perfil }: { perfil: Perfil }) {
       hoje: diaDeHoje,
     }
     return ordenarJobsConcluidos(
-      jobs.data.flatMap(({ clienteId, ...j }) => {
+      jobs.data.flatMap(({ clienteId, jobOriginalId: _, ...j }) => {
         const linha = jobConcluidoDaLista(
           { ...j, clienteNome: (clienteId && nomeDoCliente.get(clienteId)) || '—' },
           ctx,
@@ -111,6 +111,12 @@ function Tela({ perfil }: { perfil: Perfil }) {
       }),
     )
   }, [jobs.data, clientes.data, idiomas.data, condicoes.data, calendario.calendario, diaDeHoje, nomeDoCliente])
+
+  /** Trabalhos sem cobrança (T-120): levam a marca ao lado do número, que repete o do job original. */
+  const semCobranca = useMemo(
+    () => new Set((jobs.data ?? []).filter((j) => j.jobOriginalId !== null).map((j) => j.id)),
+    [jobs.data],
+  )
 
   const consultas = [orcamentos, jobs, clientes, pessoas, idiomas, parametros, condicoes]
   // Só a falta do dado tira a tela; releitura que falha vira aviso (T-130).
@@ -156,7 +162,7 @@ function Tela({ perfil }: { perfil: Perfil }) {
       </div>
 
       {lista === 'jobs' ? (
-        <JobsConcluidos jobs={jobsDaBusca} aoAbrir={setResumoDoJob} />
+        <JobsConcluidos jobs={jobsDaBusca} semCobranca={semCobranca} aoAbrir={setResumoDoJob} />
       ) : (
         <OrcamentosArquivados orcamentos={orcamentosDaBusca} perfil={perfil} aoAbrir={setOrcamentoAberto} />
       )}

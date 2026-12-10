@@ -141,12 +141,17 @@ export function textoSemValorCalculado(quantos: number): string {
 }
 
 export const MSG_DATA_DO_PAGAMENTO = 'Informe a data do pagamento.'
+export const MSG_DATA_DO_PAGAMENTO_NO_FUTURO = 'A data do pagamento não pode ser no futuro.'
 
 export type LeituraBaixaFornecedor = { ok: true; data: DataISO } | { ok: false; mensagens: string[] }
 
-/** R6. Confere a janela "Pagamento a <fornecedor>": só a data (sem cotação do dia nem valor em reais, T-140). */
-export function validarBaixaFornecedor({ data }: { data: string }): LeituraBaixaFornecedor {
+/**
+ * R6. Confere a janela "Pagamento a <fornecedor>": só a data (sem cotação do dia nem valor em reais, T-140).
+ * Com `hoje`, recusa data no futuro, com a mesma frase do banco (P-22).
+ */
+export function validarBaixaFornecedor({ data, hoje }: { data: string; hoje?: DataISO }): LeituraBaixaFornecedor {
   if (!dataEhValida(data)) return { ok: false, mensagens: [MSG_DATA_DO_PAGAMENTO] }
+  if (hoje !== undefined && data > hoje) return { ok: false, mensagens: [MSG_DATA_DO_PAGAMENTO_NO_FUTURO] }
   return { ok: true, data }
 }
 

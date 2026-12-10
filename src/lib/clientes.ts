@@ -10,9 +10,14 @@ import type {
   TipoCliente,
   TipoValor,
 } from '@/domain/clientes'
-import { consultoresDeClientes } from '@/domain/clientes'
+import {
+  consultoresDeClientes,
+  MENSAGEM_VENCIMENTO_BASE_NAO_GRAVADO,
+  precisaGravarVencimentoBase,
+} from '@/domain/clientes'
 import { hoje } from '@/domain/diasUteis'
 import { type Centavos, deNumericBanco, type Moeda, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
+import type { BaseVencimento } from '@/domain/parcelas'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { usePessoas } from './equipe'
 import { supabase } from './supabase'
@@ -70,6 +75,7 @@ export function useClientes() {
           condicaoDias: c.condicao_dias,
           condicaoTexto: c.condicao_texto,
           documentoFiscal: c.documento_fiscal,
+          vencimentoBase: c.vencimento_base,
           formaPagamento: c.forma_pagamento,
           particularidadesTrabalho: c.particularidades_trabalho,
           particularidadesFinanceiro: c.particularidades_financeiro,
@@ -173,6 +179,9 @@ export interface DadosCliente {
   bvValor: number | null
   condicao: CondicaoDoCliente
   documentoFiscal: DocumentoFiscal
+  vencimentoBase: BaseVencimento
+  /** Base já gravada: só atualiza `vencimento_base` se mudou. */
+  vencimentoBaseLida?: BaseVencimento
   formaPagamento: string | null
   particularidadesTrabalho: string
   particularidadesFinanceiro: string
@@ -186,6 +195,7 @@ export interface DadosCliente {
 
 /** Mensagem para a tela: as do banco já vêm em português (raise exception). */
 export function mensagemDeErroCliente(erro: unknown): string {
+  if (erro instanceof ErroVencimentoBaseNaoGravado) return erro.message
   if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
   const e = erro as { code?: string; message?: string } | null
   if ((e?.code === 'P0001' || e?.code === 'PT409') && e.message) return e.message
@@ -196,6 +206,17 @@ export function mensagemDeErroCliente(erro: unknown): string {
 function useInvalidarClientes() {
   const qc = useQueryClient()
   return () => qc.invalidateQueries({ queryKey: CHAVE_CLIENTES })
+}
+
+/** A ficha foi salva, mas o campo "Vencimento conta da" não. */
+export class ErroVencimentoBaseNaoGravado extends Error {
+  constructor(
+    readonly idSalvo: string,
+    readonly atualizadoEm: string | undefined,
+    readonly causa: unknown,
+  ) {
+    super(MENSAGEM_VENCIMENTO_BASE_NAO_GRAVADO)
+  }
 }
 
 /** Grava cliente, documento, solicitantes e preços numa única chamada (uma transação no banco). */
@@ -241,6 +262,20 @@ export function useSalvarCliente() {
         atualizado_em_esperado: d.atualizadoEmLido,
       })
       if (error) throw error
+      if (precisaGravarVencimentoBase(d.vencimentoBase, d.vencimentoBaseLida)) {
+        const { data: linhas, error: erroBase } = await supabase
+          .from('clientes')
+          .update({ vencimento_base: d.vencimentoBase })
+          .eq('id', data)
+          .select('id')
+        let falhou: unknown = erroBase
+        if (!falhou && !linhas?.length) falhou = Object.assign(new Error('sem permissão'), { code: '42501' })
+        if (falhou) {
+          // A ficha já foi salva: devolve o id e a versão nova para a tela seguir editando o mesmo cliente.
+          const { data: atual } = await supabase.from('clientes').select('atualizado_em').eq('id', data).maybeSingle()
+          throw new ErroVencimentoBaseNaoGravado(data, atual?.atualizado_em, falhou)
+        }
+      }
       return data
     },
     onSettled: invalidar,

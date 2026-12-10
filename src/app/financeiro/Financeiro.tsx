@@ -2,10 +2,11 @@ import { Navigate } from 'react-router'
 import { podeVerFinanceiro } from '@/domain/menu'
 import { useAuth } from '@/lib/auth'
 import { ClientesAReceber } from './ClientesAReceber'
+import { ContasAPagar } from './ContasAPagar'
 
 /**
  * Aba Financeiro (T-87 D2): só coordenação e financeiro (a RLS garante no banco). Nasce com "Clientes (a receber)";
- * a T-89 C acrescenta "Custos e fornecedores (a pagar)" e a T-90 C, "Resumo e projeção", cada uma como seção própria.
+ * a T-89 C acrescentou "Custos e fornecedores (a pagar)" e a T-90 C, "Resumo e projeção", cada uma como seção própria.
  */
 export function Financeiro() {
   const { pessoa } = useAuth()
@@ -15,8 +16,14 @@ export function Financeiro() {
       <div className="cabecalho-tela">
         <h1>Financeiro</h1>
       </div>
-      <h2>Clientes (a receber)</h2>
-      <ClientesAReceber />
+      <section aria-label="Clientes (a receber)">
+        <h2>Clientes (a receber)</h2>
+        <ClientesAReceber />
+      </section>
+      <section aria-label="Custos e fornecedores (a pagar)">
+        <h2>Custos e fornecedores (a pagar)</h2>
+        <ContasAPagar />
+      </section>
     </>
   )
 }

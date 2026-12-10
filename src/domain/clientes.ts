@@ -10,6 +10,7 @@ import { type DataISO, diasCorridosEntre, somarDias } from './diasUteis'
 import { type Centavos, type Dezmilesimos, formatarValorUnitario, type Moeda } from './dinheiro'
 import { soDigitos } from './documentos'
 import { ordenarEquipe, type PessoaEquipe } from './equipe'
+import type { BaseVencimento } from './parcelas'
 import { normalizarBusca } from './sugestoes'
 
 // ---------------------------------------------------------------------------
@@ -129,6 +130,8 @@ export interface ClienteCadastro {
   condicaoDias: number | null
   condicaoTexto: string | null
   documentoFiscal: DocumentoFiscal
+  /** De onde o vencimento conta: entrega do serviço (padrão) ou emissão da nota (T-83 B4). */
+  vencimentoBase: BaseVencimento
   formaPagamento: string | null
   particularidadesTrabalho: string | null
   particularidadesFinanceiro: string | null
@@ -566,3 +569,11 @@ export function filtrarClientes<T extends ClienteDaLista>(
     return pa < pb ? -1 : pa > pb ? 1 : comparaNome(a.nome, b.nome)
   })
 }
+
+/** O campo "Vencimento conta da" só é gravado à parte quando mudou (sem base lida, vale o padrão "entrega"). */
+export function precisaGravarVencimentoBase(nova: BaseVencimento, lida: BaseVencimento | undefined): boolean {
+  return nova !== (lida ?? 'entrega')
+}
+
+export const MENSAGEM_VENCIMENTO_BASE_NAO_GRAVADO =
+  'Cliente salvo, mas o campo Vencimento conta da não foi gravado. Abra o cliente e tente de novo.'

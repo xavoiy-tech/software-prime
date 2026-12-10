@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BotaoFinanceiroDoJob } from '@/app/financeiro/BotaoFinanceiroDoJob'
+import { JanelaOrcamento } from '@/app/orcamentos/JanelaOrcamento'
 import { Botao, Etiqueta, EtiquetaEtapa, Janela, Prazo, useAviso } from '@/app/ui'
 import { type StatusJob, statusDoJob } from '@/domain/andamento'
 import { type Calendario, hoje } from '@/domain/diasUteis'
@@ -119,6 +120,7 @@ import { PainelDeParciais, type PedidoDeParciais } from './PainelDeParciais'
 import { Bloco, Campo } from './ResumoDoJob'
 import { useCustosDaJanela } from './useCustosDaJanela'
 import { useFaixasDoJob } from './useFaixasDoJob'
+import { useSemCobranca } from './useSemCobranca'
 
 interface Props {
   jobId: string
@@ -134,6 +136,44 @@ interface Props {
  * para ver. As regras ficam em `alocacao.ts`, `conclusao.ts` e `standby.ts`; aqui só se desenha e se chama.
  */
 export function JanelaDoJob({ jobId, aoFechar }: Props) {
+  // O trabalho sem cobrança (T-120): daqui se vai ao job original e aos ligados, e se aprova o orçamento interno criado.
+  const [daProp, setDaProp] = useState(jobId)
+  const [atual, setAtual] = useState(jobId)
+  const [orcamentoInterno, setOrcamentoInterno] = useState<string | null>(null)
+  if (daProp !== jobId) {
+    setDaProp(jobId)
+    setAtual(jobId)
+  }
+  return (
+    <>
+      <JanelaDoJobLido
+        key={atual}
+        jobId={atual}
+        aoFechar={aoFechar}
+        aoAbrirJob={setAtual}
+        aoCriado={setOrcamentoInterno}
+      />
+      {orcamentoInterno && (
+        <JanelaOrcamento
+          orcamentoId={orcamentoInterno}
+          aberta
+          aoFechar={() => setOrcamentoInterno(null)}
+          aoAlocarAgora={(novo) => {
+            setOrcamentoInterno(null)
+            setAtual(novo)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+interface PropsLido extends Props {
+  aoAbrirJob: (jobId: string) => void
+  aoCriado: (orcamentoId: string) => void
+}
+
+function JanelaDoJobLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
   const job = useJob(jobId, true)
   const marcas = useTiposDeEtapa()
   const tipos = useTiposEtapa()
@@ -234,6 +274,8 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
       ordemPadrao={ordemPadraoDe(tipos.data)}
       catalogo={catalogo.data}
       aoFechar={aoFechar}
+      aoAbrirJob={aoAbrirJob}
+      aoCriado={aoCriado}
     />
   )
 }
@@ -258,6 +300,8 @@ interface ConteudoProps {
   ordemPadrao: (etapaCod: string) => number
   catalogo: CatalogoIdiomas
   aoFechar: () => void
+  aoAbrirJob: (jobId: string) => void
+  aoCriado: (orcamentoId: string) => void
 }
 
 /** O que a janela leu do job. Só muda quando a própria janela grava e relê. */
@@ -299,6 +343,8 @@ function Conteudo({
   ordemPadrao,
   catalogo,
   aoFechar,
+  aoAbrirJob,
+  aoCriado,
 }: ConteudoProps) {
   const { pessoa } = useAuth()
   const perfil: Perfil | null = pessoa?.perfil ?? null
@@ -410,6 +456,17 @@ function Conteudo({
     pedido.valor.length > 0 ||
     [...pedidosDeParciais.values()].some((p) => p.texto.trim() !== '')
   const pasta = nomeDaPasta(job.numero, job.orcamento.numero ?? job.orcamento.numeroLegado ?? '', clienteNome || null)
+  const semCobranca = useSemCobranca({
+    job,
+    perfil,
+    blocos,
+    aoCriado,
+    // Sair para outro job perderia o que ainda não foi salvo aqui.
+    aoAbrirJob: (id) => {
+      if (alterado) avisar('Salve ou descarte as alterações antes de abrir outro job.')
+      else aoAbrirJob(id)
+    },
+  })
 
   /** O que o botão "Prorrogar" faria no dia; nulo = sem botão. */
   function prorrogacaoNoDia(dia: string) {
@@ -732,6 +789,8 @@ function Conteudo({
 
           {faixas}
 
+          {semCobranca.bloco}
+
           {blocos.map((b) => (
             <Bloco key={b.id} bloco={b} />
           ))}
@@ -900,6 +959,7 @@ function Conteudo({
       </Janela>
 
       {janelaConferir}
+      {semCobranca.janela}
     </>
   )
 }

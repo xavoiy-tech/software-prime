@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { BotaoFinanceiroDoJob } from '@/app/financeiro/BotaoFinanceiroDoJob'
+import { JanelaOrcamento } from '@/app/orcamentos/JanelaOrcamento'
 import { Etiqueta, EtiquetaStatus, Janela, Prazo } from '@/app/ui'
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
@@ -15,6 +16,7 @@ import { type JobDoResumo, useJob, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
 import { RegistroDePrazo } from './BlocoStandBy'
 import { useFaixasDoJob } from './useFaixasDoJob'
+import { useSemCobranca } from './useSemCobranca'
 
 interface Props {
   jobId: string
@@ -27,6 +29,38 @@ interface Props {
  * do "valor revisto". Sem campos: clique fora fecha.
  */
 export function ResumoDoJob({ jobId, aoFechar }: Props) {
+  // O trabalho sem cobrança (T-120): daqui se vai ao job original e aos ligados, e se aprova o orçamento interno criado.
+  const [daProp, setDaProp] = useState(jobId)
+  const [atual, setAtual] = useState(jobId)
+  const [orcamentoInterno, setOrcamentoInterno] = useState<string | null>(null)
+  if (daProp !== jobId) {
+    setDaProp(jobId)
+    setAtual(jobId)
+  }
+  return (
+    <>
+      <ResumoLido key={atual} jobId={atual} aoFechar={aoFechar} aoAbrirJob={setAtual} aoCriado={setOrcamentoInterno} />
+      {orcamentoInterno && (
+        <JanelaOrcamento
+          orcamentoId={orcamentoInterno}
+          aberta
+          aoFechar={() => setOrcamentoInterno(null)}
+          aoAlocarAgora={(novo) => {
+            setOrcamentoInterno(null)
+            setAtual(novo)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+interface PropsLido extends Props {
+  aoAbrirJob: (jobId: string) => void
+  aoCriado: (orcamentoId: string) => void
+}
+
+function ResumoLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
   const job = useJob(jobId)
   const tipos = useTiposDeEtapa()
   const clientes = useClientes()
@@ -71,7 +105,16 @@ export function ResumoDoJob({ jobId, aoFechar }: Props) {
     dataDeInstante,
   )
 
-  return <Conteudo job={j} situacao={situacao} catalogo={idiomas.data} aoFechar={aoFechar} />
+  return (
+    <Conteudo
+      job={j}
+      situacao={situacao}
+      catalogo={idiomas.data}
+      aoFechar={aoFechar}
+      aoAbrirJob={aoAbrirJob}
+      aoCriado={aoCriado}
+    />
+  )
 }
 
 function Conteudo({
@@ -79,11 +122,15 @@ function Conteudo({
   situacao,
   catalogo,
   aoFechar,
+  aoAbrirJob,
+  aoCriado,
 }: {
   job: JobDoResumo
   situacao: JobDaLista
   catalogo: CatalogoIdiomas
   aoFechar: () => void
+  aoAbrirJob: (jobId: string) => void
+  aoCriado: (orcamentoId: string) => void
 }) {
   const { pessoa } = useAuth()
   const perfil = pessoa?.perfil ?? null
@@ -102,6 +149,7 @@ function Conteudo({
   const revisto = orc.marcos.valorRevisto
   const blocos = blocosDoResumo(orc.itens, job.numero, catalogo)
   const status = situacao.statusSimples
+  const semCobranca = useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado })
 
   return (
     <>
@@ -145,6 +193,8 @@ function Conteudo({
 
           {faixas}
 
+          {semCobranca.bloco}
+
           {revisto && (
             <span className="nota-celula">
               Valor revisto com o documento final em {formatarData(dataDeInstante(revisto.em))}: de{' '}
@@ -167,6 +217,7 @@ function Conteudo({
       </Janela>
 
       {janelaConferir}
+      {semCobranca.janela}
     </>
   )
 }

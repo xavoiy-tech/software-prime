@@ -19,6 +19,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'confirmar_job_criado',
   'criar_cliente_pendente',
   'criar_externo_pendente',
+  'criar_orcamento_sem_cobranca',
   'descartar_orcamento',
   'desfazer_aprovacao',
   'entrar_standby',

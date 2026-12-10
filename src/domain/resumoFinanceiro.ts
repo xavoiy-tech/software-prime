@@ -19,7 +19,8 @@
 import { type MesISO, mesDe, somarMeses, ultimoDiaDoMes } from './calendario'
 import { type Calendario, type DataISO, dataDeInstante, ehDiaUtil, somarDias, validarData } from './diasUteis'
 import { type Centavos, dividirArredondando, formatarDecimalBR, lerDecimalBR, type Moeda } from './dinheiro'
-import { somaEmReais } from './financeiro'
+import { impostoEfetivoPct, somaEmReais } from './financeiro'
+import { valoresDoJob } from './financeiroDoJob'
 import type { StatusCalculado } from './orcamento/status'
 
 // ---------------------------------------------------------------------------
@@ -103,6 +104,15 @@ export function lerMeta(texto: string): MetaLida {
   } catch {
     return { ok: false, mensagem: META_INVALIDA }
   }
+}
+
+/**
+ * O que o campo "Meta do mês" grava (T-90 B, revisão da parte A): a meta lida, ou 0 com o campo apagado
+ * (`metas_mensais.valor` não aceita nulo e ninguém apaga a linha; meta 0 vale como "sem meta").
+ */
+export function metaParaGravar(texto: string): MetaLida {
+  const lida = lerMeta(texto)
+  return lida.ok && lida.valor === null ? { ok: true, valor: 0 } : lida
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +211,15 @@ function somarOrcado(orcamentos: readonly OrcamentoDatado[]): Orcado {
 function somarAprovado(jobs: readonly JobDatado[]): Aprovado {
   const centavos = somaEmReais(jobs.map((j) => ({ centavos: j.valor, moeda: j.moeda })))
   return { quantidade: jobs.length, centavos }
+}
+
+/**
+ * "Realizado" da projeção (T-90 R11, P-40): o aprovado no mês escolhido, o mesmo da tabela mensal. Fica numa função só
+ * para trocar por "o que entrou na conta" se a Fernanda pedir.
+ */
+export function realizadoDoMes(entrada: { jobs: readonly JobParaResumo[]; mes: MesISO }): Centavos {
+  const doMes = jobsAprovados(entrada.jobs).filter((j) => mesDe(j.dia) === entrada.mes)
+  return somarAprovado(doMes).centavos
 }
 
 // ---------------------------------------------------------------------------
@@ -315,4 +334,40 @@ export function tabelaMensal(entrada: {
 export function anosDoFiltro(hoje: DataISO): number[] {
   const ano = Number(validarData(hoje).slice(0, 4))
   return [ano, ano - 1, ano - 2]
+}
+
+// ---------------------------------------------------------------------------
+// Margem de cada job
+
+/** O job como a leitura do ano o entrega: ainda sem a margem, que depende dos custos com fornecedores. */
+export interface JobDoAnoParaResumo extends Omit<JobParaResumo, 'margem'> {
+  id: string
+  /** `jobs.imposto_pct` na escala 2; nulo = vale o padrão da empresa. */
+  impostoPct: number | null
+}
+
+/**
+ * Margem do job (T-88 A, `valoresDoJob`): líquido menos os custos com fornecedores. Nula sem a lista de custos do job
+ * (ainda não lida) ou com algum custo "a informar" (P-32): o job fica fora da soma da margem e é contado.
+ * `custosPorJob`: um item por custo de fornecedor, em centavos; `null` = "a informar".
+ */
+export function jobsParaOResumo(
+  jobs: readonly JobDoAnoParaResumo[],
+  contexto: {
+    /** Imposto padrão da empresa, na escala 2. */
+    impostoPadrao: number | null
+    custosPorJob: ReadonlyMap<string, readonly (Centavos | null)[]>
+  },
+): JobParaResumo[] {
+  return jobs.map(({ id, impostoPct, ...resto }) => {
+    const custos = contexto.custosPorJob.get(id)
+    const margem = custos
+      ? valoresDoJob({
+          total: resto.valor,
+          impostoPct: impostoEfetivoPct(impostoPct, contexto.impostoPadrao),
+          custos,
+        }).margem
+      : null
+    return { ...resto, margem }
+  })
 }
