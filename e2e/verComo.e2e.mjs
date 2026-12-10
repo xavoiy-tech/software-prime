@@ -21,6 +21,7 @@ const MENU_COORDENACAO = [
   'Calendário',
   'Executores Internos',
   'Executores Externos',
+  'Financeiro',
   'Arquivo',
   CLIENTES,
   'Configurações',
