@@ -3,12 +3,6 @@
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
 
-const SENHA = process.env.RLS_SENHA_TESTE
-
-test.beforeAll(() => {
-  if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
-})
-
 // A aba Financeiro tem duas seções com botões, tabelas e frases de mesmo nome ("Pagos", "Vencido"): cada teste procura só
 // dentro da sua seção.
 const secaoDoResumo = (page) => page.getByRole('region', { name: 'Resumo e projeção', exact: true })
@@ -20,7 +14,7 @@ const FILTROS = ['Antecipados', 'A faturar', 'A receber', 'Vencidos', 'Pagos']
 
 for (const perfil of ['coordenacao', 'financeiro']) {
   test(`${perfil} vê o resumo: indicadores, projeção com a meta e a tabela do ano`, async ({ page }) => {
-    await entrar(page, `rls.${perfil}`, SENHA)
+    await entrar(page, `rls.${perfil}`)
     await page.getByRole('navigation').getByRole('link', { name: 'Financeiro', exact: true }).click()
     const secao = secaoDoResumo(page)
     // É a primeira seção da aba.
@@ -60,7 +54,7 @@ for (const perfil of ['coordenacao', 'financeiro']) {
   })
 
   test(`${perfil} vê os quatro indicadores e percorre os cinco filtros`, async ({ page }) => {
-    await entrar(page, `rls.${perfil}`, SENHA)
+    await entrar(page, `rls.${perfil}`)
     await page.getByRole('navigation').getByRole('link', { name: 'Financeiro', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Financeiro', exact: true })).toBeVisible()
     const secao = secaoDosClientes(page)
@@ -79,7 +73,7 @@ for (const perfil of ['coordenacao', 'financeiro']) {
   })
 
   test(`${perfil} abre "Custos e fornecedores (a pagar)" com os três indicadores e os três filtros`, async ({ page }) => {
-    await entrar(page, `rls.${perfil}`, SENHA)
+    await entrar(page, `rls.${perfil}`)
     await page.getByRole('navigation').getByRole('link', { name: 'Financeiro', exact: true }).click()
     const secao = secaoDosFornecedores(page)
     await expect(secao.getByRole('heading', { name: 'Custos e fornecedores (a pagar)' })).toBeVisible()
@@ -99,14 +93,14 @@ for (const perfil of ['coordenacao', 'financeiro']) {
 }
 
 test('comercial não vê a aba Financeiro e volta à Visão Geral no endereço dela', async ({ page }) => {
-  await entrar(page, 'rls.comercial', SENHA)
+  await entrar(page, 'rls.comercial')
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Financeiro', exact: true })).toHaveCount(0)
   await page.goto('/financeiro')
   await expect(page.getByRole('heading', { name: 'Visão Geral', exact: true })).toBeVisible()
 })
 
 test('o Arquivo mostra a coluna Financeiro e a frase da lista', async ({ page }) => {
-  await entrar(page, 'rls.coordenacao', SENHA)
+  await entrar(page, 'rls.coordenacao')
   await page.getByRole('navigation').getByRole('link', { name: 'Arquivo', exact: true }).click()
   await expect(
     page.getByText('Jobs liberados ao cliente e já faturados, pagos, sem emissão ou sem cobrança.'),
