@@ -91,7 +91,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | concluida | [spec](tarefas/T-80.md) | #134 | 2026-12-09 |
 | T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | dificil | planejada | [spec](tarefas/T-81.md) | #113 | 2026-12-08 |
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | dificil | concluida | [spec](tarefas/T-82.md) | #76 | 2026-12-07 |
-| T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | em-andamento | [spec](tarefas/T-83.md) | #162 | 2026-12-10 |
+| T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | aguardando-fernanda | [spec](tarefas/T-83.md) | #166 | 2026-12-10 |
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | concluida | [spec](tarefas/T-84.md) | #130 | 2026-12-09 |
 | T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | concluida | [spec](tarefas/T-85.md) | #135 | 2026-12-10 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | concluida | [spec](tarefas/T-86.md) | #149 | 2026-12-10 |
@@ -132,8 +132,8 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | planejada | [spec](tarefas/T-121.md) | #148 | 2026-12-10 |
 | T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-09 |
 | T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | planejada | [spec](tarefas/T-123.md) | #139 | 2026-12-10 |
-| T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | em-andamento | [spec](tarefas/T-124.md) |  | 2026-12-10 |
-| T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | em-andamento | [spec](tarefas/T-125.md) |  | 2026-12-10 |
+| T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | aguardando-fernanda | [spec](tarefas/T-124.md) | #165 | 2026-12-10 |
+| T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | em-andamento | [spec](tarefas/T-125.md) | #164 | 2026-12-10 |
 | T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | backlog | [spec](tarefas/T-126.md) |  | 2026-12-09 |
 | T-127 | Custo do trabalho da equipe interna | feat | 5 | dificil | concluida | [spec](tarefas/T-127.md) |  | 2026-12-09 |
 | T-128 | Registrar nos documentos as decisões da 1ª rodada | doc | 2 | facil | concluida | [spec](tarefas/T-128.md) | #88 | 2026-12-07 |
@@ -152,4 +152,13 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-141 | Testes de tela e permissões em fila única no GitHub (sem colisão entre PRs) | infra | 0 | dificil | concluida | [spec](tarefas/T-141.md) | #137 | 2026-12-09 |
 | T-142 | Auditoria das regras de negócio: regra, fonte, código e teste (o que é claro, o que é provisório, o que depende da Fernanda) | pesquisa | 0 | muito-complexa | concluida | [spec](tarefas/T-142.md) |  | 2026-12-09 |
 | T-143 | Apontar tudo para o novo projeto de testes (prime-testes) | infra | 0 | dificil | concluida | [spec](tarefas/T-143.md) | #138 | 2026-12-09 |
+| T-144 | Testes mais leves para o banco de testes (menos logins e limpeza de sessões) | infra | 0 | dificil | concluida | [spec](tarefas/T-144.md) | #168 | 2026-12-10 |
+| T-145 | Auditoria geral do sistema: permissões, segurança, erros e testes (só leitura) | pesquisa | 0 | muito-complexa | concluida | [spec](tarefas/T-145.md) |  | 2026-12-10 |
+| T-146 | Auditoria de design e experiência de uso das telas (só leitura; etapa 1 pelo código) | pesquisa | 0 | dificil | em-andamento | [spec](tarefas/T-146.md) |  | 2026-12-10 |
+| T-147 | Falhas ao salvar visíveis: tempo máximo nos pedidos, aviso que não some e erro de rede claro no login | fix | 0 | dificil | aguardando-fernanda | [spec](tarefas/T-147.md) | #171 | 2026-12-10 |
+| T-148 | Executor no celular: botões maiores e confirmar o Concluir | fix | 0 | dificil | planejada | [spec](tarefas/T-148.md) |  | 2026-12-10 |
+| T-149 | Configurações: o Salvar do topo salva tudo, inclusive a tabela de preços | fix | 0 | media | aguardando-fernanda | [spec](tarefas/T-149.md) | #169 | 2026-12-10 |
+| T-150 | Orçamentos: escolher o cliente da lista, confirmar o Enviado e buscar/ordenar a lista | fix | 0 | dificil | aguardando-fernanda | [spec](tarefas/T-150.md) | #170 | 2026-12-10 |
+| T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | planejada | [spec](tarefas/T-151.md) |  | 2026-12-10 |
+| T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | bloqueada | [spec](tarefas/T-152.md) |  | 2026-12-10 |
 <!-- tabela:fim -->

@@ -4,14 +4,8 @@
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
 
-const SENHA = process.env.RLS_SENHA_TESTE
-
-test.beforeAll(() => {
-  if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
-})
-
 async function abrirPrimeiroJob(page, usuario) {
-  await entrar(page, usuario, SENHA)
+  await entrar(page, usuario)
   await page.getByRole('navigation').getByRole('link', { name: 'Jobs', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Jobs', exact: true })).toBeVisible()
   const linha = page.locator('table tbody tr').first()
