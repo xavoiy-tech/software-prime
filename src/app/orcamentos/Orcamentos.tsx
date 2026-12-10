@@ -6,7 +6,18 @@ import { EtiquetaSemCobranca } from '@/app/jobs/EtiquetaSemCobranca'
 import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { useLiberacao } from '@/app/jobs/useLiberacao'
-import { Botao, Carregando, type Coluna, Etiqueta, EtiquetaStatus, FalhaAoCarregar, Prazo, Tabela } from '@/app/ui'
+import {
+  Botao,
+  CampoSelecao,
+  CampoTexto,
+  Carregando,
+  type Coluna,
+  Etiqueta,
+  EtiquetaStatus,
+  FalhaAoCarregar,
+  Prazo,
+  Tabela,
+} from '@/app/ui'
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDataCurta, formatarDinheiro } from '@/domain/formato'
 import { podeLiberarNoResumo } from '@/domain/job/liberacao'
@@ -15,11 +26,14 @@ import { paraValidar } from '@/domain/orcamento/gravacao'
 import {
   ABAS_DO_ORCAMENTO,
   type AbaDoOrcamento,
+  buscarEOrdenarOrcamentos,
   contarPorAba,
   type EntradaDaLista,
   entregaDoOrcamento,
   type LinhaDaLista,
   linhaDaLista,
+  ORDENS_DOS_ORCAMENTOS,
+  type OrdemDosOrcamentos,
   ordenarPorNumero,
   totalDaLinha,
 } from '@/domain/orcamento/lista'
@@ -70,6 +84,8 @@ export function Orcamentos() {
   const criacao = useCriacaoRecenteDosOrcamentos()
   const jobsDoDia = useJobsParaIndicadores()
   const [filtro, setFiltro] = useState<FiltroDaTela>('pendentes')
+  const [busca, setBusca] = useState('')
+  const [ordem, setOrdem] = useState<OrdemDosOrcamentos>('numero')
   /** Formulário aberto: `{ id: null }` = orçamento novo. */
   const [aberto, setAberto] = useState<{ id: string | null } | null>(null)
   /** Job cujo resumo está aberto (linha aprovada). */
@@ -177,7 +193,11 @@ export function Orcamentos() {
     numeroDoJobOriginal(semCobranca.get(orcamentoId), jobs.data?.values() ?? [])
   const contagem = contarPorAba(linhas)
   const aba: AbaDoOrcamento = filtro === 'a_faturar' ? 'liberados' : filtro
-  const naAba = linhas.filter((l) => l.abas.includes(aba))
+  const naAba = buscarEOrdenarOrcamentos(
+    linhas.filter((l) => l.abas.includes(aba)),
+    busca,
+    ordem,
+  )
   const mostraEntrega = aba === 'aprovados' || aba === 'disponiveis' || aba === 'liberados'
   const pessoaId = pessoa?.id ?? null
 
@@ -365,6 +385,21 @@ export function Orcamentos() {
             {aFaturar.dados && aFaturar.dados.quantidade > 0 ? `A faturar (${aFaturar.dados.quantidade})` : 'A faturar'}
           </Botao>
         </fieldset>
+        {filtro !== 'a_faturar' && (
+          <>
+            <CampoTexto
+              rotulo="Buscar orçamento, cliente ou serviço"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+            <CampoSelecao
+              rotulo="Ordenar por"
+              value={ordem}
+              onChange={(e) => setOrdem(e.target.value as OrdemDosOrcamentos)}
+              opcoes={ORDENS_DOS_ORCAMENTOS.map((o) => ({ valor: o.ordem, rotulo: o.rotulo }))}
+            />
+          </>
+        )}
         {(perfil === 'coordenacao' || perfil === 'comercial') && <ProximosNumeros />}
       </div>
 
@@ -382,7 +417,7 @@ export function Orcamentos() {
               if (job) setResumoDoJob(job.id)
               else setAberto({ id: l.id })
             }}
-            vazio={VAZIO_POR_ABA[aba]}
+            vazio={busca.trim() ? 'Nenhum orçamento encontrado nesta aba para essa busca.' : VAZIO_POR_ABA[aba]}
           />
         </section>
       )}

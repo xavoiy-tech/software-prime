@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
-import { Autocompletar, CampoSelecao } from '@/app/ui'
-import { ROTULO_TIPO_CLIENTE, tiposParaEscolha } from '@/domain/clientes'
+import { Autocompletar, Botao, CampoSelecao } from '@/app/ui'
+import { ROTULO_TIPO_CLIENTE, TIPOS_CLIENTE_OFERECIDOS, tiposParaEscolha } from '@/domain/clientes'
 import { formatarData } from '@/domain/formato'
+import { situacaoDoClienteDigitado } from '@/domain/orcamento/clienteDigitado'
 import {
   clienteDoEstado,
   confirmarCliente,
@@ -25,6 +26,7 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
   const { clientes, consultores, pessoas, eu } = cadastros
   const cliente = clienteDoEstado(estado, clientes)
   const tipo = tipoDoCliente(estado, clientes)
+  const situacaoDoCliente = situacaoDoClienteDigitado(estado.clienteTexto, estado.orc.clienteId, tipo, clientes)
 
   const opcoesCliente = useMemo(
     () => clientes.filter((c) => c.ativo).map((c) => ({ valor: c.id, rotulo: c.nome })),
@@ -65,6 +67,53 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
             }
             aoSair={() => alterar((e) => semAcao(confirmarCliente(e, clientes, consultores)))}
           />
+          {situacaoDoCliente.situacao === 'nao_encontrado' && (
+            <div className="orc-faixa" role="status">
+              <span>Este nome não está no cadastro de clientes.</span>
+              {situacaoDoCliente.semelhantes.map((c) => (
+                <Botao
+                  key={c.id}
+                  tamanho="pequeno"
+                  onClick={() => alterar((e) => semAcao(escolherCliente(e, c.nome, c.id, clientes, consultores)))}
+                >
+                  Usar {c.nome}
+                </Botao>
+              ))}
+              <span>Se é um cliente novo, cadastre como:</span>
+              {TIPOS_CLIENTE_OFERECIDOS.map((t) => (
+                <Botao
+                  key={t}
+                  tamanho="pequeno"
+                  onClick={() => alterar((e) => semAcao(escolherTipoDoClienteNovo(e, t, clientes)))}
+                >
+                  Cliente novo: {ROTULO_TIPO_CLIENTE[t].toLowerCase()}
+                </Botao>
+              ))}
+            </div>
+          )}
+          {situacaoDoCliente.situacao === 'novo' && (
+            <p className="nota-celula" role="status">
+              Cliente novo: será cadastrado ao salvar.
+              {situacaoDoCliente.semelhantes.length > 0 && (
+                <>
+                  {' '}
+                  Quis dizer{' '}
+                  {situacaoDoCliente.semelhantes.map((c, i) => (
+                    <span key={c.id}>
+                      {i > 0 && ' ou '}
+                      <Botao
+                        tamanho="linha"
+                        onClick={() => alterar((e) => semAcao(escolherCliente(e, c.nome, c.id, clientes, consultores)))}
+                      >
+                        {c.nome}
+                      </Botao>
+                    </span>
+                  ))}
+                  ?
+                </>
+              )}
+            </p>
+          )}
         </div>
         <CampoSelecao
           rotulo="Tipo de cliente *"
@@ -73,8 +122,14 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
             ...tiposParaEscolha(tipo).map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] })),
           ]}
           value={tipo ?? ''}
-          disabled={!!estado.orc.clienteId}
-          title={estado.orc.clienteId ? 'Vem do cadastro do cliente' : undefined}
+          disabled={!!estado.orc.clienteId || situacaoDoCliente.situacao === 'nao_encontrado'}
+          title={
+            estado.orc.clienteId
+              ? 'Vem do cadastro do cliente'
+              : situacaoDoCliente.situacao === 'nao_encontrado'
+                ? 'Escolha o cliente da lista ou cadastre como cliente novo'
+                : undefined
+          }
           onChange={(e) =>
             alterar((x) =>
               semAcao(escolherTipoDoClienteNovo(x, (e.target.value || null) as TipoCliente | null, clientes)),

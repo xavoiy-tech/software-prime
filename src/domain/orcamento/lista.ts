@@ -16,6 +16,7 @@ import type { Centavos, Moeda } from '../dinheiro'
 import { disponivelNoResumo, type JobResumidoParaLiberar } from '../job/liberacao'
 import { aguardandoDocumentoFinal } from '../job/resumo'
 import { identificacaoPedido } from '../numeracao'
+import { normalizarBusca } from '../sugestoes'
 import { type CatalogoIdiomas, type ItemOrcamento, opcoesAtivas } from './item'
 import { resumoDoOrcamento } from './resumo'
 import { diasSemResposta, type StatusCalculado, statusDoOrcamento, temCotacaoEstimada } from './status'
@@ -294,4 +295,40 @@ export function contarPorAba(linhas: readonly LinhaDaLista[]): Record<AbaDoOrcam
   const c: Record<AbaDoOrcamento, number> = { pendentes: 0, aguardando: 0, aprovados: 0, disponiveis: 0, liberados: 0 }
   for (const l of linhas) for (const a of l.abas) c[a]++
   return c
+}
+
+export type OrdemDosOrcamentos = 'numero' | 'entrega' | 'cliente'
+
+/** As ordens da lista, a primeira é a de abrir a tela (T-150, C-04; mesmo desenho da aba Jobs). */
+export const ORDENS_DOS_ORCAMENTOS: readonly { ordem: OrdemDosOrcamentos; rotulo: string }[] = [
+  { ordem: 'numero', rotulo: 'Nº do orçamento' },
+  { ordem: 'entrega', rotulo: 'Entrega' },
+  { ordem: 'cliente', rotulo: 'Cliente (A–Z)' },
+]
+
+/**
+ * Busca (número, cliente, serviço e consultor; sem diferença de maiúscula ou acento) e ordem da lista. Sem ordem
+ * escolhida mantém a das linhas recebidas (maior número primeiro). Em "Entrega", a mais próxima primeiro e quem não
+ * tem data no fim; empate pelo número maior.
+ */
+export function buscarEOrdenarOrcamentos(
+  linhas: readonly LinhaDaLista[],
+  busca: string,
+  ordem: OrdemDosOrcamentos = 'numero',
+): LinhaDaLista[] {
+  const q = normalizarBusca(busca)
+  const lista = q
+    ? linhas.filter((l) =>
+        normalizarBusca(`${l.numero} ${l.clienteNome} ${l.servico} ${l.consultorNome ?? ''}`).includes(q),
+      )
+    : [...linhas]
+  if (ordem === 'numero') return ordenarPorNumero(lista)
+  const maiorNumero = (a: LinhaDaLista, b: LinhaDaLista) => (ordenarPorNumero([a, b])[0] === a ? -1 : 1)
+  if (ordem === 'cliente') {
+    return lista.sort(
+      (a, b) => a.clienteNome.localeCompare(b.clienteNome, 'pt-BR', { sensitivity: 'base' }) || maiorNumero(a, b),
+    )
+  }
+  const chave = (l: LinhaDaLista) => `${l.entrega.data ?? '9999-12-31'}T${l.entrega.hora ?? '23:59'}`
+  return lista.sort((a, b) => chave(a).localeCompare(chave(b)) || maiorNumero(a, b))
 }
