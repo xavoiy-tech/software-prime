@@ -1,19 +1,27 @@
 import { describe, expect, it } from 'vitest'
+import type { Custo } from './custos'
 import { criarCalendario } from './diasUteis'
 import {
   anosDoFiltro,
+  custosPorJobDasOrigens,
   diasUteisDoMes,
   indicadoresDoResumo,
   type JobDoAnoParaResumo,
   type JobParaResumo,
   jobsParaOResumo,
+  jobsSemCustoLido,
   lerMeta,
+  mesesDoFiltro,
   metaParaGravar,
+  notasDaMargem,
   type OrcamentoParaResumo,
   percentual,
   projecaoDoMes,
   realizadoDoMes,
+  semCustoLidoPorMes,
   tabelaMensal,
+  textoDaMeta,
+  textoDeQuantidade,
   textoDoPercentual,
 } from './resumoFinanceiro'
 
@@ -394,5 +402,120 @@ describe('jobsParaOResumo', () => {
     })
     const { geral } = tabelaMensal({ ano: 2026, orcamentos: [], jobs })
     expect(geral.margem).toEqual({ centavos: 80_000, pct: 8_000, semMargem: 1 })
+  })
+})
+
+function jobDoAno(dados: Partial<JobDoAnoParaResumo> = {}): JobDoAnoParaResumo {
+  const { margem: _margem, ...base } = job()
+  return { ...base, id: 'j1', impostoPct: null, valor: 100_000, ...dados }
+}
+
+describe('custosPorJobDasOrigens', () => {
+  const valor = (centavos: number): Custo => ({ tipo: 'valor', valor: { centavos, moeda: 'BRL' }, origem: 'regra' })
+
+  it('agrupa os custos por job; custo sem valor vira "a informar" e trabalho sem custo não conta', () => {
+    const mapa = custosPorJobDasOrigens(
+      [
+        { jobId: 'a', custo: valor(10_000) },
+        { jobId: 'a', custo: { tipo: 'sem_valor', motivo: 'sem_regra' } },
+        { jobId: 'a', custo: { tipo: 'nao_se_aplica' } },
+        { jobId: 'b', custo: valor(5_000) },
+      ],
+      ['a', 'b'],
+    )
+    expect(mapa.get('a')).toEqual([10_000, null])
+    expect(mapa.get('b')).toEqual([5_000])
+  })
+
+  it('job lido sem trabalho externo entra com lista vazia (margem = líquido)', () => {
+    const mapa = custosPorJobDasOrigens([], ['a'])
+    expect(mapa.get('a')).toEqual([])
+    const [j] = jobsParaOResumo([jobDoAno({ id: 'a' })], { impostoPadrao: 0, custosPorJob: mapa })
+    expect(j?.margem).toBe(100_000)
+  })
+
+  it('job que não foi lido não entra, mesmo com custos soltos', () => {
+    const mapa = custosPorJobDasOrigens([{ jobId: 'x', custo: valor(1) }], ['a'])
+    expect(mapa.has('x')).toBe(false)
+  })
+})
+
+describe('jobsSemCustoLido', () => {
+  it('conta só os jobs aprovados do ano que não têm custos lidos', () => {
+    const jobs = [
+      jobDoAno({ id: 'lido' }),
+      jobDoAno({ id: 'antigo' }),
+      jobDoAno({ id: 'desfeito', aprovacaoDesfeita: true }),
+      jobDoAno({ id: 'cancelado', cancelado: true }),
+      jobDoAno({ id: 'outro-ano', aprovadoEm: '2025-11-10T15:00:00Z' }),
+    ]
+    expect(jobsSemCustoLido(jobs, new Map([['lido', []]]), 2026)).toBe(1)
+  })
+
+  it('conta por mês: o mês com job sem custo lido não pode mostrar margem', () => {
+    const jobs = [
+      jobDoAno({ id: 'a', aprovadoEm: '2025-03-10T15:00:00Z' }),
+      jobDoAno({ id: 'b', aprovadoEm: '2025-03-20T15:00:00Z' }),
+      jobDoAno({ id: 'c', aprovadoEm: '2025-04-05T15:00:00Z' }),
+      jobDoAno({ id: 'd', aprovadoEm: '2025-05-05T15:00:00Z' }),
+      jobDoAno({ id: 'e', aprovadoEm: '2025-05-06T15:00:00Z', cancelado: true }),
+    ]
+    const custosPorJob = new Map<string, (number | null)[]>([
+      ['a', [1_000]],
+      ['c', []],
+    ])
+    const porMes = semCustoLidoPorMes(jobs, custosPorJob, 2025)
+    expect(porMes.get('2025-03')).toBe(1) // misto: margem parcial, então fica sem margem
+    expect(porMes.get('2025-04')).toBeUndefined() // tudo lido: margem vale
+    expect(porMes.get('2025-05')).toBe(1) // só o job sem custo lido (o cancelado não conta)
+    expect(jobsSemCustoLido(jobs, custosPorJob, 2025)).toBe(2)
+    expect(semCustoLidoPorMes(jobs, custosPorJob, 2024).size).toBe(0)
+  })
+
+  it('a contagem da margem separa o que não foi lido do que falta informar', () => {
+    const jobs = [jobDoAno({ id: 'lido' }), jobDoAno({ id: 'informar' }), jobDoAno({ id: 'antigo' })]
+    const custosPorJob = new Map<string, (number | null)[]>([
+      ['lido', [1_000]],
+      ['informar', [null]],
+    ])
+    const { geral } = tabelaMensal({
+      ano: 2026,
+      orcamentos: [],
+      jobs: jobsParaOResumo(jobs, { impostoPadrao: 0, custosPorJob }),
+    })
+    const semCustoLido = jobsSemCustoLido(jobs, custosPorJob, 2026)
+    expect(geral.margem.semMargem).toBe(2)
+    expect(semCustoLido).toBe(1)
+    expect(notasDaMargem({ semMargem: geral.margem.semMargem, semCustoLido })).toEqual([
+      '1 job com custo a informar, fora da margem.',
+      '1 job liberado há mais de um ano ou ilegível. A margem dos meses com esses jobs não aparece.',
+    ])
+  })
+})
+
+describe('textos da tela', () => {
+  it('quantidade no singular e no plural', () => {
+    expect(textoDeQuantidade(1, 'orçamento', 'orçamentos')).toBe('1 orçamento')
+    expect(textoDeQuantidade(0, 'orçamento', 'orçamentos')).toBe('0 orçamentos')
+    expect(textoDeQuantidade(3, 'orçamento', 'orçamentos')).toBe('3 orçamentos')
+  })
+
+  it('a meta abre vazia quando nunca foi informada ou foi apagada (zero), nunca "0,00"', () => {
+    expect(textoDaMeta(null)).toBe('')
+    expect(textoDaMeta(0)).toBe('')
+    expect(textoDaMeta(12_500_000)).toBe('125.000,00')
+  })
+
+  it('o filtro de mês traz 36 meses, do mais novo para o mais antigo', () => {
+    const meses = mesesDoFiltro('2026-12-10')
+    expect(meses).toHaveLength(36)
+    expect(meses[0]).toBe('2026-12')
+    expect(meses[11]).toBe('2026-01')
+    expect(meses[12]).toBe('2025-12')
+    expect(meses[35]).toBe('2024-01')
+  })
+
+  it('sem job de fora, nenhuma nota da margem', () => {
+    expect(notasDaMargem({ semMargem: 0, semCustoLido: 0 })).toEqual([])
   })
 })

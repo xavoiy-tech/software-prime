@@ -1,5 +1,4 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { Botao, Carregando, type Coluna, FalhaAoCarregar, Prazo, Tabela } from '@/app/ui'
 import { saldoDoJob } from '@/domain/financeiro'
 import { type GrupoAReceber, rotuloDocumento } from '@/domain/financeiro-nota'
@@ -16,7 +15,7 @@ import {
   textoDaParcelaDaLinha,
 } from '@/domain/recebimentos'
 import { useAuth } from '@/lib/auth'
-import { JanelaPagamentosDoJob } from './JanelaPagamentosDoJob'
+import { JanelaFinanceiroDoJob } from './JanelaFinanceiroDoJob'
 import { JanelaDarBaixa, JanelaRegistrarPagamento } from './JanelasDoRecebimento'
 import { FRASE_A_FATURAR, ListasAFaturar } from './ListasAFaturar'
 import { aFaturarDosJobs } from './useAFaturar'
@@ -54,8 +53,8 @@ export function ClientesAReceber() {
   const [filtro, setFiltro] = useState<FiltroDoReceber>('antecipados')
   const [registrando, setRegistrando] = useState<{ jobId: string; valorSugerido?: number } | null>(null)
   const [baixando, setBaixando] = useState<{ filtro: FiltroAReceber; chave: string } | null>(null)
-  const [pagamentosDe, setPagamentosDe] = useState<string | null>(null)
-  const [resumoDoJob, setResumoDoJob] = useState<string | null>(null)
+  /** Job aberto na janela "Financeiro do job" (pagamentos, nota, valores e custos; T-88 C). */
+  const [financeiroDe, setFinanceiroDe] = useState<string | null>(null)
 
   const indicadores = useMemo(
     () => (dados ? indicadoresDoReceber(dados.jobs, dados.hoje, dados.calendario) : null),
@@ -146,7 +145,7 @@ export function ClientesAReceber() {
           return (
             <span key={j.id} className="linha-celula">
               {g.jobs.length > 1 ? (
-                <Botao tamanho="linha" variante="neutro" onClick={() => setPagamentosDe(j.id)}>
+                <Botao tamanho="linha" variante="neutro" onClick={() => setFinanceiroDe(j.id)}>
                   {j.rotulo}
                 </Botao>
               ) : (
@@ -201,7 +200,7 @@ export function ClientesAReceber() {
                 colunas={colunasDosJobs(true)}
                 linhas={filtrarFinanceiroCliente(dados.jobs, 'antecipados', hoje, calendario)}
                 chave={(j) => j.id}
-                aoClicarLinha={(j) => setPagamentosDe(j.id)}
+                aoClicarLinha={(j) => setFinanceiroDe(j.id)}
                 vazio={VAZIO.antecipados}
               />
             </section>
@@ -211,7 +210,7 @@ export function ClientesAReceber() {
         return (
           <>
             <p className="nota">{FRASE_A_FATURAR}</p>
-            <ListasAFaturar dados={{ ...aFaturarDosJobs(dados), comErro: 0 }} aoAbrirJob={setResumoDoJob} />
+            <ListasAFaturar dados={{ ...aFaturarDosJobs(dados), comErro: 0 }} aoAbrirJob={setFinanceiroDe} />
           </>
         )
       case 'a-receber':
@@ -223,7 +222,7 @@ export function ClientesAReceber() {
               linhas={gruposDoReceber(dados.jobs, filtro, hoje, calendario)}
               chave={chaveDoGrupo}
               aoClicarLinha={(g) => {
-                if (g.jobs.length === 1) setPagamentosDe(g.jobs[0].id)
+                if (g.jobs.length === 1) setFinanceiroDe(g.jobs[0].id)
               }}
               vazio={VAZIO[filtro]}
             />
@@ -236,7 +235,7 @@ export function ClientesAReceber() {
               colunas={colunasPagos}
               linhas={filtrarFinanceiroCliente(dados.jobs, 'pagos', hoje, calendario)}
               chave={(j) => j.id}
-              aoClicarLinha={(j) => setPagamentosDe(j.id)}
+              aoClicarLinha={(j) => setFinanceiroDe(j.id)}
               vazio={VAZIO.pagos}
             />
           </section>
@@ -245,7 +244,6 @@ export function ClientesAReceber() {
   }
 
   const jobParaRegistrar = aberto(registrando?.jobId ?? null)
-  const jobDosPagamentos = aberto(pagamentosDe)
   return (
     <>
       <section className="indicadores" aria-label="Indicadores do financeiro dos clientes">
@@ -310,15 +308,7 @@ export function ClientesAReceber() {
           aoFechar={() => setBaixando(null)}
         />
       )}
-      {jobDosPagamentos && (
-        <JanelaPagamentosDoJob
-          job={jobDosPagamentos}
-          recebimentos={dados.leitura.get(jobDosPagamentos.id)?.recebimentos ?? []}
-          numeroDaNota={(id) => (id ? (notaPorId.get(id)?.numero ?? null) : null)}
-          aoFechar={() => setPagamentosDe(null)}
-        />
-      )}
-      {resumoDoJob && <ResumoDoJob jobId={resumoDoJob} aoFechar={() => setResumoDoJob(null)} />}
+      {financeiroDe && <JanelaFinanceiroDoJob jobId={financeiroDe} aoFechar={() => setFinanceiroDe(null)} />}
     </>
   )
 }
