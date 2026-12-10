@@ -152,6 +152,7 @@ function Conteudo({
     prazoCliente: job.prazoCliente,
     podeMexer: perfilMexeNosPrazos(perfil),
     haPedido: pedidoPendente(job.historicoDePrazo) !== null,
+    perfil,
   })
   const revisto = orc.marcos.valorRevisto
   const blocos = blocosDoResumo(orc.itens, job.numero, catalogo)

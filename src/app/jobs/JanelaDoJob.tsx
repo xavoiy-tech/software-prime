@@ -759,6 +759,7 @@ function Conteudo({
     prazoCliente: job.prazoCliente,
     podeMexer: perfilMexeNosPrazos(perfil),
     haPedido: pedidoPendente(job.historicoDePrazo) !== null,
+    perfil,
   })
 
   return (

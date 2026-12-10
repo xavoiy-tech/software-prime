@@ -33,6 +33,13 @@ describe('prazo ao cliente mostrado', () => {
     expect(prazoClienteVisivel({ ...base, haPedido: true })).toBe('2026-12-10')
   })
 
+  it('executor nunca vê o prazo ao cliente, nem com pedido pendente (T-124 R3)', () => {
+    const exec = { ...base, prazoCliente: '2026-12-15', perfil: 'executor' as const }
+    expect(prazoClienteVisivel(exec)).toBeNull()
+    expect(prazoClienteVisivel({ ...exec, haPedido: true, podeMexer: true })).toBeNull()
+    expect(prazoClienteVisivel({ ...exec, perfil: 'coordenacao' })).toBe('2026-12-15')
+  })
+
   it('sem prazo ao cliente não há o que mostrar', () => {
     expect(prazoClienteVisivel({ ...base, prazoCliente: null, podeMexer: true, haPedido: true })).toBeNull()
   })
