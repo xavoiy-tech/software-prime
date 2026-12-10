@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { REF_HOMOLOGACAO } from '../dados-teste/trava.mjs'
 import { principal } from './fila.mjs'
 import { interpretarFrente } from './fila-logica.mjs'
 
-const URL_HML = 'https://bmxhkptivwrtmfisieyi.supabase.co'
+const URL_HML = `https://${REF_HOMOLOGACAO}.supabase.co`
 // Chave de mentira no formato de JWT da homologação (a trava só confere o "ref").
-const chave = `x.${Buffer.from(JSON.stringify({ ref: 'bmxhkptivwrtmfisieyi', role: 'anon' })).toString('base64url')}.y`
+const chave = `x.${Buffer.from(JSON.stringify({ ref: REF_HOMOLOGACAO, role: 'anon' })).toString('base64url')}.y`
 const ENV = {
   VITE_SUPABASE_URL: URL_HML,
   VITE_SUPABASE_ANON_KEY: chave,

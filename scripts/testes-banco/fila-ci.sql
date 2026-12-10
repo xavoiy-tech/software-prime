@@ -1,7 +1,7 @@
 -- Teste de comportamento da fila dos testes de homologação do CI (T-141) contra a HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado (a fila real, se houver gente nela, não é afetada).
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/fila-ci.sql
+--   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/fila-ci.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com "FALHOU: ...";
 -- se tudo passar, devolve "tudo certo". Confere: ordem de chegada, primeiro da fila executa e os outros esperam,
