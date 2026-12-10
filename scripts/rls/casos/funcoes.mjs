@@ -16,6 +16,7 @@ import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
 import { chavesDeValor } from '../../../src/domain/job/minhasTarefas'
 import { PERFIS_DO_STANDBY } from '../../../src/domain/job/standby'
 import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
+import { PERFIS_DA_COBRANCA } from '../../../src/domain/parcelas'
 import { PERFIS_DO_RECEBIMENTO } from '../../../src/domain/recebimentos'
 import { PERFIS_DO_TRABALHO } from '../../../src/domain/trabalho'
 
@@ -490,8 +491,8 @@ export const FUNCOES = [
   // ficam em scripts/testes-banco/faturamento.sql.
   {
     funcao: 'registrar_emissao',
-    migracao: '20261209110000_faturamento_funcoes.sql',
-    args: { p_job_ids: [ZERO], p_tipo: 'nf', p_numero: 'TESTE-RLS', p_emissao: '2000-01-03' },
+    migracao: '20261210110000_cobranca_parcelas.sql', // recriada com p_parcela_numero (T-83 B2)
+    args: { p_job_ids: [ZERO], p_tipo: 'nf', p_numero: 'TESTE-RLS', p_emissao: '2000-01-03', p_parcela_numero: 1 },
     executam: PERFIS_DA_EMISSAO,
     semSucesso: true,
   },
@@ -557,6 +558,16 @@ export const FUNCOES = [
     migracao: '20261209180000_pagamentos_fornecedores_funcoes.sql',
     args: { p_id: ZERO, p_motivo: 'teste de permissão' },
     executam: PERFIS_DO_A_PAGAR,
+    semSucesso: true,
+  },
+  // T-83 B2: base do vencimento e parcelas do job. Quem pode vem de PERFIS_DA_COBRANCA (src/domain/parcelas.ts). Job
+  // zerado: quem pode passa da autorização e recebe "Job não encontrado." (P0001) antes de gravar; os demais recebem
+  // 42501 antes de qualquer leitura. Recusas e gravações ficam em scripts/testes-banco/cobranca.sql.
+  {
+    funcao: 'salvar_cobranca_job',
+    migracao: '20261210110000_cobranca_parcelas.sql',
+    args: { p_job_id: ZERO, p_vencimento_base: 'entrega', p_parcelas: [] },
+    executam: PERFIS_DA_COBRANCA,
     semSucesso: true,
   },
   // T-10 B: registro de falha. Qualquer pessoa ativa executa; a chamada de teste leva mensagem vazia: passa da
