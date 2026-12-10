@@ -102,13 +102,14 @@ export const COR_PRIORIDADE: ParDeCores = { fundo: '#FEE2E2', texto: '#B91C1C' }
 
 export type Tom = 'neutro' | 'ok' | 'alerta' | 'atraso' | 'mudo'
 
-export type StatusFinanceiro = 'Pago' | 'Aguardando pagamento' | 'A faturar' | 'Vencido' | 'Em produção'
+export type StatusFinanceiro = 'Pago' | 'Aguardando pagamento' | 'A faturar' | 'A receber' | 'Vencido' | 'Em produção'
 
 /** Tom da etiqueta financeira (protótipo finPill). */
 export const TOM_FINANCEIRO: Readonly<Record<StatusFinanceiro, Tom>> = {
   Pago: 'ok',
   'Aguardando pagamento': 'alerta',
   'A faturar': 'alerta',
+  'A receber': 'neutro',
   Vencido: 'atraso',
   'Em produção': 'mudo',
 }

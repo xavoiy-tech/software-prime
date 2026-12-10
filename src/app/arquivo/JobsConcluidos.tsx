@@ -1,5 +1,6 @@
-import { type Coluna, Tabela } from '@/app/ui'
+import { type Coluna, Etiqueta, Tabela } from '@/app/ui'
 import { type JobConcluido, LIMITE_DO_ARQUIVO } from '@/domain/arquivo'
+import { TOM_FINANCEIRO } from '@/domain/cores'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 
 const COLUNAS: Coluna<JobConcluido>[] = [
@@ -19,12 +20,21 @@ const COLUNAS: Coluna<JobConcluido>[] = [
     ),
   },
   { id: 'valor', titulo: 'Valor', numerica: true, celula: (j) => formatarDinheiro(j.valor, j.moeda) },
+  {
+    id: 'financeiro',
+    titulo: 'Financeiro',
+    // Sem cobrança (valor zero): sem etiqueta (T-87 R9).
+    celula: (j) => j.situacao && <Etiqueta tom={TOM_FINANCEIRO[j.situacao]}>{j.situacao}</Etiqueta>,
+  },
 ]
+
+const FRASE_DOS_CONCLUIDOS = 'Jobs liberados ao cliente e já faturados, pagos, sem emissão ou sem cobrança.'
 
 /** Jobs liberados ao cliente e fora de "A faturar" (T-100). A linha abre o resumo do job. */
 export function JobsConcluidos({ jobs, aoAbrir }: { jobs: JobConcluido[]; aoAbrir: (jobId: string) => void }) {
   return (
     <>
+      <p className="nota">{FRASE_DOS_CONCLUIDOS}</p>
       <section className="card bloco">
         <Tabela
           colunas={COLUNAS}

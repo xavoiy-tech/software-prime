@@ -30,6 +30,7 @@ import {
 } from './financeiro'
 import { type LinhaRecebimento, pagamentosDoJob } from './financeiro-leitura'
 import { agruparAReceber, type GrupoAReceber, type JobAReceber } from './financeiro-nota'
+import { formatarDataCurta } from './formato'
 
 // ---------------------------------------------------------------------------
 // Quem registra
@@ -48,6 +49,11 @@ export const MSG_INFORME_O_VALOR = 'Informe o valor.'
 export const MSG_VALOR_MAIOR_QUE_ZERO = 'O valor precisa ser maior que zero.'
 export const MSG_INFORME_A_DATA = 'Informe a data.'
 export const MSG_ESCOLHA_A_FORMA = 'Escolha a forma de pagamento.'
+/** A mesma frase do banco (`registrar_recebimentos`): a janela recusa antes de chamar (Provisório P-22). */
+export const MSG_DATA_NO_FUTURO = 'A data do pagamento não pode ser no futuro.'
+/** Primeira data aceita ao digitar um pagamento: pega o ano digitado errado (2002, 1926). A migração não passa por aqui. */
+export const DATA_MAIS_ANTIGA_DO_PAGAMENTO: DataISO = '2020-01-01'
+export const MSG_DATA_MUITO_ANTIGA = 'A data do pagamento está muito antiga. Confira o ano.'
 export const MSG_SEM_SALDO = 'Este job não tem saldo a receber.'
 export const MSG_NADA_A_RECEBER = 'Nenhum job do grupo tem saldo a receber.'
 
@@ -56,6 +62,8 @@ export interface EntradaRecebimento {
   valor: { texto: string } | { saldo: Centavos }
   data: string
   forma: string
+  /** Hoje: a data do pagamento não passa dele (Provisório P-22). */
+  hoje: DataISO
 }
 
 export interface RecebimentoValidado {
@@ -85,7 +93,7 @@ function lerValor(valor: EntradaRecebimento['valor']): { centavos: Centavos } | 
 /**
  * R3, R4 e R10. Confere a janela "Registrar pagamento" (e, por job, o "Dar baixa").
  * - Valor maior que zero (T-83 R14). Acima do saldo é aceito: o saldo fica zero e a sobra não vira crédito (R10).
- * - Data real e forma escolhida.
+ * - Data real, não depois de hoje (P-22: a mesma regra do banco), e forma escolhida.
  * - Tudo em reais (T-140): não há cotação do dia nem valor em reais à parte.
  * As mensagens vêm todas de uma vez, na ordem da janela: valor, data, forma.
  */
@@ -95,6 +103,8 @@ export function validarRecebimento(e: EntradaRecebimento): LeituraRecebimento {
   const leituraValor = lerValor(e.valor)
   if ('mensagem' in leituraValor) mensagens.push(leituraValor.mensagem)
   if (!dataEhValida(e.data)) mensagens.push(MSG_INFORME_A_DATA)
+  else if (e.data > e.hoje) mensagens.push(MSG_DATA_NO_FUTURO)
+  else if (e.data < DATA_MAIS_ANTIGA_DO_PAGAMENTO) mensagens.push(MSG_DATA_MUITO_ANTIGA)
   const forma = e.forma.trim()
   if (forma === '') mensagens.push(MSG_ESCOLHA_A_FORMA)
 
@@ -121,7 +131,7 @@ export type LeituraBaixaIntegral = { ok: true; recebimentos: RecebimentoDaBaixa[
  */
 export function baixaIntegral(
   jobs: readonly { id: string; saldo: Valor }[],
-  dados: { data: string; forma: string },
+  dados: { data: string; forma: string; hoje: DataISO },
 ): LeituraBaixaIntegral {
   const comSaldo = jobs.filter((j) => j.saldo.centavos > 0)
   if (comSaldo.length === 0) return { ok: false, mensagens: [MSG_NADA_A_RECEBER] }
@@ -324,6 +334,88 @@ export function gruposDoReceber<J extends JobDoReceber>(
         ),
     ),
   )
+}
+
+/**
+ * Quando "Dar baixa" num grupo de "A receber" quita primeiro a parcela vencida: o pagamento entra no job e abate as
+ * parcelas na ordem (P-12), então um job que também tem parcela vencida (linha em "Vencidos") paga essa antes da que
+ * está a vencer. A janela avisa (T-83 B3, revisão, detalhe). Em "Vencidos" não há o que avisar.
+ */
+export function baixaQuitaPrimeiroOVencido(
+  jobs: readonly JobDoReceber[],
+  filtro: FiltroAReceber,
+  hoje: DataISO,
+  cal: Calendario,
+): boolean {
+  if (filtro !== 'a-receber') return false
+  return jobs.some((j) => linhasAReceber(j, hoje, cal).some((l) => l.filtro === 'vencidos'))
+}
+
+/**
+ * "2ª de 3 · vence 04/01": a parcela do job que a linha cobra, para o job em parcelas; parcela única não tem texto.
+ * Nota por parcela: a parcela da própria nota. Nota única: a primeira parcela com saldo que cai na lista da linha
+ * (vencida em "Vencidos", a vencer em "A receber"). Sem vencimento conhecido, só "2ª de 3".
+ */
+export function textoDaParcelaDaLinha(
+  job: JobDoReceber,
+  linha: { filtro: FiltroAReceber; parcelaNumero: number | null },
+  hoje: DataISO,
+  cal: Calendario,
+): string | null {
+  const parcelas = parcelasComVencimento(job, cal)
+  if (parcelas.length < 2) return null
+  const parcela = parcelas.find((p) => {
+    if (p.saldo === 0) return false
+    if (linha.parcelaNumero !== null) return p.numero === linha.parcelaNumero
+    return (p.vencimento !== null && p.vencimento < hoje ? 'vencidos' : 'a-receber') === linha.filtro
+  })
+  if (!parcela) return null
+  const quem = `${parcela.numero}ª de ${parcelas.length}`
+  return parcela.vencimento ? `${quem} · vence ${formatarDataCurta(parcela.vencimento)}` : quem
+}
+
+/** O que a leitura leve sabe de um job para decidir se ele precisa ser lido por inteiro. */
+export interface PagoParaLer {
+  id: string
+  totalCentavos: Centavos
+  recebidoCentavos: Centavos
+  ultimoRecebimentoEm: DataISO | null
+  /** O job já tem nota (ou invoice) ou não recebe nota (pessoa física, "sem emissão"): nada a faturar. */
+  semNotaAPedir: boolean
+}
+
+/**
+ * Na leitura leve (P-47): o job já não tem nota a pedir? Só vale a resposta "sim" quando é certa, porque dela depende
+ * o job sair da leitura completa e, com ele, do "A faturar".
+ * - Sem emissão de nota (pessoa física, "sem emissão"): nada a faturar.
+ * - Nota única em vigor (não estornada, sem parcela): cobre o job inteiro.
+ * - Só notas por parcela: não dá para saber aqui se cobrem todas; o job é lido por inteiro (resposta "não").
+ * - Sem nenhuma nota em vigor, mesmo com nota estornada: ainda precisa de nota (resposta "não").
+ */
+export function semNotaAPedirNaLeitura(e: {
+  semEmissao: boolean
+  /** Ligações do job com notas EM VIGOR (as estornadas não entram); `parcelaId` nulo = nota única. */
+  notasEmVigor: readonly { parcelaId: string | null }[]
+}): boolean {
+  if (e.semEmissao) return true
+  return e.notasEmVigor.some((n) => n.parcelaId === null)
+}
+
+/**
+ * Provisório P-47 (T-87 C, revisão da parte B): com o histórico grande, a aba não lê por inteiro os jobs pagos que
+ * "Pagos" não mostraria. Fora ficam os quitados, com nota resolvida, depois dos `limite` de recebimento mais recente
+ * (a lista mostra só esses). Job com saldo, sem nota ou sem data de recebimento é sempre lido. Estornar um pagamento
+ * tira o job desta conta na leitura seguinte.
+ */
+export function pagosQueFicamDeFora(jobs: readonly PagoParaLer[], limite = LIMITE_DOS_PAGOS): Set<string> {
+  const quitados = jobs.filter(
+    (j) =>
+      j.totalCentavos > 0 && j.recebidoCentavos >= j.totalCentavos && j.ultimoRecebimentoEm !== null && j.semNotaAPedir,
+  )
+  const maisRecentesPrimeiro = [...quitados].sort((a, b) =>
+    (b.ultimoRecebimentoEm ?? '').localeCompare(a.ultimoRecebimentoEm ?? ''),
+  )
+  return new Set(maisRecentesPrimeiro.slice(limite).map((j) => j.id))
 }
 
 export interface IndicadoresDoReceber {

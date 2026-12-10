@@ -20,12 +20,13 @@ const MENU = {
     'Calendário',
     'Executores Internos',
     'Executores Externos',
+    'Financeiro',
     'Arquivo',
     CLIENTES,
     'Configurações',
   ],
   comercial: ['Visão Geral', 'Orçamentos', 'Jobs', 'Calendário', 'Arquivo', CLIENTES],
-  financeiro: ['Visão Geral', 'Orçamentos', 'Jobs', 'Executores Externos', 'Arquivo', CLIENTES],
+  financeiro: ['Visão Geral', 'Orçamentos', 'Jobs', 'Executores Externos', 'Financeiro', 'Arquivo', CLIENTES],
   executor: ['Meus serviços'],
 }
 
@@ -35,9 +36,10 @@ for (const [perfil, abas] of Object.entries(MENU)) {
     await expect(page.locator('nav.abas a')).toHaveText(abas)
     const inicial = perfil === 'executor' ? 'Meus serviços' : 'Visão Geral'
     await expect(page.getByRole('heading', { name: inicial, exact: true })).toBeVisible()
-    // A tela Financeiro ainda não existe.
+    // A aba Financeiro é só da coordenação e do financeiro: os demais voltam ao início.
     await page.goto('/financeiro')
-    await expect(page.getByRole('heading', { name: 'Página não encontrada' })).toBeVisible()
+    const naAba = perfil === 'coordenacao' || perfil === 'financeiro'
+    await expect(page.getByRole('heading', { name: naAba ? 'Financeiro' : inicial, exact: true })).toBeVisible()
   })
 }
 

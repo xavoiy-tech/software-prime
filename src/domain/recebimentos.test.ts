@@ -5,6 +5,7 @@ import type { CondicaoCobranca, JobFinanceiro } from './financeiro'
 import {
   avisoNoRecebimento,
   baixaIntegral,
+  baixaQuitaPrimeiroOVencido,
   condicaoDoJob,
   dataDoUltimoRecebimento,
   FILTROS_DO_RECEBER,
@@ -15,6 +16,8 @@ import {
   type JobDoReceber,
   LIMITE_DOS_PAGOS,
   linhasAReceber,
+  MSG_DATA_MUITO_ANTIGA,
+  MSG_DATA_NO_FUTURO,
   MSG_ESCOLHA_A_FORMA,
   MSG_INFORME_A_DATA,
   MSG_INFORME_O_VALOR,
@@ -25,9 +28,13 @@ import {
   montarJobDoReceber,
   montarJobFinanceiroSeguro,
   ordenarPagos,
+  type PagoParaLer,
   PERFIS_DO_RECEBIMENTO,
+  pagosQueFicamDeFora,
   podeRegistrarRecebimento,
+  semNotaAPedirNaLeitura,
   separarJobsDoReceber,
+  textoDaParcelaDaLinha,
   validarRecebimento,
 } from './recebimentos'
 
@@ -80,11 +87,11 @@ describe('quem registra (R5)', () => {
 })
 
 describe('validarRecebimento (R3, R4, R10)', () => {
-  const base = { data: '2026-12-15', forma: 'Transferência/Pix' }
+  const base = { data: '2026-12-15', forma: 'transferencia_pix', hoje: HOJE }
 
   it('"1.234,56" vale 123456 centavos em reais, sem cotação nem valor em reais à parte', () => {
     const r = validarRecebimento({ ...base, valor: { texto: '1.234,56' } })
-    expect(r).toEqual({ ok: true, valor: reais(123456), data: '2026-12-15', forma: 'Transferência/Pix' })
+    expect(r).toEqual({ ok: true, valor: reais(123456), data: '2026-12-15', forma: 'transferencia_pix' })
     expect(r).not.toHaveProperty('cotacao')
     expect(r).not.toHaveProperty('valorBrl')
   })
@@ -113,10 +120,27 @@ describe('validarRecebimento (R3, R4, R10)', () => {
   })
 
   it('traz todas as mensagens de uma vez, na ordem da janela', () => {
-    expect(validarRecebimento({ valor: { texto: '' }, data: '', forma: '' })).toEqual({
+    expect(validarRecebimento({ valor: { texto: '' }, data: '', forma: '', hoje: HOJE })).toEqual({
       ok: false,
       mensagens: [MSG_INFORME_O_VALOR, MSG_INFORME_A_DATA, MSG_ESCOLHA_A_FORMA],
     })
+  })
+
+  it('data depois de hoje é recusada, com a frase do banco; hoje e dias passados valem (P-22)', () => {
+    const r = (data: string) => validarRecebimento({ ...base, data, valor: { texto: '10' } })
+    expect(r('2026-12-16')).toEqual({ ok: false, mensagens: [MSG_DATA_NO_FUTURO] })
+    expect(r('2062-12-15')).toEqual({ ok: false, mensagens: [MSG_DATA_NO_FUTURO] })
+    expect(MSG_DATA_NO_FUTURO).toBe('A data do pagamento não pode ser no futuro.')
+    expect(r('2026-12-15')).toMatchObject({ ok: true })
+    expect(r('2026-12-01')).toMatchObject({ ok: true })
+  })
+
+  it('ano digitado errado é recusado: antes de 2020 (inclui 0026 e 1926); 2020 em diante vale', () => {
+    const r = (data: string) => validarRecebimento({ ...base, data, valor: { texto: '10' } })
+    for (const data of ['0026-12-01', '1926-12-01', '2002-05-10', '2019-12-31'])
+      expect(r(data)).not.toMatchObject({ ok: true })
+    expect(r('2019-12-31')).toEqual({ ok: false, mensagens: [MSG_DATA_MUITO_ANTIGA] })
+    expect(r('2020-01-01')).toMatchObject({ ok: true })
   })
 
   it('R$ 0,01 vale (o menor valor possível)', () => {
@@ -143,7 +167,7 @@ describe('validarRecebimento (R3, R4, R10)', () => {
 })
 
 describe('baixaIntegral (R3, R4)', () => {
-  const dados = { data: '2026-12-15', forma: 'Transferência/Pix' }
+  const dados = { data: '2026-12-15', forma: 'transferencia_pix', hoje: HOJE }
 
   it('dois jobs: um recebimento por job, cada um pelo seu saldo', () => {
     const r = baixaIntegral(
@@ -156,8 +180,8 @@ describe('baixaIntegral (R3, R4)', () => {
     expect(r).toEqual({
       ok: true,
       recebimentos: [
-        { jobId: 'a', valor: reais(30000), data: '2026-12-15', forma: 'Transferência/Pix' },
-        { jobId: 'b', valor: reais(45050), data: '2026-12-15', forma: 'Transferência/Pix' },
+        { jobId: 'a', valor: reais(30000), data: '2026-12-15', forma: 'transferencia_pix' },
+        { jobId: 'b', valor: reais(45050), data: '2026-12-15', forma: 'transferencia_pix' },
       ],
     })
   })
@@ -185,6 +209,13 @@ describe('baixaIntegral (R3, R4)', () => {
     expect(baixaIntegral([{ id: 'a', saldo: reais(100) }], { ...dados, data: '', forma: '' })).toEqual({
       ok: false,
       mensagens: [MSG_INFORME_A_DATA, MSG_ESCOLHA_A_FORMA],
+    })
+  })
+
+  it('data depois de hoje recusa o grupo todo, com a frase do banco (P-22)', () => {
+    expect(baixaIntegral([{ id: 'a', saldo: reais(100) }], { ...dados, data: '2026-12-16' })).toEqual({
+      ok: false,
+      mensagens: [MSG_DATA_NO_FUTURO],
     })
   })
 })
@@ -383,9 +414,9 @@ describe('grupos de A receber e Vencidos (R2)', () => {
     })
     it('"Dar baixa" no grupo da nota de uma parcela paga só o que falta dela', () => {
       const [g1] = gruposDoReceber([emParcelas({ ...porParcela, pagamentos: [reais(100000)] })], 'vencidos', HOJE, cal)
-      expect(baixaIntegral(g1.jobs, { data: '2026-12-15', forma: 'Transferência/Pix' })).toEqual({
+      expect(baixaIntegral(g1.jobs, { data: '2026-12-15', forma: 'transferencia_pix', hoje: HOJE })).toEqual({
         ok: true,
-        recebimentos: [{ jobId: 'p', valor: reais(50000), data: '2026-12-15', forma: 'Transferência/Pix' }],
+        recebimentos: [{ jobId: 'p', valor: reais(50000), data: '2026-12-15', forma: 'transferencia_pix' }],
       })
     })
     it('nota única: o job inteiro numa linha, com o saldo do job e o vencimento da próxima parcela em aberto', () => {
@@ -434,7 +465,7 @@ describe('grupos de A receber e Vencidos (R2)', () => {
       expect([ind.vencido, ind.aReceber]).toEqual([150000, 300000])
       // "Dar baixa" em Vencidos oferece só a parcela vencida.
       const [g] = gruposDoReceber([j], 'vencidos', HOJE, cal)
-      const baixa = baixaIntegral(g.jobs, { data: HOJE, forma: 'Transferência/Pix' })
+      const baixa = baixaIntegral(g.jobs, { data: HOJE, forma: 'transferencia_pix', hoje: HOJE })
       expect(baixa.ok && baixa.recebimentos.map((r) => r.valor)).toEqual([reais(150000)])
       // Pago em parte: o que sobra da 1ª continua vencido.
       expect(grupos({ ...j, pagamentos: [reais(100000)] }, 'vencidos')).toEqual([['nU', '2026-12-07', 50000, null]])
@@ -456,6 +487,133 @@ describe('grupos de A receber e Vencidos (R2)', () => {
       expect(ids(filtrar([j], 'vencidos'))).toEqual(['p'])
       expect(ids(filtrar([{ ...j, pagamentos: [reais(150000)] }], 'a-receber'))).toEqual(['p'])
     })
+  })
+})
+
+describe('avisos da tela do job em parcelas (revisão da T-83 B3)', () => {
+  const d3060 = { modo: 'nota' as const, dias: 30, foraOMes: false, parcelasDias: [30, 60] }
+  /** "30/60" de R$ 3.000,00, nota única, liberado em 05/11/2026: a 1ª venceu em 07/12, a 2ª vence em 04/01/2027. */
+  const unica = (resto: Partial<JobDoReceber> = {}) =>
+    job({
+      id: 'p',
+      total: reais(300000),
+      condicao: d3060,
+      liberadoEm: '2026-11-05',
+      notaId: 'nU',
+      nota: { vencimento: '2027-01-04' },
+      notas: [{ id: 'nU', parcelaNumero: null, emissao: '2026-11-06', vencimento: '2027-01-04' }],
+      ...resto,
+    })
+
+  it('"Dar baixa" em A receber avisa que quita primeiro a parcela vencida do mesmo job', () => {
+    expect(baixaQuitaPrimeiroOVencido([unica()], 'a-receber', HOJE, cal)).toBe(true)
+  })
+  it('sem parcela vencida, ou em Vencidos, não há o que avisar', () => {
+    expect(baixaQuitaPrimeiroOVencido([unica()], 'vencidos', HOJE, cal)).toBe(false)
+    expect(baixaQuitaPrimeiroOVencido([unica()], 'a-receber', '2026-12-07', cal)).toBe(false)
+    expect(baixaQuitaPrimeiroOVencido([job()], 'a-receber', HOJE, cal)).toBe(false)
+    // paga a 1ª, a que sobra é só a vencer
+    expect(baixaQuitaPrimeiroOVencido([unica({ pagamentos: [reais(150000)] })], 'a-receber', HOJE, cal)).toBe(false)
+  })
+
+  it('a linha mostra a parcela em aberto e o vencimento dela: "1ª de 2 · vence 07/12" e "2ª de 2 · vence 04/01"', () => {
+    const j = unica()
+    expect(textoDaParcelaDaLinha(j, { filtro: 'vencidos', parcelaNumero: null }, HOJE, cal)).toBe(
+      '1ª de 2 · vence 07/12',
+    )
+    expect(textoDaParcelaDaLinha(j, { filtro: 'a-receber', parcelaNumero: null }, HOJE, cal)).toBe(
+      '2ª de 2 · vence 04/01',
+    )
+  })
+  it('depois do pagamento da 1ª a linha passa a "2ª de 2"; nota por parcela mostra a parcela da própria nota', () => {
+    const pago = unica({ pagamentos: [reais(150000)] })
+    expect(textoDaParcelaDaLinha(pago, { filtro: 'a-receber', parcelaNumero: null }, HOJE, cal)).toBe(
+      '2ª de 2 · vence 04/01',
+    )
+    const porParcela = unica({
+      notas: [
+        { id: 'n1', parcelaNumero: 1, emissao: '2026-11-06', vencimento: null },
+        { id: 'n2', parcelaNumero: 2, emissao: '2026-11-07', vencimento: '2027-01-08' },
+      ],
+    })
+    expect(textoDaParcelaDaLinha(porParcela, { filtro: 'a-receber', parcelaNumero: 2 }, HOJE, cal)).toBe(
+      '2ª de 2 · vence 08/01',
+    )
+  })
+  it('parcela única e job sem linha na lista não têm texto', () => {
+    expect(textoDaParcelaDaLinha(job(), { filtro: 'a-receber', parcelaNumero: null }, HOJE, cal)).toBeNull()
+    const pago = unica({ pagamentos: [reais(300000)] })
+    expect(textoDaParcelaDaLinha(pago, { filtro: 'vencidos', parcelaNumero: null }, HOJE, cal)).toBeNull()
+  })
+})
+
+describe('semNotaAPedirNaLeitura (P-47: só dispensa a leitura completa quando é certo)', () => {
+  it('sem emissão de nota (pessoa física, "sem emissão"): nada a pedir, com ou sem nota', () => {
+    expect(semNotaAPedirNaLeitura({ semEmissao: true, notasEmVigor: [] })).toBe(true)
+  })
+  it('nota única em vigor cobre o job inteiro, inclusive o 30/60/90', () => {
+    expect(semNotaAPedirNaLeitura({ semEmissao: false, notasEmVigor: [{ parcelaId: null }] })).toBe(true)
+  })
+  it('sem nota em vigor (nunca teve ou só tinha nota estornada): o job ainda pede nota', () => {
+    expect(semNotaAPedirNaLeitura({ semEmissao: false, notasEmVigor: [] })).toBe(false)
+  })
+  it('só notas por parcela: não dá para saber se cobrem todas, então o job é lido por inteiro', () => {
+    expect(semNotaAPedirNaLeitura({ semEmissao: false, notasEmVigor: [{ parcelaId: 'p1' }] })).toBe(false)
+    expect(
+      semNotaAPedirNaLeitura({ semEmissao: false, notasEmVigor: [{ parcelaId: 'p1' }, { parcelaId: 'p2' }] }),
+    ).toBe(false)
+  })
+  it('um job quitado e antigo que ainda pede nota nunca fica de fora, mesmo com mais de 100 pagos', () => {
+    const quitado = (id: string, ultima: string, notasEmVigor: { parcelaId: string | null }[]): PagoParaLer => ({
+      id,
+      totalCentavos: 1000,
+      recebidoCentavos: 1000,
+      ultimoRecebimentoEm: ultima as PagoParaLer['ultimoRecebimentoEm'],
+      semNotaAPedir: semNotaAPedirNaLeitura({ semEmissao: false, notasEmVigor }),
+    })
+    const recentes = Array.from({ length: LIMITE_DOS_PAGOS }, (_, i) =>
+      quitado(`r${i}`, '2026-12-01', [{ parcelaId: null }]),
+    )
+    const antigos = [
+      quitado('estornada', '2020-01-01', []),
+      quitado('so-1a-parcela', '2020-01-02', [{ parcelaId: 'p1' }]),
+      quitado('resolvido', '2020-01-03', [{ parcelaId: null }]),
+    ]
+    expect([...pagosQueFicamDeFora([...recentes, ...antigos])]).toEqual(['resolvido'])
+  })
+})
+
+describe('pagosQueFicamDeFora (P-47: ler só o necessário de "Pagos")', () => {
+  const pago = (id: string, ultima: string | null, resto: Partial<PagoParaLer> = {}): PagoParaLer => ({
+    id,
+    totalCentavos: 1000,
+    recebidoCentavos: 1000,
+    ultimoRecebimentoEm: ultima,
+    semNotaAPedir: true,
+    ...resto,
+  })
+
+  it('fora ficam os quitados depois dos mais recentes (o limite), e só eles', () => {
+    const jobs = [pago('a', '2026-01-01'), pago('b', '2026-03-01'), pago('c', '2026-02-01'), pago('d', '2026-04-01')]
+    expect([...pagosQueFicamDeFora(jobs, 2)].sort()).toEqual(['a', 'c'])
+    expect(pagosQueFicamDeFora(jobs).size).toBe(0)
+    expect(LIMITE_DOS_PAGOS).toBe(100)
+  })
+  it('job com saldo, sem pagamento, ou que ainda pede nota é sempre lido', () => {
+    const jobs = [
+      pago('antigo', '2020-01-01'),
+      pago('saldo', '2020-01-01', { recebidoCentavos: 400 }),
+      pago('pede-nota', '2020-01-01', { semNotaAPedir: false }),
+      pago('sem-data', null),
+      pago('zero', '2020-01-01', { totalCentavos: 0, recebidoCentavos: 0 }),
+      pago('recente', '2026-12-01'),
+    ]
+    expect([...pagosQueFicamDeFora(jobs, 1)]).toEqual(['antigo'])
+  })
+  it('pagou a mais também é quitado', () => {
+    expect([
+      ...pagosQueFicamDeFora([pago('a', '2026-01-01', { recebidoCentavos: 5000 }), pago('b', '2026-02-01')], 1),
+    ]).toEqual(['a'])
   })
 })
 

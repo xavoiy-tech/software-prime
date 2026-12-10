@@ -1578,6 +1578,13 @@ select.ver-como {
   color: var(--late);
   font-weight: 700;
 }
+/* Indicador com algo vencido (aba Financeiro): borda e número em vermelho */
+.indicador.alerta {
+  border-color: var(--late);
+}
+.indicador.alerta .indicador-valor {
+  color: var(--late);
+}
 
 /* Visão Geral (T-97): indicador que leva à aba e os blocos lado a lado (um embaixo do outro no celular) */
 a.indicador {

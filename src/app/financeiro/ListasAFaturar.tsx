@@ -15,6 +15,10 @@ import { useAuth } from '@/lib/auth'
 import { JanelaEmissao } from './JanelaEmissao'
 import type { AFaturar, JobNaLista } from './useAFaturar'
 
+/** A frase que abre a lista, na aba Orçamentos e na aba Financeiro (um texto só). */
+export const FRASE_A_FATURAR =
+  'Jobs liberados ao cliente (pessoa jurídica) aguardando nota fiscal ou invoice. Pessoa física não tem emissão. Quem paga adiantado entra depois do primeiro pagamento.'
+
 interface Props {
   dados: AFaturar
   /** Clique no job abre o resumo dele (o resumo mora fora desta lista). */
