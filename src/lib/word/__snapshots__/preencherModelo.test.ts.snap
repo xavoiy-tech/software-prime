@@ -39,7 +39,7 @@ exports[`instantâneos do texto > empresa com um serviço no padrão 1`] = `
 ]
 `;
 
-exports[`instantâneos do texto > empresa estrangeira em dólar 1`] = `
+exports[`instantâneos do texto > empresa estrangeira em reais 1`] = `
 [
   "Orçamento: 34410",
   "São Paulo, 5 de dezembro de 2026",
@@ -60,7 +60,7 @@ exports[`instantâneos do texto > empresa estrangeira em dólar 1`] = `
   "☒",
   "Não aplicável",
   "Valor total:",
-  "US$ 100,00",
+  "R$ 100,00",
   "Prazo de entrega:",
   "2-3 dias úteis após a aprovação",
   "Condições de pagamento:",

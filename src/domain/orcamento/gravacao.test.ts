@@ -40,7 +40,7 @@ function item(id: string, servico: Servico, extra: Partial<ItemGravavel> = {}): 
 }
 
 function orcamento(extra: Partial<OrcamentoGravavel> = {}): OrcamentoGravavel {
-  return { ...novoOrcamento('BRL'), clienteId: 'cli-1', consultorId: 'pes-1', ...extra }
+  return { ...novoOrcamento(), clienteId: 'cli-1', consultorId: 'pes-1', ...extra }
 }
 
 function cotacao(extra: Partial<CotacaoGravavel> = {}): CotacaoGravavel {
@@ -181,20 +181,19 @@ const versaoDupla = (): OrcamentoGravavel =>
     ],
   })
 
-const dolarComFornecedorEmReais = (): OrcamentoGravavel =>
+const comCotacaoEmReais = (): OrcamentoGravavel =>
   orcamento({
-    moeda: 'USD',
     itens: [
-      item('i-usd', 'simples', {
+      item('i-cot', 'simples', {
         idiomaOrigem: 'ja',
         destinos: [
           {
-            id: 'd-usd',
+            id: 'd-cot',
             idioma: 'en',
             preco: null,
             precoVideo: null,
             precoLegendaMinuto: null,
-            cotacao: cotacao({ fornecedorValor: 150000, fornecedorMoeda: 'BRL', valorClienteManual: 52000 }),
+            cotacao: cotacao({ fornecedorValor: 150000 }),
           },
         ],
       }),
@@ -337,7 +336,7 @@ const CASOS: [string, () => OrcamentoGravavel][] = [
   ['simples PT→EN por palavra', simples],
   ['juramentada física com extras', juramentadaFisica],
   ['versão dupla com etapa 2 estimada', versaoDupla],
-  ['orçamento em US$ com fornecedor em R$', dolarComFornecedorEmReais],
+  ['orçamento com cotação do fornecedor', comCotacaoEmReais],
   ['interpretação com 2 intérpretes e 2 dias', interpretacao],
   ['apostilamento avulso', apostilamentoAvulso],
   ['3 opções', tresOpcoes],
@@ -457,24 +456,23 @@ describe('opções (R24)', () => {
   })
 })
 
-describe('moeda (nunca assume a do orçamento)', () => {
-  it('orçamento em US$ com cotação em R$: fornecedor_moeda BRL e valor ao cliente em US$', () => {
-    const orc = dolarComFornecedorEmReais()
+describe('moeda (sempre real, T-140)', () => {
+  it('orçamento com cotação: moeda e fornecedor_moeda BRL', () => {
+    const orc = comCotacaoEmReais()
     const dados = paraEnvio(orc, [], gerador())
-    expect(dados.moeda).toBe('USD')
+    expect(dados.moeda).toBe('BRL')
     expect(dados.opcoes[0].itens[0].destinos[0].cotacao).toMatchObject({
       fornecedor_moeda: 'BRL',
       fornecedor_valor: '1500.00',
-      valor_cliente_manual: '520.00',
     })
     const c = complementoDoItem(orc.itens[0])
-    expect(c.cotacoes[0]?.moedaFornecedor).toBe('BRL')
-    expect(c.cotacoes[0]?.valorClienteManual).toBe(52000)
+    expect(c.cotacoes[0]?.acrescimoPct).toBe(orc.itens[0].destinos[0].cotacao?.acrescimoPct)
   })
 
-  it('moeda inválida na leitura é erro (não vira BRL por suposição)', () => {
+  it('moeda fora do real na leitura é erro (não vira BRL por suposição)', () => {
     const linhas = linhasDoEnvio(paraEnvio(simples(), [], gerador()), GRAVADO)
-    expect(() => deLinhas({ ...linhas, moeda: 'GBP' })).toThrow(/moeda/)
+    expect(() => deLinhas({ ...linhas, moeda: 'GBP' })).toThrow(/moeda fora do real/)
+    expect(() => deLinhas({ ...linhas, moeda: 'USD' })).toThrow(/moeda fora do real/)
   })
 })
 
@@ -503,10 +501,10 @@ describe('cotação (D6, D7)', () => {
   })
 
   it('cotação só com a moeda volta como cotação com valor nulo', () => {
-    const orc = dolarComFornecedorEmReais()
-    orc.itens[0].destinos[0].cotacao = cotacao({ fornecedorId: null, fornecedorMoeda: 'USD' })
+    const orc = comCotacaoEmReais()
+    orc.itens[0].destinos[0].cotacao = cotacao({ fornecedorId: null })
     const volta = deLinhas(linhasDoEnvio(paraEnvio(orc, [], gerador()), GRAVADO))
-    expect(volta.itens[0].destinos[0].cotacao).toEqual(cotacao({ fornecedorId: null, fornecedorMoeda: 'USD' }))
+    expect(volta.itens[0].destinos[0].cotacao).toEqual(cotacao({ fornecedorId: null }))
   })
 
   it('interpretação: o destino não guarda fornecedor nem valor; o valor é a soma dos intérpretes', () => {
@@ -533,7 +531,7 @@ describe('cotação (D6, D7)', () => {
   })
 
   it('fora da interpretação, intérpretes não são enviados', () => {
-    const orc = dolarComFornecedorEmReais()
+    const orc = comCotacaoEmReais()
     const c = orc.itens[0].destinos[0].cotacao as CotacaoGravavel
     c.interpretes = [{ id: 'p-x', pessoaId: 'ext-1', valor: 100 }]
     expect(paraEnvio(orc, [], gerador()).opcoes[0].itens[0].destinos[0].cotacao?.interpretes).toEqual([])
@@ -747,21 +745,5 @@ describe('formato do envio', () => {
     for (const chave of ['numero', 'enviado_em', 'arquivado_em', 'valor_minimo', 'documento_final_em']) {
       expect(chave in dados, chave).toBe(false)
     }
-  })
-})
-
-describe('cotação em euro ou dólar canadense', () => {
-  it.each(['EUR', 'CAD'] as const)('orçamento em R$ com fornecedor em %s é gravado e reaberto igual', (moeda) => {
-    const orc = simples()
-    const gravada = cotacao({
-      fornecedorId: null,
-      fornecedorValor: 15000,
-      fornecedorMoeda: moeda,
-      valorClienteManual: 90000,
-    })
-    orc.itens[0].destinos[0].cotacao = gravada
-    const { volta } = idaEVolta(orc)
-    expect(volta.moeda).toBe('BRL')
-    expect(volta.itens[0].destinos[0].cotacao).toEqual(gravada)
   })
 })

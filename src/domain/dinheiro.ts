@@ -12,58 +12,11 @@
 // (docs/12 §5 bug 1). Aqui o texto é lido em partes (inteira e fração) e as contas são entre inteiros
 // seguros; a única divisão é a de `dividirArredondando`, feita com resto inteiro.
 //
-// Moedas: valor anda sempre com a moeda (regra 3 do AGENTS.md). Somar moedas diferentes é erro. Desde a T-140 o
-// sistema só tem reais: não há conversão nem câmbio.
+// Moedas: valor anda sempre com a moeda (regra 3 do AGENTS.md). Desde a T-140 o sistema só tem reais: a moeda é
+// sempre 'BRL'; não há conversão nem câmbio.
 
-export type Moeda = 'BRL' | 'USD' | 'EUR' | 'CAD'
-
-/** Todas as moedas, na ordem em que aparecem nas listas e nas somas (cadastro de externo e cotação). */
-export const MOEDAS: readonly Moeda[] = ['BRL', 'USD', 'EUR', 'CAD']
-
-/**
- * Moedas que se oferecem na escolha de cliente e de orçamento novos: só real. O US$ deixou de ser oferecido (T-139,
- * 09/12/2026); continua válido para ler, somar e gerar documentos de registros antigos (`MOEDAS`).
- */
-export const MOEDAS_DO_CLIENTE: readonly Moeda[] = ['BRL']
-
-/**
- * Moedas que se oferecem para o que o fornecedor cobra (cadastro de externo e cotação do orçamento). Sem o US$
- * (T-139); a regra ou a cotação que já está em US$ continua em US$ (`moedasParaEscolha`).
- */
-export const MOEDAS_DO_FORNECEDOR: readonly Moeda[] = ['BRL', 'EUR', 'CAD']
-
-/**
- * Moedas de uma lista de escolha: as oferecidas e, se for outra, a moeda **gravada** do registro aberto (a moeda
- * retirada só aparece para quem já a tem, para ver o que está gravado e poder trocar e voltar atrás). Ordem de `MOEDAS`.
- */
-export function moedasParaEscolha(oferecidas: readonly Moeda[], gravada: Moeda | null): Moeda[] {
-  return MOEDAS.filter((m) => oferecidas.includes(m) || m === gravada)
-}
-
-/**
- * A moeda retirada que algum dos valores abertos já tem (ex.: a da cotação e a do orçamento): é a que fica na lista.
- * Sem nenhuma, `null`.
- */
-export function moedaRetiradaEntre(valores: readonly (Moeda | null)[], oferecidas: readonly Moeda[]): Moeda | null {
-  return valores.find((m): m is Moeda => m !== null && !oferecidas.includes(m)) ?? null
-}
-
-/** Lista com uma única opção não aparece (docs/09 princípio 1: na dúvida, mostre menos). */
-export function mostraEscolhaDeMoeda(opcoes: readonly Moeda[]): boolean {
-  return opcoes.length > 1
-}
-
-export const ROTULO_MOEDA: Record<Moeda, string> = {
-  BRL: 'Real',
-  USD: 'Dólar',
-  EUR: 'Euro',
-  CAD: 'Dólar canadense',
-}
-
-/** Confere texto vindo do banco ou da tela antes de tratá-lo como moeda. */
-export function ehMoeda(x: unknown): x is Moeda {
-  return typeof x === 'string' && (MOEDAS as readonly string[]).includes(x)
-}
+/** Só reais (T-140): o campo `moeda` continua nos valores (regra 3 do AGENTS.md), sempre `'BRL'`. */
+export type Moeda = 'BRL'
 
 export const MSG_MOEDA_FORA_DO_REAL = 'moeda fora do real'
 
@@ -157,7 +110,7 @@ const DECIMAL_BR = /^(-)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/
 
 function analisar(texto: string, casas: Casas, permitirNegativo: boolean): Analise {
   // Símbolo só no começo (depois do sinal, se houver): "R$ 10", "-R$ 10", "R$ -10"; "1R$2" é inválido.
-  const limpo = texto.replace(/[\s ]/g, '').replace(/^(-?)(?:US\$|CA\$|R\$|€)/i, '$1')
+  const limpo = texto.replace(/[\s ]/g, '').replace(/^(-?)R\$/i, '$1')
   const m = DECIMAL_BR.exec(limpo)
   if (!m) return { ok: false, motivo: 'formato' }
   // Sinal antes das casas: "-1,234" sem permitirNegativo avisa do negativo primeiro.
@@ -167,7 +120,7 @@ function analisar(texto: string, casas: Casas, permitirNegativo: boolean): Anali
 
 /**
  * Lê um valor digitado no formato brasileiro e devolve o inteiro na escala pedida.
- * Aceita "1.234,56", "1234,5", "12", com ou sem "R$", "US$", "€" ou "CA$"; ponto só vale como milhar.
+ * Aceita "1.234,56", "1234,5", "12", com ou sem "R$"; ponto só vale como milhar.
  * Vazio (ou só espaços) → null. Inválido → lança `ValorInvalido` com o motivo.
  * Mais casas que `casas` é recusado (o banco não guardaria a casa extra).
  */
@@ -216,16 +169,9 @@ export function formatarDecimalBR(
   return `${negativo ? '-' : ''}${milhar}${f ? `,${f}` : ''}`
 }
 
-const SIMBOLO_MOEDA: Record<Moeda, string> = { BRL: 'R$', USD: 'US$', EUR: '€', CAD: 'CA$' }
-
-/** "R$", "US$", "€" ou "CA$" (igual ao Intl pt-BR). */
-export function simboloMoeda(moeda: Moeda): string {
-  return SIMBOLO_MOEDA[moeda]
-}
-
-/** Opções de um campo de escolha de moeda, com nome e símbolo: "Dólar canadense (CA$)". */
-export function opcoesDeMoeda(moedas: readonly Moeda[]): { valor: Moeda; rotulo: string }[] {
-  return moedas.map((m) => ({ valor: m, rotulo: `${ROTULO_MOEDA[m]} (${simboloMoeda(m)})` }))
+/** "R$". */
+export function simboloMoeda(_moeda: Moeda): string {
+  return 'R$'
 }
 
 /** Espaço inseparável entre símbolo e número, como o Intl pt-BR. */
@@ -233,7 +179,7 @@ const ESPACO = ' '
 
 /**
  * Preço unitário (escala 4) com símbolo, mostrando as casas extras só quando existem:
- * (850, 'BRL') → "R$ 0,085"; (355000, 'USD') → "US$ 35,50"; negativo "-R$ …".
+ * (850, 'BRL') → "R$ 0,085"; (355000, 'BRL') → "R$ 35,50"; negativo "-R$ …".
  */
 export function formatarValorUnitario(dezmilesimos: Dezmilesimos, moeda: Moeda): string {
   exigirInteiro(dezmilesimos)

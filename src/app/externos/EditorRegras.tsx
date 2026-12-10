@@ -1,5 +1,5 @@
 import { Botao, CampoSelecao, CampoTexto } from '@/app/ui'
-import { MOEDAS_DO_FORNECEDOR, type Moeda, moedasParaEscolha, opcoesDeMoeda, simboloMoeda } from '@/domain/dinheiro'
+import { simboloMoeda } from '@/domain/dinheiro'
 import {
   chaveServico,
   type LinhaRegra,
@@ -62,14 +62,6 @@ export function EditorRegras({ linhas, aoMudar, nomesEtapas, erros = [] }: Props
               value={l.unidade}
               onChange={(e) => trocarUnidade(i, e.target.value as UnidadeRegra)}
             />
-            {l.unidade !== 'manual' && (
-              <CampoSelecao
-                rotulo="Moeda"
-                opcoes={opcoesDeMoeda(moedasParaEscolha(MOEDAS_DO_FORNECEDOR, l.moedaGravada ?? null))}
-                value={l.moeda}
-                onChange={(e) => alterar(i, { moeda: e.target.value as Moeda })}
-              />
-            )}
             {l.unidade !== 'manual' && l.unidade !== 'pagina' && (
               <CampoTexto
                 rotulo={rotuloValor}

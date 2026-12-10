@@ -7,7 +7,6 @@ import { type ContextoDoFormulario, type EstadoDoFormulario, normalizar, type Re
 import {
   ATALHOS_DE_ACRESCIMO,
   AVISO_ACRESCIMO_ALTO,
-  AVISO_MOEDA_TROCADA,
   AVISO_SEM_VALOR_DO_FORNECEDOR,
   AVISO_VALOR_MENOR_QUE_O_DO_FORNECEDOR,
   adicionarInterprete,
@@ -28,8 +27,6 @@ import {
   mudarExtra,
   mudarFormaPagamento,
   mudarInterprete,
-  mudarMoeda,
-  mudarMoedaDoFornecedor,
   mudarPrazoDoFornecedor,
   mudarPrecoDaFormatacao,
   mudarPrecoDoDestino,
@@ -81,7 +78,6 @@ function estado(itens: ItemGravavel[], resto: Partial<OrcamentoGravavel> = {}): 
   }
 }
 
-const orcDe = (r: ResultadoDaAcao) => r.estado.orc
 const cotacaoDe = (r: ResultadoDaAcao, n = 0, k = 0) => r.estado.orc.itens[n].destinos[k].cotacao
 
 function contextoDoCalculo(extra: Partial<ContextoDoCalculo> = {}): ContextoDoCalculo {
@@ -92,7 +88,7 @@ function contextoDoCalculo(extra: Partial<ContextoDoCalculo> = {}): ContextoDoCa
       padraoReconhecimento: 1200,
       acrescimoCartorioPct: 10000,
       acrescimoCotacaoPct: 10000,
-      taxasArquivo: [{ idioma: 'en', moeda: 'BRL', valor: 1200 }],
+      taxasArquivo: [{ idioma: 'en', valor: 1200 }],
     },
     cliente: { nome: 'Maria', tipo: 'pf', moeda: 'BRL', valorMinimo: null, solicitantes: [] },
     temJob: false,
@@ -188,8 +184,6 @@ describe('cotação do fornecedor', () => {
       estimada: false,
       interpretes: [],
     })
-    const usd = mudarValorDoFornecedor(estado([bloco('simples', 'ja', 'pt')], { moeda: 'USD' }), 0, 0, 100, c)
-    expect(cotacaoDe(usd)?.fornecedorMoeda).toBe('USD')
   })
 
   it('padrão de 100% e atalhos +50 +80 +100 +200 +300', () => {
@@ -256,33 +250,6 @@ describe('cotação do fornecedor', () => {
     let e = mudarValorDoFornecedor(raro(), 0, 0, 30000, c).estado
     e = definirValorAoCliente(e, 0, 0, 60000, c).estado
     expect(cotacaoDe(definirValorAoCliente(e, 0, 0, null, c))?.acrescimoPct).toBeNull()
-  })
-
-  it('moedas diferentes (orçamento US$, fornecedor R$): sem conversão, vale o valor digitado', () => {
-    const c = contexto()
-    let x = estado([bloco('simples', 'ja', 'pt')], { moeda: 'USD' })
-    x = mudarValorDoFornecedor(x, 0, 0, 30000, c).estado
-    x = mudarMoedaDoFornecedor(x, 0, 0, 'BRL', c).estado
-    const v = (e: EstadoDoFormulario) => calcularOrcamento(e, contextoDoCalculo()).valores.valorAoClienteDaCotacao(0, 0)
-    expect(v(x)).toBeNull()
-    const total = calcularOrcamento(x, contextoDoCalculo())
-    expect(total.total?.total).toBe(0)
-    const manual = definirValorAoCliente(x, 0, 0, 25000, c)
-    expect(cotacaoDe(manual)?.valorClienteManual).toBe(25000)
-    expect(cotacaoDe(manual)?.acrescimoPct).toBeNull()
-    expect(v(manual.estado)).toBe(25000)
-    expect(calcularOrcamento(manual.estado, contextoDoCalculo()).total?.total).toBe(25000)
-  })
-
-  it('trocar a moeda do fornecedor zera o valor digitado ao cliente', () => {
-    const c = contexto()
-    let e = estado([bloco('simples', 'ja', 'pt')], { moeda: 'USD' })
-    e = mudarValorDoFornecedor(e, 0, 0, 30000, c).estado
-    e = mudarMoedaDoFornecedor(e, 0, 0, 'BRL', c).estado
-    e = definirValorAoCliente(e, 0, 0, 25000, c).estado
-    expect(cotacaoDe({ estado: e, aviso: null })?.valorClienteManual).toBe(25000)
-    const volta = mudarMoedaDoFornecedor(e, 0, 0, 'USD', c)
-    expect(cotacaoDe(volta)).toMatchObject({ fornecedorMoeda: 'USD', valorClienteManual: null })
   })
 
   it('valor estimado liga e desliga', () => {
@@ -507,27 +474,6 @@ describe('extras da juramentada', () => {
 // Ajustes do total
 
 describe('moeda, urgência, desconto e B.V.', () => {
-  it('trocar a moeda leva a cotação da mesma moeda, zera o valor digitado e avisa', () => {
-    const c = contexto()
-    const e = mudarValorDoFornecedor(estado([bloco('simples', 'ja', 'pt')]), 0, 0, 30000, c).estado
-    const r = mudarMoeda(e, 'USD')
-    expect(orcDe(r).moeda).toBe('USD')
-    expect(r.aviso).toBe(AVISO_MOEDA_TROCADA)
-    expect(cotacaoDe(r)?.fornecedorMoeda).toBe('USD')
-    expect(cotacaoDe(r)?.fornecedorValor).toBe(30000)
-    expect(mudarMoeda(e, 'BRL').estado).toBe(e)
-  })
-
-  it('cotação que já era de outra moeda não acompanha e perde o valor digitado', () => {
-    const c = contexto()
-    let e = estado([bloco('simples', 'ja', 'pt')], { moeda: 'USD' })
-    e = mudarValorDoFornecedor(e, 0, 0, 30000, c).estado
-    e = mudarMoedaDoFornecedor(e, 0, 0, 'BRL', c).estado
-    e = definirValorAoCliente(e, 0, 0, 25000, c).estado
-    const r = mudarMoeda(e, 'BRL')
-    expect(cotacaoDe(r)).toMatchObject({ fornecedorMoeda: 'BRL', valorClienteManual: null })
-  })
-
   it('urgência: ligar com percentual e desligar limpa o valor; escondida só com Interpretação e Apostilamento', () => {
     const e = estado([
       bloco('simples', 'pt', 'en', {
@@ -595,10 +541,9 @@ describe('valor final, mínimo, condição e forma de pagamento', () => {
       }),
     ])
 
-  it('"Arredondar": 12,34 → 15,00; 15,00 → 15,00; em US$ também', () => {
+  it('"Arredondar": 12,34 → 15,00; 15,00 → 15,00', () => {
     expect(arredondarTotal(um(), 1234).estado.orc.totalManual).toBe(1500)
     expect(arredondarTotal(um(), 1500).estado.orc.totalManual).toBe(1500)
-    expect(arredondarTotal(estado([], { moeda: 'USD' }), 1234).estado.orc.totalManual).toBe(1500)
     expect(arredondarTotal(um(), 1501).estado.orc.totalManual).toBe(2000)
   })
 
@@ -614,9 +559,9 @@ describe('valor final, mínimo, condição e forma de pagamento', () => {
     expect(definirTotalManual(e, null).estado.orc.totalManual).toBeNull()
   })
 
-  it('mínimo do cliente: aplicado, dispensado e em outra moeda (não aplica)', () => {
+  it('mínimo do cliente: aplicado e dispensado', () => {
     const e = um()
-    const cliente = (moeda: 'BRL' | 'USD') =>
+    const cliente = (moeda: 'BRL') =>
       contextoDoCalculo({ cliente: { nome: 'Maria', tipo: 'pf', moeda, valorMinimo: 50000, solicitantes: [] } })
     const aplicado = calcularOrcamento(e, cliente('BRL'))
     expect(aplicado.total?.blocos[0]).toMatchObject({ minimoAplicavel: true, minimoAplicado: true })
@@ -624,8 +569,6 @@ describe('valor final, mínimo, condição e forma de pagamento', () => {
     const dispensado = calcularOrcamento(dispensarMinimo(e, true).estado, cliente('BRL'))
     expect(dispensado.total?.blocos[0]).toMatchObject({ minimoAplicavel: true, minimoAplicado: false })
     expect(dispensado.total?.total).toBe(1234)
-    const outra = calcularOrcamento(e, cliente('USD'))
-    expect(outra.total?.blocos[0]).toMatchObject({ minimoAplicavel: false, minimoEmOutraMoeda: true })
     expect(dispensarMinimo(e, false).estado).toBe(e)
   })
 
@@ -677,7 +620,7 @@ describe('valor final, mínimo, condição e forma de pagamento', () => {
 // Preço sugerido pela tabela do cliente
 
 describe('preço sugerido pela tabela do cliente', () => {
-  const tabela = (moeda: 'BRL' | 'USD' = 'BRL', extra: PrecoCliente[] = []) => ({
+  const tabela = (moeda: 'BRL' = 'BRL', extra: PrecoCliente[] = []) => ({
     moeda,
     precos: [
       {
@@ -807,11 +750,6 @@ describe('preço sugerido pela tabela do cliente', () => {
     })
   })
 
-  it('tabela do cliente em US$ com orçamento em R$ não sugere', () => {
-    const e = estado([bloco('simples', 'en', 'pt')])
-    expect(aplicar(e, tabela('USD'))).toBe(e)
-  })
-
   it('cliente sem tabela, ou sem cliente, não muda nada', () => {
     const e = estado([bloco('simples', 'en', 'pt')])
     expect(aplicar(e, { moeda: 'BRL', precos: [] })).toBe(e)
@@ -857,12 +795,11 @@ describe('preço sugerido pela tabela do cliente', () => {
     expect(aplicar(digitado).orc.itens[0].precoFormatacao).toBe(2000)
   })
 
-  it('chave da sugestão muda com cliente, serviço, idioma, formatação e moeda; não com o preço', () => {
+  it('chave da sugestão muda com cliente, serviço, idioma e formatação; não com o preço', () => {
     const e = estado([bloco('simples', 'en', 'pt')])
     const chave = chaveDaSugestao(e)
     expect(chaveDaSugestao(mudarPrecoDoDestino(e, 0, 0, 'preco', 5).estado)).toBe(chave)
     expect(chaveDaSugestao({ ...e, orc: { ...e.orc, clienteId: 'c2' } })).not.toBe(chave)
-    expect(chaveDaSugestao({ ...e, orc: { ...e.orc, moeda: 'USD' } })).not.toBe(chave)
     expect(chaveDaSugestao({ ...e, orc: { ...e.orc, itens: [{ ...e.orc.itens[0], idiomaOrigem: 'es' }] } })).not.toBe(
       chave,
     )
@@ -969,13 +906,6 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
     expect(aplicar(e, semTabela, 'pj')).toBe(e)
   })
 
-  it('orçamento em outra moeda ou cliente em outra moeda sem tabela própria: sem padrão', () => {
-    const usd = estado([bloco('simples', 'pt', 'en')], { moeda: 'USD' })
-    expect(aplicar(usd, null, 'pj')).toBe(usd)
-    const eur = estado([bloco('simples', 'pt', 'en')])
-    expect(aplicar(eur, { moeda: 'EUR', precos: [] }, 'pj')).toBe(eur)
-  })
-
   it('cada destino recebe o padrão do seu par; o de cotação fica vazio', () => {
     const base = bloco('simples', 'pt', 'en')
     const item: ItemGravavel = {
@@ -1007,42 +937,12 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
   })
 })
 
-describe('fornecedor em euro ou dólar canadense', () => {
-  const total = (e: EstadoDoFormulario) => calcularOrcamento(e, contextoDoCalculo()).total?.total
-
-  it('orçamento em R$ e fornecedor em €: não converte nem soma acréscimo; vale o valor digitado', () => {
+describe('fornecedor sempre em reais (T-140)', () => {
+  it('a cotação nasce em R$ e o acréscimo automático vale sempre', () => {
     const c = contexto()
     let e = estado([bloco('simples', 'ja', 'pt')])
-    e = mudarMoedaDoFornecedor(e, 0, 0, 'EUR', c).estado
     e = mudarValorDoFornecedor(e, 0, 0, 15000, c).estado
-    expect(total(e)).toBe(0)
-    // Menor que o número do fornecedor é aceito: são moedas diferentes.
-    const r = definirValorAoCliente(e, 0, 0, 9000, c)
-    expect(r.aviso).toBeNull()
-    expect(cotacaoDe(r)).toMatchObject({
-      fornecedorMoeda: 'EUR',
-      fornecedorValor: 15000,
-      valorClienteManual: 9000,
-      acrescimoPct: null,
-    })
-    expect(total(r.estado)).toBe(9000)
-  })
-
-  it('intérpretes em CA$ seguem a moeda da cotação e não entram nos reais', () => {
-    const c = contexto()
-    let e = estado([bloco('interpretacao', 'en', 'pt')])
-    e = mudarMoedaDoFornecedor(e, 0, 0, 'CAD', c).estado
-    e = mudarInterprete(e, 0, 0, 0, { valor: 20000 }, [], c).estado
-    expect(cotacaoDe({ estado: e, aviso: null })?.fornecedorMoeda).toBe('CAD')
-    expect(total(e)).toBe(0)
-    expect(total(definirValorAoCliente(e, 0, 0, 80000, c).estado)).toBe(80000)
-  })
-
-  it('trocar a moeda do orçamento mantém o fornecedor em €', () => {
-    const c = contexto()
-    let e = estado([bloco('simples', 'ja', 'pt')])
-    e = mudarMoedaDoFornecedor(e, 0, 0, 'EUR', c).estado
-    e = mudarValorDoFornecedor(e, 0, 0, 15000, c).estado
-    expect(cotacaoDe(mudarMoeda(e, 'USD'))).toMatchObject({ fornecedorMoeda: 'EUR', fornecedorValor: 15000 })
+    expect(cotacaoDe({ estado: e, aviso: null })).toMatchObject({ fornecedorMoeda: 'BRL', valorClienteManual: null })
+    expect(calcularOrcamento(e, contextoDoCalculo()).total?.total).toBeGreaterThan(15000)
   })
 })

@@ -3,7 +3,7 @@
  * protótipo `orcEmail` l. 1043-1050, `aprovMail` l. 1042, `pixDe` l. 303.
  *
  * Sem saudação e sem assinatura: o texto termina em "Atenciosamente,". Todo o texto é em
- * português, também para cliente em dólar (só o símbolo da moeda muda). A chave Pix e o CNPJ
+ * português, também para cliente do exterior (tudo em reais, T-140). A chave Pix e o CNPJ
  * chegam por argumento (`configuracao_empresa`, T-14); nunca ficam no código.
  * O orçamento já chega completo: quem chama só oferece o botão com `orcamentoCompleto` (R7).
  */

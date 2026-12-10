@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { EntradaJobDoArquivo } from '@/domain/arquivo'
 import type { DataISO } from '@/domain/diasUteis'
-import { deNumericBanco, ehMoeda } from '@/domain/dinheiro'
+import { deNumericBanco, moedaDoBanco } from '@/domain/dinheiro'
 import { pagamentosDoJob } from '@/domain/financeiro-leitura'
 import { deLinhas, itemDoDominio, type LinhaOrcamento } from '@/domain/orcamento/gravacao'
 import { type FinanceiroDoJob, lerFinanceiroDosJobs } from './financeiro'
@@ -92,7 +92,7 @@ function converter(l: LinhaDoJob, financeiro: FinanceiroDoJob): JobLidoDoArquivo
     prazo: l.prazo,
     prazoCliente: l.prazo_cliente,
     valor: deNumericBanco(l.valor, 2),
-    moeda: ehMoeda(l.moeda) ? l.moeda : orc.moeda,
+    moeda: moedaDoBanco(l.moeda ?? orc.moeda),
     condicaoCodigo: l.condicao_pagamento,
     condicaoDias: l.condicao_dias === null ? null : Number(l.condicao_dias),
     documentoFiscal: l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',

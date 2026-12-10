@@ -302,13 +302,6 @@ describe('tipos de prazo (R1, R7, R9)', () => {
     const e = comTipo([traducao('a')], 'data')
     expect(digitarDataDoPrazo(e, '2026-13-45', ctx).estado.orc.prazo).toBeNull()
   })
-
-  it('moeda não muda o prazo', () => {
-    const e = comTipo([traducao('a')], 'ideal')
-    const usd = { ...e, orc: { ...e.orc, moeda: 'USD' as const } }
-    expect(sincronizarPrazo(usd, ctx)).toBe(usd)
-    expect(situacaoDoPrazo(usd.orc, ctx).textoCliente).toBe(situacaoDoPrazo(e.orc, ctx).textoCliente)
-  })
 })
 
 describe('sugestão da tela (R3)', () => {

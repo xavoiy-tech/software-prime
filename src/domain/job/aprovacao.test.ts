@@ -266,8 +266,7 @@ const SEM_NADA: ParametrosDoTotal = {
   comOpcoes: false,
   valorPorArquivo: false,
 }
-const linha = (centavos: number, moeda: 'BRL' | 'USD' = 'BRL') =>
-  itemComLinhas('simples', [['servico', centavos]], moeda)
+const linha = (centavos: number) => itemComLinhas('simples', [['servico', centavos]], 'BRL')
 
 describe('valorAprovado', () => {
   it('sem opções: o total digitado à mão', () => {
@@ -280,11 +279,11 @@ describe('valorAprovado', () => {
     expect(valorAprovado(t, 1)).toBe(15_000)
     expect(() => valorAprovado(t, 5)).toThrow(RangeError)
   })
-  it('valor zero e US$', () => {
+  it('valor zero e valor em reais', () => {
     expect(valorAprovado(totalDoOrcamento([linha(0)], SEM_NADA), null)).toBe(0)
-    const usd = totalDoOrcamento([linha(12_345, 'USD')], { ...SEM_NADA, moeda: 'USD' })
-    expect(valorAprovado(usd, null)).toBe(12_345)
-    expect(usd.moeda).toBe('USD')
+    const reais = totalDoOrcamento([linha(12_345)], SEM_NADA)
+    expect(valorAprovado(reais, null)).toBe(12_345)
+    expect(reais.moeda).toBe('BRL')
   })
 })
 

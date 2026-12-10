@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { deNumericBanco, ehMoeda, paraNumericBanco } from '@/domain/dinheiro'
+import { deNumericBanco, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
 import type { CategoriaExterno, ExternoDaLista, IdiomaOpcao, Par } from '@/domain/externos'
 import { faixasDeJson, faixasParaJson } from '@/domain/faixas'
 import type { ModoPagamento, PagamentoFornecedor } from '@/domain/pagamentoFornecedor'
@@ -52,7 +52,7 @@ export function regraDoBanco(x: LinhaDaRegra): RegraCobranca {
     direcao: x.direcao,
     unidade: x.unidade,
     valor: deNumericBanco(x.valor, 4),
-    moeda: ehMoeda(x.moeda) ? x.moeda : 'BRL',
+    moeda: moedaDoBanco(x.moeda),
     palavrasPorLauda: x.palavras_por_lauda,
     faixasDigital: faixasDeJson(x.faixas_digital),
     faixasFisico: faixasDeJson(x.faixas_fisico),

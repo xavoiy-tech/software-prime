@@ -9,7 +9,7 @@ import {
   recolocarTaxaPorArquivo,
   tirarTaxaPorArquivo,
 } from '@/domain/orcamento/formularioValores'
-import { type LinhaDaTela, linhasDoItem, taxasNaMoeda } from '@/domain/orcamento/valoresDaTela'
+import { type LinhaDaTela, linhasDoItem, mapaDeTaxasPorArquivo } from '@/domain/orcamento/valoresDaTela'
 import { useFormularioOrcamento } from '../ProvedorDoFormulario'
 import { ApostilamentoAvulso } from './ApostilamentoAvulso'
 import { CampoPreco } from './CampoPreco'
@@ -101,8 +101,8 @@ function LinhaDeServico({ n, linha }: { n: number; linha: LinhaDaTela }) {
 export function LinhasDoItem({ n }: { n: number }) {
   const { estado, alterar, calculo, cadastros, somenteLeitura } = useFormularioOrcamento()
   const taxas = useMemo(
-    () => taxasNaMoeda(cadastros.parametros.calculo.taxasArquivo, estado.orc.moeda),
-    [cadastros.parametros.calculo.taxasArquivo, estado.orc.moeda],
+    () => mapaDeTaxasPorArquivo(cadastros.parametros.calculo.taxasArquivo),
+    [cadastros.parametros.calculo.taxasArquivo],
   )
   const { linhas, taxaRemovida } = linhasDoItem(estado, calculo, n, cadastros.catalogo, taxas)
   const it = estado.orc.itens[n]

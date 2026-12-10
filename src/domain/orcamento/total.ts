@@ -8,8 +8,7 @@
  * `dividirArredondando`/`aplicarPercentual` (meio para cima); a exceção documentada é o "arredondar
  * para o próximo múltiplo de 5", que é um teto exato em inteiros (`arredondarParaCima5`).
  *
- * Nada fixo no código: urgência, mínimo, desconto e B.V. entram por argumento. Moeda anda junto: um
- * subtotal em outra moeda é recusado e o mínimo do cliente em outra moeda não é aplicado (avisa).
+ * Nada fixo no código: urgência, mínimo, desconto e B.V. entram por argumento.
  */
 
 import { aplicarPercentual, type Centavos, dividirArredondando, type Moeda } from '../dinheiro'
@@ -57,12 +56,10 @@ export interface TotalDoBloco {
   urgencia: Centavos
   /** R2: sujeito + urgência + fora, antes do mínimo. */
   brutoSemMinimo: Centavos
-  /** O mínimo do cliente (na moeda do orçamento) é maior que o bruto: a tela mostra a frase e a caixa (`minApl`). */
+  /** O mínimo do cliente é maior que o bruto: a tela mostra a frase e a caixa (`minApl`). */
   minimoAplicavel: boolean
   /** O mínimo entrou de fato (aplicável e não dispensado). */
   minimoAplicado: boolean
-  /** O mínimo do cliente está em outra moeda: não é aplicado e a tela avisa (pergunta 6 da T-44). */
-  minimoEmOutraMoeda: boolean
   /** R3: bruto depois do mínimo, antes do desconto. */
   bruto: Centavos
   desconto: Centavos
@@ -172,13 +169,11 @@ export function totalDoBloco(itens: readonly ItemComSubtotal[], p: ParametrosDoB
   }
   const brutoSemMinimo = somar(somar(sujeito, urgencia), fora)
 
-  // R3: mínimo depois da urgência e antes do desconto; só na mesma moeda do orçamento
-  let minimoEmOutraMoeda = false
+  // R3: mínimo depois da urgência e antes do desconto
   let minimo = 0
   if (p.minimo) {
     exigirCentavos(p.minimo.valor, 'valor mínimo do cliente')
-    if (p.minimo.moeda === p.moeda) minimo = p.minimo.valor
-    else minimoEmOutraMoeda = true
+    minimo = p.minimo.valor
   }
   const minimoAplicavel = minimo > brutoSemMinimo
   const minimoAplicado = minimoAplicavel && !p.dispensarMinimo
@@ -209,7 +204,6 @@ export function totalDoBloco(itens: readonly ItemComSubtotal[], p: ParametrosDoB
     brutoSemMinimo,
     minimoAplicavel,
     minimoAplicado,
-    minimoEmOutraMoeda,
     bruto,
     desconto,
     calculado,
@@ -264,11 +258,11 @@ export function ajusteManual(calculado: Centavos, digitado: Centavos): AjusteMan
   return { diferenca, pct: percentualDe(diferenca, calculado), pctUmaCasa: percentualDe(diferenca, calculado, 1) }
 }
 
-/** Valor de 5 unidades da moeda (R$ 5,00 ou US$ 5,00), em centavos (pergunta 8: vale nas duas moedas). */
+/** Valor de R$ 5,00, em centavos. */
 const CINCO_UNIDADES = 500
 
 /**
- * R7 (`arred` l. 1773): próximo múltiplo de 5 da moeda, para cima; múltiplo exato fica igual.
+ * R7 (`arred` l. 1773): próximo múltiplo de R$ 5,00, para cima; múltiplo exato fica igual.
  * É teto exato em inteiros, sem divisão arredondada: 10499 → 10500; 10500 → 10500; 10501 → 11000.
  * Vale sobre o total CALCULADO (quem chama passa o calculado, nunca o digitado).
  */

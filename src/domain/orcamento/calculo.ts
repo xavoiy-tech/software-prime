@@ -36,8 +36,8 @@ export interface ParametrosDeCalculo {
   acrescimoCartorioPct: number
   /** Escala 2. */
   acrescimoCotacaoPct: number
-  /** Taxas por arquivo ativas, de todas as moedas (o cálculo usa só as da moeda do orçamento). */
-  taxasArquivo: readonly { idioma: string; moeda: string; valor: Centavos }[]
+  /** Taxas por arquivo ativas (em reais). */
+  taxasArquivo: readonly { idioma: string; valor: Centavos }[]
 }
 
 export interface ContextoDoCalculo {
@@ -114,9 +114,7 @@ export function calcularOrcamento(estado: EstadoDoFormulario, ctx: ContextoDoCal
 
   try {
     const complementos: ComplementoDeValor[] = orc.itens.map((it) => complementoDoItem(it, orc.previa))
-    const taxasPorArquivo = new Map(
-      p.taxasArquivo.filter((t) => t.moeda === orc.moeda).map((t) => [t.idioma, t.valor] as const),
-    )
+    const taxasPorArquivo = new Map(p.taxasArquivo.map((t) => [t.idioma, t.valor] as const))
     subtotais = subtotaisDosItens(dominio, complementos, {
       moeda: orc.moeda,
       catalogo: ctx.catalogo,
@@ -152,12 +150,7 @@ export function calcularOrcamento(estado: EstadoDoFormulario, ctx: ContextoDoCal
       it.destinos.map((_, k) => {
         const cot = complementos[n]?.cotacoes[k] ?? null
         if (!cot) return null
-        return valorAoCliente(
-          destinoDoAlvo(it, k).cotacao?.fornecedorValor ?? null,
-          cot,
-          orc.moeda,
-          p.acrescimoCotacaoPct,
-        )
+        return valorAoCliente(destinoDoAlvo(it, k).cotacao?.fornecedorValor ?? null, cot, p.acrescimoCotacaoPct)
       }),
     )
     valores = {

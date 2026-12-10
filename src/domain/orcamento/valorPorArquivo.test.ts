@@ -31,9 +31,9 @@ describe('valor da tradução por arquivo (R13, R14)', () => {
   })
 
   it('o resultado sai com a moeda do orçamento, em cada arquivo também', () => {
-    const r = valorPorArquivo(com({ moeda: 'USD' }))
-    expect(r?.moeda).toBe('USD')
-    expect(r?.arquivos.every((a) => a.moeda === 'USD')).toBe(true)
+    const r = valorPorArquivo(com({ moeda: 'BRL' }))
+    expect(r?.moeda).toBe('BRL')
+    expect(r?.arquivos.every((a) => a.moeda === 'BRL')).toBe(true)
   })
 
   it('já fecha: nada a ajustar', () => {

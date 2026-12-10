@@ -160,10 +160,10 @@ describe('PDF = Word: mesmas linhas de informação, na mesma ordem (R2)', () =>
         expect(texto.join('\n')).not.toMatch(/Chave pix/i)
       })
 
-      it('dólar: US$ em todos os valores, invoice, sem Pix', () => {
+      it('empresa estrangeira: R$ em todos os valores, invoice, sem Pix', () => {
         const { texto } = conferir(
           conteudoDoWord(
-            { itens: [simples()], moeda: 'USD', numero: '34410' },
+            { itens: [simples()], moeda: 'BRL', numero: '34410' },
             {
               ...ctx,
               cliente: { tipo: 'estrangeira', nome: 'Fictional Corp', contato: 'John Doe' },
@@ -172,8 +172,7 @@ describe('PDF = Word: mesmas linhas de informação, na mesma ordem (R2)', () =>
             },
           ),
         )
-        expect(texto).toContain(din('US$ 100,00'))
-        expect(texto.join('\n')).not.toContain('R$')
+        expect(texto).toContain(din('R$ 100,00'))
       })
 
       it('desconto: o valor cheio riscado e o com desconto, estimado no valor final', () => {

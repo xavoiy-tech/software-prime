@@ -71,7 +71,6 @@ function novo(): EstadoDoFormulario {
 }
 
 const ACME = cliente('c1', 'Maria Silva', {
-  moeda: 'USD',
   urgenciaPct: 3000,
   bvTipo: 'valor',
   bvValor: 5000,
@@ -112,7 +111,7 @@ describe('padrões do cliente (R6, R10)', () => {
     const e = digitarESair(novo(), 'Maria Silva')
     expect(e.orc).toMatchObject({
       clienteId: 'c1',
-      moeda: 'BRL', // cliente antigo em US$: o orçamento novo nasce em real (T-139)
+      moeda: 'BRL',
       urgenciaPct: 3000,
       bvTipo: 'valor',
       bvValor: 5000,
@@ -136,7 +135,7 @@ describe('padrões do cliente (R6, R10)', () => {
   })
 
   it('na digitação não entram: passar por um cliente cadastrado a caminho de um nome novo não traz os padrões dele', () => {
-    const acme = cliente('a1', 'Acme', { moeda: 'USD', bvValor: 1000, atendenteId: 'leo' })
+    const acme = cliente('a1', 'Acme', { bvValor: 1000, atendenteId: 'leo' })
     const lista = [acme]
     let e = novo()
     for (const texto of ['A', 'Ac', 'Acm', 'Acme', 'Acme ', 'Acme d', 'Acme do Brasil'])
@@ -174,13 +173,10 @@ describe('padrões do cliente (R6, R10)', () => {
     expect(e.orc).toMatchObject({ clienteId: 'c1', moeda: 'BRL', consultorId: 'leo' })
   })
 
-  it('cliente em R$ e cliente antigo em US$ geram orçamento em R$; os outros padrões continuam vindo do cliente', () => {
-    const reais = cliente('r1', 'Em Reais', { moeda: 'BRL', urgenciaPct: 2000, formaPagamento: 'pix' })
-    const dolar = cliente('d1', 'Em Dolar', { moeda: 'USD', urgenciaPct: 2000, formaPagamento: 'pix' })
-    for (const c of [reais, dolar]) {
-      const e = digitarESair(novo(), c.nome, consultores, [c])
-      expect(e.orc).toMatchObject({ moeda: 'BRL', urgenciaPct: 2000, formaPagamento: 'pix' })
-    }
+  it('o orçamento novo é sempre em R$; os outros padrões continuam vindo do cliente', () => {
+    const reais = cliente('r1', 'Em Reais', { urgenciaPct: 2000, formaPagamento: 'pix' })
+    const e = digitarESair(novo(), reais.nome, consultores, [reais])
+    expect(e.orc).toMatchObject({ moeda: 'BRL', urgenciaPct: 2000, formaPagamento: 'pix' })
   })
 })
 

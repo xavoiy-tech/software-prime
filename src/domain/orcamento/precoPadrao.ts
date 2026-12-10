@@ -50,14 +50,12 @@ export function direcaoDoPar(origem: string, destino: string | null): 'traducao'
 
 /**
  * Preço da tabela padrão para um alvo do item. Exige linha ativa e com valor do tipo do cliente, do serviço e do
- * par, na direção exata do par (sem cair na outra direção). Revisão: a linha do idioma do texto. Moeda do
- * orçamento diferente da da linha = sem sugestão (R23). Sem linha (italiano, alemão, idioma raro) = nulo.
+ * par, na direção exata do par (sem cair na outra direção). Revisão: a linha do idioma do texto. Sem linha (italiano, alemão, idioma raro) = nulo.
  */
 export function precoPadraoSugerido(
   item: ItemOrcamento,
   tabela: readonly PrecoPadrao[],
   tipoCliente: TipoDoPadrao | null,
-  moedaOrcamento: Moeda,
   alvo = 0,
 ): Sugestao | null {
   const servico = servicoDoPreco(item.servico)
@@ -88,8 +86,7 @@ export function precoPadraoSugerido(
         l.valor !== null,
     )
   }
-  // R23: nunca misturar moedas.
-  if (!linha || linha.valor === null || linha.moeda !== moedaOrcamento) return null
+  if (!linha || linha.valor === null) return null
   return { valor: linha.valor, unidade: linha.unidade }
 }
 
@@ -98,8 +95,6 @@ export interface ContextoDoPadrao {
   padrao: readonly PrecoPadrao[]
   /** Tipo do cliente (cadastrado ou escolhido para o cliente novo); nulo = sem sugestão do padrão. */
   tipoCliente: TipoCliente | null
-  /** Moeda do cliente cadastrado; nulo = cliente novo ou sem cliente. Moeda diferente da do orçamento: sem padrão. */
-  moedaDoCliente: Moeda | null
 }
 
 /**
@@ -113,19 +108,16 @@ function clienteTemPrecoDoServico(item: ItemOrcamento, precos: readonly PrecoDoC
 
 /**
  * Preço sugerido na ordem da T-123: o do cliente (direção pedida, depois a outra, como no protótipo) e só então o
- * padrão da Prime pelo tipo do cliente. O padrão só vale em orçamento cuja moeda é a da linha (reais) e, com
- * cliente cadastrado, quando a moeda do cliente é a do orçamento.
+ * padrão da Prime pelo tipo do cliente.
  */
 export function precoSugeridoComPadrao(
   item: ItemOrcamento,
   precosDoCliente: readonly PrecoDoCliente[],
   contexto: ContextoDoPadrao,
-  moedaOrcamento: Moeda,
   alvo = 0,
 ): Sugestao | null {
-  if (clienteTemPrecoDoServico(item, precosDoCliente)) return precoSugerido(item, precosDoCliente, moedaOrcamento, alvo)
-  if (contexto.moedaDoCliente !== null && contexto.moedaDoCliente !== moedaOrcamento) return null
-  return precoPadraoSugerido(item, contexto.padrao, tipoParaPadrao(contexto.tipoCliente), moedaOrcamento, alvo)
+  if (clienteTemPrecoDoServico(item, precosDoCliente)) return precoSugerido(item, precosDoCliente, alvo)
+  return precoPadraoSugerido(item, contexto.padrao, tipoParaPadrao(contexto.tipoCliente), alvo)
 }
 
 // ---------------------------------------------------------------------------

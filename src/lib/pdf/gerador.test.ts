@@ -69,9 +69,9 @@ const CENARIOS: Record<string, () => ConteudoDoWord> = {
       },
       { layout: 'coordenacao' },
     ),
-  'empresa estrangeira em dólar': () =>
+  'empresa estrangeira em reais': () =>
     conteudoDoWord(
-      { itens: [simples()], moeda: 'USD', numero: '34410' },
+      { itens: [simples()], moeda: 'BRL', numero: '34410' },
       {
         cliente: { tipo: 'estrangeira', nome: 'Fictional Corp', contato: 'John Doe' },
         condicao: 'À vista · emissão de invoice',
@@ -99,11 +99,10 @@ describe('arquivo PDF (T-67, Node, o pdfmake do navegador)', () => {
     })
   }
 
-  it('dólar: "US$" e nenhum "R$"', async () => {
-    const { paginas } = await gerar(CENARIOS['empresa estrangeira em dólar']())
+  it('empresa estrangeira: valores em "R$"', async () => {
+    const { paginas } = await gerar(CENARIOS['empresa estrangeira em reais']())
     const texto = paginas[0].join('\n')
-    expect(texto).toMatch(/US\$\s100,00/)
-    expect(texto).not.toContain('R$')
+    expect(texto).toMatch(/R\$\s100,00/)
   })
 
   it('orçamento longo (15 serviços): mais de uma página, cabeçalho em todas, nenhum serviço cortado', async () => {
