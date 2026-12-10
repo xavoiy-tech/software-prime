@@ -148,7 +148,7 @@ export async function lerFinanceiroDosJobs(jobIds: readonly string[]): Promise<M
 // Valor, moeda, condição, documento fiscal e tipo do cliente vêm da cópia congelada na aprovação (como o Arquivo lê).
 // A base do vencimento é a do job e, sem ela, a marca ATUAL do cadastro do cliente (P-02), não a da cópia.
 const SELECAO_JOB_FINANCEIRO =
-  'id, numero, aprovado_em, liberado_em, vencimento_base, ' +
+  'id, numero, aprovado_em, liberado_em, vencimento_base, pedido_compra, faturamento_mensal, ' +
   'valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
   'condicao_pagamento:orcamento_aprovado->orcamento->>condicao_pagamento, ' +
   'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
@@ -162,6 +162,9 @@ interface LinhaDoJobFinanceiro {
   aprovado_em: string
   liberado_em: string | null
   vencimento_base: BaseVencimento | null
+  pedido_compra: string | null
+  /** `jobs.faturamento_mensal`: verdadeiro = cliente mensal, falso = nota individual, nulo = o que a condição diz (P-30). */
+  faturamento_mensal: boolean | null
   valor: string | null
   moeda: string | null
   condicao_pagamento: string | null
@@ -183,6 +186,10 @@ export interface JobDoFinanceiro {
   orcamentoNumero: number | null
   numeroLegado: string | null
   aprovadoEm: string
+  /** `jobs.pedido_compra`. */
+  pedidoCompra: string | null
+  /** Código da condição de pagamento congelada no orçamento do job. */
+  condicaoCodigo: string | null
   /** Recebimentos do job, com forma e estorno, para a janela do financeiro do job. */
   recebimentos: RecebimentoLido[]
   /** Nota em vigor, com número, emissão e vencimento. */
@@ -254,6 +261,7 @@ export function useJobsDoFinanceiro() {
               l.condicao_pagamento,
               l.condicao_dias === null ? null : Number(l.condicao_dias),
               porCodigo,
+              l.faturamento_mensal,
             ),
             documentoFiscal:
               l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
@@ -269,6 +277,8 @@ export function useJobsDoFinanceiro() {
           orcamentoNumero: l.orcamentos.numero,
           numeroLegado: l.orcamentos.numero_legado,
           aprovadoEm: l.aprovado_em,
+          pedidoCompra: l.pedido_compra,
+          condicaoCodigo: l.condicao_pagamento,
           recebimentos: financeiro.recebimentos,
           nota: financeiro.nota,
         },

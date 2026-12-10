@@ -12,6 +12,7 @@ export const FUNCOES_DE_LEITURA = ['meus_avisos', 'minhas_tarefas', 'meu_histori
  * listas (conferido por verComo.guarda.test.ts). */
 export const FUNCOES_DE_GRAVACAO = [
   'acrescentar_solicitante',
+  'anexar_pdf_nota',
   'aprovar_orcamento',
   'arquivar_orcamento',
   'concluir_parte',
@@ -38,9 +39,12 @@ export const FUNCOES_DE_GRAVACAO = [
   'receber_documento_final',
   'registrar_disponiveis',
   'registrar_documento_orcamento',
+  'registrar_emissao',
   'registrar_erro',
   'registrar_pagamento_fornecedor',
+  'registrar_pendencia',
   'reservar_numero_orcamento',
+  'resolver_pendencia',
   'retomar_parte',
   'sair_standby',
   'salvar_alocacao',
