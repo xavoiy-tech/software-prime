@@ -1049,7 +1049,7 @@ Banco do financeiro criado na **T-83** (parte A2; migrações `20261208140000_fi
 
 **`pagamentos_fornecedores`** (R11): `fornecedor_id` (só `EXT`), `valor > 0`, `moeda`, `data`, `forma_pagamento` (com `uso_fornecedor`; nulo = o cadastro não informa), `cotacao` e `valor_brl` (sempre nulos), estorno. Sem comprovante. Só o estorno muda. Criado só por `registrar_pagamento_fornecedor` (§3.2), sempre em reais.
 
-**`metas_mensais`** (R10): `mes date` PK (dia 1, check), `valor numeric(14,2) >= 0`, `moeda` (só `BRL`, check: os totais do mês são em reais). Grant `insert (mes, valor)` e `update (mes, valor)` (o *upsert* repete o mês; o gatilho recusa mudá-lo).
+**`metas_mensais`** (R10): `mes date` PK (dia 1, check), `valor numeric(14,2) >= 0`, `moeda` (só `BRL`, check: os totais do mês são em reais). Grant `insert (mes, valor)` e `update (mes, valor)` (o *upsert* repete o mês; o gatilho recusa mudá-lo). **Uso (T-90 B, sem migração nova):** a tela do Resumo e projeção faz *upsert* por `mes` (dia 1 do mês escolhido) ao sair do campo; campo apagado grava `0` (a tabela não aceita nulo e a linha nunca é apagada; meta 0 vale como "sem meta"). Quem lê é só coordenação e financeiro (o comercial não vê). O resumo lê o ano por consultas diretas a `orcamentos` e `jobs` (`src/lib/resumoFinanceiro.ts`); nenhuma função nova no banco.
 
 **No job**: `comprovante_path` (chave no bucket `comprovantes-recebimento`; grava só a função da T-88). A seguir (T-88): `imposto_pct`, `previsao_recebimento`, `pedido_compra`. Situação financeira, saldo e margem **calculados** (`src/domain/financeiro.ts`, lidos por `src/domain/financeiro-leitura.ts`: só lançamentos em vigor, nota em vigor mais recente, custo pago = pagamento em vigor). Custo interno: T-127.
 
