@@ -1,5 +1,5 @@
 // Jobs de teste (T-60, Plano §10): os 10 casos de borda do banco do job, o job 111 de "Meus serviços" (T-79), o job
-// 112 em stand by (T-73) e os jobs 113 e 114 do TJ (T-75), sobre os orçamentos ORCAMENTOS_DE_JOBS (fixtures/orcamentos.mjs). Nada real: pessoas,
+// 112 em stand by (T-73), os jobs 113 e 114 do TJ (T-75) e o job 115 dos prazos (T-74), sobre os orçamentos ORCAMENTOS_DE_JOBS (fixtures/orcamentos.mjs). Nada real: pessoas,
 // clientes e orçamentos são os de teste. Referências simbólicas,
 // resolvidas pelo bloco:
 //   orcamento: 'orc-jNN'                        → orçamento de teste (id_legado 'teste:orc-jNN')
@@ -11,6 +11,16 @@
 const COORD = 'pessoa:eq-01'
 /** A pessoa do login `teste.executor`. */
 const EXECUTOR = 'pessoa:eq-07'
+
+/** Dia útil (segunda a sexta) de São Paulo a `n` dias úteis de hoje, sem contar feriados (só para os dados de teste). */
+function emDiasUteis(n) {
+  const dia = new Date(`${emDias(0)}T12:00:00Z`)
+  for (let feitos = 0; feitos < n; ) {
+    dia.setUTCDate(dia.getUTCDate() + 1)
+    if (dia.getUTCDay() !== 0 && dia.getUTCDay() !== 6) feitos++
+  }
+  return dia.toISOString().slice(0, 10)
+}
 
 /** Data de São Paulo a `n` dias de hoje: semear de novo traz os prazos do job 111 para a data atual. */
 function emDias(n) {
@@ -48,6 +58,8 @@ function job(chave, numero, orcamento, p = {}) {
     prazoHistorico: [],
     /** Números de TJ (T-75): um por arquivo do item e destino. */
     tjs: [],
+    /** Job de teste dos prazos (T-74): ao semear de novo, o pedido de mudança que ficou pendente é encerrado. */
+    encerrarPedidos: false,
     ...p,
   }
 }
@@ -500,5 +512,21 @@ export const JOBS = [
       etapa('e3', 3, 'ASS', { partes: [feita('pessoa:ext-02', '2026-12-04T16:00:00Z', '2026-12-04T19:00:00Z')] }),
     ],
     tjs: [tj(1, 412, { folha_inicial: 118, folha_final: 119 }), tj(2, 413, { folha_inicial: 120, folha_final: 120 })],
+  }),
+
+  // 15. Prazos do job (T-74): fora do stand by, não liberado, com prazo de entrega (fatal, 18:00) e prazo ao cliente
+  //     um dia depois, e etapas abertas. Para a coordenação pedir a mudança do prazo ao cliente, o comercial
+  //     autorizar ou recusar e alterar direto, e os dois prorrogarem N dias úteis. Semear de novo volta os prazos
+  //     (dias úteis a partir de hoje) e encerra o pedido que tenha ficado pendente; o registro de prazos nunca se apaga.
+  job('job-15', 115, 'orc-j15', {
+    prazo_tipo: 'fatal',
+    prazo: emDiasUteis(5),
+    prazo_hora: '18:00',
+    prazo_cliente: emDiasUteis(6),
+    encerrarPedidos: true,
+    etapas: [
+      etapa('e1', 1, 'TRD', { partes: [parte({ executor: 'pessoa:eq-07', prazo: emDiasUteis(3), palavras: 1200 })] }),
+      etapa('e2', 2, 'REV', { partes: [parte({ executor: 'pessoa:eq-08', prazo: emDiasUteis(4) })] }),
+    ],
   }),
 ]

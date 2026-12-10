@@ -615,6 +615,8 @@ export const ORCAMENTOS_DE_JOBS = [
   juramentadaParaJob('orc-j13', 'es', ['procuracao.pdf', 'contrato-social.pdf']),
   // job-14: juramentada de francês já liberada, com o TJ preenchido (T-75)
   juramentadaParaJob('orc-j14', 'fr', ['certidao-nascimento.pdf', 'certidao-casamento.pdf']),
+  // job-15: prazos do job (T-74): fora do stand by, com prazo de entrega e do cliente, para pedir, autorizar e prorrogar
+  simplesParaJob('orc-j15', { cliente_id: 'cliente:cli-02' }),
 ]
 
 // Orçamentos prontos para aprovar (T-63, Plano §9): enviados e completos, sem job. O bloco não regrava os que já
