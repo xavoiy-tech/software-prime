@@ -6,6 +6,9 @@ import { ESPERA } from './e2e/entrar.mjs'
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '*.e2e.mjs',
+  // T-144: um login por perfil por execução (global-setup) e as sessões encerradas no fim (global-teardown).
+  globalSetup: './e2e/global-setup.mjs',
+  globalTeardown: './e2e/global-teardown.mjs',
   // Espera tolerante à lentidão da homologação (T-132): vale para toda conferência, não só para o login.
   timeout: 90_000,
   expect: { timeout: ESPERA },
