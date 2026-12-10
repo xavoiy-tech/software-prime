@@ -12,9 +12,11 @@ export const FUNCOES_DE_LEITURA = ['meus_avisos', 'minhas_tarefas', 'meu_histori
  * listas (conferido por verComo.guarda.test.ts). */
 export const FUNCOES_DE_GRAVACAO = [
   'acrescentar_solicitante',
+  'alterar_prazo_cliente',
   'anexar_pdf_nota',
   'aprovar_orcamento',
   'arquivar_orcamento',
+  'cancelar_pedido_prazo',
   'concluir_parte',
   'confirmar_job_criado',
   'criar_cliente_pendente',
@@ -36,6 +38,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'marcar_enviado',
   'pausar_parte',
   'priorizar_parte',
+  'prorrogar_prazos',
   'prorrogar_standby',
   'reabrir_job',
   'reabrir_orcamento',
@@ -49,6 +52,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'registrar_recebimentos',
   'reservar_numero_orcamento',
   'resolver_pendencia',
+  'responder_prazo_cliente',
   'retomar_parte',
   'sair_standby',
   'salvar_alocacao',
@@ -60,6 +64,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'salvar_padrao_cartorio',
   'salvar_pessoa_externa',
   'salvar_pessoa_interna',
+  'solicitar_prazo_cliente',
   'tirar_prioridade',
 ] as const
 

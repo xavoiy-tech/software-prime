@@ -6,7 +6,8 @@ import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 import { jobParaFila } from '@/domain/job/leitura'
 import { type JobDaLista, jobDaLista } from '@/domain/job/lista'
-import { type BlocoDoResumo, blocosDoResumo, prazoParaCliente } from '@/domain/job/resumo'
+import { pedidoPendente, perfilMexeNosPrazos, prazoClienteVisivel } from '@/domain/job/prazos'
+import { type BlocoDoResumo, blocosDoResumo } from '@/domain/job/resumo'
 import { identificacaoPedido } from '@/domain/numeracao'
 import type { CatalogoIdiomas } from '@/domain/orcamento/item'
 import { useAuth } from '@/lib/auth'
@@ -14,6 +15,7 @@ import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
 import { type JobDoResumo, useJob, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { BlocoPrazos } from './BlocoPrazos'
 import { RegistroDePrazo } from './BlocoStandBy'
 import { useFaixasDoJob } from './useFaixasDoJob'
 import { useSemCobranca } from './useSemCobranca'
@@ -145,7 +147,12 @@ function Conteudo({
   const orc = job.orcamento
   const liberado = job.job.liberado_em !== null
   const cancelado = job.job.cancelado_em !== null
-  const prazoCliente = prazoParaCliente(job.job.prazo, job.prazoCliente)
+  const prazoCliente = prazoClienteVisivel({
+    prazo: job.job.prazo,
+    prazoCliente: job.prazoCliente,
+    podeMexer: perfilMexeNosPrazos(perfil),
+    haPedido: pedidoPendente(job.historicoDePrazo) !== null,
+  })
   const revisto = orc.marcos.valorRevisto
   const blocos = blocosDoResumo(orc.itens, job.numero, catalogo)
   const status = situacao.statusSimples
@@ -188,6 +195,8 @@ function Conteudo({
             {situacao.motivoStandBy && <Campo rotulo="Motivo do stand by">{situacao.motivoStandBy}</Campo>}
             {job.pedidoCompra && <Campo rotulo="Pedido de compra">{job.pedidoCompra}</Campo>}
           </div>
+
+          <BlocoPrazos job={job} />
 
           <RegistroDePrazo linhas={job.historicoDePrazo} />
 

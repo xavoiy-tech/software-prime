@@ -17,6 +17,7 @@
 import { type Calendario, type DataISO, dataEhValida, somarDiasUteis } from '../diasUteis'
 import type { Perfil } from '../equipe'
 import { formatarDataCurta } from '../formato'
+import { prazoParaCliente } from './resumo'
 import {
   type LinhaDoHistoricoDePrazo,
   MOTIVO_DA_PRORROGACAO_DE_1_DIA,
@@ -295,3 +296,56 @@ export function pedidoDesatualizado(pedidoDe: DataISO | null, prazoClienteAtual:
 }
 
 export const MSG_PEDIDO_DESATUALIZADO = 'O prazo mudou desde o pedido. Recuse e peça de novo.'
+
+// ---------------------------------------------------------------------------
+// Tela dos prazos (T-74, PR C): o que a janela e o resumo do job mostram e conferem antes de chamar o banco
+
+/** Tamanho máximo do motivo digitado (provisório, T-74 PR C): o motivo vai inteiro no texto do aviso. */
+export const LIMITE_DO_MOTIVO_DO_PRAZO = 300
+
+export const MSG_PEDIDO_ENVIADO = 'Pedido enviado ao comercial.'
+export const MSG_PRAZO_CLIENTE_ALTERADO = 'Prazo ao cliente alterado.'
+export const MSG_PEDIDO_AUTORIZADO = 'Pedido autorizado: prazo ao cliente alterado.'
+export const MSG_PEDIDO_RECUSADO = 'Pedido recusado.'
+export const MSG_PEDIDO_CANCELADO = 'Pedido cancelado.'
+export const MSG_FERIADOS_DOS_PRAZOS = 'Os feriados ainda estão carregando. Tente de novo.'
+
+/** Só a coordenação e o comercial mexem nos prazos; financeiro e executor só leem (o executor nem vê). */
+export function perfilMexeNosPrazos(perfil: Perfil | null): boolean {
+  return ehDe(PERFIS_DO_PRAZO.prorrogar, perfil)
+}
+
+/**
+ * Prazo ao cliente que a tela mostra: o de sempre (só quando existe e difere do de entrega, T-69 R4) ou, para quem
+ * mexe nele, também quando é igual (senão não haveria o que mudar). Com pedido pendente, sempre.
+ */
+export function prazoClienteVisivel(entrada: {
+  prazo: DataISO | null
+  prazoCliente: DataISO | null
+  podeMexer: boolean
+  haPedido: boolean
+}): DataISO | null {
+  const { prazo, prazoCliente, podeMexer, haPedido } = entrada
+  if (!prazoCliente) return null
+  return podeMexer || haPedido ? prazoCliente : prazoParaCliente(prazo, prazoCliente)
+}
+
+/** Dias digitados na prorrogação: vazio vira nulo; vírgula vale como ponto; o que não for número vira NaN (recusado). */
+export function lerDiasDaProrrogacao(texto: string): number | null {
+  const limpo = texto.trim().replace(',', '.')
+  return limpo === '' ? null : Number(limpo)
+}
+
+/**
+ * Antes de autorizar: o pedido ainda vale (o prazo ao cliente é o que ele viu) e o novo prazo não fica antes do de
+ * entrega de agora. O banco confere igual; aqui só se poupa a ida e volta. Nulo = pode autorizar.
+ */
+export function erroAoAutorizarPedido(entrada: {
+  pedidoDe: DataISO | null
+  pedidoPara: DataISO
+  prazoEntrega: DataISO | null
+  prazoCliente: DataISO | null
+}): string | null {
+  if (pedidoDesatualizado(entrada.pedidoDe, entrada.prazoCliente)) return MSG_PEDIDO_DESATUALIZADO
+  return erroDoPrazoCliente(entrada.prazoEntrega, entrada.pedidoPara)
+}
