@@ -15,8 +15,18 @@
 // - Dias úteis pelo calendário do sistema (feriados nacionais e extras).
 // - O percentual da margem é sobre o valor dos mesmos jobs que entram na soma da margem; sem job pendente, é o
 //   "margem ÷ valor aprovado" do protótipo.
+//
+// PROVISÓRIO (T-90 C, até a Fernanda confirmar nas telas; este é o único lugar onde estão listados):
+// 1. "Realizado" da projeção = aprovado no mês (`realizadoDoMes`; P-40).
+// 2. Orçamentos contados pelo dia em que foram recebidos e, na falta, criados (P-41).
+// 3. Trabalho sem cobrança (job de valor R$ 0,00, T-120) conta como aprovação (nº e %), embora o orçamento interno
+//    dele não conte como orçado. Decisão de negócio em aberto.
+// 4. A margem só vale onde os custos foram lidos: jobs em produção e liberados no último ano (`custosPorJobDasOrigens`,
+//    `jobsSemCustoLido`). Job de fora fica sem margem e é contado à parte, para não contar como "custo a informar".
+//    O mês (e o "Geral") com algum job desses não mostra margem (`semCustoLidoPorMes`): nunca R$ 0,00 nem valor parcial.
 
 import { type MesISO, mesDe, somarMeses, ultimoDiaDoMes } from './calendario'
+import type { Custo } from './custos'
 import { type Calendario, type DataISO, dataDeInstante, ehDiaUtil, somarDias, validarData } from './diasUteis'
 import { type Centavos, dividirArredondando, formatarDecimalBR, lerDecimalBR, type Moeda } from './dinheiro'
 import { impostoEfetivoPct, somaEmReais } from './financeiro'
@@ -197,7 +207,9 @@ function orcamentosContados(orcamentos: readonly OrcamentoParaResumo[]): Orcamen
     .map((o) => ({ ...o, dia: o.recebidoEm || dataDeInstante(o.criadoEm) }))
 }
 
-function jobsAprovados(jobs: readonly JobParaResumo[]): JobDatado[] {
+function jobsAprovados<J extends Pick<JobParaResumo, 'aprovadoEm' | 'aprovacaoDesfeita' | 'cancelado'>>(
+  jobs: readonly J[],
+): (J & { dia: DataISO })[] {
   return jobs
     .filter((j) => !j.aprovacaoDesfeita && !j.cancelado)
     .map((j) => ({ ...j, dia: dataDeInstante(j.aprovadoEm) }))
@@ -370,4 +382,85 @@ export function jobsParaOResumo(
       : null
     return { ...resto, margem }
   })
+}
+
+/**
+ * Os custos de cada job lido, no que `jobsParaOResumo` pede. `origens`: os trabalhos com custo de fornecedor
+ * (`contas.origens` das contas a pagar); `jobsLidos`: todos os jobs que a leitura conseguiu ler. Job lido sem trabalho
+ * externo entra com lista vazia (margem = líquido); job que não foi lido não entra (margem nula e contado à parte).
+ * Custo sem valor ainda = `null` (a informar); trabalho sem custo (equipe interna) não conta.
+ */
+export function custosPorJobDasOrigens(
+  origens: readonly { jobId: string; custo: Custo }[],
+  jobsLidos: Iterable<string>,
+): Map<string, (Centavos | null)[]> {
+  const porJob = new Map<string, (Centavos | null)[]>()
+  for (const id of jobsLidos) porJob.set(id, [])
+  for (const o of origens) {
+    const lista = porJob.get(o.jobId)
+    if (!lista || o.custo.tipo === 'nao_se_aplica') continue
+    lista.push(o.custo.tipo === 'valor' ? o.custo.valor.centavos : null)
+  }
+  return porJob
+}
+
+/** Jobs aprovados de cada mês do ano cujos custos não foram lidos (e que por isso ficam sem margem). */
+export function semCustoLidoPorMes(
+  jobs: readonly JobDoAnoParaResumo[],
+  custosPorJob: ReadonlyMap<string, readonly (Centavos | null)[]>,
+  ano: number,
+): Map<MesISO, number> {
+  const porMes = new Map<MesISO, number>()
+  for (const j of jobsAprovados(jobs)) {
+    if (!j.dia.startsWith(`${ano}-`) || custosPorJob.has(j.id)) continue
+    const mes = mesDe(j.dia)
+    porMes.set(mes, (porMes.get(mes) ?? 0) + 1)
+  }
+  return porMes
+}
+
+/** Jobs aprovados do ano cujos custos não foram lidos. */
+export function jobsSemCustoLido(
+  jobs: readonly JobDoAnoParaResumo[],
+  custosPorJob: ReadonlyMap<string, readonly (Centavos | null)[]>,
+  ano: number,
+): number {
+  return [...semCustoLidoPorMes(jobs, custosPorJob, ano).values()].reduce((a, n) => a + n, 0)
+}
+
+// ---------------------------------------------------------------------------
+// Textos da tela
+
+/** "1 orçamento", "3 orçamentos" (zero no plural). */
+export function textoDeQuantidade(n: number, um: string, varios: string): string {
+  return `${n} ${n === 1 ? um : varios}`
+}
+
+/** O que o campo "Meta do mês" mostra ao abrir: vazio sem meta (nunca informada ou apagada, que grava 0). */
+export function textoDaMeta(meta: Centavos | null): string {
+  return meta ? formatarDecimalBR(meta, 2) : ''
+}
+
+/** Os 36 meses do filtro (o ano atual e os dois anteriores), do mais novo para o mais antigo. */
+export function mesesDoFiltro(hoje: DataISO): MesISO[] {
+  return anosDoFiltro(hoje).flatMap((ano) => Array.from({ length: 12 }, (_, i) => somarMeses(`${ano}-12`, -i)))
+}
+
+/** Avisos da margem do ano: jobs que ficam fora da soma, e por quê. Vazio quando nada ficou de fora. */
+export function notasDaMargem({ semMargem, semCustoLido }: { semMargem: number; semCustoLido: number }): string[] {
+  const aInformar = Math.max(0, semMargem - semCustoLido)
+  const notas: string[] = []
+  if (aInformar > 0)
+    notas.push(
+      `${textoDeQuantidade(aInformar, 'job com custo a informar', 'jobs com custo a informar')}, fora da margem.`,
+    )
+  if (semCustoLido > 0)
+    notas.push(
+      `${textoDeQuantidade(
+        semCustoLido,
+        'job liberado há mais de um ano ou ilegível',
+        'jobs liberados há mais de um ano ou ilegíveis',
+      )}. A margem dos meses com esses jobs não aparece.`,
+    )
+  return notas
 }

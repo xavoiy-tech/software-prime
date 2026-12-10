@@ -693,6 +693,22 @@ select.ver-como {
 .linha-celula {
   display: block;
 }
+/* Resumo e projeção (T-90 C): diferença da meta, título de grupo de colunas e linha "Geral" */
+.valor-negativo {
+  color: var(--late);
+}
+.valor-positivo {
+  color: var(--ok);
+}
+.rolagem + .rolagem {
+  margin-top: 12px;
+}
+.tabela th.centro {
+  text-align: center;
+}
+.tabela tr.total td {
+  border-top: 2px solid var(--line);
+}
 .aviso-texto {
   color: var(--warn);
 }

@@ -19,11 +19,14 @@ import { supabase } from './supabase'
 //
 // A meta do mês é gravada direto por *upsert* (T-83 D1): coordenação e financeiro gravam, sem função no banco.
 //
-// A margem de cada job precisa dos custos com fornecedores, que vêm da leitura em lote da T-88 C / T-89 C. Esta parte
-// entrega os jobs sem a margem (`JobDoAnoParaResumo`); quem tem os custos chama `jobsParaOResumo` (domínio).
+// A margem de cada job precisa dos custos com fornecedores, que vêm da leitura em lote das contas a pagar (T-89 C). Esta
+// parte entrega os jobs sem a margem (`JobDoAnoParaResumo`); a tela, que tem os custos, chama `jobsParaOResumo` (domínio).
 
 const TAMANHO_PAGINA = 300
-export const CHAVE_DO_RESUMO = ['financeiro', 'resumo'] as const
+// Sem uso fora daqui, de propósito: as consultas ficam sob `['orcamentos', …]` e `['jobs', …]`, e é qualquer gravação em
+// `jobs` ou `orcamentos` (aprovar, cancelar, desfazer, salvar) que as relê. `['financeiro', 'resumo']` não é prefixo de
+// nenhuma delas: não use esta constante para invalidar.
+const CHAVE_DO_RESUMO = ['financeiro', 'resumo'] as const
 const CHAVE_DAS_METAS = ['financeiro', 'metas'] as const
 
 // ---------------------------------------------------------------------------
@@ -270,6 +273,35 @@ export function useResumoDoAno(ano: number, habilitado = true) {
     recarregar: () => {
       void orcamentos.refetch()
       void jobs.refetch()
+    },
+  }
+}
+
+/**
+ * Os dados dos anos que a tela mostra de uma vez (hoje, o mês da projeção e a tabela mensal): no máximo três, sem repetir
+ * leitura quando coincidem. Os orçamentos e jobs vêm juntos; o domínio separa por dia.
+ */
+export function useResumoDosAnos(anos: readonly [number, number, number], habilitado = true) {
+  const a = useResumoDoAno(anos[0], habilitado)
+  const b = useResumoDoAno(anos[1], habilitado)
+  const c = useResumoDoAno(anos[2], habilitado)
+  const usarB = anos[1] !== anos[0]
+  const usarC = anos[2] !== anos[0] && anos[2] !== anos[1]
+  const lidos = [a, ...(usarB ? [b] : []), ...(usarC ? [c] : [])]
+  const dados = useMemo((): ResumoDoAnoLido | null => {
+    const doAno = [a.dados, ...(usarB ? [b.dados] : []), ...(usarC ? [c.dados] : [])]
+    if (doAno.some((d) => d === null)) return null
+    return {
+      orcamentos: doAno.flatMap((d) => d?.orcamentos ?? []),
+      jobs: doAno.flatMap((d) => d?.jobs ?? []),
+    }
+  }, [a.dados, b.dados, c.dados, usarB, usarC])
+  return {
+    dados,
+    carregando: lidos.some((x) => x.carregando),
+    falhou: lidos.some((x) => x.falhou),
+    recarregar: () => {
+      for (const x of lidos) x.recarregar()
     },
   }
 }

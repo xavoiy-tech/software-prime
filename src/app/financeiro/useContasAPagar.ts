@@ -47,6 +47,8 @@ export interface DadosDasContas {
   clienteDoJob: (jobId: string) => string
   /** Jobs que não puderam ser lidos (dado inválido): ficam fora das listas e dos totais. */
   comProblema: JobComProblema[]
+  /** Os jobs cujo custo foi lido (em produção e liberados no último ano), sem os que deram problema: o Resumo usa na margem. */
+  jobsLidos: ReadonlySet<string>
   hoje: DataISO
 }
 
@@ -162,6 +164,7 @@ export function useContasAPagar() {
       formaDoFornecedor: (id) => cadastro.get(id)?.formaPagamento ?? null,
       clienteDoJob: (id) => clientePorJob.get(id) ?? '—',
       comProblema: [...comProblema, ...contas.comProblema],
+      jobsLidos: new Set(jobs.map((j) => j.id).filter((id) => !contas.comProblema.some((p) => p.id === id))),
       hoje: diaDeHoje,
     }
   }, [
