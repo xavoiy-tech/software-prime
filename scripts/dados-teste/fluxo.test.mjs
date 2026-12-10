@@ -122,6 +122,7 @@ describe('fluxo completo com banco falso', () => {
     expect(depois1.regras_cobranca).toBe(EXTERNOS.reduce((n, e) => n + e.regras.length, 0))
     expect(depois1.pessoas_dados_sensiveis).toBe(EXTERNOS.filter((e) => e.sensiveis).length)
     expect(depois1.assinaturas_consultores).toBe(PESSOAS_EQUIPE.filter((p) => p.assinatura).length)
+    expect(depois1.consultores_pix).toBe(PESSOAS_EQUIPE.filter((p) => p.pix).length)
     expect(depois1.clientes).toBe(CLIENTES.length)
     expect(depois1.cliente_solicitantes).toBe(CLIENTES.reduce((n, c) => n + c.solicitantes.length, 0))
     expect(depois1.cliente_precos).toBe(CLIENTES.reduce((n, c) => n + c.precos.length, 0))
@@ -171,6 +172,8 @@ describe('fluxo completo com banco falso', () => {
     // Configuração: só voltou a vazio o que ainda era o valor de teste.
     expect(banco.dados.configuracao_empresa[0].razao_social).toBe('Razão do desenvolvedor')
     expect(banco.dados.configuracao_empresa[0].cnpj).toBeNull()
+    // Chave Pix: a inventada de teste volta a vazio (tipo e chave juntos, como o banco exige).
+    expect(banco.dados.consultores_pix.every((l) => l.chave_pix === null && l.tipo_chave_pix === null)).toBe(true)
     // Logins de teste bloqueados
     expect(limpeza.loginsBloqueados.size).toBe(4)
 

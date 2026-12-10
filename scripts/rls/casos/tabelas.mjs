@@ -92,6 +92,19 @@ export const TABELAS = [
     permiteInserir: C,
     permiteAlterar: C,
   }),
+  // T-121: chave Pix própria do consultor. Coordenação, comercial e financeiro leem; só a coordenação insere e altera.
+  // Os dois campos aceitam nulo, então a alteração de teste usa um tipo fora da lista, que o check recusa (23514)
+  // depois da política. A linha-testemunha (uma chave inventada) vem do bloco "assinaturas" dos dados de teste.
+  base('20261210120000_consultores_pix.sql', {
+    tabela: 'consultores_pix',
+    chave: 'pessoa_id',
+    alteracao: { tipo_chave_pix: 'teste-rls' },
+    alteracaoSegura: 'check consultores_pix_tipo (tipo fora da lista) barra o valor de teste; a chave nunca é gravada',
+    insercao: (alvo) => ({ pessoa_id: alvo.pessoa_id }), // repete a chave: a política passa e a chave repetida barra
+    leitura: CCF,
+    permiteInserir: C,
+    permiteAlterar: C,
+  }),
   base('20261206150000_idiomas_formas_pagamento.sql', {
     tabela: 'idiomas',
     chave: 'codigo',
