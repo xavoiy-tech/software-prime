@@ -399,11 +399,11 @@ describe('"você" é quem está olhando (T-82 R5)', () => {
   const esperas = (quemOlhaId?: string) =>
     telaDaFila(r, 'ana', 'coordenacao', HOJE, CATALOGO, quemOlhaId).grupos.flatMap((g) => g.linhas.map((l) => l.espera))
 
-  it('a pessoa vista aparece pelo nome para a coordenação; quem olha vê "você" onde é ela', () => {
-    expect(esperas('coord')).toEqual(['Aguardando tradução (você)', 'Aguardando revisão (Ana Exemplo)'])
+  it('nenhum nome de outra pessoa (T-124 D3); quem olha vê "você" onde é ela', () => {
+    expect(esperas('coord')).toEqual(['Aguardando tradução (você)', 'Aguardando revisão'])
   })
 
   it('sem informar quem olha, vale a própria pessoa (Meus serviços)', () => {
-    expect(esperas()).toEqual(['Aguardando tradução (Coordenação Exemplo)', 'Aguardando revisão (você)'])
+    expect(esperas()).toEqual(['Aguardando tradução', 'Aguardando revisão (você)'])
   })
 })

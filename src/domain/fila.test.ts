@@ -104,7 +104,8 @@ const ANDRE = 'andre'
 
 const nomes = {
   nomeDaEtapa: (c: string) => (c === 'TRD' ? 'Tradução' : c === 'REV' ? 'Revisão' : c === 'FIN' ? 'Finalização' : c),
-  nomeDaPessoa: (id: string) => ({ ana: 'Ana', bruna: 'Bruna', andre: 'André' })[id] ?? id,
+  // Nome de outra pessoa nunca aparece (T-124 R2): nestes testes ninguém está olhando a própria lista.
+  ehVoce: (_id: string) => false,
 }
 
 const textos = (linhas: ReturnType<typeof filaDoExecutor>) =>
@@ -219,7 +220,7 @@ describe('aguardando na mesa (R3, R10)', () => {
       ['Doc. 02', 'aguardando'],
     ])
     expect(l[1].etapaAtual).toBe(true)
-    expect(textoDoMotivo(l[1].motivo!, nomes)).toBe('Aguardando tradução do Doc. 02 (André)')
+    expect(textoDoMotivo(l[1].motivo!, nomes)).toBe('Aguardando tradução do Doc. 02')
   })
   it('parcial: a REV da PC1 espera a TRD da PC1', () => {
     const trd = etapa({
@@ -249,7 +250,7 @@ describe('aguardando na mesa (R3, R10)', () => {
       ['PC2', 'disponivel'],
       ['PC1', 'aguardando'],
     ])
-    expect(textoDoMotivo(l[1].motivo!, nomes)).toBe('Aguardando tradução da PC1 (André)')
+    expect(textoDoMotivo(l[1].motivo!, nomes)).toBe('Aguardando tradução da PC1')
   })
   it('anterior concluída → livre; anterior inteira aberta → aguardando com o executor principal', () => {
     const concluida = etapa({ ordem: 1, partes: [parte({ executorId: ANDRE, concluida: true })] })
@@ -259,7 +260,7 @@ describe('aguardando na mesa (R3, R10)', () => {
     const aberta = etapa({ ordem: 1, executor: ANDRE })
     const rev2 = etapa({ ordem: 2, etapaCod: 'REV', executor: BRUNA, revisaoParalela: true })
     const l = filaDoExecutor([job({ etapas: [aberta, rev2] })], BRUNA)
-    expect(textos(l)).toEqual(['Aguardando tradução (André)'])
+    expect(textos(l)).toEqual(['Aguardando tradução'])
   })
   it('anterior sem executor: sem parênteses', () => {
     const aberta = etapa({ ordem: 1, executor: null })
@@ -269,7 +270,7 @@ describe('aguardando na mesa (R3, R10)', () => {
   it('preparação anterior (destino vazio): a TRD espera a preparação do mesmo item; outro item ou destino não conta', () => {
     const prep = etapa({ ordem: 1, etapaCod: 'PREP', destinoId: null, executor: ANDRE })
     const trd = etapa({ ordem: 2, executor: BRUNA, destinoId: 'd1', revisaoParalela: true })
-    expect(textos(filaDoExecutor([job({ etapas: [prep, trd] })], BRUNA))).toEqual(['Aguardando prep (André)'])
+    expect(textos(filaDoExecutor([job({ etapas: [prep, trd] })], BRUNA))).toEqual(['Aguardando prep'])
 
     const outroItem = etapa({ ordem: 1, itemId: 'i2', destinoId: null, executor: ANDRE })
     const outroDestino = etapa({ ordem: 1, destinoId: 'd2', executor: ANDRE })
@@ -294,15 +295,13 @@ describe('aguardando na espera (R4)', () => {
     const l = filaDoExecutor([job({ etapas: [trd, rev, fin] })], ANA)
     expect(l).toHaveLength(1)
     expect(l[0].etapaAtual).toBe(false)
-    expect(textos(l)).toEqual(['Aguardando revisão (André, Bruna)'])
+    expect(textos(l)).toEqual(['Aguardando revisão'])
   })
   it('ignora etapa removida entre as duas', () => {
     const trd = etapa({ ordem: 1, executor: ANDRE })
     const removida = etapa({ ordem: 2, etapaCod: 'REV', executor: BRUNA, removida: true })
     const fin = etapa({ ordem: 3, etapaCod: 'FIN', executor: ANA })
-    expect(textos(filaDoExecutor([job({ etapas: [trd, removida, fin] })], ANA))).toEqual([
-      'Aguardando tradução (André)',
-    ])
+    expect(textos(filaDoExecutor([job({ etapas: [trd, removida, fin] })], ANA))).toEqual(['Aguardando tradução'])
   })
   it('sem etapa aberta anterior compatível: aguarda as etapas atuais do job', () => {
     // A (item i2) e B (item i1) estão na mesma cadeia e no mesmo destino: só A é atual; B não tem anterior do seu item
@@ -325,7 +324,7 @@ describe('aguardando na espera (R4)', () => {
         { etapaCod: 'REV', executorIds: [] },
       ],
     })
-    expect(textoDoMotivo(l[0].motivo!, nomes)).toBe('Aguardando tradução (André), revisão')
+    expect(textoDoMotivo(l[0].motivo!, nomes)).toBe('Aguardando tradução, revisão')
   })
   it('motivoDeEspera devolve nulo para linha livre', () => {
     const e = etapa({ executor: ANA })
@@ -335,8 +334,8 @@ describe('aguardando na espera (R4)', () => {
 })
 
 describe('textoDoMotivo (R10)', () => {
-  it('escreve os quatro formatos e aceita "você"', () => {
-    const voce = { ...nomes, nomeDaPessoa: () => 'você' }
+  it('escreve os quatro formatos sem nome de outra pessoa e aceita "você"', () => {
+    const voce = { ...nomes, ehVoce: (id: string) => id === ANA }
     expect(textoDoMotivo({ tipo: 'stand_by', motivo: 'faltam dados' }, voce)).toBe('Job em stand by: faltam dados')
     expect(
       textoDoMotivo(
@@ -349,7 +348,7 @@ describe('textoDoMotivo (R10)', () => {
         { tipo: 'etapa', etapaCod: 'TRD', executorIds: [ANDRE], posicaoDoArquivo: '02', parcialNumero: null },
         nomes,
       ),
-    ).toBe('Aguardando tradução do Doc. 02 (André)')
+    ).toBe('Aguardando tradução do Doc. 02')
     expect(
       textoDoMotivo(
         { tipo: 'etapa', etapaCod: 'TRD', executorIds: [], posicaoDoArquivo: null, parcialNumero: 1 },
@@ -367,7 +366,7 @@ describe('textoDoMotivo (R10)', () => {
         },
         nomes,
       ),
-    ).toBe('Aguardando tradução, revisão (Bruna)')
+    ).toBe('Aguardando tradução, revisão')
   })
 })
 

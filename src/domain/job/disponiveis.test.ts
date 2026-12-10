@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EtapaDaFila, ItemDaFila, JobParaFila, ParteDaFila } from '../fila'
 import { blocosParaRegistrar, itensParaRegistrar, novosDisponiveis, servicosDisponiveis } from './disponiveis'
+import { type JobDaResposta, jobsDasMinhasTarefas, type RespostaMinhasTarefas } from './minhasTarefas'
 
 const ANA = 'ana'
 const BRUNA = 'bruna'
@@ -301,5 +302,204 @@ describe('blocos para registrar', () => {
     expect(blocos.map((b) => b.length)).toEqual([3, 2])
     // Ana (2) + o primeiro de Bruna no primeiro bloco; Bruna não é dividida além do necessário.
     expect(blocos[0].map((i) => i.documento)).toEqual(['01', '02', '01'])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// R6 da T-124: o aviso "disponível para você" continua com o job cortado que o executor recebe (parte B): das partes
+// dos outros só vêm as marcas e um apelido ('outro-1'...). Este teste falha se o corte tirar o que o aviso precisa.
+
+describe('com o job no formato cortado (T-124 R6)', () => {
+  type ParteCortada = JobDaResposta['partes'][number]
+
+  const dela = (id: string, etapaId: string, numero: number, o: Partial<ParteCortada> = {}): ParteCortada => ({
+    id,
+    etapa_id: etapaId,
+    numero,
+    parcial_id: null,
+    executor_id: ANA,
+    prazo: null,
+    prazo_hora: null,
+    palavras: null,
+    palavras_contadas: null,
+    documentos: null,
+    priorizada_em: null,
+    iniciada_em: null,
+    pausada: false,
+    concluida_em: null,
+    concluida_por: null,
+    atualizado_em: '2026-12-01T12:00:00Z',
+    ...o,
+  })
+  /** Parte de outra pessoa como o banco entrega: sem prazo, palavras, prioridade nem datas, só as marcas. */
+  const dos_outros = (
+    id: string,
+    etapaId: string,
+    numero: number,
+    apelido: string | null,
+    o: { iniciada?: boolean; pausada?: boolean; concluida?: boolean } = {},
+  ): ParteCortada => ({
+    id,
+    etapa_id: etapaId,
+    numero,
+    parcial_id: null,
+    executor_id: apelido,
+    pausada: o.pausada ?? false,
+    iniciada: o.iniciada ?? false,
+    concluida: o.concluida ?? false,
+  })
+  const etapaCortada = (id: string, cod: string, ordem: number) => ({
+    id,
+    job_id: 'j1',
+    item_id: 'i1',
+    destino_id: 'd1',
+    etapa_cod: cod,
+    cadeia: 1,
+    ordem,
+    revisao_paralela: false,
+    revisor_finaliza: false,
+    com_erros: false,
+    rodada: 1,
+    origem: 'gerada' as const,
+    correcao_de_id: null,
+    removida_em: null,
+    desfeita_em: null,
+  })
+  const tipo = (codigo: string) => ({
+    codigo,
+    nome: codigo,
+    cor: '#000000',
+    exige_palavras: false,
+    preparacao: false,
+    recebe_palavras: false,
+    conta_como_tarefa: false,
+    mostra_imagens: false,
+    replica_parcial: true,
+  })
+  const arquivo = (id: string, ordem: number, dela: boolean) => ({
+    id,
+    ordem,
+    nome: dela ? `${id}.docx` : null,
+    paginas: dela ? 2 : null,
+    imagens: null,
+    palavras: dela ? 100 : null,
+    palavras_word: null,
+    duracao_seg: null,
+    selecao_paginas: null,
+  })
+
+  /** Ana traduz o Doc. 01, o 'outro-2' traduz o Doc. 02; o 'outro-1' revisa os dois, um por documento. */
+  const cortado = (
+    trd: { ana: Partial<ParteCortada>; outro2?: { concluida?: boolean } },
+    o: Partial<JobDaResposta> = {},
+  ): RespostaMinhasTarefas => ({
+    pessoa_id: ANA,
+    jobs: [
+      {
+        id: 'j1',
+        numero: 1234,
+        orcamento_numero: 567,
+        orcamento_numero_legado: null,
+        cliente_nome: 'Cliente Exemplo',
+        aprovado_em: '2026-12-01T12:00:00Z',
+        prazo_tipo: 'fatal',
+        prazo: '2026-12-20',
+        prazo_hora: '18:00:00',
+        previa: false,
+        documento_final_recebido_em: null,
+        obs: null,
+        liberado_em: null,
+        cancelado_em: null,
+        aprovacao_desfeita_em: null,
+        em_standby: false,
+        motivo_standby: null,
+        atualizado_em: '2026-12-01T12:00:00Z',
+        itens: [
+          {
+            id: 'i1',
+            ordem: 0,
+            servico: 'simples',
+            idioma_origem: 'pt',
+            destinos: [{ id: 'd1', ordem: 0, idioma_destino: 'en' }],
+            palavras: null,
+            formatacao: 'texto_corrido',
+            imagens: null,
+            paginas: null,
+            entrega: null,
+            legenda: false,
+            legendagem: null,
+            legenda_antes: false,
+            mesmo_arquivo_anterior: false,
+            dupla_grupo: null,
+            dupla_etapa: null,
+            arquivos: [arquivo('a1', 0, true), arquivo('a2', 1, false)],
+          },
+        ],
+        etapas: [etapaCortada('t', 'TRD', 1), etapaCortada('r', 'REV', 2)],
+        partes: [
+          dela('t1', 't', 1, trd.ana),
+          dos_outros('t2', 't', 2, 'outro-2', trd.outro2),
+          dos_outros('r1', 'r', 1, 'outro-1'),
+          dos_outros('r2', 'r', 2, 'outro-1'),
+        ],
+        parte_arquivos: [
+          { parte_id: 't1', arquivo_id: 'a1' },
+          { parte_id: 't2', arquivo_id: 'a2' },
+          { parte_id: 'r1', arquivo_id: 'a1' },
+          { parte_id: 'r2', arquivo_id: 'a2' },
+        ],
+        parte_arquivo_palavras: [],
+        parciais: [],
+        ...o,
+      },
+    ],
+    pessoas: [{ id: ANA, nome: 'Ana', tipo: 'INT' }],
+    tipos_etapa: [tipo('TRD'), tipo('REV')],
+  })
+  const fila = (r: RespostaMinhasTarefas) => jobsDasMinhasTarefas(r)[0]
+  const concluiu = { iniciada_em: '2026-12-02T10:00:00Z', concluida_em: '2026-12-02T12:00:00Z' }
+
+  it('a tradução do Doc. 01 concluída libera a revisão do Doc. 01 do outro-1, e só ela', () => {
+    const antes = fila(cortado({ ana: { iniciada_em: '2026-12-02T10:00:00Z' } }))
+    const depois = fila(cortado({ ana: concluiu }))
+    expect(resumo(antes)).toEqual(['ana TRD 01', 'outro-2 TRD 02'])
+    expect(novos(antes, depois, ANA)).toEqual(['outro-1 REV 01'])
+  })
+
+  it('o que vai para o banco é a parte do revisor, mesmo sem saber quem ele é', () => {
+    const antes = servicosDisponiveis(fila(cortado({ ana: { iniciada_em: '2026-12-02T10:00:00Z' } })))
+    const depois = servicosDisponiveis(fila(cortado({ ana: concluiu })))
+    expect(blocosParaRegistrar(novosDisponiveis(antes, depois, ANA))).toEqual([[{ parte_id: 'r1', documento: '01' }]])
+  })
+
+  it('a revisão do Doc. 02 só libera quando a tradução dele (de outro) termina', () => {
+    const depois = fila(cortado({ ana: concluiu, outro2: { concluida: true } }))
+    expect(resumo(depois)).toEqual(['outro-1 REV 01', 'outro-1 REV 02'])
+  })
+
+  it('dá o mesmo resultado que o job inteiro que o banco entregava antes', () => {
+    const inteiro = (ana: Partial<ParteDaFila>) =>
+      job(
+        [
+          etapa('t', 'TRD', 1, [
+            parte('t1', ANA, { arquivoIds: ['a1'], ...ana }),
+            parte('t2', 'outro-2', { numero: 2, arquivoIds: ['a2'] }),
+          ]),
+          etapa('r', 'REV', 2, [
+            parte('r1', 'outro-1', { arquivoIds: ['a1'] }),
+            parte('r2', 'outro-1', { numero: 2, arquivoIds: ['a2'] }),
+          ]),
+        ],
+        2,
+      )
+    expect(resumo(fila(cortado({ ana: concluiu })))).toEqual(resumo(inteiro(feita)))
+    expect(resumo(fila(cortado({ ana: { iniciada_em: '2026-12-02T10:00:00Z' } })))).toEqual(
+      resumo(inteiro({ iniciada: true })),
+    )
+  })
+
+  it('job em stand by não libera nada', () => {
+    const parado = fila(cortado({ ana: concluiu }, { em_standby: true, motivo_standby: 'cliente' }))
+    expect(resumo(parado)).toEqual([])
   })
 })

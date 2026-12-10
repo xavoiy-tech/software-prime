@@ -324,9 +324,11 @@ export function prazoClienteVisivel(entrada: {
   prazoCliente: DataISO | null
   podeMexer: boolean
   haPedido: boolean
+  /** Executor nunca vê o prazo ao cliente (T-124 R3), mesmo que um dia leia o job. */
+  perfil?: Perfil | null
 }): DataISO | null {
-  const { prazo, prazoCliente, podeMexer, haPedido } = entrada
-  if (!prazoCliente) return null
+  const { prazo, prazoCliente, podeMexer, haPedido, perfil } = entrada
+  if (!prazoCliente || perfil === 'executor') return null
   return podeMexer || haPedido ? prazoCliente : prazoParaCliente(prazo, prazoCliente)
 }
 
