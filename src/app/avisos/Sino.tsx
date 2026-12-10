@@ -1,10 +1,15 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
+import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
+import { useLiberacao } from '@/app/jobs/useLiberacao'
 import { Botao, Etiqueta, Janela } from '@/app/ui'
 import { contarNaoLidos, frasePorAviso, haQuantoTempo, rotuloContador } from '@/domain/avisos'
+import { podeLiberarNoResumo } from '@/domain/job/liberacao'
 import { avisoLevaAosServicos } from '@/domain/job/meusServicos'
 import type { PessoaLogada } from '@/lib/auth'
 import { useAvisos, useAvisosEmTempoReal, useContadorAvisos, useMarcarLidos } from '@/lib/avisos'
+import { useJobsDosAvisos } from '@/lib/liberacao'
 
 /**
  * Sino da barra de cima: mostra quantos avisos novos há e abre a lista (protótipo `updBell` e `avisosForm`).
@@ -12,6 +17,8 @@ import { useAvisos, useAvisosEmTempoReal, useContadorAvisos, useMarcarLidos } fr
  */
 export function Sino({ pessoa, verComo = false }: { pessoa: PessoaLogada; verComo?: boolean }) {
   const [aberta, setAberta] = useState(false)
+  /** Job aberto pelo "Abrir job" de um aviso; a lista de avisos fecha antes (uma janela dentro da outra confunde o Esc). */
+  const [jobAberto, setJobAberto] = useState<string | null>(null)
   useAvisosEmTempoReal(pessoa.id)
   const contador = useContadorAvisos(pessoa.id, !verComo)
   const listaVista = useAvisos(pessoa.id, verComo, true)
@@ -41,7 +48,24 @@ export function Sino({ pessoa, verComo = false }: { pessoa: PessoaLogada; verCom
         </svg>
         {rotulo && <span className="sino-n">{rotulo}</span>}
       </button>
-      {aberta && <ListaAvisos pessoa={pessoa} novos={novos} verComo={verComo} aoFechar={() => setAberta(false)} />}
+      {aberta && (
+        <ListaAvisos
+          pessoa={pessoa}
+          novos={novos}
+          verComo={verComo}
+          aoFechar={() => setAberta(false)}
+          aoAbrirJob={(id) => {
+            setAberta(false)
+            setJobAberto(id)
+          }}
+        />
+      )}
+      {jobAberto &&
+        (pessoa.perfil === 'coordenacao' ? (
+          <JanelaDoJob jobId={jobAberto} aoFechar={() => setJobAberto(null)} />
+        ) : (
+          <ResumoDoJob jobId={jobAberto} aoFechar={() => setJobAberto(null)} />
+        ))}
     </>
   )
 }
@@ -51,18 +75,28 @@ function ListaAvisos({
   novos,
   verComo,
   aoFechar,
+  aoAbrirJob,
 }: {
   pessoa: PessoaLogada
   novos: number
   verComo: boolean
   aoFechar: () => void
+  aoAbrirJob: (jobId: string) => void
 }) {
   const avisos = useAvisos(pessoa.id, true, verComo)
   const marcar = useMarcarLidos(pessoa.id)
+  const liberacao = useLiberacao()
   const navegar = useNavigate()
   const lista = avisos.data ?? []
   const agora = new Date()
   const ocultarValor = pessoa.perfil === 'executor'
+  // O aviso "pronto" guarda só a foto do clique: o que a tela mostra vem do estado de agora do job. No "Ver como" nada
+  // é feito, então os botões nem aparecem.
+  const idsDosProntos = lista.flatMap((a) => (a.tipo === 'pronto' && a.jobId ? [a.jobId] : []))
+  const jobs = useJobsDosAvisos(
+    idsDosProntos,
+    !verComo && (pessoa.perfil === 'comercial' || pessoa.perfil === 'coordenacao'),
+  )
 
   return (
     <Janela aberta aoFechar={aoFechar} titulo="Avisos">
@@ -77,7 +111,12 @@ function ListaAvisos({
       ) : (
         <ul className="avisos-lista">
           {lista.map((a) => {
-            const f = frasePorAviso(a, { ocultarValor })
+            const job = a.tipo === 'pronto' && a.jobId ? jobs.data?.get(a.jobId) : undefined
+            const f = frasePorAviso(a, {
+              ocultarValor,
+              aguardandoDocumentoFinal: job?.aguardandoDocumentoFinal,
+              liberado: job?.liberado,
+            })
             const novo = !a.lidoEm
             return (
               <li key={a.id} className={novo ? 'aviso-item novo' : 'aviso-item'}>
@@ -100,6 +139,27 @@ function ListaAvisos({
                     </>
                   )}
                 </div>
+                {job && a.jobId && !verComo && (
+                  <>
+                    <Botao tamanho="pequeno" onClick={() => aoAbrirJob(a.jobId ?? '')}>
+                      Abrir job
+                    </Botao>
+                    {job.liberado ? (
+                      <Etiqueta tom="ok">liberado</Etiqueta>
+                    ) : (
+                      podeLiberarNoResumo({ perfil: pessoa.perfil, pessoaId: pessoa.id, job }) && (
+                        <Botao
+                          tamanho="pequeno"
+                          variante="ok"
+                          disabled={liberacao.gravando}
+                          onClick={() => void liberacao.liberar(job.id, job.standByDesde)}
+                        >
+                          Marcar como liberado
+                        </Botao>
+                      )
+                    )}
+                  </>
+                )}
                 {avisoLevaAosServicos(a.tipo, pessoa) && (
                   <Botao
                     tamanho="pequeno"
@@ -126,6 +186,11 @@ function ListaAvisos({
             )
           })}
         </ul>
+      )}
+      {liberacao.erro && (
+        <p className="erro" role="alert">
+          {liberacao.erro}
+        </p>
       )}
       {marcar.isError && (
         <p className="erro" role="alert">

@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
 import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
+import { useLiberacao } from '@/app/jobs/useLiberacao'
 import { Botao, Carregando, type Coluna, Etiqueta, EtiquetaStatus, FalhaAoCarregar, Prazo, Tabela } from '@/app/ui'
-import { hoje } from '@/domain/diasUteis'
-import { formatarData, formatarDinheiro } from '@/domain/formato'
+import { dataDeInstante, hoje } from '@/domain/diasUteis'
+import { formatarData, formatarDataCurta, formatarDinheiro } from '@/domain/formato'
+import { podeLiberarNoResumo } from '@/domain/job/liberacao'
 import { paraValidar } from '@/domain/orcamento/gravacao'
 import {
   ABAS_DO_ORCAMENTO,
@@ -37,6 +39,8 @@ const VAZIO_POR_ABA: Record<AbaDoOrcamento, string> = {
   pendentes: 'Nenhum orçamento pendente.',
   aguardando: 'Nenhum orçamento aguardando aprovação.',
   aprovados: 'Nenhum orçamento aprovado.',
+  disponiveis: 'Nenhum job disponível para liberar.',
+  liberados: 'Nenhum job liberado.',
 }
 
 /**
@@ -54,6 +58,7 @@ export function Orcamentos() {
   const idiomas = useCatalogoDeIdiomas()
   const parametros = useParametrosDaLista()
   const jobs = useJobsDosOrcamentos()
+  const liberacao = useLiberacao()
   const criacao = useCriacaoRecenteDosOrcamentos()
   const jobsDoDia = useJobsParaIndicadores()
   const [aba, setAba] = useState<AbaDoOrcamento>('pendentes')
@@ -81,6 +86,7 @@ export function Orcamentos() {
     for (const { orcamento: o, totaisPorOpcao } of orcamentos.data) {
       if (o.id === null) continue
       const c = o.clienteId ? cliente.get(o.clienteId) : undefined
+      const jobDoOrcamento = jobs.data.get(o.id)
       const entrada: EntradaDaLista = {
         id: o.id,
         numero: o.numero,
@@ -100,6 +106,17 @@ export function Orcamentos() {
         documentoFinalEm: o.marcos.documentoFinalEm,
         documentoFinalNoJobEm: jobs.data.get(o.id)?.documentoFinalRecebidoEm ?? null,
         valorRevisto: o.marcos.valorRevisto !== null,
+        consultorId: o.consultorId,
+        job: jobDoOrcamento
+          ? {
+              id: jobDoOrcamento.id,
+              prontoMarcado: jobDoOrcamento.prontoEm !== null,
+              liberadoEm: jobDoOrcamento.liberadoEm,
+              cancelado: jobDoOrcamento.canceladoEm !== null,
+              standByDesde: jobDoOrcamento.standByDesde,
+              motivoStandBy: jobDoOrcamento.motivoStandBy,
+            }
+          : null,
       }
       const linha = linhaDaLista(entrada, ctx)
       if (linha) resultado.push(linha)
@@ -132,8 +149,14 @@ export function Orcamentos() {
   if (!linhas) return <Carregando />
 
   const contagem = contarPorAba(linhas)
-  const naAba = linhas.filter((l) => l.aba === aba)
-  const mostraEntrega = aba === 'aprovados'
+  const naAba = linhas.filter((l) => l.abas.includes(aba))
+  const mostraEntrega = aba === 'aprovados' || aba === 'disponiveis' || aba === 'liberados'
+  const pessoaId = pessoa?.id ?? null
+
+  async function marcarComoLiberado(l: LinhaDaLista) {
+    // Liberado, a linha passa para a aba "Liberados".
+    if (l.jobId && (await liberacao.liberar(l.jobId, l.standByDesde))) setAba('liberados')
+  }
 
   const colunas: Coluna<LinhaDaLista>[] = [
     {
@@ -226,6 +249,21 @@ export function Orcamentos() {
               </>
             )}
           </span>
+          {l.liberadoEm && (
+            <span className="linha-celula">liberado em {formatarDataCurta(dataDeInstante(l.liberadoEm))}</span>
+          )}
+          {l.liberacao && podeLiberarNoResumo({ perfil: perfil ?? null, pessoaId, job: l.liberacao }) && (
+            <span className="linha-celula">
+              <Botao
+                tamanho="linha"
+                variante="ok"
+                disabled={liberacao.gravando}
+                onClick={() => void marcarComoLiberado(l)}
+              >
+                Marcar como liberado
+              </Botao>
+            </span>
+          )}
           {l.valorRevisto && <span className="linha-celula">valor revisto com o documento final</span>}
           {l.aguardandoDocumentoFinal && (
             <span className="linha-celula">
@@ -255,6 +293,11 @@ export function Orcamentos() {
       {consultas.some((c) => c.isError) && (
         <p className="erro" role="alert">
           Não foi possível atualizar os orçamentos.
+        </p>
+      )}
+      {liberacao.erro && (
+        <p className="erro" role="alert">
+          {liberacao.erro}
         </p>
       )}
       <JanelaOrcamento
@@ -294,7 +337,7 @@ export function Orcamentos() {
           chave={(l) => l.id}
           aoClicarLinha={(l) => {
             // Orçamento aprovado abre o resumo do job (protótipo `vOrc`); os demais, a ficha do orçamento.
-            const job = l.aba === 'aprovados' ? jobs.data?.get(l.id) : undefined
+            const job = l.liberacao ? jobs.data?.get(l.id) : undefined
             if (job) setResumoDoJob(job.id)
             else setAberto({ id: l.id })
           }}

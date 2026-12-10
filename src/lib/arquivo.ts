@@ -49,7 +49,7 @@ const SELECAO_JOB =
   'condicao_pagamento:orcamento_aprovado->orcamento->>condicao_pagamento, ' +
   'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
-  `cliente_tipo:orcamento_aprovado->cliente->>tipo, orcamentos(${SELECAO_ARVORE})`
+  `cliente_tipo:orcamento_aprovado->cliente->>tipo, standby_periodos(id), orcamentos(${SELECAO_ARVORE})`
 
 interface LinhaDoJob {
   id: string
@@ -67,6 +67,7 @@ interface LinhaDoJob {
   condicao_dias: string | null
   documento_fiscal: string | null
   cliente_tipo: string | null
+  standby_periodos: { id: string }[]
   orcamentos: LinhaOrcamento
 }
 
@@ -96,6 +97,7 @@ function converter(l: LinhaDoJob, financeiro: FinanceiroDoJob): JobLidoDoArquivo
     condicaoDias: l.condicao_dias === null ? null : Number(l.condicao_dias),
     documentoFiscal: l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
     clientePessoaFisica: l.cliente_tipo === 'pf',
+    houveStandBy: l.standby_periodos.length > 0,
     // Recebimentos em vigor do job (não da nota) e a nota em vigor (T-87 R9).
     recebimentos: valoresDosRecebimentos(financeiro.recebimentos),
     nota: financeiro.nota ? { vencimento: financeiro.nota.vencimento as DataISO | null } : null,

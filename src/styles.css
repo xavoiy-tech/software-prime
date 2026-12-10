@@ -93,6 +93,10 @@ h3 {
   color: var(--late);
   border-color: var(--late);
 }
+.btn.ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
 .btn.pequeno {
   min-height: 34px;
   padding: 5px 11px;

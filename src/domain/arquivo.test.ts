@@ -12,6 +12,7 @@ import {
   ordenarOrcamentosArquivados,
   podeVerArquivo,
   textoAntesDoPrazo,
+  textoDaLiberacaoNoPrazo,
 } from './arquivo'
 import { criarCalendario } from './diasUteis'
 import type { Valor } from './dinheiro'
@@ -50,6 +51,7 @@ const entradaJob = (resto: Partial<EntradaJobDoArquivo> = {}): EntradaJobDoArqui
   condicaoDias: null,
   documentoFiscal: 'nf',
   clientePessoaFisica: false,
+  houveStandBy: false,
   recebimentos: [],
   nota: null,
   ...resto,
@@ -81,6 +83,30 @@ describe('quem vê o Arquivo', () => {
     expect(podeVerArquivo('financeiro')).toBe(true)
     expect(podeVerArquivo('executor')).toBe(false)
     expect(podeVerArquivo(null)).toBe(false)
+  })
+})
+
+describe('liberado antes do prazo no resumo do job (T-84 R13)', () => {
+  it('mostra o texto quando o job nunca ficou parado', () => {
+    expect(textoDaLiberacaoNoPrazo({ liberadoEm: '2026-12-07', prazo: '2026-12-09', houveStandBy: false, cal })).toBe(
+      'liberado 2 dias úteis antes do prazo',
+    )
+  })
+  it('sem a palavra "liberado" quando a frase já diz "Liberado ao cliente em ..."', () => {
+    const e = { liberadoEm: '2026-12-07', prazo: '2026-12-09', houveStandBy: false, cal, semLiberado: true }
+    expect(textoDaLiberacaoNoPrazo(e)).toBe('2 dias úteis antes do prazo')
+    expect(textoDaLiberacaoNoPrazo({ ...e, liberadoEm: '2026-12-05', prazo: '2026-12-06' })).toBe('antes do prazo')
+  })
+  it('job que ficou em stand by não mostra: o prazo não anda e a parada distorce a conta', () => {
+    expect(textoDaLiberacaoNoPrazo({ liberadoEm: '2026-12-07', prazo: '2026-12-09', houveStandBy: true, cal })).toBe('')
+  })
+  it('liberado no prazo ou depois dele: nada', () => {
+    expect(textoDaLiberacaoNoPrazo({ liberadoEm: '2026-12-09', prazo: '2026-12-09', houveStandBy: false, cal })).toBe(
+      '',
+    )
+    expect(textoDaLiberacaoNoPrazo({ liberadoEm: '2026-12-10', prazo: '2026-12-09', houveStandBy: false, cal })).toBe(
+      '',
+    )
   })
 })
 
@@ -195,6 +221,10 @@ describe('financeiro do job no Arquivo (T-87 R9)', () => {
       situacao: 'Pago',
       erroFinanceiro: null,
     })
+  })
+  it('job que ficou em stand by não mostra "N dias úteis antes do prazo" na lista Liberados (R13)', () => {
+    expect(linha({ ...comNota })?.antesDoPrazo).toBe('liberado 2 dias úteis antes do prazo')
+    expect(linha({ ...comNota, houveStandBy: true })?.antesDoPrazo).toBe('')
   })
   it('pago em duas vezes também é "Pago"', () => {
     expect(linha({ ...comNota, recebimentos: [reais(4000), reais(6000)] })?.situacao).toBe('Pago')

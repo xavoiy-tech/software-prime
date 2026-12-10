@@ -30,6 +30,7 @@ export interface AvisoLista {
   moeda: Moeda | null
   criadoEm: string
   lidoEm: string | null
+  jobId: string | null
   jobNumero: number | null
   clienteNome: string | null
   etapaCod: string | null
@@ -132,9 +133,13 @@ function milhar(n: number): string {
 
 /**
  * Escreve a frase do aviso (protótipo `avisosForm` l.628). Tipos com `texto` pronto usam esse texto; os demais
- * montam a frase com `dados`. `ocultarValor`: nunca mostra dinheiro (executor).
+ * montam a frase com `dados`. `ocultarValor`: nunca mostra dinheiro (executor). `aguardandoDocumentoFinal`: o aviso
+ * "pronto" de um job de orçamento prévio que ainda espera o documento final não diz que já pode ser entregue.
  */
-export function frasePorAviso(a: AvisoLista, opcoes: { ocultarValor?: boolean } = {}): FraseAviso {
+export function frasePorAviso(
+  a: AvisoLista,
+  opcoes: { ocultarValor?: boolean; aguardandoDocumentoFinal?: boolean; liberado?: boolean } = {},
+): FraseAviso {
   const job = a.jobNumero != null ? `Job ${a.jobNumero}` : ''
   const titulo = [job, a.clienteNome ?? ''].filter(Boolean).join(' – ')
   const por = a.criadoPorNome ?? ''
@@ -150,10 +155,15 @@ export function frasePorAviso(a: AvisoLista, opcoes: { ocultarValor?: boolean } 
       return { ...base, titulo, corpo: `foi aprovado${valor}`, apoio: por ? `por ${por}` : '' }
     }
     case 'pronto':
+      // `aguardandoDocumentoFinal` vem do estado de agora do job: o aviso guarda só a foto do clique (T-84 R6).
       return {
         ...base,
         titulo,
-        corpo: 'está disponível para liberar ao cliente',
+        corpo: opcoes.liberado
+          ? 'foi liberado ao cliente'
+          : opcoes.aguardandoDocumentoFinal
+            ? 'está marcado como disponível, mas aguarda o documento final'
+            : 'está disponível para liberar ao cliente',
         apoio: por ? `avisado por ${por}` : '',
       }
     case 'disp': {

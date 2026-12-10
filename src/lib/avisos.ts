@@ -40,6 +40,7 @@ export function useAvisos(pessoaId: string, ativo: boolean, releitura = false) {
         moeda: a.moeda,
         criadoEm: a.criado_em,
         lidoEm: a.lido_em,
+        jobId: a.job_id,
         jobNumero: a.job_numero,
         clienteNome: a.cliente_nome,
         etapaCod: a.etapa_cod,

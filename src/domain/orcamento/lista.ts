@@ -13,6 +13,7 @@
 
 import { type DataISO, dataDeInstante } from '../diasUteis'
 import type { Centavos, Moeda } from '../dinheiro'
+import { disponivelNoResumo, type JobResumidoParaLiberar } from '../job/liberacao'
 import { aguardandoDocumentoFinal } from '../job/resumo'
 import { identificacaoPedido } from '../numeracao'
 import { type CatalogoIdiomas, type ItemOrcamento, opcoesAtivas } from './item'
@@ -21,14 +22,29 @@ import { diasSemResposta, type StatusCalculado, statusDoOrcamento, temCotacaoEst
 import { podeDigitarTotal } from './total'
 import type { OrcamentoParaValidar, PadroesDoCartorio, PrazoTipo, ValoresCalculados } from './validacao'
 
-export type AbaDoOrcamento = 'pendentes' | 'aguardando' | 'aprovados'
+export type AbaDoOrcamento = 'pendentes' | 'aguardando' | 'aprovados' | 'disponiveis' | 'liberados'
 
-/** Abas na ordem da tela. Disponível para liberar, Liberados e A faturar entram nas Fases 3 e 5 (docs/04). */
+/** Abas na ordem da tela. "A faturar" entra na Fase 5 (docs/04). */
 export const ABAS_DO_ORCAMENTO: readonly { aba: AbaDoOrcamento; rotulo: string }[] = [
   { aba: 'pendentes', rotulo: 'Pendentes' },
   { aba: 'aguardando', rotulo: 'Aguardando aprovação' },
   { aba: 'aprovados', rotulo: 'Aprovados' },
+  { aba: 'disponiveis', rotulo: 'Disponível para liberar' },
+  { aba: 'liberados', rotulo: 'Liberados' },
 ]
+
+/** O job do orçamento aprovado, como a lista precisa dele (T-84). */
+export interface JobDoOrcamentoNaLista {
+  id: string
+  /** `jobs.pronto_em` preenchido: a coordenação clicou "Disponível para liberar". */
+  prontoMarcado: boolean
+  /** Instante ISO de `jobs.liberado_em`. */
+  liberadoEm: string | null
+  cancelado: boolean
+  /** Início do stand by aberto; nulo = o job não está parado. */
+  standByDesde: DataISO | null
+  motivoStandBy: string | null
+}
 
 /** Um orçamento como a lista precisa dele (a tela monta a partir das consultas). */
 export interface EntradaDaLista {
@@ -52,6 +68,10 @@ export interface EntradaDaLista {
   /** Instante ISO em que o documento final foi confirmado no job; nulo ou sem job. */
   documentoFinalNoJobEm: string | null
   valorRevisto: boolean
+  /** `orcamentos.consultor_id` (D1 da T-84). */
+  consultorId: string | null
+  /** Nulo = o orçamento ainda não tem job. */
+  job: JobDoOrcamentoNaLista | null
 }
 
 export interface ValorDaLista {
@@ -76,9 +96,30 @@ export interface LinhaDaLista {
   moeda: Moeda
   valores: ValorDaLista[]
   status: StatusCalculado
-  /** Texto da etiqueta: o orçamento aprovado mostra "Em andamento" (D-11). */
-  statusNaLista: Exclude<StatusCalculado, 'Aprovado'> | 'Em andamento'
+  /**
+   * Texto da etiqueta: o orçamento aprovado mostra o que o consultor vê do job (D-11, T-84 R4): "Em andamento",
+   * "Disponível para liberar" (só depois do clique da coordenação), "Stand by" ou "Liberado".
+   */
+  statusNaLista:
+    | Exclude<StatusCalculado, 'Aprovado'>
+    | 'Em andamento'
+    | 'Disponível para liberar'
+    | 'Stand by'
+    | 'Liberado'
+  /** A aba própria da linha. */
   aba: AbaDoOrcamento
+  /** Todas as abas em que a linha aparece: o aprovado em andamento ou disponível está em "Aprovados" (protótipo `F0.apr`). */
+  abas: AbaDoOrcamento[]
+  /** Aprovado, com a coordenação já clicada e sem nada que impeça a liberação (R4, R6). */
+  disponivelParaLiberar: boolean
+  /** Para `podeLiberarNoResumo`: quem vê "Marcar como liberado" (R5) depende da pessoa, que só a tela conhece. */
+  liberacao: JobResumidoParaLiberar | null
+  /** Instante ISO de `jobs.liberado_em`; nulo = não liberado. */
+  liberadoEm: string | null
+  /** O job do orçamento aprovado, para as ações da linha. */
+  jobId: string | null
+  /** Início do stand by aberto do job (a liberação o encerra). */
+  standByDesde: DataISO | null
   previa: boolean
   valorRevisto: boolean
   aguardandoDocumentoFinal: boolean
@@ -160,6 +201,22 @@ export interface ContextoDaLista {
   semRespostaDias: number
 }
 
+/** O que o consultor vê do job (`statusParaConsultor`): liberado, parado, disponível só depois do clique, ou em andamento. */
+function statusDoJobNaLista(job: JobDoOrcamentoNaLista | null): LinhaDaLista['statusNaLista'] {
+  if (!job) return 'Em andamento'
+  if (job.liberadoEm !== null) return 'Liberado'
+  if (job.cancelado) return 'Em andamento'
+  if (job.standByDesde !== null) return 'Stand by'
+  return job.prontoMarcado ? 'Disponível para liberar' : 'Em andamento'
+}
+
+/** Protótipo `vOrc` l. 685: "Aprovados" tem o que está em andamento ou disponível; "Liberados" só o liberado. */
+function abasDaLinha(aba: AbaDoOrcamento, liberado: boolean, disponivel: boolean): AbaDoOrcamento[] {
+  if (liberado) return ['liberados']
+  if (aba !== 'aprovados') return [aba]
+  return disponivel ? ['aprovados', 'disponiveis'] : ['aprovados']
+}
+
 /** Monta a linha; `null` quando o orçamento não aparece na lista (arquivado: vai para o Arquivo). */
 export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLista | null {
   const orc = e.validar
@@ -173,6 +230,26 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
   if (!aba) return null
   const resumo = resumoDoOrcamento(orc.itens, orc.comOpcoes, ctx.catalogo)
   const enviadoEm = e.enviadoEm ? dataDeInstante(e.enviadoEm) : null
+  const aprovado = status === 'Aprovado'
+  const aguardandoDoc =
+    aprovado &&
+    aguardandoDocumentoFinal({
+      previa: e.previa,
+      recebidoNoJobEm: e.documentoFinalNoJobEm,
+      recebidoNoOrcamentoEm: e.documentoFinalEm,
+    })
+  const job = aprovado ? e.job : null
+  const liberacao: JobResumidoParaLiberar | null = job
+    ? {
+        prontoMarcado: job.prontoMarcado,
+        liberado: job.liberadoEm !== null,
+        cancelado: job.cancelado,
+        aguardandoDocumentoFinal: aguardandoDoc,
+        consultorDoOrcamentoId: e.consultorId,
+      }
+    : null
+  const liberado = liberacao?.liberado === true
+  const disponivel = liberacao !== null && disponivelNoResumo(liberacao)
   return {
     id: e.id,
     numero: e.numero !== null ? identificacaoPedido(e.numero, null) : (e.numeroLegado ?? ''),
@@ -186,18 +263,18 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
     moeda: e.moeda,
     valores,
     status,
-    statusNaLista: status === 'Aprovado' ? 'Em andamento' : status,
-    aba,
+    statusNaLista: aprovado ? statusDoJobNaLista(job) : status,
+    aba: liberado ? 'liberados' : aba,
+    abas: abasDaLinha(aba, liberado, disponivel),
+    disponivelParaLiberar: disponivel,
+    liberacao,
+    liberadoEm: job?.liberadoEm ?? null,
+    jobId: job?.id ?? null,
+    standByDesde: job?.standByDesde ?? null,
     previa: e.previa,
     // A marca só vale enquanto é orçamento (protótipo l. 690).
     valorRevisto: e.valorRevisto && status !== 'Aprovado',
-    aguardandoDocumentoFinal:
-      status === 'Aprovado' &&
-      aguardandoDocumentoFinal({
-        previa: e.previa,
-        recebidoNoJobEm: e.documentoFinalNoJobEm,
-        recebidoNoOrcamentoEm: e.documentoFinalEm,
-      }),
+    aguardandoDocumentoFinal: aguardandoDoc,
     valorEstimado: temCotacaoEstimada(orc.itens),
     semRespostaDias: diasSemResposta(status, enviadoEm, ctx.hoje, ctx.semRespostaDias),
   }
@@ -214,7 +291,7 @@ export function ordenarPorNumero(linhas: readonly LinhaDaLista[]): LinhaDaLista[
 }
 
 export function contarPorAba(linhas: readonly LinhaDaLista[]): Record<AbaDoOrcamento, number> {
-  const c: Record<AbaDoOrcamento, number> = { pendentes: 0, aguardando: 0, aprovados: 0 }
-  for (const l of linhas) c[l.aba]++
+  const c: Record<AbaDoOrcamento, number> = { pendentes: 0, aguardando: 0, aprovados: 0, disponiveis: 0, liberados: 0 }
+  for (const l of linhas) for (const a of l.abas) c[a]++
   return c
 }
