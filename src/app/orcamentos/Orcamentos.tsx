@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
+import { ListasAFaturar } from '@/app/financeiro/ListasAFaturar'
+import { useAFaturar } from '@/app/financeiro/useAFaturar'
 import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { useLiberacao } from '@/app/jobs/useLiberacao'
@@ -35,6 +37,12 @@ import { IndicadoresDoDia } from './IndicadoresDoDia'
 import { JanelaOrcamento } from './JanelaOrcamento'
 import { NumeracaoOrcamentos, ProximosNumeros } from './NumeracaoOrcamentos'
 
+/** Os cinco filtros da lista mais "A faturar" (T-86 C), que mostra as duas listas de emissão no lugar da tabela. */
+type FiltroDaTela = AbaDoOrcamento | 'a_faturar'
+
+const FRASE_A_FATURAR =
+  'Jobs liberados ao cliente (pessoa jurídica) aguardando nota fiscal ou invoice. Pessoa física não tem emissão. Quem paga adiantado entra depois do primeiro pagamento.'
+
 const VAZIO_POR_ABA: Record<AbaDoOrcamento, string> = {
   pendentes: 'Nenhum orçamento pendente.',
   aguardando: 'Nenhum orçamento aguardando aprovação.',
@@ -59,9 +67,10 @@ export function Orcamentos() {
   const parametros = useParametrosDaLista()
   const jobs = useJobsDosOrcamentos()
   const liberacao = useLiberacao()
+  const aFaturar = useAFaturar()
   const criacao = useCriacaoRecenteDosOrcamentos()
   const jobsDoDia = useJobsParaIndicadores()
-  const [aba, setAba] = useState<AbaDoOrcamento>('pendentes')
+  const [filtro, setFiltro] = useState<FiltroDaTela>('pendentes')
   /** Formulário aberto: `{ id: null }` = orçamento novo. */
   const [aberto, setAberto] = useState<{ id: string | null } | null>(null)
   /** Job cujo resumo está aberto (linha aprovada). */
@@ -149,13 +158,14 @@ export function Orcamentos() {
   if (!linhas) return <Carregando />
 
   const contagem = contarPorAba(linhas)
+  const aba: AbaDoOrcamento = filtro === 'a_faturar' ? 'liberados' : filtro
   const naAba = linhas.filter((l) => l.abas.includes(aba))
   const mostraEntrega = aba === 'aprovados' || aba === 'disponiveis' || aba === 'liberados'
   const pessoaId = pessoa?.id ?? null
 
   async function marcarComoLiberado(l: LinhaDaLista) {
     // Liberado, a linha passa para a aba "Liberados".
-    if (l.jobId && (await liberacao.liberar(l.jobId, l.standByDesde))) setAba('liberados')
+    if (l.jobId && (await liberacao.liberar(l.jobId, l.standByDesde))) setFiltro('liberados')
   }
 
   const colunas: Coluna<LinhaDaLista>[] = [
@@ -319,35 +329,65 @@ export function Orcamentos() {
             <Botao
               key={a.aba}
               tamanho="pequeno"
-              variante={aba === a.aba ? 'primario' : 'neutro'}
-              aria-pressed={aba === a.aba}
-              onClick={() => setAba(a.aba)}
+              variante={filtro === a.aba ? 'primario' : 'neutro'}
+              aria-pressed={filtro === a.aba}
+              onClick={() => setFiltro(a.aba)}
             >
               {contagem[a.aba] > 0 ? `${a.rotulo} (${contagem[a.aba]})` : a.rotulo}
             </Botao>
           ))}
+          <Botao
+            tamanho="pequeno"
+            variante={filtro === 'a_faturar' ? 'primario' : 'neutro'}
+            aria-pressed={filtro === 'a_faturar'}
+            onClick={() => setFiltro('a_faturar')}
+          >
+            {aFaturar.dados && aFaturar.dados.quantidade > 0 ? `A faturar (${aFaturar.dados.quantidade})` : 'A faturar'}
+          </Botao>
         </fieldset>
         {(perfil === 'coordenacao' || perfil === 'comercial') && <ProximosNumeros />}
       </div>
 
-      <section className="card bloco">
-        <Tabela
-          colunas={colunas}
-          linhas={naAba}
-          chave={(l) => l.id}
-          aoClicarLinha={(l) => {
-            // Orçamento aprovado abre o resumo do job (protótipo `vOrc`); os demais, a ficha do orçamento.
-            const job = l.liberacao ? jobs.data?.get(l.id) : undefined
-            if (job) setResumoDoJob(job.id)
-            else setAberto({ id: l.id })
-          }}
-          vazio={VAZIO_POR_ABA[aba]}
-        />
-      </section>
+      {filtro === 'a_faturar' && <ListasDeFaturar faturar={aFaturar} aoAbrirJob={setResumoDoJob} />}
+
+      {filtro !== 'a_faturar' && (
+        <section className="card bloco">
+          <Tabela
+            colunas={colunas}
+            linhas={naAba}
+            chave={(l) => l.id}
+            aoClicarLinha={(l) => {
+              // Orçamento aprovado abre o resumo do job (protótipo `vOrc`); os demais, a ficha do orçamento.
+              const job = l.liberacao ? jobs.data?.get(l.id) : undefined
+              if (job) setResumoDoJob(job.id)
+              else setAberto({ id: l.id })
+            }}
+            vazio={VAZIO_POR_ABA[aba]}
+          />
+        </section>
+      )}
 
       {(perfil === 'coordenacao' || perfil === 'comercial') && <NumeracaoOrcamentos />}
       {resumoDoJob && <ResumoDoJob jobId={resumoDoJob} aoFechar={() => setResumoDoJob(null)} />}
       {jobParaAlocar && <JanelaDoJob jobId={jobParaAlocar} aoFechar={() => setJobParaAlocar(null)} />}
+    </>
+  )
+}
+
+/** O filtro "A faturar": a frase, e as duas listas quando carregam. */
+function ListasDeFaturar({
+  faturar,
+  aoAbrirJob,
+}: {
+  faturar: ReturnType<typeof useAFaturar>
+  aoAbrirJob: (jobId: string) => void
+}) {
+  if (faturar.erro && !faturar.dados) return <FalhaAoCarregar mensagem="Não foi possível carregar os jobs a faturar." />
+  if (!faturar.dados) return <Carregando />
+  return (
+    <>
+      <p className="nota">{FRASE_A_FATURAR}</p>
+      <ListasAFaturar dados={faturar.dados} aoAbrirJob={aoAbrirJob} />
     </>
   )
 }
