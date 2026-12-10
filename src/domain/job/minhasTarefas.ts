@@ -12,7 +12,7 @@
 
 import type { JobParaFila } from '../fila'
 import {
-  type EntradaLeituraJob,
+  type EntradaLeituraLida,
   type ItemDoJob,
   jobParaFila,
   type LinhaArquivoDoItem,
@@ -180,7 +180,7 @@ function itemDoJob(i: ItemDaResposta): ItemDoJob {
 export function entradasDasMinhasTarefas(r: Pick<RespostaMinhasTarefas, 'jobs' | 'pessoas' | 'tipos_etapa'>) {
   const tipoDoExecutor = new Map(r.pessoas.map((p) => [p.id, p.tipo] as const))
   return r.jobs.map(
-    (j): EntradaLeituraJob => ({
+    (j): EntradaLeituraLida => ({
       job: {
         id: j.id,
         prazo: j.prazo,

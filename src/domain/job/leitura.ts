@@ -137,7 +137,7 @@ export interface ItemDoJob {
 export interface EntradaLeituraJob {
   job: LinhaJob
   etapas: readonly LinhaEtapa[]
-  partes: readonly LinhaParteLida[]
+  partes: readonly LinhaParte[]
   parteArquivos: readonly LinhaParteArquivo[]
   parciais: readonly LinhaParcial[]
   tiposEtapa: readonly LinhaTipoEtapa[]
@@ -148,6 +148,9 @@ export interface EntradaLeituraJob {
   emStandBy?: boolean
   motivoStandBy?: string | null
 }
+
+/** A entrada com as partes no formato de `LinhaParteLida` (o job que o executor recebe, T-124). */
+export type EntradaLeituraLida = Omit<EntradaLeituraJob, 'partes'> & { partes: readonly LinhaParteLida[] }
 
 // ---------------------------------------------------------------------------
 // Ajudantes
@@ -160,11 +163,11 @@ function exigirJob(job: LinhaJob): void {
   if (job.aprovacao_desfeita_em) throw new Error('A aprovação deste job foi desfeita: ele não é mais um job.')
 }
 
-function etapasDoJob(e: EntradaLeituraJob): LinhaEtapa[] {
+function etapasDoJob(e: EntradaLeituraLida): LinhaEtapa[] {
   return e.etapas.filter((x) => x.job_id === e.job.id).sort((a, b) => a.ordem - b.ordem)
 }
 
-function tipoDa(e: EntradaLeituraJob, codigo: string): LinhaTipoEtapa {
+function tipoDa(e: EntradaLeituraLida, codigo: string): LinhaTipoEtapa {
   const t = e.tiposEtapa.find((x) => x.codigo === codigo)
   if (!t) throw new Error(`Tipo de etapa ${codigo} não encontrado.`)
   return t
@@ -194,7 +197,7 @@ function arquivosDoItem(item: ItemDoJob | undefined): ArquivoParaDivisao[] {
  * Parciais em uso: as que alguma parte de etapa não removida aponta. O banco guarda as antigas (refazer a divisão
  * cria linhas novas); entregá-las faria a fila achar a PC1 errada pelo número e acusar sobreposição (revisão PR #44).
  */
-function parciaisEmUso(e: EntradaLeituraJob): Set<string> {
+function parciaisEmUso(e: EntradaLeituraLida): Set<string> {
   const etapas = new Set(
     etapasDoJob(e)
       .filter((x) => !removida(x))
@@ -203,7 +206,7 @@ function parciaisEmUso(e: EntradaLeituraJob): Set<string> {
   return new Set(e.partes.filter((p) => p.parcial_id && etapas.has(p.etapa_id)).map((p) => p.parcial_id as string))
 }
 
-function parciaisDoItem(e: EntradaLeituraJob, itemId: string, emUso: ReadonlySet<string>): ParcialDoItem[] {
+function parciaisDoItem(e: EntradaLeituraLida, itemId: string, emUso: ReadonlySet<string>): ParcialDoItem[] {
   return e.parciais
     .filter((p) => p.job_id === e.job.id && p.item_id === itemId && p.arquivo_id !== null && emUso.has(p.id))
     .map((p) => ({
@@ -217,7 +220,7 @@ function parciaisDoItem(e: EntradaLeituraJob, itemId: string, emUso: ReadonlySet
 
 /** Arquivos da parte na ordem do item; parte de parcial sem arquivos gravados usa o arquivo da parcial. */
 function arquivoIdsDaParte(
-  e: EntradaLeituraJob,
+  e: EntradaLeituraLida,
   parte: LinhaParteLida,
   parcial: LinhaParcial | undefined,
   ordem: ReadonlyMap<string, number>,
@@ -243,7 +246,7 @@ function intervaloDa(parcial: LinhaParcial | undefined): IntervaloDaParcial | nu
   return { arquivoId: parcial.arquivo_id, paginaDe: parcial.pagina_de, paginaAte: parcial.pagina_ate }
 }
 
-function partesDa(e: EntradaLeituraJob, etapa: LinhaEtapa, ordem: ReadonlyMap<string, number>): ParteLida[] {
+function partesDa(e: EntradaLeituraLida, etapa: LinhaEtapa, ordem: ReadonlyMap<string, number>): ParteLida[] {
   return e.partes
     .filter((p) => p.etapa_id === etapa.id)
     .sort(porNumero)
@@ -268,7 +271,7 @@ function ordemDosArquivos(itens: readonly ItemDoJob[]): Map<string, number> {
 // Conversões
 
 /** Job inteiro no formato da fila e do andamento (N-36/N-47 leem pela RLS e convertem aqui). */
-export function jobParaFila(e: EntradaLeituraJob): JobParaFila {
+export function jobParaFila(e: EntradaLeituraLida): JobParaFila {
   exigirJob(e.job)
   const ordem = ordemDosArquivos(e.itens)
 
@@ -340,7 +343,7 @@ export function jobParaFila(e: EntradaLeituraJob): JobParaFila {
 }
 
 /** Etapas do job no formato da replicação de partes (partes.ts), com a marca `replica_parcial` do tipo. */
-export function etapasParaReplicar(e: EntradaLeituraJob): EtapaParaReplicar[] {
+export function etapasParaReplicar(e: EntradaLeituraLida): EtapaParaReplicar[] {
   exigirJob(e.job)
   const ordem = ordemDosArquivos(e.itens)
   return etapasDoJob(e).map((etapa) => ({
