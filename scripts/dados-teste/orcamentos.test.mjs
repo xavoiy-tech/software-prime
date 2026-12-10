@@ -6,7 +6,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { deLinhas, linhasDoEnvio, paraEnvio } from '../../src/domain/orcamento/gravacao.ts'
 import { RAIZ } from './ambiente.mjs'
-import { envioDoLido, mesmoConteudo, pessoasCitadas, resolverOrcamento } from './blocos/orcamentos.mjs'
+import {
+  envioDoLido,
+  mesmoConteudo,
+  mesmoOrcamento,
+  parcelasDoLido,
+  pessoasCitadas,
+  resolverOrcamento,
+} from './blocos/orcamentos.mjs'
 import { CLIENTES } from './fixtures/clientes.mjs'
 import { PESSOAS_EQUIPE } from './fixtures/equipe.mjs'
 import { EXTERNOS } from './fixtures/externos.mjs'
@@ -241,10 +248,10 @@ describe('orçamentos prontos para aprovar', () => {
     expect(mesmoConteudo(envioDoLido({ ...linhas, id_legado: 'teste:x' }), dados)).toBe(true)
   })
 
-  it('os seis casos do plano, todos enviados, com chaves únicas e cadastros que existem', () => {
+  it('os sete casos (seis do plano e o das parcelas), todos enviados, com chaves únicas e cadastros que existem', () => {
     const chaves = [...ORCAMENTOS, ...ORCAMENTOS_DE_JOBS, ...ORCAMENTOS_PARA_APROVAR].map((f) => f.chave)
     expect(new Set(chaves).size).toBe(chaves.length)
-    expect(ORCAMENTOS_PARA_APROVAR).toHaveLength(6)
+    expect(ORCAMENTOS_PARA_APROVAR).toHaveLength(7)
     expect(ORCAMENTOS_PARA_APROVAR.every((f) => f.enviado)).toBe(true)
     const ativos = new Set(EXTERNOS.filter((e) => e.pessoa.ativo).map((e) => e.chave))
     for (const f of ORCAMENTOS_PARA_APROVAR) {
@@ -258,5 +265,37 @@ describe('orçamentos prontos para aprovar', () => {
     expect(d.total_manual).toBe('0.00')
     expect(e.previa).toBe(true)
     expect(s.opcoes[0].itens.every((i) => i.servico === 'interpretacao')).toBe(true)
+  })
+
+  // T-83 B5-2: a fixture das parcelas combinadas (o envelope recusaria qualquer outra forma).
+  it('orc-ap7: empresa em 30/60/90, uma parcela por prazo, a última sem valor e as outras com 2 casas', () => {
+    const f = ORCAMENTOS_PARA_APROVAR.find((x) => x.chave === 'orc-ap7')
+    const cliente = CLIENTES.find((c) => `cliente:${c.chave}` === f.dados.cliente_id)
+    expect(cliente.tipo).toBe('pj')
+    expect(f.dados.condicao_pagamento).toBe('d306090')
+    expect(f.parcelas.map((p) => p.numero)).toEqual([1, 2, 3])
+    expect(f.parcelas.at(-1).valor).toBeNull()
+    expect(f.parcelas.slice(0, -1).every((p) => /^\d+\.\d{2}$/.test(p.valor) && Number(p.valor) > 0)).toBe(true)
+    expect(ORCAMENTOS_PARA_APROVAR.filter((x) => x.parcelas !== undefined).map((x) => x.chave)).toEqual(['orc-ap7'])
+  })
+
+  it('as parcelas lidas entram na comparação de idempotência só quando a fixture as tem', () => {
+    const f = ORCAMENTOS_PARA_APROVAR.find((x) => x.chave === 'orc-ap7')
+    const dados = resolverOrcamento(f, PESSOAS)
+    const linhas = { ...linhasDoEnvio(dados, GRAVADO), id_legado: 'teste:orc-ap7' }
+    const lidas = [
+      { numero: 3, valor: null },
+      { numero: 1, valor: 1000 },
+      { numero: 2, valor: '1200.00' },
+    ]
+    expect(parcelasDoLido({ orcamento_parcelas: lidas })).toEqual([
+      { numero: 1, valor: 1000 },
+      { numero: 2, valor: '1200.00' },
+      { numero: 3, valor: null },
+    ])
+    expect(mesmoOrcamento({ ...linhas, orcamento_parcelas: lidas }, dados, f.parcelas)).toBe(true)
+    expect(mesmoOrcamento({ ...linhas, orcamento_parcelas: [] }, dados, f.parcelas)).toBe(false)
+    expect(mesmoOrcamento({ ...linhas, orcamento_parcelas: lidas.slice(1) }, dados, f.parcelas)).toBe(false)
+    expect(mesmoOrcamento({ ...linhas, orcamento_parcelas: [] }, dados, undefined)).toBe(true)
   })
 })

@@ -141,6 +141,17 @@ export const FUNCOES = [
     executam: ['coordenacao', 'comercial'],
     semSucesso: true,
   },
+  // T-83 B5-2: o envelope que grava o orçamento e as parcelas combinadas. Envio vazio: a autorização passa
+  // (coordenação e comercial) e salvar_orcamento, chamada por dentro, recusa "Escolha um cliente." (P0001) antes de
+  // gravar qualquer coisa; financeiro, executor e visitante recebem 42501. Recusas das parcelas e a aprovação ficam em
+  // scripts/testes-banco/orcamento-parcelas.sql.
+  {
+    funcao: 'salvar_orcamento_e_parcelas',
+    migracao: '20261210160000_orcamento_parcelas.sql',
+    args: { dados: {} },
+    executam: ['coordenacao', 'comercial'],
+    semSucesso: true,
+  },
   // Só verdadeiro/falso (a política de alteração do cabeçalho a chama com o papel de quem está logado).
   {
     funcao: 'orcamento_tem_job',
