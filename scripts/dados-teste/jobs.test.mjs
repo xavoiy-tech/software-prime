@@ -279,6 +279,39 @@ describe('TJ (T-75): jobs 113 e 114', () => {
   })
 })
 
+describe('prazos (T-74): job 115', () => {
+  const j = porChave['job-15']
+
+  it('(15) fora do stand by e não liberado, com prazo de entrega, prazo ao cliente depois e partes abertas', () => {
+    expect(j.standby).toEqual([])
+    expect(j.liberado_em).toBeNull()
+    expect(j.cancelado_em).toBeNull()
+    expect(j.desfeita).toBeNull()
+    expect(j.prazo && j.prazo_cliente && j.prazo_hora).toBeTruthy()
+    expect(j.prazo_cliente >= j.prazo).toBe(true)
+    const abertas = j.etapas.flatMap((e) => e.partes).filter((p) => !p.concluida_em)
+    expect(abertas.length).toBeGreaterThan(0)
+  })
+
+  it('os prazos caem em dia útil e depois de hoje', () => {
+    const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+    for (const d of [j.prazo, j.prazo_cliente]) {
+      expect(d > hoje).toBe(true)
+      expect([0, 6]).not.toContain(new Date(`${d}T12:00:00Z`).getUTCDay())
+    }
+  })
+
+  it('semear de novo encerra o pedido que ficou pendente, sem apagar, depois de voltar os prazos', () => {
+    const sql = sqlDosJobs([linhasDoJob(j, IDS)])
+    const encerra = sql.indexOf("update public.prazo_historico set situacao = 'recusado'")
+    expect(encerra).toBeGreaterThan(sql.indexOf('insert into public.jobs'))
+    expect(sql.slice(encerra)).toContain(`where job_id = '${idJob(j.chave)}' and situacao = 'pendente'`)
+    expect(sql).not.toMatch(/\bdelete\b/i)
+    // só o job de prazos faz isso
+    expect(sqlDosJobs([linhasDoJob(porChave['job-12'], IDS)])).not.toContain("set situacao = 'recusado'")
+  })
+})
+
 describe('SQL gerado', () => {
   it('uma transação, com o job desfeito antes e protegido por "se ainda não existe"', () => {
     const sql = sqlDosJobs(linhas())

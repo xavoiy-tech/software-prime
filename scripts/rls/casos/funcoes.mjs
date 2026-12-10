@@ -15,6 +15,7 @@ import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
 import { chavesDeValor } from '../../../src/domain/job/minhasTarefas'
+import { PERFIS_DO_PRAZO } from '../../../src/domain/job/prazos'
 import { PERFIS_QUE_CRIAM_SEM_COBRANCA } from '../../../src/domain/job/semCobranca'
 import { PERFIS_DO_STANDBY } from '../../../src/domain/job/standby'
 import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
@@ -437,6 +438,47 @@ export const FUNCOES = [
     migracao: '20261207160000_standby.sql',
     args,
     executam: PERFIS_DO_STANDBY,
+    semSucesso: true,
+  })),
+  // T-74 B: prazos do job. Quem pode vem de PERFIS_DO_PRAZO (src/domain/job/prazos.ts): coordenação pede e cancela o
+  // pedido; comercial altera o prazo ao cliente e responde ao pedido; os dois prorrogam. Ids zerados: quem pode passa
+  // da autorização e recebe "Job não encontrado." ou "Pedido não encontrado." (P0001) antes de gravar; os demais
+  // recebem 42501 antes de qualquer leitura (coordenação nas do comercial e o contrário, financeiro, executor e login
+  // desativado em todas). Recusas e gravações ficam em scripts/testes-banco/prazos.sql.
+  ...[
+    [
+      'solicitar_prazo_cliente',
+      { p_job_id: ZERO, p_de: '2000-01-03', p_para: '2000-01-04', p_motivo: 'teste de permissão' },
+      PERFIS_DO_PRAZO.pedir,
+    ],
+    [
+      'alterar_prazo_cliente',
+      { p_job_id: ZERO, p_de: '2000-01-03', p_para: '2000-01-04', p_motivo: 'teste de permissão' },
+      PERFIS_DO_PRAZO.clienteDireto,
+    ],
+    [
+      'responder_prazo_cliente',
+      { p_pedido_id: ZERO, p_autorizar: true, p_motivo_resposta: null },
+      PERFIS_DO_PRAZO.responder,
+    ],
+    ['cancelar_pedido_prazo', { p_pedido_id: ZERO }, PERFIS_DO_PRAZO.pedir],
+    [
+      'prorrogar_prazos',
+      {
+        p_job_id: ZERO,
+        p_dias: 1,
+        p_entrega_de: '2000-01-03',
+        p_entrega_para: '2000-01-04',
+        p_cliente_de: '2000-01-03',
+        p_cliente_para: '2000-01-04',
+      },
+      PERFIS_DO_PRAZO.prorrogar,
+    ],
+  ].map(([funcao, args, executam]) => ({
+    funcao,
+    migracao: '20261210150000_prazos.sql',
+    args,
+    executam,
     semSucesso: true,
   })),
   // T-75: TJ do job. Só a coordenação, que com o job inexistente passa da autorização e recebe "Job não encontrado."

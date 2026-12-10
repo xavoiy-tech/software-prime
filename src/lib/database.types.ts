@@ -3174,12 +3174,14 @@ export type Database = {
       prazo_historico: {
         Row: {
           atualizado_em: string
+          campo: Database["public"]["Enums"]["prazo_campo"]
           criado_em: string
           de_data: string | null
           de_hora: string | null
           id: string
           job_id: string
           motivo: string
+          motivo_resposta: string | null
           origem: Database["public"]["Enums"]["prazo_origem"]
           para_data: string
           para_hora: string | null
@@ -3194,12 +3196,14 @@ export type Database = {
         ComputedFields: never
         Insert: {
           atualizado_em?: string
+          campo?: Database["public"]["Enums"]["prazo_campo"]
           criado_em?: string
           de_data?: string | null
           de_hora?: string | null
           id?: string
           job_id: string
           motivo: string
+          motivo_resposta?: string | null
           origem: Database["public"]["Enums"]["prazo_origem"]
           para_data: string
           para_hora?: string | null
@@ -3213,12 +3217,14 @@ export type Database = {
         }
         Update: {
           atualizado_em?: string
+          campo?: Database["public"]["Enums"]["prazo_campo"]
           criado_em?: string
           de_data?: string | null
           de_hora?: string | null
           id?: string
           job_id?: string
           motivo?: string
+          motivo_resposta?: string | null
           origem?: Database["public"]["Enums"]["prazo_origem"]
           para_data?: string
           para_hora?: string | null
@@ -3809,6 +3815,41 @@ export type Database = {
         Args: { p_cliente_id: string; p_email?: string; p_nome: string }
         Returns: string
       }
+      alterar_prazo_cliente: {
+        Args: {
+          p_de: string
+          p_job_id: string
+          p_motivo: string
+          p_para: string
+        }
+        Returns: {
+          atualizado_em: string
+          campo: Database["public"]["Enums"]["prazo_campo"]
+          criado_em: string
+          de_data: string | null
+          de_hora: string | null
+          id: string
+          job_id: string
+          motivo: string
+          motivo_resposta: string | null
+          origem: Database["public"]["Enums"]["prazo_origem"]
+          para_data: string
+          para_hora: string | null
+          parte_id: string | null
+          respondido_em: string | null
+          respondido_por: string | null
+          situacao: Database["public"]["Enums"]["prazo_situacao"]
+          solicitado_em: string
+          solicitado_por: string | null
+          standby_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "prazo_historico"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       anexar_pdf_nota: {
         Args: { p_nota_id: string; p_pdf_path: string }
         Returns: Json
@@ -3851,6 +3892,36 @@ export type Database = {
           p_valor?: number
         }
         Returns: number
+      }
+      cancelar_pedido_prazo: {
+        Args: { p_pedido_id: string }
+        Returns: {
+          atualizado_em: string
+          campo: Database["public"]["Enums"]["prazo_campo"]
+          criado_em: string
+          de_data: string | null
+          de_hora: string | null
+          id: string
+          job_id: string
+          motivo: string
+          motivo_resposta: string | null
+          origem: Database["public"]["Enums"]["prazo_origem"]
+          para_data: string
+          para_hora: string | null
+          parte_id: string | null
+          respondido_em: string | null
+          respondido_por: string | null
+          situacao: Database["public"]["Enums"]["prazo_situacao"]
+          solicitado_em: string
+          solicitado_por: string | null
+          standby_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "prazo_historico"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       chave_de_nome: { Args: { p_texto: string }; Returns: string }
       ci_fila_sair: { Args: { p_execucao: string }; Returns: undefined }
@@ -4152,6 +4223,52 @@ export type Database = {
       }
       job_motivo_standby: { Args: { p_job_id: string }; Returns: string }
       job_para_executor: { Args: { p_job_id: string }; Returns: Json }
+      job_para_prazo: {
+        Args: { p_job_id: string }
+        Returns: {
+          aprovacao_desfeita_em: string | null
+          aprovacao_desfeita_por: string | null
+          aprovado_em: string
+          aprovado_por: string | null
+          arquivos_renomeados: boolean
+          atualizado_em: string
+          cancelado_em: string | null
+          comprovante_path: string | null
+          criado_em: string
+          criado_por: string | null
+          documento_final_recebido_em: string | null
+          faturamento_mensal: boolean | null
+          id: string
+          id_legado: string | null
+          imposto_pct: number | null
+          job_original_id: string | null
+          liberado_em: string | null
+          liberado_por: string | null
+          motivo_cancelamento: string | null
+          numero: number | null
+          opcao_id: string | null
+          orcamento_aprovado: Json | null
+          orcamento_id: string
+          origem: Database["public"]["Enums"]["origem_registro"]
+          pasta_transferida: boolean
+          pedido_compra: string | null
+          prazo: string | null
+          prazo_cliente: string | null
+          prazo_hora: string | null
+          prazo_tipo: Database["public"]["Enums"]["prazo_tipo"] | null
+          previsao_recebimento: string | null
+          pronto_em: string | null
+          pronto_por: string | null
+          valor_revisto_em: string | null
+          vencimento_base: Database["public"]["Enums"]["base_vencimento"] | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "jobs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       job_para_standby: {
         Args: { p_job_id: string }
         Returns: {
@@ -4530,6 +4647,14 @@ export type Database = {
         Args: { p_perfis: Database["public"]["Enums"]["perfil"][] }
         Returns: string[]
       }
+      prazo_conferir_cliente: {
+        Args: { p_cliente: string; p_entrega: string }
+        Returns: undefined
+      }
+      prazo_exigir_job_aberto: {
+        Args: { p_job_id: string }
+        Returns: undefined
+      }
       priorizar_parte: {
         Args: { p_atualizado_em?: string; p_parte_id: string }
         Returns: {
@@ -4558,6 +4683,17 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      prorrogar_prazos: {
+        Args: {
+          p_cliente_de: string
+          p_cliente_para: string
+          p_dias: number
+          p_entrega_de: string
+          p_entrega_para: string
+          p_job_id: string
+        }
+        Returns: Json
       }
       prorrogar_standby: {
         Args: {
@@ -4705,6 +4841,40 @@ export type Database = {
       }
       reservar_numero_orcamento: { Args: { p_dados: Json }; Returns: Json }
       resolver_pendencia: { Args: { p_job_ids: string[] }; Returns: Json }
+      responder_prazo_cliente: {
+        Args: {
+          p_autorizar: boolean
+          p_motivo_resposta?: string
+          p_pedido_id: string
+        }
+        Returns: {
+          atualizado_em: string
+          campo: Database["public"]["Enums"]["prazo_campo"]
+          criado_em: string
+          de_data: string | null
+          de_hora: string | null
+          id: string
+          job_id: string
+          motivo: string
+          motivo_resposta: string | null
+          origem: Database["public"]["Enums"]["prazo_origem"]
+          para_data: string
+          para_hora: string | null
+          parte_id: string | null
+          respondido_em: string | null
+          respondido_por: string | null
+          situacao: Database["public"]["Enums"]["prazo_situacao"]
+          solicitado_em: string
+          solicitado_por: string | null
+          standby_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "prazo_historico"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       retomar_parte: {
         Args: { p_atualizado_em?: string; p_parte_id: string }
         Returns: {
@@ -4830,6 +5000,41 @@ export type Database = {
         Args: { p_blocos: Json; p_job_id: string }
         Returns: undefined
       }
+      solicitar_prazo_cliente: {
+        Args: {
+          p_de: string
+          p_job_id: string
+          p_motivo: string
+          p_para: string
+        }
+        Returns: {
+          atualizado_em: string
+          campo: Database["public"]["Enums"]["prazo_campo"]
+          criado_em: string
+          de_data: string | null
+          de_hora: string | null
+          id: string
+          job_id: string
+          motivo: string
+          motivo_resposta: string | null
+          origem: Database["public"]["Enums"]["prazo_origem"]
+          para_data: string
+          para_hora: string | null
+          parte_id: string | null
+          respondido_em: string | null
+          respondido_por: string | null
+          situacao: Database["public"]["Enums"]["prazo_situacao"]
+          solicitado_em: string
+          solicitado_por: string | null
+          standby_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "prazo_historico"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       tem_perfil: {
         Args: { perfis: Database["public"]["Enums"]["perfil"][] }
         Returns: boolean
@@ -4904,6 +5109,7 @@ export type Database = {
         | "combinado"
       pendencia_faturamento: "pc" | "dados" | "aprov" | "outro"
       perfil: "coordenacao" | "comercial" | "financeiro" | "executor"
+      prazo_campo: "entrega" | "cliente"
       prazo_origem: "manual" | "standby" | "pedido"
       prazo_situacao: "pendente" | "autorizado" | "recusado" | "aplicado"
       prazo_tipo: "ideal" | "fatal" | "data"
@@ -5119,6 +5325,7 @@ export const Constants = {
       ],
       pendencia_faturamento: ["pc", "dados", "aprov", "outro"],
       perfil: ["coordenacao", "comercial", "financeiro", "executor"],
+      prazo_campo: ["entrega", "cliente"],
       prazo_origem: ["manual", "standby", "pedido"],
       prazo_situacao: ["pendente", "autorizado", "recusado", "aplicado"],
       prazo_tipo: ["ideal", "fatal", "data"],

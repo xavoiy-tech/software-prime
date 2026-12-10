@@ -334,6 +334,9 @@ export const TABELAS = [
   // T-73: stand by e histórico de prazo. Só se grava pelas funções (entrar_standby, prorrogar_standby, sair_standby):
   // sem grant de insert/update para ninguém (42501). O executor recebe o stand by pela minhas_tarefas, não lê as
   // tabelas. As linhas-testemunha vêm do job-12 do bloco "jobs" dos dados de teste.
+  // T-74 B: o prazo_historico ganhou os pedidos de mudança do prazo ao cliente (pendente, autorizado, recusado) e
+  // passou a ser auditado; a política de leitura e os grants são os mesmos (só as funções solicitar_prazo_cliente,
+  // alterar_prazo_cliente, responder_prazo_cliente, cancelar_pedido_prazo e prorrogar_prazos gravam).
   ...['standby_periodos', 'prazo_historico'].map((tabela) =>
     base('20261207160000_standby.sql', {
       tabela,

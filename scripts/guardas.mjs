@@ -70,10 +70,6 @@ const SEM_AUDITORIA = [
   // Histórico só de inserção (docs/14 §14; T-66): cada linha já guarda quem gerou, quando, o número e o arquivo;
   // gatilho orcamento_documentos_imutavel recusa alterar e apagar.
   'orcamento_documentos',
-  // Histórico de prazo que o usuário vê (docs/14 §14; T-32 e T-73): cada linha já guarda de/para, quem e quando, e a
-  // mudança do prazo em si é auditada em jobs; ninguém grava direto pelo app. A T-74 (resposta a pedido altera
-  // linhas) reavalia auditar.
-  'prazo_historico',
   // Histórico só de inserção (docs/14 §14; T-10 B): cada linha é uma falha vista no navegador, com quem, quando e a
   // versão; ninguém altera nem apaga (sem grant) e ninguém grava direto (só registrar_erro). O texto já vem limpo de
   // dado de pessoa; auditar cada falha só duplicaria o registro.

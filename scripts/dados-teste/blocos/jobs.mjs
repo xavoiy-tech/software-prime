@@ -11,7 +11,7 @@
 // Idempotente: insere o que falta e atualiza só o que mudou (`on conflict ... where ... is distinct from`); colunas
 // que o banco protege (número, aprovação, aprovação desfeita, origem, ligações) nunca são reescritas. O job com a
 // aprovação desfeita, se já existe, fica como está (não se insere etapa em job desfeito). Eventos e linhas do
-// registro de prazo nunca mudam. Semear de novo reabre o stand by de teste; um período aberto por quem testou é
+// registro de prazo nunca mudam (só o pedido que ficou pendente no job de prazos é encerrado, T-74). Semear de novo reabre o stand by de teste; um período aberto por quem testou é
 // encerrado antes (nada se apaga). O mesmo vale para o TJ de teste: o número digitado por quem testou no
 // mesmo arquivo é retirado (exclusão lógica) antes de o de teste voltar.
 // Limpar = cancelar (cancelado_em, motivo "[TESTE] limpeza") os jobs de teste ativos; nada se apaga. Semear de novo
@@ -186,7 +186,21 @@ export function linhasDoJob(f, ids) {
     removido_por: null,
   }))
   const desfazer = f.desfeita ? { em: f.desfeita.em, por: pessoa(f.desfeita.por) } : null
-  return { job, parciais, etapas, partes, parteArquivos, palavras, eventos, standby, historico, tjs, desfazer }
+  const encerrarPedidos = f.encerrarPedidos ? { por: job.aprovado_por } : null
+  return {
+    job,
+    parciais,
+    etapas,
+    partes,
+    parteArquivos,
+    palavras,
+    eventos,
+    standby,
+    historico,
+    tjs,
+    desfazer,
+    encerrarPedidos,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -290,6 +304,19 @@ function encerrarOutrosAbertos(l) {
   ]
 }
 
+/**
+ * O banco aceita um pedido de prazo pendente por job: ao semear de novo, o que quem testou deixou pendente é encerrado
+ * (recusado, com o motivo dos dados de teste), sem apagar. Só em job marcado na fixture.
+ */
+const encerrarPedidosPendentes = (l) =>
+  l.encerrarPedidos
+    ? [
+        `update public.prazo_historico set situacao = 'recusado', respondido_por = coalesce(solicitado_por, ${literal(l.encerrarPedidos.por)}), ` +
+          `respondido_em = now(), motivo_resposta = 'Pedido encerrado ao semear os dados de teste.' ` +
+          `where job_id = ${literal(l.job.id)} and situacao = 'pendente';`,
+      ]
+    : []
+
 /** O banco aceita um TJ ativo por destino e posição: retira (sem apagar) o que quem testou pôs no lugar. */
 const retirarOutrosTjs = (l) =>
   l.tjs.map(
@@ -310,6 +337,7 @@ function comandosDoJob(l) {
     ...encerrarOutrosAbertos(l),
     ...l.standby.map((x) => upsert('standby_periodos', x)),
     ...l.historico.map((x) => upsert('prazo_historico', x)),
+    ...encerrarPedidosPendentes(l),
     ...retirarOutrosTjs(l),
     ...l.tjs.map((x) => upsert('tjs', x)),
   ]
