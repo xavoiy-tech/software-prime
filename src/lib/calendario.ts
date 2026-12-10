@@ -16,7 +16,7 @@ export const CHAVE_JOBS_DO_CALENDARIO = ['jobs', 'calendario'] as const
 
 const SELECAO =
   'id, numero, opcao_id, prazo, prazo_hora, prazo_tipo, liberado_em, cancelado_em, aprovacao_desfeita_em, ' +
-  `${SELECAO_STANDBY}, orcamentos(numero, cliente_id, orcamento_opcoes(id, orcamento_itens(palavras)))`
+  `${SELECAO_STANDBY}, orcamentos!jobs_orcamento_id_fkey(numero, cliente_id, orcamento_opcoes(id, orcamento_itens(palavras)))`
 
 interface LinhaDoBanco {
   id: string

@@ -242,6 +242,8 @@ export const TABELAS = [
       arquivado_em: '2000-01-01T00:00:00Z',
       motivo_arquivamento: 'recusado',
       numero: 1,
+      // T-120 B: a ligação com o job original só nasce em criar_orcamento_sem_cobranca.
+      job_original_id: '00000000-0000-0000-0000-000000000000',
     },
   }),
   // As 8 tabelas filhas só se gravam por salvar_orcamento: sem grant de insert/update para ninguém (42501).

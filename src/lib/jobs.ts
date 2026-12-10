@@ -38,7 +38,7 @@ const TAMANHO_PAGINA = 100
 export const SELECAO_STANDBY = 'standby_periodos(id, inicio, fim, motivo, dias_uteis_parados, dias_uteis_prorrogados)'
 
 const SELECAO_JOB =
-  `*, orcamentos(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
+  `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id))), job_parciais(*)'
 
 /**
@@ -47,7 +47,7 @@ const SELECAO_JOB =
  * leem `trabalho_eventos`: a RLS devolve a lista vazia, e eles não editam a alocação.
  */
 const SELECAO_JOB_UM =
-  `*, orcamentos(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
+  `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
   'prazo_historico(id, de_data, de_hora, para_data, para_hora, motivo, situacao, solicitado_em), ' +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id, palavras), ' +
   'trabalho_eventos(id), prazo_historico(id))), ' +

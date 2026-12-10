@@ -15,6 +15,7 @@ import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
 import { chavesDeValor } from '../../../src/domain/job/minhasTarefas'
+import { PERFIS_QUE_CRIAM_SEM_COBRANCA } from '../../../src/domain/job/semCobranca'
 import { PERFIS_DO_STANDBY } from '../../../src/domain/job/standby'
 import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
 import { PERFIS_DA_COBRANCA } from '../../../src/domain/parcelas'
@@ -588,6 +589,16 @@ export const FUNCOES = [
       p_comprovante_path: null,
     },
     executam: PERFIS_DO_FINANCEIRO_DO_JOB,
+    semSucesso: true,
+  },
+  // T-120 B: trabalho sem cobrança. Quem pode vem de PERFIS_QUE_CRIAM_SEM_COBRANCA (src/domain/job/semCobranca.ts).
+  // Job zerado: coordenação e comercial passam da autorização e recebem "Job não encontrado." (P0001) antes de gravar;
+  // os demais, 42501. Cópia, número e recusas ficam em scripts/testes-banco/sem_cobranca.sql.
+  {
+    funcao: 'criar_orcamento_sem_cobranca',
+    migracao: '20261210140000_trabalho_sem_cobranca.sql',
+    args: { p_job_original_id: ZERO, p_itens: [ZERO] },
+    executam: PERFIS_QUE_CRIAM_SEM_COBRANCA,
     semSucesso: true,
   },
   // T-10 B: registro de falha. Qualquer pessoa ativa executa; a chamada de teste leva mensagem vazia: passa da
