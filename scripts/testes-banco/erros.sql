@@ -1,7 +1,7 @@
 -- Teste de comportamento do registro de erros (T-10 B) contra a HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/erros.sql
+--   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/erros.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com "FALHOU: ...";
 -- se tudo passar, devolve "tudo certo". Confere: quem pode registrar (pessoa ativa; sem login, executor com login

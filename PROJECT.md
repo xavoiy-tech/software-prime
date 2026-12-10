@@ -28,7 +28,7 @@ Substituir as planilhas (Numeração, Controle de Jobs, Executores Internos, Con
 | Produção (provisório) | https://prime-sistema.prime-sistema.workers.dev | publicado por `npm run pr -- deploy` (GitHub Actions, Worker `prime-sistema`); emergência: `npm run deploy` |
 | Prévia por PR | `https://pr-<n>-prime-sistema.prime-sistema.workers.dev` | versão do mesmo Worker, criada pelo CI em cada PR e ligada ao Supabase de homologação; link comentado no PR |
 | Supabase (produção) | projeto `prime-sistema`, ref `vuufhfsmxezfysqrhbiw` | região São Paulo (sa-east-1), org `xavoiy-tech`. Ligado ao repositório (`supabase/.temp`) |
-| Supabase (homologação) | projeto `xavoiy-tech prime`, ref `bmxhkptivwrtmfisieyi` | EUA (us-west-2), mesma org. Para testes, CI e prévias; nunca recebe dados reais. Comandos com `--remote=bmxhkptivwrtmfisieyi` (não relinkar o repositório) |
+| Supabase (homologação) | projeto `prime-testes`, ref `yunoqldzhsbqcoqgvmji` | EUA leste (us-east-1), mesma org. Para testes, CI e prévias; nunca recebe dados reais. Comandos com `--remote=yunoqldzhsbqcoqgvmji` (não relinkar o repositório) |
 | GitHub | https://github.com/xavoiy-tech/software-prime | privado, branch `main` |
 
 Segurança verificada em 05/12/2026: sem login não se lê nem grava em `pessoas` (RLS) e o cadastro aberto está bloqueado. MFA (TOTP) do Supabase segue habilitado.
