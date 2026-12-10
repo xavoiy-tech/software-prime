@@ -42,7 +42,7 @@ Settings → Secrets and variables → Actions. Cadastro manual pelo desenvolved
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN` | segredo | token "Edit Cloudflare Workers" restrito à conta do Worker `prime-sistema` |
 | `CLOUDFLARE_ACCOUNT_ID` | variável | ID da conta (`npx wrangler whoami`) |
-| `HML_SUPABASE_URL` | variável | `https://bmxhkptivwrtmfisieyi.supabase.co` |
+| `HML_SUPABASE_URL` | variável | `https://yunoqldzhsbqcoqgvmji.supabase.co` |
 | `HML_SUPABASE_ANON_KEY` | variável | chave anon/publishable da homologação |
 | `PROD_SUPABASE_URL` | variável | `https://vuufhfsmxezfysqrhbiw.supabase.co` |
 | `PROD_SUPABASE_ANON_KEY` | variável | chave anon/publishable da produção |

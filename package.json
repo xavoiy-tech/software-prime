@@ -35,7 +35,7 @@
     "deploy": "npm run build && wrangler deploy",
     "db:push": "supabase db push --remote",
     "fn:deploy": "supabase functions deploy logins --use-api",
-    "fn:deploy:hml": "supabase functions deploy logins --use-api --remote=bmxhkptivwrtmfisieyi",
+    "fn:deploy:hml": "supabase functions deploy logins --use-api --remote=yunoqldzhsbqcoqgvmji",
     "db:types": "supabase gen types --lang=typescript --remote > src/lib/database.types.ts",
     "teste:e2e": "playwright test"
   },
