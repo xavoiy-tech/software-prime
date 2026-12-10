@@ -31,7 +31,7 @@ const SELECAO_DO_JOB =
   'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
   'forma_pagamento:orcamento_aprovado->orcamento->>forma_pagamento, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
-  'orcamentos(id, numero, numero_legado, obs_faturamento, cliente_id, consultor_id, solicitante_id, solicitante_nome, ' +
+  'orcamentos!jobs_orcamento_id_fkey(id, numero, numero_legado, obs_faturamento, cliente_id, consultor_id, solicitante_id, solicitante_nome, ' +
   'clientes(vencimento_base))'
 
 interface LinhaDoJob {

@@ -252,10 +252,15 @@ begin
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_inv, to_jsonb(100))), v_hoje, 'boleto');
   reset role;
   perform public._t_igual('texto da invoice', public._t_texto_faturar(v_inv, v_com), 'Pagamento recebido: emitir invoice');
-  -- Sem aviso: pessoa física, "sem emissão", valor zero, cliente que não paga adiantado.
+  -- Valor zero (trabalho sem cobrança, T-120 B): não recebe pagamento nenhum, nem junto de outros jobs (tudo ou nada).
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.registrar_recebimentos(%L::jsonb, current_date, ''boleto'', null)',
+    jsonb_build_array(public._t_it(v_pf, to_jsonb(100)), public._t_it(v_zero, to_jsonb(100)))), 'valor zero');
+  reset role;
+  -- Sem aviso: pessoa física, "sem emissão", cliente que não paga adiantado (e o valor zero, que nem recebe).
   perform public._t_como('coordenacao');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_pf, to_jsonb(100)), public._t_it(v_sem, to_jsonb(100)),
-    public._t_it(v_zero, to_jsonb(100)), public._t_it(v_d30, to_jsonb(100))), v_hoje, 'boleto');
+    public._t_it(v_d30, to_jsonb(100))), v_hoje, 'boleto');
   reset role;
   perform public._t_igual('sem aviso: PF, sem emissão, valor zero e não antecipado', (v_r ->> 'avisos_criados') || ' ' || public._t_faturar(v_pf)
     || public._t_faturar(v_sem) || public._t_faturar(v_zero) || public._t_faturar(v_d30), '0 0000');

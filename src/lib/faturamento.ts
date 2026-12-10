@@ -60,7 +60,7 @@ export interface JobParaEmitir {
   informacoesParaOFinanceiro: string | null
 }
 
-const SELECAO_PARA_EMITIR = `id, opcao_id, pedido_compra, imposto_pct, orcamentos(${SELECAO_ARVORE})`
+const SELECAO_PARA_EMITIR = `id, opcao_id, pedido_compra, imposto_pct, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE})`
 
 interface LinhaParaEmitir {
   id: string

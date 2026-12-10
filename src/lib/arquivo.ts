@@ -53,7 +53,7 @@ const SELECAO_JOB =
   'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
   'cliente_tipo:orcamento_aprovado->cliente->>tipo, standby_periodos(id), ' +
-  `orcamentos(${SELECAO_ARVORE}, clientes(vencimento_base))`
+  `orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}, clientes(vencimento_base))`
 
 interface LinhaDoJob {
   id: string

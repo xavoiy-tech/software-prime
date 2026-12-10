@@ -1595,6 +1595,7 @@ export type Database = {
           id: string
           id_legado: string | null
           imposto_pct: number | null
+          job_original_id: string | null
           liberado_em: string | null
           liberado_por: string | null
           motivo_cancelamento: string | null
@@ -1632,6 +1633,7 @@ export type Database = {
           id?: string
           id_legado?: string | null
           imposto_pct?: number | null
+          job_original_id?: string | null
           liberado_em?: string | null
           liberado_por?: string | null
           motivo_cancelamento?: string | null
@@ -1670,6 +1672,7 @@ export type Database = {
           id?: string
           id_legado?: string | null
           imposto_pct?: number | null
+          job_original_id?: string | null
           liberado_em?: string | null
           liberado_por?: string | null
           motivo_cancelamento?: string | null
@@ -1712,6 +1715,13 @@ export type Database = {
             columns: ["criado_por"]
             isOneToOne: false
             referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "jobs_job_original_id_fkey"
+            columns: ["job_original_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
             referencedColumns: ["id"]
           },
           {
@@ -2467,6 +2477,7 @@ export type Database = {
           forma_pagamento: string | null
           id: string
           id_legado: string | null
+          job_original_id: string | null
           mesmo_servico_e_par: boolean | null
           moeda: Database["public"]["Enums"]["moeda"]
           motivo_arquivamento:
@@ -2524,6 +2535,7 @@ export type Database = {
           forma_pagamento?: string | null
           id?: string
           id_legado?: string | null
+          job_original_id?: string | null
           mesmo_servico_e_par?: boolean | null
           moeda?: Database["public"]["Enums"]["moeda"]
           motivo_arquivamento?:
@@ -2580,6 +2592,7 @@ export type Database = {
           forma_pagamento?: string | null
           id?: string
           id_legado?: string | null
+          job_original_id?: string | null
           mesmo_servico_e_par?: boolean | null
           moeda?: Database["public"]["Enums"]["moeda"]
           motivo_arquivamento?:
@@ -2653,6 +2666,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "formas_pagamento"
             referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "orcamentos_job_original_id_fkey"
+            columns: ["job_original_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "orcamentos_solicitante_id_fkey"
@@ -3916,6 +3936,14 @@ export type Database = {
         }
         Returns: Json
       }
+      criar_orcamento_sem_cobranca: {
+        Args: {
+          p_atualizado_em?: string
+          p_itens: string[]
+          p_job_original_id: string
+        }
+        Returns: Json
+      }
       criar_rodada_de_correcao: {
         Args: { p_parte_id: string; p_tipo: string }
         Returns: Json
@@ -4142,6 +4170,7 @@ export type Database = {
           id: string
           id_legado: string | null
           imposto_pct: number | null
+          job_original_id: string | null
           liberado_em: string | null
           liberado_por: string | null
           motivo_cancelamento: string | null
@@ -4198,6 +4227,7 @@ export type Database = {
           id: string
           id_legado: string | null
           imposto_pct: number | null
+          job_original_id: string | null
           liberado_em: string | null
           liberado_por: string | null
           motivo_cancelamento: string | null
@@ -4375,6 +4405,7 @@ export type Database = {
           forma_pagamento: string | null
           id: string
           id_legado: string | null
+          job_original_id: string | null
           mesmo_servico_e_par: boolean | null
           moeda: Database["public"]["Enums"]["moeda"]
           motivo_arquivamento:
