@@ -79,6 +79,7 @@ describe('conferirNadaGravado', () => {
 // gravação que só acontece na primeira chamada. Só acrescente aqui função que NÃO grava com os argumentos do caso
 // (leitura, ou lista vazia). Se ela grava, o caso precisa de dado inválido e `semSucesso: true`.
 const SEM_MARCA_QUE_NAO_GRAVAM = [
+  'destinos_com_etapas_dos_jobs', // leitura
   'chave_de_nome',
   'eh_consultor_do_job',
   'eh_coordenacao',
@@ -89,6 +90,7 @@ const SEM_MARCA_QUE_NAO_GRAVAM = [
   'meus_avisos',
   'minhas_tarefas',
   'orcamento_tem_job',
+  'partes_externas_dos_jobs', // leitura
   'perfil_atual',
   'pessoa_atual_id',
   'tem_perfil',
