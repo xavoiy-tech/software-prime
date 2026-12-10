@@ -170,7 +170,7 @@ export interface DadosDaEmissao {
 
 /** Tudo o que a janela mostra de valor e vencimento para a escolha atual (nota única ou parcela). */
 export function dadosDaEmissao({ jobs, modo, parcelaNumero, emissao, cal }: EntradaDaEmissao): DadosDaEmissao {
-  const porParcela = modo === 'parcela' && jobs.length === 1
+  const porParcela = modo === 'parcela' && jobs.length === 1 && jobs[0].modos.includes('parcela')
   const numero = porParcela ? parcelaNumero : null
   const valores = jobs.map((j) => ({ id: j.id, total: valorDaNotaDoJob(j, numero) }))
   const { vinculos, total } = valoresDaNota(valores)
@@ -224,7 +224,7 @@ export function conferirEmissaoDaJanela({
   parcelaNumero,
   jobs,
 }: EntradaDaConferencia): string[] {
-  const porParcela = modo === 'parcela' && jobs.length === 1
+  const porParcela = modo === 'parcela' && jobs.length === 1 && jobs[0].modos.includes('parcela')
   const erros: string[] = []
   if (porParcela && parcelaNumero === null) erros.push(MSG_ESCOLHA_A_PARCELA)
   erros.push(

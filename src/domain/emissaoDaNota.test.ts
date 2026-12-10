@@ -17,6 +17,7 @@ import { type JobParaFaturar, listasAFaturar, MSG_EMISSAO } from './faturamento'
 import type { NotaEmVigor } from './financeiro'
 import { formatarDinheiro } from './formato'
 import { type CatalogoIdiomas, novoItem } from './orcamento/item'
+import { condicaoDoJob } from './recebimentos'
 
 const HOJE = '2026-12-10'
 const cal = criarCalendario()
@@ -172,6 +173,27 @@ describe("dados da emissão: valor e vencimento sugerido (R5, R5', P-09 a P-11)"
   it('sem data de emissão não há vencimento sugerido', () => {
     const d = dadosDaEmissao({ jobs: naLista(job('a')), modo: 'unica', parcelaNumero: null, emissao: null, cal })
     expect(d.vencimentoSugerido).toBeNull()
+  })
+})
+
+describe('job marcado "cliente mensal" (T-88 B, P-30)', () => {
+  const condicoes = new Map([
+    ['d306090', { modo: 'nota' as const, dias: 30, foraOMes: false, parcelasDias: [30, 60, 90] }],
+  ])
+  it('mesmo com a condição 30/60/90, vai para a nota do mês e não aceita parcelas', () => {
+    const condicao = condicaoDoJob('d306090', null, condicoes, true)
+    const { mensais, porJob } = listasAFaturar([job('m', { total: brl(300000), condicao })], HOJE, cal)
+    expect(porJob).toEqual([])
+    expect(mensais[0].jobs[0].parcelas).toHaveLength(1)
+    expect(mensais[0].jobs[0].modos).toEqual(['unica'])
+    const d = dadosDaEmissao({ jobs: mensais[0].jobs, modo: 'parcela', parcelaNumero: 1, emissao: '2026-12-10', cal })
+    expect(d.parcelaNumero).toBeNull()
+    expect(d.total).toEqual(brl(300000))
+  })
+  it('marcado "nota individual", as parcelas valem', () => {
+    const condicao = condicaoDoJob('d306090', null, condicoes, false)
+    const [j] = listasAFaturar([job('n', { total: brl(300000), condicao })], HOJE, cal).porJob
+    expect(j.parcelas).toHaveLength(3)
   })
 })
 
