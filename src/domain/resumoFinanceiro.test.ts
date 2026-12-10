@@ -6,7 +6,6 @@ import {
   indicadoresDoResumo,
   type JobParaResumo,
   lerMeta,
-  notaDosJobsSemValor,
   type OrcamentoParaResumo,
   percentual,
   projecaoDoMes,
@@ -31,8 +30,8 @@ function orcamento(dados: Partial<OrcamentoParaResumo> = {}): OrcamentoParaResum
 function job(dados: Partial<JobParaResumo> = {}): JobParaResumo {
   return {
     moeda: 'BRL',
-    valorEmReais: 100_000,
-    margemEmReais: 40_000,
+    valor: 100_000,
+    margem: 40_000,
     aprovadoEm: '2026-11-10T15:00:00Z',
     aprovacaoDesfeita: false,
     cancelado: false,
@@ -151,12 +150,12 @@ describe('indicadoresDoResumo', () => {
   it('separa hoje e mês, com a média por dia útil e o percentual aprovado', () => {
     const r = calcular(
       [orcamento(), orcamento({ recebidoEm: '2026-11-03', total: 200_000 }), orcamento({ recebidoEm: '2026-10-30' })],
-      [job(), job({ aprovadoEm: '2026-11-04T12:00:00Z', valorEmReais: 50_000 })],
+      [job(), job({ aprovadoEm: '2026-11-04T12:00:00Z', valor: 50_000 })],
     )
-    expect(r.orcadoHoje).toEqual({ quantidade: 1, valor: { centavos: 100_000, outrasMoedas: [] } })
-    expect(r.orcadoNoMes).toEqual({ quantidade: 2, valor: { centavos: 300_000, outrasMoedas: [] } })
-    expect(r.aprovadoHoje).toEqual({ quantidade: 1, centavos: 100_000, semValorEmReais: 0 })
-    expect(r.aprovadoNoMes).toEqual({ quantidade: 2, centavos: 150_000, semValorEmReais: 0, pctDosOrcamentos: 10_000 })
+    expect(r.orcadoHoje).toEqual({ quantidade: 1, centavos: 100_000 })
+    expect(r.orcadoNoMes).toEqual({ quantidade: 2, centavos: 300_000 })
+    expect(r.aprovadoHoje).toEqual({ quantidade: 1, centavos: 100_000 })
+    expect(r.aprovadoNoMes).toEqual({ quantidade: 2, centavos: 150_000, pctDosOrcamentos: 10_000 })
     expect(r.mediaPorDiaUtil).toEqual({ total: 19, passados: 6, centavos: 25_000 })
   })
 
@@ -168,9 +167,8 @@ describe('indicadoresDoResumo', () => {
     expect(r.aprovadoNoMes).toMatchObject({ quantidade: 0, centavos: 0, pctDosOrcamentos: 0 })
   })
 
-  it('orçamento em dólar conta, fica fora da soma e é avisado', () => {
-    const r = calcular([orcamento(), orcamento({ moeda: 'USD', total: 999_999 })], [])
-    expect(r.orcadoHoje).toEqual({ quantidade: 2, valor: { centavos: 100_000, outrasMoedas: ['USD'] } })
+  it('orçamento fora do real nunca é somado em silêncio', () => {
+    expect(() => calcular([orcamento(), orcamento({ moeda: 'USD', total: 999_999 })], [])).toThrow()
   })
 
   it('"A completar" e cancelado não contam; arquivado conta', () => {
@@ -195,19 +193,13 @@ describe('indicadoresDoResumo', () => {
 
   it('job desfeito e cancelado não contam', () => {
     const r = calcular([], [job({ aprovacaoDesfeita: true }), job({ cancelado: true })])
-    expect(r.aprovadoHoje).toEqual({ quantidade: 0, centavos: 0, semValorEmReais: 0 })
+    expect(r.aprovadoHoje).toEqual({ quantidade: 0, centavos: 0 })
     expect(r.aprovadoNoMes.pctDosOrcamentos).toBeNull()
   })
 
-  it('job sem valor em reais fica fora da soma e é contado', () => {
-    const r = calcular([], [job({ valorEmReais: 208_000 }), job({ valorEmReais: null, margemEmReais: null })])
-    expect(r.aprovadoNoMes).toMatchObject({ quantidade: 2, centavos: 208_000, semValorEmReais: 1 })
-  })
-
-  it('escreve o aviso dos jobs sem valor em reais', () => {
-    expect(notaDosJobsSemValor(0)).toBeNull()
-    expect(notaDosJobsSemValor(1)).toBe('1 job em outra moeda ainda sem valor em reais')
-    expect(notaDosJobsSemValor(3)).toBe('3 jobs em outra moeda ainda sem valor em reais')
+  it('todo job entra na soma, em reais (sem "jobs em outra moeda")', () => {
+    const r = calcular([], [job({ valor: 208_000 }), job({ margem: null })])
+    expect(r.aprovadoNoMes).toMatchObject({ quantidade: 2, centavos: 308_000 })
   })
 })
 
@@ -219,11 +211,11 @@ describe('tabelaMensal', () => {
         orcamento(),
         orcamento({ recebidoEm: '2026-01-05', total: 300_000 }),
         orcamento({ recebidoEm: '2025-11-10' }),
-        orcamento({ recebidoEm: '2026-11-12', moeda: 'USD' }),
+        orcamento({ recebidoEm: '2026-11-12' }),
       ],
       jobs: [
         job(),
-        job({ aprovadoEm: '2026-12-01T12:00:00Z', valorEmReais: 60_000, margemEmReais: -6_000 }),
+        job({ aprovadoEm: '2026-12-01T12:00:00Z', valor: 60_000, margem: -6_000 }),
         job({ aprovadoEm: '2027-01-05T12:00:00Z' }),
       ],
     })
@@ -243,44 +235,36 @@ describe('tabelaMensal', () => {
     ])
     expect(linhas[10]).toEqual({
       mes: '2026-11',
-      orcamentos: { quantidade: 2, valor: { centavos: 100_000, outrasMoedas: ['USD'] } },
-      aprovacoes: { quantidade: 1, centavos: 100_000, semValorEmReais: 0, pctQuantidade: 5000, pctValor: 10_000 },
+      orcamentos: { quantidade: 2, centavos: 200_000 },
+      aprovacoes: { quantidade: 1, centavos: 100_000, pctQuantidade: 5000, pctValor: 5000 },
       margem: { centavos: 40_000, pct: 4000, semMargem: 0 },
     })
     // Dezembro aprovou sem ter orçado: percentuais sem divisor, margem negativa aparece.
     expect(linhas[11]?.aprovacoes).toMatchObject({ pctQuantidade: null, pctValor: null })
     expect(linhas[11]?.margem).toEqual({ centavos: -6_000, pct: -1000, semMargem: 0 })
     expect(geral).toEqual({
-      orcamentos: { quantidade: 3, valor: { centavos: 400_000, outrasMoedas: ['USD'] } },
-      aprovacoes: { quantidade: 2, centavos: 160_000, semValorEmReais: 0, pctQuantidade: 6667, pctValor: 4000 },
+      orcamentos: { quantidade: 3, centavos: 500_000 },
+      aprovacoes: { quantidade: 2, centavos: 160_000, pctQuantidade: 6667, pctValor: 3200 },
       margem: { centavos: 34_000, pct: 2125, semMargem: 0 },
     })
   })
 
-  it('"% R$" compara só reais com reais: job em dólar recebido não entra no percentual', () => {
-    const orcamentos = [orcamento(), orcamento({ moeda: 'USD', total: 40_000 })]
-    // US$ 400,00 recebidos a 5,2000.
-    const emDolar = job({ moeda: 'USD', valorEmReais: 208_000 })
-    const { linhas, geral } = tabelaMensal({ ano: 2026, orcamentos, jobs: [job(), emDolar] })
+  it('"% R$" é o valor aprovado dividido pelo valor orçado, tudo em reais', () => {
+    const orcamentos = [orcamento(), orcamento({ total: 40_000 })]
+    const { linhas, geral } = tabelaMensal({ ano: 2026, orcamentos, jobs: [job(), job({ valor: 208_000 })] })
     for (const totais of [linhas[10], geral]) {
       expect(totais?.aprovacoes).toMatchObject({
         quantidade: 2,
         centavos: 308_000,
         pctQuantidade: 10_000,
-        pctValor: 10_000,
+        pctValor: 22_000,
       })
     }
-    const antes = tabelaMensal({
-      ano: 2026,
-      orcamentos,
-      jobs: [job(), job({ moeda: 'USD', valorEmReais: null, margemEmReais: null })],
-    })
-    expect(antes.geral.aprovacoes.pctValor).toBe(10_000)
   })
 
   it('valor zero conta como aprovação de R$ 0,00', () => {
-    const { geral } = tabelaMensal({ ano: 2026, orcamentos: [], jobs: [job({ valorEmReais: 0, margemEmReais: 0 })] })
-    expect(geral.aprovacoes).toMatchObject({ quantidade: 1, centavos: 0, semValorEmReais: 0 })
+    const { geral } = tabelaMensal({ ano: 2026, orcamentos: [], jobs: [job({ valor: 0, margem: 0 })] })
+    expect(geral.aprovacoes).toMatchObject({ quantidade: 1, centavos: 0 })
     expect(geral.margem).toEqual({ centavos: 0, pct: null, semMargem: 0 })
   })
 
@@ -288,9 +272,9 @@ describe('tabelaMensal', () => {
     const { geral } = tabelaMensal({
       ano: 2026,
       orcamentos: [],
-      jobs: [job(), job({ margemEmReais: null }), job({ valorEmReais: null, margemEmReais: null })],
+      jobs: [job(), job({ margem: null }), job({ valor: 50_000, margem: null })],
     })
-    expect(geral.aprovacoes).toMatchObject({ quantidade: 3, centavos: 200_000, semValorEmReais: 1 })
+    expect(geral.aprovacoes).toMatchObject({ quantidade: 3, centavos: 250_000 })
     expect(geral.margem).toEqual({ centavos: 40_000, pct: 4000, semMargem: 2 })
   })
 

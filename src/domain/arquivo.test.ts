@@ -16,7 +16,6 @@ import {
 } from './arquivo'
 import { criarCalendario } from './diasUteis'
 import type { Valor } from './dinheiro'
-import { MSG_RECEBIMENTO_EM_OUTRA_MOEDA } from './financeiro-leitura'
 
 const cal = criarCalendario()
 
@@ -211,16 +210,12 @@ describe('jobs concluídos (R2, R3, R5)', () => {
 
 describe('financeiro do job no Arquivo (T-87 R9)', () => {
   const reais = (centavos: number): Valor => ({ centavos, moeda: 'BRL' })
-  const dolares = (centavos: number): Valor => ({ centavos, moeda: 'USD' })
   const linha = (resto: Partial<EntradaJobDoArquivo>) => jobConcluidoDaLista(entradaJob(resto), ctx)
   /** Nota emitida, vencendo em 31/12 (ctx.hoje é 15/12). */
   const comNota = { nota: { vencimento: '2026-12-31' } }
 
   it('job liberado e pago por inteiro (com nota) entra com "Pago"', () => {
-    expect(linha({ ...comNota, recebimentos: [reais(10000)] })).toMatchObject({
-      situacao: 'Pago',
-      erroFinanceiro: null,
-    })
+    expect(linha({ ...comNota, recebimentos: [reais(10000)] })).toMatchObject({ situacao: 'Pago' })
   })
   it('job que ficou em stand by não mostra "N dias úteis antes do prazo" na lista Liberados (R13)', () => {
     expect(linha({ ...comNota })?.antesDoPrazo).toBe('liberado 2 dias úteis antes do prazo')
@@ -249,24 +244,13 @@ describe('financeiro do job no Arquivo (T-87 R9)', () => {
     expect(linha({ clientePessoaFisica: true, recebimentos: [reais(10000)] })?.situacao).toBe('Pago')
   })
   it('valor zero entra sem etiqueta', () => {
-    expect(linha({ valor: 0 })).toMatchObject({ situacao: null, erroFinanceiro: null })
+    expect(linha({ valor: 0 })).toMatchObject({ situacao: null })
   })
   it('o vencimento da nota passa ao próximo dia útil (sábado 12/12 vence na segunda, 14/12)', () => {
     expect(linha({ nota: { vencimento: '2026-12-12' } })?.situacao).toBe('Vencido')
     expect(
       jobConcluidoDaLista(entradaJob({ nota: { vencimento: '2026-12-12' } }), { ...ctx, hoje: '2026-12-14' })?.situacao,
     ).toBe('A receber')
-  })
-  it('recebimento em outra moeda: o job entra com o aviso, sem etiqueta, e a lista não cai', () => {
-    const ruim = linha({ moeda: 'USD', recebimentos: [reais(10000)] })
-    expect(ruim).toMatchObject({ situacao: null, erroFinanceiro: MSG_RECEBIMENTO_EM_OUTRA_MOEDA })
-    expect(linha({ moeda: 'USD', ...comNota, recebimentos: [dolares(10000)] })).toMatchObject({
-      situacao: 'Pago',
-      erroFinanceiro: null,
-    })
-  })
-  it('job cancelado com recebimento em outra moeda não entra', () => {
-    expect(linha({ canceladoEm: '2026-12-08T12:00:00Z', moeda: 'USD', recebimentos: [reais(100)] })).toBeNull()
   })
   it('sem valor gravado ainda fica fora, com ou sem recebimento', () => {
     expect(linha({ valor: null, clientePessoaFisica: true, recebimentos: [reais(100)] })).toBeNull()

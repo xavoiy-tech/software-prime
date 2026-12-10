@@ -12,8 +12,8 @@
 // (docs/12 §5 bug 1). Aqui o texto é lido em partes (inteira e fração) e as contas são entre inteiros
 // seguros; a única divisão é a de `dividirArredondando`, feita com resto inteiro.
 //
-// Moedas: valor anda sempre com a moeda. Somar moedas diferentes é erro (docs/12 §5 bug 2). A única
-// conversão é para reais, pela cotação gravada no lançamento do financeiro: fica em `cambio.ts`.
+// Moedas: valor anda sempre com a moeda (regra 3 do AGENTS.md). Somar moedas diferentes é erro. Desde a T-140 o
+// sistema só tem reais: não há conversão nem câmbio.
 
 export type Moeda = 'BRL' | 'USD' | 'EUR' | 'CAD'
 
@@ -63,6 +63,17 @@ export const ROTULO_MOEDA: Record<Moeda, string> = {
 /** Confere texto vindo do banco ou da tela antes de tratá-lo como moeda. */
 export function ehMoeda(x: unknown): x is Moeda {
   return typeof x === 'string' && (MOEDAS as readonly string[]).includes(x)
+}
+
+export const MSG_MOEDA_FORA_DO_REAL = 'moeda fora do real'
+
+/**
+ * T-140: o sistema só tem reais. Ponto único de leitura de moeda vinda do banco (ou de qualquer texto): devolve `'BRL'`
+ * ou lança "moeda fora do real". Nunca vira R$ em silêncio.
+ */
+export function moedaDoBanco(x: unknown): Moeda {
+  if (x === 'BRL') return 'BRL'
+  throw new Error(`${MSG_MOEDA_FORA_DO_REAL}: ${String(x)}`)
 }
 
 /** Casas decimais suportadas: 2 (centavos) ou 4 (preço unitário). */

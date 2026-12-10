@@ -4,8 +4,8 @@
  * (`JobFinanceiro` de financeiro.ts e `CustoGravado.pago` de custos.ts), sem mudá-las.
  *
  * - Lançamento estornado não vale (estorno.ts): fica no banco, fora das contas.
- * - Recebimento em moeda diferente da do job é erro (não há conversão, docs/12 §5 bug 2). O erro é só daquele job:
- *   a tela chama `pagamentosDoJob` job a job e mostra o problema nele, sem derrubar a lista (nota da T-49).
+ * - Tudo em reais (T-140): linha em outra moeda é erro de leitura (`moedaDoBanco`), nunca vira R$ em silêncio. O erro é
+ *   só daquele job: a tela chama `pagamentosDoJob` job a job e mostra o problema nele, sem derrubar a lista (nota da T-49).
  * - A nota do job é a mais recente em vigor; estornada, o job volta a "A faturar" (T-86 R7).
  * - Custo pago = o pagamento dele está em vigor; com o pagamento estornado, volta ao "a pagar" (T-83 D7).
  *
@@ -13,7 +13,7 @@
  * domínio não importa). Valores `numeric` chegam como número JSON ou texto. Nada da entrada é alterado.
  */
 
-import { type Centavos, deNumericBanco, ehMoeda, type Moeda, type Valor } from './dinheiro'
+import { type Centavos, deNumericBanco, moedaDoBanco, type Valor } from './dinheiro'
 import { emVigor } from './estorno'
 
 // ---------------------------------------------------------------------------
@@ -56,20 +56,6 @@ export interface LinhaPagamentoFornecedor {
 
 // ---------------------------------------------------------------------------
 
-export const MSG_RECEBIMENTO_EM_OUTRA_MOEDA = 'Há recebimento em moeda diferente da do job.'
-
-export class MoedaDiferenteDoJob extends Error {
-  constructor(readonly moedaDoJob: Moeda) {
-    super(MSG_RECEBIMENTO_EM_OUTRA_MOEDA)
-    this.name = 'MoedaDiferenteDoJob'
-  }
-}
-
-function moedaDaLinha(moeda: string): Moeda {
-  if (!ehMoeda(moeda)) throw new Error(`moeda desconhecida: ${moeda}`)
-  return moeda
-}
-
 function centavos(valor: Numeric): Centavos {
   const c = deNumericBanco(valor, 2)
   if (c === null) throw new Error('valor vazio')
@@ -77,29 +63,13 @@ function centavos(valor: Numeric): Centavos {
 }
 
 /**
- * Pagamentos do job (`JobFinanceiro.pagamentos`): só os recebimentos em vigor, na moeda do job.
- * Recebimento em vigor em outra moeda lança `MoedaDiferenteDoJob`; o estornado é ignorado, qualquer que seja a moeda.
+ * Pagamentos do job (`JobFinanceiro.pagamentos`) e recebimentos do Arquivo: só os recebimentos em vigor, em reais.
+ * Recebimento em vigor em outra moeda lança "moeda fora do real"; o estornado é ignorado.
  */
-export function pagamentosDoJob(recebimentos: readonly LinhaRecebimento[], moedaDoJob: Moeda): Valor[] {
-  const pagamentos: Valor[] = []
-  for (const r of recebimentos) {
-    if (!emVigor({ estornadoEm: r.estornado_em })) continue
-    const moeda = moedaDaLinha(r.moeda)
-    if (moeda !== moedaDoJob) throw new MoedaDiferenteDoJob(moedaDoJob)
-    pagamentos.push({ centavos: centavos(r.valor), moeda })
-  }
-  return pagamentos
-}
-
-/**
- * Recebimentos em vigor como valores, cada um na moeda da própria linha (sem conferir com a do job). É o que o Arquivo
- * recebe: quem monta a lista decide o que fazer com a moeda diferente (`temRecebimentoEmOutraMoeda`, R8 da T-87).
- * O estornado fica de fora, qualquer que seja a moeda.
- */
-export function valoresDosRecebimentos(recebimentos: readonly LinhaRecebimento[]): Valor[] {
+export function pagamentosDoJob(recebimentos: readonly LinhaRecebimento[]): Valor[] {
   return recebimentos
     .filter((r) => emVigor({ estornadoEm: r.estornado_em }))
-    .map((r) => ({ centavos: centavos(r.valor), moeda: moedaDaLinha(r.moeda) }))
+    .map((r) => ({ centavos: centavos(r.valor), moeda: moedaDoBanco(r.moeda) }))
 }
 
 export interface NotaDoJob {
@@ -137,7 +107,7 @@ export function notaDoJob(vinculos: readonly LinhaVinculoNota[], notas: readonly
     numero: escolhida.numero,
     emissao: escolhida.emissao,
     vencimento: escolhida.vencimento,
-    valor: { centavos: centavos(escolhida.valor), moeda: moedaDaLinha(escolhida.moeda) },
+    valor: { centavos: centavos(escolhida.valor), moeda: moedaDoBanco(escolhida.moeda) },
   }
 }
 

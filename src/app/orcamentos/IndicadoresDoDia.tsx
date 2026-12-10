@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
+import type { Centavos } from '@/domain/dinheiro'
 import { formatarDinheiro } from '@/domain/formato'
-import { type IndicadoresDaAbaOrcamentos, notaDasOutrasMoedas, type ValorEmReais } from '@/domain/painel'
+import type { IndicadoresDaAbaOrcamentos } from '@/domain/painel'
 
 function Indicador({ titulo, valor, nota }: { titulo: string; valor: ReactNode; nota?: ReactNode }) {
   return (
@@ -12,14 +13,8 @@ function Indicador({ titulo, valor, nota }: { titulo: string; valor: ReactNode; 
   )
 }
 
-function Valor({ titulo, valor }: { titulo: string; valor: ValorEmReais }) {
-  return (
-    <Indicador
-      titulo={titulo}
-      valor={formatarDinheiro(valor.centavos, 'BRL')}
-      nota={notaDasOutrasMoedas(valor.outrasMoedas)}
-    />
-  )
+function Valor({ titulo, valor }: { titulo: string; valor: Centavos }) {
+  return <Indicador titulo={titulo} valor={formatarDinheiro(valor, 'BRL')} />
 }
 
 /** Faixa de 6 números do dia da aba Orçamentos (N-66). Só mostra o que o domínio calculou. */

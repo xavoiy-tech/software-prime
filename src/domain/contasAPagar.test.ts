@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   agruparAPagar,
-  type CustoDoJob,
   custoPorJob,
   indicadoresAPagar,
   itensAPagar,
   type JobComCustos,
   MSG_DATA_DO_PAGAMENTO,
-  MSG_REAIS_SEM_COTACAO,
   type OrigemAPagar,
   pagos,
   podeVerAPagar,
@@ -97,16 +95,15 @@ describe('itensAPagar e semValorCalculado', () => {
 })
 
 describe('agruparAPagar', () => {
-  it('soma o mesmo fornecedor, vencimento e moeda', () => {
+  it('soma o mesmo fornecedor e vencimento', () => {
     const [grupo, ...resto] = agruparAPagar(itensAPagar([origem(), origem({ custo: valor(2550) })], cal))
     expect(resto).toEqual([])
     expect(grupo.total).toEqual(reais(12550))
     expect(grupo.itens).toHaveLength(2)
   })
 
-  it('reais e euros do mesmo fornecedor são dois grupos', () => {
-    const grupos = agruparAPagar(itensAPagar([origem(), origem({ custo: valor(15000, 'EUR') })], cal))
-    expect(grupos.map((g) => g.total)).toEqual([reais(10000), { centavos: 15000, moeda: 'EUR' }])
+  it('valor fora do real nunca é somado em silêncio', () => {
+    expect(() => agruparAPagar(itensAPagar([origem(), origem({ custo: valor(15000, 'EUR') })], cal))).toThrow()
   })
 
   it('vencimentos diferentes são grupos diferentes, do mais antigo para o mais novo', () => {
@@ -123,14 +120,14 @@ describe('indicadoresAPagar', () => {
   const itens = [
     { valor: reais(10000), vencimento: '2027-03-09' },
     { valor: reais(2000), vencimento: '2027-03-10' },
-    { valor: { centavos: 500, moeda: 'EUR' as const }, vencimento: '2027-03-11' },
+    { valor: reais(500), vencimento: '2027-03-11' },
   ]
 
   it('vencido ontem conta; o que vence hoje não', () => {
     const i = indicadoresAPagar(itens, [], '2027-03-10')
-    expect(i.vencido).toMatchObject({ BRL: 10000, EUR: 0 })
+    expect(i.vencido).toBe(10000)
     expect(i.temVencido).toBe(true)
-    expect(i.aPagar).toMatchObject({ BRL: 12000, EUR: 500 })
+    expect(i.aPagar).toBe(12500)
   })
 
   it('nada vencido', () => {
@@ -140,12 +137,12 @@ describe('indicadoresAPagar', () => {
   it('previsto: só o que está em produção em job ativo e já tem valor', () => {
     const previstos = previstosEmProducao([
       origem({ concluidaEm: null }),
-      origem({ concluidaEm: null, custo: valor(300, 'USD') }),
+      origem({ concluidaEm: null, custo: valor(300) }),
       origem({ concluidaEm: null, jobEmProducao: false }),
       origem({ concluidaEm: null, custo: SEM_VALOR }),
       origem(),
     ])
-    expect(indicadoresAPagar([], previstos, '2027-03-10').previsto).toMatchObject({ BRL: 10000, USD: 300 })
+    expect(indicadoresAPagar([], previstos, '2027-03-10').previsto).toBe(10300)
   })
 
   it('texto do que falta calcular', () => {
@@ -155,43 +152,13 @@ describe('indicadoresAPagar', () => {
 })
 
 describe('validarBaixaFornecedor', () => {
-  const euros: Valor = { centavos: 15000, moeda: 'EUR' }
-
-  it('€ 150,00 a 6,1234 = R$ 918,51', () => {
-    expect(validarBaixaFornecedor({ data: '2027-03-10', total: euros, cotacaoTexto: '6,1234' })).toEqual({
-      ok: true,
-      data: '2027-03-10',
-      cotacao: 61234,
-      valorBrl: 91851,
-    })
-  })
-
-  it('euro sem cotação recusa', () => {
-    expect(validarBaixaFornecedor({ data: '2027-03-10', total: euros, cotacaoTexto: '' })).toEqual({
-      ok: false,
-      mensagens: ['Informe a cotação.'],
-    })
-  })
-
-  it('em reais não há cotação nem valor em reais à parte', () => {
-    expect(validarBaixaFornecedor({ data: '2027-03-10', total: reais(100), cotacaoTexto: '' })).toEqual({
-      ok: true,
-      data: '2027-03-10',
-      cotacao: null,
-      valorBrl: null,
-    })
-    expect(validarBaixaFornecedor({ data: '2027-03-10', total: reais(100), cotacaoTexto: '5' })).toEqual({
-      ok: false,
-      mensagens: [MSG_REAIS_SEM_COTACAO],
-    })
+  it('a baixa só pede a data: sem cotação do dia nem valor em reais à parte', () => {
+    expect(validarBaixaFornecedor({ data: '2027-03-10' })).toEqual({ ok: true, data: '2027-03-10' })
   })
 
   it('data vazia ou inexistente recusa', () => {
     for (const data of ['', '2027-02-30'])
-      expect(validarBaixaFornecedor({ data, total: reais(100), cotacaoTexto: '' })).toEqual({
-        ok: false,
-        mensagens: [MSG_DATA_DO_PAGAMENTO],
-      })
+      expect(validarBaixaFornecedor({ data })).toEqual({ ok: false, mensagens: [MSG_DATA_DO_PAGAMENTO] })
   })
 })
 
@@ -221,45 +188,29 @@ describe('pagos', () => {
 })
 
 describe('custoPorJob', () => {
-  const custo = (c: Custo, cotacaoDoPagamento: number | null = null): CustoDoJob => ({ custo: c, cotacaoDoPagamento })
   const job = (campos: Partial<JobComCustos> = {}): JobComCustos => ({
     numero: 1,
     ativo: true,
     total: reais(100000),
-    recebimentos: [],
-    custos: [custo(valor(25000))],
+    custos: [valor(25000)],
     ...campos,
-  })
-  const dolares: Valor = { centavos: 40000, moeda: 'USD' }
-  const recebido = (centavos: number) => ({
-    valor: centavos,
-    moeda: 'USD' as const,
-    cotacao: 52000,
-    valorBrl: (centavos * 52) / 10,
   })
 
   it('job de R$ 1.000,00 com custo de R$ 250,00: 25%', () => {
     expect(custoPorJob([job()])[0]).toMatchObject({ valorDoJob: 100000, custoExterno: 25000, pct: 2500 })
   })
 
-  it('job em dólar sem recebimento, ou recebido pela metade, não converte', () => {
-    for (const recebimentos of [[], [recebido(20000)]])
-      expect(custoPorJob([job({ total: dolares, recebimentos })])[0]).toMatchObject({ valorDoJob: null, pct: null })
-  })
-
-  it('job em dólar recebido inteiro entra pelo que entrou em reais', () => {
-    const [linha] = custoPorJob([job({ total: dolares, recebimentos: [recebido(40000)] })])
+  it('o valor do job e o custo são sempre em reais, sem conversão nem "—"', () => {
+    const [linha] = custoPorJob([job({ total: reais(208000) })])
     expect(linha).toMatchObject({ valorDoJob: 208000, custoExterno: 25000, pct: 1202 })
   })
 
-  it('custo em euro converte pela cotação do pagamento; sem pagamento não há total', () => {
-    const euros = valor(5000, 'EUR')
-    expect(custoPorJob([job({ custos: [custo(euros, 61000)] })])[0].custoExterno).toBe(30500)
-    expect(custoPorJob([job({ custos: [custo(euros)] })])[0]).toMatchObject({ custoExterno: null, pct: null })
+  it('custo fora do real não é somado em silêncio', () => {
+    expect(() => custoPorJob([job({ custos: [valor(5000, 'EUR')] })])).toThrow()
   })
 
   it('custo zero aparece; o que falta informar é contado e não soma', () => {
-    const [linha] = custoPorJob([job({ custos: [custo(valor(0, 'EUR')), custo(SEM_VALOR)] })])
+    const [linha] = custoPorJob([job({ custos: [valor(0), SEM_VALOR] })])
     expect(linha).toMatchObject({ custoExterno: 0, pct: 0, aInformar: 1 })
   })
 

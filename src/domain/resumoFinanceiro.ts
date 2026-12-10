@@ -2,9 +2,8 @@
 // sem tela e sem relógio: `hoje` (AAAA-MM-DD, fuso de São Paulo) sempre por parâmetro. As funções não alteram a
 // entrada. Protótipo (prototipo/index.html): duMes l.766, pct l.769, vFinRes l.770-793.
 //
-// Tudo em reais, em centavos inteiros. Quem chama já converte o valor e a margem de cada job (`Centavos | null`);
-// nulo fica fora da soma e é contado (T-90 D1). Orçamento em outra moeda entra na quantidade e fica fora da soma,
-// com o aviso `notaDasOutrasMoedas` (não há cotação de orçamento), como na aba Orçamentos.
+// Tudo em reais (T-140), em centavos inteiros: o valor do job e do orçamento já são R$, sem conversão nem aviso de
+// "outra moeda". A margem de um job pode faltar (custo a informar): nula fica fora da soma e é contada (T-90 D1).
 //
 // Orçamento "orçado" (T-90 D2): pelo dia em que foi recebido e, na falta, o de criação; sem os "A completar" e sem
 // os cancelados; o arquivado conta. A mesma regra vale para os indicadores e para a tabela mensal, para "Orçado no
@@ -16,14 +15,12 @@
 // - Dias úteis pelo calendário do sistema (feriados nacionais e extras).
 // - O percentual da margem é sobre o valor dos mesmos jobs que entram na soma da margem; sem job pendente, é o
 //   "margem ÷ valor aprovado" do protótipo.
-// - A coluna "R$" das aprovações inclui o job em outra moeda já convertido, mas o "% R$" compara só reais com reais
-//   (o orçado não tem os orçamentos em outra moeda).
 
 import { type MesISO, mesDe, somarMeses, ultimoDiaDoMes } from './calendario'
 import { type Calendario, type DataISO, dataDeInstante, ehDiaUtil, somarDias, validarData } from './diasUteis'
-import { type Centavos, dividirArredondando, formatarDecimalBR, lerDecimalBR, MOEDAS, type Moeda } from './dinheiro'
+import { type Centavos, dividirArredondando, formatarDecimalBR, lerDecimalBR, type Moeda } from './dinheiro'
+import { somaEmReais } from './financeiro'
 import type { StatusCalculado } from './orcamento/status'
-import type { ValorEmReais } from './painel'
 
 // ---------------------------------------------------------------------------
 // Tipos de entrada
@@ -43,12 +40,12 @@ export interface OrcamentoParaResumo {
 }
 
 export interface JobParaResumo {
-  /** Moeda do orçamento deste job. */
+  /** Moeda do orçamento deste job (sempre reais). */
   moeda: Moeda
-  /** Valor do job em reais; nulo = job em outra moeda ainda sem valor em reais. */
-  valorEmReais: Centavos | null
-  /** Margem em reais (T-88 A); nula = ainda não dá para calcular. */
-  margemEmReais: Centavos | null
+  /** Valor do job, em reais. */
+  valor: Centavos
+  /** Margem em reais (T-88 A); nula = ainda não dá para calcular (custo a informar). */
+  margem: Centavos | null
   /** Instante ISO de `aprovado_em`. */
   aprovadoEm: string
   /** `aprovacao_desfeita_em` preenchido. */
@@ -172,14 +169,13 @@ export function projecaoDoMes(entrada: {
 
 export interface Orcado {
   quantidade: number
-  valor: ValorEmReais
+  /** Em reais. */
+  centavos: Centavos
 }
 
 export interface Aprovado {
   quantidade: number
   centavos: Centavos
-  /** Jobs em outra moeda ainda sem valor em reais: contam na quantidade, não na soma. */
-  semValorEmReais: number
 }
 
 type OrcamentoDatado = OrcamentoParaResumo & { dia: DataISO }
@@ -198,28 +194,13 @@ function jobsAprovados(jobs: readonly JobParaResumo[]): JobDatado[] {
 }
 
 function somarOrcado(orcamentos: readonly OrcamentoDatado[]): Orcado {
-  let centavos = 0
-  for (const o of orcamentos) {
-    if (o.moeda === 'BRL') centavos += o.total
-  }
-  const outrasMoedas = MOEDAS.filter((m) => m !== 'BRL' && orcamentos.some((o) => o.moeda === m))
-  return { quantidade: orcamentos.length, valor: { centavos, outrasMoedas } }
+  const centavos = somaEmReais(orcamentos.map((o) => ({ centavos: o.total, moeda: o.moeda })))
+  return { quantidade: orcamentos.length, centavos }
 }
 
 function somarAprovado(jobs: readonly JobDatado[]): Aprovado {
-  let centavos = 0
-  let semValorEmReais = 0
-  for (const j of jobs) {
-    if (j.valorEmReais === null) semValorEmReais++
-    else centavos += j.valorEmReais
-  }
-  return { quantidade: jobs.length, centavos, semValorEmReais }
-}
-
-/** "2 jobs em outra moeda ainda sem valor em reais"; nulo quando não há nenhum (T-90 R5). */
-export function notaDosJobsSemValor(quantidade: number): string | null {
-  if (quantidade === 0) return null
-  return `${quantidade} ${quantidade === 1 ? 'job' : 'jobs'} em outra moeda ainda sem valor em reais`
+  const centavos = somaEmReais(jobs.map((j) => ({ centavos: j.valor, moeda: j.moeda })))
+  return { quantidade: jobs.length, centavos }
 }
 
 // ---------------------------------------------------------------------------
@@ -268,7 +249,7 @@ export function indicadoresDoResumo(entrada: {
 
 export interface TotaisDaTabela {
   orcamentos: Orcado
-  /** `pctValor`: aprovado sobre orçado, só dos orçamentos em reais. */
+  /** `pctValor`: valor aprovado sobre valor orçado, em reais. */
   aprovacoes: Aprovado & { pctQuantidade: number | null; pctValor: number | null }
   margem: {
     centavos: Centavos
@@ -285,15 +266,14 @@ export interface LinhaMensal extends TotaisDaTabela {
 function totais(orcamentos: readonly OrcamentoDatado[], jobs: readonly JobDatado[]): TotaisDaTabela {
   const orcado = somarOrcado(orcamentos)
   const aprovado = somarAprovado(jobs)
-  const aprovadoEmReais = somarAprovado(jobs.filter((j) => j.moeda === 'BRL')).centavos
   let margem = 0
   let valorComMargem = 0
   let semMargem = 0
   for (const j of jobs) {
-    if (j.margemEmReais === null || j.valorEmReais === null) semMargem++
+    if (j.margem === null) semMargem++
     else {
-      margem += j.margemEmReais
-      valorComMargem += j.valorEmReais
+      margem += j.margem
+      valorComMargem += j.valor
     }
   }
   return {
@@ -301,7 +281,7 @@ function totais(orcamentos: readonly OrcamentoDatado[], jobs: readonly JobDatado
     aprovacoes: {
       ...aprovado,
       pctQuantidade: percentual(aprovado.quantidade, orcado.quantidade),
-      pctValor: percentual(aprovadoEmReais, orcado.valor.centavos),
+      pctValor: percentual(aprovado.centavos, orcado.centavos),
     },
     margem: { centavos: margem, pct: percentual(margem, valorComMargem), semMargem },
   }

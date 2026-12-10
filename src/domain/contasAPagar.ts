@@ -3,16 +3,16 @@
  *
  * Regras: gestao/tarefas/T-89.md (R1 a R10, D3); docs/07 "Custos e fornecedores"; protótipo `aPagar` e `vForn`.
  * O custo de cada parte, intérprete ou destino vem pronto de `custos.ts` (T-85); aqui ele só é separado, agrupado
- * e somado. Moedas nunca se somam entre si (docs/12 §5 bug 2). A garantia é o banco (T-89, parte B).
+ * e somado. Tudo em reais (T-140): sem cotação do dia, sem valor em reais à parte e sem moedas misturadas (docs/12 §5
+ * bug 2). A garantia é o banco (T-89, parte B).
  */
 
-import { type LancamentoEmMoeda, lerCotacao, paraReais, somarEmReais } from './cambio'
 import { type Custo, situacaoDoCusto } from './custos'
 import { type Calendario, type DataISO, dataEhValida, validarData } from './diasUteis'
-import { type Centavos, type Dezmilesimos, dividirArredondando, type Moeda, somarValores, type Valor } from './dinheiro'
+import { type Centavos, dividirArredondando, somarValores, type Valor } from './dinheiro'
 import type { Perfil } from './equipe'
 import { type Estornavel, somenteEmVigor } from './estorno'
-import { type SomasPorMoeda, somarPorMoeda } from './financeiro'
+import { somaEmReais } from './financeiro'
 import { type PagamentoFornecedor, vencimentoFornecedor } from './pagamentoFornecedor'
 
 export const PERFIS_DO_A_PAGAR: readonly Perfil[] = ['coordenacao', 'financeiro']
@@ -84,43 +84,42 @@ export function previstosEmProducao(origens: readonly OrigemAPagar[]): Valor[] {
 export interface GrupoAPagar<I extends ItemAPagar = ItemAPagar> {
   fornecedorId: string
   vencimento: DataISO
-  moeda: Moeda
   itens: I[]
   total: Valor
 }
 
-/** R3. Um grupo por fornecedor, vencimento e moeda, do vencimento mais antigo para o mais novo. */
+/** R3. Um grupo por fornecedor e vencimento, do vencimento mais antigo para o mais novo. */
 export function agruparAPagar<I extends ItemAPagar>(itens: readonly I[]): GrupoAPagar<I>[] {
   const porChave = new Map<string, I[]>()
   for (const item of itens) {
-    const chave = `${item.fornecedorId}|${item.vencimento}|${item.valor.moeda}`
+    const chave = `${item.fornecedorId}|${item.vencimento}`
     const grupo = porChave.get(chave)
     if (grupo) grupo.push(item)
     else porChave.set(chave, [item])
   }
   return [...porChave.values()]
     .map((doGrupo): GrupoAPagar<I> => {
-      const [{ fornecedorId, vencimento, valor }] = doGrupo
+      const [{ fornecedorId, vencimento }] = doGrupo
       const total = somarValores(
         doGrupo.map((i) => i.valor),
-        valor.moeda,
+        'BRL',
       )
-      return { fornecedorId, vencimento, moeda: valor.moeda, itens: doGrupo, total }
+      return { fornecedorId, vencimento, itens: doGrupo, total }
     })
     .sort((a, b) => a.vencimento.localeCompare(b.vencimento))
 }
 
 export interface IndicadoresAPagar {
   /** "A pagar (concluído)". */
-  aPagar: SomasPorMoeda
+  aPagar: Centavos
   /** Vencimento anterior a hoje (o que vence hoje ainda não venceu). */
-  vencido: SomasPorMoeda
+  vencido: Centavos
   temVencido: boolean
   /** "Previsto (em produção)". */
-  previsto: SomasPorMoeda
+  previsto: Centavos
 }
 
-/** R5. Os três indicadores, somados por moeda. */
+/** R5. Os três indicadores, somados em reais. */
 export function indicadoresAPagar(
   itens: readonly Pick<ItemAPagar, 'valor' | 'vencimento'>[],
   previstos: readonly Valor[],
@@ -129,10 +128,10 @@ export function indicadoresAPagar(
   validarData(hoje)
   const vencidos = itens.filter((i) => i.vencimento < hoje)
   return {
-    aPagar: somarPorMoeda(itens.map((i) => i.valor)),
-    vencido: somarPorMoeda(vencidos.map((i) => i.valor)),
+    aPagar: somaEmReais(itens.map((i) => i.valor)),
+    vencido: somaEmReais(vencidos.map((i) => i.valor)),
     temVencido: vencidos.length > 0,
-    previsto: somarPorMoeda(previstos),
+    previsto: somaEmReais(previstos),
   }
 }
 
@@ -142,39 +141,13 @@ export function textoSemValorCalculado(quantos: number): string {
 }
 
 export const MSG_DATA_DO_PAGAMENTO = 'Informe a data do pagamento.'
-export const MSG_REAIS_SEM_COTACAO = 'Pagamento em reais não tem cotação.'
 
-export type LeituraBaixaFornecedor =
-  | { ok: true; data: DataISO; cotacao: Dezmilesimos | null; valorBrl: Centavos | null }
-  | { ok: false; mensagens: string[] }
+export type LeituraBaixaFornecedor = { ok: true; data: DataISO } | { ok: false; mensagens: string[] }
 
-/**
- * R6. Confere a janela "Pagamento a <fornecedor>". Em reais não há cotação nem valor em reais à parte; em outra
- * moeda a cotação do dia é obrigatória e o valor em reais sai dela (D1, provisório: pergunta 11).
- */
-export function validarBaixaFornecedor({
-  data,
-  total,
-  cotacaoTexto,
-}: {
-  data: string
-  total: Valor
-  cotacaoTexto: string
-}): LeituraBaixaFornecedor {
-  const mensagens: string[] = []
-  if (!dataEhValida(data)) mensagens.push(MSG_DATA_DO_PAGAMENTO)
-
-  let cotacao: Dezmilesimos | null = null
-  if (total.moeda === 'BRL') {
-    if (cotacaoTexto.trim() !== '') mensagens.push(MSG_REAIS_SEM_COTACAO)
-  } else {
-    const leitura = lerCotacao(cotacaoTexto)
-    if (leitura.ok) cotacao = leitura.cotacao
-    else mensagens.push(leitura.mensagem)
-  }
-
-  if (mensagens.length > 0) return { ok: false, mensagens }
-  return { ok: true, data, cotacao, valorBrl: cotacao === null ? null : paraReais(total, cotacao) }
+/** R6. Confere a janela "Pagamento a <fornecedor>": só a data (sem cotação do dia nem valor em reais, T-140). */
+export function validarBaixaFornecedor({ data }: { data: string }): LeituraBaixaFornecedor {
+  if (!dataEhValida(data)) return { ok: false, mensagens: [MSG_DATA_DO_PAGAMENTO] }
+  return { ok: true, data }
 }
 
 /** Um custo dentro de um pagamento. `estornadoEm` é o do pagamento. */
@@ -194,28 +167,20 @@ export function pagos<P extends CustoPago>(lancamentos: readonly P[], limite = L
     .slice(0, limite)
 }
 
-export interface CustoDoJob {
-  custo: Custo
-  /** Cotação do pagamento em vigor; nulo em reais ou sem pagamento. */
-  cotacaoDoPagamento: Dezmilesimos | null
-}
-
 export interface JobComCustos {
   numero: number
   /** Aprovado ou liberado, sem cancelamento e sem aprovação desfeita. */
   ativo: boolean
   total: Valor
-  /** Recebimentos em vigor (estornado não entra), na moeda do job. */
-  recebimentos: readonly LancamentoEmMoeda[]
-  custos: readonly CustoDoJob[]
+  custos: readonly Custo[]
 }
 
 export type LinhaCustoPorJob<J extends JobComCustos = JobComCustos> = J & {
-  /** Em reais; nulo = ainda não dá para converter. */
-  valorDoJob: Centavos | null
-  /** Em reais, só o que já tem valor; nulo = há custo que ainda não dá para converter. */
-  custoExterno: Centavos | null
-  /** Escala 2 (2500 = 25%); nulo quando falta um dos dois valores ou o job vale zero. */
+  /** Valor do job, em reais. */
+  valorDoJob: Centavos
+  /** Soma dos custos que já têm valor, em reais. */
+  custoExterno: Centavos
+  /** Escala 2 (2500 = 25%); nulo quando o job vale zero. */
   pct: number | null
   /** Quantos custos ainda não têm valor (não estão em `custoExterno`). */
   aInformar: number
@@ -223,32 +188,9 @@ export type LinhaCustoPorJob<J extends JobComCustos = JobComCustos> = J & {
 
 export const LIMITE_DE_JOBS = 200
 
-/**
- * Valor do job em reais. Em outra moeda vale o que entrou em reais, só depois do recebimento inteiro
- * (provisório: pergunta 11, a mesma regra das T-88 e T-90).
- */
-function valorDoJobEmReais({ total, recebimentos }: JobComCustos): Centavos | null {
-  if (total.moeda === 'BRL') return total.centavos
-  const recebido = somarValores(
-    recebimentos.map((r) => ({ centavos: r.valor, moeda: r.moeda })),
-    total.moeda,
-  )
-  if (recebido.centavos < total.centavos) return null
-  const emReais = somarEmReais(recebimentos)
-  return emReais.semValorEmReais > 0 ? null : emReais.total.centavos
-}
-
-function custoExternoEmReais(custos: readonly CustoDoJob[]): Centavos | null {
-  let soma = 0
-  for (const { custo, cotacaoDoPagamento } of custos) {
-    if (custo.tipo !== 'valor') continue
-    const { valor } = custo
-    // Zero é zero em qualquer moeda.
-    if (valor.moeda === 'BRL' || valor.centavos === 0) soma += valor.centavos
-    else if (cotacaoDoPagamento === null) return null
-    else soma += paraReais(valor, cotacaoDoPagamento)
-  }
-  return soma
+/** Soma dos custos que já têm valor (zero é zero); os sem valor ficam de fora. */
+function custoExterno(custos: readonly Custo[]): Centavos {
+  return somaEmReais(custos.flatMap((custo) => (custo.tipo === 'valor' ? [custo.valor] : [])))
 }
 
 /**
@@ -264,13 +206,10 @@ export function custoPorJob<J extends JobComCustos>(
     .sort((a, b) => b.numero - a.numero)
     .slice(0, limite)
     .map((job) => {
-      const valorDoJob = valorDoJobEmReais(job)
-      const custoExterno = custoExternoEmReais(job.custos)
-      const pct =
-        valorDoJob === null || valorDoJob === 0 || custoExterno === null
-          ? null
-          : dividirArredondando(custoExterno * 10_000, valorDoJob)
-      const aInformar = job.custos.filter((c) => c.custo.tipo === 'sem_valor').length
-      return { ...job, valorDoJob, custoExterno, pct, aInformar }
+      const valorDoJob = somaEmReais([job.total])
+      const custo = custoExterno(job.custos)
+      const pct = valorDoJob === 0 ? null : dividirArredondando(custo * 10_000, valorDoJob)
+      const aInformar = job.custos.filter((c) => c.tipo === 'sem_valor').length
+      return { ...job, valorDoJob, custoExterno: custo, pct, aInformar }
     })
 }

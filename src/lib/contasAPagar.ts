@@ -1,7 +1,7 @@
 import type { PostgrestError } from '@supabase/supabase-js'
 import type { CustoPago } from '@/domain/contasAPagar'
 import type { CustoGravado } from '@/domain/custos'
-import { deNumericBanco, ehMoeda, type Moeda, type Valor } from '@/domain/dinheiro'
+import { deNumericBanco, moedaDoBanco, type Valor } from '@/domain/dinheiro'
 import { supabase } from './supabase'
 
 // Leitura e gravação das contas a pagar a fornecedores (T-89, parte B). Só coordenação e financeiro leem estas
@@ -36,8 +36,8 @@ function emLotes<T>(itens: readonly T[]): T[][] {
 
 function valorDe(centavos: string | number, moeda: string): Valor {
   const c = deNumericBanco(centavos, 2)
-  if (c === null || !ehMoeda(moeda)) throw new Error('Valor do custo ilegível.')
-  return { centavos: c, moeda: moeda as Moeda }
+  if (c === null) throw new Error('Valor do custo ilegível.')
+  return { centavos: c, moeda: moedaDoBanco(moeda) }
 }
 
 // ---------------------------------------------------------------------------

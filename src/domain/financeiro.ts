@@ -1,13 +1,12 @@
 // Regras do financeiro do cliente (T-49; docs/07, docs/14 §8): saldo, situação, Arquivo, vencimento,
-// previsão de recebimento, valores com imposto e margem, somas por moeda.
+// previsão de recebimento, valores com imposto e margem, somas. Tudo em reais (T-140).
 // Tudo puro: datas 'YYYY-MM-DD', "hoje" sempre por parâmetro, valor em centavos junto da moeda.
 // A referência de comportamento é o protótipo (finSt, arqJob, vencDe, recPrev, finCalc, sums); onde a
 // spec (gestao/tarefas/T-49.md) escolheu um padrão provisório, ele está indicado no comentário da função.
 
 import { mesDe, ultimoDiaDoMes } from './calendario'
 import { type Calendario, type DataISO, ehDiaUtil, proximoDiaUtil, somarDias, validarData } from './diasUteis'
-import { aplicarPercentual, type Centavos, MOEDAS, type Moeda, somarValores, type Valor } from './dinheiro'
-import { formatarDinheiro } from './formato'
+import { aplicarPercentual, type Centavos, somarValores, type Valor } from './dinheiro'
 
 export type SituacaoFinanceira = 'Em produção' | 'Aguardando pagamento' | 'A faturar' | 'A receber' | 'Vencido' | 'Pago'
 
@@ -38,7 +37,6 @@ export interface JobFinanceiro {
 
 /**
  * R1. Saldo = total menos pagamentos não estornados, nunca abaixo de zero. Job não ativo tem saldo 0.
- * Pagamento em moeda diferente da do job é erro (não há conversão, docs/12 §5 bug 2).
  * Pagamento acima do total dá saldo 0 (a sobra não vira crédito).
  */
 export function saldoDoJob(job: Pick<JobFinanceiro, 'ativo' | 'total' | 'pagamentos'>): Centavos {
@@ -173,15 +171,15 @@ export interface ValoresDoJob {
   bruto: Valor
   imposto: Valor
   liquido: Valor
-  /** Custos com fornecedor somados por moeda; só as moedas que aparecem nos custos. */
-  custosPorMoeda: Valor[]
-  /** Líquido menos custos; nulo quando algum custo está em outra moeda (sem câmbio, pergunta 5 da T-49). */
-  margem: Valor | null
+  /** Custos com fornecedor, somados. */
+  custos: Valor
+  /** Líquido menos custos. */
+  margem: Valor
 }
 
 /**
  * R6. Bruto = total; imposto = bruto × % (meio centavo para cima); líquido = bruto − imposto;
- * margem = líquido − custos, só quando todos os custos estão na moeda do job.
+ * margem = líquido − custos (tudo em reais).
  */
 export function calcularValoresDoJob(entrada: {
   total: Valor
@@ -192,40 +190,17 @@ export function calcularValoresDoJob(entrada: {
   const moeda = total.moeda
   const imposto = aplicarPercentual(total.centavos, impostoPct)
   const liquido = total.centavos - imposto
-  const custosPorMoeda = MOEDAS.filter((m) => custos.some((c) => c.moeda === m)).map((m) =>
-    somarValores(
-      custos.filter((c) => c.moeda === m),
-      m,
-    ),
-  )
-  const todosNaMoedaDoJob = custos.every((c) => c.moeda === moeda)
-  const totalCustos = somarValores(todosNaMoedaDoJob ? custos : [], moeda).centavos
+  const totalCustos = somarValores(custos, moeda).centavos
   return {
     bruto: { centavos: total.centavos, moeda },
     imposto: { centavos: imposto, moeda },
     liquido: { centavos: liquido, moeda },
-    custosPorMoeda,
-    margem: todosNaMoedaDoJob ? { centavos: liquido - totalCustos, moeda } : null,
+    custos: { centavos: totalCustos, moeda },
+    margem: { centavos: liquido - totalCustos, moeda },
   }
 }
 
-export type SomasPorMoeda = Record<Moeda, Centavos>
-
-/** R7. Soma por moeda: moedas diferentes nunca se misturam. */
-export function somarPorMoeda(valores: readonly Valor[]): SomasPorMoeda {
-  return Object.fromEntries(
-    MOEDAS.map((m) => [
-      m,
-      somarValores(
-        valores.filter((v) => v.moeda === m),
-        m,
-      ).centavos,
-    ]),
-  ) as SomasPorMoeda
-}
-
-/** R7. "R$ 1.000,00 · US$ 50,00": só moedas com valor maior que zero; tudo zero mostra "R$ 0,00". */
-export function formatarSomas(somas: SomasPorMoeda): string {
-  const partes = MOEDAS.filter((m) => somas[m] > 0).map((m) => formatarDinheiro(somas[m], m))
-  return partes.length > 0 ? partes.join(' · ') : formatarDinheiro(0, 'BRL')
+/** R7. Soma em reais de uma lista de valores (cada um já é R$; outra moeda é erro, nunca é somada em silêncio). */
+export function somaEmReais(valores: readonly Valor[]): Centavos {
+  return somarValores(valores, 'BRL').centavos
 }

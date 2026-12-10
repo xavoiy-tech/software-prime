@@ -100,30 +100,28 @@ describe('listas a faturar (R1, R2)', () => {
       ['c1', '2026-12', ['c']],
       ['c2', '2026-11', ['d']],
     ])
-    expect(mensais[0].saldos.BRL).toBe(20000)
+    expect(mensais[0].saldoTotal).toBe(20000)
     expect(porJob.map((j) => j.id)).toEqual(['avulso'])
   })
-  it('mesmo cliente e mês em duas moedas vira uma linha por moeda', () => {
+  it('mesmo cliente e mês: uma linha só, com a soma de todos os jobs (tudo em reais)', () => {
     const { mensais } = listas([
       job('r1', { condicao: mensal }),
-      job('u1', { condicao: mensal, total: usd(5000), documentoFiscal: 'invoice' }),
+      job('u1', { condicao: mensal, total: brl(5000), documentoFiscal: 'invoice' }),
       job('r2', { condicao: mensal }),
     ])
-    expect(mensais.map((g) => g.jobs.map((j) => j.id))).toEqual([['r1', 'r2'], ['u1']])
-    expect(mensais[0].saldos).toEqual({ BRL: 20000, USD: 0, EUR: 0, CAD: 0 })
-    expect(mensais[1].saldos).toEqual({ BRL: 0, USD: 5000, EUR: 0, CAD: 0 })
+    expect(mensais.map((g) => g.jobs.map((j) => j.id))).toEqual([['r1', 'u1', 'r2']])
+    expect(mensais[0].saldoTotal).toBe(25000)
   })
   it('stand by não muda nada', () => {
     const parado = { ...job('parado'), emStandBy: true }
     expect(listas([parado]).porJob.map((j) => j.id)).toEqual(['parado'])
   })
-  it('o indicador soma por moeda, sem misturar', () => {
-    expect(indicadorAFaturar([job('a'), job('b'), job('u', { total: usd(700) })])).toEqual({
-      BRL: 20000,
-      USD: 700,
-      EUR: 0,
-      CAD: 0,
-    })
+  it('o indicador soma em reais', () => {
+    expect(indicadorAFaturar([job('a'), job('b'), job('u', { total: brl(700) })])).toBe(20700)
+    expect(indicadorAFaturar([])).toBe(0)
+  })
+  it('valor fora do real nunca é somado em silêncio', () => {
+    expect(() => indicadorAFaturar([job('u', { total: usd(700) })])).toThrow()
   })
 })
 
@@ -145,7 +143,7 @@ describe('vencimento sugerido (R5)', () => {
 })
 
 describe('validar a emissão (R4, R6)', () => {
-  const um = { clienteId: 'c1', moeda: 'BRL' as const, pendenciaAberta: false, notaEmVigor: false }
+  const um = { clienteId: 'c1', pendenciaAberta: false, notaEmVigor: false }
   const validar = (resto: Partial<EntradaEmissao> = {}) =>
     validarEmissao({ numero: '123', emissao: HOJE, jobs: [um], ...resto })
 
@@ -162,9 +160,8 @@ describe('validar a emissão (R4, R6)', () => {
     expect(validar({ emissao: '' })).toEqual([MSG_EMISSAO.emissao])
     expect(validar({ emissao: '2026-02-31' })).toEqual([MSG_EMISSAO.emissao])
   })
-  it('clientes diferentes e real com dólar não entram juntos', () => {
+  it('clientes diferentes não entram na mesma nota', () => {
     expect(validar({ jobs: [um, { ...um, clienteId: 'c2' }] })).toEqual([MSG_EMISSAO.clientes])
-    expect(validar({ jobs: [um, { ...um, moeda: 'USD' }] })).toEqual([MSG_EMISSAO.moedas])
   })
   it('pendência aberta e job já com nota', () => {
     expect(validar({ jobs: [um, { ...um, pendenciaAberta: true }] })).toEqual([MSG_EMISSAO.pendencia])
@@ -189,10 +186,10 @@ describe('valores da nota (R4)', () => {
       { jobId: 'c', valor: brl(1) },
     ])
   })
-  it('job em dólar sozinho dá invoice em US$', () => {
-    expect(valoresDaNota([{ id: 'u', total: usd(5000) }]).total).toEqual(usd(5000))
+  it('job de cliente do exterior sozinho dá invoice em R$', () => {
+    expect(valoresDaNota([{ id: 'u', total: brl(5000) }]).total).toEqual(brl(5000))
   })
-  it('sem job ou com moedas diferentes é erro', () => {
+  it('sem job, ou com valor fora do real, é erro', () => {
     expect(() => valoresDaNota([])).toThrow()
     expect(() =>
       valoresDaNota([

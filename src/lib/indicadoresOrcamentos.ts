@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
 import { hoje } from '@/domain/diasUteis'
-import { deNumericBanco, ehMoeda } from '@/domain/dinheiro'
+import { deNumericBanco, moedaDoBanco } from '@/domain/dinheiro'
 import { situacaoDoStandBy } from '@/domain/job/standby'
 import type { LinhaOrcamento } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
@@ -90,7 +90,7 @@ export function useJobsParaIndicadores() {
             id: j.id,
             numero: j.numero,
             orcamentoNumero: null,
-            moeda: ehMoeda(j.moeda) ? j.moeda : 'BRL',
+            moeda: j.moeda === null ? 'BRL' : moedaDoBanco(j.moeda),
             total: deNumericBanco(j.valor, 2) ?? 0,
             aprovadoEm: j.aprovado_em,
             aprovacaoDesfeita: j.aprovacao_desfeita_em !== null,

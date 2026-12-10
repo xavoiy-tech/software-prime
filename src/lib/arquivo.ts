@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { EntradaJobDoArquivo } from '@/domain/arquivo'
 import type { DataISO } from '@/domain/diasUteis'
 import { deNumericBanco, ehMoeda } from '@/domain/dinheiro'
-import { valoresDosRecebimentos } from '@/domain/financeiro-leitura'
+import { pagamentosDoJob } from '@/domain/financeiro-leitura'
 import { deLinhas, itemDoDominio, type LinhaOrcamento } from '@/domain/orcamento/gravacao'
 import { type FinanceiroDoJob, lerFinanceiroDosJobs } from './financeiro'
 import type { OrcamentoDaConsulta } from './listaOrcamentos'
@@ -99,7 +99,7 @@ function converter(l: LinhaDoJob, financeiro: FinanceiroDoJob): JobLidoDoArquivo
     clientePessoaFisica: l.cliente_tipo === 'pf',
     houveStandBy: l.standby_periodos.length > 0,
     // Recebimentos em vigor do job (não da nota) e a nota em vigor (T-87 R9).
-    recebimentos: valoresDosRecebimentos(financeiro.recebimentos),
+    recebimentos: pagamentosDoJob(financeiro.recebimentos),
     nota: financeiro.nota ? { vencimento: financeiro.nota.vencimento as DataISO | null } : null,
   }
 }

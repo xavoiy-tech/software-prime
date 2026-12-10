@@ -87,7 +87,7 @@ describe('agruparNotaMensal', () => {
   it('agrupa por cliente e mês da liberação, soma o saldo e deixa os demais "por job"', () => {
     const { mensais, porJob } = agruparNotaMensal([
       j('1', 'A', 'mensal', '2026-11-03', brl(1000)),
-      j('2', 'A', 'mensal', '2026-11-28', usd(500)),
+      j('2', 'A', 'mensal', '2026-11-28', brl(500)),
       j('3', 'A', 'mensal', '2026-12-02'),
       j('4', 'B', 'mensal', '2026-11-10'),
       j('5', 'A', 'mensal', null),
@@ -99,7 +99,7 @@ describe('agruparNotaMensal', () => {
       ['B', '2026-11', ['4']],
       ['A', null, ['5']],
     ])
-    expect(mensais[0].saldos).toEqual({ BRL: 1000, USD: 500, EUR: 0, CAD: 0 })
+    expect(mensais[0].saldoTotal).toBe(1500)
     expect(porJob.map((x) => x.id)).toEqual(['6'])
   })
 })
@@ -126,14 +126,10 @@ describe('agruparAReceber', () => {
       j('4', 'B', 'NF-1', '2026-12-30'),
     ])
     expect(grupos.map((g) => g.jobs.map((x) => x.id))).toEqual([['2'], ['4'], ['1', '3']])
-    expect(grupos[2].saldos).toEqual({ BRL: 1250, USD: 0, EUR: 0, CAD: 0 })
+    expect(grupos[2].saldoTotal).toBe(1250)
   })
-  it('saldos em euro e dólar canadense não entram nos reais', () => {
-    const [grupo] = agruparAReceber([
-      j('1', 'A', 'NF-1', '2027-01-10', { centavos: 700, moeda: 'EUR' }),
-      j('2', 'A', 'NF-1', '2027-01-10', { centavos: 900, moeda: 'CAD' }),
-    ])
-    expect(grupo.saldos).toEqual({ BRL: 0, USD: 0, EUR: 700, CAD: 900 })
+  it('saldo fora do real nunca é somado em silêncio', () => {
+    expect(() => agruparAReceber([j('1', 'A', 'NF-1', '2027-01-10', usd(700))])).toThrow()
   })
   it('grupo sem vencimento vem primeiro', () => {
     const grupos = agruparAReceber([j('1', 'A', 'NF-1', '2026-12-20'), j('2', 'B', null, null)])
@@ -161,10 +157,7 @@ describe('rótulo, pendência e forma de pagamento', () => {
     )
     expect(rotuloCurtoPendencia('dados')).toBe('Aguardando dados do cliente')
   })
-  it('forma de pagamento padrão por moeda', () => {
-    expect(formaPagamentoPadrao('BRL')).toBe('Transferência/Pix')
-    expect(formaPagamentoPadrao('USD')).toBe('Wire/Swift')
-    expect(formaPagamentoPadrao('EUR')).toBe('Wire/Swift')
-    expect(formaPagamentoPadrao('CAD')).toBe('Wire/Swift')
+  it('forma de pagamento padrão: sempre Transferência/Pix (tudo em reais)', () => {
+    expect(formaPagamentoPadrao()).toBe('Transferência/Pix')
   })
 })
