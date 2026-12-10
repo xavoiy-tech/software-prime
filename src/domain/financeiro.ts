@@ -7,17 +7,47 @@
 import { mesDe, ultimoDiaDoMes } from './calendario'
 import { type Calendario, type DataISO, ehDiaUtil, proximoDiaUtil, somarDias, validarData } from './diasUteis'
 import { aplicarPercentual, type Centavos, somarValores, type Valor } from './dinheiro'
+// Ciclo de importação intencional: parcelas.ts usa `vencimentoCliente` daqui. Os dois lados só usam o outro dentro de
+// funções (nada no carregamento do módulo), então a ordem de carga não importa.
+import {
+  type BaseVencimento,
+  baseDoVencimento,
+  dataBaseDoVencimento,
+  distribuirPagamentos,
+  type NotaDaParcela,
+  type Parcela,
+  type ParcelaPaga,
+  parcelasEfetivas,
+  parcelasSemNota,
+  type RegraDoVencimento,
+  resumoDasParcelas,
+  vencimentoSugeridoDaParcela,
+} from './parcelas'
 
 export type SituacaoFinanceira = 'Em produção' | 'Aguardando pagamento' | 'A faturar' | 'A receber' | 'Vencido' | 'Pago'
 
 /**
- * Condição de cobrança do cliente (docs/14: `condicao_modo`, `condicao_dias`, `fora_o_mes`).
- * "30/60 dias" entra como um vencimento só, em 30 dias (padrão provisório, pergunta 4 da T-49).
+ * Condição de cobrança do cliente (docs/14: `condicao_modo`, `condicao_dias`, `fora_o_mes`, `parcelas_dias`).
+ * "30/60" e "30/60/90" trazem os prazos de cada parcela em `parcelasDias` (T-83 B3): viram 2 ou 3 parcelas
+ * (`parcelasDoJob`), não mais um vencimento só em 30 dias.
  */
 export interface CondicaoCobranca {
   modo: 'antecipado' | 'nota' | 'mensal'
+  /** Dias da condição (parcela única; nas condições em parcelas, o da 1ª). */
   dias: number | null
   foraOMes: boolean
+  /** Prazos de cada parcela (`condicoes_pagamento.parcelas_dias`): "30/60" = [30, 60]; nulo ou ausente = uma só. */
+  parcelasDias?: readonly number[] | null
+}
+
+/** Nota ou invoice em vigor do job, com a parcela que ela cobre (T-83 B3). */
+export interface NotaEmVigor {
+  id: string
+  /** Nulo = nota única (cobre o job inteiro, todas as parcelas). */
+  parcelaNumero: number | null
+  emissao: DataISO
+  /** Vencimento gravado na nota; nulo = sem. */
+  vencimento: DataISO | null
 }
 
 /** Tudo o que as regras de situação precisam saber do job. `pagamentos` traz só os não estornados. */
@@ -31,8 +61,17 @@ export interface JobFinanceiro {
   clientePessoaFisica: boolean
   /** Data em que o job foi liberado ao cliente; nulo = ainda não liberado. */
   liberadoEm: DataISO | null
-  /** Nota ou invoice já emitida (o vencimento mora na nota, docs/14 §8). */
+  /** Nota ou invoice em vigor mais recente (o vencimento mora na nota, docs/14 §8). */
   nota: { vencimento: DataISO | null } | null
+  /**
+   * Todas as notas em vigor do job, com a parcela de cada uma (T-83 B3). Ausente = só a `nota`, como nota única
+   * (o comportamento de antes das parcelas).
+   */
+  notas?: readonly NotaEmVigor[]
+  /** Parcelas gravadas no job (`job_parcelas` vigentes); nulo, vazio ou ausente = as da condição (P-05). */
+  parcelas?: readonly Parcela[] | null
+  /** De onde conta o vencimento, já resolvido (`baseDoVencimento`: job, senão cliente); ausente = o padrão (P-01). */
+  baseVencimento?: BaseVencimento
 }
 
 /**
@@ -68,17 +107,138 @@ export function vencimentoCliente(
   return emDiaUtil(corrido, cal)
 }
 
+// ---------------------------------------------------------------------------
+// Parcelas e base do vencimento (T-83 B3; as regras provisórias moram em parcelas.ts)
+
+/** Cliente pessoa física ou documento fiscal "sem emissão": não recebe nota e conta da liberação (P-04). */
+export function semEmissaoDeNota(job: Pick<JobFinanceiro, 'clientePessoaFisica' | 'documentoFiscal'>): boolean {
+  return job.clientePessoaFisica || job.documentoFiscal === 'sem'
+}
+
 /**
- * Vencimento que vale para o job: o da nota, quando há nota; sem nota, só cliente pessoa física
- * ou "sem emissão" têm vencimento (R4 sobre a liberação); os demais ainda não têm.
- * O vencimento da nota é digitável: caindo em dia não útil, vale o próximo dia útil.
+ * Parcelas que valem para o job: as gravadas no job; sem elas, as da condição ("30/60" = 2, "30/60/90" = 3, valores
+ * iguais com o centavo a mais na última, P-05); senão parcela única com o valor do job. Valor zero: nenhuma (P-43).
+ */
+export function parcelasDoJob(job: JobFinanceiro): Parcela[] {
+  return parcelasEfetivas(job.parcelas ?? null, job.total.centavos, {
+    modo: job.condicao.modo,
+    dias: job.condicao.dias,
+    parcelasDias: job.condicao.parcelasDias ?? null,
+    clientePessoaFisica: job.clientePessoaFisica,
+  })
+}
+
+/** Nota como as regras de vencimento a leem; `emissao` nula só quando o job veio sem a lista `notas`. */
+export interface NotaParaVencimento extends NotaDaParcela {
+  emissao: DataISO | null
+  vencimento: DataISO | null
+}
+
+/** As notas em vigor do job; sem a lista `notas`, a `nota` como nota única (sem `id` nem emissão). */
+export function notasEmVigorDoJob(job: JobFinanceiro): readonly (NotaParaVencimento & { id: string | null })[] {
+  if (job.notas) return job.notas
+  return job.nota ? [{ id: null, parcelaNumero: null, emissao: null, vencimento: job.nota.vencimento }] : []
+}
+
+/** Condição do job e base que vale (`baseDoVencimento`; ausente no job = padrão P-01). */
+export function regraDoVencimento(job: Pick<JobFinanceiro, 'condicao' | 'baseVencimento'>): RegraDoVencimento {
+  return {
+    modo: job.condicao.modo,
+    foraOMes: job.condicao.foraOMes,
+    base: baseDoVencimento(job.baseVencimento ?? null, null),
+  }
+}
+
+/**
+ * Vencimento de cada parcela, na mesma posição de `parcelas` (regra única para as listas e a janela do job):
+ * - nota da própria parcela com vencimento gravado: o gravado, em dia útil;
+ * - parcela única com nota única de vencimento gravado: o gravado, em dia útil (como antes das parcelas);
+ * - senão data-base + dias da parcela (`vencimentoDaParcela`), nunca antes da emissão da nota (P-44). Base "entrega"
+ *   = liberação; base "nota" = emissão da nota que cobre a parcela (P-45); pessoa física e "sem emissão", sempre a
+ *   liberação (P-04). Nota única com 2 ou mais parcelas: cada uma calculada (P-10). Sem a data-base: nulo.
+ * Stand by não muda as datas.
+ */
+export function vencimentosDasParcelas({
+  parcelas,
+  regra,
+  liberadoEm,
+  semEmissao,
+  notas,
+  cal,
+}: {
+  parcelas: readonly Parcela[]
+  regra: RegraDoVencimento
+  liberadoEm: DataISO | null
+  semEmissao: boolean
+  notas: readonly NotaParaVencimento[]
+  cal: Calendario
+}): (DataISO | null)[] {
+  const unica = notas.find((n) => n.parcelaNumero === null) ?? null
+  return parcelas.map((p): DataISO | null => {
+    const propria = notas.find((n) => n.parcelaNumero === p.numero) ?? null
+    if (propria?.vencimento) return emDiaUtil(propria.vencimento, cal)
+    if (parcelas.length === 1 && propria === null && unica?.vencimento) return emDiaUtil(unica.vencimento, cal)
+    const emissao = (propria ?? unica)?.emissao ?? null
+    const dataBase = dataBaseDoVencimento({ base: regra.base, liberadoEm, emissaoNota: emissao, semEmissao })
+    return vencimentoSugeridoDaParcela(dataBase, p.dias, regra, emissao, cal)
+  })
+}
+
+/** Parcela do job com o que já foi pago dela (abatido na ordem, P-12) e o vencimento. */
+export interface ParcelaDoJob extends ParcelaPaga {
+  vencimento: DataISO | null
+}
+
+/** Total recebido em vigor, em centavos (os pagamentos já vêm sem os estornados). */
+function recebido(job: Pick<JobFinanceiro, 'pagamentos' | 'total'>): Centavos {
+  return somarValores(job.pagamentos, job.total.moeda).centavos
+}
+
+/** Vencimento do job de parcela única: a regra de antes das parcelas (`vencimentoDoJob`). */
+function vencimentoDaParcelaUnica(job: JobFinanceiro, cal: Calendario): DataISO | null {
+  if (job.nota) return job.nota.vencimento ? emDiaUtil(job.nota.vencimento, cal) : null
+  if (semEmissaoDeNota(job)) return vencimentoCliente(job.liberadoEm, job.condicao, cal)
+  return null
+}
+
+/**
+ * As parcelas do job com pago, saldo e vencimento, na ordem. Parcela única: o vencimento do job como antes das parcelas
+ * (o da nota; sem nota, só pessoa física e "sem emissão", da liberação). Duas ou mais: `vencimentosDasParcelas`.
+ */
+export function parcelasComVencimento(job: JobFinanceiro, cal: Calendario): ParcelaDoJob[] {
+  const parcelas = parcelasDoJob(job)
+  const pagas = distribuirPagamentos(parcelas, recebido(job))
+  const vencimentos =
+    parcelas.length < 2
+      ? parcelas.map(() => vencimentoDaParcelaUnica(job, cal))
+      : vencimentosDasParcelas({
+          parcelas,
+          regra: regraDoVencimento(job),
+          liberadoEm: job.liberadoEm,
+          semEmissao: semEmissaoDeNota(job),
+          notas: notasEmVigorDoJob(job),
+          cal,
+        })
+  return pagas.map((p, i) => ({ ...p, vencimento: vencimentos[i] }))
+}
+
+/**
+ * Vencimento que vale para o job.
+ * - Parcela única (e job sem cobrança): o da nota, quando há nota; sem nota, só cliente pessoa física ou "sem emissão"
+ *   têm vencimento (R4 sobre a liberação); os demais ainda não têm. O vencimento da nota é digitável: caindo em dia
+ *   não útil, vale o próximo dia útil.
+ * - Duas ou mais parcelas: o da próxima parcela em aberto (P-12); tudo pago, o da última.
  */
 export function vencimentoDoJob(job: JobFinanceiro, cal: Calendario): DataISO | null {
-  if (job.nota) return job.nota.vencimento ? emDiaUtil(job.nota.vencimento, cal) : null
-  if (job.clientePessoaFisica || job.documentoFiscal === 'sem') {
-    return vencimentoCliente(job.liberadoEm, job.condicao, cal)
-  }
-  return null
+  if (job.total.centavos <= 0) return vencimentoDaParcelaUnica(job, cal)
+  const parcelas = parcelasComVencimento(job, cal)
+  if (parcelas.length < 2) return vencimentoDaParcelaUnica(job, cal)
+  return (parcelas.find((p) => p.saldo > 0) ?? parcelas[parcelas.length - 1]).vencimento
+}
+
+/** Parcelas que ainda pedem nota (P-11): nota única em vigor cobre todas; senão as sem nota própria. */
+export function parcelasDoJobSemNota(job: JobFinanceiro): Parcela[] {
+  return parcelasSemNota(parcelasDoJob(job), notasEmVigorDoJob(job))
 }
 
 function vencidoOuAReceber(vencimento: DataISO | null, hoje: DataISO): SituacaoFinanceira {
@@ -87,29 +247,40 @@ function vencidoOuAReceber(vencimento: DataISO | null, hoje: DataISO): SituacaoF
 
 /**
  * R2. Situação financeira, na ordem em que a primeira regra que servir vale:
- * 1) job não ativo ou total zero → null;
- * 2) PJ com nota ou invoice e sem nota em vigor → A faturar, mesmo pago por inteiro (T-86 R1 e R7): no antecipado,
- *    a partir do primeiro recebimento (docs/12 §5 bug 21); nos demais, a partir da liberação. Assim a nota paga e
- *    depois estornada volta a ser pedida;
+ * 1) job não ativo ou total zero → null (P-43);
+ * 2) PJ com nota ou invoice e alguma parcela sem nota em vigor → A faturar, mesmo pago por inteiro (T-86 R1 e R7;
+ *    Provisório P-11 e P-17): no antecipado, a partir do primeiro recebimento (docs/12 §5 bug 21); nos demais, a
+ *    partir da liberação. Assim a nota paga e depois estornada volta a ser pedida, e o job em "30/60" com a nota só
+ *    da 1ª parcela continua em A faturar;
  * 3) saldo zero → Pago; 4) antecipado → Aguardando pagamento;
  * 5) sem nota em vigor: Em produção (não liberado) ou, para pessoa física e "sem emissão", Vencido/A receber;
- * 6) com nota → Vencido ou A receber.
- * Stand by não entra na conta (padrão provisório, pergunta 6 da T-49).
+ * 6) com nota → Vencido ou A receber. Com duas ou mais parcelas, Vencido quando alguma parcela vencida ainda tem
+ *    saldo (o pago abate na ordem; Provisório P-12); parcela única, pelo vencimento do job, como antes.
+ * Stand by não entra na conta (padrão provisório, pergunta 6 da T-49; P-28).
  */
 export function situacaoFinanceira(job: JobFinanceiro, hoje: DataISO, cal: Calendario): SituacaoFinanceira | null {
   validarData(hoje)
   if (!job.ativo || job.total.centavos === 0) return null
   const saldo = saldoDoJob(job)
   const antecipado = job.condicao.modo === 'antecipado'
-  const semEmissao = job.clientePessoaFisica || job.documentoFiscal === 'sem'
+  const semEmissao = semEmissaoDeNota(job)
   const liberado = job.liberadoEm !== null
   const pedeNota = antecipado ? job.pagamentos.length > 0 : liberado
-  if (!semEmissao && job.nota === null && pedeNota) return 'A faturar'
+  const semNota = notasEmVigorDoJob(job).length === 0
+  if (!semEmissao && pedeNota && parcelasDoJobSemNota(job).length > 0) return 'A faturar'
   if (saldo === 0) return 'Pago'
   if (antecipado) return 'Aguardando pagamento'
-  if (job.nota === null && !liberado) return 'Em produção'
-  // Aqui só chega job com nota, ou liberado de pessoa física ou "sem emissão".
-  return vencidoOuAReceber(vencimentoDoJob(job, cal), hoje)
+  if (semNota && !liberado) return 'Em produção'
+  // Aqui só chega job com nota (de todas as parcelas), ou liberado de pessoa física ou "sem emissão".
+  const parcelas = parcelasComVencimento(job, cal)
+  if (parcelas.length < 2) return vencidoOuAReceber(vencimentoDoJob(job, cal), hoje)
+  const resumo = resumoDasParcelas({
+    parcelas,
+    vencimentos: parcelas.map((p) => p.vencimento),
+    pagoCentavos: recebido(job),
+    hoje,
+  })
+  return resumo.temVencida ? 'Vencido' : 'A receber'
 }
 
 /**
@@ -137,14 +308,17 @@ export interface EntradaPrevisao {
   vencimentoNota: DataISO | null
   condicao: CondicaoCobranca
   aprovadoEm: DataISO | null
+  /** Dia da liberação ao cliente; nulo = ainda não liberado. */
+  liberadoEm: DataISO | null
   /** Prazo do job; sem prazo, a base é hoje. */
   prazo: DataISO | null
 }
 
 /**
  * R5. Previsão de recebimento, nesta ordem: a informada à mão; o vencimento da nota; antecipado = data da
- * aprovação; senão base = prazo (ou hoje) e, no modo mensal, fim do mês da base + dias (padrão 30), nos
- * demais, R4 sobre a base. Valor de dias 0 ou vazio no mensal vale 30 (pergunta 7 da T-49).
+ * aprovação; senão base = liberação (job liberado), ou o prazo (não liberado), ou hoje (sem prazo), e, no modo
+ * mensal, fim do mês da base + dias (padrão 30), nos demais, R4 sobre a base. Valor de dias 0 ou vazio no mensal
+ * vale 30 (pergunta 7 da T-49). Provisório P-34: liberado conta da liberação; não liberado, do prazo.
  */
 export function previsaoRecebimento(entrada: EntradaPrevisao, hoje: DataISO, cal: Calendario): DataISO | null {
   validarData(hoje)
@@ -152,7 +326,7 @@ export function previsaoRecebimento(entrada: EntradaPrevisao, hoje: DataISO, cal
   if (entrada.vencimentoNota) return emDiaUtil(entrada.vencimentoNota, cal)
   const { condicao } = entrada
   if (condicao.modo === 'antecipado') return entrada.aprovadoEm
-  const base = entrada.prazo || hoje
+  const base = entrada.liberadoEm || entrada.prazo || hoje
   if (condicao.modo === 'mensal') return vencimentoCliente(base, { dias: condicao.dias, foraOMes: true }, cal)
   return vencimentoCliente(base, { dias: condicao.dias, foraOMes: condicao.foraOMes }, cal)
 }

@@ -12,9 +12,13 @@ import {
   rotuloDoBotaoEmitir,
   tituloDaEmissao,
   validarEmissao,
+  valorAFaturar,
+  valorDaNotaDoJob,
   valoresDaNota,
   vencimentoSugerido,
 } from './faturamento'
+import type { NotaEmVigor } from './financeiro'
+import type { Parcela } from './parcelas'
 
 const HOJE = '2026-12-10'
 const cal = criarCalendario()
@@ -40,6 +44,22 @@ function job(id: string, extra: Partial<JobParaFaturar> = {}): JobParaFaturar {
 
 const mensal = { modo: 'mensal' as const, dias: 15, foraOMes: false }
 const antecipado = { modo: 'antecipado' as const, dias: null, foraOMes: false }
+const d3060 = { modo: 'nota' as const, dias: 30, foraOMes: false, parcelasDias: [30, 60] }
+const d306090 = { modo: 'nota' as const, dias: 30, foraOMes: false, parcelasDias: [30, 60, 90] }
+const notaDaParcela = (id: string, parcelaNumero: number | null): NotaEmVigor => ({
+  id,
+  parcelaNumero,
+  emissao: '2026-12-08',
+  vencimento: null,
+})
+/** Job "30/60" de R$ 3.000,00 (duas parcelas de R$ 1.500,00) com as notas dadas. */
+const emParcelas = (id: string, notas: NotaEmVigor[] = []) =>
+  job(id, {
+    total: brl(300000),
+    condicao: d3060,
+    notas,
+    nota: notas.length > 0 ? { vencimento: null } : null,
+  })
 
 describe('quem emite, registra pendência e estorna (R7)', () => {
   it('coordenação, comercial e financeiro emitem e cuidam da pendência', () => {
@@ -116,6 +136,44 @@ describe('listas a faturar (R1, R2)', () => {
     const parado = { ...job('parado'), emStandBy: true }
     expect(listas([parado]).porJob.map((j) => j.id)).toEqual(['parado'])
   })
+  it('"30/60" liberado sem nota: duas parcelas, valor cheio, nota única ou por parcela (P-09, P-16)', () => {
+    const [j] = listas([emParcelas('p')]).porJob
+    expect(j.saldo).toEqual(brl(300000))
+    expect(j.parcelas.map((p) => [p.numero, p.dias, p.valor])).toEqual([
+      [1, 30, 150000],
+      [2, 60, 150000],
+    ])
+    expect(j.parcelasSemNota.map((p) => p.numero)).toEqual([1, 2])
+    expect(j.modos).toEqual(['unica', 'parcela'])
+  })
+  it('com a nota só da 1ª parcela continua na lista, com o valor da 2ª e só "por parcela" (P-11)', () => {
+    const [j] = listas([emParcelas('p', [notaDaParcela('n1', 1)])]).porJob
+    expect(j.saldo).toEqual(brl(150000))
+    expect(j.parcelasSemNota.map((p) => p.numero)).toEqual([2])
+    expect(j.modos).toEqual(['parcela'])
+  })
+  it('com a nota das duas parcelas, ou com a nota única, sai da lista', () => {
+    const notas = [notaDaParcela('n1', 1), notaDaParcela('n2', 2)]
+    expect(listas([emParcelas('p', notas), emParcelas('u', [notaDaParcela('n', null)])]).porJob).toEqual([])
+  })
+  it('parcelas gravadas no job valem no lugar das da condição', () => {
+    const parcelas: Parcela[] = [
+      { numero: 1, dias: 30, valor: 100000 },
+      { numero: 2, dias: 45, valor: 200000 },
+    ]
+    const [j] = listas([{ ...emParcelas('p', [notaDaParcela('n1', 1)]), parcelas }]).porJob
+    expect(j.saldo).toEqual(brl(200000))
+    expect(j.parcelasSemNota).toEqual([{ numero: 2, dias: 45, valor: 200000 }])
+  })
+  it('o indicador soma o que falta faturar de cada job', () => {
+    expect(indicadorAFaturar([emParcelas('a'), emParcelas('b', [notaDaParcela('n1', 1)])])).toBe(450000)
+    expect(valorAFaturar(emParcelas('c', [notaDaParcela('n', null)]))).toEqual(brl(0))
+  })
+  it('valor da nota: nota única = valor do job; nota de parcela = valor da parcela', () => {
+    expect(valorDaNotaDoJob(emParcelas('p'), null)).toEqual(brl(300000))
+    expect(valorDaNotaDoJob(job('t', { total: brl(100000), condicao: d306090 }), 3)).toEqual(brl(33334))
+    expect(() => valorDaNotaDoJob(emParcelas('p'), 3)).toThrow()
+  })
   it('o indicador soma em reais', () => {
     expect(indicadorAFaturar([job('a'), job('b'), job('u', { total: brl(700) })])).toBe(20700)
     expect(indicadorAFaturar([])).toBe(0)
@@ -125,20 +183,48 @@ describe('listas a faturar (R1, R2)', () => {
   })
 })
 
-describe('vencimento sugerido (R5)', () => {
-  const trinta = { modo: 'nota' as const, dias: 30, foraOMes: false }
+describe('vencimento sugerido (R5; T-83 B3)', () => {
+  const sugerido = (j: JobParaFaturar, emissao: string | null, parcela: number | null = null) =>
+    vencimentoSugerido(j, emissao, cal, parcela)
 
-  it('conta da emissão e passa o fim de semana para a segunda', () => {
-    expect(vencimentoSugerido('2026-12-10', trinta, cal)).toBe('2027-01-11')
+  it('sem nada marcado conta da entrega (liberação 07/12 + 30 = 06/01/2027), não da emissão (P-01)', () => {
+    expect(sugerido(job('j'), '2026-12-10')).toBe('2027-01-06')
+    expect(sugerido(job('j', { baseVencimento: 'entrega' }), '2026-12-10')).toBe('2027-01-06')
+  })
+  it('base "nota" conta da emissão e passa o fim de semana para a segunda', () => {
+    expect(sugerido(job('j', { baseVencimento: 'nota' }), '2026-12-10')).toBe('2027-01-11')
   })
   it('emissão numa sexta antes de feriado: o dia seguinte pula o fim de semana e o feriado', () => {
+    const nota = (dias: number, liberadoEm: string) =>
+      job('j', { baseVencimento: 'nota', liberadoEm, condicao: { modo: 'nota', dias, foraOMes: false } })
     // Sexta 30/10/2026 + 3 dias = segunda 02/11 (Finados).
-    expect(vencimentoSugerido('2026-10-30', { ...trinta, dias: 3 }, cal)).toBe('2026-11-03')
+    expect(sugerido(nota(3, '2026-10-29'), '2026-10-30')).toBe('2026-11-03')
     // Sexta 24/12/2027 + 1 dia = sábado 25/12 (Natal).
-    expect(vencimentoSugerido('2027-12-24', { ...trinta, dias: 1 }, cal)).toBe('2027-12-27')
+    expect(sugerido(nota(1, '2027-12-20'), '2027-12-24')).toBe('2027-12-27')
+  })
+  it('liberado 21/10/2026 + 30 = 20/11 (feriado) → 23/11', () => {
+    expect(sugerido(job('j', { liberadoEm: '2026-10-21' }), '2026-10-22')).toBe('2026-11-23')
+  })
+  it('nota emitida com atraso: nunca antes da emissão (P-44)', () => {
+    expect(sugerido(job('j', { liberadoEm: '2026-10-01' }), '2026-12-10')).toBe('2026-12-10')
+  })
+  it('"30/60/90" liberado 05/12/2026: nota única = vencimento da última; nota de parcela = o da parcela', () => {
+    const j = job('j', { total: brl(300000), condicao: d306090, liberadoEm: '2026-12-05' })
+    expect(sugerido(j, '2026-12-07')).toBe('2027-03-05')
+    expect(sugerido(j, '2026-12-07', 1)).toBe('2027-01-04')
+    expect(sugerido(j, '2026-12-07', 2)).toBe('2027-02-03')
+    expect(sugerido(j, '2026-12-07', 4)).toBeNull()
+  })
+  it('cliente mensal com base "entrega": fim do mês da entrega + dias (P-03)', () => {
+    const j = job('j', { condicao: { modo: 'mensal', dias: 30, foraOMes: false }, liberadoEm: '2026-12-10' })
+    // 31/12 + 30 = 30/01/2027 (sábado) → 01/02/2027
+    expect(sugerido(j, '2026-12-15')).toBe('2027-02-01')
+  })
+  it('antecipado continua contando da emissão', () => {
+    expect(sugerido(job('j', { condicao: antecipado, liberadoEm: null }), '2026-12-10')).toBe('2026-12-10')
   })
   it('sem data de emissão não sugere', () => {
-    expect(vencimentoSugerido(null, trinta, cal)).toBeNull()
+    expect(sugerido(job('j'), null)).toBeNull()
   })
 })
 
@@ -169,6 +255,43 @@ describe('validar a emissão (R4, R6)', () => {
   })
   it('mostra tudo o que falta', () => {
     expect(validar({ numero: '', emissao: null })).toEqual([MSG_EMISSAO.numero, MSG_EMISSAO.emissao])
+  })
+  it('vencimento antes da emissão é recusado; no mesmo dia ou depois, não (P-22)', () => {
+    expect(validar({ vencimento: '2026-12-09' })).toEqual([MSG_EMISSAO.vencimentoAntes])
+    expect(validar({ vencimento: HOJE })).toEqual([])
+    expect(validar({ vencimento: null })).toEqual([])
+    expect(MSG_EMISSAO.vencimentoAntes).toBe('O vencimento não pode ser anterior à data de emissão.')
+  })
+
+  describe('nota de uma parcela (P-09)', () => {
+    const duas: Parcela[] = [
+      { numero: 1, dias: 30, valor: 150000 },
+      { numero: 2, dias: 60, valor: 150000 },
+    ]
+    const comParcelas = { ...um, parcelas: duas, notas: [] }
+    it('a 2ª parcela pode ter nota mesmo com a 1ª já faturada', () => {
+      const j = { ...comParcelas, notaEmVigor: true, notas: [{ parcelaNumero: 1 }] }
+      expect(validar({ parcelaNumero: 2, jobs: [j] })).toEqual([])
+      expect(validar({ parcelaNumero: 1, jobs: [comParcelas] })).toEqual([])
+    })
+    it('recusa: dois jobs, job sem parcelas, parcela que não existe', () => {
+      expect(validar({ parcelaNumero: 1, jobs: [comParcelas, comParcelas] })).toEqual([MSG_EMISSAO.parcelaUmJob])
+      expect(validar({ parcelaNumero: 1, jobs: [um] })).toEqual([MSG_EMISSAO.semParcelas])
+      expect(validar({ parcelaNumero: 1, jobs: [{ ...um, parcelas: duas.slice(0, 1) }] })).toEqual([
+        MSG_EMISSAO.semParcelas,
+      ])
+      expect(validar({ parcelaNumero: 3, jobs: [comParcelas] })).toEqual([MSG_EMISSAO.parcelaNaoEncontrada])
+    })
+    it('recusa com nota única em vigor ou com a mesma parcela já faturada', () => {
+      const unica = { ...comParcelas, notaEmVigor: true, notas: [{ parcelaNumero: null }] }
+      expect(validar({ parcelaNumero: 1, jobs: [unica] })).toEqual([MSG_EMISSAO.jaTemNota])
+      const mesma = { ...comParcelas, notaEmVigor: true, notas: [{ parcelaNumero: 1 }] }
+      expect(validar({ parcelaNumero: 1, jobs: [mesma] })).toEqual([MSG_EMISSAO.parcelaComNota])
+    })
+    it('nota única recusa job que já tem nota de alguma parcela', () => {
+      const j = { ...comParcelas, notaEmVigor: true, notas: [{ parcelaNumero: 1 }] }
+      expect(validar({ jobs: [j] })).toEqual([MSG_EMISSAO.jaTemNota])
+    })
   })
 })
 

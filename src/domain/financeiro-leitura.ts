@@ -6,7 +6,8 @@
  * - Lançamento estornado não vale (estorno.ts): fica no banco, fora das contas.
  * - Tudo em reais (T-140): linha em outra moeda é erro de leitura (`moedaDoBanco`), nunca vira R$ em silêncio. O erro é
  *   só daquele job: a tela chama `pagamentosDoJob` job a job e mostra o problema nele, sem derrubar a lista (nota da T-49).
- * - A nota do job é a mais recente em vigor; estornada, o job volta a "A faturar" (T-86 R7).
+ * - A nota do job é a mais recente em vigor; estornada, o job volta a "A faturar" (T-86 R7). `notasDoJob` traz todas as
+ *   em vigor, com a parcela de cada uma, e `parcelasGravadas` as parcelas vigentes do job (T-83 B3).
  * - Custo pago = o pagamento dele está em vigor; com o pagamento estornado, volta ao "a pagar" (T-83 D7).
  *
  * Sem Supabase: as formas das linhas são declaradas aqui (compatíveis com src/lib/database.types.ts, que o
@@ -15,6 +16,7 @@
 
 import { type Centavos, deNumericBanco, moedaDoBanco, type Valor } from './dinheiro'
 import { emVigor } from './estorno'
+import type { Parcela } from './parcelas'
 
 // ---------------------------------------------------------------------------
 // Linhas do banco (só as colunas lidas)
@@ -31,6 +33,18 @@ export interface LinhaRecebimento {
 export interface LinhaVinculoNota {
   documento_fiscal_id: string
   job_id: string
+  /** Nulo ou ausente = nota única (cobre o job inteiro); preenchido = nota daquela parcela (T-83 B2). */
+  parcela_id?: string | null
+}
+
+/** Linha de `job_parcelas` (vigentes e substituídas). */
+export interface LinhaParcela {
+  id: string
+  numero: number
+  dias: number
+  valor: Numeric
+  moeda: string
+  substituida_em: string | null
 }
 
 export interface LinhaNota {
@@ -109,6 +123,61 @@ export function notaDoJob(vinculos: readonly LinhaVinculoNota[], notas: readonly
     vencimento: escolhida.vencimento,
     valor: { centavos: centavos(escolhida.valor), moeda: moedaDoBanco(escolhida.moeda) },
   }
+}
+
+/** Nota em vigor do job com a parcela que ela cobre (`JobFinanceiro.notas`). */
+export interface NotaComParcela extends NotaDoJob {
+  /** Nulo = nota única (cobre o job inteiro). */
+  parcelaNumero: number | null
+}
+
+/**
+ * Todas as notas em vigor do job (`JobFinanceiro.notas`, T-83 B3), da emissão mais antiga para a mais nova (no empate,
+ * a registrada antes), cada uma com o número da parcela que cobre (nulo = nota única).
+ * @param vinculos linhas de documento_fiscal_jobs do job (com `parcela_id`)
+ * @param notas linhas de documentos_fiscais (só contam as ligadas ao job)
+ * @param parcelas linhas de job_parcelas do job, inclusive as substituídas; a parcela de uma nota em vigor que não
+ *   estiver aqui é erro de leitura
+ */
+export function notasDoJob(
+  vinculos: readonly LinhaVinculoNota[],
+  notas: readonly LinhaNota[],
+  parcelas: readonly Pick<LinhaParcela, 'id' | 'numero'>[],
+): NotaComParcela[] {
+  const numeroDaParcela = new Map(parcelas.map((p) => [p.id, p.numero]))
+  const parcelaDaNota = new Map(vinculos.map((v) => [v.documento_fiscal_id, v.parcela_id ?? null]))
+  return notas
+    .filter((n) => parcelaDaNota.has(n.id) && emVigor({ estornadoEm: n.estornado_em }))
+    .sort((a, b) => a.emissao.localeCompare(b.emissao) || a.criado_em.localeCompare(b.criado_em))
+    .map((n): NotaComParcela => {
+      const parcelaId = parcelaDaNota.get(n.id) ?? null
+      const parcelaNumero = parcelaId === null ? null : numeroDaParcela.get(parcelaId)
+      if (parcelaNumero === undefined) throw new Error(`parcela da nota não carregada: ${parcelaId}`)
+      return {
+        id: n.id,
+        tipo: n.tipo,
+        numero: n.numero,
+        emissao: n.emissao,
+        vencimento: n.vencimento,
+        valor: { centavos: centavos(n.valor), moeda: moedaDoBanco(n.moeda) },
+        parcelaNumero,
+      }
+    })
+}
+
+/**
+ * Parcelas gravadas no job (`JobFinanceiro.parcelas`): só as vigentes (as substituídas ficam fora), em centavos e em
+ * reais, na ordem dos números. Nenhuma vigente → `null` (valem as da condição, P-05).
+ */
+export function parcelasGravadas(linhas: readonly LinhaParcela[]): Parcela[] | null {
+  const vigentes = linhas
+    .filter((l) => l.substituida_em === null)
+    .map((l): Parcela => {
+      moedaDoBanco(l.moeda) // parcela fora do real: erro de leitura, nunca vira R$ em silêncio
+      return { numero: l.numero, dias: l.dias, valor: centavos(l.valor) }
+    })
+    .sort((a, b) => a.numero - b.numero)
+  return vigentes.length > 0 ? vigentes : null
 }
 
 /**

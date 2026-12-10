@@ -7,8 +7,8 @@
  * Regras provisórias: cada uma mora num ponto só deste arquivo, marcado com "Provisório P-xx" (o número do §15
  * da spec). Mudar a decisão = mudar esse ponto, o teste dele e, quando houver, o espelho no banco (parte B2).
  *
- * Ainda não está ligado ao resto do financeiro: `financeiro.ts`, `faturamento.ts` e `recebimentos.ts` passam a
- * usar estas funções na parte B3, depois da T-140 parte 2.
+ * Ligado ao resto do financeiro na parte B3: `financeiro.ts` (situação, vencimento do job, parcelas do job),
+ * `faturamento.ts` (A faturar, vencimento sugerido, validação da emissão) e `recebimentos.ts` (grupos e baixa).
  */
 
 import { type Calendario, type DataISO, ehDiaUtil, proximoDiaUtil, validarData } from './diasUteis'
@@ -482,18 +482,16 @@ export function resumoDasParcelas({
 export type SituacaoDaCobranca = 'A faturar' | 'Pago' | 'Vencido' | 'A receber'
 
 /**
- * Situação do job liberado, de cliente que recebe nota, olhando as parcelas (a B3 liga em `situacaoFinanceira`,
- * que continua cuidando de job inativo, antecipado e "Em produção"):
+ * Situação do job liberado, de cliente que recebe nota, olhando as parcelas. As listas usam `situacaoFinanceira`
+ * (financeiro.ts), que segue a mesma ordem e também cuida de job inativo, antecipado, "Em produção" e "sem emissão":
  * sem parcela (trabalho sem cobrança, P-43) → sem situação (`null`);
  * falta nota de alguma parcela → "A faturar", mesmo já pago (P-11, P-17); tudo pago → "Pago";
  * alguma parcela vencida com saldo → "Vencido" (P-12); senão "A receber".
  *
- * Para a B3:
  * - Cliente empresa com documento "sem emissão" pode ter "30/60" (`podeTerParcelas` só exclui pessoa física), mas
- *   não recebe nota: não chame esta função para ele (daria "A faturar" para sempre). Use `resumoDasParcelas`
- *   (sem a checagem de nota), ou passe a excluí-lo em `podeTerParcelas` com o espelho no banco. A decidir na B3.
- * - `vencimentos` precisam vir já em dia útil: o da nota digitado passa por `emDiaUtil`, como em `vencimentoDoJob`
- *   (`financeiro.ts`), para a parcela única continuar com o resultado de hoje.
+ *   não recebe nota: não chame esta função para ele (daria "A faturar" para sempre). `situacaoFinanceira` usa
+ *   `resumoDasParcelas` para ele (a próxima parcela em aberto, contando da liberação).
+ * - `vencimentos` precisam vir já em dia útil (`vencimentosDasParcelas`, financeiro.ts).
  */
 export function situacaoDaCobranca(entrada: {
   parcelas: readonly Parcela[]

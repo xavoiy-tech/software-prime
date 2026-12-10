@@ -12,7 +12,7 @@
  * não tem como acontecer. A garantia é o banco (funções da T-87, parte B).
  */
 
-import { type Calendario, type DataISO, dataEhValida } from './diasUteis'
+import { type Calendario, type DataISO, dataEhValida, validarData } from './diasUteis'
 import { type Centavos, lerDecimalBR, type Valor, ValorInvalido } from './dinheiro'
 import type { Perfil } from './equipe'
 import { emVigor } from './estorno'
@@ -20,8 +20,11 @@ import { indicadorAFaturar } from './faturamento'
 import {
   type CondicaoCobranca,
   type JobFinanceiro,
+  notasEmVigorDoJob,
+  parcelasComVencimento,
   type SituacaoFinanceira,
   saldoDoJob,
+  semEmissaoDeNota,
   situacaoFinanceira,
   vencimentoDoJob,
 } from './financeiro'
@@ -113,6 +116,8 @@ export type LeituraBaixaIntegral = { ok: true; recebimentos: RecebimentoDaBaixa[
 /**
  * R3 e R4. "Dar baixa" num grupo: um recebimento por job com saldo maior que zero, cada um pelo seu saldo; os de saldo
  * zero são pulados. Uma data e uma forma para o grupo todo. Grupo sem nenhum saldo é recusado.
+ * Passe os jobs do grupo (`gruposDoReceber`): no grupo de uma nota de parcela, o saldo é o daquela parcela, e a baixa
+ * paga só o que falta dela (Provisório P-14).
  */
 export function baixaIntegral(
   jobs: readonly { id: string; saldo: Valor }[],
@@ -171,16 +176,24 @@ function antecipadoComSaldo(job: JobFinanceiro, situacao: SituacaoFinanceira | n
   return situacao === 'A faturar' && job.condicao.modo === 'antecipado' && saldoDoJob(job) > 0
 }
 
-function pertenceAoFiltro(filtro: FiltroDoReceber, job: JobFinanceiro, situacao: SituacaoFinanceira | null): boolean {
+/** Os dois filtros que mostram o que falta receber, linha a linha (`linhasAReceber`). */
+export type FiltroAReceber = 'a-receber' | 'vencidos'
+
+function pertenceAoFiltro(
+  filtro: FiltroDoReceber,
+  job: JobDoReceber,
+  situacao: SituacaoFinanceira | null,
+  hoje: DataISO,
+  cal: Calendario,
+): boolean {
   switch (filtro) {
     case 'antecipados':
       return antecipadoComSaldo(job, situacao)
     case 'a-faturar':
       return situacao === 'A faturar'
     case 'a-receber':
-      return situacao === 'A receber'
     case 'vencidos':
-      return situacao === 'Vencido'
+      return linhasAReceber(job, hoje, cal).some((l) => l.filtro === filtro)
     case 'pagos':
       return situacao === 'Pago'
   }
@@ -203,6 +216,8 @@ export function ordenarPagos<J extends { ultimoRecebimentoEm: DataISO | null }>(
  * R2. Os jobs de um filtro, pela situação financeira (`situacaoFinanceira`, T-86). Job inativo ou sem cobrança não
  * entra. "Pagos" já vem ordenado e cortado em 100. Stand by não entra na conta.
  * Um adiantado pago em parte, esperando a nota, aparece em "Antecipados" e em "A faturar".
+ * "A receber" e "Vencidos" olham as linhas do job (`linhasAReceber`): job em parcelas pode estar nos dois (uma parcela
+ * vencida e outra a vencer) e também em "A faturar" (a parcela já faturada é cobrada; a outra ainda pede nota).
  */
 export function filtrarFinanceiroCliente<J extends JobDoReceber>(
   jobs: readonly J[],
@@ -210,27 +225,103 @@ export function filtrarFinanceiroCliente<J extends JobDoReceber>(
   hoje: DataISO,
   cal: Calendario,
 ): J[] {
-  const doFiltro = jobs.filter((j) => pertenceAoFiltro(filtro, j, situacaoFinanceira(j, hoje, cal)))
+  const doFiltro = jobs.filter((j) => pertenceAoFiltro(filtro, j, situacaoFinanceira(j, hoje, cal), hoje, cal))
   return filtro === 'pagos' ? ordenarPagos(doFiltro) : doFiltro
 }
 
-export type JobDoGrupo<J extends JobDoReceber> = J & JobAReceber
+/** O que falta receber de um job numa lista: a nota que cobra, o vencimento e o saldo. */
+export interface LinhaAReceber {
+  filtro: FiltroAReceber
+  /** Nota que cobra a linha; nulo = sem nota (pessoa física, "sem emissão"). */
+  notaId: string | null
+  /** Preenchido = a linha é a parcela que tem nota própria; nulo = o job (ou as parcelas da nota única). */
+  parcelaNumero: number | null
+  /** Primeiro vencimento da linha. */
+  vencimento: DataISO | null
+  saldo: Centavos
+}
 
 /**
- * R2. "A receber" e "Vencidos": agrupa por cliente + nota (job sem nota fica sozinho) e ordena pelo vencimento do
- * primeiro job. Cada job leva o saldo e o vencimento do job (`vencimentoDoJob`).
+ * O que falta receber do job, em linhas de "A receber" e "Vencidos".
+ * - Parcela única: uma linha, como antes: o saldo e o vencimento do job, na lista da situação ("A receber" ou
+ *   "Vencido"); nas outras situações, nenhuma.
+ * - Duas ou mais parcelas: cada parcela com saldo (o pago abate na ordem, P-12) e já cobrada (com nota própria, coberta
+ *   pela nota única, ou de cliente "sem emissão" já liberado) vai para "Vencidos" se venceu, senão para "A receber". A
+ *   parcela ainda sem nota não é cobrada (fica em "A faturar", P-11). As parcelas da mesma nota na mesma lista viram uma
+ *   linha só (o saldo somado, o primeiro vencimento): assim "Vencidos" soma só o saldo das parcelas vencidas e a baixa
+ *   dessa linha paga só elas (Provisório P-14).
+ */
+export function linhasAReceber(job: JobDoReceber, hoje: DataISO, cal: Calendario): LinhaAReceber[] {
+  validarData(hoje)
+  if (!job.ativo || job.total.centavos === 0) return []
+  const parcelas = parcelasComVencimento(job, cal)
+  if (parcelas.length < 2) {
+    const situacao = situacaoFinanceira(job, hoje, cal)
+    if (situacao !== 'A receber' && situacao !== 'Vencido') return []
+    const filtro: FiltroAReceber = situacao === 'Vencido' ? 'vencidos' : 'a-receber'
+    return [
+      {
+        filtro,
+        notaId: job.notaId,
+        parcelaNumero: null,
+        vencimento: vencimentoDoJob(job, cal),
+        saldo: saldoDoJob(job),
+      },
+    ]
+  }
+
+  const semEmissao = semEmissaoDeNota(job)
+  if (semEmissao && job.liberadoEm === null) return []
+  const notas = notasEmVigorDoJob(job)
+  const unica = notas.find((n) => n.parcelaNumero === null)
+  const linhas: LinhaAReceber[] = []
+  for (const p of parcelas) {
+    if (p.saldo === 0) continue
+    const propria = notas.find((n) => n.parcelaNumero === p.numero)
+    const nota = propria ?? unica
+    if (!semEmissao && !nota) continue
+    const filtro: FiltroAReceber = p.vencimento !== null && p.vencimento < hoje ? 'vencidos' : 'a-receber'
+    const notaId = nota ? (nota.id ?? job.notaId) : null
+    const parcelaNumero = propria ? p.numero : null
+    const junta = linhas.find((l) => l.filtro === filtro && l.notaId === notaId && l.parcelaNumero === parcelaNumero)
+    if (junta) junta.saldo += p.saldo
+    else linhas.push({ filtro, notaId, parcelaNumero, vencimento: p.vencimento, saldo: p.saldo })
+  }
+  return linhas
+}
+
+/**
+ * Uma linha do grupo. `parcelaNumero` preenchido = a linha é a parcela que tem nota própria (o `notaId`, o `saldo` e o
+ * `vencimento` são os dela); nulo = o job (ou as parcelas da nota única que estão nesta lista). O mesmo job pode
+ * aparecer em mais de um grupo, uma vez por nota de parcela: na tela, a chave da linha é `notaId` + `id`.
+ */
+export type JobDoGrupo<J extends JobDoReceber> = J & JobAReceber & { parcelaNumero: number | null }
+
+/**
+ * R2. "A receber" ou "Vencidos" (`filtro`): agrupa as linhas dos jobs (`linhasAReceber`) por cliente + nota (job sem
+ * nota fica sozinho) e ordena pelo vencimento do primeiro. Cada linha leva o saldo e o vencimento só do que está nesta
+ * lista: parcela única, o job inteiro; em parcelas, só as parcelas vencidas (em "Vencidos") ou só as a vencer (em
+ * "A receber"); com uma nota por parcela, uma linha por nota de parcela. "Dar baixa" no grupo paga esse saldo (P-14).
  */
 export function gruposDoReceber<J extends JobDoReceber>(
   jobs: readonly J[],
+  filtro: FiltroAReceber,
+  hoje: DataISO,
   cal: Calendario,
 ): GrupoAReceber<JobDoGrupo<J>>[] {
   return agruparAReceber(
-    jobs.map(
-      (j): JobDoGrupo<J> => ({
-        ...j,
-        vencimento: vencimentoDoJob(j, cal),
-        saldo: { centavos: saldoDoJob(j), moeda: j.total.moeda },
-      }),
+    jobs.flatMap((j) =>
+      linhasAReceber(j, hoje, cal)
+        .filter((l) => l.filtro === filtro)
+        .map(
+          (l): JobDoGrupo<J> => ({
+            ...j,
+            notaId: l.notaId,
+            parcelaNumero: l.parcelaNumero,
+            vencimento: l.vencimento,
+            saldo: { centavos: l.saldo, moeda: j.total.moeda },
+          }),
+        ),
     ),
   )
 }
@@ -238,11 +329,13 @@ export function gruposDoReceber<J extends JobDoReceber>(
 export interface IndicadoresDoReceber {
   /** Saldo dos adiantados ainda não pagos por inteiro. */
   antecipadoPendente: Centavos
-  /** Valor dos jobs que esperam nota (R4 da T-86: o valor do job, não o saldo). */
+  /** Valor que ainda espera nota (R4 da T-86: o valor cheio, não o saldo; em parcelas, só as sem nota). */
   aFaturar: Centavos
+  /** Saldo das linhas a vencer (em parcelas, só das parcelas a vencer já cobradas). */
   aReceber: Centavos
+  /** Saldo das linhas vencidas (em parcelas, só das parcelas vencidas). */
   vencido: Centavos
-  /** Há job vencido: o indicador "Vencido" fica em destaque. */
+  /** Há algo vencido: o indicador "Vencido" fica em destaque. */
   haVencido: boolean
 }
 
@@ -252,15 +345,18 @@ export function indicadoresDoReceber(
   hoje: DataISO,
   cal: Calendario,
 ): IndicadoresDoReceber {
-  const saldos = (filtro: FiltroDoReceber): Centavos =>
-    filtrarFinanceiroCliente(jobs, filtro, hoje, cal).reduce((soma, j) => soma + saldoDoJob(j), 0)
-  const vencidos = filtrarFinanceiroCliente(jobs, 'vencidos', hoje, cal)
+  const linhas = jobs.flatMap((j) => linhasAReceber(j, hoje, cal))
+  const soma = (filtro: FiltroAReceber): Centavos =>
+    linhas.filter((l) => l.filtro === filtro).reduce((total, l) => total + l.saldo, 0)
   return {
-    antecipadoPendente: saldos('antecipados'),
+    antecipadoPendente: filtrarFinanceiroCliente(jobs, 'antecipados', hoje, cal).reduce(
+      (total, j) => total + saldoDoJob(j),
+      0,
+    ),
     aFaturar: indicadorAFaturar(filtrarFinanceiroCliente(jobs, 'a-faturar', hoje, cal)),
-    aReceber: saldos('a-receber'),
-    vencido: vencidos.reduce((soma, j) => soma + saldoDoJob(j), 0),
-    haVencido: vencidos.length > 0,
+    aReceber: soma('a-receber'),
+    vencido: soma('vencidos'),
+    haVencido: linhas.some((l) => l.filtro === 'vencidos'),
   }
 }
 
@@ -321,8 +417,9 @@ export function montarJobFinanceiroSeguro(entrada: EntradaJobFinanceiro): { ok: 
 }
 
 /**
- * A condição de cobrança do job: o modo e o "fora o mês" são os do cadastro da condição (sem cadastro, "nota"); os dias
- * são os congelados no orçamento do job, ou os do cadastro. Mesma regra de `jobFinanceiroDoArquivo` (arquivo.ts).
+ * A condição de cobrança do job: o modo, o "fora o mês" e os prazos das parcelas são os do cadastro da condição (sem
+ * cadastro, "nota" e parcela única); os dias são os congelados no orçamento do job, ou os do cadastro. Mesma regra de
+ * `jobFinanceiroDoArquivo` (arquivo.ts) e de `job_cobranca` no banco.
  */
 export function condicaoDoJob(
   codigo: string | null,
@@ -334,6 +431,7 @@ export function condicaoDoJob(
     modo: condicao?.modo ?? 'nota',
     dias: diasDoJob ?? condicao?.dias ?? null,
     foraOMes: condicao?.foraOMes ?? false,
+    parcelasDias: condicao?.parcelasDias ?? null,
   }
 }
 
