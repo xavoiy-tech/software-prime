@@ -4,11 +4,15 @@ import {
   anosDoFiltro,
   diasUteisDoMes,
   indicadoresDoResumo,
+  type JobDoAnoParaResumo,
   type JobParaResumo,
+  jobsParaOResumo,
   lerMeta,
+  metaParaGravar,
   type OrcamentoParaResumo,
   percentual,
   projecaoDoMes,
+  realizadoDoMes,
   tabelaMensal,
   textoDoPercentual,
 } from './resumoFinanceiro'
@@ -288,5 +292,107 @@ describe('tabelaMensal', () => {
 describe('anosDoFiltro', () => {
   it('traz o ano atual e os dois anteriores', () => {
     expect(anosDoFiltro('2026-12-08')).toEqual([2026, 2025, 2024])
+  })
+})
+
+describe('metaParaGravar', () => {
+  it('campo apagado grava zero (a tabela não aceita nulo)', () => {
+    expect(metaParaGravar('')).toEqual({ ok: true, valor: 0 })
+    expect(metaParaGravar('   ')).toEqual({ ok: true, valor: 0 })
+  })
+
+  it('lê a meta como o campo', () => {
+    expect(metaParaGravar('125.000,50')).toEqual({ ok: true, valor: 12_500_050 })
+    expect(metaParaGravar('0')).toEqual({ ok: true, valor: 0 })
+  })
+
+  it('recusa o que não é valor em reais', () => {
+    expect(metaParaGravar('abc').ok).toBe(false)
+    expect(metaParaGravar('-1').ok).toBe(false)
+  })
+
+  it('meta zero vale como sem meta na projeção', () => {
+    expect(projecaoDoMes({ meta: 0, realizado: 1000, diasUteis: { total: 21, passados: 10 } })).toBeNull()
+  })
+})
+
+describe('realizadoDoMes', () => {
+  it('é o aprovado do mês escolhido', () => {
+    const jobs = [
+      job({ valor: 100_000, aprovadoEm: '2026-11-03T15:00:00Z' }),
+      job({ valor: 50_000, aprovadoEm: '2026-11-30T15:00:00Z' }),
+      job({ valor: 70_000, aprovadoEm: '2026-12-01T15:00:00Z' }),
+    ]
+    expect(realizadoDoMes({ jobs, mes: '2026-11' })).toBe(150_000)
+  })
+
+  it('a aprovação das 22h de 30/11 em São Paulo (01h de 01/12 em UTC) é de novembro', () => {
+    const jobs = [job({ valor: 80_000, aprovadoEm: '2026-12-01T01:00:00Z' })]
+    expect(realizadoDoMes({ jobs, mes: '2026-11' })).toBe(80_000)
+    expect(realizadoDoMes({ jobs, mes: '2026-12' })).toBe(0)
+  })
+
+  it('não conta aprovação desfeita nem job cancelado; valor zero conta, sem somar', () => {
+    const jobs = [
+      job({ valor: 100_000, aprovacaoDesfeita: true }),
+      job({ valor: 100_000, cancelado: true }),
+      job({ valor: 0 }),
+      job({ valor: 25_000 }),
+    ]
+    expect(realizadoDoMes({ jobs, mes: '2026-11' })).toBe(25_000)
+  })
+
+  it('mês sem aprovação é zero, e alimenta a projeção', () => {
+    const realizado = realizadoDoMes({ jobs: [], mes: '2026-11' })
+    expect(realizado).toBe(0)
+    const p = projecaoDoMes({ meta: 12_500_000, realizado, diasUteis: { total: 21, passados: 10 } })
+    expect(p?.aRealizar).toBe(12_500_000)
+  })
+})
+
+describe('jobsParaOResumo', () => {
+  function doAno(dados: Partial<JobDoAnoParaResumo> = {}): JobDoAnoParaResumo {
+    const { margem: _margem, ...base } = job()
+    return { ...base, id: 'j1', impostoPct: null, valor: 100_000, ...dados }
+  }
+
+  it('margem = líquido menos os custos, com o imposto padrão quando o job não tem o dele', () => {
+    const [j] = jobsParaOResumo([doAno()], {
+      impostoPadrao: 600,
+      custosPorJob: new Map([['j1', [10_000, 5_000]]]),
+    })
+    // 100.000 − 6% (6.000) − 15.000
+    expect(j?.margem).toBe(79_000)
+    expect(j && 'id' in j).toBe(false)
+  })
+
+  it('o imposto do job vale, inclusive zero', () => {
+    const custosPorJob = new Map([['j1', [10_000]]])
+    expect(jobsParaOResumo([doAno({ impostoPct: 0 })], { impostoPadrao: 600, custosPorJob })[0]?.margem).toBe(90_000)
+    expect(jobsParaOResumo([doAno({ impostoPct: 1000 })], { impostoPadrao: 600, custosPorJob })[0]?.margem).toBe(80_000)
+  })
+
+  it('job sem imposto padrão nem o dele: imposto zero', () => {
+    const [j] = jobsParaOResumo([doAno()], { impostoPadrao: null, custosPorJob: new Map([['j1', []]]) })
+    expect(j?.margem).toBe(100_000)
+  })
+
+  it('custo "a informar" deixa a margem nula', () => {
+    const [j] = jobsParaOResumo([doAno()], { impostoPadrao: 0, custosPorJob: new Map([['j1', [10_000, null]]]) })
+    expect(j?.margem).toBeNull()
+  })
+
+  it('job sem custos lidos fica sem margem', () => {
+    const [j] = jobsParaOResumo([doAno()], { impostoPadrao: 0, custosPorJob: new Map() })
+    expect(j?.margem).toBeNull()
+  })
+
+  it('o resultado entra na tabela mensal: margem nula fica fora da soma e é contada', () => {
+    const jobs = jobsParaOResumo([doAno({ id: 'a' }), doAno({ id: 'b' })], {
+      impostoPadrao: 0,
+      custosPorJob: new Map([['a', [20_000]]]),
+    })
+    const { geral } = tabelaMensal({ ano: 2026, orcamentos: [], jobs })
+    expect(geral.margem).toEqual({ centavos: 80_000, pct: 8_000, semMargem: 1 })
   })
 })
