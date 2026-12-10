@@ -73,6 +73,24 @@ export interface LinhaParte {
   concluida_em: string | null
 }
 
+/**
+ * Parte de OUTRA pessoa como `minhas_tarefas` passa a entregar (T-124): sem prazo, hora, palavras, prioridade nem
+ * datas, só as marcas. Quando a marca vem, ela vale no lugar da data (a conversão não inventa data).
+ */
+export type LinhaParteLida = Omit<
+  LinhaParte,
+  'prazo' | 'prazo_hora' | 'palavras' | 'palavras_contadas' | 'priorizada_em' | 'iniciada_em' | 'concluida_em'
+> &
+  Partial<
+    Pick<
+      LinhaParte,
+      'prazo' | 'prazo_hora' | 'palavras' | 'palavras_contadas' | 'priorizada_em' | 'iniciada_em' | 'concluida_em'
+    >
+  > & {
+    iniciada?: boolean
+    concluida?: boolean
+  }
+
 export interface LinhaParteArquivo {
   parte_id: string
   arquivo_id: string | null
@@ -119,7 +137,7 @@ export interface ItemDoJob {
 export interface EntradaLeituraJob {
   job: LinhaJob
   etapas: readonly LinhaEtapa[]
-  partes: readonly LinhaParte[]
+  partes: readonly LinhaParteLida[]
   parteArquivos: readonly LinhaParteArquivo[]
   parciais: readonly LinhaParcial[]
   tiposEtapa: readonly LinhaTipoEtapa[]
@@ -200,7 +218,7 @@ function parciaisDoItem(e: EntradaLeituraJob, itemId: string, emUso: ReadonlySet
 /** Arquivos da parte na ordem do item; parte de parcial sem arquivos gravados usa o arquivo da parcial. */
 function arquivoIdsDaParte(
   e: EntradaLeituraJob,
-  parte: LinhaParte,
+  parte: LinhaParteLida,
   parcial: LinhaParcial | undefined,
   ordem: ReadonlyMap<string, number>,
 ): string[] {
@@ -214,7 +232,7 @@ function arquivoIdsDaParte(
 }
 
 interface ParteLida {
-  linha: LinhaParte
+  linha: LinhaParteLida
   arquivoIds: string[]
   parcialNumero: number | null
   parcial: IntervaloDaParcial | null
@@ -262,20 +280,20 @@ export function jobParaFila(e: EntradaLeituraJob): JobParaFila {
       numero: p.numero,
       executorId: p.executor_id,
       executorExterno: p.executor_id !== null && e.tipoDoExecutor.get(p.executor_id) === 'EXT',
-      iniciada: p.iniciada_em !== null,
+      iniciada: p.iniciada ?? (p.iniciada_em ?? null) !== null,
       pausada: p.pausada,
-      concluida: p.concluida_em !== null,
+      concluida: p.concluida ?? (p.concluida_em ?? null) !== null,
       arquivoIds,
       parcialNumero,
       parcialId: parcialNumero === null ? null : p.parcial_id,
       parcial,
-      prazo: p.prazo,
-      hora: hhmm(p.prazo_hora),
-      palavras: p.palavras,
-      priorizadaEm: p.priorizada_em,
-      iniciadaEm: p.iniciada_em,
-      concluidaEm: p.concluida_em,
-      palavrasContadas: p.palavras_contadas,
+      prazo: p.prazo ?? null,
+      hora: hhmm(p.prazo_hora ?? null),
+      palavras: p.palavras ?? null,
+      priorizadaEm: p.priorizada_em ?? null,
+      iniciadaEm: p.iniciada_em ?? null,
+      concluidaEm: p.concluida_em ?? null,
+      palavrasContadas: p.palavras_contadas ?? null,
     }))
     return {
       id: etapa.id,
@@ -339,12 +357,12 @@ export function etapasParaReplicar(e: EntradaLeituraJob): EtapaParaReplicar[] {
         parcialNumero,
         parcial,
         executorId: p.executor_id,
-        prazo: p.prazo,
-        hora: hhmm(p.prazo_hora),
-        palavras: p.palavras,
-        iniciada: p.iniciada_em !== null,
+        prazo: p.prazo ?? null,
+        hora: hhmm(p.prazo_hora ?? null),
+        palavras: p.palavras ?? null,
+        iniciada: p.iniciada ?? (p.iniciada_em ?? null) !== null,
         pausada: p.pausada,
-        concluida: p.concluida_em !== null,
+        concluida: p.concluida ?? (p.concluida_em ?? null) !== null,
       }),
     ),
   }))

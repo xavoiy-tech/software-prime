@@ -134,14 +134,18 @@ function entregaDoItem(item: ItemDoResumo): string | null {
 
 const positivo = (n: number | null): number | null => (n !== null && n > 0 ? n : null)
 
-/** `itens` = só os da opção aprovada, na ordem do orçamento. */
+/**
+ * `itens` = só os da opção aprovada, na ordem do orçamento. `itensParaNumerar`: os itens do job inteiro, quando
+ * `itens` é só um recorte (o executor vê só os serviços dele, T-124) e a numeração ORG precisa ser a do job todo.
+ */
 export function blocosDoResumo(
   itens: readonly ItemDoResumo[],
   numeroDoJob: number,
   catalogo: CatalogoIdiomas,
+  itensParaNumerar: readonly ItemDoResumo[] = itens,
 ): BlocoDoResumo[] {
   // Numeração ORG única sobre todos os itens: o arquivo repetido mantém o número (a mesma da janela "Job criado").
-  const todos = nomesDosArquivos({ comOpcoes: false, itens }, null)
+  const todos = nomesDosArquivos({ comOpcoes: false, itens: itensParaNumerar }, null)
   return itens.map((item, n) => {
     // O rótulo só lê o idioma de cada destino.
     const rotulo = rotuloDoServico(item as unknown as Parameters<typeof rotuloDoServico>[0])

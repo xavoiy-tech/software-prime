@@ -11,7 +11,7 @@
  * Puro: sem Supabase e sem relógio (a data de hoje vem por parâmetro).
  */
 
-import { jobAtrasado, statusDoJob } from '../andamento'
+import { paginasUsadas } from '../arquivos'
 import type { DataISO } from '../diasUteis'
 import { dataDeInstante } from '../diasUteis'
 import type { Perfil } from '../equipe'
@@ -52,7 +52,9 @@ import {
   proximasDepoisDeConcluir,
 } from '../trabalho'
 import {
+  arquivosDaPessoaNoItem,
   type ItemDaResposta,
+  itensDaPessoa,
   type JobDaResposta,
   jobsDasMinhasTarefas,
   palavrasPorParte,
@@ -60,13 +62,7 @@ import {
   type RespostaMinhasTarefas,
   type TipoEtapaDaResposta,
 } from './minhasTarefas'
-import {
-  type BlocoDoResumo,
-  blocosDoResumo,
-  type ItemDoResumo,
-  mostraFaixaDoDocumentoFinal,
-  prazoParaCliente,
-} from './resumo'
+import { type BlocoDoResumo, blocosDoResumo, type ItemDoResumo, mostraFaixaDoDocumentoFinal } from './resumo'
 
 const ok = <T>(valor: T): Resultado<T> => ({ ok: true, valor })
 const erro = (mensagem: string): Resultado<never> => ({ ok: false, erro: mensagem })
@@ -197,7 +193,6 @@ function contexto(r: RespostaMinhasTarefas) {
     fila: new Map(filas.map((j) => [j.id, j])),
     jobs: new Map(r.jobs.map((j) => [j.id, j])),
     tipos: new Map<string, TipoEtapaDaResposta>(r.tipos_etapa.map((t) => [t.codigo, t])),
-    nomes: new Map(r.pessoas.map((p) => [p.id, p.nome])),
   }
 }
 
@@ -390,8 +385,8 @@ function linhaDaTela(
   const formatacao = item?.formatacao ? NOME_DA_FORMATACAO[item.formatacao as Formatacao] : undefined
   const pc = linha.intervaloDePaginas
   const botao = botaoDaLinha(c, linha, pessoaId, perfil)
-  // "você" é quem está olhando, e só nas linhas fora da mesa (`quem` e `bloq` l. 732).
-  const nomeDaPessoa = (id: string) => (id === quemOlhaId && !linha.etapaAtual ? 'você' : (c.nomes.get(id) ?? '—'))
+  // Nome de outra pessoa nunca aparece (T-124 R2); só quem olha vira "você".
+  const ehVoce = (id: string) => id === quemOlhaId
 
   return {
     chave: chaveDaLinha(linha),
@@ -417,9 +412,7 @@ function linhaDaTela(
     palavras: ou(linha.palavras),
     prazo: textoDoPrazoDoExecutor(linha.prazo, linha.hora, hoje, c.fila.get(linha.jobId)?.emStandBy ?? false),
     situacao: linha.situacao,
-    espera: linha.motivo
-      ? textoDoMotivo(linha.motivo, { nomeDaEtapa: (cod) => nomeDaEtapa(c, cod), nomeDaPessoa })
-      : null,
+    espera: linha.motivo ? textoDoMotivo(linha.motivo, { nomeDaEtapa: (cod) => nomeDaEtapa(c, cod), ehVoce }) : null,
     prioridade: linha.prioridade && linha.situacao !== 'aguardando',
     botao,
     campos: botao?.acao === 'concluir' ? camposDaLinha(c, linha) : { modo: 'nenhum' },
@@ -451,12 +444,20 @@ export function telaDaFila(
       return
     }
     const job = c.jobs.get(linha.jobId) as JobDaResposta
+    // Só os serviços em que a pessoa tem parte (T-124): o resto do job não é dela.
+    const dela = itensDaPessoa(job, pessoaId)
     grupos.push({
       chave: daTela.chave,
       jobId: linha.jobId,
       numero: numeroDoPedido(job),
       cliente: job.cliente_nome ?? '',
-      servicos: [...new Set(job.itens.map((it) => rotuloBaseDoServico(servicoParaRotulo(it))))].join(' + '),
+      servicos: [
+        ...new Set(
+          job.itens
+            .filter((it) => dela.has(it.id) && it.servico)
+            .map((it) => rotuloBaseDoServico(servicoParaRotulo(it))),
+        ),
+      ].join(' + '),
       linhas: [daTela],
     })
   })
@@ -599,7 +600,10 @@ export function argumentosDeConcluir(
 // ---------------------------------------------------------------------------
 // Mensagem depois da ação (R8, R10). Calculada com a lista de ANTES da ação.
 
-/** "TRD (doc. 02) concluído em 1234_567 · próximo: REV (Bruna)" (`doConcluir` l. 561-563). */
+/**
+ * "TRD (doc. 02) concluído em 1234_567 · próximo: REV" (`doConcluir` l. 561-563). Sem nome de quem vem depois nem
+ * "alocar": o executor não vê quem faz a próxima etapa (T-124 R2, pergunta 5).
+ */
 export function mensagemDepoisDaAcao(
   r: RespostaMinhasTarefas,
   pessoaId: string,
@@ -616,15 +620,7 @@ export function mensagemDepoisDaAcao(
 
   const parte = linha.rotulo ? ` (${linha.rotulo.replace(/^Doc\./, 'doc.').replace(/^Parte/, 'parte')})` : ''
   const depois = proximasDepoisDeConcluir(job, linha.parteId)
-  const proximas = depois.proximas.flatMap((id) => {
-    const etapa = job.etapas.find((e) => e.id === id)
-    if (!etapa) return []
-    if (etapa.partes.some((p) => !p.concluida && p.executorId === null)) {
-      return [`${etapa.etapaCod} — sem executor, alocar`]
-    }
-    const nomes = [...new Set(etapa.partes.flatMap((p) => (p.executorId ? [c.nomes.get(p.executorId) ?? '—'] : [])))]
-    return [`${etapa.etapaCod}${nomes.length ? ` (${nomes.join(', ')})` : ''}`]
-  })
+  const proximas = [...new Set(depois.proximas.flatMap((id) => job.etapas.find((e) => e.id === id)?.etapaCod ?? []))]
   const proximo =
     depois.faltamPartes > 0
       ? `faltam ${depois.faltamPartes} parte(s) de ${sigla}`
@@ -725,15 +721,36 @@ export function historicoDaTela(
 // ---------------------------------------------------------------------------
 // Resumo do job (R13)
 
-/** O que o executor vê do job: hoje, todos os serviços (pergunta 3 da T-35; "só a parte dele" exige banco). */
-export function itensDoResumoDoExecutor(job: JobDaResposta, _pessoaId: string): ItemDaResposta[] {
-  return [...job.itens].sort((a, b) => a.ordem - b.ordem)
+/**
+ * O que o executor vê do job (T-124 D4, D5): só os serviços em que ele tem parte e, em cada um, só os arquivos dele.
+ * Quando os arquivos dele são só uma parte do serviço, as palavras e as páginas do serviço viram a soma dos arquivos
+ * dele. Funciona com o job inteiro (banco de hoje) e com o job já cortado (parte B).
+ */
+export function itensDoResumoDoExecutor(job: JobDaResposta, pessoaId: string): ItemDaResposta[] {
+  return [...job.itens]
+    .sort((a, b) => a.ordem - b.ordem)
+    .flatMap((item) => {
+      const dela = arquivosDaPessoaNoItem(job, item.id, pessoaId)
+      if (!dela.temParte || !item.servico) return []
+      if (dela.todos) return [item]
+      const arquivos = item.arquivos.filter((a) => dela.arquivoIds.includes(a.id))
+      const palavras = arquivos.reduce((soma, a) => soma + (a.palavras ?? a.palavras_word ?? 0), 0)
+      const paginas = arquivos.reduce(
+        (soma, a) => soma + paginasUsadas({ paginas: a.paginas, selecaoPaginas: a.selecao_paginas ?? '' }),
+        0,
+      )
+      return [{ ...item, arquivos, palavras: palavras > 0 ? palavras : null, paginas: paginas > 0 ? paginas : null }]
+    })
 }
 
-function itemDoResumo(i: ItemDaResposta): ItemDoResumo {
+/**
+ * `numerar`: o item serve só para numerar os arquivos ORG do job inteiro; arquivo sem nome (cortado) ocupa o lugar
+ * dele com uma chave que não aparece na tela.
+ */
+function itemDoResumo(i: ItemDaResposta, numerar = false): ItemDoResumo {
   return {
     id: i.id,
-    servico: i.servico as ItemDoResumo['servico'],
+    servico: (i.servico ?? 'traducao') as ItemDoResumo['servico'],
     idiomaOrigem: i.idioma_origem,
     dupla:
       i.dupla_grupo && (i.dupla_etapa === 1 || i.dupla_etapa === 2)
@@ -745,70 +762,57 @@ function itemDoResumo(i: ItemDaResposta): ItemDoResumo {
     formatacao: i.formatacao as ItemDoResumo['formatacao'],
     imagens: i.imagens,
     entrega: i.entrega as ItemDoResumo['entrega'],
-    legenda: i.legenda,
+    legenda: i.legenda ?? false,
     legendaTipo: i.legendagem as ItemDoResumo['legendaTipo'],
     arquivos: [...i.arquivos]
       .sort((a, b) => a.ordem - b.ordem)
-      .map((a) => ({ nome: a.nome ?? '', paginas: a.paginas, selecaoPaginas: a.selecao_paginas ?? '' })),
+      .map((a) => ({
+        nome: a.nome ?? (numerar ? `\u0000${a.id}` : ''),
+        paginas: a.paginas,
+        selecaoPaginas: a.selecao_paginas ?? '',
+      })),
   }
 }
 
 export interface ResumoDoExecutor {
   titulo: string
-  /** Sigla da situação do job e o texto ao passar o mouse (`stPill` l. 595). */
-  situacao: { sigla: string; dica: string }
   cliente: string
   aprovadoEm: string
   prazo: DataISO | null
   prazoHora: string | null
   prazoTipo: 'fatal' | 'ideal' | null
-  /** Já formatado; nulo quando não há ou é igual ao prazo de entrega. */
-  prazoCliente: string | null
   emStandBy: boolean
   motivoStandBy: string | null
-  pedidoCompra: string | null
   aguardandoDocumentoFinal: boolean
   blocos: BlocoDoResumo[]
   obs: string | null
 }
 
+/**
+ * O resumo do job para o executor (R13; T-124 R3): sem prazo para o cliente, sem pedido de compra e sem a sigla das
+ * etapas do job. Fica o stand by com o motivo (pergunta 3).
+ */
 export function resumoDoExecutor(
   r: RespostaMinhasTarefas,
   jobId: string,
   pessoaId: string,
-  hoje: DataISO,
+  _hoje: DataISO,
   catalogo: CatalogoIdiomas,
 ): ResumoDoExecutor | null {
   const c = contexto(r)
   const job = c.jobs.get(jobId)
   const fila = c.fila.get(jobId)
   if (!job || !fila || job.numero === null) return null
-  const atrasado = jobAtrasado({
-    prazo: job.prazo,
-    hoje,
-    liberado: fila.liberado,
-    cancelado: fila.cancelado,
-    emStandBy: fila.emStandBy,
-  })
-  const dica = [
-    job.em_standby ? `Stand by${job.motivo_standby ? `: ${job.motivo_standby}` : ''}` : '',
-    atrasado ? 'Atrasado' : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const prazoCliente = prazoParaCliente(job.prazo, job.prazo_cliente)
+  const todos = [...job.itens].sort((a, b) => a.ordem - b.ordem).map((i) => itemDoResumo(i, true))
   return {
     titulo: numeroDoPedido(job),
-    situacao: { sigla: statusDoJob(fila).codigo, dica },
     cliente: job.cliente_nome ?? '',
     aprovadoEm: formatarData(dataDeInstante(job.aprovado_em)),
     prazo: job.prazo,
     prazoHora: fila.prazoHora,
     prazoTipo: job.prazo_tipo === 'fatal' || job.prazo_tipo === 'ideal' ? job.prazo_tipo : null,
-    prazoCliente: prazoCliente ? formatarData(prazoCliente) : null,
     emStandBy: job.em_standby,
     motivoStandBy: job.motivo_standby,
-    pedidoCompra: job.pedido_compra,
     aguardandoDocumentoFinal: mostraFaixaDoDocumentoFinal({
       previa: job.previa,
       recebidoNoJobEm: job.documento_final_recebido_em,
@@ -817,7 +821,12 @@ export function resumoDoExecutor(
       liberado: fila.liberado,
       cancelado: fila.cancelado,
     }),
-    blocos: blocosDoResumo(itensDoResumoDoExecutor(job, pessoaId).map(itemDoResumo), job.numero, catalogo),
+    blocos: blocosDoResumo(
+      itensDoResumoDoExecutor(job, pessoaId).map((i) => itemDoResumo(i)),
+      job.numero,
+      catalogo,
+      todos,
+    ),
     obs: job.obs,
   }
 }

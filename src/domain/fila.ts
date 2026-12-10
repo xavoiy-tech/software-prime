@@ -411,12 +411,15 @@ export function motivoDeEspera(
   return naMesa ? motivoNaMesa(ordenadas, i, etapa, linha) : motivoNaEspera(ordenadas, i, etapa)
 }
 
-/** R10. Os nomes das etapas e das pessoas entram por função; "você" no lugar do nome é decisão de quem chama. */
+/**
+ * R10 e T-124 R2. O nome das etapas entra por função. Nome de outra pessoa nunca aparece: só a própria pessoa (quem
+ * olha a lista) vira "(você)", quando é dela alguma parte da etapa anterior.
+ */
 export function textoDoMotivo(
   motivo: MotivoDeEspera,
-  nomes: { nomeDaEtapa: (etapaCod: string) => string; nomeDaPessoa: (executorId: string) => string },
+  nomes: { nomeDaEtapa: (etapaCod: string) => string; ehVoce: (executorId: string) => boolean },
 ): string {
-  const quem = (ids: readonly string[]) => (ids.length > 0 ? ` (${ids.map(nomes.nomeDaPessoa).join(', ')})` : '')
+  const quem = (ids: readonly string[]) => (ids.some(nomes.ehVoce) ? ' (você)' : '')
   const etapa = (cod: string) => nomes.nomeDaEtapa(cod).toLowerCase()
   switch (motivo.tipo) {
     case 'stand_by':

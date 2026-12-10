@@ -581,17 +581,15 @@ describe('depois de concluir (R10)', () => {
   const base = (partes: Parte[], x: Partial<JobDaResposta> = {}) =>
     resposta(job({ itens: [item({ arquivos: [] })], partes, ...x }))
 
-  it('próximo com nome, e os ids em p_proximas', () => {
+  it('próximo sem nome de quem vem depois, e os ids em p_proximas', () => {
     const r = base([parte('p1', 'e1', iniciada), parte('p2', 'e2', { executor_id: 'bia' })])
-    expect(mensagemDepoisDaAcao(r, 'eu', 'p1', 'concluir')).toBe('TRD concluído em 1234_567 · próximo: REV (Bia)')
+    expect(mensagemDepoisDaAcao(r, 'eu', 'p1', 'concluir')).toBe('TRD concluído em 1234_567 · próximo: REV')
     expect(argumentosDeConcluir(r, 'eu', 'p1', {})).toMatchObject({ ok: true, valor: { p_proximas: ['e2'] } })
   })
 
-  it('sem executor', () => {
+  it('próxima etapa sem executor: também só a sigla, sem "alocar"', () => {
     const r = base([parte('p1', 'e1', iniciada), parte('p2', 'e2', { executor_id: null })])
-    expect(mensagemDepoisDaAcao(r, 'eu', 'p1', 'concluir')).toBe(
-      'TRD concluído em 1234_567 · próximo: REV — sem executor, alocar',
-    )
+    expect(mensagemDepoisDaAcao(r, 'eu', 'p1', 'concluir')).toBe('TRD concluído em 1234_567 · próximo: REV')
   })
 
   it('faltam partes', () => {
@@ -657,53 +655,196 @@ describe('histórico (R14)', () => {
   })
 })
 
-describe('resumo do job (R13)', () => {
+describe('resumo do job (R13, T-124)', () => {
   const resumo = (x: Partial<JobDaResposta> = {}) => resumoDoExecutor(resposta(job(x)), 'j1', 'eu', HOJE, CATALOGO)
 
-  it('cabeçalho, blocos e observações, sem nenhum valor', () => {
+  it('cabeçalho, blocos e observações, sem valor, prazo ao cliente, pedido de compra nem sigla das etapas', () => {
     const r = resumo()
     expect(r).toMatchObject({
       titulo: '1234_567',
-      situacao: { sigla: 'TRD', dica: '' },
       cliente: 'Cliente Exemplo',
       aprovadoEm: '01/12/2026',
       prazo: '2026-12-10',
       prazoHora: '18:00',
       prazoTipo: 'fatal',
-      prazoCliente: '11/12/2026',
-      pedidoCompra: 'PC-9',
       obs: 'Usar o glossário',
       aguardandoDocumentoFinal: false,
     })
+    for (const chave of ['prazoCliente', 'pedidoCompra', 'situacao']) expect(r).not.toHaveProperty(chave)
     expect(r?.blocos[0].idiomas).toBe('Português → Inglês, Português → Espanhol')
     expect(r?.blocos[0].nomesOrg).toEqual(['ORG_01_1234_a1.docx', 'ORG_02_1234_a2.docx', 'ORG_03_1234_a3.docx'])
     expect(chavesDeValor(r)).toEqual([])
   })
 
-  it('juramentada, legendagem, versão dupla e dois serviços numerados', () => {
+  it('juramentada, legendagem e versão dupla: só os serviços em que ele tem parte, numerados', () => {
     const r = resumo({
       itens: [
         item({ servico: 'juramentada', entrega: 'fisico', dupla_grupo: 'g', dupla_etapa: 2 }),
-        item({ id: 'i2', ordem: 1, servico: 'video', legenda: true, legendagem: 'srt' }),
+        item({ id: 'i2', ordem: 1, servico: 'video', legenda: true, legendagem: 'srt', arquivos: [] }),
       ],
+      etapas: [etapa('e1', 1, 'TRD'), etapa('e2', 2, 'REV'), etapa('e3', 3, 'TRD', { item_id: 'i2' })],
+      partes: [parte('p1', 'e1'), parte('p2', 'e2', { executor_id: 'bia' }), parte('p3', 'e3')],
     })
     expect(r?.blocos[0].titulo).toBe('1. Etapa 2 · Versão Juramentada')
     expect(r?.blocos[0].entrega).toBe('Físico')
     expect(r?.blocos[1].entrega).toBe('com legendagem (SRT)')
   })
 
-  it('prévia aguardando, recebida; stand by na dica; prazo ao cliente igual some', () => {
+  it('serviço em que ele não tem parte não aparece, nem o esqueleto que o banco manda', () => {
+    const esqueleto = item({
+      id: 'i2',
+      ordem: 1,
+      servico: null,
+      idioma_origem: null,
+      destinos: [{ id: 'd3', ordem: 0, idioma_destino: null }],
+      palavras: null,
+      formatacao: null,
+      paginas: null,
+      entrega: null,
+      legenda: null,
+      legendagem: null,
+      arquivos: [arquivo('a9', 0, { nome: null, paginas: null, palavras: null })],
+    })
+    const r = resumo({
+      itens: [item(), esqueleto],
+      etapas: [etapa('e1', 1, 'TRD'), etapa('e2', 2, 'REV'), etapa('e3', 3, 'TRD', { item_id: 'i2' })],
+      partes: [
+        parte('p1', 'e1'),
+        parte('p2', 'e2', { executor_id: 'outro-1' }),
+        parte('p3', 'e3', { executor_id: 'outro-1' }),
+      ],
+    })
+    expect(r?.blocos.map((b) => b.id)).toEqual(['i1'])
+    expect(r?.blocos[0].titulo).toBe('Versão Simples')
+  })
+
+  it('a numeração ORG continua a do job inteiro, mesmo sem o nome dos arquivos dos outros serviços', () => {
+    const outro = item({
+      id: 'i1',
+      arquivos: [arquivo('b1', 0, { nome: null }), arquivo('b2', 1, { nome: null })],
+      servico: null,
+    })
+    const dele = item({ id: 'i2', ordem: 1, arquivos: [arquivo('c1', 0), arquivo('c2', 1)] })
+    const r = resumo({
+      itens: [outro, dele],
+      etapas: [etapa('e1', 1, 'TRD', { item_id: 'i2' }), etapa('e2', 2, 'TRD', { item_id: 'i1' })],
+      partes: [parte('p1', 'e1'), parte('p2', 'e2', { executor_id: 'outro-1' })],
+    })
+    expect(r?.blocos).toHaveLength(1)
+    expect(r?.blocos[0].nomesOrg).toEqual(['ORG_03_1234_c1.docx', 'ORG_04_1234_c2.docx'])
+  })
+
+  it('prévia aguardando, recebida; stand by com o motivo; sem etiqueta de atraso nem de etapas', () => {
     expect(resumo({ previa: true })?.aguardandoDocumentoFinal).toBe(true)
     expect(resumo({ previa: true, documento_final_recebido_em: VERSAO })?.aguardandoDocumentoFinal).toBe(false)
-    expect(resumo({ em_standby: true, motivo_standby: 'cliente' })?.situacao).toEqual({
-      sigla: 'STBY',
-      dica: 'Stand by: cliente',
+    expect(resumo({ em_standby: true, motivo_standby: 'cliente' })).toMatchObject({
+      emStandBy: true,
+      motivoStandBy: 'cliente',
     })
-    expect(resumo({ prazo_cliente: '2026-12-10' })?.prazoCliente).toBeNull()
-    expect(resumo({ prazo: '2026-12-01' })?.situacao.dica).toBe('Atrasado')
+    expect(resumo({ em_standby: false })).toMatchObject({ emStandBy: false, motivoStandBy: null })
   })
 
   it('job que saiu da lista', () => {
     expect(resumoDoExecutor(resposta(), 'j1', 'eu', HOJE, CATALOGO)).toBeNull()
+  })
+})
+
+describe('os arquivos dele no resumo (T-124 D4)', () => {
+  const r = (
+    partes: Parte[],
+    x: Partial<JobDaResposta> = {},
+    arquivos: ItemDaResposta['arquivos'] = [arquivo('a1', 0), arquivo('a2', 1), arquivo('a3', 2)],
+  ) =>
+    resumoDoExecutor(
+      resposta(
+        job({
+          itens: [item({ arquivos, paginas: 6, palavras: 600 })],
+          etapas: [etapa('e1', 1, 'TRD'), etapa('e2', 2, 'REV')],
+          partes,
+          ...x,
+        }),
+      ),
+      'j1',
+      'eu',
+      HOJE,
+      CATALOGO,
+    )?.blocos[0]
+
+  it('etapa sem divisão: todos os arquivos, com as páginas e as palavras do serviço', () => {
+    const b = r([parte('p1', 'e1'), parte('p2', 'e2', { executor_id: 'outro-1' })])
+    expect(b).toMatchObject({ arquivos: 3, paginas: 6, palavras: 600 })
+  })
+
+  it('etapa dividida por arquivo: só o arquivo dele, com as páginas e as palavras dele', () => {
+    const b = r([parte('p1', 'e1', { numero: 1 }), parte('p3', 'e1', { numero: 2, executor_id: 'outro-1' })], {
+      parte_arquivos: [
+        { parte_id: 'p1', arquivo_id: 'a2' },
+        { parte_id: 'p3', arquivo_id: 'a1' },
+        { parte_id: 'p3', arquivo_id: 'a3' },
+      ],
+    })
+    expect(b).toMatchObject({ arquivos: 1, paginas: 2, palavras: 200 })
+    expect(b?.nomesOrg).toEqual(['ORG_02_1234_a2.docx'])
+  })
+
+  it('parcial: o arquivo da parcial dele', () => {
+    const b = r([parte('p1', 'e1', { parcial_id: 'pc1' })], {
+      parciais: [{ id: 'pc1', job_id: 'j1', item_id: 'i1', arquivo_id: 'a3', numero: 1, pagina_de: 1, pagina_ate: 2 }],
+    })
+    expect(b).toMatchObject({ arquivos: 1, palavras: 300 })
+    expect(b?.nomesOrg).toEqual(['ORG_03_1234_a3.docx'])
+  })
+
+  it('parte já concluída e o mesmo executor em duas partes: soma os arquivos das duas', () => {
+    const b = r([parte('p1', 'e1', { numero: 1, ...concluida }), parte('p3', 'e1', { numero: 2 })], {
+      parte_arquivos: [
+        { parte_id: 'p1', arquivo_id: 'a1' },
+        { parte_id: 'p3', arquivo_id: 'a3' },
+      ],
+    })
+    expect(b).toMatchObject({ arquivos: 2, palavras: 400 })
+  })
+
+  it('etapa removida ou desfeita não dá arquivo a ninguém', () => {
+    const b = r([parte('p1', 'e1'), parte('p2', 'e2')], {
+      etapas: [etapa('e1', 1, 'TRD', { removida_em: VERSAO }), etapa('e2', 2, 'REV', { desfeita_em: VERSAO })],
+    })
+    expect(b).toBeUndefined()
+  })
+})
+
+describe('o grupo da lista usa só os serviços dele (T-124)', () => {
+  it('"Versão Simples + Revisão" só com os serviços em que ele tem parte', () => {
+    const rev = item({ id: 'i2', ordem: 1, servico: 'revisao', arquivos: [] })
+    const r = resposta(
+      job({
+        itens: [item(), rev],
+        etapas: [etapa('e1', 1, 'TRD'), etapa('e3', 1, 'REV', { item_id: 'i2' })],
+        partes: [parte('p1', 'e1'), parte('p3', 'e3', { executor_id: 'outro-1' })],
+      }),
+    )
+    expect(tela(r).grupos[0].servicos).toBe('Versão Simples')
+    const os_dois = resposta(
+      job({
+        itens: [item(), rev],
+        etapas: [etapa('e1', 1, 'TRD'), etapa('e3', 1, 'REV', { item_id: 'i2' })],
+        partes: [parte('p1', 'e1'), parte('p3', 'e3')],
+      }),
+    )
+    expect(tela(os_dois).grupos[0].servicos).toBe('Versão Simples + Revisão')
+  })
+})
+
+describe('"aguardando" sem nome (T-124 R2)', () => {
+  it('a etapa anterior é de outra pessoa: nenhum nome, nem apelido', () => {
+    const r = resposta(
+      job({
+        itens: [item({ arquivos: [] })],
+        partes: [parte('p1', 'e1', { executor_id: 'outro-1', iniciada: true } as Partial<Parte>), parte('p2', 'e2')],
+      }),
+    )
+    const [linha] = linhas(r)
+    expect(linha.espera).toBe('Aguardando tradução')
+    expect(JSON.stringify(linha)).not.toMatch(/Bia|outro-1/)
   })
 })
