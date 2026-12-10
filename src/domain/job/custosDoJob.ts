@@ -81,6 +81,11 @@ export interface EntradaDosCustos {
   externos: ReadonlySet<string>
   /** Nome de cada pessoa, para as linhas dos serviços sem etapa. */
   nomes: ReadonlyMap<string, string>
+  /**
+   * Inclui também a parte ainda aberta de executor externo, com o custo previsto (a tela de contas a pagar, T-89 C, soma
+   * o "previsto em produção" e o custo do job). Sem isto, só a parte concluída mostra custo (T-85 C).
+   */
+  incluirEmProducao?: boolean
 }
 
 /** De onde vem o custo; é o que as funções do banco recebem. */
@@ -105,6 +110,10 @@ export interface CustoNaTela {
 export interface CustoDeServico extends CustoNaTela {
   /** "Intérprete · Nome" ou "Apostilamento · Nome". */
   rotulo: string
+  /** "Intérprete", "Apostilamento" ou "Serviço": o que a lista de contas a pagar escreve na coluna do processo. */
+  processo: string
+  /** Fornecedor do serviço ou o intérprete. */
+  fornecedorId: string
 }
 
 export interface CustosDoJob {
@@ -240,7 +249,7 @@ export function custosDoJob(e: EntradaDosCustos): CustosDoJob {
     const concluida = p.concluida
     const pagaEmVigor = gravada?.pago === true
     // Provisório (T-85 C): a parte em produção não mostra custo; só a concluída (revisão da parte B).
-    if (!concluida && !pagaEmVigor) continue
+    if (!concluida && !pagaEmVigor && !e.incluirEmProducao) continue
     if (!pagaEmVigor && !p.executorExterno) continue
 
     const item = itemPorId.get(et.itemId)
@@ -324,6 +333,7 @@ function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaFila[]):
                     valor: i.valor,
                     gravada: gravadoDe('profissionalId', i.id),
                     rotulo: `Intérprete · ${nome(i.pessoaId)}`,
+                    processo: 'Intérprete',
                   },
                 ]
               : [],
@@ -336,6 +346,7 @@ function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaFila[]):
                 valor: d.valor,
                 gravada: gravadoDe('destinoId', d.id),
                 rotulo: `${item.servico === 'apostilamento' ? 'Apostilamento' : 'Serviço'} · ${nome(d.fornecedorId)}`,
+                processo: item.servico === 'apostilamento' ? 'Apostilamento' : 'Serviço',
               },
             ]
           : []
@@ -346,7 +357,12 @@ function custosDosServicos(e: EntradaDosCustos, etapas: readonly EtapaDaFila[]):
         const custo = custoDoRealizado({ ...entrada, gravado })
         if (custo.tipo === 'nao_se_aplica') continue
         const calculado = custoDoRealizado({ ...entrada, gravado: null })
-        linhas.push({ ...paraTela(a.origem, custo, calculado), rotulo: a.rotulo })
+        linhas.push({
+          ...paraTela(a.origem, custo, calculado),
+          rotulo: a.rotulo,
+          processo: a.processo,
+          fornecedorId: a.fornecedorId,
+        })
       }
     }
   }

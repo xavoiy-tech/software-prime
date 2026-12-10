@@ -143,6 +143,18 @@ describe('custo da parte na janela do job', () => {
     expect(custosDoJob(e).partes.size).toBe(0)
   })
 
+  it('com `incluirEmProducao`, a parte aberta de externo mostra o custo previsto (contas a pagar, T-89 C)', () => {
+    const aberta = parte({ concluida: false, concluidaEm: null })
+    const e = entrada({ fila: fila([etapa({}, [aberta])]), incluirEmProducao: true })
+    expect(custosDoJob(e).partes.get('p1')?.custo).toMatchObject({ tipo: 'valor', valor: { centavos: 30000 } })
+  })
+
+  it('`incluirEmProducao` não traz o executor interno', () => {
+    const interna = parte({ concluida: false, concluidaEm: null, executorExterno: false })
+    const e = entrada({ fila: fila([etapa({}, [interna])]), incluirEmProducao: true })
+    expect(custosDoJob(e).partes.size).toBe(0)
+  })
+
   it('executor interno e parte sem executor não mostram custo', () => {
     const interno = parte({ executorExterno: false })
     const semExecutor = parte({ id: 'p2', executorId: null, executorExterno: false })

@@ -1,0 +1,312 @@
+/**
+ * Contas a pagar a fornecedores: das leituras dos jobs ao que a tela escreve (T-89, parte C). Funções puras, sem banco e
+ * sem tela. As regras estão em `contasAPagar.ts` (itens, grupos, indicadores, custo por job) e `custos.ts` (custo de cada
+ * parte); aqui só se monta a lista de trabalhos de todos os jobs e se separa o que cada filtro mostra.
+ *
+ * Tudo em reais (T-140). Regras provisórias, cada uma num ponto só (mudar a decisão = mudar aqui e no teste):
+ * - `QUANDO_PAGAR_PADRAO`: fornecedor externo sem "quando pagar" cadastrado vence em 30 dias (como o cadastro novo).
+ * - P-33: o "Custo por job" soma também o custo previsto das partes ainda abertas (como o protótipo).
+ * - P-37: com custo "a informar" no job, a coluna "% custo" mostra "—" e o aviso (nunca 0%).
+ * - Pagamento a um fornecedor: só a data (P-36); o valor de cada serviço é o que o domínio calculou ou o informado.
+ */
+
+import {
+  agruparAPagar,
+  type CustoPago,
+  custoPorJob,
+  type GrupoAPagar,
+  type IndicadoresAPagar,
+  type ItemAPagar,
+  indicadoresAPagar,
+  itensAPagar,
+  LIMITE_DE_JOBS,
+  type OrigemAPagar,
+  previstosEmProducao,
+  semValorCalculado,
+} from './contasAPagar'
+import type { Custo } from './custos'
+import { type Calendario, type DataISO, dataDeInstante } from './diasUteis'
+import { type Centavos, somarValores, type Valor } from './dinheiro'
+import { type CustoNaTela, custosDoJob, type EntradaDosCustos, type OrigemDaGravacao } from './job/custosDoJob'
+import { DIAS_PADRAO, type PagamentoFornecedor } from './pagamentoFornecedor'
+import { textoDoPercentual } from './resumoFinanceiro'
+
+/** Provisório: fornecedor externo sem "quando pagar" cadastrado vence em 30 dias da conclusão. */
+export const QUANDO_PAGAR_PADRAO: Pick<PagamentoFornecedor, 'modo' | 'dias'> = { modo: 'dias', dias: DIAS_PADRAO }
+
+/** Um job lido, com o que o custo dos fornecedores precisa (a leitura monta `entrada`, `custosDoJob` a usa). */
+export interface JobParaAPagar {
+  id: string
+  numero: number
+  /** "21465_34395". */
+  rotulo: string
+  /** Aprovado e não cancelado. */
+  ativo: boolean
+  liberado: boolean
+  /** Valor do job em reais; nulo = a cópia aprovada não tem valor. */
+  total: Valor | null
+  /** Instante em que o job foi marcado como "Realizado"; nulo = ainda não. */
+  prontoEm: string | null
+  entrada: Omit<EntradaDosCustos, 'incluirEmProducao'>
+}
+
+/** Um trabalho de um job que pode gerar pagamento, com o que a tela escreve e o que a gravação precisa. */
+export interface OrigemDoJob extends OrigemAPagar {
+  /** Única entre todos os trabalhos. */
+  chave: string
+  jobId: string
+  jobNumero: number
+  jobRotulo: string
+  /** "TRD", "REV"… (partes); nulo nos serviços sem etapa. */
+  etapaCod: string | null
+  /** O que a coluna "Processo" escreve: o código da etapa ou "Intérprete", "Apostilamento". */
+  processo: string
+  /** De onde vem o custo: o que as funções do banco recebem. */
+  gravacao: OrigemDaGravacao
+  /** O custo como a janela do job o mostra (valor, origem e o campo para informar à mão). */
+  naTela: CustoNaTela
+}
+
+export interface TrabalhosDoJob {
+  origens: OrigemDoJob[]
+  /** Todos os custos de fornecedor do job, em produção ou concluídos, pagos ou não. */
+  custos: Custo[]
+}
+
+function chaveDe(gravacao: OrigemDaGravacao): string {
+  if (gravacao.parteId !== undefined) return `parte:${gravacao.parteId}`
+  if (gravacao.destinoId !== undefined) return `destino:${gravacao.destinoId}`
+  return `profissional:${gravacao.profissionalId}`
+}
+
+/**
+ * Os trabalhos do job que têm custo de fornecedor externo: cada parte (também a ainda aberta, para o "Previsto"), e o
+ * intérprete ou apostilamento depois do "Realizado". `quandoPagarDe` dá o "quando pagar" do cadastro do fornecedor.
+ */
+export function trabalhosDoJob(
+  job: JobParaAPagar,
+  quandoPagarDe: (fornecedorId: string) => Pick<PagamentoFornecedor, 'modo' | 'dias'> | undefined,
+): TrabalhosDoJob {
+  const { fila } = job.entrada
+  const custos = custosDoJob({ ...job.entrada, incluirEmProducao: true })
+  const emProducao = job.ativo && !fila.liberado && !fila.cancelado
+  const comum = { jobId: job.id, jobNumero: job.numero, jobRotulo: job.rotulo, jobEmProducao: emProducao }
+  const quandoPagar = (fornecedorId: string | null) =>
+    (fornecedorId === null ? undefined : quandoPagarDe(fornecedorId)) ?? QUANDO_PAGAR_PADRAO
+
+  const origens: OrigemDoJob[] = []
+  for (const etapa of fila.etapas) {
+    if (etapa.removida) continue
+    for (const p of etapa.partes) {
+      const naTela = custos.partes.get(p.id)
+      if (!naTela) continue
+      origens.push({
+        ...comum,
+        chave: chaveDe(naTela.origem),
+        fornecedorId: p.executorId,
+        quandoPagar: quandoPagar(p.executorId),
+        concluidaEm: p.concluidaEm ? dataDeInstante(p.concluidaEm) : null,
+        custo: naTela.custo,
+        etapaCod: etapa.etapaCod,
+        processo: etapa.etapaCod,
+        gravacao: naTela.origem,
+        naTela,
+      })
+    }
+  }
+  const realizadoEm = job.prontoEm ? dataDeInstante(job.prontoEm) : null
+  for (const s of custos.servicos) {
+    origens.push({
+      ...comum,
+      chave: chaveDe(s.origem),
+      fornecedorId: s.fornecedorId,
+      quandoPagar: quandoPagar(s.fornecedorId),
+      concluidaEm: realizadoEm,
+      custo: s.custo,
+      etapaCod: null,
+      processo: s.processo,
+      gravacao: s.origem,
+      naTela: s,
+    })
+  }
+  return { origens, custos: origens.map((o) => o.custo) }
+}
+
+export type FiltroDoPagar = 'a-pagar' | 'pagos' | 'custo-por-job'
+
+/** Os três filtros da seção, na ordem da tela (R3 a R8). */
+export const FILTROS_DO_PAGAR: readonly { codigo: FiltroDoPagar; rotulo: string }[] = [
+  { codigo: 'a-pagar', rotulo: 'A pagar' },
+  { codigo: 'pagos', rotulo: 'Pagos' },
+  { codigo: 'custo-por-job', rotulo: 'Custo por job' },
+]
+
+export const VAZIO_DO_PAGAR: Record<FiltroDoPagar, string> = {
+  'a-pagar': 'Nada a pagar a fornecedores no momento.',
+  pagos: 'Nenhum pagamento a fornecedor registrado.',
+  'custo-por-job': 'Nenhum job ainda.',
+}
+
+// ---------------------------------------------------------------------------
+// Custo por job
+
+export type SituacaoDoJobNoCusto = 'Em produção' | 'Liberado'
+
+export interface LinhaDoCustoPorJob {
+  jobId: string
+  rotulo: string
+  numero: number
+  situacao: SituacaoDoJobNoCusto
+  /** Nulo = o job não tem valor gravado. */
+  valorDoJob: Centavos | null
+  /** Soma dos custos que já têm valor, inclusive o previsto das partes abertas (P-33). */
+  custoExterno: Centavos
+  /** Escala 2 (2500 = 25%); nulo quando o job não vale nada ou falta informar algum custo (P-37). */
+  pct: number | null
+  /** Quantos custos ainda não têm valor. */
+  aInformar: number
+}
+
+export const AVISO_CUSTO_A_INFORMAR = 'falta informar o custo'
+
+/** R8 e P-37. "% custo" em texto; com custo a informar ou sem valor do job, "—". */
+export function textoDoPctDoCusto(linha: Pick<LinhaDoCustoPorJob, 'pct' | 'aInformar'>): string {
+  return linha.aInformar > 0 ? '—' : textoDoPercentual(linha.pct)
+}
+
+/** Os jobs ativos, do número maior para o menor (R8). Job cancelado não entra. */
+export function linhasDoCustoPorJob(
+  jobs: readonly (JobParaAPagar & { custos: readonly Custo[] })[],
+  limite = LIMITE_DE_JOBS,
+): LinhaDoCustoPorJob[] {
+  const ZERO: Valor = { centavos: 0, moeda: 'BRL' }
+  const porId = new Map(jobs.map((j) => [j.id, j]))
+  return custoPorJob(
+    jobs.map((j) => ({
+      id: j.id,
+      numero: j.numero,
+      ativo: j.ativo,
+      total: j.total ?? ZERO,
+      custos: j.custos.filter((c) => c.tipo !== 'nao_se_aplica'),
+    })),
+    limite,
+  ).map((l) => {
+    const job = porId.get(l.id) as JobParaAPagar
+    const semValor = job.total === null
+    return {
+      jobId: job.id,
+      rotulo: job.rotulo,
+      numero: job.numero,
+      situacao: job.liberado ? 'Liberado' : 'Em produção',
+      valorDoJob: semValor ? null : l.valorDoJob,
+      custoExterno: l.custoExterno,
+      pct: semValor ? null : l.pct,
+      aInformar: l.aInformar,
+    }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// A pagar
+
+export interface ContasAPagar {
+  /** Todos os trabalhos com custo de fornecedor, de todos os jobs. */
+  origens: OrigemDoJob[]
+  /** Grupos por fornecedor e vencimento, do mais antigo para o mais novo (R3). */
+  grupos: GrupoAPagar<ItemAPagar<OrigemDoJob>>[]
+  /** Concluídos sem valor calculado (R2). */
+  semValor: ReturnType<typeof semValorCalculado<OrigemDoJob>>
+  indicadores: IndicadoresAPagar
+  custoPorJob: LinhaDoCustoPorJob[]
+}
+
+/** R1 a R5 e R8 sobre os jobs lidos. */
+export function montarContasAPagar({
+  jobs,
+  quandoPagarDe,
+  hoje,
+  calendario,
+}: {
+  jobs: readonly JobParaAPagar[]
+  quandoPagarDe: (fornecedorId: string) => Pick<PagamentoFornecedor, 'modo' | 'dias'> | undefined
+  hoje: DataISO
+  calendario: Calendario
+}): ContasAPagar {
+  const doJob = jobs.map((job) => ({ job, ...trabalhosDoJob(job, quandoPagarDe) }))
+  const origens = doJob.flatMap((d) => d.origens)
+  const itens = itensAPagar(origens, calendario)
+  const semValor = semValorCalculado(origens).sort(
+    (a, b) => a.concluidaEm.localeCompare(b.concluidaEm) || a.jobNumero - b.jobNumero,
+  )
+  return {
+    origens,
+    grupos: agruparAPagar(itens),
+    semValor,
+    indicadores: indicadoresAPagar(itens, previstosEmProducao(origens), hoje),
+    custoPorJob: linhasDoCustoPorJob(doJob.map((d) => ({ ...d.job, custos: d.custos }))),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dar baixa e estornar
+
+/** Um serviço dentro do pagamento, no que as funções do banco esperam. */
+export interface ServicoParaPagar {
+  origem: OrigemDaGravacao
+  centavos: Centavos
+  /** Regra de cobrança que calculou o valor; nulo quando vem da cotação, do orçamento ou foi informado. */
+  regraId: string | null
+  vencimento: DataISO
+}
+
+/** Os serviços do grupo, com o valor que o domínio calculou (ou o informado à mão). */
+export function servicosDoGrupo(grupo: GrupoAPagar<ItemAPagar<OrigemDoJob>>): ServicoParaPagar[] {
+  return grupo.itens.map((i) => ({
+    origem: i.gravacao,
+    centavos: i.valor.centavos,
+    regraId: i.custo.tipo === 'valor' && i.custo.origem === 'regra' ? (i.custo.regraId ?? null) : null,
+    vencimento: i.vencimento,
+  }))
+}
+
+/** "1 processo", "3 processos". */
+export function textoDeProcessos(quantos: number): string {
+  return quantos === 1 ? '1 processo' : `${quantos} processos`
+}
+
+export interface PagamentoFeito<C extends CustoPago & { pagamentoId: string; fornecedorId: string }> {
+  pagamentoId: string
+  fornecedorId: string
+  data: DataISO
+  /** A soma dos valores gravados. */
+  total: Valor
+  /** Todos os serviços do pagamento (o estorno é do pagamento inteiro). */
+  custos: C[]
+}
+
+/** Os custos pagos reunidos por pagamento, do mais recente para o mais antigo. Estornado não vem. */
+export function pagamentosDosCustos<C extends CustoPago & { pagamentoId: string; fornecedorId: string }>(
+  custos: readonly C[],
+): PagamentoFeito<C>[] {
+  const porPagamento = new Map<string, C[]>()
+  for (const c of custos) {
+    if (c.estornadoEm !== null) continue
+    const lista = porPagamento.get(c.pagamentoId)
+    if (lista) lista.push(c)
+    else porPagamento.set(c.pagamentoId, [c])
+  }
+  return [...porPagamento.values()]
+    .map(
+      (doPagamento): PagamentoFeito<C> => ({
+        pagamentoId: doPagamento[0].pagamentoId,
+        fornecedorId: doPagamento[0].fornecedorId,
+        data: doPagamento[0].data,
+        total: somarValores(
+          doPagamento.map((c) => c.valor),
+          'BRL',
+        ),
+        custos: doPagamento,
+      }),
+    )
+    .sort((a, b) => b.data.localeCompare(a.data))
+}

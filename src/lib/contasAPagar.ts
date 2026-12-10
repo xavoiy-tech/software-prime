@@ -1,7 +1,9 @@
 import type { PostgrestError } from '@supabase/supabase-js'
+import { useQuery } from '@tanstack/react-query'
 import type { CustoPago } from '@/domain/contasAPagar'
 import type { CustoGravado } from '@/domain/custos'
 import { deNumericBanco, moedaDoBanco, type Valor } from '@/domain/dinheiro'
+import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
 
 // Leitura e gravação das contas a pagar a fornecedores (T-89, parte B). Só coordenação e financeiro leem estas
@@ -117,6 +119,29 @@ export function chaveDaOrigem(o: {
   return `profissional:${o.profissionalId}`
 }
 
+/** Raiz das consultas da tela de contas a pagar: pagar, estornar ou informar um custo relê só isto (não as listas de jobs). */
+export const chaveDasContasAPagar = ['contas-a-pagar'] as const
+
+/** Todas as linhas de `custos` (só existem quando alguém informou o valor ou houve pagamento): poucas, lidas de uma vez. */
+export async function lerTodosOsCustos(): Promise<CustoLido[]> {
+  const linhas = await todasAsLinhas<LinhaDoCusto>(
+    (de, ate) =>
+      supabase.from('custos').select(COLUNAS_DO_CUSTO).order('id').range(de, ate) as unknown as Pagina<LinhaDoCusto>,
+  )
+  return linhas.map(custoLidoDe)
+}
+
+/** Os custos gravados, sempre lidos agora: o valor que vai para a tela e para o pagamento é o que está no banco. */
+export function useCustosGravados(habilitado = true) {
+  return useQuery({
+    enabled: habilitado,
+    queryKey: [...chaveDasContasAPagar, 'custos'],
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: lerTodosOsCustos,
+  })
+}
+
 /** Custos gravados dos jobs dados, por chave da origem (uma linha por origem, o banco garante). */
 export async function lerCustosGravados(jobIds: readonly string[]): Promise<Map<string, CustoLido>> {
   const porOrigem = new Map<string, CustoLido>()
@@ -207,6 +232,17 @@ export async function lerPagosEmVigor(limite = 150): Promise<CustoPagoLido[]> {
   return (data as unknown as LinhaDoPagamento[]).flatMap(custosPagosDe)
 }
 
+/** Os pagamentos em vigor mais recentes, sempre lidos agora (a tela "Pagos" e a janela do estorno). */
+export function usePagosEmVigor(habilitado = true) {
+  return useQuery({
+    enabled: habilitado,
+    queryKey: [...chaveDasContasAPagar, 'pagos'],
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: () => lerPagosEmVigor(),
+  })
+}
+
 // ---------------------------------------------------------------------------
 // Gravação (funções do banco)
 
@@ -250,13 +286,13 @@ export async function registrarPagamentoFornecedor(
       vencimento: c.vencimento,
     })),
   })
-  if (error) throw error
+  if (error) throw erroDaFuncao(error)
   const o = objeto(r)
   return { pagamentoId: String(o.pagamento_id), valor: String(o.valor), custos: Number(o.custos) }
 }
 
 /** Estorna o pagamento (motivo obrigatório); os custos voltam a "a pagar". */
 export async function estornarPagamentoFornecedor(pagamentoId: string, motivo: string): Promise<void> {
-  const { error } = await supabase.rpc('estornar_pagamento_fornecedor', { p_id: pagamentoId, p_motivo: motivo })
-  if (error) throw error
+  const { error } = await supabase.rpc('estornar_pagamento_fornecedor', { p_id: pagamentoId, p_motivo: motivo.trim() })
+  if (error) throw erroDaFuncao(error)
 }
