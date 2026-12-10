@@ -54,6 +54,7 @@ import {
 import {
   arquivosDaPessoaNoItem,
   type ItemDaResposta,
+  itemDeOndeVemOsArquivos,
   itensDaPessoa,
   type JobDaResposta,
   jobsDasMinhasTarefas,
@@ -723,8 +724,10 @@ export function historicoDaTela(
 
 /**
  * O que o executor vê do job (T-124 D4, D5): só os serviços em que ele tem parte e, em cada um, só os arquivos dele.
- * Quando os arquivos dele são só uma parte do serviço, as palavras e as páginas do serviço viram a soma dos arquivos
- * dele. Funciona com o job inteiro (banco de hoje) e com o job já cortado (parte B).
+ * Serviço que usa os arquivos de outro bloco (mesmo arquivo do anterior, etapa 2 da versão dupla, "+ idioma") mostra
+ * os arquivos desse bloco que são dele, sem mostrar o bloco dos outros. Quando os arquivos dele são só uma parte,
+ * as palavras e as páginas do serviço viram a soma dos arquivos dele. Funciona com o job inteiro (banco de hoje) e
+ * com o job já cortado (parte B).
  */
 export function itensDoResumoDoExecutor(job: JobDaResposta, pessoaId: string): ItemDaResposta[] {
   return [...job.itens]
@@ -732,8 +735,9 @@ export function itensDoResumoDoExecutor(job: JobDaResposta, pessoaId: string): I
     .flatMap((item) => {
       const dela = arquivosDaPessoaNoItem(job, item.id, pessoaId)
       if (!dela.temParte || !item.servico) return []
-      if (dela.todos) return [item]
-      const arquivos = item.arquivos.filter((a) => dela.arquivoIds.includes(a.id))
+      const fonte = job.itens.find((i) => i.id === itemDeOndeVemOsArquivos(job, item.id)) ?? item
+      const arquivos = fonte.arquivos.filter((a) => dela.arquivoIds.includes(a.id))
+      if (dela.todos) return [{ ...item, arquivos }]
       const palavras = arquivos.reduce((soma, a) => soma + (a.palavras ?? a.palavras_word ?? 0), 0)
       const paginas = arquivos.reduce(
         (soma, a) => soma + paginasUsadas({ paginas: a.paginas, selecaoPaginas: a.selecao_paginas ?? '' }),
@@ -744,10 +748,10 @@ export function itensDoResumoDoExecutor(job: JobDaResposta, pessoaId: string): I
 }
 
 /**
- * `numerar`: o item serve só para numerar os arquivos ORG do job inteiro; arquivo sem nome (cortado) ocupa o lugar
- * dele com uma chave que não aparece na tela.
+ * Arquivo sem nome (cortado ou nunca digitado) fica com nome vazio e não aparece. A chave do nome (a B entrega) só
+ * serve para numerar os arquivos ORG do job inteiro sem saber o nome (revisão do PR 165).
  */
-function itemDoResumo(i: ItemDaResposta, numerar = false): ItemDoResumo {
+function itemDoResumo(i: ItemDaResposta): ItemDoResumo {
   return {
     id: i.id,
     servico: (i.servico ?? 'traducao') as ItemDoResumo['servico'],
@@ -767,9 +771,10 @@ function itemDoResumo(i: ItemDaResposta, numerar = false): ItemDoResumo {
     arquivos: [...i.arquivos]
       .sort((a, b) => a.ordem - b.ordem)
       .map((a) => ({
-        nome: a.nome ?? (numerar ? `\u0000${a.id}` : ''),
+        nome: a.nome ?? '',
         paginas: a.paginas,
         selecaoPaginas: a.selecao_paginas ?? '',
+        chave: a.nome_chave != null ? `\u0000${a.nome_chave}` : null,
       })),
   }
 }
@@ -803,7 +808,7 @@ export function resumoDoExecutor(
   const job = c.jobs.get(jobId)
   const fila = c.fila.get(jobId)
   if (!job || !fila || job.numero === null) return null
-  const todos = [...job.itens].sort((a, b) => a.ordem - b.ordem).map((i) => itemDoResumo(i, true))
+  const todos = [...job.itens].sort((a, b) => a.ordem - b.ordem).map(itemDoResumo)
   return {
     titulo: numeroDoPedido(job),
     cliente: job.cliente_nome ?? '',

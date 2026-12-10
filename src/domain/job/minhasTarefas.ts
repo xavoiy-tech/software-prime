@@ -30,6 +30,12 @@ import {
 export interface ArquivoDaResposta extends LinhaArquivoDoItem {
   imagens: number | null
   duracao_seg: number | null
+  /**
+   * Chave opaca do nome do arquivo no job (a B entrega, em todos os arquivos, um número igual para nomes iguais; nulo
+   * quando o arquivo não tem nome). Serve só para numerar os arquivos ORG sem revelar o nome dos arquivos que não são
+   * da pessoa (T-124, revisão do PR 165). Ausente = o banco de hoje: vale o nome.
+   */
+  nome_chave?: number | null
 }
 
 export interface DestinoDaResposta {
@@ -60,6 +66,11 @@ export interface ItemDaResposta {
   mesmo_arquivo_anterior: boolean
   dupla_grupo: string | null
   dupla_etapa: number | null
+  /**
+   * "+ idioma" de origem: id do serviço principal, de onde este tira os arquivos (a B passa a entregar; ausente =
+   * banco de hoje, ver `itemDeOndeVemOsArquivos`).
+   */
+  item_origem_de_id?: string | null
   arquivos: ArquivoDaResposta[]
 }
 
@@ -277,14 +288,47 @@ export interface ArquivosDaPessoa {
 type RecorteDoJob = Pick<JobDaResposta, 'itens' | 'etapas' | 'partes' | 'parte_arquivos' | 'parciais'>
 
 /**
+ * De qual serviço vêm os arquivos de `itemId` (T-124, revisão do PR 165). Um serviço que tem arquivos próprios usa os
+ * seus. Os que são gravados SEM arquivos usam os de outro bloco: "mesmo arquivo do bloco anterior", etapa 2 da versão
+ * dupla (o bloco da etapa 1 do mesmo grupo) e "+ idioma" de origem (o serviço principal). A mesma regra de
+ * `itemDeOndeHerda` (tj.ts), lida do que o banco entrega. Enquanto o banco não entrega `item_origem_de_id` (hoje), um
+ * serviço sem arquivos que não é interpretação nem vídeo usa o bloco anterior, como o protótipo (`aplicarHeranca`).
+ * Segue a cadeia até um serviço com arquivos; sem fonte, o próprio serviço.
+ */
+export function itemDeOndeVemOsArquivos(job: Pick<RecorteDoJob, 'itens'>, itemId: string): string {
+  const itens = [...job.itens].sort((a, b) => a.ordem - b.ordem)
+  let n = itens.findIndex((i) => i.id === itemId)
+  if (n < 0) return itemId
+  for (let passos = 0; passos < itens.length; passos++) {
+    const it = itens[n]
+    if (it.arquivos.length > 0 || n === 0) return it.id
+    let fonte = -1
+    if (it.dupla_etapa === 2 && it.dupla_grupo) {
+      fonte = itens.findIndex((x, k) => k < n && x.dupla_grupo === it.dupla_grupo && x.dupla_etapa === 1)
+    } else if (it.item_origem_de_id) {
+      fonte = itens.findIndex((x, k) => k < n && x.id === it.item_origem_de_id)
+    }
+    const herda =
+      it.mesmo_arquivo_anterior ||
+      it.dupla_etapa === 2 ||
+      !!it.item_origem_de_id ||
+      (it.item_origem_de_id === undefined && it.servico !== 'interpretacao' && it.servico !== 'video')
+    if (!herda) return it.id
+    n = fonte >= 0 ? fonte : n - 1
+  }
+  return itens[n].id
+}
+
+/**
  * Arquivos de um serviço que são "dele" (D4): ele tem parte numa etapa do serviço e (i) a parte não tem arquivos nem
  * parcial (etapa sem divisão: todos os arquivos do serviço), ou (ii) o arquivo está nos arquivos da parte, ou (iii) é
- * o arquivo da parcial da parte. A mesma regra vai para o SQL na parte B, com os mesmos casos de teste.
+ * o arquivo da parcial da parte. Serviço que usa os arquivos de outro bloco: os arquivos dele são os do bloco de onde
+ * vêm (`itemDeOndeVemOsArquivos`), com as mesmas divisões. A mesma regra vai para o SQL na parte B, com os mesmos
+ * casos de teste.
  */
 export function arquivosDaPessoaNoItem(job: RecorteDoJob, itemId: string, pessoaId: string): ArquivosDaPessoa {
-  const arquivosDoItem = [...(job.itens.find((i) => i.id === itemId)?.arquivos ?? [])]
-    .sort((a, b) => a.ordem - b.ordem)
-    .map((a) => a.id)
+  const fonte = job.itens.find((i) => i.id === itemDeOndeVemOsArquivos(job, itemId))
+  const arquivosDoItem = [...(fonte?.arquivos ?? [])].sort((a, b) => a.ordem - b.ordem).map((a) => a.id)
   const etapas = new Set(
     job.etapas.filter((e) => e.item_id === itemId && e.removida_em === null && e.desfeita_em === null).map((e) => e.id),
   )
@@ -309,9 +353,10 @@ export function itensDaPessoa(job: RecorteDoJob, pessoaId: string): Set<string> 
   return new Set(job.itens.filter((i) => arquivosDaPessoaNoItem(job, i.id, pessoaId).temParte).map((i) => i.id))
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** Como o banco chama quem não é a pessoa (T-124 D2): 'outro-1', 'outro-2'… Nome, usuário ou e-mail não passam. */
+const APELIDO_DE_OUTRO = /^outro-\d+$/
 
-/** Campos de uma parte de outra pessoa que nunca podem vir preenchidos. */
+/** Campos de uma parte de outra pessoa (ou sem executor) que nunca podem vir preenchidos. */
 const CAMPOS_DA_PARTE_DE_OUTRA = [
   'prazo',
   'prazo_hora',
@@ -347,13 +392,46 @@ const CAMPOS_DO_ARQUIVO = [
   'duracao_seg',
 ] as const
 
+/**
+ * O que o job pode ter na resposta ao executor (D6). Qualquer outra chave (`prazo_cliente`, `pedido_compra` e o que
+ * vier a ser acrescentado) conta como vazamento até alguém decidir que pode sair.
+ */
+const CHAVES_PERMITIDAS_NO_JOB: ReadonlySet<string> = new Set([
+  'id',
+  'numero',
+  'orcamento_numero',
+  'orcamento_numero_legado',
+  'cliente_nome',
+  'aprovado_em',
+  'prazo_tipo',
+  'prazo',
+  'prazo_hora',
+  'previa',
+  'documento_final_recebido_em',
+  'obs',
+  'liberado_em',
+  'cancelado_em',
+  'aprovacao_desfeita_em',
+  'em_standby',
+  'motivo_standby',
+  'atualizado_em',
+  'itens',
+  'etapas',
+  'partes',
+  'parte_arquivos',
+  'parte_arquivo_palavras',
+  'parciais',
+])
+
 const preenchido = (v: unknown): boolean => v !== null && v !== undefined
 
 /**
  * O que a resposta de `minhas_tarefas`/`meu_historico` ainda entrega a quem é só executor (vazio = nada vazou):
- * `prazo_cliente`/`pedido_compra`; `pessoas` com alguém além da própria pessoa; parte de outra pessoa com o id real,
- * prazo, palavras, prioridade ou datas; serviço sem parte da pessoa com dados; arquivo que não é dela com nome,
- * páginas ou palavras. Usada pelo caso de permissão (scripts/rls/casos) e pelos testes.
+ * chave do job fora da lista permitida (`prazo_cliente`, `pedido_compra`…); `pessoas` com alguém além da própria
+ * pessoa; parte que não é da pessoa (também a sem executor) com prazo, palavras, prioridade ou datas, ou com um
+ * `executor_id` que não seja o apelido `outro-N`; palavras por arquivo de arquivo que não é dela; páginas das
+ * parciais dos outros; serviço sem parte da pessoa com dados; arquivo que não é dela com nome, páginas ou palavras.
+ * Usada pelo caso de permissão (scripts/rls/casos) e pelos testes.
  */
 export function vazamentosParaExecutor(json: unknown, pessoaId: string): string[] {
   const r = (json ?? {}) as { jobs?: unknown; pessoas?: unknown }
@@ -365,35 +443,71 @@ export function vazamentosParaExecutor(json: unknown, pessoaId: string): string[
   }
   for (const j of lista(r.jobs)) {
     const job = `job ${String(j.numero ?? j.id)}`
-    for (const chave of ['prazo_cliente', 'pedido_compra'] as const) {
-      if (chave in j) achados.push(`${job}: ${chave}`)
+    for (const chave of Object.keys(j)) {
+      if (!CHAVES_PERMITIDAS_NO_JOB.has(chave)) achados.push(`${job}: ${chave}`)
     }
-    for (const p of lista(j.partes)) {
+    const partes = lista(j.partes)
+    for (const p of partes) {
       const dono = p.executor_id
-      if (dono === null || dono === undefined || dono === pessoaId) continue
-      if (typeof dono === 'string' && UUID.test(dono)) {
-        achados.push(`${job}: parte ${String(p.id)} com o id real do executor`)
+      if (dono === pessoaId) continue
+      if (preenchido(dono) && !(typeof dono === 'string' && APELIDO_DE_OUTRO.test(dono))) {
+        achados.push(
+          `${job}: parte ${String(p.id)} com ${typeof dono === 'string' ? 'um nome ou id real' : 'um valor estranho'} no executor`,
+        )
       }
       for (const campo of CAMPOS_DA_PARTE_DE_OUTRA) {
         if (preenchido(p[campo])) achados.push(`${job}: parte ${String(p.id)} de outra pessoa com ${campo}`)
       }
     }
-    const recorte = j as unknown as RecorteDoJob
-    for (const item of lista(j.itens)) {
-      const dela = arquivosDaPessoaNoItem(recorte, String(item.id), pessoaId)
-      if (!dela.temParte) {
+    const dela = new Set(partes.filter((p) => p.executor_id === pessoaId).map((p) => String(p.id)))
+    const parciaisDela = new Set(
+      partes.flatMap((p) => (p.executor_id === pessoaId && p.parcial_id ? [String(p.parcial_id)] : [])),
+    )
+
+    // Itens e arquivos: com o recorte já seguro para resposta malformada.
+    const itens: Record<string, unknown>[] &
+      { arquivos: Record<string, unknown>[]; destinos: Record<string, unknown>[] }[] = lista(j.itens).map((i) => ({
+      ...i,
+      arquivos: lista(i.arquivos),
+      destinos: lista(i.destinos),
+    }))
+    const recorte = {
+      itens,
+      etapas: lista(j.etapas),
+      partes,
+      parte_arquivos: lista(j.parte_arquivos),
+      parciais: lista(j.parciais),
+    } as unknown as RecorteDoJob
+    const arquivosDela = new Set<string>()
+    for (const item of itens) {
+      const doItem = arquivosDaPessoaNoItem(recorte, String(item.id), pessoaId)
+      for (const id of doItem.arquivoIds) arquivosDela.add(id)
+      if (!doItem.temParte) {
         for (const campo of CAMPOS_DO_SERVICO) {
           if (preenchido(item[campo])) achados.push(`${job}: serviço sem parte da pessoa com ${campo}`)
         }
-        for (const d of lista(item.destinos)) {
+        for (const d of item.destinos) {
           if (preenchido(d.idioma_destino)) achados.push(`${job}: serviço sem parte da pessoa com idioma de destino`)
         }
       }
-      for (const a of lista(item.arquivos)) {
-        if (dela.arquivoIds.includes(String(a.id))) continue
+    }
+    // Um arquivo é dela em qualquer serviço que o use (o bloco de origem e os que herdam dele).
+    for (const item of itens) {
+      for (const a of item.arquivos) {
+        if (arquivosDela.has(String(a.id))) continue
         for (const campo of CAMPOS_DO_ARQUIVO) {
           if (preenchido(a[campo])) achados.push(`${job}: arquivo que não é da pessoa com ${campo}`)
         }
+      }
+    }
+    for (const w of lista(j.parte_arquivo_palavras)) {
+      const dele = dela.has(String(w.parte_id)) && (w.arquivo_id === null || arquivosDela.has(String(w.arquivo_id)))
+      if (!dele) achados.push(`${job}: palavras por arquivo de parte ou arquivo que não é da pessoa`)
+    }
+    for (const pc of lista(j.parciais)) {
+      if (parciaisDela.has(String(pc.id))) continue
+      for (const campo of ['pagina_de', 'pagina_ate'] as const) {
+        if (preenchido(pc[campo])) achados.push(`${job}: parcial de outra pessoa com ${campo}`)
       }
     }
   }

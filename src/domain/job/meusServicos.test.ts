@@ -718,20 +718,42 @@ describe('resumo do job (R13, T-124)', () => {
     expect(r?.blocos[0].titulo).toBe('Versão Simples')
   })
 
-  it('a numeração ORG continua a do job inteiro, mesmo sem o nome dos arquivos dos outros serviços', () => {
-    const outro = item({
-      id: 'i1',
-      arquivos: [arquivo('b1', 0, { nome: null }), arquivo('b2', 1, { nome: null })],
-      servico: null,
-    })
-    const dele = item({ id: 'i2', ordem: 1, arquivos: [arquivo('c1', 0), arquivo('c2', 1)] })
-    const r = resumo({
-      itens: [outro, dele],
+  // Dois serviços: o 1 não é dele (chega sem nome, só com a chave do nome); o 2 é dele.
+  const doisServicos = (primeiro: ItemDaResposta['arquivos'], segundo: ItemDaResposta['arquivos']) =>
+    resumo({
+      itens: [item({ id: 'i1', servico: null, arquivos: primeiro }), item({ id: 'i2', ordem: 1, arquivos: segundo })],
       etapas: [etapa('e1', 1, 'TRD', { item_id: 'i2' }), etapa('e2', 2, 'TRD', { item_id: 'i1' })],
       partes: [parte('p1', 'e1'), parte('p2', 'e2', { executor_id: 'outro-1' })],
     })
+  const cortado = (id: string, ordem: number, nome_chave: number | null) =>
+    arquivo(id, ordem, { nome: null, nome_chave })
+
+  it('a numeração ORG é a do job inteiro: o arquivo dos outros ocupa a posição pela chave do nome', () => {
+    const r = doisServicos(
+      [cortado('b1', 0, 1), cortado('b2', 1, 2)],
+      [arquivo('c1', 0, { nome: 'c1.docx', nome_chave: 3 }), arquivo('c2', 1, { nome: 'c2.docx', nome_chave: 4 })],
+    )
     expect(r?.blocos).toHaveLength(1)
     expect(r?.blocos[0].nomesOrg).toEqual(['ORG_03_1234_c1.docx', 'ORG_04_1234_c2.docx'])
+  })
+
+  it('o mesmo arquivo do cliente em dois serviços mantém o número, mesmo com o nome do primeiro cortado', () => {
+    const r = doisServicos(
+      [cortado('b1', 0, 1)],
+      [
+        arquivo('c1', 0, { nome: 'contrato.pdf', nome_chave: 1 }),
+        arquivo('c2', 1, { nome: 'anexo.pdf', nome_chave: 2 }),
+      ],
+    )
+    expect(r?.blocos[0].nomesOrg).toEqual(['ORG_01_1234_contrato.pdf', 'ORG_02_1234_anexo.pdf'])
+  })
+
+  it('arquivo sem nome e sem chave não ocupa posição (igual à pasta e à coordenação)', () => {
+    const r = doisServicos(
+      [arquivo('b1', 0, { nome: null }), arquivo('b2', 1, { nome: null })],
+      [arquivo('c1', 0, { nome: 'contrato.pdf' })],
+    )
+    expect(r?.blocos[0].nomesOrg).toEqual(['ORG_01_1234_contrato.pdf'])
   })
 
   it('prévia aguardando, recebida; stand by com o motivo; sem etiqueta de atraso nem de etapas', () => {
@@ -810,6 +832,130 @@ describe('os arquivos dele no resumo (T-124 D4)', () => {
       etapas: [etapa('e1', 1, 'TRD', { removida_em: VERSAO }), etapa('e2', 2, 'REV', { desfeita_em: VERSAO })],
     })
     expect(b).toBeUndefined()
+  })
+})
+
+describe('serviço que usa os arquivos de outro bloco (T-124, revisão do PR 165)', () => {
+  const a1 = arquivo('a1', 0, { paginas: 2, palavras: 100 })
+  const a2 = arquivo('a2', 1, { paginas: 3, palavras: 200 })
+  /** O bloco de onde vêm os arquivos é dos outros: chega como esqueleto, mas os arquivos dele vêm com nome. */
+  const esqueletoComArquivos = (x: Partial<ItemDaResposta> = {}) =>
+    item({
+      id: 'i1',
+      ordem: 0,
+      servico: null,
+      palavras: null,
+      paginas: null,
+      formatacao: null,
+      arquivos: [a1, a2],
+      ...x,
+    })
+  const resumoDe = (itens: ItemDaResposta[], partes: Parte[], etapas: Etapa[], x: Partial<JobDaResposta> = {}) =>
+    resumoDoExecutor(resposta(job({ itens, partes, etapas, ...x })), 'j1', 'eu', HOJE, CATALOGO)
+
+  const eleSoNoSegundo = [
+    etapa('e1', 1, 'TRD', { item_id: 'i1' }),
+    etapa('e2', 2, 'TRD', { item_id: 'i2', destino_id: 'd2' }),
+  ]
+  const partesDele = [parte('p1', 'e1', { executor_id: 'outro-1' }), parte('p2', 'e2')]
+
+  it('"mesmo arquivo do bloco anterior": ele vê os arquivos do bloco anterior, com ORG, páginas e palavras', () => {
+    const r = resumoDe(
+      [
+        item({ id: 'i1', arquivos: [a1, a2] }),
+        item({ id: 'i2', ordem: 1, mesmo_arquivo_anterior: true, arquivos: [], palavras: null, paginas: null }),
+      ],
+      partesDele,
+      eleSoNoSegundo,
+    )
+    expect(r?.blocos.map((b) => b.id)).toEqual(['i2'])
+    expect(r?.blocos[0]).toMatchObject({ arquivos: 2, paginas: 5 })
+    expect(r?.blocos[0].nomesOrg).toEqual(['ORG_01_1234_a1.docx', 'ORG_02_1234_a2.docx'])
+  })
+
+  it('o bloco de onde vêm os arquivos não aparece para quem não tem parte nele', () => {
+    const r = resumoDe(
+      [esqueletoComArquivos(), item({ id: 'i2', ordem: 1, mesmo_arquivo_anterior: true, arquivos: [] })],
+      partesDele,
+      eleSoNoSegundo,
+    )
+    expect(r?.blocos).toHaveLength(1)
+    expect(r?.blocos[0].titulo).toBe('Versão Simples')
+    expect(r?.blocos[0].nomesOrg).toHaveLength(2)
+  })
+
+  it('etapa 2 da versão dupla: ele vê os arquivos da etapa 1 do mesmo grupo', () => {
+    const r = resumoDe(
+      [
+        item({ id: 'i1', servico: 'juramentada', dupla_grupo: 'g', dupla_etapa: 1, arquivos: [a1, a2] }),
+        item({
+          id: 'i2',
+          ordem: 1,
+          servico: 'juramentada',
+          dupla_grupo: 'g',
+          dupla_etapa: 2,
+          arquivos: [],
+          palavras: null,
+          paginas: null,
+        }),
+      ],
+      partesDele,
+      eleSoNoSegundo,
+    )
+    expect(r?.blocos).toHaveLength(1)
+    expect(r?.blocos[0].titulo).toBe('Etapa 2 · Versão Juramentada')
+    expect(r?.blocos[0]).toMatchObject({ arquivos: 2, paginas: 5 })
+  })
+
+  it('"+ idioma" de origem: ele vê os arquivos do serviço principal, não os do serviço do meio', () => {
+    const b1 = arquivo('b1', 0, { nome: 'outro.docx' })
+    const r = resumoDe(
+      [
+        item({ id: 'i1', arquivos: [a1, a2] }),
+        item({ id: 'i2', ordem: 1, arquivos: [b1] }),
+        item({ id: 'i3', ordem: 2, item_origem_de_id: 'i1', arquivos: [], palavras: null }),
+      ],
+      [parte('p1', 'e1', { executor_id: 'outro-1' }), parte('p2', 'e2', { executor_id: 'outro-2' }), parte('p3', 'e3')],
+      [
+        etapa('e1', 1, 'TRD', { item_id: 'i1' }),
+        etapa('e2', 2, 'TRD', { item_id: 'i2' }),
+        etapa('e3', 3, 'TRD', { item_id: 'i3', destino_id: 'd2' }),
+      ],
+    )
+    expect(r?.blocos.map((b) => b.id)).toEqual(['i3'])
+    expect(r?.blocos[0].nomesOrg).toEqual(['ORG_01_1234_a1.docx', 'ORG_02_1234_a2.docx'])
+  })
+
+  it('com a etapa dividida por arquivo, só os arquivos da parte dele, também nos herdados', () => {
+    const r = resumoDe(
+      [
+        item({ id: 'i1', arquivos: [a1, a2] }),
+        item({ id: 'i2', ordem: 1, mesmo_arquivo_anterior: true, arquivos: [], palavras: null }),
+      ],
+      [
+        parte('p1', 'e1', { executor_id: 'outro-1' }),
+        parte('p2', 'e2'),
+        parte('p3', 'e2', { numero: 2, executor_id: 'outro-1' }),
+      ],
+      eleSoNoSegundo,
+      {
+        parte_arquivos: [
+          { parte_id: 'p2', arquivo_id: 'a2' },
+          { parte_id: 'p3', arquivo_id: 'a1' },
+        ],
+      },
+    )
+    expect(r?.blocos[0]).toMatchObject({ arquivos: 1, paginas: 3, palavras: 200 })
+    expect(r?.blocos[0].nomesOrg).toEqual(['ORG_02_1234_a2.docx'])
+  })
+
+  it('com o banco de hoje (sem o campo do "+ idioma"), serviço sem arquivos usa o bloco anterior', () => {
+    const r = resumoDe(
+      [item({ id: 'i1', arquivos: [a1, a2] }), item({ id: 'i2', ordem: 1, arquivos: [], palavras: null })],
+      partesDele,
+      eleSoNoSegundo,
+    )
+    expect(r?.blocos[0].nomesOrg).toHaveLength(2)
   })
 })
 
