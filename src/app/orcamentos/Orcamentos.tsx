@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
 import { FRASE_A_FATURAR, ListasAFaturar } from '@/app/financeiro/ListasAFaturar'
 import { useAFaturar } from '@/app/financeiro/useAFaturar'
@@ -182,6 +182,20 @@ export function Orcamentos() {
     return indicadoresDaAbaOrcamentos({ orcamentos: orcamentosDoPainel, jobs: jobsParaIndicadores, hoje: diaDeHoje })
   }, [linhas, criadoEmPorOrcamento, jobsParaIndicadores, diaDeHoje, semCobranca])
 
+  const aba: AbaDoOrcamento = filtro === 'a_faturar' ? 'liberados' : filtro
+  // A lista só é refeita quando muda a aba, a busca ou a ordem; a busca "atrasa" um pouco para a digitação não travar.
+  const buscaAdiada = useDeferredValue(busca)
+  const naAba = useMemo(
+    () =>
+      buscarEOrdenarOrcamentos(
+        (linhas ?? []).filter((l) => l.abas.includes(aba)),
+        buscaAdiada,
+        ordem,
+        aba === 'liberados',
+      ),
+    [linhas, aba, buscaAdiada, ordem],
+  )
+
   if (pessoa && !permitido) return <Navigate to="/" replace />
   const consultas = [orcamentos, clientes, pessoas, idiomas, parametros, jobs]
   // Só a falta do dado tira a tela (e as janelas junto); releitura que falha vira aviso (T-130).
@@ -192,12 +206,6 @@ export function Orcamentos() {
   const numeroDoOriginal = (orcamentoId: string) =>
     numeroDoJobOriginal(semCobranca.get(orcamentoId), jobs.data?.values() ?? [])
   const contagem = contarPorAba(linhas)
-  const aba: AbaDoOrcamento = filtro === 'a_faturar' ? 'liberados' : filtro
-  const naAba = buscarEOrdenarOrcamentos(
-    linhas.filter((l) => l.abas.includes(aba)),
-    busca,
-    ordem,
-  )
   const mostraEntrega = aba === 'aprovados' || aba === 'disponiveis' || aba === 'liberados'
   const pessoaId = pessoa?.id ?? null
 
@@ -388,7 +396,7 @@ export function Orcamentos() {
         {filtro !== 'a_faturar' && (
           <>
             <CampoTexto
-              rotulo="Buscar orçamento, cliente ou serviço"
+              rotulo="Buscar orçamento, cliente, serviço ou consultor"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
             />

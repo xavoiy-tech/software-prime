@@ -223,13 +223,13 @@ export function acoesDoOrcamento(status: StatusCalculado, perfil: Perfil | null)
 /**
  * Confirmação antes de uma ação de um clique que muda a situação do orçamento (T-150, C-02): diz o que acontece.
  * Só o "Enviado" usa este texto; "Arquivar" já pede o motivo e "Descartar" tem a confirmação própria. Nulo = sem
- * confirmação. Não há "voltar" de "Aguardando aprovação" para "Pronto para envio" (ver Perguntas abertas da T-150).
+ * confirmação. Não há "voltar" de "Aguardando aprovação" para "Pronto para envio" (ver Perguntas abertas da T-150): o texto não promete desfazer.
  */
 export function confirmacaoDaAcao(acao: AcaoDoOrcamento): { pergunta: string; botao: string } | null {
   if (acao !== 'enviado') return null
   return {
     pergunta:
-      'Marcar como enviado ao cliente hoje? O orçamento sai de "Pronto para envio", passa para "Aguardando aprovação" e começa a contar os dias sem resposta. O sistema não envia nada ao cliente: só registra o envio. Para desfazer, só arquivando.',
+      'Marcar como enviado ao cliente hoje? O orçamento sai de "Pronto para envio", passa para "Aguardando aprovação" e começa a contar os dias sem resposta. O sistema não envia nada ao cliente: só registra o envio. Depois de confirmar, não dá para voltar para "Pronto para envio"; se foi engano, só dá para arquivar, escolhendo um dos motivos disponíveis.',
     botao: 'Confirmar: marcar como enviado',
   }
 }

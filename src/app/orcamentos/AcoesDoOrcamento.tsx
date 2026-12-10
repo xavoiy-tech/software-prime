@@ -160,7 +160,15 @@ export function AcoesDoOrcamento({
       {acoes.map((a) => {
         if (a === 'arquivar')
           return (
-            <Botao key={a} variante="perigo" disabled={gravando || arquivando} onClick={() => setArquivando(true)}>
+            <Botao
+              key={a}
+              variante="perigo"
+              disabled={gravando || arquivando}
+              onClick={() => {
+                setConfirmandoEnvio(false)
+                setArquivando(true)
+              }}
+            >
               {ROTULO_DA_ACAO_DO_ORCAMENTO[a]}
             </Botao>
           )
@@ -195,7 +203,12 @@ export function AcoesDoOrcamento({
             key={a}
             variante={a === 'enviado' ? 'primario' : 'neutro'}
             disabled={gravando || (a === 'enviado' && confirmandoEnvio)}
-            onClick={() => (confirmacaoDaAcao(a) ? setConfirmandoEnvio(true) : void executar(a))}
+            onClick={() => {
+              if (!confirmacaoDaAcao(a)) return void executar(a)
+              setArquivando(false)
+              setMotivo(null)
+              setConfirmandoEnvio(true)
+            }}
           >
             {ROTULO_DA_ACAO_DO_ORCAMENTO[a]}
           </Botao>

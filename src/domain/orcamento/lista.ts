@@ -282,13 +282,15 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
 }
 
 /** Número maior primeiro; orçamento só com número antigo ("U…") vai para o fim, também do maior para o menor. */
+function maiorNumeroPrimeiro(a: LinhaDaLista, b: LinhaDaLista): number {
+  if (a.numeroOrdem !== null && b.numeroOrdem !== null) return b.numeroOrdem - a.numeroOrdem
+  if (a.numeroOrdem !== null) return -1
+  if (b.numeroOrdem !== null) return 1
+  return b.numero.localeCompare(a.numero, 'pt-BR', { numeric: true })
+}
+
 export function ordenarPorNumero(linhas: readonly LinhaDaLista[]): LinhaDaLista[] {
-  return [...linhas].sort((a, b) => {
-    if (a.numeroOrdem !== null && b.numeroOrdem !== null) return b.numeroOrdem - a.numeroOrdem
-    if (a.numeroOrdem !== null) return -1
-    if (b.numeroOrdem !== null) return 1
-    return b.numero.localeCompare(a.numero, 'pt-BR', { numeric: true })
-  })
+  return [...linhas].sort(maiorNumeroPrimeiro)
 }
 
 export function contarPorAba(linhas: readonly LinhaDaLista[]): Record<AbaDoOrcamento, number> {
@@ -307,14 +309,15 @@ export const ORDENS_DOS_ORCAMENTOS: readonly { ordem: OrdemDosOrcamentos; rotulo
 ]
 
 /**
- * Busca (número, cliente, serviço e consultor; sem diferença de maiúscula ou acento) e ordem da lista. Sem ordem
- * escolhida mantém a das linhas recebidas (maior número primeiro). Em "Entrega", a mais próxima primeiro e quem não
- * tem data no fim; empate pelo número maior.
+ * Busca (número, cliente, serviço e consultor; sem diferença de maiúscula ou acento) e ordem da lista. Em "Entrega",
+ * a mais próxima primeiro e quem não tem data no fim; na aba "Liberados" (`maisRecentePrimeiro`), a mais recente
+ * primeiro, como a aba Jobs. Empate pelo número maior.
  */
 export function buscarEOrdenarOrcamentos(
   linhas: readonly LinhaDaLista[],
   busca: string,
   ordem: OrdemDosOrcamentos = 'numero',
+  maisRecentePrimeiro = false,
 ): LinhaDaLista[] {
   const q = normalizarBusca(busca)
   const lista = q
@@ -322,13 +325,21 @@ export function buscarEOrdenarOrcamentos(
         normalizarBusca(`${l.numero} ${l.clienteNome} ${l.servico} ${l.consultorNome ?? ''}`).includes(q),
       )
     : [...linhas]
-  if (ordem === 'numero') return ordenarPorNumero(lista)
-  const maiorNumero = (a: LinhaDaLista, b: LinhaDaLista) => (ordenarPorNumero([a, b])[0] === a ? -1 : 1)
+  if (ordem === 'numero') return lista.sort(maiorNumeroPrimeiro)
   if (ordem === 'cliente') {
     return lista.sort(
-      (a, b) => a.clienteNome.localeCompare(b.clienteNome, 'pt-BR', { sensitivity: 'base' }) || maiorNumero(a, b),
+      (a, b) =>
+        a.clienteNome.localeCompare(b.clienteNome, 'pt-BR', { sensitivity: 'base' }) || maiorNumeroPrimeiro(a, b),
     )
   }
-  const chave = (l: LinhaDaLista) => `${l.entrega.data ?? '9999-12-31'}T${l.entrega.hora ?? '23:59'}`
-  return lista.sort((a, b) => chave(a).localeCompare(chave(b)) || maiorNumero(a, b))
+  const chave = (l: LinhaDaLista) => `${l.entrega.data}T${l.entrega.hora ?? '00:00'}`
+  return lista.sort((a, b) => {
+    // Sem data de entrega sempre no fim, em qualquer sentido.
+    if (a.entrega.data === null || b.entrega.data === null) {
+      if (a.entrega.data === b.entrega.data) return maiorNumeroPrimeiro(a, b)
+      return a.entrega.data === null ? 1 : -1
+    }
+    const c = chave(a).localeCompare(chave(b))
+    return (maisRecentePrimeiro ? -c : c) || maiorNumeroPrimeiro(a, b)
+  })
 }

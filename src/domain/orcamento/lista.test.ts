@@ -323,6 +323,15 @@ describe('busca e ordem da lista (T-150, C-04)', () => {
     expect(ids(buscarEOrdenarOrcamentos(linhas, '', 'cliente'))).toEqual(['d', 'b', 'a', 'c'])
   })
 
+  it('na aba Liberados, por entrega, a mais recente primeiro e sem data no fim', () => {
+    expect(ids(buscarEOrdenarOrcamentos(linhas, '', 'entrega', true))).toEqual(['a', 'd', 'c', 'b'])
+  })
+
+  it('a busca também acha pelo consultor', () => {
+    expect(ids(buscarEOrdenarOrcamentos(linhas, 'leonardo'))).toEqual(['b', 'd', 'c', 'a'])
+    expect(buscarEOrdenarOrcamentos(linhas, 'fulano')).toEqual([])
+  })
+
   it('não altera a lista recebida', () => {
     const antes = ids(linhas)
     buscarEOrdenarOrcamentos(linhas, '', 'cliente')
