@@ -1,7 +1,7 @@
 -- Teste de comportamento do banco do job (T-60) contra a HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/jobs.sql
+--   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/jobs.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com a
 -- mensagem "FALHOU: ..."; se tudo passar, devolve uma linha "tudo certo".

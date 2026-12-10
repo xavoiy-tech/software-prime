@@ -1,7 +1,7 @@
 -- Teste de comportamento dos custos de fornecedor por parte (T-85, parte B) contra a HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/custos.sql
+--   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/custos.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco um cliente, dois fornecedores
 -- externos, uma regra de cobrança, orçamentos (TRD cotada, apostilamento e interpretação) e jobs, e confere:
