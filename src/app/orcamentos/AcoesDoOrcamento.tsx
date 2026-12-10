@@ -7,6 +7,7 @@ import type { StatusCalculado } from '@/domain/orcamento/status'
 import {
   type AcaoDoOrcamento,
   acoesDoOrcamento,
+  confirmacaoDaAcao,
   MOTIVOS_AO_ARQUIVAR,
   type MotivoArquivamento,
   ROTULO_DA_ACAO_DO_ORCAMENTO,
@@ -61,6 +62,8 @@ export function AcoesDoOrcamento({
   const [gravando, setGravando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [arquivando, setArquivando] = useState(false)
+  // "Enviado" pede confirmação que diz o que acontece (T-150).
+  const [confirmandoEnvio, setConfirmandoEnvio] = useState(false)
   const [motivo, setMotivo] = useState<Exclude<MotivoArquivamento, 'descartado'> | null>(null)
   // Quando o "Descartar" foi armado (pede confirmação); desarma sozinho, ao perder o foco e ao dar erro.
   const [armadoEm, setArmadoEm] = useState<number | null>(null)
@@ -98,6 +101,7 @@ export function AcoesDoOrcamento({
     } finally {
       ocupado.current = false
       setGravando(false)
+      setConfirmandoEnvio(false)
     }
   }
 
@@ -140,10 +144,31 @@ export function AcoesDoOrcamento({
           {erro}
         </p>
       )}
+      {confirmandoEnvio && (
+        <fieldset className="orc-faixa" disabled={gravando} style={{ flexBasis: '100%' }}>
+          <legend className="so-leitor">Confirmar o envio</legend>
+          <p style={{ margin: 0 }}>{confirmacaoDaAcao('enviado')?.pergunta}</p>
+          <span className="espaco" />
+          <Botao tamanho="pequeno" onClick={() => setConfirmandoEnvio(false)}>
+            Cancelar
+          </Botao>
+          <Botao tamanho="pequeno" variante="primario" onClick={() => void executar('enviado')}>
+            {confirmacaoDaAcao('enviado')?.botao}
+          </Botao>
+        </fieldset>
+      )}
       {acoes.map((a) => {
         if (a === 'arquivar')
           return (
-            <Botao key={a} variante="perigo" disabled={gravando || arquivando} onClick={() => setArquivando(true)}>
+            <Botao
+              key={a}
+              variante="perigo"
+              disabled={gravando || arquivando}
+              onClick={() => {
+                setConfirmandoEnvio(false)
+                setArquivando(true)
+              }}
+            >
               {ROTULO_DA_ACAO_DO_ORCAMENTO[a]}
             </Botao>
           )
@@ -177,8 +202,13 @@ export function AcoesDoOrcamento({
           <Botao
             key={a}
             variante={a === 'enviado' ? 'primario' : 'neutro'}
-            disabled={gravando}
-            onClick={() => void executar(a)}
+            disabled={gravando || (a === 'enviado' && confirmandoEnvio)}
+            onClick={() => {
+              if (!confirmacaoDaAcao(a)) return void executar(a)
+              setArquivando(false)
+              setMotivo(null)
+              setConfirmandoEnvio(true)
+            }}
           >
             {ROTULO_DA_ACAO_DO_ORCAMENTO[a]}
           </Botao>

@@ -268,7 +268,9 @@ describe('falta para reservar (R30)', () => {
   })
   it('cliente novo sem tipo', () => {
     const e = escolherCliente(novo(), 'Empresa Nova', null, CLIENTES)
-    expect(faltaParaReservar(e, CLIENTES)).toBe('Cliente novo: informe se é pessoa física ou jurídica')
+    expect(faltaParaReservar(e, CLIENTES)).toBe(
+      'Escolha o cliente da lista ou cadastre como cliente novo (pessoa física ou jurídica)',
+    )
     expect(faltaParaReservar(escolherTipoDoClienteNovo(e, 'pf', CLIENTES), CLIENTES)).toBeNull()
   })
   it('cliente cadastrado basta', () => {

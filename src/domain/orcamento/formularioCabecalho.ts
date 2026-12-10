@@ -205,7 +205,7 @@ export function escolherSolicitante(
 export function faltaParaReservar(estado: EstadoDoFormulario, clientes: readonly ClienteCadastro[]): string | null {
   if (!estado.clienteTexto.trim()) return 'Informe o cliente para reservar o número'
   if (!estado.orc.clienteId && !tipoDoCliente(estado, clientes))
-    return 'Cliente novo: informe se é pessoa física ou jurídica'
+    return 'Escolha o cliente da lista ou cadastre como cliente novo (pessoa física ou jurídica)'
   return null
 }
 

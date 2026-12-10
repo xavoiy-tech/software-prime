@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { catalogoDeTeste, item, itemCompleto, orcamento } from '@/testes/orcamento'
 import {
   abaDoStatus,
+  buscarEOrdenarOrcamentos,
   contarPorAba,
   type EntradaDaLista,
   entregaDoOrcamento,
+  type LinhaDaLista,
   linhaDaLista,
   ordenarPorNumero,
   totalDaLinha,
@@ -275,5 +277,64 @@ describe('ordem e contagem', () => {
     const enviado = entrada({ ...pronto(), enviadoEm: '2026-12-01' }, { enviadoEm: '2026-12-01T12:00:00Z' })
     const linhas = [a, a, linhaDaLista(enviado, ctx)].filter((x) => x !== null)
     expect(contarPorAba(linhas)).toEqual({ pendentes: 2, aguardando: 1, aprovados: 0, disponiveis: 0, liberados: 0 })
+  })
+})
+
+describe('busca e ordem da lista (T-150, C-04)', () => {
+  const base = linhaDaLista(entrada(pronto()), ctx) as LinhaDaLista
+  const l = (id: string, numeroOrdem: number | null, clienteNome: string, data: string | null, servico = 'Tradução') =>
+    ({
+      ...base,
+      id,
+      numeroOrdem,
+      numero: numeroOrdem === null ? id : String(numeroOrdem),
+      clienteNome,
+      servico,
+      entrega: { data, hora: null, tipo: null },
+    }) as LinhaDaLista
+  const linhas = [
+    l('a', 100, 'Maria José', '2026-12-20'),
+    l('b', 300, 'Álvaro Souza', null),
+    l('c', 200, 'Zélia', '2026-12-12', 'Juramentada'),
+    l('d', 250, 'Acme', '2026-12-12'),
+  ]
+  const ids = (x: LinhaDaLista[]) => x.map((i) => i.id)
+
+  it('sem busca e sem ordem, o maior número primeiro', () => {
+    expect(ids(buscarEOrdenarOrcamentos(linhas, ''))).toEqual(['b', 'd', 'c', 'a'])
+  })
+
+  it('busca por cliente sem diferença de acento nem de maiúscula', () => {
+    expect(ids(buscarEOrdenarOrcamentos(linhas, 'jose'))).toEqual(['a'])
+    expect(ids(buscarEOrdenarOrcamentos(linhas, '  ALVARO '))).toEqual(['b'])
+  })
+
+  it('busca por número e por serviço', () => {
+    expect(ids(buscarEOrdenarOrcamentos(linhas, '200'))).toEqual(['c'])
+    expect(ids(buscarEOrdenarOrcamentos(linhas, 'juramentada'))).toEqual(['c'])
+    expect(buscarEOrdenarOrcamentos(linhas, 'inexistente')).toEqual([])
+  })
+
+  it('por entrega: a mais próxima primeiro, sem data no fim e empate pelo número maior', () => {
+    expect(ids(buscarEOrdenarOrcamentos(linhas, '', 'entrega'))).toEqual(['d', 'c', 'a', 'b'])
+  })
+
+  it('por cliente: A a Z sem considerar acento', () => {
+    expect(ids(buscarEOrdenarOrcamentos(linhas, '', 'cliente'))).toEqual(['d', 'b', 'a', 'c'])
+  })
+
+  it('na aba Liberados, por entrega, a mais recente primeiro e sem data no fim', () => {
+    expect(ids(buscarEOrdenarOrcamentos(linhas, '', 'entrega', true))).toEqual(['a', 'd', 'c', 'b'])
+  })
+
+  it('a busca também acha pelo consultor', () => {
+    expect(ids(buscarEOrdenarOrcamentos(linhas, 'leonardo'))).toEqual(['b', 'd', 'c', 'a'])
+    expect(buscarEOrdenarOrcamentos(linhas, 'fulano')).toEqual([])
+  })
+
+  it('não altera a lista recebida', () => {
+    const antes = ids(linhas)
+    buscarEOrdenarOrcamentos(linhas, '', 'cliente')
+    expect(ids(linhas)).toEqual(antes)
   })
 })

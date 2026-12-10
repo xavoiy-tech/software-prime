@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
-import { Autocompletar, CampoSelecao } from '@/app/ui'
-import { ROTULO_TIPO_CLIENTE, tiposParaEscolha } from '@/domain/clientes'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Autocompletar, Botao, CampoSelecao } from '@/app/ui'
+import { ROTULO_TIPO_CLIENTE, TIPOS_CLIENTE_OFERECIDOS, tiposParaEscolha } from '@/domain/clientes'
 import { formatarData } from '@/domain/formato'
+import { situacaoDoClienteDigitado } from '@/domain/orcamento/clienteDigitado'
 import {
   clienteDoEstado,
   confirmarCliente,
@@ -14,6 +15,9 @@ import type { TipoCliente } from '@/domain/orcamento/validacao'
 import { CaixaDaPrevia } from './CaixaDaPrevia'
 import { useFormularioOrcamento } from './ProvedorDoFormulario'
 
+/** Quanto tempo sem digitar até a faixa aparecer. */
+const ATRASO_DA_FAIXA_MS = 600
+
 const semAcao = <T,>(estado: T) => ({ estado, aviso: null })
 
 /**
@@ -25,6 +29,17 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
   const { clientes, consultores, pessoas, eu } = cadastros
   const cliente = clienteDoEstado(estado, clientes)
   const tipo = tipoDoCliente(estado, clientes)
+  const situacaoDoCliente = situacaoDoClienteDigitado(estado.clienteTexto, estado.orc.clienteId, tipo, clientes)
+
+  // A faixa "não está no cadastro" só aparece depois de a pessoa parar de digitar ou sair do campo (docs/09: tela limpa).
+  const [textoQuieto, setTextoQuieto] = useState(estado.clienteTexto)
+  useEffect(() => {
+    const t = setTimeout(() => setTextoQuieto(estado.clienteTexto), ATRASO_DA_FAIXA_MS)
+    return () => clearTimeout(t)
+  }, [estado.clienteTexto])
+  const faixaDoNaoEncontrado = situacaoDoCliente.situacao === 'nao_encontrado' && textoQuieto === estado.clienteTexto
+  // O tipo escolhido pelos botões da faixa vale só para aquele nome: mudar o nome pede a escolha de novo.
+  const tipoPelosBotoes = useRef(false)
 
   const opcoesCliente = useMemo(
     () => clientes.filter((c) => c.ativo).map((c) => ({ valor: c.id, rotulo: c.nome })),
@@ -54,17 +69,71 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
             opcoes={opcoesCliente}
             valor={estado.clienteTexto}
             permitirLivre
-            aoMudar={(valor, opcao) =>
-              alterar((e) =>
-                semAcao(
-                  opcao
-                    ? escolherCliente(e, opcao.rotulo, opcao.valor, clientes, consultores)
-                    : escolherCliente(e, valor, null, clientes, consultores),
-                ),
-              )
-            }
-            aoSair={() => alterar((e) => semAcao(confirmarCliente(e, clientes, consultores)))}
+            aoMudar={(valor, opcao) => {
+              const limparTipo = !opcao && tipoPelosBotoes.current
+              if (opcao || limparTipo) tipoPelosBotoes.current = false
+              alterar((e) => {
+                if (opcao) return semAcao(escolherCliente(e, opcao.rotulo, opcao.valor, clientes, consultores))
+                const novo = escolherCliente(e, valor, null, clientes, consultores)
+                return semAcao(limparTipo ? escolherTipoDoClienteNovo(novo, null, clientes) : novo)
+              })
+            }}
+            aoSair={() => {
+              setTextoQuieto(estado.clienteTexto)
+              alterar((e) => semAcao(confirmarCliente(e, clientes, consultores)))
+            }}
           />
+          {faixaDoNaoEncontrado && situacaoDoCliente.situacao === 'nao_encontrado' && (
+            // Alvo do foco quando "Salvar" ou "Reservar número" recusam: o campo Tipo está travado nesta situação.
+            <div className="orc-faixa" role="status" {...registrarCampo({ nome: 'clienteTipo' })}>
+              <span>Este nome não está no cadastro de clientes.</span>
+              {situacaoDoCliente.semelhantes.map((c) => (
+                <Botao
+                  key={c.id}
+                  tamanho="pequeno"
+                  onClick={() => alterar((e) => semAcao(escolherCliente(e, c.nome, c.id, clientes, consultores)))}
+                >
+                  Usar {c.nome}
+                </Botao>
+              ))}
+              <span>Se é um cliente novo, cadastre como:</span>
+              {TIPOS_CLIENTE_OFERECIDOS.map((t) => (
+                <Botao
+                  key={t}
+                  tamanho="pequeno"
+                  onClick={() => {
+                    tipoPelosBotoes.current = true
+                    alterar((e) => semAcao(escolherTipoDoClienteNovo(e, t, clientes)))
+                  }}
+                >
+                  Cliente novo: {ROTULO_TIPO_CLIENTE[t].toLowerCase()}
+                </Botao>
+              ))}
+            </div>
+          )}
+          {situacaoDoCliente.situacao === 'novo' && (
+            <p className="nota-celula" role="status">
+              Cliente novo: será cadastrado ao salvar.
+              {situacaoDoCliente.semelhantes.length > 0 && (
+                <>
+                  {' '}
+                  Quis dizer{' '}
+                  {situacaoDoCliente.semelhantes.map((c, i) => (
+                    <span key={c.id}>
+                      {i > 0 && ' ou '}
+                      <Botao
+                        tamanho="linha"
+                        onClick={() => alterar((e) => semAcao(escolherCliente(e, c.nome, c.id, clientes, consultores)))}
+                      >
+                        {c.nome}
+                      </Botao>
+                    </span>
+                  ))}
+                  ?
+                </>
+              )}
+            </p>
+          )}
         </div>
         <CampoSelecao
           rotulo="Tipo de cliente *"
@@ -73,14 +142,21 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
             ...tiposParaEscolha(tipo).map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] })),
           ]}
           value={tipo ?? ''}
-          disabled={!!estado.orc.clienteId}
-          title={estado.orc.clienteId ? 'Vem do cadastro do cliente' : undefined}
-          onChange={(e) =>
+          disabled={!!estado.orc.clienteId || faixaDoNaoEncontrado}
+          title={
+            estado.orc.clienteId
+              ? 'Vem do cadastro do cliente'
+              : faixaDoNaoEncontrado
+                ? 'Escolha o cliente da lista ou cadastre como cliente novo'
+                : undefined
+          }
+          onChange={(e) => {
+            tipoPelosBotoes.current = false
             alterar((x) =>
               semAcao(escolherTipoDoClienteNovo(x, (e.target.value || null) as TipoCliente | null, clientes)),
             )
-          }
-          {...registrarCampo({ nome: 'clienteTipo' })}
+          }}
+          {...(faixaDoNaoEncontrado ? {} : registrarCampo({ nome: 'clienteTipo' }))}
         />
         {tipo && tipo !== 'pf' && (
           <div className="orc-longo" {...registrarCampo({ nome: 'solicitante' })}>
