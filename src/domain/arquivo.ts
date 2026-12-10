@@ -93,6 +93,12 @@ export interface EntradaJobDoArquivo {
   recebimentos: readonly Valor[]
   /** Nota ou invoice em vigor do job; nulo = sem nota. O vencimento mora na nota. */
   nota: { vencimento: DataISO | null } | null
+  /** Todas as notas em vigor, com a parcela de cada uma (T-83 B3; ausente = só a `nota`, como nota única). */
+  notas?: JobFinanceiro['notas']
+  /** Parcelas gravadas no job (vigentes); nulo ou ausente = as da condição. */
+  parcelas?: JobFinanceiro['parcelas']
+  /** De onde conta o vencimento, já resolvido; ausente = o padrão. */
+  baseVencimento?: JobFinanceiro['baseVencimento']
 }
 
 export interface ContextoDosJobs {
@@ -123,7 +129,8 @@ export interface JobConcluido {
 }
 
 /**
- * O que as regras do financeiro precisam do job. Único ponto da montagem: recebimentos em vigor e a nota (T-87).
+ * O que as regras do financeiro precisam do job. Único ponto da montagem: recebimentos em vigor, as notas, as parcelas
+ * e a base do vencimento (T-87; T-83 B3).
  * Sem valor gravado devolve `null`. Tudo em reais (T-140): recebimento em outra moeda nem chega aqui, a leitura do
  * banco recusa (`moedaDoBanco`).
  */
@@ -141,11 +148,15 @@ export function jobFinanceiroDoArquivo(
       modo: condicao?.modo ?? 'nota',
       dias: e.condicaoDias ?? condicao?.dias ?? null,
       foraOMes: condicao?.foraOMes ?? false,
+      parcelasDias: condicao?.parcelasDias ?? null,
     },
     documentoFiscal: e.documentoFiscal,
     clientePessoaFisica: e.clientePessoaFisica,
     liberadoEm: e.liberadoEm ? dataDeInstante(e.liberadoEm) : null,
     nota: e.nota,
+    notas: e.notas,
+    parcelas: e.parcelas,
+    baseVencimento: e.baseVencimento,
   }
 }
 

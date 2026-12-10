@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { criarCalendario } from './diasUteis'
 import { type JobFinanceiro, situacaoFinanceira } from './financeiro'
-import { custoEstaPago, type LinhaNota, type LinhaRecebimento, notaDoJob, pagamentosDoJob } from './financeiro-leitura'
+import {
+  custoEstaPago,
+  type LinhaNota,
+  type LinhaParcela,
+  type LinhaRecebimento,
+  notaDoJob,
+  notasDoJob,
+  pagamentosDoJob,
+  parcelasGravadas,
+} from './financeiro-leitura'
 
 const cal = criarCalendario()
 const HOJE = '2026-12-10'
@@ -140,6 +149,74 @@ describe('notaDoJob', () => {
 
   it('nota fora do real lança erro claro', () => {
     expect(() => notaDoJob([vinculo('n1')], [nota({ moeda: 'USD' })])).toThrow(/moeda fora do real/)
+  })
+})
+
+describe('notasDoJob (T-83 B3)', () => {
+  const parcelas = [
+    { id: 'p1', numero: 1 },
+    { id: 'p2', numero: 2 },
+  ]
+  const vinculo = (nota: string, parcela: string | null) => ({
+    documento_fiscal_id: nota,
+    job_id: 'j1',
+    parcela_id: parcela,
+  })
+
+  it('todas as notas em vigor, da emissão mais antiga para a mais nova, com o número da parcela', () => {
+    const r = notasDoJob(
+      [vinculo('n1', 'p1'), vinculo('n2', 'p2'), vinculo('n0', 'p1')],
+      [
+        nota({ id: 'n2', emissao: '2027-01-04', vencimento: null }),
+        nota({ id: 'n1', emissao: '2026-12-01' }),
+        nota({ id: 'n0', emissao: '2026-11-20', estornado_em: '2026-11-30T10:00:00Z' }),
+        nota({ id: 'outra', emissao: '2026-12-02' }),
+      ],
+      parcelas,
+    )
+    expect(r.map((n) => [n.id, n.parcelaNumero, n.emissao])).toEqual([
+      ['n1', 1, '2026-12-01'],
+      ['n2', 2, '2027-01-04'],
+    ])
+    expect(r[0].valor).toEqual({ centavos: 25000, moeda: 'BRL' })
+  })
+  it('vínculo sem parcela (ou de antes da coluna) é nota única', () => {
+    expect(notasDoJob([{ documento_fiscal_id: 'n1', job_id: 'j1' }], [nota()], [])[0].parcelaNumero).toBeNull()
+    expect(notasDoJob([vinculo('n1', null)], [nota()], parcelas)[0].parcelaNumero).toBeNull()
+  })
+  it('parcela da nota em vigor que não foi lida é erro de leitura', () => {
+    expect(() => notasDoJob([vinculo('n1', 'px')], [nota()], parcelas)).toThrow()
+  })
+})
+
+describe('parcelasGravadas (T-83 B3)', () => {
+  const linha = (extra: Partial<LinhaParcela>): LinhaParcela => ({
+    id: 'p1',
+    numero: 1,
+    dias: 30,
+    valor: '1000.00',
+    moeda: 'BRL',
+    substituida_em: null,
+    ...extra,
+  })
+  it('só as vigentes, em centavos e na ordem dos números', () => {
+    expect(
+      parcelasGravadas([
+        linha({ id: 'p2', numero: 2, dias: 60, valor: 2000 }),
+        linha({ id: 'velha', numero: 1, valor: '1500.00', substituida_em: '2026-12-01T10:00:00Z' }),
+        linha({}),
+      ]),
+    ).toEqual([
+      { numero: 1, dias: 30, valor: 100000 },
+      { numero: 2, dias: 60, valor: 200000 },
+    ])
+  })
+  it('nenhuma vigente = nulo (valem as da condição)', () => {
+    expect(parcelasGravadas([])).toBeNull()
+    expect(parcelasGravadas([linha({ substituida_em: '2026-12-01T10:00:00Z' })])).toBeNull()
+  })
+  it('parcela fora do real é erro, nunca vira R$ em silêncio', () => {
+    expect(() => parcelasGravadas([linha({ moeda: 'USD' })])).toThrow()
   })
 })
 

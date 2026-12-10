@@ -343,6 +343,61 @@ describe('grupos de A receber e Vencidos (R2)', () => {
     expect(g.notaId).toBeNull()
     expect(g.vencimento).toBe('2026-12-11')
     expect(g.jobs[0].saldo).toEqual(reais(100000))
+    expect(g.jobs[0].parcelaNumero).toBeNull()
+  })
+
+  describe('job em parcelas (T-83 B3)', () => {
+    const d3060 = { modo: 'nota' as const, dias: 30, foraOMes: false, parcelasDias: [30, 60] }
+    /** "30/60" de R$ 3.000,00 liberado em 05/11/2026: vence 07/12/2026 e 04/01/2027. */
+    const emParcelas = (resto: Partial<JobDoReceber> = {}) =>
+      job({ id: 'p', total: reais(300000), condicao: d3060, liberadoEm: '2026-11-05', ...resto })
+    const porParcela = {
+      notaId: 'n2',
+      nota: { vencimento: '2027-01-08' },
+      notas: [
+        { id: 'n1', parcelaNumero: 1, emissao: '2026-11-06', vencimento: null },
+        { id: 'n2', parcelaNumero: 2, emissao: '2026-11-07', vencimento: '2027-01-08' },
+      ],
+    }
+
+    it('uma nota por parcela: uma linha por nota com o saldo e o vencimento da parcela (P-14)', () => {
+      const grupos = gruposDoReceber([emParcelas({ ...porParcela, pagamentos: [reais(100000)] })], cal)
+      expect(grupos.map((g) => [g.notaId, g.vencimento, g.saldoTotal, g.jobs[0].parcelaNumero])).toEqual([
+        ['n1', '2026-12-07', 50000, 1],
+        ['n2', '2027-01-08', 150000, 2],
+      ])
+    })
+    it('parcela já paga não aparece; o pago abate as parcelas na ordem (P-12)', () => {
+      const grupos = gruposDoReceber([emParcelas({ ...porParcela, pagamentos: [reais(200000)] })], cal)
+      expect(grupos.map((g) => [g.notaId, g.saldoTotal])).toEqual([['n2', 100000]])
+    })
+    it('"Dar baixa" no grupo da nota de uma parcela paga só o que falta dela', () => {
+      const [g1] = gruposDoReceber([emParcelas({ ...porParcela, pagamentos: [reais(100000)] })], cal)
+      expect(baixaIntegral(g1.jobs, { data: '2026-12-15', forma: 'Transferência/Pix' })).toEqual({
+        ok: true,
+        recebimentos: [{ jobId: 'p', valor: reais(50000), data: '2026-12-15', forma: 'Transferência/Pix' }],
+      })
+    })
+    it('nota única: o job inteiro numa linha, com o saldo do job e o vencimento da próxima parcela em aberto', () => {
+      const unica = emParcelas({
+        notaId: 'nU',
+        nota: { vencimento: '2027-01-04' },
+        notas: [{ id: 'nU', parcelaNumero: null, emissao: '2026-11-06', vencimento: '2027-01-04' }],
+        pagamentos: [reais(150000)],
+      })
+      const [g] = gruposDoReceber([unica], cal)
+      expect([g.notaId, g.vencimento, g.saldoTotal, g.jobs[0].parcelaNumero]).toEqual([
+        'nU',
+        '2027-01-04',
+        150000,
+        null,
+      ])
+    })
+    it('Vencidos: o job com a 1ª parcela vencida e sem pagamento', () => {
+      const j = emParcelas(porParcela)
+      expect(ids(filtrar([j], 'vencidos'))).toEqual(['p'])
+      expect(ids(filtrar([{ ...j, pagamentos: [reais(150000)] }], 'a-receber'))).toEqual(['p'])
+    })
   })
 })
 
@@ -502,14 +557,33 @@ describe('condicaoDoJob', () => {
   const cadastro = new Map([
     ['d30', { modo: 'nota', dias: 30, foraOMes: false }],
     ['mes', { modo: 'mensal', dias: null, foraOMes: true }],
+    ['d3060', { modo: 'nota', dias: 30, foraOMes: false, parcelasDias: [30, 60] }],
   ] as const)
   it('modo e "fora o mês" do cadastro; os dias do job vencem os do cadastro', () => {
-    expect(condicaoDoJob('d30', null, cadastro)).toEqual({ modo: 'nota', dias: 30, foraOMes: false })
-    expect(condicaoDoJob('mes', 15, cadastro)).toEqual({ modo: 'mensal', dias: 15, foraOMes: true })
+    expect(condicaoDoJob('d30', null, cadastro)).toEqual({
+      modo: 'nota',
+      dias: 30,
+      foraOMes: false,
+      parcelasDias: null,
+    })
+    expect(condicaoDoJob('mes', 15, cadastro)).toEqual({ modo: 'mensal', dias: 15, foraOMes: true, parcelasDias: null })
   })
-  it('sem cadastro da condição: "nota", sem dias', () => {
-    expect(condicaoDoJob(null, null, cadastro)).toEqual({ modo: 'nota', dias: null, foraOMes: false })
-    expect(condicaoDoJob('x', 10, cadastro)).toEqual({ modo: 'nota', dias: 10, foraOMes: false })
+  it('sem cadastro da condição: "nota", sem dias, parcela única', () => {
+    expect(condicaoDoJob(null, null, cadastro)).toEqual({
+      modo: 'nota',
+      dias: null,
+      foraOMes: false,
+      parcelasDias: null,
+    })
+    expect(condicaoDoJob('x', 10, cadastro)).toEqual({ modo: 'nota', dias: 10, foraOMes: false, parcelasDias: null })
+  })
+  it('"30/60" leva os prazos das parcelas do cadastro (T-83 B3)', () => {
+    expect(condicaoDoJob('d3060', null, cadastro)).toEqual({
+      modo: 'nota',
+      dias: 30,
+      foraOMes: false,
+      parcelasDias: [30, 60],
+    })
   })
 })
 

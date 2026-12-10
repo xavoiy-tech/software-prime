@@ -20,6 +20,7 @@ import { indicadorAFaturar } from './faturamento'
 import {
   type CondicaoCobranca,
   type JobFinanceiro,
+  parcelasComVencimento,
   type SituacaoFinanceira,
   saldoDoJob,
   situacaoFinanceira,
@@ -113,6 +114,8 @@ export type LeituraBaixaIntegral = { ok: true; recebimentos: RecebimentoDaBaixa[
 /**
  * R3 e R4. "Dar baixa" num grupo: um recebimento por job com saldo maior que zero, cada um pelo seu saldo; os de saldo
  * zero são pulados. Uma data e uma forma para o grupo todo. Grupo sem nenhum saldo é recusado.
+ * Passe os jobs do grupo (`gruposDoReceber`): no grupo de uma nota de parcela, o saldo é o daquela parcela, e a baixa
+ * paga só o que falta dela (Provisório P-14).
  */
 export function baixaIntegral(
   jobs: readonly { id: string; saldo: Valor }[],
@@ -214,25 +217,41 @@ export function filtrarFinanceiroCliente<J extends JobDoReceber>(
   return filtro === 'pagos' ? ordenarPagos(doFiltro) : doFiltro
 }
 
-export type JobDoGrupo<J extends JobDoReceber> = J & JobAReceber
+/**
+ * Uma linha do grupo. `parcelaNumero` preenchido = a linha é a parcela que tem nota própria (o `notaId`, o `saldo` e o
+ * `vencimento` são os dela); nulo = o job inteiro. O mesmo job pode aparecer em mais de um grupo, uma vez por nota de
+ * parcela: na tela, a chave da linha é `notaId` + `id`.
+ */
+export type JobDoGrupo<J extends JobDoReceber> = J & JobAReceber & { parcelaNumero: number | null }
+
+/** As linhas de um job nos grupos: uma por nota de parcela com saldo; sem nota de parcela, o job inteiro. */
+function linhasDoReceber<J extends JobDoReceber>(j: J, cal: Calendario): JobDoGrupo<J>[] {
+  const moeda = j.total.moeda
+  const notasDeParcela = (j.notas ?? []).filter((n) => n.parcelaNumero !== null)
+  if (notasDeParcela.length === 0)
+    return [
+      { ...j, parcelaNumero: null, vencimento: vencimentoDoJob(j, cal), saldo: { centavos: saldoDoJob(j), moeda } },
+    ]
+  return parcelasComVencimento(j, cal).flatMap((p): JobDoGrupo<J>[] => {
+    const nota = notasDeParcela.find((n) => n.parcelaNumero === p.numero)
+    if (!nota || p.saldo === 0) return []
+    return [
+      { ...j, notaId: nota.id, parcelaNumero: p.numero, vencimento: p.vencimento, saldo: { centavos: p.saldo, moeda } },
+    ]
+  })
+}
 
 /**
  * R2. "A receber" e "Vencidos": agrupa por cliente + nota (job sem nota fica sozinho) e ordena pelo vencimento do
- * primeiro job. Cada job leva o saldo e o vencimento do job (`vencimentoDoJob`).
+ * primeiro job. Cada job leva o saldo e o vencimento do job (`vencimentoDoJob`; em parcelas com nota única, o da
+ * próxima parcela em aberto). Job com uma nota por parcela entra uma vez por nota de parcela ainda com saldo, com o
+ * saldo e o vencimento daquela parcela (o pago abate as parcelas na ordem, P-12; Provisório P-14).
  */
 export function gruposDoReceber<J extends JobDoReceber>(
   jobs: readonly J[],
   cal: Calendario,
 ): GrupoAReceber<JobDoGrupo<J>>[] {
-  return agruparAReceber(
-    jobs.map(
-      (j): JobDoGrupo<J> => ({
-        ...j,
-        vencimento: vencimentoDoJob(j, cal),
-        saldo: { centavos: saldoDoJob(j), moeda: j.total.moeda },
-      }),
-    ),
-  )
+  return agruparAReceber(jobs.flatMap((j) => linhasDoReceber(j, cal)))
 }
 
 export interface IndicadoresDoReceber {
@@ -321,8 +340,9 @@ export function montarJobFinanceiroSeguro(entrada: EntradaJobFinanceiro): { ok: 
 }
 
 /**
- * A condição de cobrança do job: o modo e o "fora o mês" são os do cadastro da condição (sem cadastro, "nota"); os dias
- * são os congelados no orçamento do job, ou os do cadastro. Mesma regra de `jobFinanceiroDoArquivo` (arquivo.ts).
+ * A condição de cobrança do job: o modo, o "fora o mês" e os prazos das parcelas são os do cadastro da condição (sem
+ * cadastro, "nota" e parcela única); os dias são os congelados no orçamento do job, ou os do cadastro. Mesma regra de
+ * `jobFinanceiroDoArquivo` (arquivo.ts) e de `job_cobranca` no banco.
  */
 export function condicaoDoJob(
   codigo: string | null,
@@ -334,6 +354,7 @@ export function condicaoDoJob(
     modo: condicao?.modo ?? 'nota',
     dias: diasDoJob ?? condicao?.dias ?? null,
     foraOMes: condicao?.foraOMes ?? false,
+    parcelasDias: condicao?.parcelasDias ?? null,
   }
 }
 

@@ -14,21 +14,19 @@
  */
 
 import { type Custo, type SituacaoDoCusto, situacaoDoCusto } from './custos'
-import { type Calendario, type DataISO, dataEhValida, ehDiaUtil, proximoDiaUtil, validarData } from './diasUteis'
+import { type Calendario, type DataISO, dataEhValida, validarData } from './diasUteis'
 import { type Centavos, lerDecimalBR, ValorInvalido } from './dinheiro'
 import type { Perfil } from './equipe'
-import { calcularValoresDoJob, previsaoParaGravar } from './financeiro'
+import { calcularValoresDoJob, previsaoParaGravar, vencimentosDasParcelas } from './financeiro'
 import { type PagamentoFornecedor, vencimentoFornecedor } from './pagamentoFornecedor'
 import {
   type BaseVencimento,
   baseDoVencimento,
-  dataBaseDoVencimento,
   type NotaDaParcela,
   type Parcela,
   type ParcelaNoResumo,
   type RegraDoVencimento,
   resumoDasParcelas,
-  vencimentoSugeridoDaParcela,
 } from './parcelas'
 
 // ---------------------------------------------------------------------------
@@ -323,17 +321,14 @@ export interface LinhaDaCobranca extends ParcelaNoResumo {
   comNota: boolean
 }
 
-function emDiaUtil(data: DataISO, cal: Calendario): DataISO {
-  return ehDiaUtil(data, cal) ? data : proximoDiaUtil(data, cal)
-}
-
 /**
  * R13. Linhas da tabela de parcelas: nº, dias, valor, vencimento previsto e situação (paga, a vencer, vencida,
- * sem vencimento). Os vencimentos usam só `parcelas.ts`:
+ * sem vencimento). Os vencimentos são os de `vencimentosDasParcelas` (financeiro.ts), a mesma regra das listas do
+ * financeiro (T-83 B3):
  * - base "entrega": liberação + dias; sem liberação, sem data. Base "nota": a emissão da nota que cobre a parcela
  *   (P-45); sem nota, sem data;
- * - nota da própria parcela com vencimento gravado: vale o gravado, em dia útil; nota única: calculado (P-10) e
- *   nunca antes da emissão (P-44).
+ * - nota da própria parcela com vencimento gravado: vale o gravado, em dia útil; parcela única com nota única de
+ *   vencimento gravado, também; nota única com parcelas: calculado (P-10) e nunca antes da emissão (P-44).
  * O que foi pago abate as parcelas na ordem (P-12). Stand by não muda as datas.
  */
 export function linhasDaCobranca({
@@ -361,20 +356,7 @@ export function linhasDaCobranca({
   if (parcelas.length === 0) return []
   const unica = notas.find((n) => n.parcelaNumero === null) ?? null
   const daParcela = (numero: number) => notas.find((n) => n.parcelaNumero === numero) ?? null
-
-  const vencimentos = parcelas.map((p): DataISO | null => {
-    const propria = daParcela(p.numero)
-    const nota = propria ?? unica
-    if (propria?.vencimento) return emDiaUtil(propria.vencimento, cal)
-    const emissao = nota?.emissao ?? null
-    const dataBase = dataBaseDoVencimento({
-      base: regra.base,
-      liberadoEm,
-      emissaoNota: emissao,
-      semEmissao,
-    })
-    return vencimentoSugeridoDaParcela(dataBase, p.dias, regra, emissao, cal)
-  })
+  const vencimentos = vencimentosDasParcelas({ parcelas, regra, liberadoEm, semEmissao, notas, cal })
 
   const resumo = resumoDasParcelas({
     parcelas,

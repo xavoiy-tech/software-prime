@@ -160,6 +160,7 @@ describe('jobs concluídos (R2, R3, R5)', () => {
       modo: 'nota',
       dias: null,
       foraOMes: false,
+      parcelasDias: null,
     })
     expect(entra({ condicaoCodigo: null })).toBe(false)
     expect(entra({ condicaoCodigo: null, clientePessoaFisica: true })).toBe(true)
@@ -167,8 +168,8 @@ describe('jobs concluídos (R2, R3, R5)', () => {
   it('os dias do orçamento prevalecem sobre os da condição', () => {
     const dias = (resto: Partial<EntradaJobDoArquivo>) =>
       jobFinanceiroDoArquivo(entradaJob(resto), ctx.condicoes)?.condicao
-    expect(dias({ condicaoDias: 45 })).toEqual({ modo: 'nota', dias: 45, foraOMes: false })
-    expect(dias({ condicaoCodigo: 'dfm30' })).toEqual({ modo: 'nota', dias: 30, foraOMes: true })
+    expect(dias({ condicaoDias: 45 })).toEqual({ modo: 'nota', dias: 45, foraOMes: false, parcelasDias: null })
+    expect(dias({ condicaoCodigo: 'dfm30' })).toEqual({ modo: 'nota', dias: 30, foraOMes: true, parcelasDias: null })
   })
   it('monta a linha com "job_orçamento", datas, antes do prazo e valor na moeda', () => {
     const linha = jobConcluidoDaLista(entradaJob({ clientePessoaFisica: true, moeda: 'BRL' }), ctx)
@@ -259,6 +260,24 @@ describe('financeiro do job no Arquivo (T-87 R9)', () => {
     const f = jobFinanceiroDoArquivo(entradaJob({ ...comNota, recebimentos: [reais(4000)] }), ctx.condicoes)
     expect(f?.pagamentos).toEqual([reais(4000)])
     expect(f?.nota).toEqual({ vencimento: '2026-12-31' })
+  })
+  it('"30/60" com a nota só da 1ª parcela fica fora (A faturar); com as duas notas, entra (T-83 B3)', () => {
+    const condicoes = new Map([
+      ...ctx.condicoes,
+      ['d3060', { modo: 'nota', dias: 30, foraOMes: false, parcelasDias: [30, 60] }],
+    ])
+    const emParcelas = { ...ctx, condicoes } as ContextoDosJobs
+    const nota = (id: string, parcelaNumero: number) => ({ id, parcelaNumero, emissao: '2026-12-07', vencimento: null })
+    const job = (notas: ReturnType<typeof nota>[]) =>
+      jobConcluidoDaLista(
+        entradaJob({ condicaoCodigo: 'd3060', nota: { vencimento: null }, notas, baseVencimento: 'entrega' }),
+        emParcelas,
+      )
+    expect(job([nota('n1', 1)])).toBeNull()
+    expect(job([nota('n1', 1), nota('n2', 2)])?.situacao).toBe('A receber')
+    expect(jobFinanceiroDoArquivo(entradaJob({ condicaoCodigo: 'd3060' }), condicoes)?.condicao.parcelasDias).toEqual([
+      30, 60,
+    ])
   })
 })
 

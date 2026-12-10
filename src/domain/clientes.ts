@@ -321,6 +321,8 @@ export interface CondicaoPagamento {
   modo: ModoCobranca
   dias: number | null
   foraOMes: boolean
+  /** Prazos de cada parcela ("30/60" = [30, 60]); nulo ou ausente = uma só (T-83 B2). */
+  parcelasDias?: readonly number[] | null
 }
 
 export interface CondicaoDoCliente {

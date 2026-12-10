@@ -6,6 +6,9 @@ import {
   type JobFinanceiro,
   jobEstaEmLiberados,
   jobEstaNoArquivo,
+  type NotaEmVigor,
+  parcelasComVencimento,
+  parcelasDoJob,
   previsaoParaGravar,
   previsaoRecebimento,
   saldoDoJob,
@@ -92,9 +95,6 @@ describe('vencimentoCliente (R4: dias corridos, vencendo em dia útil)', () => {
   it('sem dias e sem fora o mês vence na própria data, ou no dia útil seguinte', () => {
     expect(vence('2026-12-15', null)).toBe('2026-12-15')
     expect(vence('2026-12-05', 0)).toBe('2026-12-07')
-  })
-  it('"30/60 dias" entra como 30 dias', () => {
-    expect(vence('2026-12-01', 30)).toBe('2026-12-31')
   })
   it('emissão vazia não tem vencimento', () => {
     expect(vence(null, 30)).toBeNull()
@@ -253,6 +253,7 @@ describe('previsaoRecebimento (R5)', () => {
     vencimentoNota: null,
     condicao: { modo: 'nota' as const, dias: 30, foraOMes: false },
     aprovadoEm: '2026-11-20',
+    liberadoEm: null,
     prazo: '2026-12-05',
   }
   const previsao = (resto: Partial<Parameters<typeof previsaoRecebimento>[0]> = {}) =>
@@ -268,8 +269,14 @@ describe('previsaoRecebimento (R5)', () => {
   it('antecipado usa a data da aprovação', () => {
     expect(previsao({ condicao: { modo: 'antecipado', dias: null, foraOMes: false } })).toBe('2026-11-20')
   })
-  it('individual usa prazo mais dias corridos', () => {
+  it('individual não liberado usa prazo mais dias corridos', () => {
     expect(previsao()).toBe('2027-01-04')
+  })
+  it('liberado conta da liberação, não do prazo (P-34)', () => {
+    expect(previsao({ liberadoEm: '2026-12-01' })).toBe('2026-12-31')
+    expect(previsao({ liberadoEm: '2026-12-10', prazo: null })).toBe('2027-01-11')
+    const mensal = { modo: 'mensal' as const, dias: 15, foraOMes: false }
+    expect(previsao({ liberadoEm: '2026-11-20', condicao: mensal })).toBe('2026-12-15')
   })
   it('mensal usa o fim do mês do prazo mais dias, e 30 sem dias', () => {
     const mensal = { modo: 'mensal' as const, dias: 15, foraOMes: false }
@@ -331,5 +338,125 @@ describe('soma em reais (R7)', () => {
   })
   it('valor fora do real lança erro, nunca vira R$ em silêncio', () => {
     expect(() => somaEmReais([brl(100), usd(5000)])).toThrow()
+  })
+})
+
+describe('parcelas no núcleo (T-83 B3)', () => {
+  const d3060 = { modo: 'nota' as const, dias: 30, foraOMes: false, parcelasDias: [30, 60] }
+  const LIB = '2026-11-05' // + 30 = 05/12 (sábado) → 07/12; + 60 = 04/01/2027 (segunda)
+  const nota = (id: string, parcelaNumero: number | null, resto: Partial<NotaEmVigor> = {}): NotaEmVigor => ({
+    id,
+    parcelaNumero,
+    emissao: '2026-11-06',
+    vencimento: null,
+    ...resto,
+  })
+  /** "30/60" de R$ 3.000,00, liberado em 05/11/2026, com as notas dadas. */
+  const emParcelas = (notas: NotaEmVigor[] = [], extra: Partial<JobFinanceiro> = {}) =>
+    job({
+      total: brl(300000),
+      condicao: d3060,
+      liberadoEm: LIB,
+      notas,
+      nota: notas.length > 0 ? { vencimento: notas[notas.length - 1].vencimento } : null,
+      ...extra,
+    })
+  const unica = [nota('n', null, { vencimento: '2027-01-04' })]
+
+  it('"30/60" = duas parcelas de R$ 1.500,00, em 30 e 60 dias (antes: um vencimento só, em 30)', () => {
+    expect(parcelasDoJob(emParcelas())).toEqual([
+      { numero: 1, dias: 30, valor: 150000 },
+      { numero: 2, dias: 60, valor: 150000 },
+    ])
+  })
+  it('liberado sem nota = A faturar; com a nota só da 1ª parcela, continua A faturar (P-11)', () => {
+    expect(situacao(emParcelas())).toBe('A faturar')
+    expect(situacao(emParcelas([nota('n1', 1)]))).toBe('A faturar')
+    expect(situacao(emParcelas([nota('n1', 1)], { pagamentos: [brl(300000)] }))).toBe('A faturar')
+  })
+  it('com nota única: A receber antes do 1º vencimento; Vencido com a 1ª vencida e não paga (P-12)', () => {
+    expect(situacao(emParcelas(unica), '2026-12-07')).toBe('A receber')
+    // O vencimento gravado na nota é o da última parcela (04/01), mas a 1ª venceu em 07/12.
+    expect(situacao(emParcelas(unica), '2026-12-08')).toBe('Vencido')
+  })
+  it('1ª paga e 2ª a vencer = A receber; 2ª vencida com saldo = Vencido; tudo pago = Pago', () => {
+    expect(situacao(emParcelas(unica, { pagamentos: [brl(150000)] }))).toBe('A receber')
+    expect(situacao(emParcelas(unica, { pagamentos: [brl(150000)] }), '2027-01-05')).toBe('Vencido')
+    expect(situacao(emParcelas(unica, { pagamentos: [brl(100000), brl(200000)] }))).toBe('Pago')
+  })
+  it('pagamento parcial abate a 1ª parcela primeiro: com saldo nela, continua Vencido', () => {
+    expect(situacao(emParcelas(unica, { pagamentos: [brl(149999)] }))).toBe('Vencido')
+  })
+  it('com uma nota por parcela, vale o vencimento gravado na nota de cada parcela', () => {
+    const notas = [nota('n1', 1, { vencimento: '2026-12-20' }), nota('n2', 2)]
+    expect(situacao(emParcelas(notas))).toBe('A receber')
+    expect(situacao(emParcelas(notas), '2026-12-22')).toBe('Vencido')
+  })
+  it('base "nota" com nota única conta da emissão (20/11 + 30 = 20/12, domingo → 21/12)', () => {
+    const j = emParcelas([nota('n', null, { emissao: '2026-11-20' })], { baseVencimento: 'nota' })
+    expect(parcelasComVencimento(j, cal).map((p) => p.vencimento)).toEqual(['2026-12-21', '2027-01-19'])
+    expect(situacao(j)).toBe('A receber')
+    expect(situacao(j, '2026-12-22')).toBe('Vencido')
+  })
+  it('vencimento do job = o da próxima parcela em aberto; tudo pago, o da última', () => {
+    expect(vencimentoDoJob(emParcelas(unica), cal)).toBe('2026-12-07')
+    expect(vencimentoDoJob(emParcelas(unica, { pagamentos: [brl(150000)] }), cal)).toBe('2027-01-04')
+    expect(vencimentoDoJob(emParcelas(unica, { pagamentos: [brl(300000)] }), cal)).toBe('2027-01-04')
+  })
+  it('parcelas com pago, saldo e vencimento', () => {
+    expect(parcelasComVencimento(emParcelas(unica, { pagamentos: [brl(200000)] }), cal)).toEqual([
+      { numero: 1, dias: 30, valor: 150000, pago: 150000, saldo: 0, vencimento: '2026-12-07' },
+      { numero: 2, dias: 60, valor: 150000, pago: 50000, saldo: 100000, vencimento: '2027-01-04' },
+    ])
+  })
+  it('parcelas gravadas no job valem no lugar das da condição', () => {
+    const parcelas = [
+      { numero: 1, dias: 45, valor: 100000 },
+      { numero: 2, dias: 90, valor: 200000 },
+    ]
+    const j = emParcelas(unica, { parcelas })
+    // 05/11 + 45 = 20/12 (domingo) → 21/12; + 90 = 03/02/2027
+    expect(parcelasComVencimento(j, cal).map((p) => [p.valor, p.vencimento])).toEqual([
+      [100000, '2026-12-21'],
+      [200000, '2027-02-03'],
+    ])
+    expect(situacao(j)).toBe('A receber')
+  })
+  it('empresa "sem emissão" em "30/60": situação pela próxima parcela em aberto, contando da liberação', () => {
+    const sem = emParcelas([], { documentoFiscal: 'sem' })
+    expect(situacao(sem)).toBe('Vencido')
+    expect(situacao({ ...sem, pagamentos: [brl(150000)] })).toBe('A receber')
+    expect(situacao({ ...sem, liberadoEm: null })).toBe('Em produção')
+  })
+  it('pessoa física, mensal e antecipado com "30/60" têm parcela única (como antes)', () => {
+    const pf = emParcelas([], { clientePessoaFisica: true })
+    expect(parcelasDoJob(pf)).toHaveLength(1)
+    expect(vencimentoDoJob(pf, cal)).toBe('2026-12-07')
+    expect(situacao(pf)).toBe('Vencido')
+    expect(parcelasDoJob(emParcelas([], { condicao: { ...d3060, modo: 'mensal' } }))).toHaveLength(1)
+    expect(parcelasDoJob(emParcelas([], { condicao: { ...d3060, modo: 'antecipado' } }))).toHaveLength(1)
+  })
+  it('parcela única com nota: vale o vencimento digitado na nota, como antes', () => {
+    const j = job({
+      liberadoEm: LIB,
+      notas: [nota('n', null, { vencimento: '2027-01-09' })],
+      nota: { vencimento: '2027-01-09' },
+    })
+    expect(vencimentoDoJob(j, cal)).toBe('2027-01-11')
+    expect(situacao(j)).toBe('A receber')
+  })
+  it('trabalho sem cobrança não tem parcela nem situação (P-43)', () => {
+    const zero = emParcelas([], { total: brl(0) })
+    expect(parcelasDoJob(zero)).toEqual([])
+    expect(situacao(zero)).toBeNull()
+  })
+  it('estornar a nota da parcela (some da lista de notas) devolve o job a A faturar', () => {
+    const notas = [nota('n1', 1), nota('n2', 2)]
+    expect(situacao(emParcelas(notas), '2026-12-01')).toBe('A receber')
+    expect(situacao(emParcelas(notas.slice(1)), '2026-12-01')).toBe('A faturar')
+  })
+  it('stand by não muda a situação das parcelas', () => {
+    const parado = { ...emParcelas(unica), emStandBy: true }
+    expect(situacao(parado)).toBe(situacao(emParcelas(unica)))
   })
 })
