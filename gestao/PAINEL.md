@@ -95,9 +95,9 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | concluida | [spec](tarefas/T-84.md) | #130 | 2026-12-09 |
 | T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | concluida | [spec](tarefas/T-85.md) | #135 | 2026-12-10 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | concluida | [spec](tarefas/T-86.md) | #149 | 2026-12-10 |
-| T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | aguardando-fernanda | [spec](tarefas/T-87.md) | #152 | 2026-12-10 |
-| T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | planejada | [spec](tarefas/T-88.md) | #150 | 2026-12-10 |
-| T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | planejada | [spec](tarefas/T-89.md) | #131 | 2026-12-09 |
+| T-87 | N-55: Recebimentos: antecipados, a receber, vencidos, pagos | feat | 5 | dificil | concluida | [spec](tarefas/T-87.md) | #152 | 2026-12-10 |
+| T-88 | N-56: Janela "Financeiro do job" | feat | 5 | dificil | em-andamento | [spec](tarefas/T-88.md) | #150 | 2026-12-10 |
+| T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | em-andamento | [spec](tarefas/T-89.md) | #131 | 2026-12-10 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | planejada | [spec](tarefas/T-90.md) | #107 | 2026-12-09 |
 | T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | concluida | [spec](tarefas/T-91.md) | #146 | 2026-12-10 |
 | T-92 | N-60: Fluxo previsto de entradas e saídas | feat | 5 | dificil | backlog | [spec](tarefas/T-92.md) |  | 2026-12-07 |
@@ -128,7 +128,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-117 | Ajustes de aviso e botoes na divisao em partes (4 detalhes da revisao do PR 80, na spec T-71) | fix | 3 | facil | concluida |  | #83 | 2026-12-07 |
 | T-118 | Certificada sem FIN (TRD, REV, CERT) | fix | 3 | media | concluida | [spec](tarefas/T-118.md) | #81 | 2026-12-07 |
 | T-119 | Executor pausa o próprio serviço | feat | 4 | dificil | concluida | [spec](tarefas/T-119.md) | #82 | 2026-12-07 |
-| T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | em-andamento | [spec](tarefas/T-120.md) | #151 | 2026-12-10 |
+| T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | aguardando-fernanda | [spec](tarefas/T-120.md) | #153 | 2026-12-10 |
 | T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | planejada | [spec](tarefas/T-121.md) | #148 | 2026-12-10 |
 | T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-09 |
 | T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | planejada | [spec](tarefas/T-123.md) | #139 | 2026-12-10 |

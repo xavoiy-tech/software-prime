@@ -157,7 +157,7 @@ describe('rótulo, pendência e forma de pagamento', () => {
     )
     expect(rotuloCurtoPendencia('dados')).toBe('Aguardando dados do cliente')
   })
-  it('forma de pagamento padrão: sempre Transferência/Pix (tudo em reais)', () => {
-    expect(formaPagamentoPadrao()).toBe('Transferência/Pix')
+  it('forma de pagamento padrão: sempre Transferência/Pix (tudo em reais), pelo código do cadastro', () => {
+    expect(formaPagamentoPadrao()).toBe('transferencia_pix')
   })
 })
