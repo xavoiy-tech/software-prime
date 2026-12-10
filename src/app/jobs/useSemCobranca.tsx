@@ -4,14 +4,12 @@ import { Botao, CaixaMarcar, Etiqueta, Janela, useAviso } from '@/app/ui'
 import type { Perfil } from '@/domain/equipe'
 import type { BlocoDoResumo } from '@/domain/job/resumo'
 import {
+  blocoDoJobSemCobranca,
   escolherServicos,
   type JobParaSemCobranca,
-  ligadosAtivos,
-  podeCriarAPartirDoJob,
+  perfilVeJobs,
   ROTULO_CRIAR_SEM_COBRANCA,
-  rotuloDoJob,
   rotuloDoLigado,
-  textoDosLigados,
 } from '@/domain/job/semCobranca'
 import type { JobDoResumo } from '@/lib/jobs'
 import { criarOrcamentoSemCobranca, useJobsLigados } from '@/lib/semCobranca'
@@ -46,7 +44,8 @@ export function useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado }: Pr
   const [erro, setErro] = useState<string | null>(null)
 
   const jobId = job.job.id
-  const ligados = useJobsLigados(jobId, job.jobOriginalId)
+  // Quem não lê jobs (executor) nem chega aqui; a leitura é só para quem vê o job.
+  const ligados = useJobsLigados(jobId, job.jobOriginalId, perfilVeJobs(perfil))
   const esteJob: JobParaSemCobranca = {
     id: jobId,
     numero: job.numero,
@@ -54,23 +53,27 @@ export function useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado }: Pr
     cancelado: job.job.cancelado_em !== null,
     desfeita: job.job.aprovacao_desfeita_em !== null,
   }
-  const lista = ligados.data ?? [esteJob]
-  const original = job.jobOriginalId ? (lista.find((j) => j.id === job.jobOriginalId) ?? null) : null
-  const rotulo = rotuloDoJob(esteJob, original)
-  const filhos = ligadosAtivos(esteJob, lista)
-  const textoLigados = textoDosLigados(filhos.length)
-  const podeCriar = podeCriarAPartirDoJob(esteJob, lista, perfil) === null
+  const {
+    rotulo,
+    ligados: filhos,
+    textoLigados,
+    podeCriar,
+  } = blocoDoJobSemCobranca({
+    job: esteJob,
+    jobs: ligados.data,
+    perfil,
+    orcamentoSemNumero: job.orcamento.numero === null,
+  })
 
   const servicos = job.servicosParaRefazer
-  // O "+ idioma" de origem não tem número próprio: vai junto com o serviço principal, sem caixa para marcar.
-  const marcaveis = servicos.filter((s) => s.posicao !== null)
   const tituloDe = (id: string) => {
     const b = blocos.find((x) => x.id === id)
     const base = b ? (b.idiomas ? `${b.titulo} · ${b.idiomas}` : b.titulo) : null
     return base ?? servicos.find((s) => s.id === id)?.servico ?? ''
   }
   const escolha = escolherServicos(servicos, [...marcados])
-  const juntos = escolha.ok ? escolha.acrescentados.map(tituloDe).filter(Boolean) : []
+  // O que vai junto com o marcado (o "+ idioma" de origem, a versão dupla) aparece marcado e travado.
+  const vaiJunto = new Set(escolha.ok ? escolha.acrescentados : [])
 
   function fechar() {
     setAberta(false)
@@ -136,16 +139,16 @@ export function useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado }: Pr
       <div className="ficha-campos">
         <fieldset className="ficha-campos" disabled={gravando}>
           <legend>Serviços a refazer</legend>
-          {marcaveis.map((s) => (
+          {servicos.map((s) => (
             <CaixaMarcar
               key={s.id}
               rotulo={tituloDe(s.id)}
-              checked={marcados.has(s.id)}
+              checked={marcados.has(s.id) || vaiJunto.has(s.id)}
+              disabled={vaiJunto.has(s.id)}
               onChange={() => alternar(s.id)}
             />
           ))}
         </fieldset>
-        {juntos.length > 0 && <p className="nota-celula">Também vai junto: {juntos.join('; ')}.</p>}
         {erro && (
           <p className="erro" role="alert">
             {erro}

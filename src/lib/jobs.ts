@@ -14,7 +14,7 @@ import type {
   LinhaTipoEtapa,
 } from '@/domain/job/leitura'
 import type { DadosParaLiberar } from '@/domain/job/lista'
-import { type CopiaCongelada, type ServicoCopiavel, servicosCopiaveis } from '@/domain/job/semCobranca'
+import { type ServicoCopiavel, servicosParaRefazer as servicosParaRefazerDoDominio } from '@/domain/job/semCobranca'
 import {
   type LinhaDoHistoricoDePrazo,
   type ParteParaStandBy,
@@ -364,34 +364,15 @@ export async function lerJob(jobId: string): Promise<JobDoResumo | null> {
  * sem cópia, usa os itens da opção aprovada. Quem decide o que se copia é o banco; aqui só se lê.
  */
 function servicosParaRefazer(l: LinhaDoResumo): ServicoCopiavel[] {
-  const copia = l.orcamento_aprovado as Partial<CopiaCongelada> | null
-  if (copia && Array.isArray(copia.itens_aprovados) && Array.isArray(copia.opcoes)) {
-    return servicosCopiaveis({
-      itens_aprovados: copia.itens_aprovados,
-      opcoes: copia.opcoes.map((o) => ({
-        itens: (o.itens ?? []).map((i: CopiaCongelada['opcoes'][number]['itens'][number]) => ({
-          id: i.id,
-          servico: i.servico,
-          item_origem_de_id: i.item_origem_de_id ?? null,
-          dupla_grupo: i.dupla_grupo ?? null,
-        })),
-      })),
-    })
-  }
-  const itens = orcamentoAprovado(l).itens
-  return servicosCopiaveis({
-    itens_aprovados: itens.map((i) => i.id),
-    opcoes: [
-      {
-        itens: itens.map((i) => ({
-          id: i.id,
-          servico: i.servico,
-          item_origem_de_id: i.origemExtraDe ?? null,
-          dupla_grupo: i.dupla?.grupo ?? null,
-        })),
-      },
-    ],
-  })
+  return servicosParaRefazerDoDominio(
+    l.orcamento_aprovado,
+    orcamentoAprovado(l).itens.map((i) => ({
+      id: i.id,
+      servico: i.servico,
+      origemExtraDe: i.origemExtraDe ?? null,
+      duplaGrupo: i.dupla?.grupo ?? null,
+    })),
+  )
 }
 
 type DaAlocacao = Pick<

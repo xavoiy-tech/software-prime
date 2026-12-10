@@ -10,6 +10,7 @@ import { Botao, Carregando, type Coluna, Etiqueta, EtiquetaStatus, FalhaAoCarreg
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDataCurta, formatarDinheiro } from '@/domain/formato'
 import { podeLiberarNoResumo } from '@/domain/job/liberacao'
+import { numeroDoJobOriginal } from '@/domain/job/semCobranca'
 import { paraValidar } from '@/domain/orcamento/gravacao'
 import {
   ABAS_DO_ORCAMENTO,
@@ -134,23 +135,39 @@ export function Orcamentos() {
     return ordenarPorNumero(resultado)
   }, [orcamentos.data, clientes.data, pessoas.data, idiomas.data, parametros.data, jobs.data, diaDeHoje])
 
+  /**
+   * Orçamentos internos de trabalho sem cobrança (T-120), com o job de onde partem: levam a marca ao lado do número e
+   * ficam fora dos números de orçamentos do dia (não são orçamento de cliente; o job ligado continua contando como job).
+   */
+  const semCobranca = useMemo(
+    () =>
+      new Map(
+        (orcamentos.data ?? []).flatMap(({ orcamento: o }) =>
+          o.jobOriginalId && o.id ? [[o.id, o.jobOriginalId]] : [],
+        ),
+      ),
+    [orcamentos.data],
+  )
+
   const criadoEmPorOrcamento = criacao.data
   const jobsParaIndicadores = jobsDoDia.data
   const indicadores = useMemo(() => {
     if (!linhas || !criadoEmPorOrcamento || !jobsParaIndicadores) return null
-    const orcamentosDoPainel: OrcamentoParaPainel[] = linhas.map((l) => ({
-      id: l.id,
-      numero: l.numeroOrdem,
-      moeda: l.moeda,
-      total: totalDaLinha(l.valores),
-      status: l.status,
-      // Fora da janela de leitura o orçamento não é de hoje: um instante antigo qualquer.
-      criadoEm: criadoEmPorOrcamento.get(l.id) ?? '2000-01-01T12:00:00Z',
-      recebidoEm: l.recebidoEm,
-      importado: false,
-    }))
+    const orcamentosDoPainel: OrcamentoParaPainel[] = linhas
+      .filter((l) => !semCobranca.has(l.id))
+      .map((l) => ({
+        id: l.id,
+        numero: l.numeroOrdem,
+        moeda: l.moeda,
+        total: totalDaLinha(l.valores),
+        status: l.status,
+        // Fora da janela de leitura o orçamento não é de hoje: um instante antigo qualquer.
+        criadoEm: criadoEmPorOrcamento.get(l.id) ?? '2000-01-01T12:00:00Z',
+        recebidoEm: l.recebidoEm,
+        importado: false,
+      }))
     return indicadoresDaAbaOrcamentos({ orcamentos: orcamentosDoPainel, jobs: jobsParaIndicadores, hoje: diaDeHoje })
-  }, [linhas, criadoEmPorOrcamento, jobsParaIndicadores, diaDeHoje])
+  }, [linhas, criadoEmPorOrcamento, jobsParaIndicadores, diaDeHoje, semCobranca])
 
   if (pessoa && !permitido) return <Navigate to="/" replace />
   const consultas = [orcamentos, clientes, pessoas, idiomas, parametros, jobs]
@@ -158,10 +175,9 @@ export function Orcamentos() {
   if (falhouAoCarregar(consultas)) return <FalhaAoCarregar mensagem="Não foi possível carregar os orçamentos." />
   if (!linhas) return <Carregando />
 
-  /** Orçamentos internos de trabalho sem cobrança (T-120): levam a marca ao lado do número, que repete o do original. */
-  const semCobranca = new Set(
-    (orcamentos.data ?? []).flatMap(({ orcamento: o }) => (o.jobOriginalId && o.id ? [o.id] : [])),
-  )
+  /** O número do JOB original (não o do orçamento: os contadores são diferentes), achado pelo id. */
+  const numeroDoOriginal = (orcamentoId: string) =>
+    numeroDoJobOriginal(semCobranca.get(orcamentoId), jobs.data?.values() ?? [])
   const contagem = contarPorAba(linhas)
   const aba: AbaDoOrcamento = filtro === 'a_faturar' ? 'liberados' : filtro
   const naAba = linhas.filter((l) => l.abas.includes(aba))
@@ -180,7 +196,7 @@ export function Orcamentos() {
       celula: (l) => (
         <>
           <b>{l.numero}</b>
-          {semCobranca.has(l.id) && <EtiquetaSemCobranca numero={l.numeroOrdem} />}
+          {semCobranca.has(l.id) && <EtiquetaSemCobranca numero={numeroDoOriginal(l.id)} />}
           {l.previa && l.aba === 'pendentes' && (
             <span className="nota-celula" title="Orçamento feito com documento ainda não definitivo">
               <span className="linha-celula">prévia</span>
@@ -255,7 +271,8 @@ export function Orcamentos() {
       celula: (l) => (
         <span className="nota-celula">
           <span className="linha-celula">
-            <EtiquetaStatus status={l.statusNaLista} />
+            {/* O interno ainda não aprovado não tem status de orçamento (nada falta; só aprovar ou descartar). */}
+            {(!semCobranca.has(l.id) || l.jobId !== null) && <EtiquetaStatus status={l.statusNaLista} />}
             {l.valorEstimado && (
               <>
                 {' '}

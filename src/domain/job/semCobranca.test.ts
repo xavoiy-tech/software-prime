@@ -19,6 +19,7 @@ import { montarAprovacao } from './aprovacao'
 import {
   acoesDoOrcamentoInterno,
   aprovacaoSemCobranca,
+  blocoDoJobSemCobranca,
   bloqueioDeDesfazerOriginal,
   type CopiaCongelada,
   desfazerLiberaONumero,
@@ -37,15 +38,19 @@ import {
   MSG_SEM_PERMISSAO_SEM_COBRANCA,
   MSG_SERVICO_FORA_DO_JOB,
   numeroConfereComOriginal,
+  numeroDoJobOriginal,
   numeroDoTrabalhoSemCobranca,
   numeroParaAviso,
   orcamentoTemSaidasEEdicao,
+  perfilVeJobs,
   podeAprovarSemCobranca,
   podeCriarAPartirDoJob,
   podeCriarTrabalhoSemCobranca,
   rotuloDoJob,
   rotuloDoLigado,
   servicosCopiaveis,
+  servicosParaRefazer,
+  textoDoOriginal,
   textoDosLigados,
   textoDoValorSemCobranca,
   VALOR_SEM_COBRANCA,
@@ -491,6 +496,133 @@ describe('telas do trabalho sem cobrança (parte C)', () => {
   it('texto do botão que leva ao trabalho ligado', () => {
     expect(rotuloDoLigado(1, 1)).toBe('Ver trabalho sem cobrança')
     expect(rotuloDoLigado(2, 3)).toBe('Ver o 2º trabalho sem cobrança')
+  })
+
+  it('"do job N" usa o número do JOB achado pelo id, não o do orçamento (21465_34395)', () => {
+    const jobs = [
+      { id: 'job-a', numero: 21465 },
+      { id: 'job-b', numero: 21466 },
+    ]
+    expect(numeroDoJobOriginal('job-a', jobs)).toBe(21465)
+    expect(numeroDoJobOriginal('job-a', new Map([['orc-34395', jobs[0]]]).values())).toBe(21465)
+    expect(numeroDoJobOriginal('job-x', jobs)).toBeNull()
+    expect(numeroDoJobOriginal(null, jobs)).toBeNull()
+    expect(textoDoOriginal(numeroDoJobOriginal('job-x', jobs))).toBe('do job original')
+  })
+
+  it('quem lê jobs: coordenação, comercial e financeiro', () => {
+    expect(perfilVeJobs('coordenacao')).toBe(true)
+    expect(perfilVeJobs('comercial')).toBe(true)
+    expect(perfilVeJobs('financeiro')).toBe(true)
+    expect(perfilVeJobs('executor')).toBe(false)
+    expect(perfilVeJobs(null)).toBe(false)
+  })
+
+  describe('serviços a refazer lidos da cópia congelada', () => {
+    const item = (id: string, extra: Record<string, unknown> = {}) => ({ id, servico: 'traducao', ...extra })
+    const copia = {
+      itens_aprovados: ['a', 'b', 'c', 'd'],
+      opcoes: [
+        {
+          itens: [
+            item('a'),
+            item('b', { item_origem_de_id: 'a' }),
+            item('c', { dupla_grupo: 'g1' }),
+            item('d', { dupla_grupo: 'g1' }),
+            item('fora'),
+          ],
+        },
+      ],
+    }
+
+    it('só os aprovados, com a ligação do "+ idioma" e da versão dupla', () => {
+      const lista = servicosParaRefazer(copia, [])
+      expect(lista.map((s) => s.id)).toEqual(['a', 'b', 'c', 'd'])
+      expect(lista[1]).toMatchObject({ itemOrigemDeId: 'a', posicao: null })
+      expect(lista[2]).toMatchObject({ duplaGrupo: 'g1' })
+      expect(lista[3]).toMatchObject({ duplaGrupo: 'g1' })
+    })
+
+    it('campos que faltam na cópia contam como sem ligação (nunca como ligados)', () => {
+      const lista = servicosParaRefazer(copia, [])
+      expect(lista[0]).toMatchObject({ itemOrigemDeId: null, duplaGrupo: null, posicao: 1 })
+      // Marcar um serviço solto não puxa nenhum outro.
+      const r = escolherServicos(lista, ['a'])
+      expect(r.ok && r.ids).toEqual(['a', 'b'])
+      const solto = escolherServicos(
+        servicosParaRefazer({ itens_aprovados: ['x', 'y'], opcoes: [{ itens: [item('x'), item('y')] }] }, []),
+        ['x'],
+      )
+      expect(solto.ok && solto.ids).toEqual(['x'])
+    })
+
+    it('marcar uma das duas etapas da versão dupla leva a outra', () => {
+      const r = escolherServicos(servicosParaRefazer(copia, []), ['c'])
+      expect(r.ok && r.ids).toEqual(['c', 'd'])
+      expect(r.ok && r.acrescentados).toEqual(['d'])
+    })
+
+    it('job importado, sem cópia (ou cópia fora do formato): usa os itens da opção aprovada', () => {
+      const itens = [
+        { id: 'a', servico: 'traducao', origemExtraDe: null, duplaGrupo: null },
+        { id: 'b', servico: 'traducao', origemExtraDe: 'a', duplaGrupo: null },
+      ]
+      for (const sem of [null, undefined, {}, { itens_aprovados: 'x' }]) {
+        const lista = servicosParaRefazer(sem, itens)
+        expect(lista.map((s) => s.id)).toEqual(['a', 'b'])
+        expect(lista[1]).toMatchObject({ itemOrigemDeId: 'a', posicao: null })
+      }
+    })
+  })
+
+  describe('bloco da janela do job', () => {
+    const original = job({ id: 'a' })
+    const ligado = job({ id: 'b', jobOriginalId: 'a' })
+    const base = { perfil: 'coordenacao' as const, orcamentoSemNumero: false }
+
+    it('job comum sem ligados: só o botão', () => {
+      const r = blocoDoJobSemCobranca({ ...base, job: original, jobs: [original] })
+      expect(r).toEqual({ rotulo: null, ligados: [], textoLigados: null, podeCriar: true })
+    })
+
+    it('job original com ligados ativos: conta só os ativos', () => {
+      const cancelado = job({ id: 'c', jobOriginalId: 'a', cancelado: true })
+      const r = blocoDoJobSemCobranca({ ...base, job: original, jobs: [original, ligado, cancelado] })
+      expect(r.ligados.map((j) => j.id)).toEqual(['b'])
+      expect(r.textoLigados).toBe('Trabalho sem cobrança: 1')
+    })
+
+    it('job ligado: etiqueta com o número do original e botão ligado à raiz', () => {
+      const r = blocoDoJobSemCobranca({ ...base, job: ligado, jobs: [original, ligado] })
+      expect(r.rotulo).toBe('Sem cobrança, do job 21500')
+      expect(r.podeCriar).toBe(true)
+      expect(
+        blocoDoJobSemCobranca({ ...base, job: ligado, jobs: [job({ id: 'a', cancelado: true }), ligado] }),
+      ).toMatchObject({
+        rotulo: 'Sem cobrança, do job 21500 (cancelado)',
+        podeCriar: false,
+      })
+    })
+
+    it('enquanto a lista não chega: job comum já mostra o botão; ligado espera', () => {
+      expect(blocoDoJobSemCobranca({ ...base, job: original, jobs: undefined }).podeCriar).toBe(true)
+      expect(blocoDoJobSemCobranca({ ...base, job: ligado, jobs: undefined }).podeCriar).toBe(false)
+    })
+
+    it('financeiro vê a marca mas não o botão; executor nem isso do botão', () => {
+      const f = blocoDoJobSemCobranca({ ...base, perfil: 'financeiro', job: ligado, jobs: [original, ligado] })
+      expect(f.rotulo).not.toBeNull()
+      expect(f.podeCriar).toBe(false)
+      expect(blocoDoJobSemCobranca({ ...base, perfil: 'executor', job: original, jobs: [original] }).podeCriar).toBe(
+        false,
+      )
+    })
+
+    it('orçamento antigo, sem número: o botão não aparece', () => {
+      expect(
+        blocoDoJobSemCobranca({ ...base, orcamentoSemNumero: true, job: original, jobs: [original] }).podeCriar,
+      ).toBe(false)
+    })
   })
 
   it('criar a partir de um trabalho sem cobrança cujo original foi cancelado: recusa (R6)', () => {

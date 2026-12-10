@@ -58,6 +58,11 @@ export interface JobParaSemCobranca {
   desfeita: boolean
 }
 
+/** Quem lê jobs (RLS): coordenação, comercial e financeiro. O executor não. */
+export function perfilVeJobs(perfil: Perfil | null | undefined): boolean {
+  return perfil === 'coordenacao' || perfil === 'comercial' || perfil === 'financeiro'
+}
+
 export function perfilCriaSemCobranca(perfil: Perfil | null | undefined): boolean {
   return !!perfil && PERFIS_QUE_CRIAM_SEM_COBRANCA.includes(perfil)
 }
@@ -409,6 +414,95 @@ export function podeAprovarSemCobranca(e: {
   perfil: Perfil | null | undefined
 }): boolean {
   return !!e.jobOriginalId && !e.temJob && !e.arquivado && perfilCriaSemCobranca(e.perfil)
+}
+
+/**
+ * O número do JOB original, achado pelo id (nunca pelo número do orçamento: job e orçamento têm contadores diferentes,
+ * ex.: job 21465 do orçamento 34395). `null` quando o original não está na lista (a etiqueta diz "do job original").
+ */
+export function numeroDoJobOriginal(
+  jobOriginalId: string | null | undefined,
+  jobs: Iterable<{ id: string; numero: number | null }>,
+): number | null {
+  if (!jobOriginalId) return null
+  for (const j of jobs) if (j.id === jobOriginalId) return j.numero
+  return null
+}
+
+/** Item como o orçamento aprovado o tem hoje (usado quando o job não tem cópia congelada, como o importado). */
+export interface ItemDaOpcaoAprovada {
+  id: string
+  servico: string
+  origemExtraDe: string | null
+  duplaGrupo: string | null
+}
+
+/**
+ * Os serviços que a coordenação pode marcar para refazer (R7): os aprovados da cópia congelada na aprovação; sem ela
+ * (job importado) ou com a cópia fora do formato, os itens da opção aprovada. Os campos que faltam na cópia contam como
+ * "sem ligação" (`null`), nunca como ligados.
+ */
+export function servicosParaRefazer(copia: unknown, itensDaOpcao: readonly ItemDaOpcaoAprovada[]): ServicoCopiavel[] {
+  const c = copia as Partial<CopiaCongelada> | null | undefined
+  if (c && Array.isArray(c.itens_aprovados) && Array.isArray(c.opcoes)) {
+    return servicosCopiaveis({
+      itens_aprovados: c.itens_aprovados,
+      opcoes: c.opcoes.map((o) => ({
+        itens: (o?.itens ?? []).map((i: CopiaCongelada['opcoes'][number]['itens'][number]) => ({
+          id: i.id,
+          servico: i.servico,
+          item_origem_de_id: i.item_origem_de_id ?? null,
+          dupla_grupo: i.dupla_grupo ?? null,
+        })),
+      })),
+    })
+  }
+  return servicosCopiaveis({
+    itens_aprovados: itensDaOpcao.map((i) => i.id),
+    opcoes: [
+      {
+        itens: itensDaOpcao.map((i) => ({
+          id: i.id,
+          servico: i.servico,
+          item_origem_de_id: i.origemExtraDe,
+          dupla_grupo: i.duplaGrupo,
+        })),
+      },
+    ],
+  })
+}
+
+export interface BlocoDoJobSemCobranca {
+  /** "Sem cobrança, do job 21500" (job ligado); `null` no job comum. */
+  rotulo: string | null
+  /** Trabalhos sem cobrança ativos ligados a este job, na ordem recebida. */
+  ligados: JobParaSemCobranca[]
+  /** "Trabalho sem cobrança: 2"; `null` sem ligados. */
+  textoLigados: string | null
+  /** Mostra o botão "Criar trabalho sem cobrança". */
+  podeCriar: boolean
+}
+
+/**
+ * O que o bloco da janela do job (e do resumo) mostra. `jobs`: a raiz e os ligados lidos do banco; enquanto não chegam
+ * (`undefined`) vale só o próprio job. `orcamentoSemNumero`: o orçamento do job é antigo e não tem número; o banco recusaria
+ * depois de marcar o serviço, então o botão nem aparece.
+ */
+export function blocoDoJobSemCobranca(e: {
+  job: JobParaSemCobranca
+  jobs: readonly JobParaSemCobranca[] | undefined
+  perfil: Perfil | null | undefined
+  orcamentoSemNumero: boolean
+}): BlocoDoJobSemCobranca {
+  const lista = e.jobs ?? [e.job]
+  const original = e.job.jobOriginalId ? (lista.find((j) => j.id === e.job.jobOriginalId) ?? null) : null
+  const ligados = ligadosAtivos(e.job, lista)
+  return {
+    rotulo: rotuloDoJob(e.job, original),
+    ligados,
+    textoLigados: textoDosLigados(ligados.length),
+    podeCriar: !e.orcamentoSemNumero && podeCriarAPartirDoJob(e.job, lista, e.perfil) === null,
+  }
 }
 
 /** "Trabalho sem cobrança 1", "2"… quando há mais de um ligado; um só, o texto simples. */

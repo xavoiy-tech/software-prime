@@ -41,9 +41,10 @@ export interface JobLigado extends JobParaSemCobranca {
  * A raiz da ligação e todos os trabalhos sem cobrança ligados a ela (inclusive o job aberto, em qualquer um dos dois
  * papéis). Fica sob a chave dos jobs: invalidar os jobs recarrega a lista. Quem não lê jobs recebe lista vazia.
  */
-export function useJobsLigados(jobId: string, jobOriginalId: string | null) {
+export function useJobsLigados(jobId: string, jobOriginalId: string | null, habilitado = true) {
   const raiz = jobOriginalId ?? jobId
   return useQuery({
+    enabled: habilitado,
     queryKey: ['jobs', 'ligados', raiz],
     queryFn: async (): Promise<JobLigado[]> => {
       const { data, error } = await supabase
