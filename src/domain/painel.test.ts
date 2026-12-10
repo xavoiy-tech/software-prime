@@ -307,10 +307,12 @@ describe('Próximos prazos', () => {
     expect(linha.prazo.complemento).toBe('2d atraso')
   })
 
-  it('job pronto aparece "Disponível para liberar" mesmo sem o clique, até a tela ter o botão (T-84)', () => {
+  it('job pronto só aparece "Disponível para liberar" depois do clique da coordenação (T-84 R4)', () => {
     const etapas = [etapa({ partes: [parte({ executorId: 'ana', concluida: true })] })]
-    const [linha] = proximosPrazos([job({ etapas })], HOJE)
-    expect(linha.statusParaConsultor.rotulo).toBe('Disponível para liberar')
+    const [semClique] = proximosPrazos([job({ etapas })], HOJE)
+    expect(semClique.statusParaConsultor.rotulo).toBe('Em andamento')
+    const [comClique] = proximosPrazos([job({ etapas, prontoMarcado: true })], HOJE)
+    expect(comClique.statusParaConsultor.rotulo).toBe('Disponível para liberar')
   })
 
   it('rótulos "hoje" e "amanhã"', () => {

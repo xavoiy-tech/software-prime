@@ -2,16 +2,25 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useRef, useState } from 'react'
 import { JanelaJobCriado } from '@/app/orcamentos/JanelaJobCriado'
 import { Botao, useAviso } from '@/app/ui'
+import { textoDaLiberacaoNoPrazo } from '@/domain/arquivo'
+import { dataDeInstante } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
+import { formatarDataCurta } from '@/domain/formato'
 import { type DadosDoJobCriado, dadosDoJobCriado, podeUsarAJanelaJobCriado } from '@/domain/job/jobCriado'
+import { acoesDaLiberacao, type JobParaLiberacao } from '@/domain/job/liberacao'
 import { faltaConferirJobCriado, mostraFaixaDoDocumentoFinal, podeConfirmarDocumentoFinal } from '@/domain/job/resumo'
 import { type JobCriado, marcarDocumentoFinalRecebido } from '@/lib/aprovacao'
+import { useAuth } from '@/lib/auth'
+import { useCalendario } from '@/lib/feriados'
 import type { JobDoResumo } from '@/lib/jobs'
+import { useLiberacao } from './useLiberacao'
 
 interface Props {
   job: JobDoResumo
   perfil: Perfil | null
   clienteNome: string
+  /** Do job como está agora (`liberacaoDoJob`): decide os botões da liberação. */
+  liberacao: JobParaLiberacao
   /** A aprovação foi desfeita pela janela "Job criado": não há mais job, a janela de quem chamou fecha. */
   aoDesfazer: () => void
 }
@@ -21,13 +30,21 @@ interface Props {
  * "Documento final recebido" (R8 da T-69) e "Falta conferir os arquivos e a pasta deste job" com "Conferir", que
  * reabre a janela "Job criado" (R11 da T-69, nota da T-65). As regras ficam em `resumo.ts` e `jobCriado.ts`.
  *
- * Devolve duas partes: `faixas` vai dentro da janela de quem chama; `janelaConferir` vai fora dela (uma janela
- * dentro da outra receberia o Esc e as digitações das duas).
+ * Também a liberação ao cliente (T-84): a faixa "Disponível para liberar" com "Marcar como liberado", e a faixa
+ * "Liberado" com "Reabrir job" e o "N dias úteis antes do prazo". O botão "Disponível para liberar" / "Realizado" da
+ * coordenação vai à parte (`botaoPronto`), para a janela do job pô-lo no rodapé.
+ *
+ * Devolve três partes: `faixas` vai dentro da janela de quem chama; `janelaConferir` vai fora dela (uma janela
+ * dentro da outra receberia o Esc e as digitações das duas); `botaoPronto` é nulo quando não há o que marcar.
  */
-export function useFaixasDoJob({ job, perfil, clienteNome, aoDesfazer }: Props): {
+export function useFaixasDoJob({ job, perfil, clienteNome, liberacao, aoDesfazer }: Props): {
   faixas: ReactNode
   janelaConferir: ReactNode
+  botaoPronto: ReactNode
 } {
+  const { pessoa } = useAuth()
+  const calendario = useCalendario()
+  const lib = useLiberacao()
   const { avisar } = useAviso()
   const qc = useQueryClient()
   const ocupado = useRef(false)
@@ -88,6 +105,21 @@ export function useFaixasDoJob({ job, perfil, clienteNome, aoDesfazer }: Props):
     })
   }
 
+  const acoes = acoesDaLiberacao({ perfil, pessoaId: pessoa?.id ?? null, job: liberacao })
+  const prontoEm = job.job.pronto_em
+  const liberadoEm = job.job.liberado_em
+  const standByDesde = job.periodosDeStandBy.find((p) => p.fim === null)?.inicio ?? null
+  const antesDoPrazo =
+    liberadoEm && calendario.pronto && calendario.calendario
+      ? textoDaLiberacaoNoPrazo({
+          liberadoEm: dataDeInstante(liberadoEm),
+          prazo: job.job.prazo,
+          houveStandBy: job.periodosDeStandBy.length > 0,
+          cal: calendario.calendario,
+          semLiberado: true,
+        })
+      : ''
+
   const faixas = (
     <>
       {faixaDoDocumento && (
@@ -107,6 +139,45 @@ export function useFaixasDoJob({ job, perfil, clienteNome, aoDesfazer }: Props):
         </div>
       )}
 
+      {acoes.disponivel && prontoEm && (
+        <div className="orc-faixa">
+          <span>
+            Disponível para liberar ao cliente desde {formatarDataCurta(dataDeInstante(prontoEm))}.
+            {!acoes.liberar && ' O comercial foi avisado e vai confirmar a liberação.'}
+          </span>
+          {acoes.liberar && (
+            <>
+              <span className="espaco" />
+              <Botao
+                tamanho="pequeno"
+                variante="ok"
+                disabled={lib.gravando}
+                onClick={() => void lib.liberar(job.job.id, standByDesde)}
+              >
+                Marcar como liberado
+              </Botao>
+            </>
+          )}
+        </div>
+      )}
+
+      {liberado && liberadoEm && (
+        <div className="orc-faixa">
+          <span>
+            Liberado ao cliente em {formatarDataCurta(dataDeInstante(liberadoEm))}
+            {antesDoPrazo && ` · ${antesDoPrazo}`}
+          </span>
+          {acoes.reabrir && (
+            <>
+              <span className="espaco" />
+              <Botao tamanho="pequeno" disabled={lib.gravando} onClick={() => void lib.reabrir(job.job.id)}>
+                Reabrir job
+              </Botao>
+            </>
+          )}
+        </div>
+      )}
+
       {faixaDeConferencia && (
         <div className="orc-faixa">
           <span>Falta conferir os arquivos e a pasta deste job.</span>
@@ -117,13 +188,24 @@ export function useFaixasDoJob({ job, perfil, clienteNome, aoDesfazer }: Props):
         </div>
       )}
 
-      {erro && (
+      {(erro ?? lib.erro) && (
         <p className="erro" role="alert">
-          {erro}
+          {erro ?? lib.erro}
         </p>
       )}
     </>
   )
+
+  const botaoPronto = acoes.marcar ? (
+    <Botao
+      variante="ok"
+      disabled={lib.gravando}
+      title="Avisa o comercial que o job já pode ser entregue."
+      onClick={() => void lib.marcarDisponivel(job.job.id, acoes.marcar ?? 'Realizado')}
+    >
+      {acoes.marcar}
+    </Botao>
+  ) : null
 
   const janelaConferir = conferindo && (
     <JanelaJobCriado
@@ -137,5 +219,5 @@ export function useFaixasDoJob({ job, perfil, clienteNome, aoDesfazer }: Props):
     />
   )
 
-  return { faixas, janelaConferir }
+  return { faixas, janelaConferir, botaoPronto }
 }

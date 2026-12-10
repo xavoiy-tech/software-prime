@@ -13,6 +13,7 @@ import type {
   LinhaParteArquivo,
   LinhaTipoEtapa,
 } from '@/domain/job/leitura'
+import type { DadosParaLiberar } from '@/domain/job/lista'
 import {
   type LinhaDoHistoricoDePrazo,
   type ParteParaStandBy,
@@ -60,6 +61,8 @@ export interface JobDoBanco {
   /** Itens da opção aprovada, na ordem do orçamento (para serviço, idiomas e palavras). */
   itensDoOrcamento: ItemOrcamento[]
   clienteId: string | null
+  /** O que a liberação precisa do orçamento (T-84). */
+  paraLiberar: DadosParaLiberar
   /** Início do stand by aberto; nulo = o job não está parado. */
   standByDesde: string | null
   /** Entrada pronta para `jobParaFila`; `tipoDoExecutor` entra na tela (vem das pessoas). */
@@ -77,6 +80,7 @@ interface LinhaDoBanco {
   liberado_em: string | null
   cancelado_em: string | null
   aprovacao_desfeita_em: string | null
+  documento_final_recebido_em: string | null
   orcamentos: LinhaOrcamento
   job_etapas: (LinhaEtapa & {
     job_etapa_partes: (LinhaParte & { parte_arquivos: { parte_id: string; arquivo_id: string | null }[] })[]
@@ -165,6 +169,12 @@ function converter(l: LinhaDoBanco): JobDoBanco | null {
     prazoTipo: l.prazo_tipo,
     itensDoOrcamento: validos.map((v) => v.item),
     clienteId: l.orcamentos.cliente_id,
+    paraLiberar: {
+      consultorDoOrcamentoId: l.orcamentos.consultor_id,
+      previa: l.orcamentos.previa,
+      documentoFinalNoJobEm: l.documento_final_recebido_em,
+      documentoFinalNoOrcamentoEm: l.orcamentos.documento_final_em,
+    },
     standByDesde: standBy.desde,
     leitura: {
       emStandBy: standBy.emStandBy,

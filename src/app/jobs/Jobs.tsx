@@ -17,6 +17,7 @@ import {
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarDataCurta } from '@/domain/formato'
 import { jobParaFila } from '@/domain/job/leitura'
+import { acoesDaLiberacao } from '@/domain/job/liberacao'
 import {
   FILTROS_DE_JOBS,
   type FiltroDeJobs,
@@ -35,6 +36,7 @@ import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
 import { JanelaDoJob } from './JanelaDoJob'
 import { ResumoDoJob } from './ResumoDoJob'
+import { useLiberacao } from './useLiberacao'
 
 interface LinhaDaTabela {
   job: JobDaLista
@@ -53,6 +55,7 @@ export function Jobs() {
   const permitido = perfil === 'coordenacao' || perfil === 'comercial' || perfil === 'financeiro'
   const ehCoordenacao = perfil === 'coordenacao'
 
+  const liberacao = useLiberacao()
   const tipos = useTiposDeEtapa()
   const clientes = useClientes()
   const pessoas = usePessoas()
@@ -92,6 +95,7 @@ export function Jobs() {
             itens: j.itensDoOrcamento,
             prazoTipo: j.prazoTipo === 'data' ? null : j.prazoTipo,
             liberadoEm: j.job.liberado_em,
+            paraLiberar: j.paraLiberar,
           },
           catalogo,
           dataDeInstante,
@@ -114,6 +118,13 @@ export function Jobs() {
   const naLista = listarJobs(todos, filtro, busca, ordem)
   const linhas: LinhaDaTabela[] = naLista.flatMap((job) => job.linhas.map((linha) => ({ job, linha })))
   const emLiberados = filtro === 'liberados'
+  /** "Disponível para liberar" / "Realizado": só a coordenação, só no job que pode ser marcado. */
+  const botaoDe = (job: JobDaLista): BotaoPronto | null => {
+    const rotulo = acoesDaLiberacao({ perfil: perfil ?? null, pessoaId: pessoa?.id ?? null, job: job.liberacao }).marcar
+    return rotulo
+      ? { rotulo, gravando: liberacao.gravando, aoClicar: () => void liberacao.marcarDisponivel(job.id, rotulo) }
+      : null
+  }
 
   const colunas: Coluna<LinhaDaTabela>[] = [
     {
@@ -178,7 +189,7 @@ export function Jobs() {
             titulo: emLiberados ? 'Liberado' : 'Executor · prazo exec.',
             celula: ({ job, linha }: LinhaDaTabela) => (
               <>
-                {celulaDoExecutor(job, linha, nomeDe)}
+                {celulaDoExecutor(job, linha, nomeDe, botaoDe(job))}
                 {job.status.tipo !== 'liberado' && linha.prazoDaEtapa && (
                   <>
                     {' · '}
@@ -237,6 +248,11 @@ export function Jobs() {
           Não foi possível atualizar os jobs.
         </p>
       )}
+      {liberacao.erro && (
+        <p className="erro" role="alert">
+          {liberacao.erro}
+        </p>
+      )}
 
       <div className="filtros">
         <fieldset className="filtros-etiquetas">
@@ -285,12 +301,37 @@ export function Jobs() {
   )
 }
 
-/** Coluna do executor (docs/05): quem está com a etapa atual, "alocar", "concluído" ou "liberado em DD/MM". */
-function celulaDoExecutor(job: JobDaLista, linha: LinhaDeJob, nomeDe: ReadonlyMap<string, string>) {
+interface BotaoPronto {
+  rotulo: 'Disponível para liberar' | 'Realizado'
+  gravando: boolean
+  aoClicar: () => void
+}
+
+/**
+ * Coluna do executor (docs/05): quem está com a etapa atual, "alocar", o botão "Disponível para liberar" (ou "Realizado"),
+ * a etiqueta "Disponível para liberar" depois do clique, ou "liberado em DD/MM".
+ */
+function celulaDoExecutor(
+  job: JobDaLista,
+  linha: LinhaDeJob,
+  nomeDe: ReadonlyMap<string, string>,
+  botao: BotaoPronto | null,
+) {
   if (job.status.tipo === 'liberado') {
     return <b className="exec-ok">{job.liberadoEm ? `liberado em ${formatarDataCurta(job.liberadoEm)}` : 'liberado'}</b>
   }
   if (job.status.tipo === 'cancelado') return <span className="nota-celula">cancelado</span>
+  // Depois do clique da coordenação (tudo concluído e marcado): só na primeira linha do job.
+  if (job.liberacao.prontoMarcado && job.liberacao.todasConcluidas) {
+    return linha.primeira ? (
+      <>
+        <Etiqueta tom="ok">Disponível para liberar</Etiqueta>
+        {job.liberacao.aguardandoDocumentoFinal && (
+          <span className="nota-celula linha-celula">aguardando documento final</span>
+        )}
+      </>
+    ) : null
+  }
   if (linha.situacao === 'em_etapa') {
     return (
       <>
@@ -320,11 +361,13 @@ function celulaDoExecutor(job: JobDaLista, linha: LinhaDeJob, nomeDe: ReadonlyMa
     )
   }
   if (linha.situacao === 'aguardando') return <span className="nota-celula">aguardando a etapa anterior</span>
-  if (linha.situacao === 'concluido') {
-    if (job.disponivelParaLiberar) {
-      return linha.primeira ? <Etiqueta tom="ok">Disponível para liberar</Etiqueta> : null
-    }
-    return <b className="exec-ok">concluído</b>
+  if (botao && linha.primeira) {
+    return (
+      <Botao tamanho="linha" variante="ok" disabled={botao.gravando} onClick={botao.aoClicar}>
+        {botao.rotulo}
+      </Botao>
+    )
   }
+  if (linha.situacao === 'concluido') return <b className="exec-ok">concluído</b>
   return '—'
 }

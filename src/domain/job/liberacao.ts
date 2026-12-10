@@ -111,6 +111,110 @@ export function podeReabrir(e: {
 }
 
 // ---------------------------------------------------------------------------
+// O que as telas mostram (parte C): botão de marcar, botão de liberar e botão de reabrir, num lugar só.
+
+/**
+ * Onde a tela só lê o job, sem as etapas (aba Orçamentos, avisos): o banco apaga `pronto_em` quando volta a haver
+ * serviço aberto (R11), então "marcado" já quer dizer "tudo concluído".
+ */
+export interface JobResumidoParaLiberar {
+  prontoMarcado: boolean
+  liberado: boolean
+  cancelado: boolean
+  /** De `aguardandoDocumentoFinal`, recalculado com o estado de agora (não com a foto do aviso). */
+  aguardandoDocumentoFinal: boolean
+  consultorDoOrcamentoId: string | null
+}
+
+/** O job está disponível para liberar, olhando só o resumo (R4, R6, R11). */
+export function disponivelNoResumo(j: JobResumidoParaLiberar): boolean {
+  return jobDisponivelParaLiberar({ ...j, todasConcluidas: j.prontoMarcado, desfeito: false })
+}
+
+/** R5 com D1: quem vê o botão "Marcar como liberado" num job só lido em resumo. */
+export function podeLiberarNoResumo(e: {
+  perfil: Perfil | null
+  pessoaId: string | null
+  job: JobResumidoParaLiberar
+}): boolean {
+  return podeLiberar({
+    perfil: e.perfil,
+    disponivel: disponivelNoResumo(e.job),
+    daCoordenadora: ehJobDaCoordenadora({ consultorDoOrcamentoId: e.job.consultorDoOrcamentoId, pessoaId: e.pessoaId }),
+  })
+}
+
+/** O job com as etapas, como as telas de jobs o têm. */
+export interface JobParaLiberacao extends JobResumidoParaLiberar {
+  /** De `statusSemStandBy`. */
+  statusSemStandBy: StatusJob
+  /** Há etapa viva (o botão se chama "Disponível para liberar"); sem etapas, "Realizado". */
+  temEtapasVivas: boolean
+  todasConcluidas: boolean
+}
+
+export function jobParaLiberacao(
+  job: JobParaAndamento,
+  extras: { aguardandoDocumentoFinal: boolean; consultorDoOrcamentoId: string | null },
+): JobParaLiberacao {
+  const vivas = job.etapas.filter((e) => !e.removida)
+  return {
+    statusSemStandBy: statusSemStandBy(job),
+    temEtapasVivas: vivas.length > 0,
+    todasConcluidas: todasAsEtapasConcluidas(job.etapas),
+    prontoMarcado: job.prontoMarcado,
+    liberado: job.liberado,
+    cancelado: job.cancelado,
+    ...extras,
+  }
+}
+
+export interface AcoesDaLiberacao {
+  /** Rótulo do botão da coordenação; nulo = sem botão. */
+  marcar: 'Disponível para liberar' | 'Realizado' | null
+  /** Coordenação já clicou e o job espera o comercial (R4). */
+  disponivel: boolean
+  /** Botão "Marcar como liberado". */
+  liberar: boolean
+  /** Botão "Reabrir job". */
+  reabrir: boolean
+}
+
+/** Tudo o que a pessoa pode fazer com o job agora. O banco confere as mesmas condições por dentro. */
+export function acoesDaLiberacao(e: {
+  perfil: Perfil | null
+  pessoaId: string | null
+  job: JobParaLiberacao
+}): AcoesDaLiberacao {
+  const { job, perfil } = e
+  const daCoordenadora = ehJobDaCoordenadora({
+    consultorDoOrcamentoId: job.consultorDoOrcamentoId,
+    pessoaId: e.pessoaId,
+  })
+  const disponivel = jobDisponivelParaLiberar({ ...job, desfeito: false })
+  const marcavel = podeMarcarDisponivel({
+    perfil,
+    status: job.statusSemStandBy,
+    prontoMarcado: job.prontoMarcado,
+    liberado: job.liberado,
+    cancelado: job.cancelado,
+    desfeito: false,
+  })
+  return {
+    marcar: marcavel ? rotuloDoBotaoPronto(job.temEtapasVivas) : null,
+    disponivel,
+    liberar: podeLiberar({ perfil, disponivel, daCoordenadora }),
+    reabrir: podeReabrir({
+      perfil,
+      liberado: job.liberado,
+      cancelado: job.cancelado,
+      desfeito: false,
+      daCoordenadora,
+    }),
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Quem chama cada função do banco (parte B). A coordenação só libera os jobs dela: o banco confere por dentro.
 
 export const PERFIS_DA_LIBERACAO: Readonly<

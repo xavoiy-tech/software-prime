@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type Centavos, deNumericBanco } from '@/domain/dinheiro'
+import { situacaoDoStandBy } from '@/domain/job/standby'
 import { mensagemDeErroNumeracao, mensagemDeSalvoEmParte, type TipoDeNumero } from '@/domain/numeracao'
 import type { LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas } from '@/domain/orcamento/gravacao'
 import type { CatalogoIdiomas } from '@/domain/orcamento/item'
 import type { PadroesDoCartorio } from '@/domain/orcamento/validacao'
+import { periodosDeStandBy, SELECAO_STANDBY } from './jobs'
 import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
 
@@ -55,6 +57,13 @@ export interface JobDoOrcamento {
   numero: number | null
   documentoFinalRecebidoEm: string | null
   aprovadoEm: string
+  /** `pronto_em`: a coordenação clicou "Disponível para liberar" (T-84). */
+  prontoEm: string | null
+  liberadoEm: string | null
+  canceladoEm: string | null
+  /** Início do stand by aberto; nulo = o job não está parado. */
+  standByDesde: string | null
+  motivoStandBy: string | null
 }
 
 /**
@@ -69,17 +78,25 @@ export function useJobsDosOrcamentos() {
       for (let de = 0; ; de += TAMANHO_PAGINA) {
         const { data, error } = await supabase
           .from('jobs')
-          .select('id, orcamento_id, numero, aprovado_em, documento_final_recebido_em')
+          .select(
+            `id, orcamento_id, numero, aprovado_em, documento_final_recebido_em, pronto_em, liberado_em, cancelado_em, ${SELECAO_STANDBY}`,
+          )
           .is('aprovacao_desfeita_em', null)
           .order('id')
           .range(de, de + TAMANHO_PAGINA - 1)
         if (error) throw error
         for (const j of data) {
+          const standBy = situacaoDoStandBy(periodosDeStandBy(j.standby_periodos))
           porOrcamento.set(j.orcamento_id, {
             id: j.id,
             numero: j.numero,
             aprovadoEm: j.aprovado_em,
             documentoFinalRecebidoEm: j.documento_final_recebido_em,
+            prontoEm: j.pronto_em,
+            liberadoEm: j.liberado_em,
+            canceladoEm: j.cancelado_em,
+            standByDesde: standBy.desde,
+            motivoStandBy: standBy.motivoStandBy,
           })
         }
         if (data.length < TAMANHO_PAGINA) break

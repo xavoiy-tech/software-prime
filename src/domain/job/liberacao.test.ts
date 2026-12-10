@@ -2,14 +2,19 @@ import { describe, expect, it } from 'vitest'
 import type { EtapaParaAndamento, JobParaAndamento } from '../andamento'
 import type { Perfil } from '../equipe'
 import {
+  acoesDaLiberacao,
   avisoNaLiberacao,
+  disponivelNoResumo,
   type EntradaDaDisponibilidade,
   type EntradaDoAviso,
   type EntradaDoDisponivel,
   ehJobDaCoordenadora,
+  type JobParaLiberacao,
   jobDisponivelParaLiberar,
+  jobParaLiberacao,
   PERFIS_DA_LIBERACAO,
   podeLiberar,
+  podeLiberarNoResumo,
   podeMarcarDisponivel,
   podeReabrir,
   rotuloDoBotaoPronto,
@@ -234,5 +239,124 @@ describe('PERFIS_DA_LIBERACAO (quem chama cada função do banco)', () => {
 
   it('marcar disponível: só a coordenação', () => {
     expect(PERFIS_DA_LIBERACAO.marcar_disponivel_para_liberar).toEqual(['coordenacao'])
+  })
+})
+
+describe('acoesDaLiberacao (o que a tela mostra)', () => {
+  const extras = { aguardandoDocumentoFinal: false, consultorDoOrcamentoId: 'leo' }
+  const para = (j: JobParaAndamento, x: Partial<typeof extras> = {}): JobParaLiberacao =>
+    jobParaLiberacao(j, { ...extras, ...x })
+  const concluido = [etapa(true)]
+
+  it('tudo concluído, sem o clique: só a coordenação vê o botão', () => {
+    const j = para(job(concluido))
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'c1', job: j })).toEqual({
+      marcar: 'Disponível para liberar',
+      disponivel: false,
+      liberar: false,
+      reabrir: false,
+    })
+    for (const perfil of OUTROS_PERFIS) {
+      expect(acoesDaLiberacao({ perfil, pessoaId: 'x', job: j }).marcar).toBeNull()
+    }
+  })
+
+  it('job sem etapas: o botão é "Realizado"', () => {
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'c1', job: para(job([])) }).marcar).toBe('Realizado')
+  })
+
+  it('serviço em aberto: nenhum botão', () => {
+    const a = acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'c1', job: para(job([etapa(false)])) })
+    expect(a.marcar).toBeNull()
+    expect(a.disponivel).toBe(false)
+  })
+
+  it('depois do clique: o comercial libera; a coordenação só no job em que é a consultora', () => {
+    const j = para(job(concluido, { prontoMarcado: true }))
+    expect(acoesDaLiberacao({ perfil: 'comercial', pessoaId: 'leo', job: j })).toMatchObject({
+      marcar: null,
+      disponivel: true,
+      liberar: true,
+    })
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'fernanda', job: j }).liberar).toBe(false)
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'leo', job: j }).liberar).toBe(true)
+    expect(acoesDaLiberacao({ perfil: 'financeiro', pessoaId: 'vieira', job: j }).liberar).toBe(false)
+  })
+
+  it('etapa reaberta depois do clique desfaz o "disponível" (R11)', () => {
+    const j = para(job([etapa(false)], { prontoMarcado: true }))
+    expect(acoesDaLiberacao({ perfil: 'comercial', pessoaId: 'leo', job: j }).liberar).toBe(false)
+  })
+
+  it('aguardando o documento final: marcado, mas sem botão de liberar (R6)', () => {
+    const j = para(job(concluido, { prontoMarcado: true }), { aguardandoDocumentoFinal: true })
+    expect(acoesDaLiberacao({ perfil: 'comercial', pessoaId: 'leo', job: j })).toMatchObject({
+      disponivel: false,
+      liberar: false,
+    })
+  })
+
+  it('job em stand by pode ser marcado e liberado (D4)', () => {
+    const marcar = para(job(concluido, { emStandBy: true }))
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'c1', job: marcar }).marcar).toBe(
+      'Disponível para liberar',
+    )
+    const liberar = para(job(concluido, { emStandBy: true, prontoMarcado: true }))
+    expect(acoesDaLiberacao({ perfil: 'comercial', pessoaId: 'leo', job: liberar }).liberar).toBe(true)
+  })
+
+  it('liberado: reabrir para a coordenação e para o comercial; nenhum botão de marcar ou liberar', () => {
+    const j = para(job(concluido, { prontoMarcado: true, liberado: true }))
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'c1', job: j })).toEqual({
+      marcar: null,
+      disponivel: false,
+      liberar: false,
+      reabrir: true,
+    })
+    expect(acoesDaLiberacao({ perfil: 'comercial', pessoaId: 'leo', job: j }).reabrir).toBe(true)
+    expect(acoesDaLiberacao({ perfil: 'financeiro', pessoaId: 'v', job: j }).reabrir).toBe(false)
+  })
+
+  it('cancelado: nenhum botão', () => {
+    const j = para(job(concluido, { prontoMarcado: true, cancelado: true }))
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'leo', job: j })).toEqual({
+      marcar: null,
+      disponivel: false,
+      liberar: false,
+      reabrir: false,
+    })
+  })
+})
+
+describe('liberação lida só pelo resumo (aba Orçamentos e avisos)', () => {
+  const base = {
+    prontoMarcado: true,
+    liberado: false,
+    cancelado: false,
+    aguardandoDocumentoFinal: false,
+    consultorDoOrcamentoId: 'leo',
+  }
+
+  it('marcado vale como tudo concluído (o banco desmarca quando volta serviço aberto)', () => {
+    expect(disponivelNoResumo(base)).toBe(true)
+    expect(disponivelNoResumo({ ...base, prontoMarcado: false })).toBe(false)
+  })
+
+  it('o aviso "pronto" usa o estado de agora: documento final que chegou depois libera o botão', () => {
+    const quem = { perfil: 'comercial' as const, pessoaId: 'x' }
+    expect(podeLiberarNoResumo({ ...quem, job: { ...base, aguardandoDocumentoFinal: true } })).toBe(false)
+    expect(podeLiberarNoResumo({ ...quem, job: base })).toBe(true)
+  })
+
+  it('já liberado, cancelado ou sem o clique: sem botão', () => {
+    const quem = { perfil: 'comercial' as const, pessoaId: 'x' }
+    expect(podeLiberarNoResumo({ ...quem, job: { ...base, liberado: true } })).toBe(false)
+    expect(podeLiberarNoResumo({ ...quem, job: { ...base, cancelado: true } })).toBe(false)
+    expect(podeLiberarNoResumo({ ...quem, job: { ...base, prontoMarcado: false } })).toBe(false)
+  })
+
+  it('a coordenação só vê o botão no job em que é a consultora', () => {
+    expect(podeLiberarNoResumo({ perfil: 'coordenacao', pessoaId: 'fernanda', job: base })).toBe(false)
+    expect(podeLiberarNoResumo({ perfil: 'coordenacao', pessoaId: 'leo', job: base })).toBe(true)
   })
 })

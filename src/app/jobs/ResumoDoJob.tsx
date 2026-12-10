@@ -64,6 +64,7 @@ export function ResumoDoJob({ jobId, aoFechar }: Props) {
       itens: j.itensDoOrcamento,
       prazoTipo: j.prazoTipo === 'data' ? null : j.prazoTipo,
       liberadoEm: j.job.liberado_em,
+      paraLiberar: j.paraLiberar,
     },
     idiomas.data,
     dataDeInstante,
@@ -89,6 +90,7 @@ function Conteudo({
     job,
     perfil,
     clienteNome: situacao.clienteNome,
+    liberacao: situacao.liberacao,
     aoDesfazer: aoFechar,
   })
 

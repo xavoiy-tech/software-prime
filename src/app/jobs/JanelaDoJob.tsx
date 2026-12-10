@@ -68,6 +68,8 @@ import {
 } from '@/domain/job/janelaDoJob'
 import { nomeDaPasta } from '@/domain/job/jobCriado'
 import { jobParaFila } from '@/domain/job/leitura'
+import type { JobParaLiberacao } from '@/domain/job/liberacao'
+import { liberacaoDoJob } from '@/domain/job/lista'
 import type { PalavrasDigitadas } from '@/domain/job/meusServicos'
 import { blocosDoResumo } from '@/domain/job/resumo'
 import { avisoDaParada, type Parada, parada, pararPeloStandBy, passosDoSalvar } from '@/domain/job/salvarDaJanela'
@@ -215,6 +217,7 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
       }
       blocos={blocos}
       clienteNome={cliente?.nome ?? ''}
+      liberacao={liberacaoDoJob(fila, j.paraLiberar)}
       solicitante={
         cliente?.solicitantes.find((s) => s.id === j.orcamento.solicitanteId)?.nome ?? j.orcamento.solicitanteNome
       }
@@ -246,6 +249,8 @@ interface ConteudoProps {
   lerFila: (lido: JobDoResumo) => JobParaFila
   blocos: ReturnType<typeof blocosDoResumo>
   clienteNome: string
+  /** O job como está gravado agora: decide os botões da liberação. */
+  liberacao: JobParaLiberacao
   solicitante: string | null
   prazo: { data: string | null; hora: string | null; tipo: 'ideal' | 'fatal' | null }
   dados: DadosExecutores
@@ -286,6 +291,7 @@ function Conteudo({
   lerFila,
   blocos,
   clienteNome,
+  liberacao,
   solicitante,
   prazo,
   dados,
@@ -297,7 +303,13 @@ function Conteudo({
   const perfil: Perfil | null = pessoa?.perfil ?? null
   const { avisar } = useAviso()
   const qc = useQueryClient()
-  const { faixas, janelaConferir } = useFaixasDoJob({ job, perfil, clienteNome, aoDesfazer: aoFechar })
+  const { faixas, janelaConferir, botaoPronto } = useFaixasDoJob({
+    job,
+    perfil,
+    clienteNome,
+    liberacao,
+    aoDesfazer: aoFechar,
+  })
 
   function fotografar(lido: JobDoResumo): Foto {
     const inicial = estadoInicial(lerAlocacao(lido))
@@ -870,12 +882,15 @@ function Conteudo({
             </p>
           )}
 
-          {editavel && (
+          {(editavel || botaoPronto) && (
             <div className="ficha-acoes">
+              {botaoPronto}
               <span className="espaco" />
-              <Botao variante="primario" disabled={gravando} onClick={() => void salvar()}>
-                Salvar
-              </Botao>
+              {editavel && (
+                <Botao variante="primario" disabled={gravando} onClick={() => void salvar()}>
+                  Salvar
+                </Botao>
+              )}
             </div>
           )}
         </div>
