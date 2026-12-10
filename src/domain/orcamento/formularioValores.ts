@@ -505,7 +505,11 @@ export function mudarCondicao(
   const o = estado.orc
   if (o.condicaoPagamento === c.codigo && o.condicaoDias === c.dias && o.condicaoTexto === c.texto)
     return resultado(estado)
-  return resultado(comOrc(estado, { condicaoPagamento: c.codigo, condicaoDias: c.dias, condicaoTexto: c.texto }))
+  // Provisório P-52: trocar a condição apaga as parcelas combinadas (o número de parcelas depende dela).
+  const parcelas = o.condicaoPagamento === c.codigo ? o.parcelas : []
+  return resultado(
+    comOrc(estado, { condicaoPagamento: c.codigo, condicaoDias: c.dias, condicaoTexto: c.texto, parcelas }),
+  )
 }
 
 /** V24: a forma de pagamento (vazio = nenhuma). */

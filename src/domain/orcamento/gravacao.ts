@@ -41,6 +41,7 @@ import {
   temFormatacao,
   vaiParaCotacao,
 } from './item'
+import { type ParcelaCombinada, parcelasDeLinhas } from './parcelasDoOrcamento'
 import type { Unidade } from './precoSugerido'
 import { palavrasPrevistasDoItem } from './previa'
 import { type Centesimos, centesimosDeDecimal, segundosDosVideos } from './quantidade'
@@ -247,6 +248,12 @@ export interface OrcamentoGravavel {
    * na gravação (depois de salvar, guarde `dados.opcoes.map(o => o.id)` aqui).
    */
   idsDasOpcoes: string[]
+  /**
+   * Parcelas combinadas (T-83 B5, P-48): vazia = sem combinar, vale o padrão da condição. Com valores, uma por
+   * parcela da condição; a última sem valor ("o que sobrar"). Nas anteriores, `null` é "ainda sem valor" (a caixa
+   * foi marcada e o campo está vazio): o salvar recusa. Vai por `salvar_orcamento_e_parcelas`, não pelo `paraEnvio`.
+   */
+  parcelas: ParcelaCombinada[]
   itens: ItemGravavel[]
 }
 
@@ -295,6 +302,7 @@ export function novoOrcamento(): OrcamentoGravavel {
     obsFaturamento: null,
     marcos: { ...MARCOS_VAZIOS },
     idsDasOpcoes: [],
+    parcelas: [],
     itens: [],
   }
 }
@@ -671,6 +679,8 @@ export interface LinhaOrcamento {
   arquivado_em: string | null
   motivo_arquivamento: MotivoArquivamento | null
   orcamento_opcoes: LinhaOpcao[]
+  /** `orcamento_parcelas` (T-83 B5); ausente nas leituras antigas. */
+  orcamento_parcelas?: { numero: number; valor: NumericLido }[] | null
 }
 
 // ---------------------------------------------------------------------------
@@ -1104,6 +1114,7 @@ export function deLinhas(l: LinhaOrcamento): OrcamentoGravavel {
       valorMinimo: de2(l.valor_minimo),
     },
     idsDasOpcoes: opcoes.map((o) => o.id),
+    parcelas: parcelasDeLinhas(l.orcamento_parcelas),
     itens,
   }
 }

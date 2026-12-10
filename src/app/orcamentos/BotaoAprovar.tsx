@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Botao, CampoData, CampoTexto, useAviso } from '@/app/ui'
 import { hoje } from '@/domain/diasUteis'
-import { formatarDecimalBR, simboloMoeda } from '@/domain/dinheiro'
+import { deNumericBanco, formatarDecimalBR, simboloMoeda } from '@/domain/dinheiro'
 import type { Perfil } from '@/domain/equipe'
 import { montarAprovacao } from '@/domain/job/aprovacao'
 import {
@@ -17,6 +17,7 @@ import { aprovacaoSemCobranca, podeAprovarSemCobranca, ROTULO_APROVAR_SEM_COBRAN
 import type { CalculoDoOrcamento } from '@/domain/orcamento/calculo'
 import type { OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { opcoesAtivas } from '@/domain/orcamento/item'
+import { conferirNaAprovacao } from '@/domain/orcamento/parcelasDoOrcamento'
 import type { PrazoTipo } from '@/domain/prazo-orcamento'
 import { aprovarOrcamento, type JobCriado, useDadosParaEtapas } from '@/lib/aprovacao'
 import { ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
@@ -169,6 +170,19 @@ export function BotaoAprovar({
       if (!r.ok) {
         // A opção não tem prazo: pede o prazo e chama de novo.
         setFase({ tipo: 'prazo', indice })
+        return
+      }
+      // Parcelas combinadas (T-83 B5, P-49): confere com o valor que vai ser enviado, antes de gastar o número do job.
+      const condicao = cad.condicoes.find((c) => c.codigo === orc.condicaoPagamento)
+      const parcelas = conferirNaAprovacao({
+        combinadas: orc.parcelas,
+        valorAprovado: deNumericBanco(r.envio.p_valor, 2) ?? 0,
+        condicao: { modo: condicao?.modo ?? 'antecipado', parcelasDias: condicao?.parcelasDias ?? null },
+        clientePessoaFisica: cad.clientes.find((c) => c.id === orc.clienteId)?.tipo === 'pf',
+      })
+      if (!parcelas.ok) {
+        fechar()
+        setErro(parcelas.mensagem)
         return
       }
       const job = await aprovarOrcamento(r.envio)

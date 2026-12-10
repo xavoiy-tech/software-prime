@@ -15,6 +15,7 @@ import {
   faltaAindaVale,
   temAlteracaoNaoGravada,
 } from '@/domain/orcamento/formularioGravacao'
+import { comParcelasParaSalvar, faltaDasParcelas } from '@/domain/orcamento/formularioParcelas'
 import { prazoManualPorFornecedor } from '@/domain/orcamento/formularioPrazo'
 import {
   ajustarRascunhoRecuperado,
@@ -376,6 +377,7 @@ function Formulario({
     definirEstado,
     contextoDoCalculo,
     clientes: cad.clientes,
+    condicoes: cad.condicoes,
     pessoaId: cad.eu,
     novoId,
     mostrarFalta,
@@ -448,6 +450,7 @@ function Formulario({
       faltaAoSalvar: calculo.faltaAoSalvar,
       erro: calculo.erro,
       faltaParaReservar: orc.id === null ? faltaParaReservar(estado, cad.clientes) : null,
+      faltaDasParcelas: faltaDasParcelas(comParcelasParaSalvar(estado, cad).orc.parcelas),
     })
   const erro = (faltaVale ? falta?.mensagem : null) ?? gravar.erro
 
