@@ -1,4 +1,4 @@
-# Passagem de bastão entre chats do gerente (atualizada em 11/12/2026, tarde)
+# Passagem de bastão entre chats do gerente (atualizada em 11/12/2026, fim da tarde)
 
 Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm.cmd run tarefa -- lista`); este texto guarda o que o painel não mostra. Atualize-o ou apague-o quando ficar velho.
 
@@ -11,11 +11,13 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm.cmd
 Respostas em `gestao/perguntas/Prime_perguntas_Fernanda_rodada_4_respostas.docx`; registradas na T-35 (seção "4ª rodada: respostas") e nas specs T-13, T-54, T-56, T-73, T-74, T-77, T-83, T-84, T-86 a T-90, T-92, T-123. Tarefas novas: **T-154** feriados (Carnaval, Corpus Christi, SP), **T-155** texto da nota, **T-156** cliente "atendido por" e liberação, **T-157** docs, **T-158** retirar colunas sem uso.
 **Aguardam decisão do desenvolvedor (ambiguidades A a K na T-35; nada aplicado):** A invoice em dólares × T-140; B imposto fixo de 18% (tira o imposto por job da T-88); C baixa manual sem nota; D previsão só entradas ou entradas e saídas; E vencimento do tradutor ("dia da aprovação"); F "clientes dela" (um critério ou os dois); G quem cancela job; H Prorrogar direto × autorização; I pares sem português; J italiano/alemão sem pedido de fornecedor; K "dados fiscais" na nota. Depois da decisão: criar tarefas de imposto fixo, baixa sem nota e italiano/alemão. **A rodada 5 só é montada depois disso.**
 
-## Onde parou (11/12, manhã)
-- **Nenhum PR aberto.** O fluxo previsto (T-92 C, PR 178) foi liberado pelo desenvolvedor e integrado; T-92 concluída (as perguntas P-92-01 a P-92-15 e "a lista de jobs com problema deve abrir a janela do job?" seguem para a rodada 5). Nota na T-31 registrada.
-- **Integrado nesta sessão (tudo só na homologação):** T-125 A, B e C; T-124 A, B e C; T-92 A, B e C; T-83 B5-3 (parcelas no formulário); T-144 (testes mais leves); T-147; T-148; T-149; T-150; T-151.
-- **Painel:** T-124 e T-125 ficam `planejada` só pela parte D (cortar funções e políticas antigas, **só depois da produção**).
-- A main está limpa e sincronizada.
+## Onde parou (11/12, fim da tarde)
+- **Nenhum PR aberto**; nenhum executor rodando. Tudo integrado só na homologação; produção sem mudança desde 09/12.
+- **Integrado depois da rodada 4 (todos com liberação do desenvolvedor, nota na T-31):** T-153 (executor vê as imagens do serviço), T-154 (feriados da Prime), T-147 (avisos de erro), T-159 (previsão por mês), T-160 (botão antigo do stand by), T-123 (mínimo de R$ 180 e revisão = metade), T-155 passos 1 a 4 (texto da nota), T-74 resto (prazo de entrega direto só do comercial), T-156 (atendido por e ausência), T-161 (pedido da coordenação para o prazo de entrega), T-81 C (devolver para EDT), T-75 C (TJ nas telas), T-77 A, B1, C1, C2 (cancelar job e a devolver), T-76 C (pedir correção e desfazer).
+- **Migrações novas só na homologação, até 20261211210000_cancelar_job_aviso_a_devolver.sql** (140000 imagens, 150000 mínimo, 160000 prazo direto, 170000 e 180000 ausência, 190000 pedido de prazo de entrega, 200000 e 200100 e 210000 cancelamento).
+- **Tarefas criadas:** T-162 (arquivo a mais ou a menos depois de aprovado: Cliente aprovou, tirar do job, valor novo; muito-complexa, plano de B2 e C3 na spec da T-77), T-163 (testes de PDF e de git que estouram 5 s sob carga: rodar com VITEST_MAX_WORKERS=1 ou 2 e sem outro trabalho em paralelo; o gancho de parada falha por isso, não é defeito).
+- **Ainda aberto:** T-155 passo 5 (linha de imposto; espera decisões B e K), T-157, T-158, T-162 (planejar com opus), T-121 (Pix no e-mail), T-83 partes restantes, T-80 B, T-137, T-103, T-126, T-10, T-152 (bloqueada).
+- Testes de banco antigos que falham nesta máquina por formato de booleano (t/f) ou fuso: liberacao.sql e erros.sql; o CI (job rls) não roda teste:banco.
 
 ## Próximos passos (ordem replanejada em 11/12, depois da rodada 4)
 Regra: uma migração por vez; tarefas sem banco podem andar em paralelo se não tocarem os mesmos arquivos. Tudo só na homologação.
