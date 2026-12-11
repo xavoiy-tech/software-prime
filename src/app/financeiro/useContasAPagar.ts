@@ -19,6 +19,7 @@ import { filaParaCustos, usePartesParaCustos } from '@/lib/custosDosJobs'
 import { usePessoas } from '@/lib/equipe'
 import { useExternos } from '@/lib/externos'
 import { useCalendario } from '@/lib/feriados'
+import { dataDoBanco, type PrazosDoPagar } from '@/lib/fluxoPrevisto'
 import { useJobsResumidos } from '@/lib/jobs'
 
 /** Um serviço pago, com o que a lista "Pagos" escreve (o valor é o gravado ao pagar, nunca recalculado). */
@@ -49,6 +50,8 @@ export interface DadosDasContas {
   comProblema: JobComProblema[]
   /** Os jobs cujo custo foi lido (em produção e liberados no último ano), sem os que deram problema: o Resumo usa na margem. */
   jobsLidos: ReadonlySet<string>
+  /** Prazos das partes e dos jobs lidos, para o fluxo previsto (T-92 B): sem leitura nova de etapas. */
+  prazos: PrazosDoPagar
   hoje: DataISO
 }
 
@@ -107,6 +110,12 @@ export function useContasAPagar() {
       gravadosPorJob.set(c.jobId, lista)
     }
 
+    // O prazo de cada parte vem da mesma função do banco que as partes dos custos (T-125); a chave é a do trabalho.
+    const prazoDaParte = new Map<string, DataISO | null>()
+    for (const lista of partes.data.partesPorJob.values())
+      for (const p of lista) prazoDaParte.set(`parte:${p.parteId}`, dataDoBanco(p.prazo))
+    const doJobParaOFluxo = new Map<string, { prazo: DataISO | null; emStandBy: boolean }>()
+
     const clientePorJob = new Map<string, string>()
     const comProblema: JobComProblema[] = []
     const jobs: JobParaAPagar[] = []
@@ -114,6 +123,7 @@ export function useContasAPagar() {
       try {
         const fila = filaParaCustos(j, partes.data)
         clientePorJob.set(j.job.id, (j.clienteId && nomeDoCliente.get(j.clienteId)) || '—')
+        doJobParaOFluxo.set(j.job.id, { prazo: dataDoBanco(j.job.prazo), emStandBy: j.semEtapas.emStandBy })
         jobs.push({
           id: j.job.id,
           numero: j.numero,
@@ -164,6 +174,10 @@ export function useContasAPagar() {
       clienteDoJob: (id) => clientePorJob.get(id) ?? '—',
       comProblema: [...comProblema, ...contas.comProblema],
       jobsLidos: new Set(jobs.map((j) => j.id).filter((id) => !contas.comProblema.some((p) => p.id === id))),
+      prazos: {
+        prazoDaParte: (chave) => prazoDaParte.get(chave) ?? null,
+        doJob: (id) => doJobParaOFluxo.get(id),
+      },
       hoje: diaDeHoje,
     }
   }, [
