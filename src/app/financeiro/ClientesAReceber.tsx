@@ -15,11 +15,17 @@ import {
   textoDaParcelaDaLinha,
 } from '@/domain/recebimentos'
 import { useAuth } from '@/lib/auth'
+import { useClientes } from '@/lib/clientes'
+import { useJobsADevolver } from '@/lib/financeiro'
 import { JanelaFinanceiroDoJob } from './JanelaFinanceiroDoJob'
 import { JanelaDarBaixa, JanelaRegistrarPagamento } from './JanelasDoRecebimento'
+import { ListaADevolver } from './ListaADevolver'
 import { FRASE_A_FATURAR, ListasAFaturar } from './ListasAFaturar'
 import { aFaturarDosJobs } from './useAFaturar'
 import { type JobDaLista, useJobsDoReceber } from './useJobsDoReceber'
+
+/** O quinto botão depois dos cinco filtros do domínio: o cancelado que já recebeu (T-77 C2). */
+type FiltroDaTela = FiltroDoReceber | 'a-devolver'
 
 const FRASE_DOS_ANTECIPADOS = 'Clientes com pagamento antecipado: o ideal é iniciar a produção só depois do pagamento.'
 
@@ -50,7 +56,9 @@ export function ClientesAReceber() {
   const { pessoa } = useAuth()
   const pode = podeRegistrarRecebimento(pessoa?.perfil)
   const { dados, carregando, erro } = useJobsDoReceber()
-  const [filtro, setFiltro] = useState<FiltroDoReceber>('antecipados')
+  const aDevolver = useJobsADevolver()
+  const clientes = useClientes()
+  const [filtro, setFiltro] = useState<FiltroDaTela>('antecipados')
   const [registrando, setRegistrando] = useState<{ jobId: string; valorSugerido?: number } | null>(null)
   const [baixando, setBaixando] = useState<{ filtro: FiltroAReceber; chave: string } | null>(null)
   /** Job aberto na janela "Financeiro do job" (pagamentos, nota, valores e custos; T-88 C). */
@@ -188,9 +196,24 @@ export function ClientesAReceber() {
       : []),
   ]
 
+  const nomeDoCliente = (id: string | null) => clientes.data?.find((c) => c.id === id)?.nome ?? ''
+
   function lista(): ReactNode {
     if (!dados) return null
     switch (filtro) {
+      case 'a-devolver':
+        return aDevolver.data ? (
+          <ListaADevolver
+            jobs={aDevolver.data.jobs}
+            comErro={aDevolver.data.comErro}
+            nomeDoCliente={nomeDoCliente}
+            aoAbrirJob={setFinanceiroDe}
+          />
+        ) : aDevolver.isError ? (
+          <FalhaAoCarregar mensagem="Não foi possível carregar os jobs a devolver." />
+        ) : (
+          <Carregando />
+        )
       case 'antecipados':
         return (
           <>
@@ -255,6 +278,13 @@ export function ClientesAReceber() {
           valor={formatarDinheiro(indicadores.vencido, 'BRL')}
           destaque={indicadores.haVencido}
         />
+        {aDevolver.data && (
+          <Indicador
+            titulo="A devolver"
+            valor={formatarDinheiro(aDevolver.data.total, 'BRL')}
+            destaque={aDevolver.data.total > 0}
+          />
+        )}
       </section>
 
       {dados.comErro.length > 0 && (
@@ -287,6 +317,14 @@ export function ClientesAReceber() {
               {f.rotulo}
             </Botao>
           ))}
+          <Botao
+            tamanho="pequeno"
+            variante={filtro === 'a-devolver' ? 'primario' : 'neutro'}
+            aria-pressed={filtro === 'a-devolver'}
+            onClick={() => setFiltro('a-devolver')}
+          >
+            A devolver
+          </Botao>
         </fieldset>
       </div>
 

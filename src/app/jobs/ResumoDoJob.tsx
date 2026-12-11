@@ -136,7 +136,7 @@ function Conteudo({
 }) {
   const { pessoa } = useAuth()
   const perfil = pessoa?.perfil ?? null
-  const { faixas, janelaConferir } = useFaixasDoJob({
+  const { faixas, janelaConferir, botaoCancelar, janelaCancelar } = useFaixasDoJob({
     job,
     perfil,
     clienteNome: situacao.clienteNome,
@@ -232,10 +232,18 @@ function Conteudo({
           )}
 
           <BotaoFinanceiroDoJob jobId={job.job.id} />
+
+          {botaoCancelar && (
+            <div className="ficha-acoes">
+              <span className="espaco" />
+              {botaoCancelar}
+            </div>
+          )}
         </div>
       </Janela>
 
       {janelaConferir}
+      {janelaCancelar}
       {semCobranca.janela}
     </>
   )

@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Perfil } from '../equipe'
 import { formatarDinheiro } from '../formato'
 import {
   aDevolverDoJob,
   externosComTrabalho,
+  listaADevolver,
   MSG_JOB_DESFEITO_NO_CANCELAMENTO,
   MSG_JOB_JA_CANCELADO,
   MSG_JOB_JA_LIBERADO,
@@ -14,6 +17,10 @@ import {
   recusaDoEstadoNoCancelamento,
   resumoDoCancelamento,
   situacaoDoCancelado,
+  TEXTO_DO_AVISO_A_DEVOLVER,
+  TEXTO_DO_AVISO_A_DEVOLVER_E_NOTA,
+  TEXTO_DO_AVISO_COM_NOTA,
+  TEXTO_DO_AVISO_JOB_CANCELADO,
   textoDoAvisoDoCancelamento,
   totalADevolver,
 } from './cancelamento'
@@ -198,9 +205,73 @@ describe('o que a janela mostra antes de confirmar', () => {
 })
 
 describe('texto do aviso (R9)', () => {
-  it('nunca leva dinheiro e manda conferir a nota quando há nota em vigor', () => {
-    expect(textoDoAvisoDoCancelamento(false)).toBe('Job cancelado.')
-    expect(textoDoAvisoDoCancelamento(true)).toContain('conferir a nota')
-    expect(textoDoAvisoDoCancelamento(true)).not.toMatch(/R\$|\d/)
+  const nada = { notaEmVigor: false, recebimentoEmVigor: false }
+
+  it('nunca leva dinheiro; diz que há valor a devolver e manda conferir a nota', () => {
+    expect(textoDoAvisoDoCancelamento(nada)).toBe('Job cancelado.')
+    expect(textoDoAvisoDoCancelamento({ ...nada, notaEmVigor: true })).toContain('conferir a nota')
+    expect(textoDoAvisoDoCancelamento({ ...nada, recebimentoEmVigor: true })).toContain('valor recebido a devolver')
+    const os4 = [
+      nada,
+      { ...nada, notaEmVigor: true },
+      { ...nada, recebimentoEmVigor: true },
+      { notaEmVigor: true, recebimentoEmVigor: true },
+    ].map(textoDoAvisoDoCancelamento)
+    for (const t of os4) expect(t).not.toMatch(/R\$|\d/)
+    const ambos = textoDoAvisoDoCancelamento({ notaEmVigor: true, recebimentoEmVigor: true })
+    expect(ambos).toContain('a devolver')
+    expect(ambos).toContain('nota')
+  })
+
+  it('os textos de cancelar_job (migração) são os mesmos do domínio', () => {
+    const sql = readFileSync(
+      resolve(__dirname, '../../../supabase/migrations/20261211210000_cancelar_job_aviso_a_devolver.sql'),
+      'utf-8',
+    )
+    for (const t of [
+      TEXTO_DO_AVISO_JOB_CANCELADO,
+      TEXTO_DO_AVISO_COM_NOTA,
+      TEXTO_DO_AVISO_A_DEVOLVER,
+      TEXTO_DO_AVISO_A_DEVOLVER_E_NOTA,
+    ]) {
+      expect(sql).toContain(`'${t}'`)
+    }
+  })
+})
+
+describe('lista "A devolver" do financeiro (C2)', () => {
+  const job = (id: string, canceladoEm: string, aDevolver: number) => ({
+    id,
+    rotulo: `R-${id}`,
+    canceladoEm,
+    aDevolver,
+  })
+
+  it('só o cancelado com dinheiro em vigor, o mais recente primeiro, com o total próprio', () => {
+    const r = listaADevolver([
+      job('a', '2026-12-01T10:00:00Z', 10),
+      job('b', '2026-12-05T10:00:00Z', 20),
+      job('sem', '2026-12-06T10:00:00Z', 0),
+    ])
+    expect(r.jobs.map((j) => j.id)).toEqual(['b', 'a'])
+    expect(r.total).toBe(30)
+  })
+
+  it('lista vazia: total zero', () => {
+    expect(listaADevolver([])).toEqual({ jobs: [], total: 0 })
+  })
+
+  it('do recebimento ao total em centavos exatos (R$ 0,10 + R$ 0,20), sem contar o estornado', () => {
+    const doJob = aDevolverDoJob({
+      cancelado: true,
+      recebimentos: [real(10), real(20), real(500, '2026-12-02T00:00:00Z')],
+    })
+    expect(doJob).toBe(30)
+    expect(listaADevolver([job('a', '2026-12-01T10:00:00Z', doJob)]).total).toBe(30)
+  })
+
+  it('moeda diferente de reais é recusada, não somada em silêncio', () => {
+    const emDolar = { valor: { centavos: 100, moeda: 'USD' as never }, estornadoEm: null }
+    expect(() => aDevolverDoJob({ cancelado: true, recebimentos: [emDolar] })).toThrow()
   })
 })

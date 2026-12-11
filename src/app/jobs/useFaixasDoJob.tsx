@@ -6,6 +6,7 @@ import { textoDaLiberacaoNoPrazo } from '@/domain/arquivo'
 import { dataDeInstante } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
 import { formatarDataCurta } from '@/domain/formato'
+import type { ExternoComTrabalho } from '@/domain/job/cancelamento'
 import { type DadosDoJobCriado, dadosDoJobCriado, podeUsarAJanelaJobCriado } from '@/domain/job/jobCriado'
 import {
   acoesDaLiberacao,
@@ -18,6 +19,7 @@ import { type JobCriado, marcarDocumentoFinalRecebido } from '@/lib/aprovacao'
 import { useAuth } from '@/lib/auth'
 import { useCalendario } from '@/lib/feriados'
 import type { JobDoResumoSimples } from '@/lib/jobs'
+import { useCancelamentoDoJob } from './useCancelamentoDoJob'
 import { useLiberacao } from './useLiberacao'
 
 interface Props {
@@ -31,6 +33,10 @@ interface Props {
   liberacao: JobParaLiberacao | JobResumidoParaLiberar
   /** A aprovação foi desfeita pela janela "Job criado": não há mais job, a janela de quem chamou fecha. */
   aoDesfazer: () => void
+  /** Tradutores de fora com parte feita, para a janela do cancelamento (só a janela do job, que lê as etapas, os sabe). */
+  externosComTrabalho?: readonly ExternoComTrabalho[]
+  /** Depois de cancelar o job: a janela do job fecha (ela guarda uma foto do job); o resumo se atualiza sozinho. */
+  aoCancelado?: () => void
 }
 
 /**
@@ -45,10 +51,22 @@ interface Props {
  * Devolve três partes: `faixas` vai dentro da janela de quem chama; `janelaConferir` vai fora dela (uma janela
  * dentro da outra receberia o Esc e as digitações das duas); `botaoPronto` é nulo quando não há o que marcar.
  */
-export function useFaixasDoJob({ job, perfil, clienteNome, liberacao, aoDesfazer }: Props): {
+export function useFaixasDoJob({
+  job,
+  perfil,
+  clienteNome,
+  liberacao,
+  aoDesfazer,
+  externosComTrabalho,
+  aoCancelado,
+}: Props): {
   faixas: ReactNode
   janelaConferir: ReactNode
   botaoPronto: ReactNode
+  /** "Cancelar job" (T-77 C1): nulo para quem não cancela ou com o job já encerrado. */
+  botaoCancelar: ReactNode
+  /** A janela de confirmação do cancelamento; vai fora da janela de quem chama, como `janelaConferir`. */
+  janelaCancelar: ReactNode
 } {
   const { pessoa } = useAuth()
   const calendario = useCalendario()
@@ -59,6 +77,8 @@ export function useFaixasDoJob({ job, perfil, clienteNome, liberacao, aoDesfazer
   const [gravando, setGravando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [conferindo, setConferindo] = useState<{ job: JobCriado; dados: DadosDoJobCriado } | null>(null)
+
+  const cancelamento = useCancelamentoDoJob({ job, perfil, externos: externosComTrabalho, aoCancelado })
 
   const orc = job.orcamento
   const liberado = job.job.liberado_em !== null
@@ -231,5 +251,11 @@ export function useFaixasDoJob({ job, perfil, clienteNome, liberacao, aoDesfazer
     />
   )
 
-  return { faixas, janelaConferir, botaoPronto }
+  return {
+    faixas,
+    janelaConferir,
+    botaoPronto,
+    botaoCancelar: cancelamento.botao,
+    janelaCancelar: cancelamento.janela,
+  }
 }
