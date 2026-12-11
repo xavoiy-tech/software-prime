@@ -171,5 +171,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-160 | Stand by: tirar o botão que adia só o prazo interno (rodada 4, pergunta 15) | feat | 3 | media | concluida |  | #183 | 2026-12-11 |
 | T-161 | Pedido da coordenação para mudar o prazo de entrega, com autorização do comercial (rodada 4, pergunta 11) | feat | 3 | dificil | concluida | [spec](tarefas/T-161.md) | #188 | 2026-12-11 |
 | T-162 | Arquivo a mais ou a menos depois de aprovado: Cliente aprovou, tirar do job e valor novo (desdobrada da T-77) | feat | 3 | muito-complexa | planejada | [spec](tarefas/T-162.md) |  | 2026-12-11 |
-| T-163 | Estabilizar os testes que estouram 5 s sob carga (bomba de PDF, gerador de PDF, guarda-gestao) | infra | 0 | facil | em-andamento |  |  | 2026-12-11 |
+| T-163 | Estabilizar os testes que estouram 5 s sob carga (bomba de PDF, gerador de PDF, guarda-gestao) | infra | 0 | facil | concluida |  | #194 | 2026-12-11 |
 <!-- tabela:fim -->
