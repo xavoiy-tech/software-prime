@@ -85,7 +85,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | concluida | [spec](tarefas/T-74.md) | #186 | 2026-12-11 |
 | T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | concluida | [spec](tarefas/T-75.md) | #190 | 2026-12-11 |
 | T-76 | N-44: Correções: pedir ao tradutor e desfazer | feat | 3 | dificil | planejada | [spec](tarefas/T-76.md) | #111 | 2026-12-08 |
-| T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | em-andamento | [spec](tarefas/T-77.md) | #191 | 2026-12-11 |
+| T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | em-revisao | [spec](tarefas/T-77.md) | #192 | 2026-12-11 |
 | T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | concluida | [spec](tarefas/T-78.md) | #58 | 2026-12-07 |
 | T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | concluida | [spec](tarefas/T-79.md) | #72 | 2026-12-07 |
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | concluida | [spec](tarefas/T-80.md) | #134 | 2026-12-09 |
@@ -171,4 +171,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-160 | Stand by: tirar o botão que adia só o prazo interno (rodada 4, pergunta 15) | feat | 3 | media | concluida |  | #183 | 2026-12-11 |
 | T-161 | Pedido da coordenação para mudar o prazo de entrega, com autorização do comercial (rodada 4, pergunta 11) | feat | 3 | dificil | concluida | [spec](tarefas/T-161.md) | #188 | 2026-12-11 |
 | T-162 | Arquivo a mais ou a menos depois de aprovado: Cliente aprovou, tirar do job e valor novo (desdobrada da T-77) | feat | 3 | muito-complexa | backlog | [spec](tarefas/T-162.md) |  | 2026-12-11 |
+| T-163 | Estabilizar os testes que estouram 5 s sob carga (bomba de PDF, gerador de PDF, guarda-gestao) | infra | 0 | facil | backlog |  |  | 2026-12-11 |
 <!-- tabela:fim -->
