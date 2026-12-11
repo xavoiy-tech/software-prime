@@ -1,4 +1,4 @@
-# Passagem de bastão entre chats do gerente (atualizada em 11/12/2026)
+# Passagem de bastão entre chats do gerente (atualizada em 11/12/2026, tarde)
 
 Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm.cmd run tarefa -- lista`); este texto guarda o que o painel não mostra. Atualize-o ou apague-o quando ficar velho.
 
@@ -7,12 +7,9 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm.cmd
 2. Os agentes do chat antigo não passam para o novo. Um só gerente por vez: não retomar chats anteriores. Quem estava rodando terminou; nenhum executor ficou pela metade.
 3. Papel: gerente (main). Fale com o desenvolvedor em português simples, curto, só impacto de negócio. Ele não é programador; a Fernanda (dona do produto) também não.
 
-## PRIMEIRA TAREFA DO CHAT NOVO: absorver as respostas da Fernanda (rodada 4)
-O desenvolvedor vai anexar direto no chat novo o arquivo com as **respostas da Fernanda à rodada 4** (perguntas em `gestao/perguntas/Prime_perguntas_Fernanda_rodada_4.docx`, 20 perguntas). Antes de qualquer outra coisa:
-1. Ler o anexo inteiro e a rodada 4 original; casar cada resposta com a pergunta. Registrar na **T-35** (respostas e decisões) e nas **specs** das tarefas que cada resposta toca (seção "Perguntas abertas": marcar como respondida e escrever a regra decidida; ajustar critérios).
-2. **Destravar** tarefas que estavam esperando (`tarefa status T-xx planejada`, publicar) e anotar o que a resposta muda no que já foi construído (abrir tarefa nova para ajuste, sem mexer em PR integrado).
-3. Resposta ambígua ou que contradiga `docs/`: não inventar; listar à parte para o desenvolvedor decidir. Atualizar `docs/` (regra de negócio) só por tarefa de documentação, via `tarefa nova`.
-4. Contar ao desenvolvedor, curto e em português simples: o que foi decidido, o que isso destrava e qual é o próximo passo. **Só depois** disso, olhar a fila abaixo. A **rodada 5** só é montada depois desta absorção, com as perguntas acumuladas nas specs.
+## Rodada 4: JÁ ABSORVIDA (11/12)
+Respostas em `gestao/perguntas/Prime_perguntas_Fernanda_rodada_4_respostas.docx`; registradas na T-35 (seção "4ª rodada: respostas") e nas specs T-13, T-54, T-56, T-73, T-74, T-77, T-83, T-84, T-86 a T-90, T-92, T-123. Tarefas novas: **T-154** feriados (Carnaval, Corpus Christi, SP), **T-155** texto da nota, **T-156** cliente "atendido por" e liberação, **T-157** docs, **T-158** retirar colunas sem uso.
+**Aguardam decisão do desenvolvedor (ambiguidades A a K na T-35; nada aplicado):** A invoice em dólares × T-140; B imposto fixo de 18% (tira o imposto por job da T-88); C baixa manual sem nota; D previsão só entradas ou entradas e saídas; E vencimento do tradutor ("dia da aprovação"); F "clientes dela" (um critério ou os dois); G quem cancela job; H Prorrogar direto × autorização; I pares sem português; J italiano/alemão sem pedido de fornecedor; K "dados fiscais" na nota. Depois da decisão: criar tarefas de imposto fixo, baixa sem nota e italiano/alemão. **A rodada 5 só é montada depois disso.**
 
 ## Onde parou (11/12, manhã)
 - **Nenhum PR aberto.** O fluxo previsto (T-92 C, PR 178) foi liberado pelo desenvolvedor e integrado; T-92 concluída (as perguntas P-92-01 a P-92-15 e "a lista de jobs com problema deve abrir a janela do job?" seguem para a rodada 5). Nota na T-31 registrada.
@@ -20,19 +17,19 @@ O desenvolvedor vai anexar direto no chat novo o arquivo com as **respostas da F
 - **Painel:** T-124 e T-125 ficam `planejada` só pela parte D (cortar funções e políticas antigas, **só depois da produção**).
 - A main está limpa e sincronizada.
 
-## Próximos passos (depois de absorver as respostas)
-1. (feito) Fluxo previsto T-92 integrado.
-2. **T-153** (executor não vê a quantidade de imagens a formatar quando recebe só alguns documentos do serviço): migração própria em `job_do_executor`, uma migração por vez, sem deixar deduzir o tamanho dos arquivos dos colegas (ver "Revisão do PR #177" em `gestao/tarefas/T-124.md`). Planejador/executor sonnet high.
-3. **T-147 resto:** trocar `avisar` por `avisarErro` nas telas que sobraram (Configurações, fila do executor, orçamentos).
-4. **T-144, validação:** com a fila do CI parada, `npm.cmd run sessoes:limpar -- --yes` na homologação; conferir nas execuções seguintes "5 logins, 5 sessões encerradas" (rls) e "6 logins" (e2e).
-5. **T-146 etapa 2:** abrir as telas de verdade (poucos logins) e tirar fotos.
-6. Frentes planejadas, uma migração por vez, data maior que a última aplicada: T-75 B/C (TJ), T-76 B/C, T-81 B/C, T-77, T-121 (Pix no e-mail), T-123 parte 2, T-74, T-80 B, T-137, T-103, T-126, T-83 (partes restantes), T-10 (esperando decisões).
-7. T-152 (segurança: quem vê o cadastro de pessoas, troca de senha pela coordenação) segue **bloqueada**; segundo fator da coordenação: decisão do desenvolvedor = **não exigir por ora**.
-8. Pendências do gerente: atualizar a auditoria H9/H10 e a nota da T-80 com a regra "outro-1"; tarefa opcional para o `dados-teste` criar linha em `numeros_livres` e corrigir o teste `recebimentos.sql` (fuso após 21h de Brasília); `erros.sql` deve contar só a última hora; conferir `.claude/settings.local.json` (cita ref antigo); apagar `D:\Software_prime_orcamentos\copia-retomada-08-12`; considerar tarefa para o teste instável `scripts/guarda-gestao.test.mjs` / `pdf.test.ts` ("bomba de ~256 MB") que estouram o tempo sob carga.
+## Próximos passos (ordem replanejada em 11/12, depois da rodada 4)
+Regra: uma migração por vez; tarefas sem banco podem andar em paralelo se não tocarem os mesmos arquivos. Tudo só na homologação.
+1. **Onda 1 (destravadas, claras):** T-153 (executor e imagens a formatar); T-154 (feriados; planejar antes, afeta todos os prazos); T-123 passo 7 e parte 2 (revisão e mínimo de R$ 180); T-73/T-74 restos (sai o botão antigo do stand by, prazo ao cliente no histórico, função direta só do comercial, encerrar pedido ao liberar/cancelar); T-147 resto (`avisarErro`); T-92 padrão "por mês".
+2. **Onda 2:** T-77 (ajustes depois da aprovação e cancelar; leva o "a devolver", muda P-27 e a lista da T-87); T-156 (atendido por); T-155 (texto da nota; depois das decisões B e K); T-75 B/C (TJ); T-76 B/C; T-81 B/C; T-121 (Pix no e-mail); T-83 partes restantes.
+3. **Depois das decisões A a K:** imposto fixo (T-88), baixa sem nota, italiano/alemão, ajuste de P-03 (fora o mês).
+4. **Rumo à troca de sistema (janeiro):** T-10 (cópia de segurança) antes de qualquer dado real; T-152 (segurança); T-126 (importar clientes); T-103 (exportar); depois a ordem do desenvolvedor para enviar tudo à produção (cerca de 20 migrações novas só na homologação). T-124 D e T-125 D (cortar funções antigas) só depois da produção.
+5. Sem pressa: T-144 validação (`sessoes:limpar` com a fila parada), T-146 etapa 2, T-157 (docs), T-158 (colunas sem uso), pendências do gerente abaixo.
+6. T-152 segue **bloqueada**; segundo fator da coordenação: **não exigir por ora**.
+7. Pendências do gerente: atualizar a auditoria H9/H10 e a nota da T-80 com a regra "outro-1"; tarefa opcional para o `dados-teste` criar linha em `numeros_livres` e corrigir o teste `recebimentos.sql` (fuso após 21h de Brasília); `erros.sql` deve contar só a última hora; conferir `.claude/settings.local.json` (cita ref antigo); apagar `D:\Software_prime_orcamentos\copia-retomada-08-12`; considerar tarefa para o teste instável `scripts/guarda-gestao.test.mjs` / `pdf.test.ts`.
 
 ## Fernanda: rodadas de perguntas
-- **Rodada 4** enviada (`gestao/perguntas/Prime_perguntas_Fernanda_rodada_4.docx`, 20 perguntas). **Sem respostas ainda.** Quando o desenvolvedor trouxer: registrar na T-35 e nas specs e destravar tarefas.
-- **Rodada 5: só depois das respostas da rodada 4** (ordem do desenvolvedor). Não montar agora; as perguntas ficam acumuladas nas specs ("Perguntas abertas"): Enviado por engano pode voltar e até quando (T-150); Desfazer a conclusão do executor (T-148, junto com a pergunta 1 da T-72); quem vê o cadastro de pessoas (T-152/A-01); executor vê "Pedido de compra" e "Prazo para o cliente" (D-22); ordem do Financeiro (D-08); parcelas em reais, última parcela, limite de divisões, Word/PDF/e-mail com parcelas, quem combina (T-83, perguntas 9–14); P-92-01 a P-92-15 e a lista de jobs com problema (T-92); perguntas 1–4 da T-125 e as da T-124; pergunta 17/Q-02; job sem etapas com 2+ itens mostra todas as linhas.
+- **Rodada 4: respondida e absorvida em 11/12** (ver acima).
+- **Rodada 5: só depois das decisões A a K do desenvolvedor.** Não montar agora; as perguntas ficam acumuladas nas specs ("Perguntas abertas"). Entram também: pares sem português (I), ausência do Leonardo (T-156), vencimento do tradutor (E), previsão só entradas ou também saídas (D), quarta-feira de cinzas e Consciência Negra (T-154), padrão por semana na T-92, parcelas no orçamento (T-83 9–14): Enviado por engano pode voltar e até quando (T-150); Desfazer a conclusão do executor (T-148, junto com a pergunta 1 da T-72); quem vê o cadastro de pessoas (T-152/A-01); executor vê "Pedido de compra" e "Prazo para o cliente" (D-22); ordem do Financeiro (D-08); parcelas em reais, última parcela, limite de divisões, Word/PDF/e-mail com parcelas, quem combina (T-83, perguntas 9–14); P-92-01 a P-92-15 e a lista de jobs com problema (T-92); perguntas 1–4 da T-125 e as da T-124; pergunta 17/Q-02; job sem etapas com 2+ itens mostra todas as linhas.
 - A reunião com a Fernanda é do desenvolvedor: "na hora que eu for fazer a reunião mostro o que tivermos". Não preparar demonstração. Ritmo combinado: **máxima velocidade**, tela entra sem aceite visual.
 
 ## Autorizações do desenvolvedor
