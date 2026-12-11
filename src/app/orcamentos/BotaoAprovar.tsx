@@ -62,7 +62,7 @@ export function BotaoAprovar({
   aoAprovado,
   semCobranca = false,
 }: Props) {
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   const qc = useQueryClient()
   const ocupado = useRef(false)
   const [gravando, setGravando] = useState(false)
@@ -195,7 +195,7 @@ export function BotaoAprovar({
         const cliente = cad.clientes.find((c) => c.id === orc.clienteId)?.nome ?? null
         aoAprovado?.(job, dadosDoJobCriado(job.numero, orc, cliente, indice))
       } catch {
-        avisar('O job foi criado, mas a janela de conferência não abriu.')
+        avisarErro('O job foi criado, mas a janela de conferência não abriu.')
       }
       aoConcluir()
     } catch (e) {

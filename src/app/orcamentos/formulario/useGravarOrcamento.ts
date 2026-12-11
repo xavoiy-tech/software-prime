@@ -84,7 +84,7 @@ async function gravarDocumentoFinal(e: EstadoDoFormulario, calculo: CalculoDoOrc
  * das opções são preparados uma vez e guardados no estado antes do envio; a primeira gravação que dá certo vence.
  */
 export function useGravarOrcamento(p: Parametros) {
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   const qc = useQueryClient()
   const salvarOrcamento = useSalvarOrcamento()
   const ocupado = useRef(false)
@@ -202,7 +202,7 @@ export function useGravarOrcamento(p: Parametros) {
           await salvarFormaDoCliente(cliente.id, forma)
           void qc.invalidateQueries({ queryKey: ['clientes'] })
         } catch {
-          avisar('Não foi possível atualizar a forma de pagamento do cliente.')
+          avisarErro('Não foi possível atualizar a forma de pagamento do cliente.')
         }
       }
       if (manterAberta) {

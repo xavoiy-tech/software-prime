@@ -85,7 +85,7 @@ function Carregador({
   aoAlocarAgora: (jobId: string) => void
 }) {
   const { pessoa } = useAuth()
-  const { avisar } = useAviso()
+  const { avisarErro } = useAviso()
   const [id, setId] = useState(orcamentoIdInicial)
   // A chave do formulário só muda no "Recarregar" (alterado por outra pessoa); reservar o número guarda o id
   // sem recriar o formulário.
@@ -130,12 +130,12 @@ function Carregador({
       setId(novo)
       // Falhou: o formulário fica como está (recriá-lo usaria a cópia antiga e perderia o digitado).
       if ((await refetch()).isError) {
-        avisar('Não foi possível recarregar o orçamento. Feche e abra de novo.')
+        avisarErro('Não foi possível recarregar o orçamento. Feche e abra de novo.')
         return
       }
       setChave(`${novo}-${Date.now()}`)
     },
-    [refetch, avisar],
+    [refetch, avisarErro],
   )
 
   // Montado uma vez por leitura dos cadastros: o cálculo e as ações do formulário dependem dele.

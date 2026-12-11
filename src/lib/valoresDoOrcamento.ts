@@ -33,7 +33,7 @@ export function useFornecedoresDoOrcamento(): { externos: ExternoParaLista[]; pr
 
 /** "Salvar como padrão" do cartório (apostila ou reconhecimento de firma). Avisa o resultado; não muda o orçamento. */
 export function useSalvarPadraoCartorio() {
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (valores: { apostila?: Centavos; reconhecimentoFirma?: Centavos }) => salvarPadraoCartorio(valores),
@@ -41,7 +41,7 @@ export function useSalvarPadraoCartorio() {
       avisar('Valor padrão do cartório atualizado')
       void qc.invalidateQueries({ queryKey: ['configuracao_empresa'] })
     },
-    onError: (e) => avisar(mensagemDeErroFuncaoOrcamento(e)),
+    onError: (e) => avisarErro(mensagemDeErroFuncaoOrcamento(e)),
   })
 }
 
