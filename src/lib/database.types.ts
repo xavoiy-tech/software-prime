@@ -4791,6 +4791,10 @@ export type Database = {
         Args: { p_cliente: string; p_entrega: string }
         Returns: undefined
       }
+      prazo_encerrar_pedido: {
+        Args: { p_job_id: string; p_motivo: string }
+        Returns: undefined
+      }
       prazo_exigir_job_aberto: {
         Args: { p_job_id: string }
         Returns: undefined
