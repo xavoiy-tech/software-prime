@@ -159,7 +159,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-148 | Executor no celular: botões maiores e confirmar o Concluir | fix | 0 | dificil | planejada | [spec](tarefas/T-148.md) | #174 | 2026-12-10 |
 | T-149 | Configurações: o Salvar do topo salva tudo, inclusive a tabela de preços | fix | 0 | media | concluida | [spec](tarefas/T-149.md) | #169 | 2026-12-10 |
 | T-150 | Orçamentos: escolher o cliente da lista, confirmar o Enviado e buscar/ordenar a lista | fix | 0 | dificil | concluida | [spec](tarefas/T-150.md) | #170 | 2026-12-10 |
-| T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | concluida | [spec](tarefas/T-151.md) | #176 | 2026-12-10 |
+| T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | planejada | [spec](tarefas/T-151.md) | #176 | 2026-12-10 |
 | T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | bloqueada | [spec](tarefas/T-152.md) |  | 2026-12-10 |
 | T-153 | Executor vê a quantidade de imagens a formatar do serviço dele | fix | 4 | dificil | planejada | [spec](tarefas/T-153.md) |  | 2026-12-10 |
 <!-- tabela:fim -->
