@@ -66,7 +66,7 @@ Calculado, não editável: o status não é clicável e muda sozinho conforme as
 
 ## Liberação ao cliente
 1. Todas as etapas concluídas → a coordenação clica em **Disponível para liberar**. O botão aparece na própria lista de Jobs, na coluna do executor, como etiqueta verde do tamanho das outras, e também no fim da janela do job. O comercial recebe o aviso "pode ser entregue ao cliente".
-2. O comercial clica em **Marcar como liberado** na aba Orçamentos, só depois do passo 1. A coordenação não libera, exceto os jobs dos próprios clientes dela (07/12/2026; T-84). Provisório, até a 2ª rodada (pergunta 5): são os jobs em que ela é a consultora do orçamento. O job vai para "Liberados" e registra `entregueEm`.
+2. O comercial clica em **Marcar como liberado** na aba Orçamentos, só depois do passo 1. A coordenação não libera, exceto os jobs dos próprios clientes dela (07/12/2026; T-84) e os do comercial ausente (T-156). Provisório, até a rodada 5: são os jobs em que ela é a consultora do orçamento **ou** o "Atendido por" do cliente, e os do comercial marcado como "Ausente" na tela Equipe. O job vai para "Liberados" e registra `entregueEm`.
 3. PJ que não estava faturado → aviso ao comercial: "Liberado ao cliente: emitir nota fiscal" (cliente mensal: "entra na nota do mês").
 4. Job de **orçamento prévio** só pode ser liberado depois do "Documento final recebido".
 5. **Interpretação e apostilamento** (sem etapas): ficam liberáveis quando a coordenação marcar como **realizado**; o pagamento ao externo entra em contas a pagar (07/12/2026; T-84, T-85, T-89).

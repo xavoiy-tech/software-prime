@@ -22,7 +22,13 @@ import {
   type TipoEtapa,
   validarPessoaInterna,
 } from '@/domain/equipe'
-import { mensagemDeErro, type PessoaCadastro, useDefinirAtivo, useSalvarPessoaInterna } from '@/lib/equipe'
+import {
+  mensagemDeErro,
+  type PessoaCadastro,
+  useDefinirAtivo,
+  useDefinirAusencia,
+  useSalvarPessoaInterna,
+} from '@/lib/equipe'
 import { OPCOES_ACESSO } from './rotulos'
 
 const FUNCAO_PADRAO = 'Tradutor/Revisor'
@@ -54,6 +60,7 @@ export function PessoaInternaForm({ pessoa, pessoas, funcoes, tiposEtapa, capaci
   const { avisar } = useAviso()
   const salvar = useSalvarPessoaInterna()
   const definirAtivo = useDefinirAtivo()
+  const definirAusencia = useDefinirAusencia()
 
   const funcaoInicial = pessoa ? pessoa.funcao : funcoes.some((f) => f.nome === FUNCAO_PADRAO) ? FUNCAO_PADRAO : null
   const [num, setNum] = useState(pessoa?.num ?? '')
@@ -65,12 +72,13 @@ export function PessoaInternaForm({ pessoa, pessoas, funcoes, tiposEtapa, capaci
   const [marcadas, setMarcadas] = useState<Marcadas>(() => marcadasDe(pessoa, capacidades))
   const [erros, setErros] = useState<string[]>([])
   const [confirmando, setConfirmando] = useState(false)
+  const [ausente, setAusente] = useState(pessoa?.ausente ?? false)
 
   const funcaoAtual = funcoes.find((f) => f.nome === funcao) ?? null
   const administrativa = !!funcaoAtual?.administrativa
   const etapas = etapasPorCapacidade(tiposEtapa)
   const todas = etapas.length > 0 && etapas.every((e) => marcadas[e.codigo])
-  const ocupado = salvar.isPending || definirAtivo.isPending
+  const ocupado = salvar.isPending || definirAtivo.isPending || definirAusencia.isPending
 
   // Funções ativas, mais a atual da pessoa se tiver sido desativada depois.
   const opcoesFuncao = [
@@ -139,6 +147,19 @@ export function PessoaInternaForm({ pessoa, pessoas, funcoes, tiposEtapa, capaci
     }
   }
 
+  /** Liga e desliga na hora (como Desativar), sem esperar o Salvar. Só do comercial ativo (o banco confere). */
+  async function aoMarcarAusente(valor: boolean) {
+    if (!pessoa) return
+    setErros([])
+    try {
+      await definirAusencia.mutateAsync({ id: pessoa.id, ausente: valor })
+      setAusente(valor)
+      avisar(valor ? 'Marcado como ausente' : 'Ausência retirada')
+    } catch (erro) {
+      setErros([mensagemDeErro(erro)])
+    }
+  }
+
   async function aoDesativar() {
     if (!pessoa) return
     if (!confirmando) {
@@ -186,6 +207,15 @@ export function PessoaInternaForm({ pessoa, pessoas, funcoes, tiposEtapa, capaci
             onChange={(e) => setPerfil((e.target.value || null) as Perfil | null)}
           />
         </GradeFormulario>
+
+        {pessoa?.ativo && pessoa.perfil === 'comercial' && (
+          <CaixaMarcar
+            rotulo="Ausente"
+            checked={ausente}
+            disabled={ocupado}
+            onChange={(e) => aoMarcarAusente(e.target.checked)}
+          />
+        )}
 
         {!administrativa && (
           <fieldset className="ficha-etapas">

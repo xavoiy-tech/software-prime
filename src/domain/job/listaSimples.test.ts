@@ -180,6 +180,8 @@ function entradaCompleta(c: Caso): EntradaJobDaLista {
     liberadoEm: c.liberadoEm ?? null,
     paraLiberar: {
       consultorDoOrcamentoId: 'leo',
+      atendenteDoClienteId: null,
+      comercialDoJobAusente: false,
       previa: c.previa ?? false,
       documentoFinalNoJobEm: null,
       documentoFinalNoOrcamentoEm: null,
@@ -391,7 +393,9 @@ describe('jobDaListaSimples contra jobDaLista', () => {
   it('a liberação lembra o consultor do orçamento, não o executor', () => {
     expect(Object.keys(simples[0].liberacao).sort()).toEqual([
       'aguardandoDocumentoFinal',
+      'atendenteDoClienteId',
       'cancelado',
+      'comercialDoJobAusente',
       'consultorDoOrcamentoId',
       'liberado',
       'prontoMarcado',

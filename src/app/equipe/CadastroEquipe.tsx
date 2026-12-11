@@ -71,6 +71,12 @@ export function CadastroEquipe({ children, semBlocos = false, processosAbertos }
             <Etiqueta tom="ok">você</Etiqueta>
           </>
         )}
+        {p.ausente && p.ativo && p.perfil === 'comercial' && (
+          <>
+            {' '}
+            <Etiqueta tom="alerta">Ausente</Etiqueta>
+          </>
+        )}
       </>
     ),
   }

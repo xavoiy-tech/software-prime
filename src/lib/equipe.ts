@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Capacidade, CapacidadeSelecionada, Funcao, Perfil, PessoaEquipe, TipoEtapa } from '@/domain/equipe'
+import { mapaDeAusencia, type PessoaParaAusencia } from '@/domain/job/liberacao'
 import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO, type PessoaDoVerComo } from '@/domain/verComo'
 import { supabase } from './supabase'
@@ -10,6 +11,8 @@ import { supabase } from './supabase'
 export interface PessoaCadastro extends PessoaEquipe {
   nomeAssinatura: string | null
   obs: string | null
+  /** Marca "Ausente" do comercial (T-156); só a coordenação liga e desliga. */
+  ausente: boolean
 }
 
 const CHAVE_PESSOAS = ['pessoas'] as const
@@ -24,7 +27,7 @@ export function usePessoas() {
     queryFn: async (): Promise<PessoaCadastro[]> => {
       const { data, error } = await supabase
         .from('pessoas')
-        .select('id, num, nome, tipo, funcao, perfil, ativo, user_id, nome_assinatura, obs')
+        .select('id, num, nome, tipo, funcao, perfil, ativo, user_id, nome_assinatura, obs, ausente')
       if (error) throw error
       return data.map((p) => ({
         id: p.id,
@@ -37,6 +40,7 @@ export function usePessoas() {
         userId: p.user_id,
         nomeAssinatura: p.nome_assinatura,
         obs: p.obs,
+        ausente: p.ausente,
       }))
     },
   })
@@ -146,6 +150,26 @@ export function mensagemDeErro(erro: unknown): string {
   return 'Não foi possível salvar. Tente de novo.'
 }
 
+let ausenciasLidas: { em: number; lista: Promise<Map<string, PessoaParaAusencia>> } | null = null
+
+/**
+ * Perfil e ausência de cada pessoa, para saber de quem são os jobs "do comercial ausente" (T-156 D7: vale a ausência do
+ * momento da leitura). Uma consulta pequena, reaproveitada por alguns segundos entre as leituras de jobs.
+ */
+export function lerEquipeParaAusencia(): Promise<Map<string, PessoaParaAusencia>> {
+  if (ausenciasLidas && Date.now() - ausenciasLidas.em < 5000) return ausenciasLidas.lista
+  const lista = (async () => {
+    const { data, error } = await supabase.from('pessoas').select('id, perfil, ausente, ativo').eq('tipo', 'INT')
+    if (error) throw error
+    return mapaDeAusencia(data)
+  })()
+  ausenciasLidas = { em: Date.now(), lista }
+  lista.catch(() => {
+    if (ausenciasLidas?.lista === lista) ausenciasLidas = null
+  })
+  return lista
+}
+
 function useInvalidarEquipe() {
   const qc = useQueryClient()
   return () =>
@@ -201,5 +225,27 @@ export function useDefinirAtivo() {
       return data
     },
     onSuccess: invalidar,
+  })
+}
+
+/**
+ * Liga ou desliga a marca "Ausente" do comercial (T-156). Muda na hora quem vê o botão de liberar nos jobs dele; por isso
+ * relê também jobs, orçamentos e avisos.
+ */
+export function useDefinirAusencia() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ausente }: { id: string; ausente: boolean }) => {
+      const { error } = await supabase.rpc('definir_ausencia', { p_pessoa_id: id, p_ausente: ausente })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      ausenciasLidas = null
+      return Promise.all(
+        [CHAVE_PESSOAS, ['equipe'], ['jobs'], ['orcamentos'], ['avisos']].map((queryKey) =>
+          qc.invalidateQueries({ queryKey }),
+        ),
+      )
+    },
   })
 }

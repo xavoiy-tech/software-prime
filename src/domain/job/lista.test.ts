@@ -82,6 +82,8 @@ const entrada = (j: JobParaFila, x: Partial<EntradaJobDaLista> = {}): EntradaJob
   liberadoEm: null,
   paraLiberar: {
     consultorDoOrcamentoId: 'leo',
+    atendenteDoClienteId: null,
+    comercialDoJobAusente: false,
     previa: false,
     documentoFinalNoJobEm: null,
     documentoFinalNoOrcamentoEm: null,
@@ -171,6 +173,8 @@ describe('jobDaLista', () => {
       entrada(concluido, {
         paraLiberar: {
           consultorDoOrcamentoId: 'leo',
+          atendenteDoClienteId: null,
+          comercialDoJobAusente: false,
           previa: true,
           documentoFinalNoJobEm: null,
           documentoFinalNoOrcamentoEm: null,
@@ -186,6 +190,8 @@ describe('jobDaLista', () => {
       entrada(concluido, {
         paraLiberar: {
           consultorDoOrcamentoId: 'leo',
+          atendenteDoClienteId: null,
+          comercialDoJobAusente: false,
           previa: true,
           documentoFinalNoJobEm: '2026-12-09T12:00:00Z',
           documentoFinalNoOrcamentoEm: null,

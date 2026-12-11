@@ -4,15 +4,19 @@ import type { Perfil } from '../equipe'
 import {
   acoesDaLiberacao,
   avisoNaLiberacao,
+  comercialDoJobAusente,
   disponivelNoResumo,
   type EntradaDaDisponibilidade,
   type EntradaDoAviso,
   type EntradaDoDisponivel,
-  ehJobDaCoordenadora,
+  ehJobDaCoordenacao,
   type JobParaLiberacao,
   jobDisponivelParaLiberar,
   jobParaLiberacao,
+  mapaDeAusencia,
+  PERFIS_DA_AUSENCIA,
   PERFIS_DA_LIBERACAO,
+  type PessoaParaAusencia,
   podeLiberar,
   podeLiberarNoResumo,
   podeMarcarDisponivel,
@@ -141,11 +145,80 @@ describe('jobDisponivelParaLiberar (R4, R6, R11)', () => {
   })
 })
 
-describe('ehJobDaCoordenadora (D1)', () => {
+describe('ehJobDaCoordenacao (T-156, D2)', () => {
+  const dados = {
+    pessoaId: 'f',
+    consultorDoOrcamentoId: null as string | null,
+    atendenteDoClienteId: null as string | null,
+    comercialDoJobAusente: false,
+  }
+
   it('é dela quando ela é a consultora do orçamento', () => {
-    expect(ehJobDaCoordenadora({ consultorDoOrcamentoId: 'f', pessoaId: 'f' })).toBe(true)
-    expect(ehJobDaCoordenadora({ consultorDoOrcamentoId: 'l', pessoaId: 'f' })).toBe(false)
-    expect(ehJobDaCoordenadora({ consultorDoOrcamentoId: null, pessoaId: null })).toBe(false)
+    expect(ehJobDaCoordenacao({ ...dados, consultorDoOrcamentoId: 'f' })).toBe(true)
+    expect(ehJobDaCoordenacao({ ...dados, consultorDoOrcamentoId: 'l' })).toBe(false)
+  })
+
+  it('é dela quando o cliente é atendido por ela, mesmo com outro consultor', () => {
+    expect(ehJobDaCoordenacao({ ...dados, consultorDoOrcamentoId: 'l', atendenteDoClienteId: 'f' })).toBe(true)
+    expect(ehJobDaCoordenacao({ ...dados, consultorDoOrcamentoId: 'l', atendenteDoClienteId: 'l' })).toBe(false)
+  })
+
+  it('consultora e atendente ao mesmo tempo: é dela', () => {
+    expect(ehJobDaCoordenacao({ ...dados, consultorDoOrcamentoId: 'f', atendenteDoClienteId: 'f' })).toBe(true)
+  })
+
+  it('o comercial ausente abre os jobs dele; presente, não', () => {
+    const leo = { ...dados, consultorDoOrcamentoId: 'l', atendenteDoClienteId: 'l' }
+    expect(ehJobDaCoordenacao({ ...leo, comercialDoJobAusente: false })).toBe(false)
+    expect(ehJobDaCoordenacao({ ...leo, comercialDoJobAusente: true })).toBe(true)
+  })
+
+  it('sem pessoa ou sem ids: nulo não casa com nulo', () => {
+    expect(ehJobDaCoordenacao({ ...dados, pessoaId: null })).toBe(false)
+    expect(ehJobDaCoordenacao({ ...dados, pessoaId: null, consultorDoOrcamentoId: 'l' })).toBe(false)
+    expect(ehJobDaCoordenacao({ ...dados, pessoaId: null, comercialDoJobAusente: true })).toBe(true)
+  })
+})
+
+describe('comercialDoJobAusente (T-156, D3)', () => {
+  const equipe = new Map<string, PessoaParaAusencia>([
+    ['leo', { perfil: 'comercial', ausente: true }],
+    ['ana', { perfil: 'comercial', ausente: false }],
+    ['fer', { perfil: 'coordenacao', ausente: true }],
+    ['vie', { perfil: 'financeiro', ausente: true }],
+  ])
+
+  it('dono comercial ausente: sim; presente: não', () => {
+    expect(comercialDoJobAusente({ donos: ['leo', null], equipe })).toBe(true)
+    expect(comercialDoJobAusente({ donos: [null, 'leo'], equipe })).toBe(true)
+    expect(comercialDoJobAusente({ donos: ['ana', 'ana'], equipe })).toBe(false)
+  })
+
+  it('a marca só vale para o comercial', () => {
+    expect(comercialDoJobAusente({ donos: ['fer', 'vie'], equipe })).toBe(false)
+  })
+
+  it('sem donos ou dono fora do mapa: não', () => {
+    expect(comercialDoJobAusente({ donos: [], equipe })).toBe(false)
+    expect(comercialDoJobAusente({ donos: [null, null], equipe })).toBe(false)
+    expect(comercialDoJobAusente({ donos: ['x'], equipe })).toBe(false)
+  })
+})
+
+describe('mapaDeAusencia (T-156)', () => {
+  it('quem não está ativo não conta como ausente', () => {
+    const mapa = mapaDeAusencia([
+      { id: 'a', perfil: 'comercial', ausente: true, ativo: true },
+      { id: 'b', perfil: 'comercial', ausente: true, ativo: false },
+    ])
+    expect(comercialDoJobAusente({ donos: ['a'], equipe: mapa })).toBe(true)
+    expect(comercialDoJobAusente({ donos: ['b'], equipe: mapa })).toBe(false)
+  })
+})
+
+describe('PERFIS_DA_AUSENCIA (T-156)', () => {
+  it('só a coordenação marca a ausência', () => {
+    expect(PERFIS_DA_AUSENCIA).toEqual(['coordenacao'])
   })
 })
 
@@ -243,7 +316,12 @@ describe('PERFIS_DA_LIBERACAO (quem chama cada função do banco)', () => {
 })
 
 describe('acoesDaLiberacao (o que a tela mostra)', () => {
-  const extras = { aguardandoDocumentoFinal: false, consultorDoOrcamentoId: 'leo' }
+  const extras = {
+    aguardandoDocumentoFinal: false,
+    consultorDoOrcamentoId: 'leo',
+    atendenteDoClienteId: null as string | null,
+    comercialDoJobAusente: false,
+  }
   const para = (j: JobParaAndamento, x: Partial<typeof extras> = {}): JobParaLiberacao =>
     jobParaLiberacao(j, { ...extras, ...x })
   const concluido = [etapa(true)]
@@ -281,6 +359,26 @@ describe('acoesDaLiberacao (o que a tela mostra)', () => {
     expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'fernanda', job: j }).liberar).toBe(false)
     expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'leo', job: j }).liberar).toBe(true)
     expect(acoesDaLiberacao({ perfil: 'financeiro', pessoaId: 'vieira', job: j }).liberar).toBe(false)
+  })
+
+  it('a coordenação libera o job do cliente dela e o do comercial ausente, sempre depois do clique (T-156)', () => {
+    const marcado = job(concluido, { prontoMarcado: true })
+    const dela = para(marcado, { atendenteDoClienteId: 'fernanda' })
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'fernanda', job: dela }).liberar).toBe(true)
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'outra', job: dela }).liberar).toBe(false)
+    const ausente = para(marcado, { comercialDoJobAusente: true })
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'fernanda', job: ausente }).liberar).toBe(true)
+    // A ausência não adianta o clique e não tira nada do comercial (D5); financeiro e executor nunca.
+    const semClique = para(job(concluido), { comercialDoJobAusente: true })
+    expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'fernanda', job: semClique }).liberar).toBe(false)
+    expect(acoesDaLiberacao({ perfil: 'comercial', pessoaId: 'leo', job: ausente }).liberar).toBe(true)
+    expect(acoesDaLiberacao({ perfil: 'financeiro', pessoaId: 'v', job: ausente }).liberar).toBe(false)
+    expect(acoesDaLiberacao({ perfil: 'executor', pessoaId: 'x', job: ausente }).liberar).toBe(false)
+    // Liberado ou cancelado: nada, mesmo com a ausência.
+    for (const x of [{ liberado: true }, { cancelado: true }]) {
+      const j = para(job(concluido, { prontoMarcado: true, ...x }), { comercialDoJobAusente: true })
+      expect(acoesDaLiberacao({ perfil: 'coordenacao', pessoaId: 'fernanda', job: j }).liberar).toBe(false)
+    }
   })
 
   it('etapa reaberta depois do clique desfaz o "disponível" (R11)', () => {
@@ -335,6 +433,8 @@ describe('liberação lida só pelo resumo (aba Orçamentos e avisos)', () => {
     cancelado: false,
     aguardandoDocumentoFinal: false,
     consultorDoOrcamentoId: 'leo',
+    atendenteDoClienteId: null as string | null,
+    comercialDoJobAusente: false,
   }
 
   it('marcado vale como tudo concluído (o banco desmarca quando volta serviço aberto)', () => {
@@ -355,8 +455,15 @@ describe('liberação lida só pelo resumo (aba Orçamentos e avisos)', () => {
     expect(podeLiberarNoResumo({ ...quem, job: { ...base, prontoMarcado: false } })).toBe(false)
   })
 
-  it('a coordenação só vê o botão no job em que é a consultora', () => {
+  it('a coordenação só vê o botão no job dela: consultora, cliente atendido por ela ou comercial ausente', () => {
     expect(podeLiberarNoResumo({ perfil: 'coordenacao', pessoaId: 'fernanda', job: base })).toBe(false)
     expect(podeLiberarNoResumo({ perfil: 'coordenacao', pessoaId: 'leo', job: base })).toBe(true)
+    const doCliente = { ...base, atendenteDoClienteId: 'fernanda' }
+    expect(podeLiberarNoResumo({ perfil: 'coordenacao', pessoaId: 'fernanda', job: doCliente })).toBe(true)
+    const ausente = { ...base, comercialDoJobAusente: true }
+    expect(podeLiberarNoResumo({ perfil: 'coordenacao', pessoaId: 'fernanda', job: ausente })).toBe(true)
+    expect(
+      podeLiberarNoResumo({ perfil: 'coordenacao', pessoaId: 'fernanda', job: { ...ausente, prontoMarcado: false } }),
+    ).toBe(false)
   })
 })

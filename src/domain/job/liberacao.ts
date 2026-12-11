@@ -7,7 +7,9 @@
  *
  * Não se reproduz o "Salvar e liberar" do protótipo, que pulava o comercial (docs/12 §3 #9).
  *
- * Provisórios (perguntas abertas da T-84): D1 (quais são os jobs "da coordenadora") e D3 (quem reabre).
+ * Quem são os jobs "da coordenação" (T-156, antes D1 da T-84): os da consultora do orçamento, os dos clientes em que ela
+ * é o "Atendido por" e os do comercial ausente. Provisório (rodada 5): um critério OU o outro, num só lugar
+ * (`ehJobDaCoordenacao`, e no banco `job_e_da_coordenadora`). D3 (quem reabre) segue provisório (T-84).
  */
 
 import {
@@ -81,9 +83,49 @@ export function jobDisponivelParaLiberar(e: EntradaDaDisponibilidade): boolean {
   return e.prontoMarcado && e.todasConcluidas
 }
 
-/** D1 (provisório): é da coordenadora o job do orçamento em que ela é a consultora. Trocar só aqui e no banco. */
-export function ehJobDaCoordenadora(e: { consultorDoOrcamentoId: string | null; pessoaId: string | null }): boolean {
-  return e.pessoaId !== null && e.consultorDoOrcamentoId === e.pessoaId
+/** Perfis e dados do que a regra de ausência precisa saber de cada pessoa da equipe. */
+export interface PessoaParaAusencia {
+  perfil: Perfil | null
+  ausente: boolean
+}
+
+/** O mapa que `comercialDoJobAusente` pede, a partir das linhas de `pessoas`: quem não está ativo não conta como ausente. */
+export function mapaDeAusencia(
+  pessoas: readonly { id: string; perfil: Perfil | null; ausente: boolean; ativo: boolean }[],
+): Map<string, PessoaParaAusencia> {
+  return new Map(pessoas.map((p) => [p.id, { perfil: p.perfil, ausente: p.ausente && p.ativo }]))
+}
+
+/**
+ * T-156 D3 (provisório): o comercial dono do job (consultor do orçamento ou "Atendido por" do cliente) está ausente?
+ * A marca só vale para perfil comercial. `donos` pode ter nulos; quem não está no mapa não conta.
+ */
+export function comercialDoJobAusente(e: {
+  donos: readonly (string | null)[]
+  equipe: ReadonlyMap<string, PessoaParaAusencia>
+}): boolean {
+  return e.donos.some((id) => {
+    if (id === null) return false
+    const p = e.equipe.get(id)
+    return p !== undefined && p.perfil === 'comercial' && p.ausente
+  })
+}
+
+/**
+ * T-156 D2 (provisório, ambiguidade F): é da coordenação o job (a) do orçamento em que a pessoa é a consultora, (b) do
+ * cliente em que ela é o "Atendido por" ou (c) do comercial ausente. Três condições ligadas por `||`: trocar por
+ * "(a) e (b)" é mudar uma linha aqui e uma em `job_e_da_coordenadora` (banco).
+ */
+export function ehJobDaCoordenacao(e: {
+  pessoaId: string | null
+  consultorDoOrcamentoId: string | null
+  atendenteDoClienteId: string | null
+  /** De `comercialDoJobAusente`. */
+  comercialDoJobAusente: boolean
+}): boolean {
+  const consultora = e.pessoaId !== null && e.consultorDoOrcamentoId === e.pessoaId
+  const atendente = e.pessoaId !== null && e.atendenteDoClienteId === e.pessoaId
+  return consultora || atendente || e.comercialDoJobAusente
 }
 
 /** R5: o comercial libera o que está disponível; a coordenação, só os jobs dos clientes dela. */
@@ -124,6 +166,10 @@ export interface JobResumidoParaLiberar {
   /** De `aguardandoDocumentoFinal`, recalculado com o estado de agora (não com a foto do aviso). */
   aguardandoDocumentoFinal: boolean
   consultorDoOrcamentoId: string | null
+  /** `clientes.atendente_id` do cliente do orçamento (T-156). */
+  atendenteDoClienteId: string | null
+  /** De `comercialDoJobAusente`, com a ausência de agora (T-156 D7). */
+  comercialDoJobAusente: boolean
 }
 
 /** O job está disponível para liberar, olhando só o resumo (R4, R6, R11). */
@@ -140,7 +186,7 @@ export function podeLiberarNoResumo(e: {
   return podeLiberar({
     perfil: e.perfil,
     disponivel: disponivelNoResumo(e.job),
-    daCoordenadora: ehJobDaCoordenadora({ consultorDoOrcamentoId: e.job.consultorDoOrcamentoId, pessoaId: e.pessoaId }),
+    daCoordenadora: ehJobDaCoordenacao({ ...e.job, pessoaId: e.pessoaId }),
   })
 }
 
@@ -155,7 +201,10 @@ export interface JobParaLiberacao extends JobResumidoParaLiberar {
 
 export function jobParaLiberacao(
   job: JobParaAndamento,
-  extras: { aguardandoDocumentoFinal: boolean; consultorDoOrcamentoId: string | null },
+  extras: Pick<
+    JobResumidoParaLiberar,
+    'aguardandoDocumentoFinal' | 'consultorDoOrcamentoId' | 'atendenteDoClienteId' | 'comercialDoJobAusente'
+  >,
 ): JobParaLiberacao {
   const vivas = job.etapas.filter((e) => !e.removida)
   return {
@@ -187,10 +236,7 @@ export function acoesDaLiberacao(e: {
   job: JobParaLiberacao
 }): AcoesDaLiberacao {
   const { job, perfil } = e
-  const daCoordenadora = ehJobDaCoordenadora({
-    consultorDoOrcamentoId: job.consultorDoOrcamentoId,
-    pessoaId: e.pessoaId,
-  })
+  const daCoordenadora = ehJobDaCoordenacao({ ...job, pessoaId: e.pessoaId })
   const disponivel = jobDisponivelParaLiberar({ ...job, desfeito: false })
   const marcavel = podeMarcarDisponivel({
     perfil,
@@ -227,10 +273,7 @@ export function acoesDaLiberacaoNoResumo(e: {
   job: JobResumidoParaLiberar
 }): AcoesDaLiberacao {
   const { job, perfil } = e
-  const daCoordenadora = ehJobDaCoordenadora({
-    consultorDoOrcamentoId: job.consultorDoOrcamentoId,
-    pessoaId: e.pessoaId,
-  })
+  const daCoordenadora = ehJobDaCoordenacao({ ...job, pessoaId: e.pessoaId })
   const disponivel = disponivelNoResumo(job)
   return {
     marcar: null,
@@ -248,6 +291,9 @@ export function acoesDaLiberacaoNoResumo(e: {
 
 // ---------------------------------------------------------------------------
 // Quem chama cada função do banco (parte B). A coordenação só libera os jobs dela: o banco confere por dentro.
+
+/** `definir_ausencia` (T-156): só a coordenação liga e desliga a marca "Ausente" do comercial. */
+export const PERFIS_DA_AUSENCIA: readonly Perfil[] = ['coordenacao']
 
 export const PERFIS_DA_LIBERACAO: Readonly<
   Record<'marcar_disponivel_para_liberar' | 'liberar_job' | 'reabrir_job', readonly Perfil[]>

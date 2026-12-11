@@ -13,7 +13,7 @@ import { PERFIS_DA_EMISSAO } from '../../../src/domain/faturamento'
 import { PERFIS_DO_FINANCEIRO_DO_JOB } from '../../../src/domain/financeiroDoJob'
 import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
-import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
+import { PERFIS_DA_AUSENCIA, PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
 import { chavesDeValor, vazamentosParaExecutor } from '../../../src/domain/job/minhasTarefas'
 import { PERFIS_DO_PRAZO } from '../../../src/domain/job/prazos'
 import { PERFIS_QUE_CRIAM_SEM_COBRANCA } from '../../../src/domain/job/semCobranca'
@@ -557,6 +557,16 @@ export const FUNCOES = [
     executam: PERFIS_DA_LIBERACAO[funcao],
     semSucesso: true,
   })),
+  // T-156: marcar a ausência do comercial. Quem pode vem de PERFIS_DA_AUSENCIA (src/domain/job/liberacao.ts). Pessoa
+  // zerada: a coordenação passa da autorização e recebe "Pessoa não encontrada." (P0001) antes de gravar; os demais
+  // recebem 42501. Recusas e gravações ficam em scripts/testes-banco/liberacao.sql.
+  {
+    funcao: 'definir_ausencia',
+    migracao: '20261211170000_atendido_por_e_ausencia.sql',
+    args: { p_pessoa_id: ZERO, p_ausente: true },
+    executam: PERFIS_DA_AUSENCIA,
+    semSucesso: true,
+  },
   // T-85: custo informado à mão. Quem pode vem de PERFIS_DO_CUSTO (src/domain/custos.ts). Parte zerada: quem pode passa
   // da autorização e recebe "Parte não encontrada." (P0001) antes de gravar; os demais recebem 42501 antes de qualquer
   // leitura. Recusas e gravações ficam em scripts/testes-banco/custos.sql.

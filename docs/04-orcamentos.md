@@ -111,6 +111,6 @@ Dúvidas sobre esses pontos (inclusive o que muda no e-mail) estão na 2ª rodad
 Abas: Pendentes · Aguardando aprovação · Aprovados · Disponível para liberar · Liberados · A faturar (com contadores).
 - Colunas: Nº (com "prévia" embaixo, se for o caso), Cliente (consultor embaixo), Serviço, Data/Aprovado em, Entrega (vermelha se atrasado), Valor, Status, ações.
 - Na coluna Status de jobs aprovados, só: Em andamento (amarelo), Disponível para liberar (verde, com botão "Marcar como liberado" para comercial/coordenação), Stand by (cinza, motivo no tooltip), Liberado (verde-azulado).
-- Quem marca como liberado (07/12/2026): o comercial, depois do clique da coordenação; a coordenação, só nos jobs dos próprios clientes (`docs/03`; T-84).
+- Quem marca como liberado (07/12/2026): o comercial, depois do clique da coordenação; a coordenação, só nos jobs dos próprios clientes e nos do comercial ausente (`docs/03`; T-84, T-156).
 - Ao marcar como liberado, a tela vai para a aba **Liberados**.
 - Não mostrar "enviado em" embaixo de "Aguardando aprovação".

@@ -71,6 +71,10 @@ export interface EntradaDaLista {
   valorRevisto: boolean
   /** `orcamentos.consultor_id` (D1 da T-84). */
   consultorId: string | null
+  /** `clientes.atendente_id` do cliente do orçamento (T-156). */
+  atendenteDoClienteId: string | null
+  /** O comercial dono do job está ausente (`comercialDoJobAusente`, T-156). */
+  comercialDoJobAusente: boolean
   /** Nulo = o orçamento ainda não tem job. */
   job: JobDoOrcamentoNaLista | null
 }
@@ -247,6 +251,8 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
         cancelado: job.cancelado,
         aguardandoDocumentoFinal: aguardandoDoc,
         consultorDoOrcamentoId: e.consultorId,
+        atendenteDoClienteId: e.atendenteDoClienteId,
+        comercialDoJobAusente: e.comercialDoJobAusente,
       }
     : null
   const liberado = liberacao?.liberado === true

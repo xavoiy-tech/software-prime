@@ -1,11 +1,11 @@
--- Teste de comportamento da liberação do job (T-84, parte B) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento da liberação do job (T-84, parte B; T-156: atendido por e ausência) contra a HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
 --   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/liberacao.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco clientes, um fornecedor externo,
 -- orçamentos e jobs, e confere: privilégios, perfis, cada recusa, quem libera (D1), aviso "pronto" e "faturar" (R9),
--- stand by encerrado sem mexer nos prazos, reabrir, o "disponível" desfeito por serviço reaberto ou novo (R11) e a
+-- stand by encerrado sem mexer nos prazos, reabrir, o "Atendido por" e a ausência do comercial (T-156), o "disponível" desfeito por serviço reaberto ou novo (R11) e a
 -- recusa de desfazer a aprovação com lançamento financeiro (R12). Se algo estiver errado, o script para com
 -- "FALHOU: ..."; se tudo passar, devolve "tudo certo".
 
@@ -92,7 +92,8 @@ end $$;
 
 do $teste$
 declare
-  v_coord uuid;  v_com uuid;  v_exec uuid;  v_ext uuid;
+  v_coord uuid;  v_com uuid;  v_exec uuid;  v_ext uuid;  v_fin uuid;
+  v_cli2 uuid := gen_random_uuid();
   v_cli uuid := gen_random_uuid();
   v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
   v_a uuid;  v_b uuid;  v_s uuid;  v_p uuid;  v_stb uuid;  v_j uuid;
@@ -107,13 +108,14 @@ begin
   select id into v_coord from public.pessoas where id_legado = 'rls:coordenacao';
   select id into v_com from public.pessoas where id_legado = 'rls:comercial';
   select id into v_exec from public.pessoas where id_legado = 'rls:executor';
+  select id into v_fin from public.pessoas where id_legado = 'rls:financeiro';
   if v_coord is null or v_com is null or v_exec is null then
     raise exception 'FALHOU: pessoas de teste rls:* ausentes (npm run rls:preparar)';
   end if;
 
   -- 0. Privilégios ---------------------------------------------------------------------------------------------------
   foreach v_f in array array['public.marcar_disponivel_para_liberar(uuid)', 'public.liberar_job(uuid, integer)',
-      'public.reabrir_job(uuid)'] loop
+      'public.reabrir_job(uuid)', 'public.definir_ausencia(uuid, boolean)'] loop
     perform public._t_igual('authenticated executa ' || v_f, has_function_privilege('authenticated', v_f, 'execute')::text, 'true');
     perform public._t_igual('anon não executa ' || v_f, has_function_privilege('anon', v_f, 'execute')::text, 'false');
     perform public._t_igual('service_role não executa ' || v_f, has_function_privilege('service_role', v_f, 'execute')::text, 'false');
@@ -408,6 +410,120 @@ begin
   perform public.desfazer_aprovacao(v_j);
   reset role;
   perform public._t_igual('desfeito', (select (aprovacao_desfeita_em is not null)::text from public.jobs where id = v_j), 'true');
+
+  -- 8b. Cliente atendido por e ausência do comercial (T-156) -------------------------------------------------------------
+  -- Cliente 2 é "atendido por" a coordenadora; o cliente do resto do teste não tem atendente.
+  insert into public.clientes (id, nome, tipo, atendente_id) values (v_cli2, 'T156 Cliente da coordenadora', 'pj', v_coord);
+
+  -- (b) cliente dela, consultor comercial: aviso "pronto" a ela e a liberação, só depois do clique.
+  v_j := public._t_job(v_n + 71, v_cli2, v_com, v_ext);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.liberar_job(%L)', v_j), 'ainda não marcou');
+  perform public.marcar_disponivel_para_liberar(v_j);
+  reset role;
+  perform public._t_igual('cliente dela: pronto à coordenadora', public._t_avisos(v_j, 'pronto', v_coord), '1');
+  perform public._t_igual('cliente dela: pronto ao comercial', public._t_avisos(v_j, 'pronto', v_com), '1');
+  perform public._t_como('coordenacao');
+  perform public.liberar_job(v_j);
+  reset role;
+  perform public._t_igual('cliente dela: coordenação libera', public._t_marcos(v_j), 'true true');
+
+  -- O caso do comercial presente continua recusando (cliente sem atendente, consultor comercial).
+  v_j := public._t_job(v_n + 72, v_cli, v_com, v_ext);
+  perform public._t_como('coordenacao');
+  perform public.marcar_disponivel_para_liberar(v_j);
+  perform public._t_erra(format('select public.liberar_job(%L)', v_j), 'só libera os jobs dos próprios clientes');
+  reset role;
+  perform public._t_igual('comercial presente: sem aviso pronto à coordenadora', public._t_avisos(v_j, 'pronto', v_coord), '0');
+
+  -- (c) comercial ausente: marcar, repetir, e quem pode marcar.
+  foreach v_txt in array array['comercial', 'financeiro', 'executor', 'inativo'] loop
+    perform public._t_como(v_txt);
+    perform public._t_erra(format('select public.definir_ausencia(%L, true)', v_com), '[42501]');
+    reset role;
+  end loop;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.definir_ausencia(%L, true)', gen_random_uuid()), 'Pessoa não encontrada.');
+  foreach v_per in array array[v_coord, v_fin, v_exec, v_ext] loop
+    perform public._t_erra(format('select public.definir_ausencia(%L, true)', v_per),
+      'Só se marca ausência de quem é do comercial.');
+  end loop;
+  v_r := public.definir_ausencia(v_com, true);
+  perform public._t_igual('ausência marcada', (v_r ->> 'ausente') || ' ' || (v_r ->> 'mudou'), 'true true');
+  v_r := public.definir_ausencia(v_com, true);
+  perform public._t_igual('ausência repetida não muda', (v_r ->> 'ausente') || ' ' || (v_r ->> 'mudou'), 'true false');
+  reset role;
+  perform public._t_igual('ausência gravada', (select ausente::text from public.pessoas where id = v_com), 'true');
+  perform public._t_igual('ausência auditada',
+    (select (count(*) > 0)::text from public.auditoria where contexto like 'equipe: ausência marcada%'), 'true');
+
+  -- O job 72 (comercial presente na hora do clique) passa a ser da coordenadora: ela libera, sem aviso novo.
+  perform public._t_como('coordenacao');
+  perform public.liberar_job(v_j);
+  reset role;
+  perform public._t_igual('comercial ausente: coordenação libera', public._t_marcos(v_j), 'true true');
+
+  -- Com o comercial ausente: o aviso "pronto" vai também à coordenadora, e o comercial segue liberando.
+  v_j := public._t_job(v_n + 73, v_cli, v_com, v_ext);
+  perform public._t_como('coordenacao');
+  perform public.marcar_disponivel_para_liberar(v_j);
+  reset role;
+  perform public._t_igual('comercial ausente: pronto à coordenadora', public._t_avisos(v_j, 'pronto', v_coord), '1');
+  perform public._t_como('comercial');
+  perform public.liberar_job(v_j);
+  reset role;
+  perform public._t_igual('comercial ausente ainda libera', public._t_marcos(v_j), 'true true');
+
+  -- Ausência desmarcada: volta a recusar; o comercial libera igual.
+  perform public._t_como('coordenacao');
+  v_r := public.definir_ausencia(v_com, false);
+  perform public._t_igual('ausência retirada', (v_r ->> 'ausente') || ' ' || (v_r ->> 'mudou'), 'false true');
+  v_r := public.definir_ausencia(v_com, false);
+  perform public._t_igual('retirar de novo não muda', (v_r ->> 'ausente') || ' ' || (v_r ->> 'mudou'), 'false false');
+  reset role;
+  v_j := public._t_job(v_n + 74, v_cli, v_com, v_ext);
+  perform public._t_como('coordenacao');
+  perform public.marcar_disponivel_para_liberar(v_j);
+  perform public._t_erra(format('select public.liberar_job(%L)', v_j), 'só libera os jobs dos próprios clientes');
+  reset role;
+  perform public._t_igual('ausência retirada: sem aviso pronto à coordenadora', public._t_avisos(v_j, 'pronto', v_coord), '0');
+  perform public._t_como('comercial');
+  perform public.liberar_job(v_j);
+  reset role;
+  perform public._t_igual('comercial presente libera', public._t_marcos(v_j), 'true true');
+
+  -- A marca só vale para o comercial (perfil financeiro ausente não abre nada) e o dono ausente também conta pelo cliente.
+  update public.pessoas set ausente = true where id = v_fin;
+  v_j := public._t_job(v_n + 75, v_cli, v_fin, v_ext);
+  perform public._t_como('coordenacao');
+  perform public.marcar_disponivel_para_liberar(v_j);
+  perform public._t_erra(format('select public.liberar_job(%L)', v_j), 'só libera os jobs dos próprios clientes');
+  reset role;
+  update public.pessoas set ausente = true where id = v_com;
+  update public.clientes set atendente_id = v_com where id = v_cli;
+  v_j := public._t_job(v_n + 76, v_cli, v_coord, v_ext);
+  perform public._t_igual('comercial atendente ausente: é da coordenação', public.job_e_da_coordenadora(v_j, v_coord)::text, 'true');
+  update public.pessoas set ausente = false where id = v_com;
+  update public.clientes set atendente_id = null where id = v_cli;
+
+  -- A marca não fica presa (migração 20261211180000): desativar ou mudar de perfil a limpa, e reativar não a traz de volta.
+  update public.pessoas set ausente = true where id = v_com;
+  update public.pessoas set ativo = false where id = v_com;
+  perform public._t_igual('desativar limpa a ausência', (select ausente::text from public.pessoas where id = v_com), 'false');
+  update public.pessoas set ativo = true where id = v_com;
+  perform public._t_igual('reativar não traz a ausência de volta', (select ausente::text from public.pessoas where id = v_com), 'false');
+  update public.pessoas set ausente = true where id = v_com;
+  update public.pessoas set perfil = 'financeiro' where id = v_com;
+  update public.pessoas set perfil = 'comercial' where id = v_com;
+  perform public._t_igual('mudar de perfil limpa a ausência', (select ausente::text from public.pessoas where id = v_com), 'false');
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.definir_ausencia(%L, null)', v_com), '[42501]');
+  reset role;
+
+  -- Bordas: sem consultor e sem atendente não vira "da coordenação" (nulo não casa com nulo); pessoa nula também não.
+  v_j := public._t_job(v_n + 77, v_cli, null, v_ext);
+  perform public._t_igual('sem consultor nem atendente: não é da coordenadora', public.job_e_da_coordenadora(v_j, v_coord)::text, 'false');
+  perform public._t_igual('pessoa nula: não é da coordenadora', public.job_e_da_coordenadora(v_j, null)::text, 'false');
 
   -- 9. Auditoria das liberações -------------------------------------------------------------------------------------------
   perform public._t_igual('liberação auditada',

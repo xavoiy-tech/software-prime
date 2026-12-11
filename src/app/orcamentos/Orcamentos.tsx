@@ -20,7 +20,7 @@ import {
 } from '@/app/ui'
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDataCurta, formatarDinheiro } from '@/domain/formato'
-import { podeLiberarNoResumo } from '@/domain/job/liberacao'
+import { comercialDoJobAusente, mapaDeAusencia, podeLiberarNoResumo } from '@/domain/job/liberacao'
 import { numeroDoJobOriginal } from '@/domain/job/semCobranca'
 import { paraValidar } from '@/domain/orcamento/gravacao'
 import {
@@ -100,6 +100,7 @@ export function Orcamentos() {
       return null
     const cliente = new Map(clientes.data.map((c) => [c.id, c]))
     const consultor = new Map(pessoas.data.map((p) => [p.id, p.nome]))
+    const equipe = mapaDeAusencia(pessoas.data)
     const ctx = {
       catalogo: idiomas.data,
       padroesCartorio: parametros.data.padroesCartorio,
@@ -131,6 +132,8 @@ export function Orcamentos() {
         documentoFinalNoJobEm: jobs.data.get(o.id)?.documentoFinalRecebidoEm ?? null,
         valorRevisto: o.marcos.valorRevisto !== null,
         consultorId: o.consultorId,
+        atendenteDoClienteId: c?.atendenteId ?? null,
+        comercialDoJobAusente: comercialDoJobAusente({ donos: [o.consultorId, c?.atendenteId ?? null], equipe }),
         job: jobDoOrcamento
           ? {
               id: jobDoOrcamento.id,
