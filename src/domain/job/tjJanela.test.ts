@@ -20,6 +20,8 @@ import {
   sugestaoDeNumero,
   type TjUsado,
   textoDoTjNoResumo,
+  tjUsadoDeLinha,
+  ultimoLivro,
   usadosParaOBloco,
 } from './tj'
 
@@ -350,5 +352,25 @@ describe('número do job de um TJ usado', () => {
       ]),
     ).toBe(10)
     expect(numeroDoJobDoTj([])).toBeNull()
+  })
+})
+
+describe('usados lidos do banco (revisão do PR #190)', () => {
+  const linha = (livro: string, criado: string) => ({
+    destino_id: 'x',
+    numero: 1,
+    livro,
+    juramentado_id: 'J',
+    folha_final: null,
+    criado_em: criado,
+    orcamentos: { jobs: [{ numero: 7, aprovacao_desfeita_em: null }] },
+  })
+
+  it('"gravado em" é a criação: mexer num TJ antigo não o torna o último livro', () => {
+    const usados = [linha('A-2026', '2026-11-01T10:00:00Z'), linha('B-2026', '2026-12-01T10:00:00Z')].map(
+      tjUsadoDeLinha,
+    )
+    expect(usados[0]).toMatchObject({ gravadoEm: '2026-11-01T10:00:00Z', jobNumero: 7, juramentadoId: 'J' })
+    expect(ultimoLivro(usados, 'J')).toBe('B-2026')
   })
 })

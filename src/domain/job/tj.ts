@@ -746,6 +746,36 @@ export function sugestaoDeNumero(rascunho: RascunhoDeTj, contexto: ContextoDoBlo
   }
 }
 
+/** Uma linha de `tjs` como a consulta dos usados a lê (com o orçamento e os jobs dele). */
+export interface LinhaDoUsadoNoBanco {
+  destino_id: string | null
+  numero: number
+  livro: string | null
+  juramentado_id: string | null
+  folha_final: number | null
+  /** Quando o TJ foi gravado pela primeira vez. */
+  criado_em: string
+  orcamentos: { jobs: { numero: number | null; aprovacao_desfeita_em: string | null }[] } | null
+}
+
+/**
+ * O TJ usado a partir da linha do banco. "Gravado em" é a data de CRIAÇÃO, não a de alteração: trocar quem assina um
+ * job antigo atualiza o TJ dele e não pode torná-lo "o último livro" (revisão do PR #190).
+ */
+export function tjUsadoDeLinha(l: LinhaDoUsadoNoBanco): TjUsado {
+  return {
+    destinoId: l.destino_id,
+    numero: l.numero,
+    livro: l.livro,
+    juramentadoId: l.juramentado_id,
+    folhaFinal: l.folha_final,
+    gravadoEm: l.criado_em,
+    jobNumero: numeroDoJobDoTj(
+      (l.orcamentos?.jobs ?? []).map((j) => ({ numero: j.numero, aprovacaoDesfeita: !!j.aprovacao_desfeita_em })),
+    ),
+  }
+}
+
 /** Número do job de um registro de TJ: o job em vigor do orçamento; sem ele, o mais recente que existiu. */
 export function numeroDoJobDoTj(jobs: readonly { numero: number | null; aprovacaoDesfeita: boolean }[]): number | null {
   const numeros = (lista: typeof jobs) => lista.flatMap((j) => (j.numero === null ? [] : [j.numero]))

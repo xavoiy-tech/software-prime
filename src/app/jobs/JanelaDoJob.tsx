@@ -733,8 +733,9 @@ function Conteudo({
               try {
                 await salvarTj(job.job.id, mudancasDoTj)
               } catch (e) {
-                // Outra pessoa mexeu no TJ: mostra o que está gravado; o que foi digitado continua na tela.
-                if (e instanceof ErroDoOrcamento && e.alteradoPorOutraPessoa) await reler().catch(() => null)
+                // A alocação já foi gravada: relê para o próximo Salvar levar as versões novas, qualquer que seja a recusa.
+                // O que foi digitado continua na tela.
+                await reler().catch(() => null)
                 throw e
               }
             }

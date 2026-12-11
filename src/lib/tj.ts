@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import {
   type BlocoParaGravar,
   type CatalogoDoTj,
-  numeroDoJobDoTj,
+  type LinhaDoUsadoNoBanco,
   type RegistroDeTj,
   type TjUsado,
+  tjUsadoDeLinha,
 } from '@/domain/job/tj'
 import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
@@ -70,16 +71,6 @@ export function useCatalogoDoTj() {
 
 const TAMANHO_PAGINA = 1000
 
-interface LinhaDoUsado {
-  destino_id: string | null
-  numero: number
-  livro: string | null
-  juramentado_id: string | null
-  folha_final: number | null
-  atualizado_em: string
-  orcamentos: { jobs: { numero: number | null; aprovacao_desfeita_em: string | null }[] } | null
-}
-
 /**
  * Os TJs usados em qualquer job, com livro (para sugerir o próximo número e a próxima folha e avisar número repetido).
  * Em páginas: o histórico só cresce. A chave começa por `jobs` para a janela do job reler depois de gravar.
@@ -95,7 +86,7 @@ export function useTjsUsados(habilitado = true) {
         const { data, error } = await supabase
           .from('tjs')
           .select(
-            'destino_id, numero, livro, juramentado_id, folha_final, atualizado_em, ' +
+            'destino_id, numero, livro, juramentado_id, folha_final, criado_em, ' +
               'orcamentos(jobs!jobs_orcamento_id_fkey(numero, aprovacao_desfeita_em))',
           )
           .is('removido_em', null)
@@ -103,23 +94,8 @@ export function useTjsUsados(habilitado = true) {
           .order('id')
           .range(de, de + TAMANHO_PAGINA - 1)
         if (error) throw error
-        const linhas = data as unknown as LinhaDoUsado[]
-        for (const l of linhas) {
-          usados.push({
-            destinoId: l.destino_id,
-            numero: l.numero,
-            livro: l.livro,
-            juramentadoId: l.juramentado_id,
-            folhaFinal: l.folha_final,
-            gravadoEm: l.atualizado_em,
-            jobNumero: numeroDoJobDoTj(
-              (l.orcamentos?.jobs ?? []).map((j) => ({
-                numero: j.numero,
-                aprovacaoDesfeita: !!j.aprovacao_desfeita_em,
-              })),
-            ),
-          })
-        }
+        const linhas = data as unknown as LinhaDoUsadoNoBanco[]
+        usados.push(...linhas.map(tjUsadoDeLinha))
         if (linhas.length < TAMANHO_PAGINA) break
       }
       return usados

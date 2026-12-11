@@ -85,7 +85,10 @@ export function useTjDaJanela({
   const maisRecente = useRef({ usados, etapasDaTela, idiomasDoTj })
   maisRecente.current = { usados, etapasDaTela, idiomasDoTj }
 
-  const podeEditar = podeEditarTj(perfil, { cancelado: job.job.cancelado_em !== null })
+  const podeEditar = podeEditarTj(perfil, {
+    cancelado: job.job.cancelado_em !== null,
+    aprovacaoDesfeita: job.job.aprovacao_desfeita_em !== null,
+  })
   const situacao = (b: BlocoDeTj) => situacaoDoBlocoNaJanela(b, estado.registros, idiomasDoTj, etapasDaVista)
   const tituloDe = (b: BlocoDeTj) => {
     const servico = job.itensParaTj.find((i) => i.item.id === b.itemId)?.item.servico ?? 'juramentada'
