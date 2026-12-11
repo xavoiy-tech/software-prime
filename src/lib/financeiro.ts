@@ -390,6 +390,8 @@ export function useJobsDoFinanceiro() {
   return {
     jobs,
     isLoading: brutos.isLoading || condicoes.isLoading,
+    /** Releitura em andamento (os dados antigos continuam na tela até chegarem os novos). */
+    isFetching: brutos.isFetching || condicoes.isFetching,
     error: brutos.error ?? condicoes.error,
   }
 }

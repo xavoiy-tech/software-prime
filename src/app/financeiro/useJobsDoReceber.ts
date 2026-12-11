@@ -86,6 +86,8 @@ export function useJobsDoReceber() {
   return {
     dados,
     carregando: jobs.isLoading || clientes.isLoading || condicoes.isLoading || pendencias.isLoading || !feriados.pronto,
+    /** Releitura em andamento: `dados` continua com a resposta anterior até a nova chegar. */
+    atualizando: jobs.isFetching || clientes.isFetching || condicoes.isFetching || pendencias.isFetching,
     erro: jobs.error ?? clientes.error ?? condicoes.error ?? pendencias.error ?? feriados.erro,
   }
 }
