@@ -278,14 +278,19 @@ export function ClientesAReceber() {
           valor={formatarDinheiro(indicadores.vencido, 'BRL')}
           destaque={indicadores.haVencido}
         />
-        {aDevolver.data && (
+        {(aDevolver.data || aDevolver.isError) && (
           <Indicador
             titulo="A devolver"
-            valor={formatarDinheiro(aDevolver.data.total, 'BRL')}
-            destaque={aDevolver.data.total > 0}
+            valor={aDevolver.data ? formatarDinheiro(aDevolver.data.total, 'BRL') : '—'}
+            destaque={(aDevolver.data?.total ?? 0) > 0}
           />
         )}
       </section>
+      {aDevolver.isError && !aDevolver.data && (
+        <p className="erro" role="alert">
+          Não foi possível carregar o valor a devolver.
+        </p>
+      )}
 
       {dados.comErro.length > 0 && (
         <section className="card bloco" role="alert">

@@ -152,6 +152,7 @@ function JanelaDoCancelamento({
         <p>
           <b>Cancelar o job {rotulo}?</b>
         </p>
+        <p className="aviso-texto">Não é possível desfazer o cancelamento.</p>
         {linhas.map((l) => (
           <p key={l} className="aviso-texto">
             {l}

@@ -1,4 +1,4 @@
-import { type Coluna, Etiqueta, Tabela } from '@/app/ui'
+import { type Coluna, Tabela } from '@/app/ui'
 import { dataDeInstante } from '@/domain/diasUteis'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 import type { JobADevolverLido, JobCanceladoComErro } from '@/lib/financeiro'
@@ -24,7 +24,6 @@ export function ListaADevolver({ jobs, comErro, nomeDoCliente, aoAbrirJob }: Pro
     { id: 'job', titulo: 'Job', celula: (j) => <b>{j.rotulo}</b> },
     { id: 'cliente', titulo: 'Cliente', celula: (j) => nomeDoCliente(j.clienteId) },
     { id: 'cancelado', titulo: 'Cancelado em', celula: (j) => formatarData(dataDeInstante(j.canceladoEm)) },
-    { id: 'situacao', titulo: '', celula: () => <Etiqueta tom="alerta">A devolver</Etiqueta> },
     { id: 'valor', titulo: 'Valor', numerica: true, celula: (j) => formatarDinheiro(j.aDevolver, 'BRL') },
   ]
   return (
