@@ -33,7 +33,7 @@ import {
   versaoDaCobranca,
 } from './parcelas'
 
-/** Calendário só com os feriados nacionais de 2026-2027 (20/11 e 25/12 caem em sexta). */
+/** Calendário só com os feriados nacionais de 2026-2027 (25/12 cai em sexta; 20/11 é dia útil, T-165). */
 const cal = criarCalendario()
 
 const condicao = (extra: Partial<CondicaoDasParcelas> = {}): CondicaoDasParcelas => ({
@@ -96,8 +96,11 @@ describe('dataBaseDoVencimento (P-04)', () => {
 
 describe('vencimentoDaParcela (dias corridos, próximo dia útil; P-03)', () => {
   it('cai em feriado: passa ao próximo dia útil', () => {
-    // 21/10 + 30 = 20/11 (Consciência Negra, sexta) → segunda 23/11
-    expect(vencimentoDaParcela('2026-10-21', 30, entrega, cal)).toBe('2026-11-23')
+    // 03/10 + 30 = segunda 02/11 (Finados) → terça 03/11
+    expect(vencimentoDaParcela('2026-10-03', 30, entrega, cal)).toBe('2026-11-03')
+  })
+  it('cai na Consciência Negra (20/11): é dia útil, fica (T-165)', () => {
+    expect(vencimentoDaParcela('2026-10-21', 30, entrega, cal)).toBe('2026-11-20')
   })
   it('cai em dia útil: fica', () => {
     expect(vencimentoDaParcela('2026-12-05', 60, entrega, cal)).toBe('2027-02-03')

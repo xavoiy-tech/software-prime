@@ -66,9 +66,9 @@ describe('contagemDoPeriodo', () => {
     expect(uteis('2026-12-05', '2026-12-06')).toBe(0)
   })
 
-  it('pula Sexta-feira Santa, 20/11 e os feriados da virada de ano', () => {
+  it('pula Sexta-feira Santa e os feriados da virada de ano; 20/11 conta (T-165)', () => {
     expect(uteis('2026-04-01', '2026-04-06')).toBe(2)
-    expect(uteis('2026-11-19', '2026-11-23')).toBe(1)
+    expect(uteis('2026-11-19', '2026-11-23')).toBe(2)
     expect(uteis('2026-12-24', '2027-01-04')).toBe(5)
   })
 
@@ -191,7 +191,7 @@ describe('situacaoDoStandBy e informacoesDoStandBy', () => {
 
   it('usa os dias gravados na saída; sem eles, conta pelo calendário', () => {
     expect(informacoesDoStandBy([{ ...anterior, diasUteisParados: 2 }], '2026-12-08', cal)[0]).toContain('(2 d.u.)')
-    expect(informacoesDoStandBy([{ ...anterior, diasUteisParados: null }], '2026-12-08', cal)[0]).toContain('(1 d.u.)')
+    expect(informacoesDoStandBy([{ ...anterior, diasUteisParados: null }], '2026-12-08', cal)[0]).toContain('(2 d.u.)')
   })
 })
 

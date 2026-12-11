@@ -95,8 +95,8 @@ describe('base de contagem e feriados', () => {
   })
 
   it('aviso de dois feriados no período, no plural', () => {
-    expect(avisoFeriados('2026-11-19', '2026-12-28', cal)).toBe(
-      '⚠ Feriados no período: Consciência Negra (20/11/2026, sexta), Natal (25/12/2026, sexta) — esses dias não contam no prazo.',
+    expect(avisoFeriados('2026-10-30', '2026-12-28', cal)).toBe(
+      '⚠ Feriados no período: Finados (02/11/2026, segunda), Natal (25/12/2026, sexta) — esses dias não contam no prazo.',
     )
   })
 
@@ -633,10 +633,10 @@ describe('aprovação', () => {
     })
   })
 
-  it('fatal 3 aprovado em 19/11/2026 → 25/11 (20/11 é feriado), cliente igual', () => {
+  it('fatal 3 aprovado em 19/11/2026 → 24/11 (20/11 é dia útil, T-165), cliente igual', () => {
     expect(prazoNaAprovacao({ ...orcamento, tipo: 'fatal', prazoDias: 3 }, '2026-11-19', P, cal)).toMatchObject({
-      prazo: '2026-11-25',
-      prazoCliente: '2026-11-25',
+      prazo: '2026-11-24',
+      prazoCliente: '2026-11-24',
     })
   })
 
