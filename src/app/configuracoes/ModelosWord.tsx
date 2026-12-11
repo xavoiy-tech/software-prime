@@ -52,7 +52,7 @@ function BotaoArquivo({
 }
 
 export function BlocoModelosWord({ modelos }: { modelos: ModeloDocumento[] }) {
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   const enviar = useEnviarModelo()
   const [baixando, setBaixando] = useState<string | null>(null)
 
@@ -61,7 +61,7 @@ export function BlocoModelosWord({ modelos }: { modelos: ModeloDocumento[] }) {
       await enviar.mutateAsync({ codigo: modelo.codigo, arquivo })
       avisar('Modelo enviado')
     } catch (erro) {
-      avisar(mensagemDeErroDoEnvio(erro))
+      avisarErro(mensagemDeErroDoEnvio(erro))
     }
   }
 
@@ -71,7 +71,7 @@ export function BlocoModelosWord({ modelos }: { modelos: ModeloDocumento[] }) {
     try {
       await baixarDoBucket(modelo.arquivoPath, modelo.nomeArquivo ?? `Modelo ${modelo.nome}.docx`)
     } catch {
-      avisar('Não foi possível baixar. Tente de novo.')
+      avisarErro('Não foi possível baixar. Tente de novo.')
     } finally {
       setBaixando(null)
     }
@@ -109,7 +109,7 @@ export function BlocoModelosWord({ modelos }: { modelos: ModeloDocumento[] }) {
 
 /** Célula "Assinatura" da tabela de consultores: Enviar, ou Trocar e Remover. */
 export function AcoesAssinatura({ pessoaId, nome, temImagem }: { pessoaId: string; nome: string; temImagem: boolean }) {
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   const enviar = useEnviarAssinatura()
   const remover = useRemoverAssinatura()
   const ocupado = enviar.isPending || remover.isPending
@@ -119,7 +119,7 @@ export function AcoesAssinatura({ pessoaId, nome, temImagem }: { pessoaId: strin
       await enviar.mutateAsync({ pessoaId, arquivo })
       avisar(`Assinatura de ${nome} enviada`)
     } catch (erro) {
-      avisar(mensagemDeErroDoEnvio(erro))
+      avisarErro(mensagemDeErroDoEnvio(erro))
     }
   }
 
@@ -128,7 +128,7 @@ export function AcoesAssinatura({ pessoaId, nome, temImagem }: { pessoaId: strin
       await remover.mutateAsync(pessoaId)
       avisar(`Assinatura de ${nome} removida`)
     } catch (erro) {
-      avisar(mensagemDeErroDoEnvio(erro))
+      avisarErro(mensagemDeErroDoEnvio(erro))
     }
   }
 

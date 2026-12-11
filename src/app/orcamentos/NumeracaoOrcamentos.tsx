@@ -32,7 +32,7 @@ type Erros = Partial<Record<TipoDeNumero, string>>
 export function NumeracaoOrcamentos() {
   const numeracao = useNumeracao(true)
   const ajustar = useAjustarNumeracao()
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   // Texto digitado; vazio de edição (undefined) mostra o valor gravado.
   const [digitado, setDigitado] = useState<Partial<Record<TipoDeNumero, string>>>({})
   const [erros, setErros] = useState<Erros>({})
@@ -69,7 +69,7 @@ export function NumeracaoOrcamentos() {
       setDigitado({})
       avisar('Numeração salva')
     } catch (erro) {
-      avisar(mensagemDeErroNumeracao(erro))
+      avisarErro(mensagemDeErroNumeracao(erro))
     }
   }
 
