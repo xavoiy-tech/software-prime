@@ -88,7 +88,7 @@ function minimoDoPadraoDoItem(it: ItemGravavel | undefined): Centavos | null {
   const campo = it.servico === 'video' ? 'precoVideo' : 'preco'
   return minimoDoPadraoVigente(
     it.minimoPadrao,
-    it.precoSugerido,
+    it.minimoPadraoPreco,
     it.destinos.map((d) => d[campo]),
   )
 }

@@ -26,9 +26,13 @@ where servico = 'juramentada' and (idioma_origem = 'fr' or idioma_destino = 'fr'
 -- 2. Item do orçamento -------------------------------------------------------------------------------------------
 
 alter table public.orcamento_itens add column minimo_padrao numeric(14,2);
+alter table public.orcamento_itens add column minimo_padrao_preco numeric(14,4);
 alter table public.orcamento_itens add constraint orcamento_itens_minimo_padrao check (minimo_padrao is null or minimo_padrao >= 0);
+alter table public.orcamento_itens add constraint orcamento_itens_minimo_padrao_par check ((minimo_padrao is null) = (minimo_padrao_preco is null));
 comment on column public.orcamento_itens.minimo_padrao is
-  'Cópia de precos_padrao.valor_minimo no momento em que o preço do item foi sugerido pela tabela padrão. Nulo = sem mínimo. O mínimo só vale enquanto o preço do item continua igual a preco_sugerido.';
+  'Cópia de precos_padrao.valor_minimo no momento em que o preço do item foi sugerido pela tabela padrão. Nulo = sem mínimo. O mínimo só vale enquanto o preço de algum destino do item continua igual a minimo_padrao_preco.';
+comment on column public.orcamento_itens.minimo_padrao_preco is
+  'Preço sugerido pela tabela padrão do destino que trouxe o mínimo (o maior mínimo entre os destinos do item). Nulo junto com minimo_padrao.';
 
 -- 3. salvar_orcamento -----------------------------------------------------------------------------------------------
 
@@ -367,14 +371,14 @@ begin
     insert into public.orcamento_itens as t (
       id, opcao_id, moeda, ordem, servico, idioma_origem, dupla_grupo, dupla_etapa, dupla_direta,
       mesmo_arquivo_anterior, palavras, quantidade_arquivos, unidade, quantidade_manual, preco_sugerido,
-      minimo_padrao, unidade_video, videos_duracao_seg, formatacao, formatacao_preco_unitario, formatacao_todos_arquivos,
+      minimo_padrao, minimo_padrao_preco, unidade_video, videos_duracao_seg, formatacao, formatacao_preco_unitario, formatacao_todos_arquivos,
       formatacao_qtd_arquivos, formatacao_conferida, paginas, imagens, paginas_parciais, entrega,
       sem_taxa_arquivo, legenda, legendagem, legenda_antes, minutos_legenda
     )
     select x.id, x.opcao_id, v_moeda, x.ordem, x.servico, nullif(x.idioma_origem, ''), x.dupla_grupo,
            x.dupla_etapa, coalesce(x.dupla_direta, false), coalesce(x.mesmo_arquivo_anterior, false), x.palavras,
            x.quantidade_arquivos, coalesce(x.unidade, 'palavra'), x.quantidade_manual, x.preco_sugerido,
-           x.minimo_padrao,
+           x.minimo_padrao, x.minimo_padrao_preco,
            coalesce(x.unidade_video, 'lauda'), coalesce(x.videos_duracao_seg, '{}'), x.formatacao,
            x.formatacao_preco_unitario, coalesce(x.formatacao_todos_arquivos, true), x.formatacao_qtd_arquivos,
            coalesce(x.formatacao_conferida, false), x.paginas, x.imagens, coalesce(x.paginas_parciais, false),
@@ -388,7 +392,7 @@ begin
       mesmo_arquivo_anterior = excluded.mesmo_arquivo_anterior, palavras = excluded.palavras,
       quantidade_arquivos = excluded.quantidade_arquivos, unidade = excluded.unidade,
       quantidade_manual = excluded.quantidade_manual, preco_sugerido = excluded.preco_sugerido,
-      minimo_padrao = excluded.minimo_padrao,
+      minimo_padrao = excluded.minimo_padrao, minimo_padrao_preco = excluded.minimo_padrao_preco,
       unidade_video = excluded.unidade_video, videos_duracao_seg = excluded.videos_duracao_seg,
       formatacao = excluded.formatacao, formatacao_preco_unitario = excluded.formatacao_preco_unitario,
       formatacao_todos_arquivos = excluded.formatacao_todos_arquivos,
@@ -401,7 +405,7 @@ begin
     where public.orcamento_do_item(t.id) = v_id
       and (t.opcao_id, t.moeda, t.ordem, t.servico, t.idioma_origem, t.dupla_grupo, t.dupla_etapa,
            t.dupla_direta, t.mesmo_arquivo_anterior, t.palavras, t.quantidade_arquivos, t.unidade,
-           t.quantidade_manual, t.preco_sugerido, t.minimo_padrao, t.unidade_video, t.videos_duracao_seg, t.formatacao,
+           t.quantidade_manual, t.preco_sugerido, t.minimo_padrao, t.minimo_padrao_preco, t.unidade_video, t.videos_duracao_seg, t.formatacao,
            t.formatacao_preco_unitario, t.formatacao_todos_arquivos, t.formatacao_qtd_arquivos,
            t.formatacao_conferida, t.paginas, t.imagens, t.paginas_parciais, t.entrega, t.sem_taxa_arquivo,
            t.legenda, t.legendagem, t.legenda_antes, t.minutos_legenda)
@@ -409,7 +413,7 @@ begin
           (excluded.opcao_id, excluded.moeda, excluded.ordem, excluded.servico, excluded.idioma_origem,
            excluded.dupla_grupo, excluded.dupla_etapa, excluded.dupla_direta, excluded.mesmo_arquivo_anterior,
            excluded.palavras, excluded.quantidade_arquivos, excluded.unidade, excluded.quantidade_manual,
-           excluded.preco_sugerido, excluded.minimo_padrao, excluded.unidade_video, excluded.videos_duracao_seg, excluded.formatacao,
+           excluded.preco_sugerido, excluded.minimo_padrao, excluded.minimo_padrao_preco, excluded.unidade_video, excluded.videos_duracao_seg, excluded.formatacao,
            excluded.formatacao_preco_unitario, excluded.formatacao_todos_arquivos,
            excluded.formatacao_qtd_arquivos, excluded.formatacao_conferida, excluded.paginas, excluded.imagens,
            excluded.paginas_parciais, excluded.entrega, excluded.sem_taxa_arquivo, excluded.legenda,

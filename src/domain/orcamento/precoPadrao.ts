@@ -154,15 +154,16 @@ export function minimoDoPadraoSugerido(
 
 /**
  * O mínimo do padrão vale para o item? Só enquanto o item tem o mínimo guardado e algum destino ainda está com o preço
- * que a tabela sugeriu (o consultor que digita outro preço tira o mínimo). Devolve o mínimo em centavos ou nulo.
+ * que a tabela sugeriu para o destino que trouxe o mínimo (`precoDoMinimo`); quem digita outro preço tira o mínimo.
+ * Devolve o mínimo em centavos ou nulo.
  */
 export function minimoDoPadraoVigente(
   minimoGuardado: Centavos | null,
-  precoSugerido: Dezmilesimos | null,
+  precoDoMinimo: Dezmilesimos | null,
   precosDosDestinos: readonly (Dezmilesimos | null)[],
 ): Centavos | null {
-  if (minimoGuardado === null || precoSugerido === null) return null
-  return precosDosDestinos.some((p) => p === precoSugerido) ? minimoGuardado : null
+  if (minimoGuardado === null || precoDoMinimo === null) return null
+  return precosDosDestinos.some((p) => p === precoDoMinimo) ? minimoGuardado : null
 }
 
 // ---------------------------------------------------------------------------

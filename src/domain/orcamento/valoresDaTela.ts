@@ -735,9 +735,9 @@ export function ajustesDoTotal(
   const doPadrao = bloco?.minimoDoPadrao === true
   const valorDoMinimo = doPadrao ? (bloco?.minimo ?? null) : minimoValor
   if (bloco?.minimoAplicavel && valorDoMinimo !== null) {
-    const origem = doPadrao ? 'dos preços padrão para este serviço' : 'deste cliente'
+    const origem = doPadrao ? 'deste serviço (tabela de preços padrão)' : 'de cobrança deste cliente'
     minimo = {
-      frase: `Valor mínimo de cobrança ${origem}: ${dinheiro(valorDoMinimo, moeda)} · os serviços somam ${dinheiro(bloco.brutoSemMinimo, moeda)}, então o orçamento sai pelo mínimo.`,
+      frase: `Valor mínimo ${origem}: ${dinheiro(valorDoMinimo, moeda)} · os serviços somam ${dinheiro(bloco.brutoSemMinimo, moeda)}, então o orçamento sai pelo mínimo.`,
       mostrarCaixa: true,
       dispensado: orc.dispensaMinimo,
     }

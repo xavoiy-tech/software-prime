@@ -545,8 +545,8 @@ describe('ajustes e total', () => {
         [
           {
             ...comPreco(bloco('juramentada', 'fr', 'pt', { unidade: 'palavra' }), 800),
-            precoSugerido: 800,
             minimoPadrao: 18_000,
+            minimoPadraoPreco: 800,
           },
         ],
         extra,
@@ -556,7 +556,7 @@ describe('ajustes e total', () => {
     // O formatador usa espaço sem quebra entre o R$ e o número.
     const semNbsp = (s: string | undefined) => s?.replace(/\s/g, ' ')
     expect(semNbsp(a.minimo?.frase)).toBe(
-      'Valor mínimo de cobrança dos preços padrão para este serviço: R$ 180,00 · os serviços somam R$ 80,00, então o orçamento sai pelo mínimo.',
+      'Valor mínimo deste serviço (tabela de preços padrão): R$ 180,00 · os serviços somam R$ 80,00, então o orçamento sai pelo mínimo.',
     )
     expect(a.minimo).toMatchObject({ mostrarCaixa: true, dispensado: false })
     expect(ajustes(doPadrao({ dispensaMinimo: true })).minimo?.dispensado).toBe(true)

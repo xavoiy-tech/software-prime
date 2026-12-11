@@ -132,7 +132,12 @@ describe('cálculo do orçamento na tela', () => {
     // 1.000 palavras × R$ 0,08 = R$ 80,00; o item guarda a sugestão (R$ 0,08) e o mínimo de R$ 180,00 da tabela.
     const frances = (preco: number, extra: Partial<ItemGravavel> = {}) =>
       comPreco(
-        bloco('juramentada', 'fr', 'pt', { unidade: 'palavra', precoSugerido: 800, minimoPadrao: 18_000, ...extra }),
+        bloco('juramentada', 'fr', 'pt', {
+          unidade: 'palavra',
+          minimoPadrao: 18_000,
+          minimoPadraoPreco: 800,
+          ...extra,
+        }),
         preco,
       )
     it('com o preço da tabela, o total sobe para o mínimo', () => {

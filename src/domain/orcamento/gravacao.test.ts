@@ -108,6 +108,7 @@ const simples = (): OrcamentoGravavel =>
         quantidadeArquivos: 1,
         precoSugerido: 850,
         minimoPadrao: 18000,
+        minimoPadraoPreco: 850,
         arquivos: [
           {
             id: 'a-1',
@@ -396,6 +397,7 @@ describe('dinheiro exato no envio', () => {
   it('mínimo da tabela padrão 180,00 → "180.00" → 18000 centavos; nulo continua nulo (T-123)', () => {
     const dados = paraEnvio(simples(), [], gerador())
     expect(dados.opcoes[0].itens[0].minimo_padrao).toBe('180.00')
+    expect(dados.opcoes[0].itens[0].minimo_padrao_preco).toBe('0.0850')
     expect(deLinhas(linhasDoEnvio(dados, GRAVADO)).itens[0].minimoPadrao).toBe(18000)
     expect(deLinhas(linhasDoEnvio(paraEnvio(valorZero(), [], gerador()), GRAVADO)).itens[0].minimoPadrao).toBeNull()
   })

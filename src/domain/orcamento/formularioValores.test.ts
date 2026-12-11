@@ -946,8 +946,45 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
     const e = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, 'pj')
     expect(preco(e)).toBe(400000)
     expect(e.orc.itens[0].minimoPadrao).toBe(18000)
+    expect(e.orc.itens[0].minimoPadraoPreco).toBe(400000)
     // Sem mínimo na linha (juramentada de inglês): nada guardado.
     expect(aplicar(estado([bloco('juramentada', 'en', 'pt')]), semTabela, 'pj').orc.itens[0].minimoPadrao).toBeNull()
+  })
+
+  it('juramentada com dois destinos, francês em segundo: o item guarda o mínimo do francês', () => {
+    const base = bloco('juramentada', 'pt', 'en')
+    const item: ItemGravavel = {
+      ...base,
+      destinos: [base.destinos[0], { ...base.destinos[0], id: 'd2', idioma: 'fr' }],
+    }
+    const e = aplicar(estado([item]), semTabela, 'pj')
+    // PT>EN não tem linha de juramentada nesta tabela de teste; o francês vem da linha PT>FR.
+    expect(e.orc.itens[0].minimoPadrao).toBeNull()
+    const completa = [
+      ...tabelaPadrao,
+      padrao('juramentada', 'pt', 'en', 'pj', 340000),
+      padrao('juramentada', 'pt', 'fr', 'pj', 400000, 18000),
+    ]
+    const r = aplicarPrecosDoCliente(estado([item]), {
+      cliente: semTabela,
+      catalogo,
+      padrao: completa,
+      tipoCliente: 'pj',
+    }).estado
+    expect([preco(r, 0, 0), preco(r, 0, 1)]).toEqual([340000, 400000])
+    expect(r.orc.itens[0].minimoPadrao).toBe(18000)
+    expect(r.orc.itens[0].minimoPadraoPreco).toBe(400000)
+    // O consultor digita outro preço no francês: o mínimo sai na próxima conferência.
+    const digitado = mudarPrecoDoDestino(r, 0, 1, 'preco', 450000).estado
+    const depois = aplicarPrecosDoCliente(digitado, {
+      cliente: semTabela,
+      catalogo,
+      padrao: completa,
+      tipoCliente: 'pj',
+      anterior: { estado: r, cliente: semTabela, padrao: completa, tipoCliente: 'pj' },
+    }).estado
+    expect(depois.orc.itens[0].minimoPadrao).toBeNull()
+    expect(preco(depois, 0, 1)).toBe(450000)
   })
 
   it('o mínimo some quando o preço vem do cliente e quando o cliente troca (preço intocado)', () => {
