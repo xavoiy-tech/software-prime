@@ -4,7 +4,7 @@
  * pzAplica l. 1562, pzAlt/pzAltGo l. 1790-1793, pzAutP l. 1794-1796, pzCliDe l. 485.
  *
  * Funções puras, sem banco e sem tela. As datas novas são calculadas aqui e o banco só as confere (PR B). Datas
- * "AAAA-MM-DD"; o calendário (feriados nacionais e extras) vem por parâmetro. Nenhum valor em dinheiro entra nem sai.
+ * "AAAA-MM-DD"; o calendário (feriados nacionais, da Prime e extras) vem por parâmetro. Nenhum valor em dinheiro entra nem sai.
  *
  * Regras (spec gestao/tarefas/T-74.md):
  * - R1: só o comercial altera o prazo ao cliente; a coordenação solicita (um pedido por job).
@@ -217,7 +217,7 @@ export function diasDaProrrogacaoValidos(dias: number | null): dias is number {
 }
 
 /**
- * O que muda ao prorrogar: os dois prazos andam o mesmo N de dias úteis (sábado, domingo, feriados nacionais e extras
+ * O que muda ao prorrogar: os dois prazos andam o mesmo N de dias úteis (sábado, domingo, feriados nacionais, da Prime e extras
  * não contam). A hora não entra na conta. As etapas não andam. Datas fora do calendário (dado antigo em fim de semana)
  * andam pelo mesmo critério de `somarDiasUteis`.
  */

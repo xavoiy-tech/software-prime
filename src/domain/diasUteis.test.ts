@@ -8,6 +8,7 @@ import {
   diasCorridosEntre,
   diasUteisEntre,
   ehDiaUtil,
+  feriadosDaPrime,
   feriadosNacionais,
   feriadosNoPeriodo,
   hoje,
@@ -89,7 +90,7 @@ describe('pascoa e Sexta-feira Santa', () => {
 })
 
 describe('feriadosNacionais', () => {
-  it('gera exatamente 10 feriados por ano, com os nomes do protótipo', () => {
+  it('gera exatamente 10 feriados nacionais por ano, com os nomes do protótipo', () => {
     for (let ano = 2024; ano <= 2030; ano++) expect(feriadosNacionais(ano).size).toBe(10)
     expect(feriadosNacionais(2026)).toEqual(
       new Map([
@@ -107,10 +108,85 @@ describe('feriadosNacionais', () => {
     )
   })
 
-  it('não inclui Carnaval nem Corpus Christi (como o protótipo)', () => {
-    expect(ehDiaUtil('2026-02-16', cal)).toBe(true)
-    expect(ehDiaUtil('2026-02-17', cal)).toBe(true)
-    expect(ehDiaUtil('2026-06-04', cal)).toBe(true)
+  it('Carnaval e Corpus Christi ficam em feriadosDaPrime, não nos nacionais', () => {
+    for (const d of ['2026-02-16', '2026-02-17', '2026-06-04', '2026-01-25', '2026-07-09']) {
+      expect(feriadosNacionais(2026).has(d)).toBe(false)
+    }
+  })
+})
+
+describe('feriadosDaPrime (T-154)', () => {
+  it.each([
+    [2026, '2026-04-05', ['2026-01-25', '2026-02-16', '2026-02-17', '2026-06-04', '2026-07-09']],
+    [2027, '2027-03-28', ['2027-01-25', '2027-02-08', '2027-02-09', '2027-05-27', '2027-07-09']],
+    [2028, '2028-04-16', ['2028-01-25', '2028-02-28', '2028-02-29', '2028-06-15', '2028-07-09']],
+  ])('em %i (Páscoa %s) são %j', (ano, pascoaIso, datas) => {
+    expect(pascoa(ano)).toBe(pascoaIso)
+    expect([...feriadosDaPrime(ano).keys()].sort()).toEqual(datas)
+  })
+
+  it('tem os nomes próprios', () => {
+    expect(feriadosDaPrime(2027)).toEqual(
+      new Map([
+        ['2027-01-25', 'Aniversário da cidade de São Paulo'],
+        ['2027-07-09', 'Revolução de 1932'],
+        ['2027-02-08', 'Carnaval'],
+        ['2027-02-09', 'Carnaval'],
+        ['2027-05-27', 'Corpus Christi'],
+      ]),
+    )
+  })
+
+  it('criarCalendario sem extras já devolve os cinco', () => {
+    expect(cal.nomeDoFeriado('2027-01-25')).toBe('Aniversário da cidade de São Paulo')
+    expect(cal.nomeDoFeriado('2027-02-08')).toBe('Carnaval')
+    expect(cal.nomeDoFeriado('2027-02-09')).toBe('Carnaval')
+    expect(cal.nomeDoFeriado('2027-05-27')).toBe('Corpus Christi')
+    expect(cal.nomeDoFeriado('2027-07-09')).toBe('Revolução de 1932')
+  })
+
+  it('Carnaval e Corpus Christi não são úteis; Quarta-feira de Cinzas e a sexta seguinte são', () => {
+    expect(ehDiaUtil('2027-02-08', cal)).toBe(false)
+    expect(ehDiaUtil('2027-02-09', cal)).toBe(false)
+    expect(ehDiaUtil('2027-02-10', cal)).toBe(true)
+    expect(ehDiaUtil('2027-05-27', cal)).toBe(false)
+    expect(ehDiaUtil('2027-05-28', cal)).toBe(true)
+  })
+
+  it('exemplo da Fernanda: sexta 05/02/2027 + 1 dia útil cai na quarta 10/02/2027', () => {
+    expect(somarDiasUteis('2027-02-05', 1, cal)).toBe('2027-02-10')
+    expect(somarDiasUteis('2027-02-05', 2, cal)).toBe('2027-02-11')
+  })
+
+  it('25/01 e 09/07 não contam em dia de semana; em fim de semana não contam duas vezes', () => {
+    expect(somarDiasUteis('2027-01-22', 1, cal)).toBe('2027-01-26')
+    expect(somarDiasUteis('2027-07-08', 1, cal)).toBe('2027-07-12')
+    expect(diasUteisEntre('2028-07-07', '2028-07-10', cal)).toBe(1)
+    expect(feriadosNoPeriodo('2028-07-07', '2028-07-10', cal)).toEqual([])
+    expect(diasUteisEntre('2026-01-23', '2026-01-26', cal)).toBe(1)
+    expect(feriadosNoPeriodo('2026-01-23', '2026-01-26', cal)).toEqual([])
+    expect(feriadosNoPeriodo('2027-01-22', '2027-01-26', cal)).toEqual([
+      ['2027-01-25', 'Aniversário da cidade de São Paulo'],
+    ])
+  })
+
+  it('stand by atravessando o Carnaval de 2027 (05/02 a 11/02) tem 2 dias úteis', () => {
+    expect(diasUteisEntre('2027-02-05', '2027-02-11', cal)).toBe(2)
+  })
+
+  it('baseDeContagem numa terça de Carnaval é a quarta', () => {
+    expect(baseDeContagem('2027-02-09', cal)).toBe('2027-02-10')
+  })
+
+  it('extra na mesma data de um feriado da Prime mantém o nome da Prime; outro extra vale', () => {
+    const c = criarCalendario([
+      { data: '2027-01-25', nome: 'Outro nome' },
+      { data: '2027-02-09', nome: 'Ponte' },
+      { data: '2027-03-01', nome: 'Recesso' },
+    ])
+    expect(c.nomeDoFeriado('2027-01-25')).toBe('Aniversário da cidade de São Paulo')
+    expect(c.nomeDoFeriado('2027-02-09')).toBe('Carnaval')
+    expect(c.nomeDoFeriado('2027-03-01')).toBe('Recesso')
   })
 })
 
@@ -150,7 +226,7 @@ describe('somarDiasUteis', () => {
   })
 
   it('trata fevereiro bissexto e não bissexto', () => {
-    expect(somarDiasUteis('2028-02-28', 1, cal)).toBe('2028-02-29')
+    expect(somarDiasUteis('2024-02-28', 1, cal)).toBe('2024-02-29')
     expect(somarDiasUteis('2027-02-26', 1, cal)).toBe('2027-03-01')
   })
 

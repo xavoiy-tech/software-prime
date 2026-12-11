@@ -106,6 +106,12 @@ describe('vencimentoDaParcela (dias corridos, próximo dia útil; P-03)', () => 
   it('cai no Natal (sexta): vai para segunda 28/12', () => {
     expect(vencimentoDaParcela('2026-11-25', 30, entrega, cal)).toBe('2026-12-28')
   })
+  it('cai no Carnaval ou no Corpus Christi: passa ao próximo dia útil (T-154)', () => {
+    // 09/01 + 30 = segunda 08/02/2027 (Carnaval) → quarta 10/02
+    expect(vencimentoDaParcela('2027-01-09', 30, entrega, cal)).toBe('2027-02-10')
+    // 27/04 + 30 = quinta 27/05/2027 (Corpus Christi) → sexta 28/05
+    expect(vencimentoDaParcela('2027-04-27', 30, entrega, cal)).toBe('2027-05-28')
+  })
   it('"fora o mês": fim do mês da data-base + dias', () => {
     const foraOMes: RegraDoVencimento = { ...entrega, foraOMes: true }
     expect(vencimentoDaParcela('2026-11-10', 30, foraOMes, cal)).toBe('2026-12-30')

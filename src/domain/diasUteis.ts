@@ -1,7 +1,8 @@
 /**
  * Dias úteis e feriados (docs/04 "Prazo", docs/05 "Stand by", docs/12 §2 "Prazo").
  *
- * Dia útil = não é sábado, domingo, feriado nacional nem feriado extra cadastrado pela coordenação.
+ * Dia útil = não é sábado, domingo, feriado nacional, feriado do calendário da Prime (Carnaval, Corpus
+ * Christi, aniversário de São Paulo, Revolução de 1932; T-154) nem feriado extra cadastrado pela coordenação.
  * Datas são strings 'YYYY-MM-DD', sem fuso: toda a conta é feita em UTC puro para não sofrer
  * com horário de verão ou com o fuso do navegador. "Hoje" e instantes do banco viram data
  * no fuso America/Sao_Paulo.
@@ -148,12 +149,31 @@ const FERIADOS_FIXOS: ReadonlyArray<[string, string]> = [
   ['12-25', 'Natal'],
 ]
 
-/**
- * Feriados nacionais móveis. Hoje só a Sexta-feira Santa (Páscoa − 2), como no protótipo.
- * Carnaval e Corpus Christi não contam (pergunta aberta na T-13); se passarem a contar, é aqui.
- */
+/** Feriados nacionais móveis. Hoje só a Sexta-feira Santa (Páscoa − 2), como no protótipo. */
 export function feriadosMoveis(ano: number): Array<[DataISO, string]> {
   return [[somarDias(pascoa(ano), -2), 'Sexta-feira Santa']]
+}
+
+/** Feriados fixos do calendário da Prime (além dos nacionais): valem para todos os prazos (T-154). */
+const FERIADOS_FIXOS_PRIME: ReadonlyArray<[string, string]> = [
+  ['01-25', 'Aniversário da cidade de São Paulo'],
+  ['07-09', 'Revolução de 1932'],
+]
+
+/**
+ * Feriados do calendário da Prime que não são nacionais: aniversário de São Paulo (25/01),
+ * Revolução de 1932 (09/07), Carnaval (segunda e terça, Páscoa − 48 e − 47) e Corpus Christi
+ * (Páscoa + 60). A Quarta-feira de Cinzas segue como dia útil (T-154, pergunta aberta 1).
+ */
+export function feriadosDaPrime(ano: number): Map<DataISO, string> {
+  const mapa = new Map<DataISO, string>(
+    FERIADOS_FIXOS_PRIME.map(([md, nome]) => [`${String(ano).padStart(4, '0')}-${md}`, nome]),
+  )
+  const p = pascoa(ano)
+  mapa.set(somarDias(p, -48), 'Carnaval')
+  mapa.set(somarDias(p, -47), 'Carnaval')
+  mapa.set(somarDias(p, 60), 'Corpus Christi')
+  return mapa
 }
 
 /** Os 10 feriados nacionais do ano: 9 fixos + Sexta-feira Santa. */
@@ -166,8 +186,8 @@ export function feriadosNacionais(ano: number): Map<DataISO, string> {
 }
 
 /**
- * Calendário com os feriados nacionais (calculados por ano, com cache) e os extras ativos.
- * Se um extra coincidir com um nacional, prevalece o nome do nacional.
+ * Calendário com os feriados nacionais e os da Prime (calculados por ano, com cache) e os extras ativos.
+ * Se um extra coincidir com um feriado nacional ou da Prime, prevalece o nome deste; nacional vence Prime.
  */
 export function criarCalendario(extras: ReadonlyArray<FeriadoExtra> = []): Calendario {
   const mapaExtras = new Map<DataISO, string>()
@@ -177,12 +197,12 @@ export function criarCalendario(extras: ReadonlyArray<FeriadoExtra> = []): Calen
   return {
     nomeDoFeriado(data) {
       const [ano] = partes(data)
-      let nacionais = porAno.get(ano)
-      if (!nacionais) {
-        nacionais = feriadosNacionais(ano)
-        porAno.set(ano, nacionais)
+      let doAno = porAno.get(ano)
+      if (!doAno) {
+        doAno = new Map([...feriadosDaPrime(ano), ...feriadosNacionais(ano)])
+        porAno.set(ano, doAno)
       }
-      return nacionais.get(data) ?? mapaExtras.get(data)
+      return doAno.get(data) ?? mapaExtras.get(data)
     },
   }
 }
@@ -190,7 +210,7 @@ export function criarCalendario(extras: ReadonlyArray<FeriadoExtra> = []): Calen
 // ---------------------------------------------------------------------------
 // Dias úteis
 
-/** Falso em sábado, domingo e feriado (nacional ou extra). */
+/** Falso em sábado, domingo e feriado (nacional, da Prime ou extra). */
 export function ehDiaUtil(d: DataISO, cal: Calendario): boolean {
   return !ehFimDeSemana(d) && cal.nomeDoFeriado(d) === undefined
 }
