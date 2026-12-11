@@ -33,7 +33,7 @@ import {
   jobParaFila,
   type LinhaEtapa,
   type LinhaJob,
-  type LinhaParcial,
+  type LinhaParcialLida,
   type LinhaParte,
   type LinhaParteArquivo,
   type LinhaTipoEtapa,
@@ -79,7 +79,7 @@ export interface EntradaLeituraParaCustos {
   /** Itens do orçamento aprovado (arquivos, páginas e palavras), como a leitura de hoje os traz. */
   itens: readonly ItemDoJob[]
   /** `job_parciais` do job (estrutura do job: comercial e financeiro leem). */
-  parciais: readonly LinhaParcial[]
+  parciais: readonly LinhaParcialLida[]
   partes: readonly ParteExternaLida[]
   /** Destinos que têm alguma etapa viva (de qualquer executor). */
   destinosComEtapas: readonly string[]

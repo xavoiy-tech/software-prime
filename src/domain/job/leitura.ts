@@ -106,6 +106,14 @@ export interface LinhaParcial {
   pagina_ate: number
 }
 
+/**
+ * Parcial como a leitura do executor entrega (T-124 C): a de OUTRA pessoa vem sem `pagina_de` e `pagina_ate` (as chaves
+ * nem existem). Quem usa o intervalo (a linha da própria pessoa) tem as páginas; sem elas a parcial só serve para o
+ * número e o arquivo (quem é "a PC2 do Doc. 01"), nunca para contar página.
+ */
+export type LinhaParcialLida = Omit<LinhaParcial, 'pagina_de' | 'pagina_ate'> &
+  Partial<Pick<LinhaParcial, 'pagina_de' | 'pagina_ate'>>
+
 export interface LinhaTipoEtapa {
   codigo: string
   conta_como_tarefa: boolean
@@ -139,7 +147,7 @@ export interface EntradaLeituraJob {
   etapas: readonly LinhaEtapa[]
   partes: readonly LinhaParte[]
   parteArquivos: readonly LinhaParteArquivo[]
-  parciais: readonly LinhaParcial[]
+  parciais: readonly LinhaParcialLida[]
   tiposEtapa: readonly LinhaTipoEtapa[]
   itens: readonly ItemDoJob[]
   /** pessoas.tipo de cada executor que aparece nas partes. */
@@ -207,22 +215,26 @@ function parciaisEmUso(e: EntradaLeituraLida): Set<string> {
 }
 
 function parciaisDoItem(e: EntradaLeituraLida, itemId: string, emUso: ReadonlySet<string>): ParcialDoItem[] {
-  return e.parciais
-    .filter((p) => p.job_id === e.job.id && p.item_id === itemId && p.arquivo_id !== null && emUso.has(p.id))
-    .map((p) => ({
-      numero: p.numero,
-      arquivoId: p.arquivo_id as string,
-      paginaDe: p.pagina_de,
-      paginaAte: p.pagina_ate,
-    }))
-    .sort((a, b) => a.numero - b.numero || a.paginaDe - b.paginaDe)
+  return (
+    e.parciais
+      .filter((p) => p.job_id === e.job.id && p.item_id === itemId && p.arquivo_id !== null && emUso.has(p.id))
+      // Parcial de outra pessoa (T-124 C): sem páginas não entra na conta de páginas nem na ordenação.
+      .filter(temPaginas)
+      .map((p) => ({
+        numero: p.numero,
+        arquivoId: p.arquivo_id as string,
+        paginaDe: p.pagina_de,
+        paginaAte: p.pagina_ate,
+      }))
+      .sort((a, b) => a.numero - b.numero || a.paginaDe - b.paginaDe)
+  )
 }
 
 /** Arquivos da parte na ordem do item; parte de parcial sem arquivos gravados usa o arquivo da parcial. */
 function arquivoIdsDaParte(
   e: EntradaLeituraLida,
   parte: LinhaParteLida,
-  parcial: LinhaParcial | undefined,
+  parcial: LinhaParcialLida | undefined,
   ordem: ReadonlyMap<string, number>,
 ): string[] {
   const ids = e.parteArquivos
@@ -241,8 +253,12 @@ interface ParteLida {
   parcial: IntervaloDaParcial | null
 }
 
-function intervaloDa(parcial: LinhaParcial | undefined): IntervaloDaParcial | null {
-  if (!parcial?.arquivo_id) return null
+function temPaginas(p: LinhaParcialLida): p is LinhaParcial {
+  return typeof p.pagina_de === 'number' && typeof p.pagina_ate === 'number'
+}
+
+function intervaloDa(parcial: LinhaParcialLida | undefined): IntervaloDaParcial | null {
+  if (!parcial?.arquivo_id || !temPaginas(parcial)) return null
   return { arquivoId: parcial.arquivo_id, paginaDe: parcial.pagina_de, paginaAte: parcial.pagina_ate }
 }
 

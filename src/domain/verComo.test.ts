@@ -34,9 +34,10 @@ describe('pedidos permitidos no Ver como', () => {
   })
 
   it('funções do banco: só as de leitura passam', () => {
-    expect(pode('POST', '/rest/v1/rpc/minhas_tarefas')).toBe(true)
+    expect(pode('POST', '/rest/v1/rpc/fila_do_executor')).toBe(true)
     expect(pode('POST', '/rest/v1/rpc/meus_avisos')).toBe(true)
-    expect(pode('POST', '/rest/v1/rpc/meu_historico')).toBe(true)
+    expect(pode('POST', '/rest/v1/rpc/historico_do_executor')).toBe(true)
+    expect(pode('POST', '/rest/v1/rpc/job_do_executor')).toBe(true)
     expect(pode('POST', '/rest/v1/rpc/orcamento_tem_job')).toBe(true)
     expect(pode('POST', '/rest/v1/rpc/salvar_cliente')).toBe(false)
     expect(pode('POST', '/rest/v1/rpc/funcao_nova_desconhecida')).toBe(false)
@@ -99,13 +100,13 @@ describe('pedidos permitidos no Ver como', () => {
   it('método em minúsculas', () => {
     expect(pode('get', '/rest/v1/clientes')).toBe(true)
     expect(pode('patch', '/rest/v1/clientes?id=eq.x')).toBe(false)
-    expect(pode('post', '/rest/v1/rpc/minhas_tarefas')).toBe(true)
+    expect(pode('post', '/rest/v1/rpc/fila_do_executor')).toBe(true)
   })
 
   it('outro endereço: leitura passa, gravação não', () => {
     expect(pode('GET', 'https://outro.exemplo/x')).toBe(true)
     expect(pode('POST', 'https://outro.exemplo/auth/v1/logout')).toBe(false)
-    expect(pode('POST', 'https://outro.exemplo/rest/v1/rpc/minhas_tarefas')).toBe(false)
+    expect(pode('POST', 'https://outro.exemplo/rest/v1/rpc/fila_do_executor')).toBe(false)
   })
 
   it('URL que não abre: gravação bloqueada', () => {

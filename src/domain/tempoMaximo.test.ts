@@ -122,7 +122,7 @@ describe('quando reler as telas depois de um tempo esgotado', () => {
   it('leitura não conta, nem a função do sino', () => {
     expect(ehGravacao(pedido('GET', '/rest/v1/clientes?select=id'))).toBe(false)
     expect(ehGravacao(pedido('POST', '/rest/v1/rpc/meus_avisos'))).toBe(false)
-    expect(ehGravacao(pedido('POST', '/rest/v1/rpc/minhas_tarefas'))).toBe(false)
+    expect(ehGravacao(pedido('POST', '/rest/v1/rpc/fila_do_executor'))).toBe(false)
     expect(ehGravacao(pedido('POST', '/storage/v1/object/sign/notas/b.pdf'))).toBe(false)
   })
 

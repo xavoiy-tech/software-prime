@@ -46,7 +46,7 @@ describe('fetch protegido do Ver como', () => {
     const { real, ouvinte, cancelar, protegido } = montar()
     ligarVerComo()
     await protegido(`${BASE}/rest/v1/clientes?select=id`)
-    await protegido(`${BASE}/rest/v1/rpc/minhas_tarefas`, { method: 'POST' })
+    await protegido(`${BASE}/rest/v1/rpc/fila_do_executor`, { method: 'POST' })
     await protegido(`${BASE}/auth/v1/token?grant_type=refresh_token`, { method: 'POST' })
     await protegido(`${BASE}/auth/v1/logout`, { method: 'POST' })
     expect(real).toHaveBeenCalledTimes(4)

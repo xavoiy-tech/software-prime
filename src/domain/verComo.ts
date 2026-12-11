@@ -8,9 +8,10 @@ import type { Perfil, TipoPessoa } from './equipe'
 /** Funções do banco que só leem: passam no modo. */
 export const FUNCOES_DE_LEITURA = [
   'destinos_com_etapas_dos_jobs',
+  'fila_do_executor',
+  'historico_do_executor',
+  'job_do_executor',
   'meus_avisos',
-  'meu_historico',
-  'minhas_tarefas',
   'orcamento_tem_job',
   'partes_externas_dos_jobs',
 ] as const
