@@ -10,6 +10,7 @@ import {
   linhaDaLista,
   ordenarPorNumero,
   totalDaLinha,
+  valoresComJob,
   valoresDaLista,
   valoresParaStatus,
 } from './lista'
@@ -221,6 +222,22 @@ describe('valores', () => {
     expect(valoresDaLista(dois, false, false, 30000, [35000])).toEqual([{ opcao: null, valor: 30000 }])
     expect(valoresDaLista(dois, false, true, 30000, [35000])).toEqual([{ opcao: null, valor: 35000 }])
     expect(valoresDaLista(dois, false, false, null, [])).toEqual([{ opcao: null, valor: null }])
+  })
+
+  it('aprovado mostra o valor do job, não o total gravado do pedido depois de tirar um arquivo (T-162)', () => {
+    const o = { ...pronto(), temJob: true, enviadoEm: '2026-12-01' }
+    // O pedido já caiu para R$ 60,00 (arquivo tirado); o job continua R$ 100,00 até o "Cliente aprovou".
+    const l = linhaDaLista(entrada(o, { totaisPorOpcao: [6000], job: { ...jobAberto, valor: 10000 } }), ctx)
+    expect(l?.valores).toEqual([{ opcao: null, valor: 10000 }])
+    const leituraAntiga = linhaDaLista(entrada(o, { totaisPorOpcao: [6000], job: jobAberto }), ctx)
+    expect(leituraAntiga?.valores).toEqual([{ opcao: null, valor: 6000 }])
+  })
+
+  it('aprovado com opções: só o valor do job, com o número da opção dele', () => {
+    const porOpcao = valoresDaLista(dois, true, false, null, [10000, 25000])
+    expect(valoresComJob(porOpcao, { valor: 27000, opcaoNumero: 2 })).toEqual([{ opcao: 2, valor: 27000 }])
+    expect(valoresComJob(porOpcao, null)).toEqual(porOpcao)
+    expect(valoresComJob(porOpcao, { valor: 0, opcaoNumero: 1 })).toEqual([{ opcao: 1, valor: 0 }])
   })
 
   it('para o status, opção sem valor puxa o total para zero', () => {

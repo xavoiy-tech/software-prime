@@ -45,6 +45,14 @@ export interface JobDoOrcamentoNaLista {
   /** Início do stand by aberto; nulo = o job não está parado. */
   standByDesde: DataISO | null
   motivoStandBy: string | null
+  /**
+   * Valor do job (`jobs.orcamento_aprovado ->> 'valor'`, T-162 M8): o orçamento aprovado mostra este, e não o total
+   * gravado do pedido, que cai na hora ao tirar um arquivo e só vale para o job depois do "Cliente aprovou".
+   * Ausente ou nulo = leitura que ainda não traz a cópia (mostra o total gravado, como antes).
+   */
+  valor?: Centavos | null
+  /** Número da opção do job (`orcamento_aprovado ->> 'opcao_numero'`) quando o pedido tinha opções. */
+  opcaoNumero?: number | null
 }
 
 /** Um orçamento como a lista precisa dele (a tela monta a partir das consultas). */
@@ -147,6 +155,19 @@ export function valoresDaLista(
   }
   const digitado = podeDigitarTotal(comOpcoes, itens, valorPorArquivo) ? totalManual : null
   return [{ opcao: null, valor: digitado ?? totaisPorOpcao[0] ?? null }]
+}
+
+/**
+ * O que a linha do orçamento aprovado mostra no valor: o valor do job (a cópia congelada), quando a leitura o traz;
+ * com opções, só o da opção do job. Sem job ou sem o valor, os valores do pedido (`valoresDaLista`).
+ */
+export function valoresComJob(
+  valores: readonly ValorDaLista[],
+  job: Pick<JobDoOrcamentoNaLista, 'valor' | 'opcaoNumero'> | null,
+): ValorDaLista[] {
+  if (job?.valor === undefined || job.valor === null) return [...valores]
+  const comOpcoes = valores.some((v) => v.opcao !== null)
+  return [{ opcao: comOpcoes ? (job.opcaoNumero ?? null) : null, valor: job.valor }]
 }
 
 /** Total do orçamento para os indicadores do dia: com opções, o menor das opções; opção sem valor conta zero. */
@@ -269,7 +290,7 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
     recebidoEm: e.recebidoEm,
     entrega: e.entrega,
     moeda: e.moeda,
-    valores,
+    valores: valoresComJob(valores, job),
     status,
     statusNaLista: aprovado ? statusDoJobNaLista(job) : status,
     aba: liberado ? 'liberados' : aba,

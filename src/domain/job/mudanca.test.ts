@@ -1,0 +1,1329 @@
+import { describe, expect, it } from 'vitest'
+import { catalogoDeTeste } from '@/testes/orcamento'
+import { itemComLinhas } from '@/testes/subtotal'
+import { baseDeContagem, criarCalendario, somarDiasUteis } from '../diasUteis'
+import type { Moeda } from '../dinheiro'
+import type { IdiomaParaEtapas, TipoEtapaParaGeracao } from '../etapas'
+import { formatarDinheiro } from '../formato'
+import {
+  type ArquivoGravavel,
+  type CotacaoGravavel,
+  type DestinoGravavel,
+  type ItemGravavel,
+  novoItemGravavel,
+  novoOrcamento,
+  type OrcamentoGravavel,
+} from '../orcamento/gravacao'
+import { type ParametrosDoTotal, totalDoOrcamento } from '../orcamento/opcoes'
+import { MSG_JOB_DESFEITO_NO_CANCELAMENTO, MSG_JOB_JA_CANCELADO, MSG_JOB_JA_LIBERADO } from './cancelamento'
+import {
+  type Alvo,
+  classificarRetirada,
+  conferirMudanca,
+  diferencaDoPedido,
+  type EntradaDaEstrutura,
+  type EntradaDasEtapasDaMudanca,
+  type EstruturaDoJob,
+  type EtapaParaMudanca,
+  encaixarArquivosNovos,
+  estruturaDoJob,
+  etapasDaMudanca,
+  fatosFinanceirosDoJob,
+  itensQueUsamOsArquivos,
+  MSG_FALTA_COTACAO,
+  MSG_LIBERAR_COM_MUDANCA,
+  MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO,
+  MSG_OPCOES_SERVICO_A_MAIS,
+  MSG_PARCELAS_PASSAM,
+  MSG_PERFIL_DA_MUDANCA,
+  MSG_PROPOSTA_SEM_MUDANCA,
+  MSG_PROPOSTA_TIRA,
+  MSG_RETIRADA,
+  MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
+  type MudancaParaSituacao,
+  mudancaDeValorPermitida,
+  ondeEntraOArquivoNovo,
+  type ParteParaMudanca,
+  PERFIS_DA_MUDANCA,
+  PERFIS_DA_RETIRADA_COMECADA,
+  parcelasDepoisDaMudanca,
+  podeMudarOPedido,
+  podeRetirar,
+  recusaDaLiberacaoPorMudanca,
+  recusaDoEstadoNaMudanca,
+  retiradaDoPedido,
+  servicoNovoDoArquivo,
+  situacaoDaMudanca,
+  situacaoDepoisDeDescartar,
+  TEXTO_DO_AVISO_ETAPAS_NOVAS,
+  TEXTO_DO_AVISO_SERVICO_RETIRADO,
+  TEXTO_DO_AVISO_VALOR_MUDOU,
+  TEXTO_DO_AVISO_VALOR_MUDOU_COM_ETAPAS,
+  textoDaSituacao,
+  textoDoAvisoDaMudanca,
+  valorNovoDoJob,
+} from './mudanca'
+
+// ---------------------------------------------------------------------------
+// Montagem
+
+const cal = criarCalendario()
+const catalogo = catalogoDeTeste()
+const SEGUNDA = '2026-11-30'
+
+const idiomas: IdiomaParaEtapas[] = ['pt', 'en', 'es', 'fr', 'it', 'de', 'ja', 'zh'].map((codigo) => ({
+  codigo,
+  raroJuramentada: ['de', 'zh', 'ja'].includes(codigo),
+  alfabetoLatino: !['zh', 'ja'].includes(codigo),
+}))
+const PREP = ['TRN', 'PR JUR', 'PR SIM', 'DGR', 'MM']
+const tiposEtapa: TipoEtapaParaGeracao[] = [
+  ...PREP,
+  ...['TRD', 'REV', 'REV ORG', 'EDT', 'CONF EDT', 'LEG', 'FIN', 'CERT', 'ASS', 'RF', 'APOST', 'CDT'],
+].map((codigo) => ({ codigo, preparacao: PREP.includes(codigo) }))
+
+const arq = (id: string, palavras: number | null = null, nome = `${id}.pdf`): ArquivoGravavel => ({
+  id,
+  nome,
+  paginas: null,
+  imagens: null,
+  digitalizado: null,
+  palavrasWord: null,
+  duracaoSegundos: null,
+  selecaoPaginas: '',
+  palavras,
+})
+const cot = (p: Partial<CotacaoGravavel> = {}): CotacaoGravavel => ({
+  fornecedorId: 'f1',
+  fornecedorValor: 30_000,
+  fornecedorMoeda: 'BRL',
+  fornecedorPrazoDu: 5,
+  acrescimoPct: null,
+  valorClienteManual: null,
+  estimada: false,
+  interpretes: [],
+  ...p,
+})
+const dest = (id: string, idioma: string | null, cotacao: CotacaoGravavel | null = null): DestinoGravavel => ({
+  id,
+  idioma,
+  preco: 1000,
+  precoVideo: null,
+  precoLegendaMinuto: null,
+  cotacao,
+})
+const bloco = (id: string, servico: ItemGravavel['servico'], p: Partial<ItemGravavel> = {}): ItemGravavel => ({
+  ...novoItemGravavel(id, servico, `${id}-d`),
+  idiomaOrigem: 'en',
+  ...p,
+})
+/** Simples inglês → espanhol, com dois arquivos. */
+const simples = (id: string, p: Partial<ItemGravavel> = {}) =>
+  bloco(id, 'simples', { destinos: [dest(`${id}-es`, 'es')], arquivos: [arq(`${id}-a1`), arq(`${id}-a2`)], ...p })
+
+const pedido = (itens: ItemGravavel[], p: Partial<OrcamentoGravavel> = {}): OrcamentoGravavel => ({
+  ...novoOrcamento(),
+  id: 'orc1',
+  numero: 34395,
+  atualizadoEm: '2026-12-01T10:00:00Z',
+  idsDasOpcoes: ['op1'],
+  itens,
+  ...p,
+})
+
+const parte = (p: Partial<ParteParaMudanca> = {}): ParteParaMudanca => ({
+  arquivoIds: [],
+  iniciada: false,
+  concluida: false,
+  comRegistro: false,
+  custoPago: false,
+  ...p,
+})
+const etapa = (
+  itemId: string,
+  destinoId: string | null,
+  p: Partial<EtapaParaMudanca> = {},
+  partes: ParteParaMudanca[] = [parte()],
+): EtapaParaMudanca => ({
+  itemId,
+  destinoId,
+  cadeia: 1,
+  removida: false,
+  desfeita: false,
+  correcao: false,
+  rodada: 1,
+  partes,
+  ...p,
+})
+const estrutura = (
+  orc: OrcamentoGravavel,
+  etapas: EtapaParaMudanca[],
+  p: Partial<EntradaDaEstrutura> = {},
+): EstruturaDoJob =>
+  estruturaDoJob({
+    pedido: orc,
+    itensDoJob: orc.itens.map((i) => i.id),
+    etapas,
+    tjsAtivos: [],
+    destinosComCusto: [],
+    notaEmVigor: false,
+    recebidoEmVigor: false,
+    ...p,
+  })
+/** As etapas de um serviço simples com um destino: TRD, REV e FIN, todas com uma parte. */
+const etapasDe = (item: ItemGravavel, cadeia = 1, parteDaTrd: ParteParaMudanca = parte()): EtapaParaMudanca[] => [
+  etapa(item.id, item.destinos[0].id, { cadeia }, [parteDaTrd]),
+  etapa(item.id, item.destinos[0].id, { cadeia }),
+  etapa(item.id, item.destinos[0].id, { cadeia }),
+]
+
+const SEM_NADA: ParametrosDoTotal = {
+  moeda: 'BRL',
+  urgencia: { ativa: false, pct: null },
+  minimo: null,
+  dispensarMinimo: false,
+  desconto: null,
+  bv: null,
+  totalManual: null,
+  comOpcoes: false,
+  valorPorArquivo: false,
+}
+/** Job sem nota nem recebimento: a retirada nunca é recusada pelo dinheiro. */
+const semNotaNemRecebimento = { valorDoJob: 0, semCobranca: false, notaEmVigor: false, recebidoEmVigor: false }
+/** Conta de teste: R$ 100,00 por arquivo de cada serviço (a conta real do formulário é injetada pela tela). */
+const cemReaisPorArquivo = (orc: OrcamentoGravavel) =>
+  totalDoOrcamento(
+    orc.itens.map((i) => itemComLinhas(i.servico, [['servico', i.arquivos.length * 10_000]], 'BRL')),
+    { ...SEM_NADA, comOpcoes: orc.comOpcoes },
+  )
+
+// ---------------------------------------------------------------------------
+
+describe('quem pode e em que estado', () => {
+  it('coordenação e comercial mudam; só a coordenação tira o começado', () => {
+    expect(PERFIS_DA_MUDANCA).toEqual(['coordenacao', 'comercial'])
+    expect(PERFIS_DA_RETIRADA_COMECADA).toEqual(['coordenacao'])
+  })
+
+  it('stand by não impede a mudança nem o "Cliente aprovou"', () => {
+    const parado = { desfeito: false, cancelado: false, liberado: false, emStandBy: true }
+    expect(recusaDoEstadoNaMudanca(parado)).toBeNull()
+    expect(podeMudarOPedido({ ...parado, perfil: 'comercial' })).toBe(true)
+    expect(podeMudarOPedido({ ...parado, perfil: 'financeiro' })).toBe(false)
+    expect(podeMudarOPedido({ ...parado, perfil: 'executor' })).toBe(false)
+  })
+
+  it('só job ativo: desfeito, cancelado e liberado recusam com as frases do job', () => {
+    const ativo = { desfeito: false, cancelado: false, liberado: false, emStandBy: false }
+    expect(recusaDoEstadoNaMudanca({ ...ativo, desfeito: true })).toBe(MSG_JOB_DESFEITO_NO_CANCELAMENTO)
+    expect(recusaDoEstadoNaMudanca({ ...ativo, cancelado: true })).toBe(MSG_JOB_JA_CANCELADO)
+    expect(recusaDoEstadoNaMudanca({ ...ativo, liberado: true })).toBe(MSG_JOB_JA_LIBERADO)
+  })
+
+  it('liberar com mudança aguardando o cliente é recusado', () => {
+    expect(recusaDaLiberacaoPorMudanca(true)).toBe(MSG_LIBERAR_COM_MUDANCA)
+    expect(recusaDaLiberacaoPorMudanca(false)).toBeNull()
+  })
+})
+
+describe('diferencaDoPedido', () => {
+  const atual = pedido([simples('s1')])
+
+  it('proposta igual ao pedido: nada mudou (versão, marcos e parcelas não contam)', () => {
+    const proposta = { ...atual, atualizadoEm: '2026-12-02T10:00:00Z', parcelas: [{ numero: 1, valor: 100 }] }
+    const d = diferencaDoPedido({ pedidoAtual: atual, proposta })
+    expect(d).toMatchObject({ ok: true, vazia: true, outrasMudancas: false, itensNovos: [], arquivosAMais: 0 })
+  })
+
+  it('arquivo a mais', () => {
+    const s1 = atual.itens[0]
+    const proposta = pedido([{ ...s1, arquivos: [...s1.arquivos, arq('s1-a3')] }])
+    const d = diferencaDoPedido({ pedidoAtual: atual, proposta })
+    expect(d).toMatchObject({
+      ok: true,
+      vazia: false,
+      outrasMudancas: false,
+      arquivosNovos: [{ itemId: 's1', id: 's1-a3' }],
+      arquivosAMais: 1,
+    })
+  })
+
+  it('idioma a mais', () => {
+    const s1 = atual.itens[0]
+    const proposta = pedido([{ ...s1, destinos: [...s1.destinos, dest('s1-fr', 'fr')] }])
+    expect(diferencaDoPedido({ pedidoAtual: atual, proposta })).toMatchObject({
+      ok: true,
+      destinosNovos: [{ itemId: 's1', id: 's1-fr' }],
+      arquivosAMais: 0,
+    })
+  })
+
+  it('serviço a mais conta os arquivos dele', () => {
+    const proposta = pedido([...atual.itens, simples('s2', { arquivos: [arq('s2-a1')] })])
+    expect(diferencaDoPedido({ pedidoAtual: atual, proposta })).toMatchObject({
+      ok: true,
+      itensNovos: ['s2'],
+      arquivosAMais: 1,
+    })
+  })
+
+  it('versão dupla nova: as duas etapas entram como serviços novos', () => {
+    const e1 = bloco('d1', 'simples', {
+      idiomaOrigem: 'ja',
+      destinos: [dest('d1-pt', 'pt')],
+      dupla: { grupo: 'g', etapa: 1 },
+    })
+    const e2 = bloco('d2', 'simples', {
+      idiomaOrigem: 'pt',
+      destinos: [dest('d2-zh', 'zh')],
+      dupla: { grupo: 'g', etapa: 2 },
+    })
+    const d = diferencaDoPedido({ pedidoAtual: atual, proposta: pedido([...atual.itens, e1, e2]) })
+    expect(d).toMatchObject({ ok: true, itensNovos: ['d1', 'd2'] })
+  })
+
+  it('preço mudou: outra mudança, sem linha nova', () => {
+    const s1 = atual.itens[0]
+    const proposta = pedido([{ ...s1, destinos: [{ ...s1.destinos[0], preco: 1200 }] }])
+    expect(diferencaDoPedido({ pedidoAtual: atual, proposta })).toMatchObject({
+      ok: true,
+      outrasMudancas: true,
+      vazia: false,
+    })
+  })
+
+  it('proposta que tira linha é recusada: tirar é por "Tirar do job"', () => {
+    const s1 = atual.itens[0]
+    const proposta = pedido([{ ...s1, arquivos: [s1.arquivos[0]] }])
+    expect(diferencaDoPedido({ pedidoAtual: atual, proposta })).toEqual({
+      ok: false,
+      mensagem: MSG_PROPOSTA_TIRA,
+      itensQueSaem: [],
+      destinosQueSaem: [],
+      arquivosQueSaem: [{ itemId: 's1', id: 's1-a2' }],
+    })
+    expect(diferencaDoPedido({ pedidoAtual: atual, proposta: pedido([]) })).toMatchObject({
+      ok: false,
+      itensQueSaem: ['s1'],
+    })
+  })
+
+  it('pedido aprovado com opções: serviço a mais é recusado (provisório)', () => {
+    const comOpcoes = pedido([simples('s1'), simples('s2')], { comOpcoes: true, idsDasOpcoes: ['op1', 'op2'] })
+    const proposta = { ...comOpcoes, itens: [...comOpcoes.itens, simples('s3')] }
+    expect(diferencaDoPedido({ pedidoAtual: comOpcoes, proposta })).toMatchObject({
+      ok: false,
+      mensagem: MSG_OPCOES_SERVICO_A_MAIS,
+    })
+  })
+})
+
+describe('conferirMudanca (Guardar mudança e "Cliente aprovou")', () => {
+  let n = 0
+  const novoId = () => `novo${++n}`
+  const juramentada = bloco('j', 'juramentada', {
+    destinos: [dest('j-pt', 'pt', cot({ fornecedorValor: 30_000 }))],
+    idiomaOrigem: 'de',
+    arquivos: [arq('j-a1'), arq('j-a2')],
+  })
+  const atual = pedido([juramentada])
+
+  it('arquivo a mais que vira serviço à parte com tradutor de fora: recusa até a cotação ser informada', () => {
+    n = 0
+    const proposta = pedido([{ ...juramentada, arquivos: [...juramentada.arquivos, arq('j-a3')] }])
+    const comecado = estrutura(atual, [etapa('j', 'j-pt', {}, [parte({ iniciada: true })])])
+    const r = encaixarArquivosNovos({ pedidoAtual: atual, proposta, estrutura: comecado, novoId })
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(conferirMudanca({ pedidoAtual: atual, proposta: r.pedido, catalogo })).toEqual({
+      ok: false,
+      mensagem: MSG_FALTA_COTACAO,
+    })
+    const informada: OrcamentoGravavel = {
+      ...r.pedido,
+      itens: r.pedido.itens.map((it, k) =>
+        k === 1
+          ? { ...it, destinos: it.destinos.map((d) => ({ ...d, cotacao: cot({ fornecedorValor: 12_000 }) })) }
+          : it,
+      ),
+    }
+    expect(conferirMudanca({ pedidoAtual: atual, proposta: informada, catalogo })).toMatchObject({
+      ok: true,
+      itensNovos: [informada.itens[1].id],
+    })
+  })
+
+  it('idioma novo de fornecedor sem valor também recusa; idioma interno não precisa de cotação', () => {
+    const s1 = simples('s1')
+    const base = pedido([s1])
+    const comDe = pedido([{ ...s1, destinos: [...s1.destinos, dest('s1-de', 'de', cot({ fornecedorValor: null }))] }])
+    expect(conferirMudanca({ pedidoAtual: base, proposta: comDe, catalogo })).toEqual({
+      ok: false,
+      mensagem: MSG_FALTA_COTACAO,
+    })
+    const comFr = pedido([{ ...s1, destinos: [...s1.destinos, dest('s1-fr', 'fr')] }])
+    expect(conferirMudanca({ pedidoAtual: base, proposta: comFr, catalogo })).toMatchObject({ ok: true })
+  })
+
+  it('nada mudou ou proposta que tira: recusa com a frase', () => {
+    expect(conferirMudanca({ pedidoAtual: atual, proposta: atual, catalogo })).toEqual({
+      ok: false,
+      mensagem: MSG_PROPOSTA_SEM_MUDANCA,
+    })
+    expect(conferirMudanca({ pedidoAtual: atual, proposta: pedido([]), catalogo })).toEqual({
+      ok: false,
+      mensagem: MSG_PROPOSTA_TIRA,
+    })
+  })
+})
+
+describe('estrutura do job', () => {
+  it('maior cadeia conta etapas removidas; o serviço fora do job (outra opção) não entra', () => {
+    const orc = pedido([simples('s1'), simples('s2')])
+    const e = estruturaDoJob({
+      pedido: orc,
+      itensDoJob: ['s1'],
+      etapas: [...etapasDe(orc.itens[0]), etapa('s1', 's1-es', { cadeia: 4, removida: true })],
+      tjsAtivos: [],
+      destinosComCusto: [],
+      notaEmVigor: false,
+      recebidoEmVigor: false,
+    })
+    expect(e.maiorCadeia).toBe(4)
+    expect(e.itens.map((i) => i.id)).toEqual(['s1'])
+    expect(e.itens[0]).toMatchObject({ temEtapaViva: true, cadeia: 1, comecado: false })
+  })
+
+  it('os seguintes "mesmo arquivo" e a outra etapa da dupla usam os arquivos do primeiro', () => {
+    const itens = [
+      bloco('r', 'revisao', { arquivos: [arq('r-a1')] }),
+      bloco('t', 'simples', { mesmoArquivoAnterior: true }),
+      bloco('x', 'simples'),
+    ]
+    expect(itensQueUsamOsArquivos(itens, 'r')).toEqual(['r', 't'])
+    const e1 = bloco('d1', 'simples', { dupla: { grupo: 'g', etapa: 1 }, arquivos: [arq('d1-a1')] })
+    const filho = bloco('f', 'simples', { origemExtraDe: 'd1' })
+    const e2 = bloco('d2', 'simples', { dupla: { grupo: 'g', etapa: 2 } })
+    expect(itensQueUsamOsArquivos([e1, filho, e2], 'd1')).toEqual(['d1', 'd2'])
+  })
+})
+
+describe('ondeEntraOArquivoNovo', () => {
+  const orc = pedido([simples('s1')])
+  const s1 = orc.itens[0]
+  const onde = (etapas: EtapaParaMudanca[]) =>
+    ondeEntraOArquivoNovo({ pedido: orc, itemId: 's1', estrutura: estrutura(orc, etapas) })
+
+  it('ninguém começou: no mesmo serviço', () => {
+    expect(onde(etapasDe(s1))).toBe('no_servico')
+  })
+
+  it('parte iniciada, concluída, com palavras contadas ou palavras por arquivo: serviço novo', () => {
+    expect(onde(etapasDe(s1, 1, parte({ iniciada: true })))).toBe('servico_novo')
+    expect(onde(etapasDe(s1, 1, parte({ iniciada: true, concluida: true })))).toBe('servico_novo')
+    expect(onde(etapasDe(s1, 1, parte({ comRegistro: true })))).toBe('servico_novo')
+  })
+
+  it('etapa dividida por arquivo, sem início: serviço novo', () => {
+    const dividida = etapa('s1', 's1-es', {}, [parte({ arquivoIds: ['s1-a1'] }), parte({ arquivoIds: ['s1-a2'] })])
+    expect(onde([dividida])).toBe('servico_novo')
+  })
+
+  it('trabalho em etapa removida não conta', () => {
+    expect(onde([etapa('s1', 's1-es', { removida: true }, [parte({ iniciada: true })])])).toBe('no_servico')
+  })
+
+  it('o serviço seguinte "mesmo arquivo" já começou: serviço novo', () => {
+    const r = bloco('r', 'revisao', { arquivos: [arq('r-a1')] })
+    const t = bloco('t', 'simples', { mesmoArquivoAnterior: true, destinos: [dest('t-es', 'es')] })
+    const o = pedido([r, t])
+    const e = estrutura(o, [etapa('r', 'r-d'), etapa('t', 't-es', { cadeia: 1 }, [parte({ iniciada: true })])])
+    expect(ondeEntraOArquivoNovo({ pedido: o, itemId: 'r', estrutura: e })).toBe('servico_novo')
+  })
+})
+
+describe('serviço novo do arquivo a mais', () => {
+  let n = 0
+  const novoId = () => `novo${++n}`
+
+  it('cópia do serviço só com o arquivo novo: preço, fornecedor da cotação e entrega copiados, ids novos', () => {
+    n = 0
+    const s1 = simples('s1', {
+      destinos: [dest('s1-de', 'de', cot())],
+      entrega: 'fisico',
+      mesmoArquivoAnterior: false,
+      palavras: 3000,
+    })
+    const [novo] = servicoNovoDoArquivo(pedido([s1]), 's1', [arq('s1-a3', 800)], novoId)
+    expect(novo.id).not.toBe('s1')
+    expect(novo.arquivos.map((a) => a.id)).toEqual(['s1-a3'])
+    expect(novo.destinos[0]).toMatchObject({
+      idioma: 'de',
+      preco: 1000,
+      cotacao: { fornecedorId: 'f1', fornecedorMoeda: 'BRL', fornecedorPrazoDu: 5 },
+    })
+    expect(novo.destinos[0].id).not.toBe('s1-de')
+    expect(novo).toMatchObject({ entrega: 'fisico', mesmoArquivoAnterior: false, palavras: 800, origemExtraDe: null })
+  })
+
+  it('a cotação do serviço novo não repete o valor do idioma inteiro (cobrança e custo dobrados, M20)', () => {
+    n = 0
+    const origem = cot({ fornecedorValor: 30_000, valorClienteManual: 45_000 })
+    const s1 = simples('s1', { destinos: [dest('s1-de', 'de', origem)] })
+    const [novo] = servicoNovoDoArquivo(pedido([s1]), 's1', [arq('s1-a3')], novoId)
+    expect(novo.destinos[0].cotacao).toMatchObject({ fornecedorValor: null, valorClienteManual: null })
+    const interpretacao = bloco('i', 'interpretacao', {
+      destinos: [
+        dest('i-pt', 'pt', cot({ fornecedorValor: null, interpretes: [{ id: 'p1', pessoaId: 'x', valor: 9_000 }] })),
+      ],
+      arquivos: [arq('i-a1')],
+    })
+    const [copia] = servicoNovoDoArquivo(pedido([interpretacao]), 'i', [arq('i-a2')], novoId)
+    expect(copia.destinos[0].cotacao?.interpretes).toEqual([{ id: expect.any(String), pessoaId: 'x', valor: null }])
+  })
+
+  it('versão dupla: as duas etapas são copiadas num grupo novo', () => {
+    n = 0
+    const e1 = bloco('d1', 'simples', { idiomaOrigem: 'ja', dupla: { grupo: 'g', etapa: 1 }, arquivos: [arq('d1-a1')] })
+    const e2 = bloco('d2', 'simples', { idiomaOrigem: 'pt', dupla: { grupo: 'g', etapa: 2 } })
+    const copia = servicoNovoDoArquivo(pedido([e1, e2]), 'd1', [arq('d1-a2')], novoId)
+    expect(copia).toHaveLength(2)
+    expect(copia[0].dupla).toEqual({ grupo: copia[1].dupla?.grupo, etapa: 1 })
+    expect(copia[0].dupla?.grupo).not.toBe('g')
+    expect(copia[0].arquivos.map((a) => a.id)).toEqual(['d1-a2'])
+    expect(copia[1].arquivos).toEqual([])
+  })
+
+  it('encaixar: em serviço começado, o arquivo novo sai dele e vira serviço novo no fim', () => {
+    n = 0
+    const atual = pedido([simples('s1')])
+    const s1 = atual.itens[0]
+    const proposta = pedido([{ ...s1, arquivos: [...s1.arquivos, arq('s1-a3')] }])
+    const comecado = estrutura(atual, etapasDe(s1, 1, parte({ iniciada: true })))
+    const r = encaixarArquivosNovos({ pedidoAtual: atual, proposta, estrutura: comecado, novoId })
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(r.pedido.itens.map((i) => i.arquivos.map((a) => a.id))).toEqual([['s1-a1', 's1-a2'], ['s1-a3']])
+
+    const livre = estrutura(atual, etapasDe(s1))
+    expect(encaixarArquivosNovos({ pedidoAtual: atual, proposta, estrutura: livre, novoId })).toEqual({
+      ok: true,
+      pedido: proposta,
+    })
+  })
+
+  it('pedido com opções: arquivo a mais em serviço começado é recusado (viraria opção fora do valor do job)', () => {
+    n = 0
+    const atual = pedido([simples('s1'), simples('s2')], { comOpcoes: true, idsDasOpcoes: ['op1', 'op2'] })
+    const s1 = atual.itens[0]
+    const proposta = { ...atual, itens: [{ ...s1, arquivos: [...s1.arquivos, arq('s1-a3')] }, atual.itens[1]] }
+    const job = (etapas: EtapaParaMudanca[]) =>
+      estruturaDoJob({
+        pedido: atual,
+        itensDoJob: ['s1'],
+        etapas,
+        tjsAtivos: [],
+        destinosComCusto: [],
+        notaEmVigor: false,
+        recebidoEmVigor: false,
+      })
+    expect(
+      encaixarArquivosNovos({
+        pedidoAtual: atual,
+        proposta,
+        estrutura: job(etapasDe(s1, 1, parte({ iniciada: true }))),
+        novoId,
+      }),
+    ).toEqual({ ok: false, mensagem: MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO })
+    // Ninguém começou: o arquivo entra no próprio serviço da opção do job.
+    expect(encaixarArquivosNovos({ pedidoAtual: atual, proposta, estrutura: job(etapasDe(s1)), novoId })).toEqual({
+      ok: true,
+      pedido: proposta,
+    })
+  })
+
+  it('pedido com opções: vídeo a mais em serviço que ninguém começou também precisa de serviço à parte: recusa', () => {
+    n = 0
+    const atual = pedido([simples('s1'), simples('s2')], { comOpcoes: true, idsDasOpcoes: ['op1', 'op2'] })
+    const s1 = atual.itens[0]
+    const proposta = {
+      ...atual,
+      itens: [{ ...s1, arquivos: [...s1.arquivos, arq('v', null, 'v.mp4')] }, atual.itens[1]],
+    }
+    const e = estruturaDoJob({
+      pedido: atual,
+      itensDoJob: ['s1'],
+      etapas: etapasDe(s1),
+      tjsAtivos: [],
+      destinosComCusto: [],
+      notaEmVigor: false,
+      recebidoEmVigor: false,
+    })
+    const r = encaixarArquivosNovos({ pedidoAtual: atual, proposta, estrutura: e, novoId })
+    expect(r).toEqual({ ok: false, mensagem: MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO })
+    expect(MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO).not.toContain('já começado')
+  })
+
+  it('vídeo a mais em serviço só de PDF, mesmo sem ninguém ter começado: serviço novo (falta a transcrição)', () => {
+    n = 0
+    const atual = pedido([simples('s1')])
+    const s1 = atual.itens[0]
+    const e = estrutura(atual, etapasDe(s1))
+    const video = arq('s1-v', null, 'entrevista.mp4')
+    expect(ondeEntraOArquivoNovo({ pedido: atual, itemId: 's1', estrutura: e, arquivosNovos: [video] })).toBe(
+      'servico_novo',
+    )
+    expect(ondeEntraOArquivoNovo({ pedido: atual, itemId: 's1', estrutura: e, arquivosNovos: [arq('s1-a3')] })).toBe(
+      'no_servico',
+    )
+    const proposta = pedido([{ ...s1, arquivos: [...s1.arquivos, video] }])
+    const r = encaixarArquivosNovos({ pedidoAtual: atual, proposta, estrutura: e, novoId })
+    expect(r.ok && r.pedido.itens.map((i) => i.arquivos.map((a) => a.id))).toEqual([['s1-a1', 's1-a2'], ['s1-v']])
+  })
+
+  it('encaixar com valor por arquivo: as palavras do serviço voltam à soma dos arquivos que ficam', () => {
+    n = 0
+    const s1 = simples('s1', { arquivos: [arq('s1-a1', 100), arq('s1-a2', 200)], palavras: 300 })
+    const atual = pedido([s1], { valorPorArquivo: true })
+    const proposta = pedido([{ ...s1, arquivos: [...s1.arquivos, arq('s1-a3', 50)], palavras: 350 }], {
+      valorPorArquivo: true,
+    })
+    const r = encaixarArquivosNovos({
+      pedidoAtual: atual,
+      proposta,
+      estrutura: estrutura(atual, etapasDe(s1, 1, parte({ iniciada: true }))),
+      novoId,
+    })
+    expect(r.ok && r.pedido.itens.map((i) => i.palavras)).toEqual([300, 50])
+  })
+})
+
+describe('etapasDaMudanca', () => {
+  const entrada = (
+    pedidoAtual: OrcamentoGravavel,
+    pedidoNovo: OrcamentoGravavel,
+    etapas: EtapaParaMudanca[],
+    p: Partial<EntradaDasEtapasDaMudanca> = {},
+  ): EntradaDasEtapasDaMudanca => ({
+    pedidoAtual,
+    pedidoNovo,
+    estrutura: estrutura(pedidoAtual, etapas),
+    idiomas,
+    tiposEtapa,
+    catalogo,
+    fornecedoresAtivos: new Set(['f1']),
+    dataAprovacao: SEGUNDA,
+    cal,
+    ...p,
+  })
+  const atual = pedido([simples('s1')])
+  const etapasAtuais = [...etapasDe(atual.itens[0], 1), etapa('s1', 's1-es', { cadeia: 2, correcao: true })]
+  const resumo = (xs: ReturnType<typeof etapasDaMudanca>) =>
+    xs.map((x) => `${x.item_id}:${x.destino_id}:${x.etapa_cod}:${x.cadeia}`)
+
+  it('nada novo: nenhuma etapa (nunca por cima do que existe, bug 7)', () => {
+    expect(etapasDaMudanca(entrada(atual, atual, etapasAtuais))).toEqual([])
+  })
+
+  it('serviço novo: as etapas de sempre, cadeia depois da maior do job, no fim', () => {
+    const novo = pedido([...atual.itens, simples('s2')])
+    const r = etapasDaMudanca(entrada(atual, novo, etapasAtuais))
+    expect(resumo(r)).toEqual(['s2:s2-es:TRD:3', 's2:s2-es:REV:3', 's2:s2-es:FIN:3'])
+    expect(r.every((x) => x.depois_do_item_id === null && x.executor_id === null && x.prazo === null)).toBe(true)
+  })
+
+  it('idioma novo num serviço com etapas: sem a preparação, na cadeia do serviço, depois dele', () => {
+    const comDgr = simples('s1', { formatacao: 'diagramacao' })
+    const antes = pedido([comDgr])
+    const depois = pedido([{ ...comDgr, destinos: [...comDgr.destinos, dest('s1-fr', 'fr')] }])
+    const etapas = [etapa('s1', null), ...etapasDe(comDgr)]
+    const r = etapasDaMudanca(entrada(antes, depois, etapas))
+    expect(resumo(r)).toEqual(['s1:s1-fr:TRD:1', 's1:s1-fr:REV:1', 's1:s1-fr:FIN:1'])
+    expect(r.every((x) => x.depois_do_item_id === 's1')).toBe(true)
+  })
+
+  it('serviço sem par (revisão): idioma a mais não gera etapa, como na aprovação', () => {
+    const rev = bloco('r', 'revisao', { destinos: [dest('r-en', 'en')] })
+    const antes = pedido([rev])
+    const depois = pedido([{ ...rev, destinos: [...rev.destinos, dest('r-es', 'es')] }])
+    expect(etapasDaMudanca(entrada(antes, depois, [etapa('r', 'r-en'), etapa('r', 'r-en')]))).toEqual([])
+  })
+
+  it('juramentada nova com reconhecimento, apostila e CDT', () => {
+    const jur = bloco('j', 'juramentada', {
+      destinos: [dest('j-pt', 'pt')],
+      extras: {
+        cdt: { valorTotal: 1000, diasUteis: 2 },
+        apostila: { valorUnitario: 1000, acrescimoPct: null, diasUteis: 2 },
+        reconhecimento: { valorUnitario: 1000, acrescimoPct: null, diasUteis: 1 },
+        etiqueta: false,
+        taxaServico: null,
+        envio: null,
+      },
+    })
+    const r = etapasDaMudanca(entrada(atual, pedido([...atual.itens, jur]), etapasAtuais))
+    expect(r.map((x) => x.etapa_cod)).toEqual(['PR JUR', 'TRD', 'REV', 'FIN', 'ASS', 'RF', 'APOST', 'CDT'])
+    expect(r[0].destino_id).toBeNull()
+  })
+
+  it('certificada nova: TRD, REV e CERT, sem FIN', () => {
+    const cert = bloco('c', 'certificada', { destinos: [dest('c-pt', 'pt')] })
+    const r = etapasDaMudanca(entrada(atual, pedido([...atual.itens, cert]), etapasAtuais))
+    expect(r.map((x) => x.etapa_cod)).toEqual(['TRD', 'REV', 'CERT'])
+  })
+
+  it('interpretação e apostilamento novos: nenhuma etapa', () => {
+    const interp = bloco('i', 'interpretacao', { destinos: [dest('i-pt', 'pt')] })
+    const apost = bloco('a', 'apostilamento', { idiomaOrigem: null })
+    expect(etapasDaMudanca(entrada(atual, pedido([...atual.itens, interp, apost]), etapasAtuais))).toEqual([])
+  })
+
+  it('fornecedor da cotação: ativo vira executor da TRD com o prazo dele; desativado, só o prazo', () => {
+    const cotado = simples('s2', { destinos: [dest('s2-de', 'de', cot({ fornecedorPrazoDu: 3 }))] })
+    const novo = pedido([...atual.itens, cotado])
+    const prazo = somarDiasUteis(baseDeContagem(SEGUNDA, cal), 3, cal)
+    const ativo = etapasDaMudanca(entrada(atual, novo, etapasAtuais))
+    expect(ativo[0]).toMatchObject({ etapa_cod: 'TRD', executor_id: 'f1', prazo })
+    expect(ativo[1]).toMatchObject({ etapa_cod: 'REV', executor_id: null, prazo: null })
+    const desativado = etapasDaMudanca(entrada(atual, novo, etapasAtuais, { fornecedoresAtivos: new Set() }))
+    expect(desativado[0]).toMatchObject({ executor_id: null, prazo })
+  })
+
+  it('dias úteis com feriado: o prazo da cotação pula o feriado; nada do que já existe ganha prazo novo', () => {
+    const comFeriado = criarCalendario([{ data: '2026-12-01', nome: 'Feriado de teste' }])
+    const cotado = simples('s2', { destinos: [dest('s2-de', 'de', cot({ fornecedorPrazoDu: 1 }))] })
+    const r = etapasDaMudanca(entrada(atual, pedido([...atual.itens, cotado]), etapasAtuais, { cal: comFeriado }))
+    expect(r[0].prazo).toBe('2026-12-02')
+    expect(r.every((x) => x.item_id === 's2')).toBe(true)
+  })
+
+  it('versão dupla nova: as duas etapas na mesma cadeia nova', () => {
+    const e1 = bloco('d1', 'simples', {
+      idiomaOrigem: 'ja',
+      destinos: [dest('d1-pt', 'pt')],
+      dupla: { grupo: 'g', etapa: 1 },
+    })
+    const e2 = bloco('d2', 'simples', {
+      idiomaOrigem: 'pt',
+      destinos: [dest('d2-zh', 'zh')],
+      dupla: { grupo: 'g', etapa: 2 },
+    })
+    const r = etapasDaMudanca(entrada(atual, pedido([...atual.itens, e1, e2]), etapasAtuais))
+    expect(new Set(r.map((x) => x.cadeia))).toEqual(new Set([3]))
+    expect(new Set(r.map((x) => x.item_id))).toEqual(new Set(['d1', 'd2']))
+  })
+})
+
+describe('classificarRetirada e podeRetirar', () => {
+  const orc = pedido([simples('s1'), simples('s2')])
+  const [s1, s2] = orc.itens
+  const classificar = (alvos: Alvo[], etapas: EtapaParaMudanca[], p: Partial<EntradaDaEstrutura> = {}, o = orc) =>
+    classificarRetirada({ alvos, pedido: o, estrutura: estrutura(o, etapas, p) })
+  const tirarS1 = (etapas: EtapaParaMudanca[], p: Partial<EntradaDaEstrutura> = {}) =>
+    classificar([{ alvo: 'item', id: 's1' }], [...etapas, ...etapasDe(s2, 2)], p)
+
+  it('livre: coordenação e comercial tiram, sem motivo', () => {
+    const c = tirarS1(etapasDe(s1))
+    expect(c).toMatchObject({ classe: 'livre', motivo: null, sai: { itens: ['s1'] } })
+    expect(podeRetirar({ perfil: 'comercial', classificacao: c, motivo: '' })).toEqual({ ok: true, motivo: null })
+    expect(podeRetirar({ perfil: 'coordenacao', classificacao: c, motivo: null })).toEqual({ ok: true, motivo: null })
+  })
+
+  it('começado: o comercial pede à coordenação; a coordenação tira com motivo', () => {
+    const c = tirarS1(etapasDe(s1, 1, parte({ iniciada: true })))
+    expect(c.classe).toBe('comecada')
+    expect(podeRetirar({ perfil: 'comercial', classificacao: c, motivo: 'cliente desistiu' })).toEqual({
+      ok: false,
+      mensagem: MSG_RETIRADA.comercialComecado,
+    })
+    expect(podeRetirar({ perfil: 'coordenacao', classificacao: c, motivo: '  ' })).toEqual({
+      ok: false,
+      mensagem: MSG_RETIRADA.motivo,
+    })
+    expect(podeRetirar({ perfil: 'coordenacao', classificacao: c, motivo: ' cliente desistiu ' })).toEqual({
+      ok: true,
+      motivo: 'cliente desistiu',
+    })
+  })
+
+  it('financeiro e executor nunca tiram', () => {
+    const c = tirarS1(etapasDe(s1))
+    for (const perfil of ['financeiro', 'executor'] as const) {
+      expect(podeRetirar({ perfil, classificacao: c, motivo: 'x' })).toEqual({
+        ok: false,
+        mensagem: MSG_PERFIL_DA_MUDANCA,
+      })
+    }
+  })
+
+  it('palavras contadas, evento ou parcial também contam como começado', () => {
+    expect(tirarS1(etapasDe(s1, 1, parte({ comRegistro: true }))).classe).toBe('comecada')
+  })
+
+  it('concluído: bloqueado até a resposta da Fernanda (pergunta 4)', () => {
+    const c = tirarS1(etapasDe(s1, 1, parte({ iniciada: true, concluida: true })))
+    expect(c).toMatchObject({ classe: 'bloqueada', motivo: MSG_RETIRADA.concluido })
+    expect(podeRetirar({ perfil: 'coordenacao', classificacao: c, motivo: 'x' })).toEqual({
+      ok: false,
+      mensagem: MSG_RETIRADA.concluido,
+    })
+  })
+
+  it('custo pago, custo do destino e TJ ativo bloqueiam', () => {
+    expect(tirarS1(etapasDe(s1, 1, parte({ custoPago: true }))).motivo).toBe(MSG_RETIRADA.custoPago)
+    expect(tirarS1(etapasDe(s1), { destinosComCusto: ['s1-es'] }).motivo).toBe(MSG_RETIRADA.custoRegistrado)
+    expect(tirarS1(etapasDe(s1), { tjsAtivos: [{ itemId: 's1', destinoId: 's1-es' }] }).motivo).toBe(MSG_RETIRADA.tj)
+  })
+
+  it('TJ ativo no serviço bloqueia tirar arquivo dele (a posição dos TJs mudaria)', () => {
+    const c = classificar([{ alvo: 'arquivo', id: 's1-a1' }], etapasDe(s1), {
+      tjsAtivos: [{ itemId: 's1', destinoId: 's1-es' }],
+    })
+    expect(c.motivo).toBe(MSG_RETIRADA.tj)
+  })
+
+  it('arquivo único de uma parte dividida por arquivo: bloqueado; o outro arquivo segue a parte dele', () => {
+    const tres = simples('s1', { arquivos: [arq('a1'), arq('a2'), arq('a3')] })
+    const o = pedido([tres, s2])
+    const dividida = etapa('s1', 's1-es', {}, [
+      parte({ arquivoIds: ['a1', 'a2'], iniciada: true }),
+      parte({ arquivoIds: ['a3'] }),
+    ])
+    const tirar = (id: string) => classificar([{ alvo: 'arquivo', id }], [dividida], {}, o)
+    expect(tirar('a3')).toMatchObject({ classe: 'bloqueada', motivo: MSG_RETIRADA.unicoDaParte })
+    expect(tirar('a1')).toMatchObject({ classe: 'comecada', sai: { arquivos: [{ itemId: 's1', id: 'a1' }] } })
+    const livre = etapa('s1', 's1-es', {}, [parte({ arquivoIds: ['a1', 'a2'] }), parte({ arquivoIds: ['a3', 'a1'] })])
+    expect(classificar([{ alvo: 'arquivo', id: 'a2' }], [livre], {}, o).classe).toBe('livre')
+  })
+
+  it('último serviço do job: para tirar tudo, cancele o job (inclusive pelo arquivo único)', () => {
+    const so = pedido([simples('s1', { arquivos: [arq('a1')] })])
+    expect(classificar([{ alvo: 'item', id: 's1' }], [], {}, so).motivo).toBe(MSG_RETIRADA.ultimo)
+    expect(classificar([{ alvo: 'arquivo', id: 'a1' }], [], {}, so).motivo).toBe(MSG_RETIRADA.ultimo)
+    expect(
+      classificar(
+        [
+          { alvo: 'item', id: 's1' },
+          { alvo: 'item', id: 's2' },
+        ],
+        [],
+      ).motivo,
+    ).toBe(MSG_RETIRADA.ultimo)
+  })
+
+  it('etapa removida, desfeita, de correção ou de rodada seguinte não conta como trabalho', () => {
+    const iniciada = [parte({ iniciada: true })]
+    for (const p of [{ removida: true }, { desfeita: true }, { correcao: true }, { rodada: 2 }]) {
+      expect(tirarS1([...etapasDe(s1), etapa('s1', 's1-es', p, iniciada)]).classe).toBe('livre')
+    }
+  })
+
+  it('clique repetido: o que já saiu do pedido dá a frase, sem nada a tirar', () => {
+    expect(classificar([{ alvo: 'arquivo', id: 'sumiu' }], [])).toEqual({
+      classe: 'bloqueada',
+      motivo: MSG_RETIRADA.arquivoJaSaiu,
+      sai: null,
+    })
+    expect(classificar([{ alvo: 'destino', id: 'sumiu' }], []).motivo).toBe(MSG_RETIRADA.idiomaJaSaiu)
+    expect(classificar([{ alvo: 'item', id: 'sumiu' }], []).motivo).toBe(MSG_RETIRADA.servicoJaSaiu)
+  })
+
+  it('serviço de outra opção (fora do job) não sai por aqui', () => {
+    const e = estruturaDoJob({
+      pedido: orc,
+      itensDoJob: ['s1'],
+      etapas: etapasDe(s1),
+      tjsAtivos: [],
+      destinosComCusto: [],
+      notaEmVigor: false,
+      recebidoEmVigor: false,
+    })
+    expect(classificarRetirada({ alvos: [{ alvo: 'item', id: 's2' }], pedido: orc, estrutura: e }).motivo).toBe(
+      MSG_RETIRADA.foraDoJob,
+    )
+  })
+
+  it('versão dupla e "+ idioma" saem junto com o principal; trabalho na etapa 2 conta', () => {
+    const e1 = bloco('d1', 'simples', {
+      idiomaOrigem: 'ja',
+      destinos: [dest('d1-pt', 'pt')],
+      dupla: { grupo: 'g', etapa: 1 },
+    })
+    const filho = bloco('f', 'simples', { idiomaOrigem: 'zh', destinos: [dest('f-pt', 'pt')], origemExtraDe: 'd1' })
+    const e2 = bloco('d2', 'simples', {
+      idiomaOrigem: 'pt',
+      destinos: [dest('d2-es', 'es')],
+      dupla: { grupo: 'g', etapa: 2 },
+    })
+    const o = pedido([s1, e1, filho, e2])
+    const livre = classificar([{ alvo: 'item', id: 'd2' }], [], {}, o)
+    expect(livre).toMatchObject({ classe: 'livre', sai: { itens: ['d1', 'f', 'd2'] } })
+    const comecado = classificar(
+      [{ alvo: 'item', id: 'd1' }],
+      [etapa('d2', 'd2-es', {}, [parte({ iniciada: true })])],
+      {},
+      o,
+    )
+    expect(comecado.classe).toBe('comecada')
+  })
+
+  it('idioma que sai do principal sai também do "+ idioma" de origem', () => {
+    const p = simples('p', { destinos: [dest('p-es', 'es'), dest('p-fr', 'fr')] })
+    const f = bloco('f', 'simples', {
+      idiomaOrigem: 'it',
+      destinos: [dest('f-es', 'es'), dest('f-fr', 'fr')],
+      origemExtraDe: 'p',
+    })
+    const o = pedido([p, f])
+    const c = classificar([{ alvo: 'destino', id: 'p-fr' }], [], {}, o)
+    expect(c.sai?.destinos).toEqual([
+      { itemId: 'p', id: 'p-fr' },
+      { itemId: 'f', id: 'f-fr' },
+    ])
+    // Idioma único do serviço = tirar o serviço.
+    const um = pedido([simples('s1'), s2])
+    expect(classificar([{ alvo: 'destino', id: 's1-es' }], [], {}, um).sai?.itens).toEqual(['s1'])
+  })
+
+  it('tirar idioma olha só as etapas daquele idioma', () => {
+    const p = simples('p', { destinos: [dest('p-es', 'es'), dest('p-fr', 'fr')] })
+    const o = pedido([p])
+    const etapas = [etapa('p', 'p-es', {}, [parte({ iniciada: true })]), etapa('p', 'p-fr')]
+    expect(classificar([{ alvo: 'destino', id: 'p-fr' }], etapas, {}, o).classe).toBe('livre')
+    expect(classificar([{ alvo: 'destino', id: 'p-es' }], etapas, {}, o).classe).toBe('comecada')
+  })
+})
+
+describe('retiradaDoPedido', () => {
+  const ids = (o: OrcamentoGravavel) => o.itens.map((i) => i.id)
+
+  it('tira o arquivo e recalcula o total pela conta do formulário', () => {
+    const orc = pedido([simples('s1'), simples('s2')])
+    const r = retiradaDoPedido({
+      pedido: orc,
+      alvos: [{ alvo: 'arquivo', id: 's1-a2' }],
+      itensDoJob: ids(orc),
+      calcularTotal: cemReaisPorArquivo,
+      dinheiro: semNotaNemRecebimento,
+    })
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(r.pedido.itens[0].arquivos.map((a) => a.id)).toEqual(['s1-a1'])
+    expect(r.total.total).toBe(30_000)
+    expect(r.totaisPorOpcao).toEqual([30_000])
+    expect(orc.itens[0].arquivos).toHaveLength(2)
+  })
+
+  it('com valor por arquivo, as palavras do serviço caem junto; no vídeo, a duração também sai', () => {
+    const s1 = simples('s1', { arquivos: [arq('a1', 100), arq('a2', 250)], palavras: 350 })
+    const video = bloco('v', 'video', {
+      destinos: [dest('v-es', 'es')],
+      arquivos: [arq('v1', null, 'v1.mp4'), arq('v2', null, 'v2.mp4')],
+      videos: [{ duracaoSeg: 60 }, { duracaoSeg: 90 }],
+    })
+    const orc = pedido([s1, video], { valorPorArquivo: true })
+    const r = retiradaDoPedido({
+      pedido: orc,
+      alvos: [
+        { alvo: 'arquivo', id: 'a2' },
+        { alvo: 'arquivo', id: 'v1' },
+      ],
+      itensDoJob: ids(orc),
+      calcularTotal: cemReaisPorArquivo,
+      dinheiro: semNotaNemRecebimento,
+    })
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(r.pedido.itens[0].palavras).toBe(100)
+    expect(r.pedido.itens[1].videos).toEqual([{ duracaoSeg: 90 }])
+  })
+
+  it('tira o serviço com a versão dupla e o "+ idioma"; o resto fica', () => {
+    const e1 = bloco('d1', 'simples', { dupla: { grupo: 'g', etapa: 1 }, arquivos: [arq('x')] })
+    const filho = bloco('f', 'simples', { origemExtraDe: 'd1' })
+    const e2 = bloco('d2', 'simples', { dupla: { grupo: 'g', etapa: 2 } })
+    const orc = pedido([simples('s1'), e1, filho, e2])
+    const r = retiradaDoPedido({
+      pedido: orc,
+      alvos: [{ alvo: 'item', id: 'd1' }],
+      itensDoJob: ids(orc),
+      calcularTotal: cemReaisPorArquivo,
+      dinheiro: semNotaNemRecebimento,
+    })
+    expect(r.ok && ids(r.pedido)).toEqual(['s1'])
+    expect(r.ok && r.sai.itens).toEqual(['d1', 'f', 'd2'])
+  })
+
+  it('tira o idioma (com os intérpretes e a cotação dele)', () => {
+    const p = simples('p', { destinos: [dest('p-es', 'es'), dest('p-de', 'de', cot())] })
+    const orc = pedido([p, simples('s2')])
+    const r = retiradaDoPedido({
+      pedido: orc,
+      alvos: [{ alvo: 'destino', id: 'p-de' }],
+      itensDoJob: ids(orc),
+      calcularTotal: cemReaisPorArquivo,
+      dinheiro: semNotaNemRecebimento,
+    })
+    expect(r.ok && r.pedido.itens[0].destinos.map((d) => d.id)).toEqual(['p-es'])
+  })
+
+  it('o último serviço não sai; o que já saiu dá a frase', () => {
+    const orc = pedido([simples('s1')])
+    const tirar = (alvo: Alvo) =>
+      retiradaDoPedido({
+        pedido: orc,
+        alvos: [alvo],
+        itensDoJob: ids(orc),
+        calcularTotal: cemReaisPorArquivo,
+        dinheiro: semNotaNemRecebimento,
+      })
+    expect(tirar({ alvo: 'item', id: 's1' })).toEqual({ ok: false, mensagem: MSG_RETIRADA.ultimo })
+    expect(tirar({ alvo: 'arquivo', id: 'nao' })).toEqual({ ok: false, mensagem: MSG_RETIRADA.arquivoJaSaiu })
+  })
+
+  it('tirar todos os arquivos de um serviço de uma vez é tirar o serviço; do único serviço, cancele o job', () => {
+    const tres = simples('s1', { arquivos: [arq('a1'), arq('a2'), arq('a3')] })
+    const todos: Alvo[] = ['a1', 'a2', 'a3'].map((id) => ({ alvo: 'arquivo', id }))
+    const comOutro = pedido([tres, simples('s2')])
+    const r = retiradaDoPedido({
+      pedido: comOutro,
+      alvos: todos,
+      itensDoJob: ids(comOutro),
+      calcularTotal: cemReaisPorArquivo,
+      dinheiro: semNotaNemRecebimento,
+    })
+    expect(r.ok && ids(r.pedido)).toEqual(['s2'])
+    expect(r.ok && r.sai).toEqual({ itens: ['s1'], destinos: [], arquivos: [] })
+    const so = pedido([tres])
+    const tirarTudo = retiradaDoPedido({
+      pedido: so,
+      alvos: todos,
+      itensDoJob: ids(so),
+      calcularTotal: cemReaisPorArquivo,
+      dinheiro: semNotaNemRecebimento,
+    })
+    expect(tirarTudo).toEqual({ ok: false, mensagem: MSG_RETIRADA.ultimo })
+    expect(classificarRetirada({ alvos: todos, pedido: so, estrutura: estrutura(so, []) }).motivo).toBe(
+      MSG_RETIRADA.ultimo,
+    )
+  })
+
+  it('tirar todos os idiomas de um serviço de uma vez é tirar o serviço; do único serviço, cancele o job', () => {
+    const dois = simples('p', { destinos: [dest('p-es', 'es'), dest('p-fr', 'fr')] })
+    const todos: Alvo[] = [
+      { alvo: 'destino', id: 'p-es' },
+      { alvo: 'destino', id: 'p-fr' },
+    ]
+    const comOutro = pedido([dois, simples('s2')])
+    const c = classificarRetirada({ alvos: todos, pedido: comOutro, estrutura: estrutura(comOutro, []) })
+    expect(c.sai).toEqual({ itens: ['p'], destinos: [], arquivos: [] })
+    const so = pedido([dois])
+    const r = retiradaDoPedido({
+      pedido: so,
+      alvos: todos,
+      itensDoJob: ids(so),
+      calcularTotal: cemReaisPorArquivo,
+      dinheiro: semNotaNemRecebimento,
+    })
+    expect(r).toEqual({ ok: false, mensagem: MSG_RETIRADA.ultimo })
+  })
+
+  it('job com nota ou recebimento: tirar o que muda o valor é recusado antes de tirar (M13); sem mudar, passa', () => {
+    const orc = pedido([simples('s1'), simples('s2')])
+    const tirar = (dinheiro: Parameters<typeof retiradaDoPedido>[0]['dinheiro']) =>
+      retiradaDoPedido({
+        pedido: orc,
+        alvos: [{ alvo: 'arquivo', id: 's1-a2' }],
+        itensDoJob: ids(orc),
+        calcularTotal: cemReaisPorArquivo,
+        dinheiro,
+      })
+    const comSinal = { valorDoJob: 40_000, semCobranca: false, notaEmVigor: false, recebidoEmVigor: true }
+    expect(tirar(comSinal)).toEqual({ ok: false, mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO })
+    expect(tirar({ ...comSinal, recebidoEmVigor: false, notaEmVigor: true })).toEqual({
+      ok: false,
+      mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
+    })
+    // Valor do job digitado à mão que não muda com a retirada: passa.
+    expect(tirar({ ...comSinal, valorDoJob: 30_000 })).toMatchObject({ ok: true, valorPara: 30_000 })
+    expect(tirar({ ...comSinal, recebidoEmVigor: false })).toMatchObject({ ok: true, valorPara: 30_000 })
+    // Trabalho sem cobrança: o valor fica zero e nada muda.
+    expect(tirar({ ...comSinal, valorDoJob: 0, semCobranca: true })).toMatchObject({ ok: true, valorPara: 0 })
+  })
+
+  it('segunda retirada antes do cliente aprovar a primeira: o serviço que já saiu não conta como "sobra serviço"', () => {
+    // A cópia do job ainda lista s2 (tirado numa retirada que aguarda o cliente); o pedido atual só tem s1.
+    const orc = pedido([simples('s1')])
+    const daCopia = ['s1', 's2']
+    const tirar = (alvos: Alvo[]) =>
+      retiradaDoPedido({
+        pedido: orc,
+        alvos,
+        itensDoJob: daCopia,
+        calcularTotal: cemReaisPorArquivo,
+        dinheiro: semNotaNemRecebimento,
+      })
+    expect(tirar([{ alvo: 'item', id: 's1' }])).toEqual({ ok: false, mensagem: MSG_RETIRADA.ultimo })
+    expect(
+      tirar([
+        { alvo: 'arquivo', id: 's1-a1' },
+        { alvo: 'arquivo', id: 's1-a2' },
+      ]),
+    ).toEqual({ ok: false, mensagem: MSG_RETIRADA.ultimo })
+    // A estrutura vinda do banco com o serviço fantasma também não deixa.
+    const e = estrutura(orc, [])
+    const comFantasma: EstruturaDoJob = {
+      ...e,
+      itens: [...e.itens, { ...e.itens[0], id: 's2', destinos: [], arquivos: [] }],
+    }
+    expect(
+      classificarRetirada({ alvos: [{ alvo: 'item', id: 's1' }], pedido: orc, estrutura: comFantasma }).motivo,
+    ).toBe(MSG_RETIRADA.ultimo)
+  })
+
+  it('com opções, os ids das opções ficam alinhados aos serviços', () => {
+    const orc = pedido([simples('s1'), simples('s2')], { comOpcoes: true, idsDasOpcoes: ['op1', 'op2'] })
+    const r = retiradaDoPedido({
+      pedido: orc,
+      alvos: [{ alvo: 'arquivo', id: 's2-a1' }],
+      itensDoJob: ['s2'],
+      calcularTotal: cemReaisPorArquivo,
+      dinheiro: semNotaNemRecebimento,
+    })
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(r.pedido.idsDasOpcoes).toEqual(['op1', 'op2'])
+    expect(r.totaisPorOpcao).toEqual([20_000, 10_000])
+  })
+})
+
+describe('valorNovoDoJob', () => {
+  const linha = (centavos: number) => itemComLinhas('simples', [['servico', centavos]], 'BRL')
+
+  it('sem opções: o total; trabalho sem cobrança: sempre zero', () => {
+    const orc = pedido([simples('s1')])
+    const total = totalDoOrcamento([linha(110_000)], SEM_NADA)
+    expect(valorNovoDoJob({ pedido: orc, total, itensDoJob: ['s1'], semCobranca: false })).toBe(110_000)
+    expect(valorNovoDoJob({ pedido: orc, total, itensDoJob: ['s1'], semCobranca: true })).toBe(0)
+  })
+
+  it('com opções: o da opção do job, não o menor', () => {
+    const orc = pedido([simples('s1'), simples('s2')], { comOpcoes: true })
+    const total = totalDoOrcamento([linha(10_000), linha(25_050)], { ...SEM_NADA, comOpcoes: true })
+    expect(valorNovoDoJob({ pedido: orc, total, itensDoJob: ['s2'], semCobranca: false })).toBe(25_050)
+  })
+
+  it('outra moeda é recusada (só reais, T-140)', () => {
+    const total = { ...totalDoOrcamento([linha(100)], SEM_NADA), moeda: 'USD' as Moeda }
+    expect(() =>
+      valorNovoDoJob({ pedido: pedido([simples('s1')]), total, itensDoJob: ['s1'], semCobranca: false }),
+    ).toThrow('moeda fora do real')
+  })
+})
+
+describe('situacaoDaMudanca', () => {
+  const orc = pedido([simples('s1')])
+  const brl = (v: number) => formatarDinheiro(v, 'BRL')
+  const aguardando = (valorPara: number, p: Partial<MudancaParaSituacao> = {}): MudancaParaSituacao => ({
+    situacao: 'aguardando' as const,
+    valorPara,
+    proposta: null,
+    retiradas: [],
+    ...p,
+  })
+
+  it('de R$ 800,00 para R$ 1.100,00, com o arquivo a mais contado', () => {
+    const s1 = orc.itens[0]
+    const proposta = pedido([{ ...s1, arquivos: [...s1.arquivos, arq('s1-a3')] }])
+    const s = situacaoDaMudanca({
+      copia: { valor: 80_000, moeda: 'BRL' },
+      mudanca: aguardando(110_000, { proposta }),
+      pedidoAtual: orc,
+    })
+    expect(s).toMatchObject({
+      aguardandoCliente: true,
+      valorDe: 80_000,
+      valorPara: 110_000,
+      diferenca: 30_000,
+      arquivosAMais: 1,
+    })
+    expect(textoDaSituacao(s)).toBe(
+      `Aguardando o cliente aprovar o novo valor (de ${brl(80_000)} para ${brl(110_000)})`,
+    )
+  })
+
+  it('para menos, com o que saiu contado', () => {
+    const s = situacaoDaMudanca({
+      copia: { valor: 80_000, moeda: 'BRL' },
+      mudanca: aguardando(60_000, { retiradas: [{ alvo: 'arquivo' }, { alvo: 'destino' }] }),
+      pedidoAtual: orc,
+    })
+    expect(s).toMatchObject({ aguardandoCliente: true, diferenca: -20_000, arquivosAMenos: 1, outrosAMenos: 1 })
+  })
+
+  it('valor igual e sem arquivo a mais: nada aguarda o cliente', () => {
+    const s = situacaoDaMudanca({
+      copia: { valor: 80_000, moeda: 'BRL' },
+      mudanca: aguardando(80_000),
+      pedidoAtual: orc,
+    })
+    expect(s.aguardandoCliente).toBe(false)
+    expect(textoDaSituacao(s)).toBeNull()
+  })
+
+  it('arquivo a mais sem mudar o valor ainda aguarda o cliente (só entra em produção depois)', () => {
+    const s = situacaoDaMudanca({
+      copia: { valor: 80_000, moeda: 'BRL' },
+      mudanca: aguardando(80_000, { proposta: orc }),
+      pedidoAtual: orc,
+    })
+    expect(s.aguardandoCliente).toBe(true)
+    expect(textoDaSituacao(s)).toBe(`Aguardando o cliente aprovar a mudança (o valor continua ${brl(80_000)})`)
+  })
+
+  it('valor zero: trabalho sem cobrança, e job que passa a R$ 0,00', () => {
+    const sem = situacaoDaMudanca({
+      copia: { valor: 0, moeda: 'BRL' },
+      mudanca: aguardando(0, { proposta: orc }),
+      pedidoAtual: orc,
+    })
+    expect(textoDaSituacao(sem)).toContain(brl(0))
+    const zera = situacaoDaMudanca({ copia: { valor: 50_000, moeda: 'BRL' }, mudanca: aguardando(0), pedidoAtual: orc })
+    expect(textoDaSituacao(zera)).toBe(`Aguardando o cliente aprovar o novo valor (de ${brl(50_000)} para ${brl(0)})`)
+  })
+
+  it('centavos exatos: R$ 0,10 + R$ 0,20 = R$ 0,30', () => {
+    const s = situacaoDaMudanca({ copia: { valor: 10, moeda: 'BRL' }, mudanca: aguardando(10 + 20), pedidoAtual: orc })
+    expect(s.diferenca).toBe(20)
+    expect(textoDaSituacao(s)).toContain('0,30')
+  })
+
+  it('mudança aprovada ou descartada: nada aguarda', () => {
+    for (const situacao of ['aprovada', 'descartada'] as const) {
+      const s = situacaoDaMudanca({
+        copia: { valor: 80_000, moeda: 'BRL' },
+        mudanca: aguardando(110_000, { situacao }),
+        pedidoAtual: orc,
+      })
+      expect(s).toMatchObject({ aguardandoCliente: false, valorPara: 80_000, diferenca: 0 })
+    }
+  })
+
+  it('outra moeda é recusada', () => {
+    expect(() =>
+      situacaoDaMudanca({ copia: { valor: 100, moeda: 'USD' as Moeda }, mudanca: null, pedidoAtual: orc }),
+    ).toThrow('moeda fora do real')
+  })
+
+  it('descartar com retirada que mudou o valor continua aguardando; sem retirada, descartada', () => {
+    expect(situacaoDepoisDeDescartar({ temRetirada: false, valorDe: 100, valorDoPedidoAtual: 200 })).toEqual({
+      situacao: 'descartada',
+      valorPara: 100,
+    })
+    // Com retirada e o mesmo valor: nada para o cliente aprovar, a mudança fica aprovada (M8), não "descartada".
+    expect(situacaoDepoisDeDescartar({ temRetirada: true, valorDe: 200, valorDoPedidoAtual: 200 })).toEqual({
+      situacao: 'aprovada',
+      valorPara: 200,
+    })
+  })
+
+  it('descartar depois de tirar e guardar outro arquivo: o valor volta ao do pedido atual, sem o arquivo descartado', () => {
+    // Tirou um arquivo (R$ 1.000,00 -> R$ 800,00), guardou outro (R$ 950,00) e descartou: aguarda R$ 800,00.
+    expect(situacaoDepoisDeDescartar({ temRetirada: true, valorDe: 100_000, valorDoPedidoAtual: 80_000 })).toEqual({
+      situacao: 'aguardando',
+      valorPara: 80_000,
+    })
+  })
+})
+
+describe('mudancaDeValorPermitida (provisório, pergunta 1)', () => {
+  const base = { valorDe: 80_000, valorPara: 110_000, notaEmVigor: false, recebidoEmVigor: false }
+
+  it('sem nota nem recebimento: passa', () => {
+    expect(mudancaDeValorPermitida(base)).toEqual({ ok: true })
+  })
+
+  it('com nota ou com recebimento: recusa com a frase', () => {
+    const recusa = { ok: false, mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO }
+    expect(mudancaDeValorPermitida({ ...base, notaEmVigor: true })).toEqual(recusa)
+    expect(mudancaDeValorPermitida({ ...base, recebidoEmVigor: true })).toEqual(recusa)
+  })
+
+  it('valor igual sempre passa', () => {
+    expect(mudancaDeValorPermitida({ ...base, valorPara: 80_000, notaEmVigor: true, recebidoEmVigor: true })).toEqual({
+      ok: true,
+    })
+  })
+
+  it('nota e recebimento estornados não contam', () => {
+    const fatos = fatosFinanceirosDoJob({
+      notas: [{ estornadoEm: '2026-12-01T10:00:00Z' }],
+      recebimentos: [{ estornadoEm: '2026-12-02T10:00:00Z' }],
+    })
+    expect(fatos).toEqual({ notaEmVigor: false, recebidoEmVigor: false })
+    expect(mudancaDeValorPermitida({ ...base, ...fatos })).toEqual({ ok: true })
+    expect(fatosFinanceirosDoJob({ notas: [{ estornadoEm: null }], recebimentos: [] }).notaEmVigor).toBe(true)
+  })
+
+  it('valor negativo ou quebrado é erro de programação', () => {
+    expect(() => mudancaDeValorPermitida({ ...base, valorPara: -1 })).toThrow(RangeError)
+    expect(() => mudancaDeValorPermitida({ ...base, valorPara: 10.5 })).toThrow(RangeError)
+  })
+})
+
+describe('parcelasDepoisDaMudanca', () => {
+  const p = (numero: number, dias: number, valor: number) => ({ numero, dias, valor })
+
+  it('30/60: a última absorve a diferença', () => {
+    expect(parcelasDepoisDaMudanca({ vigentes: [p(2, 60, 50_000), p(1, 30, 50_000)], valorNovo: 110_000 })).toEqual({
+      ok: true,
+      parcelas: [p(1, 30, 50_000), p(2, 60, 60_000)],
+      trocada: p(2, 60, 60_000),
+    })
+  })
+
+  it('30/60/90 com valor menor', () => {
+    const r = parcelasDepoisDaMudanca({
+      vigentes: [p(1, 30, 30_000), p(2, 60, 30_000), p(3, 90, 40_000)],
+      valorNovo: 80_000,
+    })
+    expect(r).toMatchObject({ ok: true, trocada: p(3, 90, 20_000) })
+  })
+
+  it('sobra exatamente R$ 0,01: passa; não sobra: recusa', () => {
+    const vigentes = [p(1, 30, 50_000), p(2, 60, 50_000)]
+    expect(parcelasDepoisDaMudanca({ vigentes, valorNovo: 50_001 })).toMatchObject({ ok: true, trocada: p(2, 60, 1) })
+    expect(parcelasDepoisDaMudanca({ vigentes, valorNovo: 50_000 })).toEqual({
+      ok: false,
+      mensagem: MSG_PARCELAS_PASSAM,
+    })
+    expect(parcelasDepoisDaMudanca({ vigentes: [p(1, 30, 50_000)], valorNovo: 0 })).toEqual({
+      ok: false,
+      mensagem: MSG_PARCELAS_PASSAM,
+    })
+  })
+
+  it('sem parcelas gravadas: nada a fazer; última com o mesmo valor: nada a trocar', () => {
+    expect(parcelasDepoisDaMudanca({ vigentes: [], valorNovo: 100 })).toEqual({ ok: true, parcelas: [], trocada: null })
+    expect(parcelasDepoisDaMudanca({ vigentes: [p(1, 30, 100)], valorNovo: 100 })).toMatchObject({ trocada: null })
+  })
+})
+
+describe('avisos', () => {
+  it('textos sem dinheiro; sem mudar valor nem etapas, sem aviso', () => {
+    expect(textoDoAvisoDaMudanca({ tipo: 'aprovada', mudouValor: true, etapasNovas: 0 })).toBe(
+      TEXTO_DO_AVISO_VALOR_MUDOU,
+    )
+    expect(textoDoAvisoDaMudanca({ tipo: 'aprovada', mudouValor: true, etapasNovas: 2 })).toBe(
+      TEXTO_DO_AVISO_VALOR_MUDOU_COM_ETAPAS,
+    )
+    expect(textoDoAvisoDaMudanca({ tipo: 'aprovada', mudouValor: false, etapasNovas: 3 })).toBe(
+      TEXTO_DO_AVISO_ETAPAS_NOVAS,
+    )
+    expect(textoDoAvisoDaMudanca({ tipo: 'aprovada', mudouValor: false, etapasNovas: 0 })).toBeNull()
+    expect(textoDoAvisoDaMudanca({ tipo: 'retirada' })).toBe(TEXTO_DO_AVISO_SERVICO_RETIRADO)
+    for (const t of [
+      TEXTO_DO_AVISO_VALOR_MUDOU,
+      TEXTO_DO_AVISO_VALOR_MUDOU_COM_ETAPAS,
+      TEXTO_DO_AVISO_ETAPAS_NOVAS,
+      TEXTO_DO_AVISO_SERVICO_RETIRADO,
+    ]) {
+      expect(t).not.toMatch(/R\$|\d/)
+    }
+  })
+})
