@@ -27,6 +27,7 @@ import { impostoEfetivoPct } from '@/domain/financeiro'
 import { type TipoPendencia, textoPendencia } from '@/domain/financeiro-nota'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 import type { ModoDeEmissao } from '@/domain/parcelas'
+import type { PagamentoDaNota } from '@/domain/textoDaNota'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { useConfiguracaoEmpresa } from '@/lib/configuracao'
@@ -76,6 +77,11 @@ export function JanelaEmissao({ jobs, aoFechar }: Props) {
           leitura={leitura.data}
           cliente={clientes.data.find((c) => c.id === jobs[0].clienteId) ?? null}
           impostoPadrao={configuracao.data.impostoPct}
+          pix={{
+            chave: configuracao.data.chavePix,
+            tipo: configuracao.data.tipoChavePix,
+            titular: configuracao.data.titularPix,
+          }}
           catalogo={idiomas.data}
           calendario={calendario}
           aoFechar={aoFechar}
@@ -98,12 +104,14 @@ interface FormularioProps {
   leitura: Map<string, JobParaEmitir>
   cliente: Cliente | null
   impostoPadrao: number | null
+  /** Chave Pix da empresa (Configurações); nunca de pessoa da equipe. */
+  pix: PagamentoDaNota
   catalogo: NonNullable<ReturnType<typeof useCatalogoDeIdiomas>['data']>
   calendario: NonNullable<ReturnType<typeof useCalendario>['calendario']>
   aoFechar: () => void
 }
 
-function Formulario({ jobs, leitura, cliente, impostoPadrao, catalogo, calendario, aoFechar }: FormularioProps) {
+function Formulario({ jobs, leitura, cliente, impostoPadrao, pix, catalogo, calendario, aoFechar }: FormularioProps) {
   const { pessoa } = useAuth()
   const perfil = pessoa?.perfil ?? null
   const { avisar } = useAviso()
@@ -138,6 +146,8 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, catalogo, calendari
     [jobs, modo, parcelaNumero, emissaoValida, calendario],
   )
   const vencimento = vencimentoDigitado ?? dados.vencimentoSugerido ?? ''
+  /** O vencimento da parcela no texto é o da janela (digitado ou sugerido). */
+  const vencimentoNaJanela = /^\d{4}-\d{2}-\d{2}$/.test(vencimento) ? (vencimento as DataISO) : null
 
   const sugerida = useMemo(
     () =>
@@ -151,8 +161,33 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, catalogo, calendari
               vencimentos: dados.parcelasDaNotaUnica.map((p) => p.vencimento),
             }
           : null,
+        orcamentos: jobs.map((j) => {
+          const l = leitura.get(j.id)
+          const cadastrado = cliente?.solicitantes.find((s) => s.id === l?.solicitanteId)?.nome
+          return { numero: l?.orcamentoNumero ?? '', solicitante: l?.solicitanteNome ?? cadastrado ?? null }
+        }),
+        valor: {
+          total: dados.total.centavos,
+          parcelaVigente:
+            so && dados.parcelaNumero !== null
+              ? { numero: dados.parcelaNumero, de: so.parcelas.length, vencimento: vencimentoNaJanela }
+              : null,
+        },
+        pagamento: pix,
+        fiscal: { tipoCliente: cliente?.tipo ?? null, documentoDoCliente: cliente?.documento ?? null },
       }),
-    [jobs, leitura, catalogo, dados.parcelasDaNotaUnica],
+    [
+      jobs,
+      leitura,
+      catalogo,
+      dados.parcelasDaNotaUnica,
+      dados.total,
+      dados.parcelaNumero,
+      so,
+      cliente,
+      pix,
+      vencimentoNaJanela,
+    ],
   )
   const descricao = descricaoDigitada ?? sugerida
 
@@ -426,10 +461,11 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, catalogo, calendari
       <section className="ficha-campos">
         <CampoAreaTexto
           rotulo="Descrição do serviço (sugestão)"
-          rows={3}
+          rows={7}
           value={descricao}
           onChange={(e) => setDescricaoDigitada(e.target.value)}
         />
+        {!pix.chave?.trim() && <p className="aviso-texto">Chave Pix não cadastrada em Configurações.</p>}
         <div className="ficha-acoes">
           <Botao tamanho="pequeno" onClick={() => void copiarDescricao()}>
             Copiar

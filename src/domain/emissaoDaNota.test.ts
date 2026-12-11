@@ -313,4 +313,79 @@ describe('descrição sugerida (R3)', () => {
       `Tradução Simples de 1 documento do inglês para o português – Job 7_1 – Parcelas: 1ª ${mil}, vence 07/12/2026; 2ª ${mil}, vence 04/01/2027`,
     )
   })
+
+  it('T-155: com os campos novos, vem a frase do serviço e as linhas de orçamento, valor, Pix e documento', () => {
+    const texto = descricaoSugeridaDaNota({
+      itens: [simples('en', ['pt'], 2)],
+      catalogo,
+      jobs: [{ rotulo: '21465_34395', pedidoCompra: 'PC-9' }],
+      orcamentos: [{ numero: '34395', solicitante: 'Maria Souza' }],
+      valor: { total: 300000 },
+      pagamento: { chave: '12345678000195', tipo: 'cnpj', titular: 'Empresa Teste' },
+      fiscal: { tipoCliente: 'pj', documentoDoCliente: '11222333000181' },
+    })
+    expect(texto.split('\n')).toEqual([
+      'Tradução Simples de 2 documentos do inglês para o português – Job 21465_34395 – Pedido de compra PC-9',
+      'Orçamento 34395 · Solicitante: Maria Souza',
+      `Valor: ${formatarDinheiro(300000, 'BRL')}`,
+      'Pagamento: Chave pix (CNPJ): 12.345.678/0001-95 – Titular: Empresa Teste',
+      'Dados fiscais: CNPJ do cliente 11.222.333/0001-81',
+    ])
+  })
+  it('T-155: nota única em parcelas lista as parcelas na linha do valor, sem repeti-las no fim', () => {
+    const texto = descricaoSugeridaDaNota({
+      itens: [simples('en', ['pt'], 1)],
+      catalogo,
+      jobs: [{ rotulo: '7_1', pedidoCompra: null }],
+      parcelas: {
+        parcelas: [
+          { numero: 1, dias: 30, valor: 100000 },
+          { numero: 2, dias: 60, valor: 50000 },
+        ],
+        vencimentos: ['2026-12-07', '2027-01-04'],
+      },
+      orcamentos: [{ numero: '1', solicitante: null }],
+      valor: { total: 150000 },
+    })
+    const linhas = texto.split('\n')
+    expect(linhas[0]).not.toContain('Parcelas')
+    expect(linhas[2]).toBe(
+      `Valor: ${formatarDinheiro(150000, 'BRL')} – Parcelas: 1ª ${formatarDinheiro(100000, 'BRL')}, vence 07/12/2026; 2ª ${formatarDinheiro(50000, 'BRL')}, vence 04/01/2027`,
+    )
+  })
+  it('T-155: nota por parcela traz "Parcela 2 de 3" com o vencimento que a janela entrega', () => {
+    // O vencimento já vem pronto de `dadosDaEmissao` (dias úteis e feriados são resolvidos lá); aqui só se escreve.
+    const texto = descricaoSugeridaDaNota({
+      itens: [simples('en', ['pt'], 1)],
+      catalogo,
+      jobs: [{ rotulo: '7_1', pedidoCompra: null }],
+      orcamentos: [{ numero: '1', solicitante: null }],
+      valor: { total: 50000, parcelaVigente: { numero: 2, de: 3, vencimento: '2027-04-22' } },
+    })
+    expect(texto).toContain(`Parcela 2 de 3 – Valor: ${formatarDinheiro(50000, 'BRL')} – vence 22/04/2027`)
+  })
+  it('T-155: nota do mês (vários jobs) não lista parcelas: o total é de todos e as parcelas seriam só do primeiro', () => {
+    const texto = descricaoSugeridaDaNota({
+      itens: [simples('en', ['pt'], 1)],
+      catalogo,
+      jobs: [
+        { rotulo: '7_1', pedidoCompra: null },
+        { rotulo: '8_2', pedidoCompra: null },
+      ],
+      parcelas: {
+        parcelas: [
+          { numero: 1, dias: 30, valor: 100000 },
+          { numero: 2, dias: 60, valor: 100000 },
+        ],
+        vencimentos: ['2026-12-07', '2027-01-04'],
+      },
+      orcamentos: [
+        { numero: '1', solicitante: null },
+        { numero: '2', solicitante: null },
+      ],
+      valor: { total: 500000 },
+    })
+    expect(texto).toContain(`Valor: ${formatarDinheiro(500000, 'BRL')}`)
+    expect(texto).not.toContain('Parcela')
+  })
 })

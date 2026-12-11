@@ -48,6 +48,13 @@ import {
   textoDasParcelas,
   vencimentosDaNotaUnica,
 } from './parcelas'
+import {
+  type FiscalDaNota,
+  montarTextoDaNota,
+  type OrcamentoDaNota,
+  type PagamentoDaNota,
+  type ValorDaNota,
+} from './textoDaNota'
 
 export const MSG_ESCOLHA_A_PARCELA = 'Escolha a parcela'
 
@@ -107,14 +114,44 @@ export interface EntradaDaDescricao {
   jobs: readonly JobDescricaoNota[]
   /** Nota única de job em parcelas: as parcelas e seus vencimentos entram no fim do texto (Provisório P-15). */
   parcelas?: { parcelas: readonly Parcela[]; vencimentos: readonly (DataISO | null)[] } | null
+  /**
+   * T-155: com `valor`, o texto ganha as linhas de orçamento, valor e parcela, pagamento e dados fiscais (e as
+   * parcelas da nota única passam para a linha do valor). Sem `valor`, sai só a frase do serviço de sempre.
+   */
+  orcamentos?: readonly OrcamentoDaNota[]
+  valor?: ValorDaNota
+  pagamento?: PagamentoDaNota | null
+  fiscal?: FiscalDaNota | null
 }
 
-/** R3. Descrição sugerida (`descricaoNota`) e, na nota única com parcelas, "Parcelas: 1ª R$ …, vence …" (P-15). */
-export function descricaoSugeridaDaNota({ itens, catalogo, jobs, parcelas }: EntradaDaDescricao): string {
+/**
+ * R3. Descrição sugerida (`descricaoNota`) e, na nota única com parcelas, "Parcelas: 1ª R$ …, vence …" (P-15).
+ * T-155: com os campos novos, vem em linhas depois da frase do serviço (orçamento, valor e parcela, Pix, documento).
+ */
+export function descricaoSugeridaDaNota({
+  itens,
+  catalogo,
+  jobs,
+  parcelas,
+  orcamentos,
+  valor,
+  pagamento,
+  fiscal,
+}: EntradaDaDescricao): string {
   const base = descricaoNota(
     itens.map((i) => itemDaDescricaoDaNota(i, catalogo)),
     jobs,
   )
+  if (valor) {
+    const resto = montarTextoDaNota({
+      orcamentos: orcamentos ?? [],
+      // Nota do mês (vários jobs): o total é de todos e as parcelas seriam só do primeiro; não se listam.
+      valor: { ...valor, parcelas: jobs.length > 1 ? null : (valor.parcelas ?? parcelas ?? null) },
+      pagamento,
+      fiscal,
+    })
+    return `${base}\n${resto}`
+  }
   return parcelas ? `${base} – ${textoDasParcelas(parcelas.parcelas, parcelas.vencimentos)}` : base
 }
 

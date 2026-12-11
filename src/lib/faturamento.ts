@@ -59,6 +59,11 @@ export interface JobParaEmitir {
   impostoPct: number | null
   /** "Informações para o financeiro" do orçamento. */
   informacoesParaOFinanceiro: string | null
+  /** Número do orçamento como aparece (o novo, ou o antigo com "U"); nulo = sem número. */
+  orcamentoNumero: string | null
+  /** Quem pediu: o nome escrito no orçamento; senão a janela busca o solicitante cadastrado pelo `solicitanteId`. */
+  solicitanteNome: string | null
+  solicitanteId: string | null
 }
 
 const SELECAO_PARA_EMITIR = `id, opcao_id, pedido_compra, imposto_pct, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE})`
@@ -91,6 +96,9 @@ export function useJobsParaEmitir(jobIds: readonly string[], ativo: boolean) {
           pedidoCompra: l.pedido_compra,
           impostoPct: deNumericBanco(l.imposto_pct, 2),
           informacoesParaOFinanceiro: orc.obsFaturamento,
+          orcamentoNumero: orc.numero !== null ? String(orc.numero) : (orc.numeroLegado ?? null),
+          solicitanteNome: orc.solicitanteNome,
+          solicitanteId: orc.solicitanteId,
         })
       }
       return mapa
