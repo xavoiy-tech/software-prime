@@ -11,5 +11,8 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
+    // Folga para a máquina carregada (vários trabalhos juntos): as asserções de tempo dentro dos testes continuam valendo.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 })
