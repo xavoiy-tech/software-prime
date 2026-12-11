@@ -38,6 +38,8 @@ const entrada = (validar: OrcamentoParaValidar, resto: Partial<EntradaDaLista> =
   documentoFinalNoJobEm: null,
   valorRevisto: false,
   consultorId: 'leo',
+  atendenteDoClienteId: null,
+  comercialDoJobAusente: false,
   job: null,
   ...resto,
 })

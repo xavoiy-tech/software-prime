@@ -3079,6 +3079,7 @@ export type Database = {
       pessoas: {
         Row: {
           ativo: boolean
+          ausente: boolean
           atualizado_em: string
           criado_em: string
           criado_por: string | null
@@ -3104,6 +3105,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           ativo?: boolean
+          ausente?: boolean
           atualizado_em?: string
           criado_em?: string
           criado_por?: string | null
@@ -3128,6 +3130,7 @@ export type Database = {
         }
         Update: {
           ativo?: boolean
+          ausente?: boolean
           atualizado_em?: string
           criado_em?: string
           criado_por?: string | null
@@ -4124,6 +4127,10 @@ export type Database = {
       descartar_orcamento: {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
+      }
+      definir_ausencia: {
+        Args: { p_ausente: boolean; p_pessoa_id: string }
+        Returns: Json
       }
       desfazer_aprovacao: {
         Args: { p_atualizado_em_esperado?: string; p_job_id: string }

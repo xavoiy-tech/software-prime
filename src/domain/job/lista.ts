@@ -45,6 +45,10 @@ export const ORDENS_DE_JOBS: readonly { ordem: OrdemDeJobs; rotulo: string }[] =
 export interface DadosParaLiberar {
   /** `orcamentos.consultor_id` (D1). */
   consultorDoOrcamentoId: string | null
+  /** `clientes.atendente_id` do cliente do orçamento (T-156). */
+  atendenteDoClienteId: string | null
+  /** O comercial dono do job está ausente (`comercialDoJobAusente`, T-156). */
+  comercialDoJobAusente: boolean
   previa: boolean
   /** Instante ISO de `jobs.documento_final_recebido_em`. */
   documentoFinalNoJobEm: string | null
@@ -137,6 +141,8 @@ export function liberacaoDoJob(job: JobParaFila, p: DadosParaLiberar): JobParaLi
       recebidoNoOrcamentoEm: p.documentoFinalNoOrcamentoEm,
     }),
     consultorDoOrcamentoId: p.consultorDoOrcamentoId,
+    atendenteDoClienteId: p.atendenteDoClienteId,
+    comercialDoJobAusente: p.comercialDoJobAusente,
   })
 }
 
