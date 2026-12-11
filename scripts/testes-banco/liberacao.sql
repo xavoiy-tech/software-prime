@@ -506,6 +506,20 @@ begin
   update public.pessoas set ausente = false where id = v_com;
   update public.clientes set atendente_id = null where id = v_cli;
 
+  -- A marca não fica presa (migração 20261211180000): desativar ou mudar de perfil a limpa, e reativar não a traz de volta.
+  update public.pessoas set ausente = true where id = v_com;
+  update public.pessoas set ativo = false where id = v_com;
+  perform public._t_igual('desativar limpa a ausência', (select ausente::text from public.pessoas where id = v_com), 'false');
+  update public.pessoas set ativo = true where id = v_com;
+  perform public._t_igual('reativar não traz a ausência de volta', (select ausente::text from public.pessoas where id = v_com), 'false');
+  update public.pessoas set ausente = true where id = v_com;
+  update public.pessoas set perfil = 'financeiro' where id = v_com;
+  update public.pessoas set perfil = 'comercial' where id = v_com;
+  perform public._t_igual('mudar de perfil limpa a ausência', (select ausente::text from public.pessoas where id = v_com), 'false');
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.definir_ausencia(%L, null)', v_com), '[42501]');
+  reset role;
+
   -- Bordas: sem consultor e sem atendente não vira "da coordenação" (nulo não casa com nulo); pessoa nula também não.
   v_j := public._t_job(v_n + 77, v_cli, null, v_ext);
   perform public._t_igual('sem consultor nem atendente: não é da coordenadora', public.job_e_da_coordenadora(v_j, v_coord)::text, 'false');
