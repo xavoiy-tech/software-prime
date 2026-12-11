@@ -179,15 +179,18 @@ describe('cálculo do orçamento na tela', () => {
       expect(c.total?.blocos[0]?.minimoAplicado).toBe(false)
     })
     it('vários documentos de francês: a caixa "Não aplicar o mínimo" dispensa o mínimo de todos', () => {
-      const docs = [frances(800), frances(800), frances(800)]
-      expect(total(calcularOrcamento(estado(docs, { dispensaMinimo: true }), contexto()))).toBe(24_000)
+      // 3 documentos de R$ 40,00 = R$ 120,00: sem a caixa sobe para R$ 180,00; com a caixa fica em R$ 120,00
+      const docs = () => [0, 1, 2].map(() => frances(400, { minimoPadraoPreco: 400 }))
+      expect(total(calcularOrcamento(estado(docs()), contexto()))).toBe(18_000)
+      expect(total(calcularOrcamento(estado(docs(), { dispensaMinimo: true }), contexto()))).toBe(12_000)
     })
-    it('um documento com preço digitado tira só o mínimo dele; o outro, com preço da tabela, mantém o do orçamento', () => {
-      // R$ 80,00 (tabela, com mínimo) + R$ 90,00 (digitado, sem mínimo) = R$ 170,00 → R$ 180,00 uma vez
-      expect(total(calcularOrcamento(estado([frances(800), frances(900)]), contexto()))).toBe(18_000)
-      // todos com preço digitado (diferente da tabela): sem mínimo nenhum, vale a soma
-      expect(total(calcularOrcamento(estado([frances(900), frances(900)]), contexto()))).toBe(18_000)
+    it('preço digitado fora da tabela tira o mínimo; com o preço da tabela, o mesmo orçamento sobe para R$ 180,00', () => {
+      // R$ 70,00 + R$ 90,00 = R$ 160,00. O item guarda o preço que a tabela sugeriu (R$ 0,08): os dois diferentes
+      // dele são digitados e não têm mínimo.
       expect(total(calcularOrcamento(estado([frances(700), frances(900)]), contexto()))).toBe(16_000)
+      // Os mesmos valores, agora iguais ao que a tabela sugeriu para cada item: o mínimo vale, uma vez só.
+      const dois = [frances(700, { minimoPadraoPreco: 700 }), frances(900, { minimoPadraoPreco: 900 })]
+      expect(total(calcularOrcamento(estado(dois), contexto()))).toBe(18_000)
     })
     it('o mínimo entra depois da urgência e antes do desconto', () => {
       // R$ 80,00 + 50% de urgência = R$ 120,00 → R$ 180,00; desconto de 10% sobre R$ 180,00 = R$ 162,00
