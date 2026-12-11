@@ -152,7 +152,7 @@ begin
   perform public._t_igual('A cancelado: o número fica, motivo sem as sobras', public._t_job_cancelado(v_a),
     (v_n + 1) || '|true|cliente desistiu|false');
   perform public._t_igual('A: resposta sem stand by, com avisos',
-    concat_ws(' ', (v_r ->> 'cancelado_em') is not null, v_r ->> 'standby_encerrado', (v_r ->> 'avisos_criados')::integer > 0),
+    concat_ws(' ', ((v_r ->> 'cancelado_em') is not null)::text, v_r ->> 'standby_encerrado', ((v_r ->> 'avisos_criados')::integer > 0)::text),
     'true false true');
   perform public._t_igual('A: nada financeiro nem de etapa mudou', public._t_intacto(v_a), '1|1|1|1|0');
 
@@ -210,7 +210,7 @@ begin
     (select concat_ws(' ', (prazo = v_hoje + 5)::text, (prazo_cliente = v_hoje + 7)::text) from public.jobs where id = v_e),
     'true true');
   perform public._t_igual('E: o pedido pendente ficou recusado, sem aviso de prazo',
-    (select concat_ws('|', situacao, motivo_resposta, respondido_por = v_com, respondido_em is not null,
+    (select concat_ws('|', situacao, motivo_resposta, (respondido_por = v_com)::text, (respondido_em is not null)::text,
       (select count(*) from public.avisos a where a.job_id = v_e and a.tipo in ('prazo_pedido', 'prazo_resposta')))
      from public.prazo_historico where job_id = v_e and origem = 'pedido'), 'recusado|Job cancelado.|true|true|0');
 
