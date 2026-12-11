@@ -3965,6 +3965,10 @@ export type Database = {
       chave_de_nome: { Args: { p_texto: string }; Returns: string }
       ci_fila_sair: { Args: { p_execucao: string }; Returns: undefined }
       ci_fila_vez: { Args: { p_execucao: string }; Returns: number }
+      complementos_do_executor: {
+        Args: { p_jobs: string[]; p_pessoa_id: string }
+        Returns: Json
+      }
       concluir_parte: {
         Args: {
           p_atualizado_em?: string
@@ -4152,6 +4156,7 @@ export type Database = {
           fj_valor: number
         }[]
       }
+      fila_do_executor: { Args: { p_pessoa_id?: string }; Returns: Json }
       fin_do_revisor: { Args: { p_etapa_id: string }; Returns: string }
       financeiro_confere_nota: {
         Args: {
@@ -4171,6 +4176,17 @@ export type Database = {
       financeiro_so_estorno: {
         Args: { p_antes: Json; p_depois: Json; p_outras?: string[] }
         Returns: boolean
+      }
+      fonte_dos_arquivos_do_job: {
+        Args: { p_job_id: string }
+        Returns: {
+          fonte_id: string
+          item_id: string
+        }[]
+      }
+      historico_do_executor: {
+        Args: { p_mes?: string; p_pessoa_id?: string }
+        Returns: Json
       }
       informar_custo: {
         Args: {
@@ -4255,6 +4271,14 @@ export type Database = {
         }[]
       }
       job_cobranca_versao: { Args: { p_job_id: string }; Returns: string }
+      job_cortado_para_executor: {
+        Args: { p_job_id: string; p_pessoa_id: string }
+        Returns: Json
+      }
+      job_do_executor: {
+        Args: { p_job_id: string; p_pessoa_id?: string }
+        Returns: Json
+      }
       job_e_da_coordenadora: {
         Args: { p_job_id: string; p_pessoa_id?: string }
         Returns: boolean
