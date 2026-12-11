@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { emAbertoPorCliente, type JobEmAberto, textoEmAberto } from './clientesEmAberto'
+import {
+  emAbertoPorCliente,
+  type JobEmAberto,
+  jobsEmAbertoDasLeituras,
+  type LinhaJobEmAberto,
+  type LinhaRecebimentoEmAberto,
+  textoEmAberto,
+} from './clientesEmAberto'
 import type { Moeda, Valor } from './dinheiro'
 import { formatarDinheiro } from './formato'
 
@@ -65,5 +72,55 @@ describe('em aberto por cliente', () => {
   it('cliente sem jobs mostra R$ 0,00', () => {
     expect(emAbertoPorCliente([]).size).toBe(0)
     expect(textoDe([])).toBe(ZERO)
+  })
+})
+
+describe('jobs a partir das leituras leves (T-151)', () => {
+  const linha = (parcial: Partial<LinhaJobEmAberto> = {}): LinhaJobEmAberto => ({
+    id: 'j1',
+    clienteId: 'a',
+    valor: '1000.00',
+    moeda: 'BRL',
+    ...parcial,
+  })
+  const pago = (jobId: string, valor: string | number, moeda = 'BRL'): LinhaRecebimentoEmAberto => ({
+    jobId,
+    valor,
+    moeda,
+  })
+  const emAberto = (jobs: LinhaJobEmAberto[], recebimentos: LinhaRecebimentoEmAberto[], id = 'a') =>
+    emAbertoPorCliente(jobsEmAbertoDasLeituras(jobs, recebimentos)).get(id)
+
+  it('dá o mesmo em aberto da conta direta: total menos o que foi recebido do job', () => {
+    expect(textoEmAberto(emAberto([linha()], [pago('j1', '400.00')])?.emAberto)).toBe(reais(60000))
+    expect(textoEmAberto(emAberto([linha()], [])?.emAberto)).toBe(reais(100000))
+  })
+
+  it('soma só os recebimentos do próprio job e soma os jobs do cliente', () => {
+    const jobs = [linha(), linha({ id: 'j2', valor: '50.00' }), linha({ id: 'j3', clienteId: 'b', valor: '7.00' })]
+    const recebimentos = [pago('j1', 100), pago('j1', '200.5'), pago('j3', '7.00')]
+    expect(emAberto(jobs, recebimentos, 'a')?.emAberto).toBe(100000 - 30050 + 5000)
+    expect(emAberto(jobs, recebimentos, 'b')?.emAberto).toBe(0)
+  })
+
+  it('job sem valor gravado ou sem cliente fica de fora', () => {
+    const jobs = [linha({ valor: null }), linha({ id: 'j2', moeda: null }), linha({ id: 'j3', clienteId: null })]
+    expect(jobsEmAbertoDasLeituras(jobs, [])).toEqual([])
+  })
+
+  it('pago a mais não vira crédito', () => {
+    expect(emAberto([linha()], [pago('j1', '1500.00')])?.emAberto).toBe(0)
+  })
+
+  it('valor, moeda ou recebimento ilegível deixa só aquele job fora e conta o erro', () => {
+    const jobs = [
+      linha({ valor: 'abc' }),
+      linha({ id: 'j2', moeda: 'USD' }),
+      linha({ id: 'j3' }),
+      linha({ id: 'j4', valor: '30.00' }),
+    ]
+    const r = emAberto(jobs, [pago('j3', '1.00', 'USD')])
+    expect(r?.comErro).toBe(3)
+    expect(r?.emAberto).toBe(3000)
   })
 })
