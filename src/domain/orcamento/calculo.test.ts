@@ -159,6 +159,44 @@ describe('cálculo do orçamento na tela', () => {
       // R$ 80,00 + R$ 50,00 de simples = R$ 130,00 → R$ 180,00
       expect(total(calcularOrcamento(estado([frances(800), simples]), contexto()))).toBe(18_000)
     })
+    // T-166: o mínimo é do orçamento inteiro (soma dos documentos), aplicado uma vez, nunca R$ 180,00 por documento.
+    it('vários documentos de francês: o mínimo entra uma vez sobre a soma, não em cada documento', () => {
+      // 3 documentos de R$ 40,00 = R$ 120,00 → R$ 180,00 (e não 3 × R$ 180,00 = R$ 540,00)
+      const docs = [0, 1, 2].map(() => frances(400, { minimoPadraoPreco: 400 }))
+      const c = calcularOrcamento(estado(docs), contexto())
+      expect(total(c)).toBe(18_000)
+      expect(c.total?.blocos[0]?.minimo).toBe(18_000)
+      expect(c.total?.blocos[0]?.brutoSemMinimo).toBe(12_000)
+      expect(c.total?.blocos[0]?.minimoAplicado).toBe(true)
+    })
+    it('vários documentos de francês: a soma acima de R$ 180,00 não recebe mínimo nenhum', () => {
+      // 2 documentos de R$ 80,00 = R$ 160,00 → sobe para R$ 180,00; 2 de R$ 100,00 = R$ 200,00 → fica
+      const dois = [frances(800), frances(800)]
+      expect(total(calcularOrcamento(estado(dois), contexto()))).toBe(18_000)
+      const maiores = [frances(1000, { minimoPadraoPreco: 1000 }), frances(1000, { minimoPadraoPreco: 1000 })]
+      const c = calcularOrcamento(estado(maiores), contexto())
+      expect(total(c)).toBe(20_000)
+      expect(c.total?.blocos[0]?.minimoAplicado).toBe(false)
+    })
+    it('vários documentos de francês: a caixa "Não aplicar o mínimo" dispensa o mínimo de todos', () => {
+      const docs = [frances(800), frances(800), frances(800)]
+      expect(total(calcularOrcamento(estado(docs, { dispensaMinimo: true }), contexto()))).toBe(24_000)
+    })
+    it('um documento com preço digitado tira só o mínimo dele; o outro, com preço da tabela, mantém o do orçamento', () => {
+      // R$ 80,00 (tabela, com mínimo) + R$ 90,00 (digitado, sem mínimo) = R$ 170,00 → R$ 180,00 uma vez
+      expect(total(calcularOrcamento(estado([frances(800), frances(900)]), contexto()))).toBe(18_000)
+      // todos com preço digitado (diferente da tabela): sem mínimo nenhum, vale a soma
+      expect(total(calcularOrcamento(estado([frances(900), frances(900)]), contexto()))).toBe(18_000)
+      expect(total(calcularOrcamento(estado([frances(700), frances(900)]), contexto()))).toBe(16_000)
+    })
+    it('o mínimo entra depois da urgência e antes do desconto', () => {
+      // R$ 80,00 + 50% de urgência = R$ 120,00 → R$ 180,00; desconto de 10% sobre R$ 180,00 = R$ 162,00
+      const c = calcularOrcamento(
+        estado([frances(800)], { urgente: true, urgenciaPct: 5000, descontoTipo: 'pct', descontoPct: 1000 }),
+        contexto(),
+      )
+      expect(total(c)).toBe(16_200)
+    })
     it('com opções, cada opção compara com o mínimo só se tem o item do padrão', () => {
       const simples = comPreco(bloco('simples', 'pt', 'en', { unidade: 'palavra' }), 500)
       const c = calcularOrcamento(estado([frances(800), simples], { comOpcoes: true }), contexto())
