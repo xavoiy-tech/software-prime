@@ -164,6 +164,12 @@ describe('frases', () => {
     expect(f.titulo).toBe('')
     expect(f.corpo).toBe('Olá')
   })
+  it('job cancelado: o texto do banco, com quem cancelou (T-77 R9)', () => {
+    const f = frasePorAviso(aviso({ tipo: 'job_cancelado', texto: 'Job cancelado.', criadoPorNome: 'Leo' }))
+    expect(f.corpo).toBe('Job cancelado.')
+    expect(f.apoio).toBe('Leo')
+    expect(f.tom).toBe('normal')
+  })
   it('pedido de prazo', () => {
     expect(frasePorAviso(aviso({ tipo: 'prazo_pedido', texto: 'novo prazo 10/12', criadoPorNome: 'Caio' })).apoio).toBe(
       'pedido por Caio',

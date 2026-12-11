@@ -142,6 +142,18 @@ describe('status e aba da linha', () => {
     expect(l?.disponivelParaLiberar).toBe(false)
   })
 
+  it('job cancelado mostra "Cancelado", mesmo parado ou marcado (T-77, T-84 detalhe 3)', () => {
+    const o = { ...pronto(), temJob: true, enviadoEm: '2026-12-01' }
+    const cancelado = { ...jobAberto, cancelado: true }
+    expect(linhaDaLista(entrada(o, { job: cancelado }), ctx)?.statusNaLista).toBe('Cancelado')
+    const parado = { ...cancelado, standByDesde: '2026-12-03', motivoStandBy: 'cliente' }
+    expect(linhaDaLista(entrada(o, { job: parado }), ctx)?.statusNaLista).toBe('Cancelado')
+    const marcado = { ...cancelado, prontoMarcado: true }
+    const l = linhaDaLista(entrada(o, { job: marcado }), ctx)
+    expect(l?.statusNaLista).toBe('Cancelado')
+    expect(l?.disponivelParaLiberar).toBe(false)
+  })
+
   it('job parado mostra "Stand by", mas continua podendo ser liberado (D4)', () => {
     const o = { ...pronto(), temJob: true, enviadoEm: '2026-12-01' }
     const l = linhaDaLista(

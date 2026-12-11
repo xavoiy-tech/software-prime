@@ -103,7 +103,7 @@ export interface LinhaDaLista {
   status: StatusCalculado
   /**
    * Texto da etiqueta: o orçamento aprovado mostra o que o consultor vê do job (D-11, T-84 R4): "Em andamento",
-   * "Disponível para liberar" (só depois do clique da coordenação), "Stand by" ou "Liberado".
+   * "Disponível para liberar" (só depois do clique da coordenação), "Stand by", "Liberado" ou "Cancelado" (T-77).
    */
   statusNaLista:
     | Exclude<StatusCalculado, 'Aprovado'>
@@ -111,6 +111,7 @@ export interface LinhaDaLista {
     | 'Disponível para liberar'
     | 'Stand by'
     | 'Liberado'
+    | 'Cancelado'
   /** A aba própria da linha. */
   aba: AbaDoOrcamento
   /** Todas as abas em que a linha aparece: o aprovado em andamento ou disponível está em "Aprovados" (protótipo `F0.apr`). */
@@ -210,7 +211,7 @@ export interface ContextoDaLista {
 function statusDoJobNaLista(job: JobDoOrcamentoNaLista | null): LinhaDaLista['statusNaLista'] {
   if (!job) return 'Em andamento'
   if (job.liberadoEm !== null) return 'Liberado'
-  if (job.cancelado) return 'Em andamento'
+  if (job.cancelado) return 'Cancelado'
   if (job.standByDesde !== null) return 'Stand by'
   return job.prontoMarcado ? 'Disponível para liberar' : 'Em andamento'
 }
