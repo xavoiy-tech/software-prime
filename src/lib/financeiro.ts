@@ -24,6 +24,8 @@ import {
   semNotaAPedirNaLeitura,
 } from '@/domain/recebimentos'
 import { useCondicoesPagamento } from './clientes'
+import { dadosDoJobParaOFluxo } from './fluxoPrevisto'
+import { type LinhaStandBy, SELECAO_STANDBY } from './jobs'
 import { supabase } from './supabase'
 
 // Leitura do financeiro do cliente (T-87, parte B): recebimentos e notas em vigor por job, e os jobs ativos com o que as
@@ -156,20 +158,26 @@ export async function lerFinanceiroDosJobs(jobIds: readonly string[]): Promise<M
 // A base do vencimento é a do job e, sem ela, a marca ATUAL do cadastro do cliente (P-02), não a da cópia.
 // `orcamentos!jobs_orcamento_id_fkey`: o orçamento do job. Com `orcamentos.job_original_id` (T-120) há duas ligações
 // entre as tabelas e o nome simples deixa de valer ("more than one relationship").
+// T-92 B: `prazo`, `previsao_recebimento` e o stand by também chegam, para o fluxo previsto (sem tabela nova).
 const SELECAO_JOB_FINANCEIRO =
-  'id, numero, aprovado_em, liberado_em, vencimento_base, pedido_compra, faturamento_mensal, ' +
+  'id, numero, aprovado_em, liberado_em, prazo, previsao_recebimento, vencimento_base, pedido_compra, faturamento_mensal, ' +
   'valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
   'condicao_pagamento:orcamento_aprovado->orcamento->>condicao_pagamento, ' +
   'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
   'cliente_tipo:orcamento_aprovado->cliente->>tipo, ' +
-  'orcamentos!jobs_orcamento_id_fkey(cliente_id, numero, numero_legado, clientes(vencimento_base))'
+  'orcamentos!jobs_orcamento_id_fkey(cliente_id, numero, numero_legado, clientes(vencimento_base)), ' +
+  SELECAO_STANDBY
 
 interface LinhaDoJobFinanceiro {
   id: string
   numero: number | null
   aprovado_em: string
   liberado_em: string | null
+  /** `jobs.prazo` (AAAA-MM-DD): o prazo de entrega, de onde se conta a previsão do job em produção. */
+  prazo: string | null
+  /** `jobs.previsao_recebimento` (AAAA-MM-DD): a previsão informada à mão (T-49). */
+  previsao_recebimento: string | null
   vencimento_base: BaseVencimento | null
   pedido_compra: string | null
   /** `jobs.faturamento_mensal`: verdadeiro = cliente mensal, falso = nota individual, nulo = o que a condição diz (P-30). */
@@ -186,6 +194,7 @@ interface LinhaDoJobFinanceiro {
     numero_legado: string | null
     clientes: { vencimento_base: BaseVencimento } | null
   }
+  standby_periodos: LinhaStandBy[]
 }
 
 /** O job como a lista o mostra, com o que a tela precisa para o rótulo (número do pedido, cliente) e o recebimento lido. */
@@ -195,6 +204,12 @@ export interface JobDoFinanceiro {
   orcamentoNumero: number | null
   numeroLegado: string | null
   aprovadoEm: string
+  /** Prazo de entrega do job (`jobs.prazo`); nulo = sem prazo. Só o fluxo previsto lê (T-92). */
+  prazo: DataISO | null
+  /** Previsão de recebimento informada à mão (`jobs.previsao_recebimento`); nulo = a automática. */
+  previsaoManual: DataISO | null
+  /** Há um período de stand by aberto (`situacaoDoStandBy`, a mesma leitura da lista de jobs). */
+  emStandBy: boolean
   /** `jobs.pedido_compra`. */
   pedidoCompra: string | null
   /** Código da condição de pagamento congelada no orçamento do job. */
@@ -357,6 +372,7 @@ export function useJobsDoFinanceiro() {
           orcamentoNumero: l.orcamentos.numero,
           numeroLegado: l.orcamentos.numero_legado,
           aprovadoEm: l.aprovado_em,
+          ...dadosDoJobParaOFluxo(l),
           pedidoCompra: l.pedido_compra,
           condicaoCodigo: l.condicao_pagamento,
           recebimentos: financeiro.recebimentos,
