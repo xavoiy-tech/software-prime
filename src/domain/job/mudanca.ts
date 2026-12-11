@@ -30,7 +30,9 @@ import {
   gerarEtapas,
   type IdiomaParaEtapas,
   servicoTemPar,
+  soAudioVideo,
   type TipoEtapaParaGeracao,
+  temAudioVideo,
 } from '../etapas'
 import { formatarDinheiro } from '../formato'
 import { palavrasDoBlocoPorArquivo, somaDasPalavrasPorArquivo } from '../orcamento/arquivosDoItem'
@@ -105,6 +107,9 @@ export const MSG_PROPOSTA_TIRA = "Para tirar um arquivo, use 'Tirar do job'."
 /** Provisório (pergunta 7 do PR A): com opções, o serviço a mais viraria uma opção, não parte do job. */
 export const MSG_OPCOES_SERVICO_A_MAIS =
   'Pedido aprovado com opções: por enquanto, serviço a mais não entra pelo sistema.'
+/** Provisório (pergunta 7 do PR A): no pedido com opções, o serviço à parte do arquivo a mais ficaria fora do job. */
+export const MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO =
+  'Pedido aprovado com opções: por enquanto, arquivo a mais em serviço já começado não entra pelo sistema.'
 export const MSG_PROPOSTA_SEM_MUDANCA = 'Nada mudou no pedido.'
 
 export interface LinhaDoItem {
@@ -384,29 +389,46 @@ export function estruturaDoJob(e: EntradaDaEstrutura): EstruturaDoJob {
 export type OndeEntra = 'no_servico' | 'servico_novo'
 
 /**
- * No mesmo serviço quando nenhuma etapa viva do serviço (nem dos que usam os mesmos arquivos) começou e nenhuma está
- * dividida por arquivo; senão, como serviço novo. Serviço sem estrutura (novo, ainda sem etapas) recebe no próprio.
+ * O arquivo novo muda as etapas do serviço: áudio ou vídeo num serviço que não tinha (falta a TRN), ou o primeiro
+ * arquivo que não é de mídia num serviço só de mídia (muda a preparação). As etapas existentes não se regeneram (bug
+ * 7), então o arquivo tem de ir para um serviço novo, com as etapas certas.
+ */
+function arquivoMudaAsEtapas(item: ItemGravavel, arquivosNovos: readonly ArquivoGravavel[]): boolean {
+  if (!arquivosNovos.length) return false
+  const antes = itemParaEtapas(item)
+  const depois = itemParaEtapas({ ...item, arquivos: [...item.arquivos, ...arquivosNovos] })
+  return temAudioVideo(antes) !== temAudioVideo(depois) || soAudioVideo(antes) !== soAudioVideo(depois)
+}
+
+/**
+ * No mesmo serviço quando nenhuma etapa viva do serviço (nem dos que usam os mesmos arquivos) começou, nenhuma está
+ * dividida por arquivo e o arquivo novo não muda as etapas do serviço (ex.: vídeo num serviço só de PDF); senão, como
+ * serviço novo. Serviço sem estrutura (novo, ainda sem etapas) recebe no próprio.
  */
 export function ondeEntraOArquivoNovo({
   pedido,
   itemId,
   estrutura,
+  arquivosNovos = [],
 }: {
   pedido: OrcamentoGravavel
   itemId: string
   estrutura: EstruturaDoJob
+  /** Os arquivos que entram (para saber se mudam as etapas do serviço). */
+  arquivosNovos?: readonly ArquivoGravavel[]
 }): OndeEntra {
   const bloco = new Set(itensQueUsamOsArquivos(pedido.itens, itemId))
-  const ocupado = estrutura.itens.some(
-    (i) => bloco.has(i.id) && (i.comecado || i.concluido || i.divididoPorArquivo || i.temCustoPago),
-  )
-  return ocupado ? 'servico_novo' : 'no_servico'
+  const doJob = estrutura.itens.filter((i) => bloco.has(i.id))
+  const ocupado = doJob.some((i) => i.comecado || i.concluido || i.divididoPorArquivo || i.temCustoPago)
+  const item = pedido.itens.find((i) => i.id === itemId)
+  const mudaEtapas = doJob.length > 0 && item !== undefined && arquivoMudaAsEtapas(item, arquivosNovos)
+  return ocupado || mudaEtapas ? 'servico_novo' : 'no_servico'
 }
 
 /**
  * O serviço novo do arquivo a mais (como o "duplicar item" do protótipo, l. 1745): cópia do serviço de origem (e da
- * outra etapa da versão dupla e dos seguintes "mesmo arquivo") só com os arquivos novos. Preço, cotação, entrega e
- * extras copiados; ids novos (serviço, destinos, intérpretes, grupo da dupla); `mesmoArquivoAnterior` falso no
+ * outra etapa da versão dupla e dos seguintes "mesmo arquivo") só com os arquivos novos. Preço, entrega e extras
+ * copiados; da cotação, só fornecedor, moeda, prazo e acréscimo (os valores ficam vazios: ver abaixo); ids novos (serviço, destinos, intérpretes, grupo da dupla); `mesmoArquivoAnterior` falso no
  * primeiro; quantidades que vinham dos arquivos antigos limpas. Os ids dos arquivos ficam (são os da proposta).
  */
 export function servicoNovoDoArquivo(
@@ -431,8 +453,16 @@ export function servicoNovoDoArquivo(
       destinos: it.destinos.map((d) => ({
         ...d,
         id: novoId(),
+        // A cotação de origem é o valor do fornecedor para o idioma inteiro (todos os arquivos): copiá-la cobraria do
+        // cliente e preveria o custo do tradutor de fora duas vezes (M20). Fornecedor, moeda, prazo e acréscimo
+        // ficam; os valores ficam vazios, para a cotação do arquivo novo ser informada em "Mudar o pedido".
         cotacao: d.cotacao
-          ? { ...d.cotacao, interpretes: d.cotacao.interpretes.map((p) => ({ ...p, id: novoId() })) }
+          ? {
+              ...d.cotacao,
+              fornecedorValor: null,
+              valorClienteManual: null,
+              interpretes: d.cotacao.interpretes.map((p) => ({ ...p, id: novoId(), valor: null })),
+            }
           : null,
       })),
       arquivos: comArquivos ? arquivos.map((a) => ({ ...a })) : [],
@@ -472,6 +502,10 @@ function semArquivos(orc: OrcamentoGravavel, itemId: string, saem: ReadonlySet<s
 /**
  * Aplica M10 na proposta: os arquivos novos de serviço já começado (ou dividido por arquivo) saem dele e vão para um
  * serviço novo no fim do pedido (um por serviço de origem, com todos os arquivos novos dele).
+ *
+ * Pedido aprovado com opções (provisório, pergunta 7 do PR A): cada serviço do pedido é uma opção, então o serviço
+ * novo viraria outra opção, fora do valor do job (o arquivo a mais sairia de graça). Nesse caso a mudança é recusada;
+ * arquivo que entra no mesmo serviço (ninguém começou) continua aceito.
  */
 export function encaixarArquivosNovos({
   pedidoAtual,
@@ -483,22 +517,25 @@ export function encaixarArquivosNovos({
   proposta: OrcamentoGravavel
   estrutura: EstruturaDoJob
   novoId: () => string
-}): OrcamentoGravavel {
+}): { ok: true; pedido: OrcamentoGravavel } | { ok: false; mensagem: string } {
   const atuais = new Map(pedidoAtual.itens.map((i) => [i.id, i]))
   const noJob = new Set(estrutura.itens.map((i) => i.id))
+  const comOpcoes = opcoesAtivas(pedidoAtual.comOpcoes, pedidoAtual.itens)
   let saida = proposta
   for (const item of proposta.itens) {
     const atual = atuais.get(item.id)
     if (!atual || !noJob.has(item.id)) continue
     const antigos = new Set(atual.arquivos.map((a) => a.id))
     const novos = item.arquivos.filter((a) => !antigos.has(a.id))
-    if (!novos.length || ondeEntraOArquivoNovo({ pedido: pedidoAtual, itemId: item.id, estrutura }) === 'no_servico')
-      continue
+    if (!novos.length) continue
+    const onde = ondeEntraOArquivoNovo({ pedido: pedidoAtual, itemId: item.id, estrutura, arquivosNovos: novos })
+    if (onde === 'no_servico') continue
+    if (comOpcoes) return { ok: false, mensagem: MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO }
     const copia = servicoNovoDoArquivo(saida, item.id, novos, novoId)
     saida = semArquivos(saida, item.id, new Set(novos.map((a) => a.id)))
     saida = { ...saida, itens: [...saida.itens, ...copia] }
   }
-  return saida
+  return { ok: true, pedido: saida }
 }
 
 // ---------------------------------------------------------------------------
@@ -690,7 +727,10 @@ function oQueSai(pedido: OrcamentoGravavel, doJob: ReadonlySet<string>, alvo: Al
   }
 }
 
-/** Junta o que sai de vários alvos (sem repetir) e confere se sobra algum serviço no job. */
+/**
+ * Junta o que sai de vários alvos (sem repetir), vira "serviço inteiro" o serviço que ficaria sem nenhum arquivo ou
+ * sem nenhum idioma (cada alvo sozinho não percebe isso), e só então confere se sobra algum serviço no job.
+ */
 function juntarOQueSai(pedido: OrcamentoGravavel, doJob: ReadonlySet<string>, alvos: readonly Alvo[]) {
   const itens = new Set<string>()
   const destinos = new Map<string, LinhaDoItem>()
@@ -701,6 +741,18 @@ function juntarOQueSai(pedido: OrcamentoGravavel, doJob: ReadonlySet<string>, al
     for (const i of r.sai.itens) itens.add(i)
     for (const d of r.sai.destinos) destinos.set(d.id, d)
     for (const a of r.sai.arquivos) arquivos.set(a.id, a)
+  }
+  let mudou = true
+  while (mudou) {
+    mudou = false
+    for (const it of pedido.itens) {
+      if (itens.has(it.id) || !doJob.has(it.id)) continue
+      const semArquivo = it.arquivos.length > 0 && it.arquivos.every((a) => arquivos.has(a.id))
+      const semIdioma = it.destinos.length > 0 && it.destinos.every((d) => destinos.has(d.id))
+      if (!semArquivo && !semIdioma) continue
+      for (const id of itensQueSaemJunto(pedido.itens, doJob, [it.id])) itens.add(id)
+      mudou = true
+    }
   }
   if (![...doJob].some((id) => !itens.has(id))) return { ok: false as const, mensagem: MSG_RETIRADA.ultimo }
   const sai: OQueSai = {
@@ -796,25 +848,43 @@ export type ResultadoDaRetirada =
       total: TotalDoOrcamento
       /** Total calculado de cada opção, para `paraEnvio`. */
       totaisPorOpcao: Centavos[]
+      /** O valor do job depois que o cliente aprovar (`p_valor_para` de `retirar_do_job`). */
+      valorPara: Centavos
       sai: OQueSai
     }
   | { ok: false; mensagem: string }
 
+/** O que a retirada precisa saber do dinheiro do job (cópia congelada e financeiro). */
+export interface DinheiroDoJobNaRetirada {
+  /** O valor em vigor do job (a cópia congelada). */
+  valorDoJob: Centavos
+  semCobranca: boolean
+  notaEmVigor: boolean
+  recebidoEmVigor: boolean
+}
+
 /**
  * O pedido sem o que sai (serviço com a versão dupla, os "+ idioma", os seguintes "mesmo arquivo", intérpretes,
- * extras, eventos e páginas previstas; idioma; arquivo com a duração do vídeo e a soma das palavras por arquivo) e os
- * totais recalculados por `calcularTotal`, que é a mesma conta do formulário (injetada para manter isto puro).
+ * extras, eventos e páginas previstas; idioma; arquivo com a duração do vídeo e a soma das palavras por arquivo), os
+ * totais recalculados por `calcularTotal`, que é a mesma conta do formulário (injetada para manter isto puro), e o
+ * valor novo do job.
+ *
+ * M13 antes de tirar: se o valor novo for diferente e o job já tem nota ou recebimento em vigor, a retirada é recusada
+ * aqui (com a frase de `mudancaDeValorPermitida`). Senão a etapa sairia na hora, o "Cliente aprovou" seria recusado,
+ * o descarte manteria a mudança e a liberação ficaria travada: o job só sairia cancelando.
  */
 export function retiradaDoPedido({
   pedido,
   alvos,
   itensDoJob,
   calcularTotal,
+  dinheiro,
 }: {
   pedido: OrcamentoGravavel
   alvos: readonly Alvo[]
   itensDoJob: readonly string[]
   calcularTotal: (orc: OrcamentoGravavel) => TotalDoOrcamento
+  dinheiro: DinheiroDoJobNaRetirada
 }): ResultadoDaRetirada {
   if (!alvos.length) throw new Error('Escolha o que tirar do job.')
   const r = juntarOQueSai(pedido, new Set(itensDoJob), alvos)
@@ -838,7 +908,16 @@ export function retiradaDoPedido({
 
   const total = calcularTotal(novo)
   moedaDoBanco(total.moeda)
-  return { ok: true, pedido: novo, total, totaisPorOpcao: total.blocos.map((b) => b.calculado), sai }
+  const ficamNoJob = itensDoJob.filter((id) => !itensQueSaem.has(id))
+  const valorPara = valorNovoDoJob({ pedido: novo, total, itensDoJob: ficamNoJob, semCobranca: dinheiro.semCobranca })
+  const permitida = mudancaDeValorPermitida({
+    valorDe: dinheiro.valorDoJob,
+    valorPara,
+    notaEmVigor: dinheiro.notaEmVigor,
+    recebidoEmVigor: dinheiro.recebidoEmVigor,
+  })
+  if (!permitida.ok) return permitida
+  return { ok: true, pedido: novo, total, totaisPorOpcao: total.blocos.map((b) => b.calculado), valorPara, sai }
 }
 
 // ---------------------------------------------------------------------------
@@ -1008,19 +1087,26 @@ export function textoDaSituacao(s: SituacaoDaMudanca, moeda: Moeda = 'BRL'): str
 }
 
 /**
- * "Descartar mudança" limpa a proposta: sem retirada, a mudança fica descartada; com retirada e valor diferente,
- * continua aguardando o cliente (o valor ainda precisa dele, M8).
+ * "Descartar mudança" limpa a proposta. Sem retirada, a mudança fica descartada. Com retirada, o valor que aguarda o
+ * cliente é recalculado pelo pedido atual (já sem as linhas tiradas e sem a proposta descartada): o valor guardado
+ * com a proposta incluía os arquivos descartados. Se esse valor for igual ao do job, não há o que o cliente aprovar e
+ * a mudança fica descartada; senão continua aguardando (M8) com o valor recalculado.
  */
 export function situacaoDepoisDeDescartar({
   temRetirada,
   valorDe,
-  valorPara,
+  valorDoPedidoAtual,
 }: {
   temRetirada: boolean
+  /** O valor em vigor do job. */
   valorDe: Centavos
-  valorPara: Centavos
-}): SituacaoDaMudancaNoBanco {
-  return temRetirada && valorDe !== valorPara ? 'aguardando' : 'descartada'
+  /** `valorNovoDoJob` do pedido atual (sem a proposta). */
+  valorDoPedidoAtual: Centavos
+}): { situacao: SituacaoDaMudancaNoBanco; valorPara: Centavos } {
+  exigirValor(valorDe, 'Valor do job')
+  exigirValor(valorDoPedidoAtual, 'Valor do pedido')
+  if (!temRetirada || valorDoPedidoAtual === valorDe) return { situacao: 'descartada', valorPara: valorDe }
+  return { situacao: 'aguardando', valorPara: valorDoPedidoAtual }
 }
 
 // ---------------------------------------------------------------------------

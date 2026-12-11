@@ -265,21 +265,27 @@ describe('custo da parte na janela do job', () => {
     expect(comCorrecao.partes.get('p1')?.texto).toBe('R$ 150,00 · pela cotação')
   })
 
-  it('arquivo a mais como serviço novo (T-162 M20): cotação própria, não divide nem dobra a do serviço de origem', () => {
-    const cotacao = (id: string, centavos: number) => ({
+  it('arquivo a mais como serviço novo (T-162 M20): a cotação nasce sem valor e não repete a do serviço de origem', () => {
+    const cotacao = (id: string, centavos: number | null) => ({
       id,
       idioma: 'pt',
       fornecedorId: 'ext1',
-      valor: { centavos, moeda: 'BRL' as const },
+      valor: centavos === null ? null : { centavos, moeda: 'BRL' as const },
       interpretes: [],
     })
     const origem: ItemParaCusto = { ...ITEM, destinos: [cotacao('dest1', 15000)] }
-    const novo: ItemParaCusto = { ...ITEM, id: 'item2', destinos: [cotacao('dest2', 4000)] }
     const trdNova = etapa({ id: 'e2', itemId: 'item2', destinoId: 'dest2', ordem: 2, cadeia: 2 }, [parte({ id: 'p2' })])
-    const c = custosDoJob(entrada({ itens: [origem, novo], fila: fila([etapa(), trdNova]) }))
+    // Como `servicoNovoDoArquivo` monta: mesmo fornecedor, valor vazio até a cotação do arquivo novo ser informada.
+    const semValor: ItemParaCusto = { ...ITEM, id: 'item2', destinos: [cotacao('dest2', null)] }
+    const c = custosDoJob(entrada({ itens: [origem, semValor], fila: fila([etapa(), trdNova]) }))
     expect(c.partes.get('p1')?.custo).toMatchObject({ tipo: 'valor', valor: { centavos: 15000 } })
-    expect(c.partes.get('p2')?.custo).toMatchObject({ tipo: 'valor', valor: { centavos: 4000 } })
-    expect(c.partes.get('p2')?.texto).toContain('pela cotação')
+    expect(c.partes.get('p2')?.custo).not.toMatchObject({ origem: 'cotacao' })
+    expect(c.partes.get('p2')?.custo).not.toMatchObject({ valor: { centavos: 15000 } })
+    // Informada a cotação do arquivo novo, cada serviço fica com a sua, sem dividir.
+    const informada: ItemParaCusto = { ...ITEM, id: 'item2', destinos: [cotacao('dest2', 4000)] }
+    const d = custosDoJob(entrada({ itens: [origem, informada], fila: fila([etapa(), trdNova]) }))
+    expect(d.partes.get('p1')?.custo).toMatchObject({ tipo: 'valor', valor: { centavos: 15000 } })
+    expect(d.partes.get('p2')?.custo).toMatchObject({ tipo: 'valor', valor: { centavos: 4000 } })
   })
 
   it('regra por página: soma as páginas dos arquivos da parte, ou de todos quando a etapa não é dividida', () => {
