@@ -173,6 +173,8 @@ begin
     (v_i7, v_op, 'BRL', 6, 'simples', 'pt', 700, 4, false, null, null),
     (v_k1, v_op2, 'BRL', 0, 'simples', 'pt', 100, 1, false, null, null);
   update public.orcamento_itens set item_origem_de_id = v_i3 where id = v_i6;
+  -- T-153: 12 imagens digitadas no serviço i1 (a Ana tem só um dos dois arquivos dele).
+  update public.orcamento_itens set imagens = 12 where id = v_i1;
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, idioma_destino, preco_unitario) values
     (v_d1, v_i1, 'BRL', 0, 'en', 0.1), (v_d2, v_i2, 'BRL', 0, 'es', 0.1), (v_d3, v_i3, 'BRL', 0, 'en', 0.1),
     (v_d6, v_i6, 'BRL', 0, 'es', 0.1), (v_d4, v_i4, 'BRL', 0, 'en', 95), (v_d5, v_i5, 'BRL', 0, 'es', 95),
@@ -342,10 +344,12 @@ begin
   -- Vazamento por subtração (revisão do PR 173): com só a1 (10 pág., 1.000 palavras) do i1 (14 pág., 1.400), o total
   -- do serviço menos o arquivo dela daria o tamanho do a2 do Bruno. Os totais saem nulos e nada soma 1.400 ou 14.
   v_x := public._t_item(v_j, v_i1);
-  perform public._t_igual('i1 com parte dos arquivos: totais nulos',
-    concat_ws('|', v_x ->> 'palavras', v_x ->> 'paginas', v_x ->> 'imagens'), '');
+  perform public._t_igual('i1 com parte dos arquivos: palavras e páginas nulas',
+    concat_ws('|', v_x ->> 'palavras', v_x ->> 'paginas'), '');
   perform public._t_igual('i1: nenhum número do serviço inteiro nem do a2 no serviço',
     (select count(*)::text from jsonb_each_text(v_x) e where e.value in ('1400', '14', '400', '4')), '0');
+  -- T-153: a quantidade de imagens é digitada no serviço (não é soma dos arquivos) e é o trabalho dela: continua.
+  perform public._t_igual('i1 com parte dos arquivos: as imagens do serviço ficam', v_x ->> 'imagens', '12');
   perform public._t_igual('i1: a soma do que ela recebe é só o a1',
     (select sum((a ->> 'palavras')::int)::text from jsonb_array_elements(v_x -> 'arquivos') a), '1000');
   -- Com todos os arquivos (i6 herda os dois do i3; i5 herda o único do i4) os totais ficam.

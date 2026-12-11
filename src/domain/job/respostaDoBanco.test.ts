@@ -11,7 +11,8 @@ import {
 } from './minhasTarefas'
 
 // Resposta no formato EXATO que `fila_do_executor`, `historico_do_executor` e `job_do_executor` devolvem (T-124 B:
-// supabase/migrations/20261211120000_job_do_executor.sql e 20261211130000_job_do_executor_totais.sql, o mesmo
+// supabase/migrations/20261211120000_job_do_executor.sql, 20261211130000_job_do_executor_totais.sql e
+// 20261211140000_job_do_executor_imagens.sql, o mesmo
 // cenário de scripts/testes-banco/job-do-executor.sql). Nada real: nomes e números inventados.
 //
 // Quem olha é a Ana (executora). Bruno e Carla são "outro-1" e "outro-2" para ela.
@@ -321,6 +322,21 @@ describe('resposta do banco (job cortado) na conversão e na tela', () => {
     expect(JSON.stringify(resumo)).not.toContain('pedido')
   })
 
+  it('imagens a formatar: o serviço dividido por arquivo mostra a quantidade na fila e no resumo (T-153)', () => {
+    const r = copia()
+    // Diagramação (mostra imagens) do serviço A, 12 imagens digitadas no serviço; a Ana tem só o contrato.pdf.
+    Object.assign(r.jobs[0].itens[0], { formatacao: 'imagens_diagramadas', imagens: 12 })
+    r.tipos_etapa = [{ ...tipo('TRD'), mostra_imagens: true }, tipo('REV')]
+    expect(vazamentosParaExecutor(r, ANA)).toEqual([])
+    const tela = telaDaFila(r, ANA, 'executor', HOJE, CATALOGO)
+    const trd = tela.grupos.flatMap((g) => g.linhas).find((l) => l.sigla === 'TRD' && l.imagens !== null)
+    expect(trd?.imagens?.texto).toBe('12 imagens')
+    const resumo = resumoDoExecutor(r, 'job-1', ANA, HOJE, CATALOGO)
+    expect(JSON.stringify(resumo)).toContain('12 imagens')
+    // Páginas e palavras continuam só as do arquivo dela.
+    expect(resumo?.blocos[0]).toMatchObject({ arquivos: 1, paginas: 10, palavras: 1000 })
+  })
+
   it('o aviso "disponível" continua sabendo o que ficou liberado, com o job cortado (R6)', () => {
     const r = copia()
     // O Bruno conclui a TRD PC1 do serviço B: a REV PC1 da Ana fica disponível.
@@ -351,10 +367,15 @@ describe('resposta do banco (job cortado) na conversão e na tela', () => {
     expect(vazamentosParaExecutor(r, ANA)).toEqual([
       'job 998241: serviço com só parte dos arquivos da pessoa com palavras',
       'job 998241: serviço com só parte dos arquivos da pessoa com paginas',
-      'job 998241: serviço com só parte dos arquivos da pessoa com imagens',
     ])
     // Serviço em que ela tem todos os arquivos (B) mantém os totais.
     expect(RESPOSTA_REAL.jobs[0].itens[1].palavras).toBe(400)
+  })
+
+  it('a quantidade de imagens do serviço não é vazamento, mesmo com só parte dos arquivos (T-153)', () => {
+    const r = copia()
+    Object.assign(r.jobs[0].itens[0], { formatacao: 'imagens_diagramadas', imagens: 12 })
+    expect(vazamentosParaExecutor(r, ANA)).toEqual([])
   })
 
   it('vazamentosParaExecutor acusa as páginas da parcial de outra pessoa', () => {

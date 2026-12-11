@@ -493,15 +493,16 @@ export function vazamentosParaExecutor(json: unknown, pessoaId: string): string[
       }
     }
     // Ela tem só alguns dos arquivos do bloco de onde o serviço tira os arquivos: o total do serviço (palavras,
-    // páginas, imagens) entregaria, por subtração, o tamanho dos arquivos dos colegas (revisão do PR 173). A tela soma
+    // páginas) entregaria, por subtração, o tamanho dos arquivos dos colegas (revisão do PR 173). A tela soma
     // só os arquivos dela. "Completo" é o critério do banco (`item_completo` de job_cortado_para_executor): todos os
     // arquivos do bloco são dela em algum serviço (ela pode ter parte dos arquivos aqui e o bloco inteiro no serviço
-    // que herda dele), ou o bloco não tem arquivo.
+    // que herda dele), ou o bloco não tem arquivo. `imagens` não entra: é número digitado no serviço, não a soma dos
+    // arquivos, e a quantidade a formatar é o trabalho dela (T-153).
     for (const item of itens) {
       if (!arquivosDaPessoaNoItem(recorte, String(item.id), pessoaId).temParte) continue
       const fonte = itens.find((i) => i.id === itemDeOndeVemOsArquivos(recorte, String(item.id))) ?? item
       if (lista(fonte.arquivos).every((a) => arquivosDela.has(String(a.id)))) continue
-      for (const campo of ['palavras', 'paginas', 'imagens'] as const) {
+      for (const campo of ['palavras', 'paginas'] as const) {
         if (preenchido(item[campo])) achados.push(`${job}: serviço com só parte dos arquivos da pessoa com ${campo}`)
       }
     }
