@@ -103,6 +103,34 @@ export function totalADevolver(jobs: readonly JobParaDevolver[]): Centavos {
   return jobs.reduce((total, j) => total + aDevolverDoJob(j), 0)
 }
 
+export interface JobCanceladoParaAListar {
+  id: string
+  /** "21465_34395": o número do pedido, como aparece na nota. */
+  rotulo: string
+  /** `jobs.cancelado_em`. */
+  canceladoEm: string
+  /** O que o job cancelado recebeu e não foi estornado, em centavos (`aDevolverDoJob`). */
+  aDevolver: Centavos
+}
+
+/**
+ * A lista "A devolver" do financeiro (T-77 C2; muda o P-27 da T-83): só o job cancelado com dinheiro em vigor, o
+ * cancelado há menos tempo primeiro, e o total próprio. Esse total nunca entra em "A receber", "A faturar", margem,
+ * realizado nem previsão: quem soma essas coisas continua não lendo o cancelado. Cancelado sem recebimento (ou com o
+ * recebimento já estornado, que é como a devolução se registra) sai da lista.
+ */
+export function listaADevolver<J extends JobCanceladoParaAListar>(
+  jobs: readonly J[],
+): {
+  jobs: J[]
+  total: Centavos
+} {
+  const comValor = jobs
+    .filter((j) => j.aDevolver > 0)
+    .sort((a, b) => b.canceladoEm.localeCompare(a.canceladoEm) || a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
+  return { jobs: comValor, total: comValor.reduce((soma, j) => soma + j.aDevolver, 0) }
+}
+
 // ---------------------------------------------------------------------------
 // Tradutor de fora que já fez parte (R5)
 
@@ -170,11 +198,17 @@ export function resumoDoCancelamento(e: EntradaDoResumoDoCancelamento): string[]
 }
 
 // ---------------------------------------------------------------------------
-// Aviso (R9): o texto não leva dinheiro
+// Aviso (R9): o texto não leva dinheiro. Os mesmos textos estão em `cancelar_job`
+// (supabase/migrations/20261211210000_cancelar_job_aviso_a_devolver.sql); o teste confere que os dois batem.
 
 export const TEXTO_DO_AVISO_JOB_CANCELADO = 'Job cancelado.'
 export const TEXTO_DO_AVISO_COM_NOTA = 'Job cancelado: conferir a nota emitida.'
+export const TEXTO_DO_AVISO_A_DEVOLVER = 'Job cancelado: há valor recebido a devolver.'
+export const TEXTO_DO_AVISO_A_DEVOLVER_E_NOTA = 'Job cancelado: há valor recebido a devolver e nota emitida a conferir.'
 
-export function textoDoAvisoDoCancelamento(notaEmVigor: boolean): string {
-  return notaEmVigor ? TEXTO_DO_AVISO_COM_NOTA : TEXTO_DO_AVISO_JOB_CANCELADO
+/** O texto do aviso a financeiro, coordenação e comercial; o executor só recebe o simples (nunca dinheiro). */
+export function textoDoAvisoDoCancelamento(situacao: { notaEmVigor: boolean; recebimentoEmVigor: boolean }): string {
+  if (situacao.recebimentoEmVigor && situacao.notaEmVigor) return TEXTO_DO_AVISO_A_DEVOLVER_E_NOTA
+  if (situacao.recebimentoEmVigor) return TEXTO_DO_AVISO_A_DEVOLVER
+  return situacao.notaEmVigor ? TEXTO_DO_AVISO_COM_NOTA : TEXTO_DO_AVISO_JOB_CANCELADO
 }

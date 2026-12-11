@@ -15,6 +15,8 @@ import {
   notasDoJob,
   parcelasGravadas,
 } from '@/domain/financeiro-leitura'
+import { aDevolverDoJob, type JobCanceladoParaAListar, listaADevolver } from '@/domain/job/cancelamento'
+import { identificacaoPedido } from '@/domain/numeracao'
 import { type BaseVencimento, baseDoVencimento, type Parcela } from '@/domain/parcelas'
 import {
   condicaoDoJob,
@@ -394,4 +396,79 @@ export function useJobsDoFinanceiro() {
     isFetching: brutos.isFetching || condicoes.isFetching,
     error: brutos.error ?? condicoes.error,
   }
+}
+
+// ---------------------------------------------------------------------------
+// Jobs cancelados que já receberam dinheiro: "A devolver" (T-77 C2; muda o P-27 da T-83)
+
+const SELECAO_JOB_CANCELADO =
+  'id, numero, cancelado_em, orcamentos!jobs_orcamento_id_fkey(cliente_id, numero, numero_legado)'
+
+interface LinhaDoJobCancelado {
+  id: string
+  numero: number | null
+  cancelado_em: string
+  orcamentos: { cliente_id: string | null; numero: number | null; numero_legado: string | null }
+}
+
+export interface JobADevolverLido extends JobCanceladoParaAListar {
+  clienteId: string | null
+}
+
+export interface JobCanceladoComErro {
+  id: string
+  rotulo: string
+  erro: string
+}
+
+/**
+ * Os jobs cancelados (a aprovação não desfeita) com recebimento em vigor: o que fica "a devolver" ao cliente. É uma
+ * leitura à parte, de propósito: `useJobsDoFinanceiro` segue sem trazer o cancelado, então ele não entra em "A receber",
+ * "A faturar", margem, realizado nem previsão. A soma e a ordem são de `listaADevolver` (src/domain/job/cancelamento.ts).
+ * Sob a chave `jobs`: estornar o recebimento (a devolução se registra assim) relê a lista.
+ */
+export function useJobsADevolver() {
+  return useQuery({
+    queryKey: ['jobs', 'financeiro-a-devolver'],
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: async (): Promise<{ jobs: JobADevolverLido[]; total: number; comErro: JobCanceladoComErro[] }> => {
+      const linhas: LinhaDoJobCancelado[] = []
+      for (let de = 0; ; de += PAGINA_DE_JOBS) {
+        const { data, error } = await supabase
+          .from('jobs')
+          .select(SELECAO_JOB_CANCELADO)
+          .is('aprovacao_desfeita_em', null)
+          .not('cancelado_em', 'is', null)
+          .order('id')
+          .range(de, de + PAGINA_DE_JOBS - 1)
+        if (error) throw error
+        linhas.push(...(data as unknown as LinhaDoJobCancelado[]))
+        if (data.length < PAGINA_DE_JOBS) break
+      }
+      const financeiro = await lerFinanceiroDosJobs(linhas.map((l) => l.id))
+      const lidos: JobADevolverLido[] = []
+      const comErro: JobCanceladoComErro[] = []
+      for (const l of linhas) {
+        const rotulo = identificacaoPedido(l.orcamentos.numero ?? l.orcamentos.numero_legado ?? '', l.numero)
+        try {
+          const recebimentos = (financeiro.get(l.id)?.recebimentos ?? []).map((r) => ({
+            valor: { centavos: deNumericBanco(r.valor, 2) ?? 0, moeda: moedaDoBanco(r.moeda) },
+            estornadoEm: r.estornado_em,
+          }))
+          lidos.push({
+            id: l.id,
+            rotulo,
+            clienteId: l.orcamentos.cliente_id,
+            canceladoEm: l.cancelado_em,
+            aDevolver: aDevolverDoJob({ cancelado: true, recebimentos }),
+          })
+        } catch (e) {
+          comErro.push({ id: l.id, rotulo, erro: e instanceof Error ? e.message : 'Valor ilegível.' })
+        }
+      }
+      const lista = listaADevolver(lidos)
+      return { jobs: lista.jobs, total: lista.total, comErro }
+    },
+  })
 }

@@ -42,6 +42,7 @@ import {
   siglaEmDestaque,
   validarAlocacao,
 } from '@/domain/job/alocacao'
+import { externosComTrabalho } from '@/domain/job/cancelamento'
 import {
   type AcaoDeConclusao,
   acoesDeConclusao,
@@ -384,12 +385,26 @@ function Conteudo({
   const perfil: Perfil | null = pessoa?.perfil ?? null
   const { avisar } = useAviso()
   const qc = useQueryClient()
-  const { faixas, janelaConferir, botaoPronto } = useFaixasDoJob({
+  const nomeDaPessoa = new Map(dados.pessoas.map((p) => [p.id, p.nome]))
+  const { faixas, janelaConferir, botaoPronto, botaoCancelar, janelaCancelar } = useFaixasDoJob({
     job,
     perfil,
     clienteNome,
     liberacao,
     aoDesfazer: aoFechar,
+    externosComTrabalho: externosComTrabalho(
+      fila.etapas.flatMap((e) =>
+        e.partes.map((p) => ({
+          executorId: p.executorId,
+          executorNome: (p.executorId && nomeDaPessoa.get(p.executorId)) || '—',
+          executorExterno: p.executorExterno,
+          iniciadaEm: p.iniciadaEm,
+          concluidaEm: p.concluidaEm,
+          etapaRemovida: e.removida === true,
+        })),
+      ),
+    ),
+    aoCancelado: aoFechar,
   })
 
   function fotografar(lido: JobDoResumo): Foto {
@@ -981,9 +996,10 @@ function Conteudo({
             </p>
           )}
 
-          {(editavel || tj.temCampos || botaoPronto) && (
+          {(editavel || tj.temCampos || botaoPronto || botaoCancelar) && (
             <div className="ficha-acoes">
               {botaoPronto}
+              {botaoCancelar}
               <span className="espaco" />
               {(editavel || tj.temCampos) && (
                 <Botao variante="primario" disabled={gravando} onClick={() => void salvar()}>
@@ -996,6 +1012,7 @@ function Conteudo({
       </Janela>
 
       {janelaConferir}
+      {janelaCancelar}
       {semCobranca.janela}
     </>
   )

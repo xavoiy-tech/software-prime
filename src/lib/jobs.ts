@@ -388,6 +388,8 @@ export function useJobsDaLista(liberados: boolean, habilitado = true, liberadosD
 /** O que o resumo do job mostra além da lista, sem etapas (T-125): serve a todo perfil. */
 export interface JobDoResumoSimples extends JobResumidoDoBanco {
   aprovadoEm: string
+  /** `jobs.atualizado_em`: a versão que a tela manda ao cancelar o job (T-77 C1). */
+  atualizadoEm: string
   prazoCliente: string | null
   pedidoCompra: string | null
   documentoFinalRecebidoEm: string | null
@@ -424,6 +426,7 @@ export interface JobDoResumo extends JobDoBanco, JobDoResumoSimples {
 
 type LinhaDoResumoSimples = LinhaResumida & {
   aprovado_em: string
+  atualizado_em: string
   /** Cópia congelada na aprovação; nula no job importado. */
   orcamento_aprovado: unknown
   prazo_cliente: string | null
@@ -453,6 +456,7 @@ type LinhaDoResumoSimples = LinhaResumida & {
 function doResumo(l: LinhaDoResumoSimples): Omit<JobDoResumoSimples, keyof JobResumidoDoBanco> {
   return {
     aprovadoEm: l.aprovado_em,
+    atualizadoEm: l.atualizado_em,
     prazoCliente: l.prazo_cliente,
     pedidoCompra: l.pedido_compra,
     documentoFinalRecebidoEm: l.documento_final_recebido_em,

@@ -215,11 +215,11 @@ begin
      from public.prazo_historico where job_id = v_e and origem = 'pedido'), 'recusado|Job cancelado.|true|true|0');
 
   -- 7. Avisos (R9): sem dinheiro; quem cancelou não é avisado; executor com parte aberta é; nota manda conferir --------------------------
-  -- Job A (comercial cancelou, com nota em vigor): coordenação e financeiro avisados com "conferir a nota"; o executor
-  -- (parte aberta) com o texto simples.
+  -- Job A (comercial cancelou, com recebimento e nota em vigor): coordenação e financeiro avisados com "valor a devolver
+  -- e nota a conferir"; o executor (parte aberta) com o texto simples.
   perform public._t_igual('A: quem cancelou não recebe', public._t_avisos(v_a, v_com), '0');
   perform public._t_igual('A: coordenação avisada, com a nota', public._t_texto_aviso(v_a, v_coord),
-    'Job cancelado: conferir a nota emitida.');
+    'Job cancelado: há valor recebido a devolver e nota emitida a conferir.');
   perform public._t_igual('A: executor com parte aberta avisado, texto simples', public._t_texto_aviso(v_a, v_exec),
     'Job cancelado.');
   if v_fin is not null then
