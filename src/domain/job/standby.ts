@@ -148,17 +148,6 @@ export function planoDeSaida(entrada: EntradaDaSaida): PlanoDeSaida {
   }
 }
 
-/** Botão "Prorrogar prazo": só o prazo de entrega, pelos dias parados ainda não adiados. Nulo = sem botão. */
-export function prorrogacaoDisponivel(
-  entrada: EntradaDaProrrogacao,
-): { dias: number; de: DataISO; para: DataISO } | null {
-  const { inicio, prorrogados, hoje, cal, prazo } = entrada
-  if (!prazo) return null
-  const dias = diasUteisEntre(inicio, hoje, cal) - prorrogados
-  if (dias <= 0) return null
-  return { dias, de: prazo, para: somarDiasUteis(prazo, dias, cal) }
-}
-
 // ---------------------------------------------------------------------------
 // Salvar da janela (R1)
 

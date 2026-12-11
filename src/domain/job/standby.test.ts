@@ -14,7 +14,6 @@ import {
   type PeriodoDeStandBy,
   planoDeSaida,
   podeMexerNoStandBy,
-  prorrogacaoDisponivel,
   situacaoDoStandBy,
   textoDoHistoricoDePrazo,
 } from './standby'
@@ -138,13 +137,7 @@ describe('planoDeSaida', () => {
   })
 })
 
-describe('prorrogacaoDisponivel', () => {
-  const base = { inicio: '2026-12-02', prorrogados: 0, hoje: '2026-12-04', cal, prazo: '2026-12-10' }
-
-  it('oferece os dias parados até hoje, só no prazo de entrega', () => {
-    expect(prorrogacaoDisponivel(base)).toEqual({ dias: 2, de: '2026-12-10', para: '2026-12-14' })
-  })
-
+describe('planoDeSaida com dias já prorrogados (dados antigos)', () => {
   it('depois de prorrogar, a saída completa o que falta e o resultado é igual ao de sem o botão', () => {
     const comBotao = planoDeSaida(saida({ prorrogados: 2, prazo: '2026-12-14' }))
     const semBotao = planoDeSaida(saida({ prorrogados: 0, prazo: '2026-12-10' }))
@@ -155,28 +148,12 @@ describe('prorrogacaoDisponivel', () => {
     expect(comBotao.partes).toEqual(semBotao.partes)
   })
 
-  it('some depois de prorrogar, até passar outro dia útil', () => {
-    const depois = { ...base, prorrogados: 2, prazo: '2026-12-14' }
-    expect(prorrogacaoDisponivel(depois)).toBeNull()
-    expect(prorrogacaoDisponivel({ ...depois, hoje: '2026-12-06' })).toBeNull()
-    expect(prorrogacaoDisponivel({ ...depois, hoje: '2026-12-07' })).toEqual({
-      dias: 1,
-      de: '2026-12-14',
-      para: '2026-12-15',
-    })
-  })
-
   it('com tudo já prorrogado (ou mais), a saída não anda o prazo de entrega', () => {
     for (const prorrogados of [4, 5]) {
       const plano = planoDeSaida(saida({ prorrogados, prazo: '2026-12-16' }))
       expect(plano.prazo).toEqual({ de: '2026-12-16', para: '2026-12-16' })
       expect(plano.prazoCliente.para).toBe('2026-12-10')
     }
-  })
-
-  it('sem prazo ou sem dia útil parado, não há botão', () => {
-    expect(prorrogacaoDisponivel({ ...base, prazo: null })).toBeNull()
-    expect(prorrogacaoDisponivel({ ...base, hoje: '2026-12-02' })).toBeNull()
   })
 })
 

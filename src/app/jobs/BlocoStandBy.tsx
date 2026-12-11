@@ -1,6 +1,5 @@
 import type { Ref } from 'react'
-import { Botao, CaixaMarcar, CampoTexto } from '@/app/ui'
-import { formatarDataCurta } from '@/domain/formato'
+import { CaixaMarcar, CampoTexto } from '@/app/ui'
 import { textoDoHistoricoDePrazo } from '@/domain/job/standby'
 import type { JobDoResumo } from '@/lib/jobs'
 
@@ -16,21 +15,18 @@ interface Props {
   /** Linhas de `informacoesDoStandBy`. */
   informacoes: readonly string[]
   erroDoCalendario: string | null
-  /** O que o botão "Prorrogar" faria; nulo = sem botão. */
-  prorrogacao: { dias: number; para: string } | null
   historico: JobDoResumo['historicoDePrazo']
   gravando: boolean
   aoMarcar: (marcado: boolean) => void
   aoMotivo: (motivo: string) => void
-  aoProrrogar: () => void
 }
 
 /**
- * Stand by na janela do job (T-73, R1, R8, R9): caixa, motivo, desde quando e quantos dias, "Prorrogar prazo" e o
- * registro das mudanças de prazo. Caixa e motivo só valem no "Salvar"; "Prorrogar" vale na hora.
+ * Stand by na janela do job (T-73, R1, R8, R9): caixa, motivo, desde quando e quantos dias e o
+ * registro das mudanças de prazo. Caixa e motivo só valem no "Salvar".
  */
 export function BlocoStandBy(props: Props) {
-  const { editavel, motivoGravado, informacoes, erroDoCalendario, prorrogacao, historico } = props
+  const { editavel, motivoGravado, informacoes, erroDoCalendario, historico } = props
   const temRegistro = historico.some((l) => textoDoHistoricoDePrazo(l) !== null)
   if (!editavel && !motivoGravado && informacoes.length === 0 && !erroDoCalendario && !temRegistro) return null
 
@@ -70,12 +66,6 @@ export function BlocoStandBy(props: Props) {
         <p className="erro" role="alert">
           {erroDoCalendario}
         </p>
-      )}
-
-      {prorrogacao && (
-        <Botao tamanho="pequeno" disabled={props.gravando} onClick={props.aoProrrogar}>
-          Prorrogar prazo em {prorrogacao.dias} d.u. → {formatarDataCurta(prorrogacao.para)}
-        </Botao>
       )}
 
       <RegistroDePrazo linhas={historico} />
