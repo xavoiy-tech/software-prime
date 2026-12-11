@@ -67,6 +67,9 @@ import type { JobDoReceber } from './recebimentos'
 
 export type VisaoDoFluxo = 'semana' | 'mes'
 
+/** A Fernanda quer a previsão por mês (T-159): a tela abre em 6 meses; a visão por semana é a segunda opção. */
+export const VISAO_INICIAL: VisaoDoFluxo = 'mes'
+
 /**
  * Provisório P-92-02: por semana, as próximas 13 semanas (opções 4, 8 e 13); por mês, os próximos 6 meses (opções 3, 6
  * e 12). O período que contém hoje conta como o primeiro.

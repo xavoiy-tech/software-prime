@@ -9,6 +9,7 @@ import {
   montarFluxoPrevisto,
   textoDosSemData,
   textoDosSemValor,
+  VISAO_INICIAL,
   type VisaoDoFluxo,
 } from '@/domain/fluxoPrevisto'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
@@ -17,8 +18,8 @@ import { type NomesDoFluxo, useFluxoPrevisto } from './useFluxoPrevisto'
 const reais = (centavos: Centavos) => formatarDinheiro(centavos, 'BRL')
 
 const VISOES: { codigo: VisaoDoFluxo; rotulo: string }[] = [
-  { codigo: 'semana', rotulo: 'Por semana' },
   { codigo: 'mes', rotulo: 'Por mês' },
+  { codigo: 'semana', rotulo: 'Por semana' },
 ]
 
 const UNIDADE: Record<VisaoDoFluxo, { um: string; varios: string }> = {
@@ -120,8 +121,8 @@ function Lancamentos({ linha, nomes }: { linha: LinhaDoFluxo; nomes: NomesDoFlux
  */
 export function FluxoPrevisto() {
   const { dados, nomes, carregando, atualizando, erro } = useFluxoPrevisto()
-  const [visao, setVisao] = useState<VisaoDoFluxo>('semana')
-  const [horizonte, setHorizonte] = useState<number>(HORIZONTES.semana.padrao)
+  const [visao, setVisao] = useState<VisaoDoFluxo>(VISAO_INICIAL)
+  const [horizonte, setHorizonte] = useState<number>(HORIZONTES[VISAO_INICIAL].padrao)
   const [incluirPrevisoes, setIncluirPrevisoes] = useState(true)
   /** Linha com os lançamentos abertos: "atrasado" ou o início do período. */
   const [aberta, setAberta] = useState<string | null>(null)

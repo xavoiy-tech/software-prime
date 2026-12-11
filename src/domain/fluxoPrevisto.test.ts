@@ -20,6 +20,7 @@ import {
   textoDosComProblema,
   textoDosSemData,
   textoDosSemValor,
+  VISAO_INICIAL,
 } from './fluxoPrevisto'
 import { indicadoresDoReceber, montarJobDoReceber } from './recebimentos'
 
@@ -989,5 +990,6 @@ describe('montarFluxoPrevisto', () => {
   it('os horizontes oferecidos e o padrão', () => {
     expect(HORIZONTES.semana).toEqual({ opcoes: [4, 8, 13], padrao: 13 })
     expect(HORIZONTES.mes).toEqual({ opcoes: [3, 6, 12], padrao: 6 })
+    expect(VISAO_INICIAL).toBe('mes')
   })
 })
