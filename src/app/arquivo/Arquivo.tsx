@@ -7,13 +7,18 @@ import { JanelaOrcamento } from '@/app/orcamentos/JanelaOrcamento'
 import { Botao, CampoTexto, Carregando, FalhaAoCarregar } from '@/app/ui'
 import {
   filtrarArquivo,
+  inicioDoPeriodoDoArquivo,
   jobConcluidoDaLista,
   orcamentoArquivadoDaLista,
   ordenarJobsConcluidos,
   ordenarOrcamentosArquivados,
+  PERIODO_INICIAL_DO_ARQUIVO,
+  PERIODOS_DO_ARQUIVO,
+  type PeriodoDoArquivo,
   podeVerArquivo,
 } from '@/domain/arquivo'
 import type { Perfil } from '@/domain/equipe'
+import { formatarData } from '@/domain/formato'
 import { itemDoDominio } from '@/domain/orcamento/gravacao'
 import { useJobsLiberados, useOrcamentosArquivados } from '@/lib/arquivo'
 import { useAuth } from '@/lib/auth'
@@ -43,15 +48,17 @@ export function Arquivo() {
 }
 
 function Tela({ perfil }: { perfil: Perfil }) {
-  const orcamentos = useOrcamentosArquivados()
-  const jobs = useJobsLiberados()
+  const diaDeHoje = useHoje()
+  const [periodo, setPeriodo] = useState<PeriodoDoArquivo>(PERIODO_INICIAL_DO_ARQUIVO)
+  const desde = inicioDoPeriodoDoArquivo(periodo, diaDeHoje)
+  const orcamentos = useOrcamentosArquivados(desde)
+  const jobs = useJobsLiberados(desde)
   const clientes = useClientes()
   const pessoas = usePessoas()
   const idiomas = useCatalogoDeIdiomas()
   const parametros = useParametrosDaLista()
   const condicoes = useCondicoesPagamento()
   const calendario = useCalendario()
-  const diaDeHoje = useHoje()
   const [lista, setLista] = useState<Lista>('jobs')
   const [busca, setBusca] = useState('')
   const [orcamentoAberto, setOrcamentoAberto] = useState<string | null>(null)
@@ -122,11 +129,15 @@ function Tela({ perfil }: { perfil: Perfil }) {
   // Só a falta do dado tira a tela; releitura que falha vira aviso (T-130).
   if (falhouAoCarregar(consultas) || (calendario.erro && !calendario.calendario))
     return <FalhaAoCarregar mensagem="Não foi possível carregar o arquivo." />
-  if (!arquivados || !concluidos || !parametros.data) return <Carregando />
+  // Só a primeira abertura leva a tela inteira; ao trocar o período o resto fica e só a lista carrega.
+  if (!parametros.data || !clientes.data || !pessoas.data || !idiomas.data || !condicoes.data) return <Carregando />
 
-  const jobsDaBusca = filtrarArquivo(concluidos, busca)
-  const orcamentosDaBusca = filtrarArquivo(arquivados, busca)
-  const contagem: Record<Lista, number> = { jobs: jobsDaBusca.length, orcamentos: orcamentosDaBusca.length }
+  const jobsDaBusca = concluidos && filtrarArquivo(concluidos, busca)
+  const orcamentosDaBusca = arquivados && filtrarArquivo(arquivados, busca)
+  const contagem: Record<Lista, number | null> = {
+    jobs: jobsDaBusca?.length ?? null,
+    orcamentos: orcamentosDaBusca?.length ?? null,
+  }
 
   return (
     <>
@@ -155,13 +166,35 @@ function Tela({ perfil }: { perfil: Perfil }) {
               aria-pressed={lista === l.lista}
               onClick={() => setLista(l.lista)}
             >
-              {contagem[l.lista] > 0 ? `${l.rotulo} (${contagem[l.lista]})` : l.rotulo}
+              {contagem[l.lista] ? `${l.rotulo} (${contagem[l.lista]})` : l.rotulo}
+            </Botao>
+          ))}
+        </fieldset>
+        <fieldset className="filtros-etiquetas">
+          <legend className="so-leitor">Período</legend>
+          {PERIODOS_DO_ARQUIVO.map((p) => (
+            <Botao
+              key={p.valor}
+              tamanho="pequeno"
+              variante={periodo === p.valor ? 'primario' : 'neutro'}
+              aria-pressed={periodo === p.valor}
+              onClick={() => setPeriodo(p.valor)}
+            >
+              {p.rotulo}
             </Botao>
           ))}
         </fieldset>
       </div>
+      {desde && (
+        <p className="nota">
+          Jobs liberados e orçamentos arquivados desde {formatarData(desde)}.
+          {busca.trim() && ' A busca vale só para este período.'}
+        </p>
+      )}
 
-      {lista === 'jobs' ? (
+      {!jobsDaBusca || !orcamentosDaBusca ? (
+        <Carregando />
+      ) : lista === 'jobs' ? (
         <JobsConcluidos jobs={jobsDaBusca} semCobranca={semCobranca} aoAbrir={setResumoDoJob} />
       ) : (
         <OrcamentosArquivados orcamentos={orcamentosDaBusca} perfil={perfil} aoAbrir={setOrcamentoAberto} />

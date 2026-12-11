@@ -5,11 +5,14 @@ import {
   type EntradaJobDoArquivo,
   type EntradaOrcamentoArquivado,
   filtrarArquivo,
+  inicioDoPeriodoDoArquivo,
   jobConcluidoDaLista,
   jobFinanceiroDoArquivo,
   orcamentoArquivadoDaLista,
   ordenarJobsConcluidos,
   ordenarOrcamentosArquivados,
+  PERIODO_INICIAL_DO_ARQUIVO,
+  PERIODOS_DO_ARQUIVO,
   podeVerArquivo,
   textoAntesDoPrazo,
   textoDaLiberacaoNoPrazo,
@@ -73,6 +76,30 @@ const entradaOrcamento = (resto: Partial<EntradaOrcamentoArquivado> = {}): Entra
   arquivadoEm: '2026-12-02T15:00:00Z',
   motivo: 'recusado',
   ...resto,
+})
+
+describe('período lido do Arquivo (T-151)', () => {
+  it('começa no dia 1 do mês, voltando os meses do período', () => {
+    expect(inicioDoPeriodoDoArquivo('3m', '2026-12-10')).toBe('2026-09-01')
+    expect(inicioDoPeriodoDoArquivo('12m', '2026-12-10')).toBe('2025-12-01')
+    expect(inicioDoPeriodoDoArquivo('12m', '2026-12-31')).toBe('2025-12-01')
+  })
+
+  it('atravessa a virada do ano', () => {
+    expect(inicioDoPeriodoDoArquivo('3m', '2026-02-15')).toBe('2025-11-01')
+    expect(inicioDoPeriodoDoArquivo('3m', '2026-03-01')).toBe('2025-12-01')
+    expect(inicioDoPeriodoDoArquivo('3m', '2026-01-31')).toBe('2025-10-01')
+    expect(inicioDoPeriodoDoArquivo('12m', '2026-01-01')).toBe('2025-01-01')
+  })
+
+  it('todo o histórico não tem limite', () => {
+    expect(inicioDoPeriodoDoArquivo('tudo', '2026-12-10')).toBeNull()
+  })
+
+  it('abre com o último ano', () => {
+    expect(PERIODO_INICIAL_DO_ARQUIVO).toBe('12m')
+    expect(PERIODOS_DO_ARQUIVO.map((p) => p.valor)).toEqual(['3m', '12m', 'tudo'])
+  })
 })
 
 describe('quem vê o Arquivo', () => {
