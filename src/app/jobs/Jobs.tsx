@@ -28,11 +28,13 @@ import {
   type OrdemDeJobs,
 } from '@/domain/job/lista'
 import { dicaDoStandBy } from '@/domain/job/standby'
+import type { CelulaDoTj } from '@/domain/job/tj'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
 import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { useCatalogoDoTj } from '@/lib/tj'
 import { EtiquetaSemCobranca } from './EtiquetaSemCobranca'
 import { JanelaDoJob } from './JanelaDoJob'
 import { JobsSimples } from './JobsSimples'
@@ -66,6 +68,7 @@ function JobsDaCoordenacao() {
   const clientes = useClientes()
   const pessoas = usePessoas()
   const idiomas = useCatalogoDeIdiomas()
+  const idiomasDoTj = useCatalogoDoTj()
   const [filtro, setFiltro] = useState<FiltroDeJobs>('andamento')
   const [busca, setBusca] = useState('')
   const [ordem, setOrdem] = useState<OrdemDeJobs | null>(null)
@@ -82,7 +85,7 @@ function JobsDaCoordenacao() {
   const diaDeHoje = hoje()
 
   const todos = useMemo(() => {
-    if (!jobs || !tipos.data || !pessoas.data || !idiomas.data || !clientes.data) return null
+    if (!jobs || !tipos.data || !pessoas.data || !idiomas.data || !clientes.data || !idiomasDoTj.data) return null
     const cliente = new Map(clientes.data.map((c) => [c.id, c.nome]))
     const catalogo = idiomas.data
     const tipoDoExecutor = new Map(
@@ -102,6 +105,7 @@ function JobsDaCoordenacao() {
             prazoTipo: j.prazoTipo === 'data' ? null : j.prazoTipo,
             liberadoEm: j.job.liberado_em,
             paraLiberar: j.paraLiberar,
+            tj: { itens: j.itensParaTj, registros: j.tjs, idiomas: idiomasDoTj.data },
           },
           catalogo,
           dataDeInstante,
@@ -109,9 +113,9 @@ function JobsDaCoordenacao() {
       )
     }
     return resultado
-  }, [jobs, tipos.data, pessoas.data, idiomas.data, clientes.data])
+  }, [jobs, tipos.data, pessoas.data, idiomas.data, clientes.data, idiomasDoTj.data])
 
-  const consultas = [abertos, liberados, tipos, pessoas, idiomas, clientes]
+  const consultas = [abertos, liberados, tipos, pessoas, idiomas, clientes, idiomasDoTj]
   // Só a falta do dado tira a tela (e a janela do job junto); releitura que falha vira aviso (T-130).
   if (falhouAoCarregar(consultas)) return <FalhaAoCarregar mensagem="Não foi possível carregar os jobs." />
   if (!todos || !pessoas.data) return <Carregando />
@@ -161,6 +165,11 @@ function JobsDaCoordenacao() {
           )}
         </>
       ),
+    },
+    {
+      id: 'tj',
+      titulo: 'TJ',
+      celula: ({ linha }) => <CelulaDoTjNaLista tj={linha.tj} />,
     },
     {
       id: 'processos',
@@ -285,6 +294,19 @@ function JobsDaCoordenacao() {
         />
       </section>
       {aberto && <JanelaDoJob jobId={aberto} aoFechar={() => setAberto(null)} />}
+    </>
+  )
+}
+
+/** R10: o texto do TJ; "pendente" em destaque quando falta e já é hora; "na assinatura" quando ainda não é; "—" sem TJ. */
+function CelulaDoTjNaLista({ tj }: { tj: CelulaDoTj }) {
+  if (!tj.exige) return '—'
+  return (
+    <>
+      {tj.numeros}
+      {tj.falta && tj.numeros && ' | '}
+      {tj.falta === 'pendente' && <b className="exec-alocar">pendente</b>}
+      {tj.falta === 'na_assinatura' && <span className="nota-celula">na assinatura</span>}
     </>
   )
 }

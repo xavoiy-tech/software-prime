@@ -28,6 +28,7 @@ import {
   type PlanoDeSaida,
   situacaoDoStandBy,
 } from '@/domain/job/standby'
+import type { ItemDoTj, RegistroDeTj } from '@/domain/job/tj'
 import { identificacaoPedido } from '@/domain/numeracao'
 import type { LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
@@ -36,6 +37,7 @@ import { lerEquipeParaAusencia } from './equipe'
 import { erroDaFuncao } from './orcamentoFuncoes'
 import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
+import { type LinhaDoTj, registrosDeTj, SELECAO_TJS } from './tj'
 
 // Leitura da aba Jobs (T-68, N-36) e do resumo do job (T-69, N-37). Só leitura: a permissão é a RLS (coordenação, comercial e
 // financeiro leem; o executor não lê jobs). Aqui só se busca e se entrega no formato das regras: nenhum status ou cálculo é
@@ -63,15 +65,22 @@ const SELECAO_HISTORICO_DE_PRAZO =
   'solicitante:pessoas!prazo_historico_solicitado_por_fkey(nome), ' +
   'respondente:pessoas!prazo_historico_respondido_por_fkey(nome))'
 
-/** A leitura resumida da lista: sem etapas, partes nem executores (T-125). */
-const SELECAO_RESUMIDA = `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}, clientes(atendente_id)), ${SELECAO_STANDBY}, job_parciais(*)`
+/**
+ * O orçamento do job: a árvore da opção aprovada e o cliente; com `comTjs`, também os TJs (T-75), que só a janela do job,
+ * o resumo e a lista da coordenação mostram.
+ */
+const orcamentoDoJob = (comTjs: boolean) =>
+  `orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}, clientes(atendente_id)${comTjs ? `, ${SELECAO_TJS}` : ''})`
 
-/** Um job só, resumido (resumo do job e janela do financeiro): a lista mais o registro dos prazos. */
-const SELECAO_RESUMIDA_UM = `${SELECAO_RESUMIDA}, ${SELECAO_HISTORICO_DE_PRAZO}`
+/** A leitura resumida da lista: sem etapas, partes nem executores (T-125). */
+const SELECAO_RESUMIDA = `*, ${orcamentoDoJob(false)}, ${SELECAO_STANDBY}, job_parciais(*)`
+
+/** Um job só, resumido (resumo do job e janela do financeiro): a lista mais o registro dos prazos e os TJs (T-75). */
+const SELECAO_RESUMIDA_UM = `*, ${orcamentoDoJob(true)}, ${SELECAO_STANDBY}, job_parciais(*), ${SELECAO_HISTORICO_DE_PRAZO}`
 
 // [leitura-completa:inicio]
 const SELECAO_JOB =
-  `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}, clientes(atendente_id)), ${SELECAO_STANDBY}, ` +
+  `*, ${orcamentoDoJob(true)}, ${SELECAO_STANDBY}, ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id))), job_parciais(*)'
 
 /**
@@ -79,7 +88,7 @@ const SELECAO_JOB =
  * prazo registrado (a janela não oferece remover parte com histórico, T-71 D4).
  */
 const SELECAO_JOB_UM =
-  `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}, clientes(atendente_id)), ${SELECAO_STANDBY}, ` +
+  `*, ${orcamentoDoJob(true)}, ${SELECAO_STANDBY}, ` +
   `${SELECAO_HISTORICO_DE_PRAZO}, ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id, palavras), ' +
   'trabalho_eventos(id), prazo_historico(id))), ' +
@@ -96,6 +105,10 @@ export interface JobResumidoDoBanco {
   prazoTipo: 'ideal' | 'fatal' | 'data' | null
   /** Itens da opção aprovada, na ordem do orçamento (para serviço, idiomas e palavras). */
   itensDoOrcamento: ItemOrcamento[]
+  /** Os mesmos itens com o id de cada destino, que é onde o TJ se guarda (T-75). */
+  itensParaTj: ItemDoTj[]
+  /** TJs ativos do orçamento; vazio quando a leitura não os pede (lista de comercial e financeiro). */
+  tjs: RegistroDeTj[]
   clienteId: string | null
   /** O que a liberação precisa do orçamento (T-84). */
   paraLiberar: DadosParaLiberar
@@ -136,7 +149,7 @@ interface LinhaResumida {
   documento_final_recebido_em: string | null
   /** Cópia congelada na aprovação (`valor` em texto e `moeda`). */
   orcamento_aprovado: { valor?: string | number | null; moeda?: string | null } | null
-  orcamentos: LinhaOrcamento & { clientes: { atendente_id: string | null } | null }
+  orcamentos: LinhaOrcamento & { clientes: { atendente_id: string | null } | null; tjs?: LinhaDoTj[] }
   job_parciais: LinhaParcial[]
   standby_periodos: LinhaStandBy[]
 }
@@ -214,9 +227,13 @@ function converterResumida(
   const itens = linhasDosItens.map((li) => {
     const gravavel = orc.itens.find((i) => i.id === li.id)
     const item = gravavel ? itemDoDominio(gravavel) : undefined
-    return item ? { item, linha: li } : null
+    return gravavel && item
+      ? { item, linha: li, destinos: gravavel.destinos.map((d) => ({ id: d.id, idioma: d.idioma })) }
+      : null
   })
-  const validos = itens.filter((x): x is { item: ItemOrcamento; linha: LinhaDeItem } => x !== null)
+  const validos = itens.filter(
+    (x): x is { item: ItemOrcamento; linha: LinhaDeItem; destinos: ItemDoTj['destinos'][number][] } => x !== null,
+  )
 
   const standBy = situacaoDoStandBy(periodosDeStandBy(l.standby_periodos))
   const linhaDoJob: LinhaJob = {
@@ -238,6 +255,8 @@ function converterResumida(
     jobOriginalId: l.job_original_id,
     prazoTipo: l.prazo_tipo,
     itensDoOrcamento: validos.map((v) => v.item),
+    itensParaTj: validos.map((v) => ({ item: v.item, destinos: v.destinos })),
+    tjs: registrosDeTj(l.orcamentos.tjs),
     clienteId: l.orcamentos.cliente_id,
     paraLiberar: {
       consultorDoOrcamentoId: l.orcamentos.consultor_id,

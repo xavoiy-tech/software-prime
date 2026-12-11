@@ -3,6 +3,7 @@ import type { AcaoDeConclusao } from './conclusao'
 import {
   avisoDaParada,
   MSG_STANDBY_NAO_APLICADO,
+  mensagemDoSalvo,
   type PassoDoSalvar,
   parada,
   pararPeloStandBy,
@@ -46,6 +47,30 @@ describe('ordem do Salvar', () => {
   it('sem mexer no stand by, nenhum passo de stand by; sem nada, nenhum passo', () => {
     expect(nomes(passosDoSalvar(true, 'nada', TODAS))).toEqual(['alocacao', 'reabrir+palavras+concluir'])
     expect(passosDoSalvar(false, 'nada', [])).toEqual([])
+  })
+
+  it('TJ (T-75): logo depois da alocação e antes das conclusões e do stand by; sozinho em job liberado', () => {
+    expect(nomes(passosDoSalvar(true, 'entrar', TODAS, true))).toEqual([
+      'alocacao',
+      'tj',
+      'reabrir+palavras+concluir',
+      'entrar',
+    ])
+    expect(nomes(passosDoSalvar(true, 'sair', TODAS, true))).toEqual([
+      'alocacao',
+      'tj',
+      'reabrir',
+      'sair',
+      'palavras+concluir',
+    ])
+    expect(nomes(passosDoSalvar(false, 'nada', [], true))).toEqual(['tj'])
+    expect(nomes(passosDoSalvar(false, 'nada', [], false))).toEqual([])
+  })
+
+  it('o aviso do fim: só TJ = "TJ salvo."; com alocação ou conclusão, "Alocação salva."', () => {
+    expect(mensagemDoSalvo(passosDoSalvar(false, 'nada', [], true))).toBe('TJ salvo.')
+    expect(mensagemDoSalvo(passosDoSalvar(true, 'nada', [], true))).toBe('Alocação salva.')
+    expect(mensagemDoSalvo(passosDoSalvar(false, 'nada', [acao('concluir', 'c')], true))).toBe('Alocação salva.')
   })
 })
 

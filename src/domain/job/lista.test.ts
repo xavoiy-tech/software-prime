@@ -5,6 +5,7 @@ import type { CatalogoIdiomas } from '../orcamento/item'
 import { novoItem } from '../orcamento/item'
 import { acoesDaLiberacao } from './liberacao'
 import { type EntradaJobDaLista, jobDaLista, listarJobs } from './lista'
+import type { CatalogoDoTj, RegistroDeTj } from './tj'
 
 const catalogo: CatalogoIdiomas = new Map([
   ['pt', { nome: 'Português', orcaInterno: true, contaPalavras: true }],
@@ -344,5 +345,63 @@ describe('casos de borda da lista', () => {
     expect(p.status.tipo).toBe('pronto')
     expect(listarJobs([p], 'andamento', '', null)).toHaveLength(1)
     expect(listarJobs([p], 'liberados', '', null)).toHaveLength(0)
+  })
+})
+
+describe('coluna TJ (T-75 R10)', () => {
+  const idiomasDoTj: CatalogoDoTj = new Map([
+    ['en', { exigeTj: true, soNaAssinatura: false }],
+    ['es', { exigeTj: true, soNaAssinatura: true }],
+  ])
+  const juramentada = (para: string) => {
+    const i = novoItem('i1', 'juramentada')
+    i.idiomaOrigem = 'pt'
+    i.destinos = [{ ...i.destinos[0], idioma: para }] as typeof i.destinos
+    return i
+  }
+  const registro = (numero: number): RegistroDeTj => ({
+    id: `t${numero}`,
+    itemId: 'i1',
+    destinoId: 'd1',
+    ordem: 1,
+    numero,
+    livro: 'B-2026',
+    juramentadoId: null,
+    folhaInicial: null,
+    folhaFinal: null,
+    gravadoEm: '2026-12-01T10:00:00Z',
+    atualizadoEm: '2026-12-01T10:00:00Z',
+  })
+  const comTj = (para: string, registros: RegistroDeTj[], etapas: EtapaDaFila[]) => {
+    const item = juramentada(para)
+    return jobDaLista(
+      entrada(job(etapas), {
+        itens: [item],
+        tj: { itens: [{ item, destinos: [{ id: 'd1', idioma: para }] }], registros, idiomas: idiomasDoTj },
+      }),
+      catalogo,
+      dia,
+    )
+  }
+  const trd = etapa('e1', 1, 'TRD', [parte('p1')])
+
+  it('falta e já é hora: "pendente"; preenchido: o texto, achado pela busca', () => {
+    const faltando = comTj('en', [], [trd])
+    expect(faltando.linhas[0]!.tj).toMatchObject({ exige: true, falta: 'pendente', texto: 'pendente' })
+    const preenchido = comTj('en', [registro(609)], [trd])
+    expect(preenchido.linhas[0]!.tj).toMatchObject({ exige: true, falta: null, texto: '0609 Liv B-2026' })
+    expect(listarJobs([preenchido, faltando], 'todos', '0609', null)).toEqual([preenchido])
+  })
+
+  it('espanhol que ainda não chegou à assinatura: "na assinatura"; com a ASS atual, "pendente"', () => {
+    expect(comTj('es', [], [trd]).linhas[0]!.tj.texto).toBe('na assinatura')
+    const comAss = [etapa('e1', 1, 'TRD', [parte('p1', { concluida: true })]), etapa('e2', 2, 'ASS', [parte('p2')])]
+    expect(comTj('es', [], comAss).linhas[0]!.tj.texto).toBe('pendente')
+  })
+
+  it('serviço que não pede TJ, ou lista sem TJ: "—"', () => {
+    const j = jobDaLista(entrada(job([trd])), catalogo, dia)
+    expect(j.linhas[0]!.tj).toEqual({ exige: false, numeros: '', falta: null, texto: '—' })
+    expect(j.busca).toBe('100 acme versão simples')
   })
 })

@@ -7,7 +7,7 @@
  *
  * - Status e situação por etapa vêm de `andamento.ts`; nada é recalculado aqui.
  * - Sem dinheiro: o resumo do item traz serviço, idiomas e palavras.
- * - Sem tabela de TJ ainda (N-43): a coluna não existe nesta lista.
+ * - TJ (N-43, T-75): a coluna mostra o texto do TJ, "pendente", "na assinatura" ou "—"; a busca acha pelo número.
  */
 
 import {
@@ -22,6 +22,16 @@ import type { CatalogoIdiomas, ItemOrcamento } from '../orcamento/item'
 import { resumoDoOrcamento } from '../orcamento/resumo'
 import { type JobParaLiberacao, jobDisponivelParaLiberar, jobParaLiberacao } from './liberacao'
 import { aguardandoDocumentoFinal } from './resumo'
+import {
+  blocosDeTj,
+  type CatalogoDoTj,
+  type CelulaDoTj,
+  celulaDoTj,
+  type ItemDoTj,
+  type RegistroDeTj,
+  textoDeBuscaDoTj,
+  tjDevidoAgora,
+} from './tj'
 
 export type FiltroDeJobs = 'alocar' | 'andamento' | 'stand_by' | 'liberados' | 'todos'
 export type OrdemDeJobs = 'prazo' | 'etapa' | 'numero' | 'cliente'
@@ -67,6 +77,14 @@ export interface EntradaJobDaLista {
   /** Instante ISO de `liberado_em`. */
   liberadoEm: string | null
   paraLiberar: DadosParaLiberar
+  /** TJ do job (T-75): sem isto a coluna mostra "—" em todas as linhas. */
+  tj?: {
+    /** Itens da opção aprovada com os destinos gravados, na ordem do orçamento. */
+    itens: readonly ItemDoTj[]
+    /** TJs ativos do orçamento. */
+    registros: readonly RegistroDeTj[]
+    idiomas: CatalogoDoTj
+  }
 }
 
 export interface EtapaDaLinha {
@@ -101,6 +119,8 @@ export interface LinhaDeJob {
   executores: ExecutorDaLinha[]
   /** Há parte aberta sem executor: a tela mostra "alocar". */
   faltaAlocar: boolean
+  /** TJ do item (R10): números, o que falta e o texto da célula. */
+  tj: CelulaDoTj
   /** Menor prazo das partes abertas das etapas atuais do item. */
   prazoDaEtapa: { data: string; hora: string | null } | null
   /** Primeira linha do job: leva número, cliente e o botão/etiqueta de liberação. */
@@ -128,7 +148,7 @@ export interface JobDaLista {
   /** Menor prazo de etapa entre as etapas atuais do job (para ordenar). */
   prazoDaEtapaAtual: string | null
   linhas: LinhaDeJob[]
-  /** Texto de busca: número, cliente e serviços. */
+  /** Texto de busca: número, cliente, serviços e números do TJ. */
   busca: string
 }
 
@@ -172,6 +192,8 @@ export function jobDaLista(
 
   const itensComEtapa = e.itens.filter((i) => porItem.has(i.id))
   const itensDasLinhas = itensComEtapa.length > 0 ? itensComEtapa : e.itens.slice(0, 1)
+  const blocosDeTjDoJob = e.tj ? blocosDeTj(e.tj.itens, e.tj.idiomas) : []
+  const registrosDeTj = e.tj?.registros ?? []
 
   const linhas: LinhaDeJob[] = itensDasLinhas.map((item, n) => {
     const doItem = porItem.get(item.id) ?? []
@@ -214,6 +236,11 @@ export function jobDaLista(
       situacao,
       executores,
       faltaAlocar,
+      tj: celulaDoTj(
+        blocosDeTjDoJob.filter((b) => b.itemId === item.id),
+        registrosDeTj,
+        (b) => (e.tj ? tjDevidoAgora(b, e.tj.idiomas, job.etapas) : true),
+      ),
       prazoDaEtapa,
       primeira: n === 0,
     }
@@ -243,7 +270,15 @@ export function jobDaLista(
     liberacao,
     prazoDaEtapaAtual: prazosAtuais[0] ?? null,
     linhas,
-    busca: [String(e.numero), e.clienteNome, ...linhas.map((l) => l.servico)].join(' ').toLowerCase(),
+    busca: [
+      String(e.numero),
+      e.clienteNome,
+      ...linhas.map((l) => l.servico),
+      textoDeBuscaDoTj(blocosDeTjDoJob, registrosDeTj),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase(),
   }
 }
 
