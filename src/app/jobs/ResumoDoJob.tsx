@@ -7,12 +7,14 @@ import { formatarData, formatarDinheiro } from '@/domain/formato'
 import { type JobDaListaSimples, jobDaListaSimples } from '@/domain/job/listaSimples'
 import { pedidoPendente, perfilMexeNosPrazos, prazoClienteVisivel } from '@/domain/job/prazos'
 import { type BlocoDoResumo, blocosDoResumo } from '@/domain/job/resumo'
+import { blocosDeTj, type CatalogoDoTj, textoDoTjNoResumo } from '@/domain/job/tj'
 import { identificacaoPedido } from '@/domain/numeracao'
 import type { CatalogoIdiomas } from '@/domain/orcamento/item'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { type JobDoResumoSimples, useJobResumido } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { useCatalogoDoTj } from '@/lib/tj'
 import { BlocoPrazos } from './BlocoPrazos'
 import { RegistroDePrazo } from './BlocoStandBy'
 import { useFaixasDoJob } from './useFaixasDoJob'
@@ -65,12 +67,13 @@ function ResumoLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
   const job = useJobResumido(jobId)
   const clientes = useClientes()
   const idiomas = useCatalogoDeIdiomas()
+  const idiomasDoTj = useCatalogoDoTj()
 
-  const consultas = [job, clientes, idiomas]
+  const consultas = [job, clientes, idiomas, idiomasDoTj]
   // Falha numa atualização não apaga o que já está na tela.
   const falhou = consultas.some((c) => c.isError && c.data === undefined)
 
-  if (falhou || !clientes.data || !idiomas.data || !job.data) {
+  if (falhou || !clientes.data || !idiomas.data || !idiomasDoTj.data || !job.data) {
     return (
       <Janela aberta aoFechar={aoFechar} titulo="Job">
         {falhou ? (
@@ -106,6 +109,7 @@ function ResumoLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
       job={j}
       situacao={situacao}
       catalogo={idiomas.data}
+      idiomasDoTj={idiomasDoTj.data}
       aoFechar={aoFechar}
       aoAbrirJob={aoAbrirJob}
       aoCriado={aoCriado}
@@ -117,6 +121,7 @@ function Conteudo({
   job,
   situacao,
   catalogo,
+  idiomasDoTj,
   aoFechar,
   aoAbrirJob,
   aoCriado,
@@ -124,6 +129,7 @@ function Conteudo({
   job: JobDoResumoSimples
   situacao: JobDaListaSimples
   catalogo: CatalogoIdiomas
+  idiomasDoTj: CatalogoDoTj
   aoFechar: () => void
   aoAbrirJob: (jobId: string) => void
   aoCriado: (orcamentoId: string) => void
@@ -151,6 +157,8 @@ function Conteudo({
   const revisto = orc.marcos.valorRevisto
   const blocos = blocosDoResumo(orc.itens, job.numero, catalogo)
   const status = situacao.situacao
+  // R11: o texto do TJ de cada serviço, sem campos (comercial e financeiro não mudam o TJ).
+  const blocosDoTj = blocosDeTj(job.itensParaTj, idiomasDoTj)
   const semCobranca = useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado })
 
   return (
@@ -207,7 +215,14 @@ function Conteudo({
           )}
 
           {blocos.map((b) => (
-            <Bloco key={b.id} bloco={b} />
+            <Bloco
+              key={b.id}
+              bloco={b}
+              tj={textoDoTjNoResumo(
+                blocosDoTj.filter((x) => x.itemId === b.id),
+                job.tjs,
+              )}
+            />
           ))}
 
           {orc.obs && (
@@ -235,7 +250,8 @@ export function Campo({ rotulo, children }: { rotulo: string; children: ReactNod
   )
 }
 
-export function Bloco({ bloco }: { bloco: BlocoDoResumo }) {
+/** `tj`: o texto do TJ do serviço (só leitura); nulo quando o serviço não pede TJ ou a tela tem os campos. */
+export function Bloco({ bloco, tj = null }: { bloco: BlocoDoResumo; tj?: string | null }) {
   return (
     <section className="card">
       <div className="ficha-campos">
@@ -247,6 +263,7 @@ export function Bloco({ bloco }: { bloco: BlocoDoResumo }) {
           {bloco.laudas !== null && <Campo rotulo="Laudas">{bloco.laudas.toLocaleString('pt-BR')}</Campo>}
           <Campo rotulo="Formatação">{bloco.formatacao}</Campo>
           {bloco.entrega && <Campo rotulo="Entrega">{bloco.entrega}</Campo>}
+          {tj && <Campo rotulo="TJ">{tj}</Campo>}
         </div>
         {bloco.nomesOrg.length > 0 && (
           <div className="nota-celula">

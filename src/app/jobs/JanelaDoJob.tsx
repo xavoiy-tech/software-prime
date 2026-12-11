@@ -25,12 +25,12 @@ import {
   dividirEtapa,
   type EstadoDaAlocacao,
   estadoInicial,
+  estadoParaAndamento,
   etapaNaAba,
   etiquetasDeStatus,
   type ItemDaAlocacao,
   type LinhaDaAlocacao,
   linhasDaAlocacao,
-  MSG_ALOCACAO_SALVA,
   marcarRevisaoParalela,
   marcarRevisorFinaliza,
   moverEtapa,
@@ -75,7 +75,14 @@ import { liberacaoDoJob } from '@/domain/job/lista'
 import type { PalavrasDigitadas } from '@/domain/job/meusServicos'
 import { pedidoPendente, perfilMexeNosPrazos, prazoClienteVisivel } from '@/domain/job/prazos'
 import { blocosDoResumo } from '@/domain/job/resumo'
-import { avisoDaParada, type Parada, parada, pararPeloStandBy, passosDoSalvar } from '@/domain/job/salvarDaJanela'
+import {
+  avisoDaParada,
+  mensagemDoSalvo,
+  type Parada,
+  parada,
+  pararPeloStandBy,
+  passosDoSalvar,
+} from '@/domain/job/salvarDaJanela'
 import {
   acaoDoStandBy,
   erroDoStandBy,
@@ -90,6 +97,7 @@ import {
   standByAoAbrir,
   standByDepoisDaLeitura,
 } from '@/domain/job/standby'
+import type { CatalogoDoTj, TjUsado } from '@/domain/job/tj'
 import { type CatalogoIdiomas, nomeDoIdioma } from '@/domain/orcamento/item'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
@@ -113,6 +121,7 @@ import {
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
 import { useReler } from '@/lib/meusServicos'
 import { ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
+import { salvarTj, useCatalogoDoTj, useTjsUsados } from '@/lib/tj'
 import { BlocoPrazos } from './BlocoPrazos'
 import { BlocoStandBy } from './BlocoStandBy'
 import { LinhaDaEtapa } from './LinhaDaEtapa'
@@ -121,6 +130,7 @@ import { Bloco, Campo } from './ResumoDoJob'
 import { useCustosDaJanela } from './useCustosDaJanela'
 import { useFaixasDoJob } from './useFaixasDoJob'
 import { useSemCobranca } from './useSemCobranca'
+import { useTjDaJanela } from './useTjDaJanela'
 
 interface Props {
   jobId: string
@@ -185,8 +195,23 @@ function JanelaDoJobLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
   const funcoes = useFuncoes()
   const idiomas = useIdiomasRaros()
   const catalogo = useCatalogoDeIdiomas()
+  const idiomasDoTj = useCatalogoDoTj()
+  const usadosDoTj = useTjsUsados()
 
-  const outras = [marcas, tipos, exigem, clientes, pessoas, externos, capacidades, funcoes, idiomas, catalogo]
+  const outras = [
+    marcas,
+    tipos,
+    exigem,
+    clientes,
+    pessoas,
+    externos,
+    capacidades,
+    funcoes,
+    idiomas,
+    catalogo,
+    idiomasDoTj,
+    usadosDoTj,
+  ]
   // O job só vale lido nesta abertura (nunca a cópia guardada no navegador); as listas de apoio podem vir da cópia.
   // Guarda de qual job já houve leitura boa: dali em diante, falha de releitura não desmonta o formulário.
   const [carregado, setCarregado] = useState<string | null>(null)
@@ -212,7 +237,9 @@ function JanelaDoJobLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
     !capacidades.data ||
     !funcoes.data ||
     !idiomas.data ||
-    !catalogo.data
+    !catalogo.data ||
+    !idiomasDoTj.data ||
+    !usadosDoTj.data
   ) {
     return (
       <Janela aberta aoFechar={aoFechar} titulo="Job">
@@ -273,6 +300,8 @@ function JanelaDoJobLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
       })}
       ordemPadrao={ordemPadraoDe(tipos.data)}
       catalogo={catalogo.data}
+      idiomasDoTj={idiomasDoTj.data}
+      usadosDoTj={usadosDoTj.data}
       aoFechar={aoFechar}
       aoAbrirJob={aoAbrirJob}
       aoCriado={aoCriado}
@@ -299,6 +328,10 @@ interface ConteudoProps {
   dados: DadosExecutores
   ordemPadrao: (etapaCod: string) => number
   catalogo: CatalogoIdiomas
+  /** Idiomas que pedem TJ e os que só pedem perto da assinatura (T-75). */
+  idiomasDoTj: CatalogoDoTj
+  /** TJs usados em todos os jobs, para sugerir e avisar repetido. */
+  usadosDoTj: readonly TjUsado[]
   aoFechar: () => void
   aoAbrirJob: (jobId: string) => void
   aoCriado: (orcamentoId: string) => void
@@ -341,6 +374,8 @@ function Conteudo({
   dados,
   ordemPadrao,
   catalogo,
+  idiomasDoTj,
+  usadosDoTj,
   aoFechar,
   aoAbrirJob,
   aoCriado,
@@ -445,8 +480,20 @@ function Conteudo({
   const linhas = linhasComMarcas(linhasDaAlocacao(atual), atual, marcas)
   const aviso = avisoMesmaPessoa(atual)
   const erros = new Map(validarAlocacao(atual).map((e) => [e.parteId, e.mensagem]))
+  // TJ (T-75): as etapas como ficam depois do Salvar decidem se já é hora; o executor escolhido agora decide o livro.
+  const tj = useTjDaJanela({
+    job,
+    perfil,
+    idiomasDoTj,
+    catalogo,
+    usados: usadosDoTj,
+    etapasDaVista: vista.etapas,
+    etapasDaTela: estadoParaAndamento(atual).etapas,
+    aba,
+  })
   // Mudança só por botão (↑↓) também conta: o Esc avisa antes de perder o que não foi salvo.
   const alterado =
+    tj.alterado ||
     !semMudancas(mudancasDaAlocacao(aberto, atual)) ||
     acao !== 'nada' ||
     !pedido.ok ||
@@ -536,6 +583,12 @@ function Conteudo({
       setErro([...new Set(erros.values())].join(' '))
       return false
     }
+    const falhaTj = tj.conferir()
+    if (falhaTj) {
+      setErro(falhaTj.erro)
+      if (!etapaNaAba(falhaTj.itemId, aba)) setAba(falhaTj.itemId)
+      return false
+    }
     const falta = mexeNoStandBy ? erroDoStandBy(marcado, motivo) : null
     if (falta) {
       setErroMotivo(falta)
@@ -577,6 +630,7 @@ function Conteudo({
     setFoto(nova)
     setAtual(nova.aberto)
     setMarcas((m) => marcasDepoisDaLeitura(m, nova.inicial))
+    tj.aposLer(lido)
     const relido = standByDepoisDaLeitura(standByRef.current, situacaoDoStandBy(nova.periodos))
     mudarStandBy(relido.janela)
     return { lido, foto: nova, standBy: relido }
@@ -625,7 +679,8 @@ function Conteudo({
   }
 
   async function salvar() {
-    if (ocupado.current || !editavel || !podeGravar()) return
+    // Job liberado não muda a alocação, mas aceita o TJ (T-75 R12).
+    if (ocupado.current || (!editavel && !tj.temCampos) || !podeGravar()) return
     if (!pedido.ok) {
       apontarCampo(pedido)
       return
@@ -637,7 +692,8 @@ function Conteudo({
     }
     const mudancas = mudancasDaAlocacao(inicial, atual)
     // O stand by só entra na lista se a pessoa mexeu nele, a partir do que ela viu. A ordem vem do domínio.
-    const passos = passosDoSalvar(!semMudancas(mudancas), acao, pedido.valor)
+    const mudancasDoTj = tj.mudancas()
+    const passos = passosDoSalvar(!semMudancas(mudancas), acao, pedido.valor, mudancasDoTj.length > 0)
     if (passos.length === 0) {
       aoFechar()
       return
@@ -673,6 +729,15 @@ function Conteudo({
               if (aviso) return parar({ aviso, standByDescartado: true })
             }
             if (passo.tipo === 'alocacao') await salvarAlocacao(job.job.id, mudancas)
+            if (passo.tipo === 'tj') {
+              try {
+                await salvarTj(job.job.id, mudancasDoTj)
+              } catch (e) {
+                // Outra pessoa mexeu no TJ: mostra o que está gravado; o que foi digitado continua na tela.
+                if (e instanceof ErroDoOrcamento && e.alteradoPorOutraPessoa) await reler().catch(() => null)
+                throw e
+              }
+            }
             if (passo.tipo === 'conclusoes') {
               const p = await enviarConclusoes(naTela, releitura?.foto ?? foto, passo.acoes)
               if (p) return parar(p)
@@ -707,7 +772,7 @@ function Conteudo({
         if (libera) void registrarDisponiveis({ jobId, antes, ler, quemAgiu: pessoa?.id ?? null })
       }
       atualizarTelas()
-      avisar(saida ?? MSG_ALOCACAO_SALVA)
+      avisar(saida ?? mensagemDoSalvo(passos))
       aoFechar()
     })
   }
@@ -824,6 +889,8 @@ function Conteudo({
             </fieldset>
           )}
 
+          {tj.conteudo}
+
           {linhas.length === 0 ? (
             <p className="nota-celula">Este job não tem etapas.</p>
           ) : (
@@ -913,11 +980,11 @@ function Conteudo({
             </p>
           )}
 
-          {(editavel || botaoPronto) && (
+          {(editavel || tj.temCampos || botaoPronto) && (
             <div className="ficha-acoes">
               {botaoPronto}
               <span className="espaco" />
-              {editavel && (
+              {(editavel || tj.temCampos) && (
                 <Botao variante="primario" disabled={gravando} onClick={() => void salvar()}>
                   Salvar
                 </Botao>
