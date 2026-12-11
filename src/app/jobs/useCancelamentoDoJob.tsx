@@ -20,14 +20,14 @@ const MSG_FERIADOS_CARREGANDO = 'Os feriados ainda estão carregando. Tente de n
 interface Props {
   job: JobDoResumoSimples
   perfil: Perfil | null
-  /** Tradutores de fora com parte feita; só quem lê as etapas (coordenação) sabe. O resumo do comercial passa vazio. */
+  /** Tradutores de fora com parte feita; só quem lê as etapas (coordenação) sabe, e a coordenação não cancela (T-164): o resumo do comercial passa vazio. */
   externos?: readonly ExternoComTrabalho[]
   /** Depois de cancelar (a janela do job, que guarda uma foto do job, fecha; o resumo se atualiza sozinho). */
   aoCancelado?: () => void
 }
 
 /**
- * Cancelar o job (T-77 C1): o botão "Cancelar job" (só comercial e coordenação, e só com o job ativo) e a janela de
+ * Cancelar o job (T-77 C1): o botão "Cancelar job" (só o comercial, e só com o job ativo) e a janela de
  * confirmação, com motivo opcional e o que acontece junto (stand by, pedido de prazo, valor a devolver, nota, tradutores
  * de fora). Quem pode e em que estado é de `src/domain/job/cancelamento.ts`; o banco confere de novo.
  */

@@ -112,7 +112,6 @@ export function liberacaoDoJobSimples(job: JobSemEtapas, p: DadosParaLiberar): J
       recebidoNoJobEm: p.documentoFinalNoJobEm,
       recebidoNoOrcamentoEm: p.documentoFinalNoOrcamentoEm,
     }),
-    consultorDoOrcamentoId: p.consultorDoOrcamentoId,
     atendenteDoClienteId: p.atendenteDoClienteId,
     comercialDoJobAusente: p.comercialDoJobAusente,
   }

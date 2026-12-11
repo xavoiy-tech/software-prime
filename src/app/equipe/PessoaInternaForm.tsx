@@ -3,6 +3,7 @@ import {
   Botao,
   CaixaMarcar,
   CampoAreaTexto,
+  CampoData,
   CampoSelecao,
   CampoTexto,
   EtiquetaEtapa,
@@ -10,6 +11,8 @@ import {
   Janela,
   useAviso,
 } from '@/app/ui'
+import { validarPeriodoDeAusencia } from '@/domain/ausencia'
+import { hoje } from '@/domain/diasUteis'
 import {
   type Capacidade,
   type CapacidadeSelecionada,
@@ -32,6 +35,7 @@ import {
 import { OPCOES_ACESSO } from './rotulos'
 
 const FUNCAO_PADRAO = 'Tradutor/Revisor'
+const MSG_AUSENCIA_SEM_DATAS = 'Informe o primeiro e o último dia da ausência.'
 
 interface Props {
   /** null = nova pessoa. */
@@ -72,7 +76,10 @@ export function PessoaInternaForm({ pessoa, pessoas, funcoes, tiposEtapa, capaci
   const [marcadas, setMarcadas] = useState<Marcadas>(() => marcadasDe(pessoa, capacidades))
   const [erros, setErros] = useState<string[]>([])
   const [confirmando, setConfirmando] = useState(false)
-  const [ausente, setAusente] = useState(pessoa?.ausente ?? false)
+  const [ausenteDe, setAusenteDe] = useState(pessoa?.ausenteDe ?? '')
+  const [ausenteAte, setAusenteAte] = useState(pessoa?.ausenteAte ?? '')
+  /** O que está gravado no banco (o que "Retirar" apaga); a ficha não relê a pessoa depois de marcar. */
+  const [ausenciaGravada, setAusenciaGravada] = useState(!!pessoa?.ausenteDe)
 
   const funcaoAtual = funcoes.find((f) => f.nome === funcao) ?? null
   const administrativa = !!funcaoAtual?.administrativa
@@ -147,14 +154,29 @@ export function PessoaInternaForm({ pessoa, pessoas, funcoes, tiposEtapa, capaci
     }
   }
 
-  /** Liga e desliga na hora (como Desativar), sem esperar o Salvar. Só do comercial ativo (o banco confere). */
-  async function aoMarcarAusente(valor: boolean) {
+  /** Marca ou retira a ausência na hora (como Desativar), sem esperar o Salvar. Só de quem está ativo (o banco confere). */
+  async function aoDefinirAusencia(retirar: boolean) {
     if (!pessoa) return
+    const de = retirar ? null : ausenteDe || null
+    const ate = retirar ? null : ausenteAte || null
+    const recusa = retirar ? null : validarPeriodoDeAusencia({ de, ate }, hoje())
+    if (!retirar && de === null && ate === null) {
+      setErros([MSG_AUSENCIA_SEM_DATAS])
+      return
+    }
+    if (recusa) {
+      setErros([recusa])
+      return
+    }
     setErros([])
     try {
-      await definirAusencia.mutateAsync({ id: pessoa.id, ausente: valor })
-      setAusente(valor)
-      avisar(valor ? 'Marcado como ausente' : 'Ausência retirada')
+      await definirAusencia.mutateAsync({ id: pessoa.id, de, ate })
+      setAusenciaGravada(!retirar)
+      if (retirar) {
+        setAusenteDe('')
+        setAusenteAte('')
+      }
+      avisar(retirar ? 'Ausência retirada' : 'Ausência marcada')
     } catch (erro) {
       setErros([mensagemDeErro(erro)])
     }
@@ -208,13 +230,33 @@ export function PessoaInternaForm({ pessoa, pessoas, funcoes, tiposEtapa, capaci
           />
         </GradeFormulario>
 
-        {pessoa?.ativo && pessoa.perfil === 'comercial' && (
-          <CaixaMarcar
-            rotulo="Ausente"
-            checked={ausente}
-            disabled={ocupado}
-            onChange={(e) => aoMarcarAusente(e.target.checked)}
-          />
+        {pessoa?.ativo && (
+          <>
+            <GradeFormulario>
+              <CampoData
+                rotulo="Ausente de"
+                value={ausenteDe}
+                disabled={ocupado}
+                onChange={(e) => setAusenteDe(e.target.value)}
+              />
+              <CampoData
+                rotulo="Ausente até"
+                value={ausenteAte}
+                disabled={ocupado}
+                onChange={(e) => setAusenteAte(e.target.value)}
+              />
+            </GradeFormulario>
+            <div className="ficha-acoes">
+              <Botao onClick={() => void aoDefinirAusencia(false)} disabled={ocupado}>
+                Marcar ausência
+              </Botao>
+              {ausenciaGravada && (
+                <Botao onClick={() => void aoDefinirAusencia(true)} disabled={ocupado}>
+                  Retirar ausência
+                </Botao>
+              )}
+            </div>
+          </>
         )}
 
         {!administrativa && (

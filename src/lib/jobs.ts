@@ -259,7 +259,6 @@ function converterResumida(
     tjs: registrosDeTj(l.orcamentos.tjs),
     clienteId: l.orcamentos.cliente_id,
     paraLiberar: {
-      consultorDoOrcamentoId: l.orcamentos.consultor_id,
       atendenteDoClienteId: l.orcamentos.clientes?.atendente_id ?? null,
       comercialDoJobAusente: comercialDoJobAusente({
         donos: [l.orcamentos.consultor_id, l.orcamentos.clientes?.atendente_id ?? null],

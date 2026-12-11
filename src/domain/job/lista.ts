@@ -53,11 +53,9 @@ export const ORDENS_DE_JOBS: readonly { ordem: OrdemDeJobs; rotulo: string }[] =
 
 /** O que a liberação precisa do orçamento e do job, além das etapas (T-84). */
 export interface DadosParaLiberar {
-  /** `orcamentos.consultor_id` (D1). */
-  consultorDoOrcamentoId: string | null
-  /** `clientes.atendente_id` do cliente do orçamento (T-156). */
+  /** `clientes.atendente_id` do cliente do orçamento (T-164). */
   atendenteDoClienteId: string | null
-  /** O comercial dono do job está ausente (`comercialDoJobAusente`, T-156). */
+  /** O comercial dono do job está ausente (`comercialDoJobAusente`, T-164). */
   comercialDoJobAusente: boolean
   previa: boolean
   /** Instante ISO de `jobs.documento_final_recebido_em`. */
@@ -160,7 +158,6 @@ export function liberacaoDoJob(job: JobParaFila, p: DadosParaLiberar): JobParaLi
       recebidoNoJobEm: p.documentoFinalNoJobEm,
       recebidoNoOrcamentoEm: p.documentoFinalNoOrcamentoEm,
     }),
-    consultorDoOrcamentoId: p.consultorDoOrcamentoId,
     atendenteDoClienteId: p.atendenteDoClienteId,
     comercialDoJobAusente: p.comercialDoJobAusente,
   })
