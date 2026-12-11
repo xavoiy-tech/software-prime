@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { criarCalendario } from './diasUteis'
 import {
   calcularValoresDoJob,
+  IMPOSTO_PADRAO_INICIAL,
+  impostoDoJob,
   impostoEfetivoPct,
   type JobFinanceiro,
   jobEstaEmLiberados,
@@ -12,6 +14,7 @@ import {
   previsaoParaGravar,
   previsaoRecebimento,
   saldoDoJob,
+  semEmissaoDeNota,
   situacaoFinanceira,
   somaEmReais,
   vencimentoCliente,
@@ -458,5 +461,116 @@ describe('parcelas no núcleo (T-83 B3)', () => {
   it('stand by não muda a situação das parcelas', () => {
     const parado = { ...emParcelas(unica), emStandBy: true }
     expect(situacao(parado)).toBe(situacao(emParcelas(unica)))
+  })
+})
+
+describe('imposto fixo do padrão (T-168)', () => {
+  const doJob = (extra: Partial<Parameters<typeof impostoDoJob>[0]> = {}) =>
+    impostoDoJob({ padraoPct: IMPOSTO_PADRAO_INICIAL, documentoFiscal: 'nf', ...extra })
+
+  it('o padrão inicial é 18%', () => expect(IMPOSTO_PADRAO_INICIAL).toBe(1800))
+  it('nota fiscal usa o padrão', () => expect(doJob()).toEqual({ pct: 1800, semImposto: null }))
+  it('invoice de empresa de fora não tem imposto', () => {
+    expect(doJob({ documentoFiscal: 'invoice' })).toEqual({ pct: 0, semImposto: 'invoice' })
+  })
+  it('baixa sem nota em vigor não tem imposto (vence o invoice)', () => {
+    expect(doJob({ baixaSemNota: true })).toEqual({ pct: 0, semImposto: 'sem-nota' })
+    expect(doJob({ documentoFiscal: 'invoice', baixaSemNota: true })).toEqual({ pct: 0, semImposto: 'sem-nota' })
+    expect(doJob({ baixaSemNota: false })).toEqual({ pct: 1800, semImposto: null })
+  })
+  it('cliente "sem emissão" paga o imposto (P-168-02)', () => {
+    expect(doJob({ documentoFiscal: 'sem' })).toEqual({ pct: 1800, semImposto: null })
+  })
+  it('pessoa física paga o imposto (P-168-01): só o documento e a baixa contam', () => {
+    const pf = job({ clientePessoaFisica: true })
+    expect(
+      impostoDoJob({ padraoPct: 1800, documentoFiscal: pf.documentoFiscal, baixaSemNota: pf.baixaSemNota }),
+    ).toEqual({ pct: 1800, semImposto: null })
+  })
+  it('padrão zero dá zero; padrão alterado vale para todo job', () => {
+    expect(doJob({ padraoPct: 0 })).toEqual({ pct: 0, semImposto: null })
+    expect(doJob({ padraoPct: 1600 })).toEqual({ pct: 1600, semImposto: null })
+  })
+  it('o percentual antigo gravado no job é ignorado (P-168-03): vale o padrão atual', () => {
+    const jobAntigo = { padraoPct: 1800, documentoFiscal: 'nf' as const, impostoPct: 600 }
+    expect(impostoDoJob(jobAntigo)).toEqual({ pct: 1800, semImposto: null })
+  })
+  it('padrão fora de 0 a 100% ou com casas demais é erro de quem chama', () => {
+    expect(() => doJob({ padraoPct: -1 })).toThrow(RangeError)
+    expect(() => doJob({ padraoPct: 10001 })).toThrow(RangeError)
+    expect(() => doJob({ padraoPct: 18.5 })).toThrow(RangeError)
+  })
+  it('R$ 3.000,00 a 18%: imposto R$ 540,00, líquido R$ 2.460,00; margem desconta os custos', () => {
+    const v = calcularValoresDoJob({ total: brl(300000), impostoPct: doJob().pct, custos: [brl(100000)] })
+    expect(v).toEqual({
+      bruto: brl(300000),
+      imposto: brl(54000),
+      liquido: brl(246000),
+      custos: brl(100000),
+      margem: brl(146000),
+    })
+  })
+  it('invoice: líquido igual ao bruto, a margem não desconta imposto', () => {
+    const v = calcularValoresDoJob({
+      total: brl(300000),
+      impostoPct: doJob({ documentoFiscal: 'invoice' }).pct,
+      custos: [brl(100000)],
+    })
+    expect(v.imposto).toEqual(brl(0))
+    expect(v.liquido).toEqual(brl(300000))
+    expect(v.margem).toEqual(brl(200000))
+  })
+})
+
+describe('baixa sem nota na situação (T-168)', () => {
+  const antecipado = { modo: 'antecipado' as const, dias: null, foraOMes: false }
+  const liberado = { liberadoEm: '2026-12-07' }
+
+  it('semEmissaoDeNota: a baixa em vigor também dispensa a nota', () => {
+    expect(semEmissaoDeNota(job())).toBe(false)
+    expect(semEmissaoDeNota(job({ baixaSemNota: false }))).toBe(false)
+    expect(semEmissaoDeNota(job({ baixaSemNota: true }))).toBe(true)
+    expect(semEmissaoDeNota(job({ clientePessoaFisica: true }))).toBe(true)
+    expect(semEmissaoDeNota(job({ documentoFiscal: 'sem' }))).toBe(true)
+  })
+  it('PJ liberado sem nota e pago fica em "A faturar"; com a baixa, "Pago"', () => {
+    const pago = job({ ...liberado, pagamentos: [brl(10000)] })
+    expect(situacao(pago)).toBe('A faturar')
+    expect(situacao({ ...pago, baixaSemNota: true })).toBe('Pago')
+  })
+  it('invoice liberado e pago: o mesmo', () => {
+    const pago = job({ ...liberado, documentoFiscal: 'invoice', pagamentos: [brl(10000)] })
+    expect(situacao(pago)).toBe('A faturar')
+    expect(situacao({ ...pago, baixaSemNota: true })).toBe('Pago')
+  })
+  it('antecipado pago esperando nota: com a baixa, "Pago" (antes e depois da liberação)', () => {
+    for (const liberadoEm of [null, '2026-12-08']) {
+      const pago = job({ condicao: antecipado, liberadoEm, pagamentos: [brl(10000)] })
+      expect(situacao(pago)).toBe('A faturar')
+      expect(situacao({ ...pago, baixaSemNota: true })).toBe('Pago')
+    }
+  })
+  it('job 30/60/90 sem nota, quitado pela baixa: "Pago"', () => {
+    const emParcelas = job({
+      ...liberado,
+      total: brl(300000),
+      condicao: { modo: 'nota', dias: 30, foraOMes: false, parcelasDias: [30, 60, 90] },
+      pagamentos: [brl(300000)],
+    })
+    expect(situacao(emParcelas)).toBe('A faturar')
+    expect(situacao({ ...emParcelas, baixaSemNota: true })).toBe('Pago')
+  })
+  it('vai para o Arquivo depois de liberado; antes, não', () => {
+    const pagoSemNota = job({ ...liberado, pagamentos: [brl(10000)], baixaSemNota: true })
+    expect(noArquivo(pagoSemNota)).toBe(true)
+    expect(emLiberados(pagoSemNota)).toBe(false)
+    const adiantadoNaoLiberado = job({ condicao: antecipado, pagamentos: [brl(10000)], baixaSemNota: true })
+    expect(situacao(adiantadoNaoLiberado)).toBe('Pago')
+    expect(noArquivo(adiantadoNaoLiberado)).toBe(false)
+  })
+  it('estornada a baixa (com o recebimento dela, P-168-06), o job volta a "A faturar"', () => {
+    expect(situacao(job({ ...liberado, pagamentos: [], baixaSemNota: false }))).toBe('A faturar')
+    // Adiantado que já tinha pago e só recebeu a marca: o pagamento fica e ele volta a pedir nota.
+    expect(situacao(job({ condicao: antecipado, pagamentos: [brl(10000)], baixaSemNota: false }))).toBe('A faturar')
   })
 })

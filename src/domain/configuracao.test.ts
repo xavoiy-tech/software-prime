@@ -6,6 +6,10 @@ import {
   ehTipoChavePixConsultor,
   formatarCnpj,
   lerImposto,
+  lerImpostoPadrao,
+  MSG_IMPOSTO,
+  PERFIS_DO_IMPOSTO_PADRAO,
+  podeAlterarImpostoPadrao,
   soDigitos,
   validarChavePixConsultor,
   validarCnpj,
@@ -172,5 +176,33 @@ describe('listas fechadas', () => {
     expect(ehTipoChavePixConsultor('aleatoria')).toBe(true)
     expect(ehTipoChavePixConsultor('boleto')).toBe(false)
     expect(ehTipoChavePixConsultor(null)).toBe(false)
+  })
+})
+
+describe('imposto padrão (T-168)', () => {
+  it('lê o percentual digitado, com vírgula ou "%"', () => {
+    expect(lerImpostoPadrao('18')).toEqual({ ok: true, pct: 1800 })
+    expect(lerImpostoPadrao('6,25')).toEqual({ ok: true, pct: 625 })
+    expect(lerImpostoPadrao('16 %')).toEqual({ ok: true, pct: 1600 })
+    expect(lerImpostoPadrao('0')).toEqual({ ok: true, pct: 0 })
+    expect(lerImpostoPadrao('100')).toEqual({ ok: true, pct: 10000 })
+  })
+  it('vazio é recusado: o padrão nunca fica sem valor', () => {
+    expect(lerImpostoPadrao('')).toEqual({ ok: false, mensagem: MSG_IMPOSTO.informe })
+    expect(lerImpostoPadrao('  ')).toEqual({ ok: false, mensagem: 'Informe o imposto.' })
+  })
+  it('recusa acima de 100, negativo, casas demais e texto', () => {
+    expect(lerImpostoPadrao('100,5')).toEqual({ ok: false, mensagem: 'O imposto vai de 0 a 100.' })
+    expect(lerImpostoPadrao('-1')).toEqual({ ok: false, mensagem: 'O imposto não pode ser negativo.' })
+    expect(lerImpostoPadrao('6,255')).toEqual({ ok: false, mensagem: 'Use no máximo 2 casas decimais.' })
+    expect(lerImpostoPadrao('abc')).toEqual({ ok: false, mensagem: 'Imposto inválido.' })
+  })
+  it('coordenação e financeiro alteram o padrão; comercial e executor não', () => {
+    expect(PERFIS_DO_IMPOSTO_PADRAO).toEqual(['coordenacao', 'financeiro'])
+    expect(podeAlterarImpostoPadrao('coordenacao')).toBe(true)
+    expect(podeAlterarImpostoPadrao('financeiro')).toBe(true)
+    expect(podeAlterarImpostoPadrao('comercial')).toBe(false)
+    expect(podeAlterarImpostoPadrao('executor')).toBe(false)
+    expect(podeAlterarImpostoPadrao(null)).toBe(false)
   })
 })

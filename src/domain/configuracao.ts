@@ -3,6 +3,7 @@
 
 import { type Centavos, lerDecimalBR, ValorInvalido } from './dinheiro'
 import { soDigitos, validarCnpj, validarCpf } from './documentos'
+import type { Perfil } from './equipe'
 
 // CNPJ e dígitos vivem em documentos.ts (T-17); reexportados para quem já importava daqui.
 export { soDigitos, validarCnpj }
@@ -79,6 +80,44 @@ export function lerImposto(texto: string): LeituraImposto {
     return { ok: false, mensagem: 'Imposto inválido' }
   }
   if (pct !== null && !validarImposto(pct)) return { ok: false, mensagem: 'O imposto vai de 0 a 100' }
+  return { ok: true, pct }
+}
+
+// ---------------------------------------------------------------------------
+// Imposto padrão (T-168): o único imposto do sistema, sempre preenchido
+
+/** Coordenação (em Configurações) e financeiro (no "Resumo e projeção") alteram o imposto padrão (P-168-09). */
+export const PERFIS_DO_IMPOSTO_PADRAO: readonly Perfil[] = ['coordenacao', 'financeiro']
+
+export function podeAlterarImpostoPadrao(perfil: Perfil | null | undefined): boolean {
+  return !!perfil && PERFIS_DO_IMPOSTO_PADRAO.includes(perfil)
+}
+
+/** Frases de `lerImpostoPadrao`; a função do banco `salvar_imposto_padrao` (parte 2) usa as mesmas. */
+export const MSG_IMPOSTO = {
+  informe: 'Informe o imposto.',
+  faixa: 'O imposto vai de 0 a 100.',
+  negativo: 'O imposto não pode ser negativo.',
+  casas: 'Use no máximo 2 casas decimais.',
+  invalido: 'Imposto inválido.',
+} as const
+
+/**
+ * Lê o imposto padrão digitado ("18" → 1800, "6,25" → 625; o "%" é aceito). Diferente de `lerImposto`, vazio é recusado:
+ * o padrão nunca fica sem valor (T-168). De 0 a 100%, com até 2 casas.
+ */
+export function lerImpostoPadrao(texto: string): { ok: true; pct: number } | { ok: false; mensagem: string } {
+  let pct: number | null
+  try {
+    pct = lerDecimalBR(texto.replace('%', ''), 2)
+  } catch (e) {
+    if (!(e instanceof ValorInvalido)) throw e
+    if (e.motivo === 'casas') return { ok: false, mensagem: MSG_IMPOSTO.casas }
+    if (e.motivo === 'negativo') return { ok: false, mensagem: MSG_IMPOSTO.negativo }
+    return { ok: false, mensagem: MSG_IMPOSTO.invalido }
+  }
+  if (pct === null) return { ok: false, mensagem: MSG_IMPOSTO.informe }
+  if (!validarImposto(pct)) return { ok: false, mensagem: MSG_IMPOSTO.faixa }
   return { ok: true, pct }
 }
 
