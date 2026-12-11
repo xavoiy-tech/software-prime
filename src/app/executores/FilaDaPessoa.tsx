@@ -7,6 +7,7 @@ import {
   type BotaoDaCoordenacao,
   botoesDaSituacao,
   confirmacaoDaConclusao,
+  confirmacaoDoProprioServico,
   mensagemDaCoordenacao,
   type QuemOlha,
   textosDaLista,
@@ -91,7 +92,7 @@ function Servicos({
   resposta,
   catalogo,
 }: Props & { resposta: RespostaMinhasTarefas; catalogo: CatalogoIdiomas }) {
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   const reler = useReler()
   const marcaDosIndicadores = useMarcaDosIndicadores(pessoaId)
   const diaDeHoje = hoje()
@@ -110,7 +111,6 @@ function Servicos({
   const [digitado, setDigitado] = useState<PalavrasDigitadas>({})
   const [janela, setJanela] = useState<string | null>(null)
   const [erroDaJanela, setErroDaJanela] = useState<string | null>(null)
-  const [erro, setErro] = useState<string | null>(null)
   const [aberto, setAberto] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
   const ocupado = useRef(false)
@@ -123,9 +123,8 @@ function Servicos({
     if (ocupado.current) return
     const falhar = (mensagem: string) => {
       if (naJanela) setErroDaJanela(mensagem)
-      else avisar(mensagem)
+      else avisarErro(mensagem)
     }
-    setErro(null)
     setErroDaJanela(null)
 
     const preparar = <T,>(r: Resultado<T>, chamar: (args: T) => Promise<void>) =>
@@ -166,10 +165,7 @@ function Servicos({
     } catch (e) {
       const texto = e instanceof Error ? e.message : 'Não foi possível concluir. Tente de novo.'
       if (naJanela) setErroDaJanela(texto)
-      else {
-        setErro(texto)
-        avisar(texto)
-      }
+      else avisarErro(texto)
     }
     try {
       // Deu certo ou não, relê: a recusa costuma ser a tela atrasada.
@@ -178,6 +174,11 @@ function Servicos({
       ocupado.current = false
       setEnviando(false)
     }
+  }
+
+  // Durante a gravação a janela não fecha (Cancelar, X ou Esc): se falhar, o erro aparece nela, e não se perde.
+  const fecharJanela = () => {
+    if (!ocupado.current) setJanela(null)
   }
 
   function acionar(linha: LinhaDaTela) {
@@ -191,13 +192,14 @@ function Servicos({
     if (acao === 'concluir' && linha.campos.modo === 'linha') {
       const r = argumentosDeConcluir(resposta, pessoaId, linha.chave, digitado)
       if (!r.ok) {
-        avisar(mensagemParaQuemOlha(r.erro, propria))
+        avisarErro(mensagemParaQuemOlha(r.erro, propria))
         campos.current.get(linha.chave)?.focus()
         return
       }
     }
-    // Serviço de outra pessoa: nada é gravado antes de confirmar na janela.
-    if (acao === 'concluir' && !propria) {
+    // Concluir não grava no primeiro toque (nem no Enter da caixa de palavras): a janela diz o que acontece e só o
+    // botão dela confirma (T-148). Vale para a própria lista e para a de outra pessoa.
+    if (acao === 'concluir') {
       setErroDaJanela(null)
       setJanela(linha.chave)
       return
@@ -209,9 +211,13 @@ function Servicos({
     tela.grupos
       .flatMap((grupo) => grupo.linhas.map((linha) => ({ grupo, linha })))
       .find((x) => x.linha.chave === janela) ?? null
-  const confirmacao = alvo ? confirmacaoDaConclusao(resposta, pessoaId, quemOlhaId, alvo.linha, digitado) : null
-  // A janela de palavras serve à própria lista e, na alheia, ao serviço com mais de um campo.
-  const pedePalavras = propria || alvo?.linha.campos.modo === 'janela'
+  const confirmacao = !alvo
+    ? null
+    : propria
+      ? confirmacaoDoProprioServico(resposta, pessoaId, alvo.linha, digitado)
+      : confirmacaoDaConclusao(resposta, pessoaId, quemOlhaId, alvo.linha, digitado)
+  // A janela de palavras serve ao serviço com mais de um campo; os demais só pedem a confirmação.
+  const pedePalavras = alvo?.linha.campos.modo === 'janela'
   const textos = textosDaLista(propria)
 
   const desenharBotoes = (botoes: BotaoDaCoordenacao[], chave: string) =>
@@ -247,11 +253,6 @@ function Servicos({
 
       <section className="card bloco">
         <h2>Lista de serviços ({tela.total})</h2>
-        {erro && (
-          <p className="erro" role="alert">
-            {erro}
-          </p>
-        )}
         <ListaDeServicos
           grupos={tela.grupos}
           tituloDoPrazo={textos.tituloDoPrazo}
@@ -310,16 +311,17 @@ function Servicos({
             digitado={digitado}
             aoDigitar={digitar}
             aoConcluir={() => void executar('concluir', janela, true)}
-            aoFechar={() => setJanela(null)}
+            aoFechar={fecharJanela}
             enviando={enviando}
             erro={erroDaJanela}
           />
         ) : (
           <JanelaDeConfirmacao
             alvo={alvo}
+            propria={propria}
             confirmacao={confirmacao}
             aoConfirmar={() => void executar('concluir', janela, true)}
-            aoFechar={() => setJanela(null)}
+            aoFechar={fecharJanela}
             enviando={enviando}
             erro={erroDaJanela}
           />
