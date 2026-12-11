@@ -1,12 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import type { ArgumentosDeConcluir, ArgumentosDeIniciar, ArgumentosDeRetomar } from '@/domain/job/meusServicos'
+import type {
+  ArgumentosDeConcluir,
+  ArgumentosDeDevolver,
+  ArgumentosDeIniciar,
+  ArgumentosDeRetomar,
+} from '@/domain/job/meusServicos'
 import type { RespostaHistorico, RespostaMinhasTarefas } from '@/domain/job/minhasTarefas'
 import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
 
 // "Meus serviços" (T-79) e o trabalho de uma pessoa visto pela coordenação (T-82): só chama o banco
-// (`fila_do_executor`, `historico_do_executor`, `iniciar_parte`, `retomar_parte`, `concluir_parte`, T-78). Quem pode cada coisa
+// (`fila_do_executor`, `historico_do_executor`, `iniciar_parte`, `retomar_parte`, `concluir_parte`, `devolver_para_edt`, T-78 e T-81). Quem pode cada coisa
 // é o banco que decide; nenhuma regra aqui.
 
 const CHAVE = 'meus-servicos'
@@ -121,5 +126,11 @@ export async function retomarParte(args: ArgumentosDeRetomar): Promise<void> {
 
 export async function concluirParte(args: ArgumentosDeConcluir): Promise<void> {
   const { error } = await supabase.rpc('concluir_parte', args)
+  conferir(error)
+}
+
+/** T-81: conclui a conferência "com erros" e abre a nova editoração. Pedido repetido devolve a mesma rodada. */
+export async function devolverParaEdt(args: ArgumentosDeDevolver): Promise<void> {
+  const { error } = await supabase.rpc('devolver_para_edt', args)
   conferir(error)
 }

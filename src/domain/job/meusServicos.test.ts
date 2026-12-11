@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CatalogoIdiomas } from '../orcamento/item'
 import {
   argumentosDeConcluir,
+  argumentosDeDevolver,
   argumentosDeIniciar,
   argumentosDeRetomar,
   avisoDaJanelaSemCampos,
@@ -12,6 +13,7 @@ import {
   MSG_SAIU_DA_LISTA,
   MSG_SERVICO_MUDOU,
   mensagemDepoisDaAcao,
+  mensagemDepoisDeDevolver,
   mostraIndicadores,
   nomeDoMes,
   parDaLinha,
@@ -992,5 +994,95 @@ describe('"aguardando" sem nome (T-124 R2)', () => {
     const [linha] = linhas(r)
     expect(linha.espera).toBe('Aguardando tradução')
     expect(JSON.stringify(linha)).not.toMatch(/Bia|outro-1/)
+  })
+})
+
+describe('devolver para EDT (T-81)', () => {
+  const conferencia = (parteX: Partial<Parte>, jobX: Partial<JobDaResposta> = {}, etapaX: Partial<Etapa> = {}) =>
+    resposta(
+      job({
+        itens: [item({ arquivos: [] })],
+        etapas: [etapa('e1', 1, 'CONF EDT', etapaX)],
+        partes: [parte('p1', 'e1', parteX)],
+        ...jobX,
+      }),
+    )
+  const como = (r: RespostaMinhasTarefas, perfil: 'executor' | 'coordenacao' | 'financeiro', quem = 'eu') =>
+    telaDaFila(r, 'eu', perfil, HOJE, CATALOGO, quem).grupos[0]?.linhas[0]
+
+  it('aparece na conferência em andamento do dono, com os textos da spec', () => {
+    const l = como(conferencia(iniciada), 'executor')
+    expect(l?.botao?.rotulo).toBe('Conferência concluída')
+    expect(l?.devolver).toEqual({
+      rotulo: 'Correções a fazer → devolver para EDT',
+      rotuloDeConfirmar: 'Confirmar: devolver para EDT',
+      dica: 'A conferência encontrou erros: volta para a editoração',
+      prazoParaConfirmarMs: 5000,
+    })
+  })
+
+  it('a coordenação na lista de outra pessoa também vê', () => {
+    expect(como(conferencia(iniciada), 'coordenacao', 'coord')?.devolver).not.toBeNull()
+  })
+
+  it('não aparece: disponível, pausada, aguardando ou concluída', () => {
+    expect(como(conferencia({}), 'executor')?.devolver ?? null).toBeNull()
+    expect(como(conferencia({ ...iniciada, pausada: true }), 'executor')?.devolver ?? null).toBeNull()
+    expect(como(conferencia(concluida), 'executor')?.devolver ?? null).toBeNull()
+  })
+
+  it('não aparece em outra sigla', () => {
+    const r = resposta(
+      job({ itens: [item({ arquivos: [] })], etapas: [etapa('e1', 1, 'REV')], partes: [parte('p1', 'e1', iniciada)] }),
+    )
+    expect(como(r, 'executor')?.devolver ?? null).toBeNull()
+  })
+
+  it('não aparece em stand by, job liberado ou cancelado', () => {
+    expect(
+      como(conferencia(iniciada, { em_standby: true, motivo_standby: 'cliente' }), 'executor')?.devolver ?? null,
+    ).toBeNull()
+    expect(
+      como(conferencia(iniciada, { liberado_em: '2026-12-03T12:00:00Z' }), 'executor')?.devolver ?? null,
+    ).toBeNull()
+    expect(
+      como(conferencia(iniciada, { cancelado_em: '2026-12-03T12:00:00Z' }), 'executor')?.devolver ?? null,
+    ).toBeNull()
+  })
+
+  it('não aparece para financeiro nem em etapa dividida', () => {
+    expect(como(conferencia(iniciada), 'financeiro')?.devolver ?? null).toBeNull()
+    const dividida = resposta(
+      job({
+        itens: [item()],
+        etapas: [etapa('e1', 1, 'CONF EDT')],
+        partes: [parte('p1', 'e1', iniciada), parte('p3', 'e1', { numero: 2, ...iniciada })],
+        parte_arquivos: [
+          { parte_id: 'p1', arquivo_id: 'a1' },
+          { parte_id: 'p3', arquivo_id: 'a2' },
+        ],
+      }),
+    )
+    expect(linhas(dividida).every((l) => l.devolver === null)).toBe(true)
+  })
+
+  it('argumentos: a parte e a versão; a lista que mudou é recusada', () => {
+    const r = conferencia(iniciada)
+    expect(argumentosDeDevolver(r, 'eu', 'p1', 'executor')).toEqual({
+      ok: true,
+      valor: { p_parte_id: 'p1', p_atualizado_em: VERSAO },
+    })
+    expect(argumentosDeDevolver(r, 'eu', 'p9', 'executor')).toEqual({ ok: false, erro: MSG_SAIU_DA_LISTA })
+    expect(argumentosDeDevolver(conferencia({ ...iniciada, pausada: true }), 'eu', 'p1', 'executor')).toEqual({
+      ok: false,
+      erro: MSG_SERVICO_MUDOU,
+    })
+  })
+
+  it('mensagem com a próxima rodada', () => {
+    expect(mensagemDepoisDeDevolver(conferencia(iniciada), 'eu', 'p1')).toBe('1234_567: devolvido para EDT (2ª rodada)')
+    expect(mensagemDepoisDeDevolver(conferencia(iniciada, {}, { rodada: 2 }), 'eu', 'p1')).toBe(
+      '1234_567: devolvido para EDT (3ª rodada)',
+    )
   })
 })
