@@ -47,7 +47,6 @@ export const FUNCOES_DE_GRAVACAO = [
   'pausar_parte',
   'priorizar_parte',
   'prorrogar_prazos',
-  'prorrogar_standby',
   'reabrir_job',
   'reabrir_orcamento',
   'receber_documento_final',

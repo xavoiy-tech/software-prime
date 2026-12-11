@@ -8,7 +8,7 @@ import { type Calendario, hoje } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
 import { type DadosExecutores, type ListaExecutores, msgSemFornecedor } from '@/domain/executores'
 import type { JobParaFila } from '@/domain/fila'
-import { formatarData, formatarDataCurta } from '@/domain/formato'
+import { formatarData } from '@/domain/formato'
 import {
   abaInicial,
   abasDoJob,
@@ -83,7 +83,6 @@ import {
   mensagemDaSaida,
   planoDeSaida,
   podeMexerNoStandBy,
-  prorrogacaoDisponivel,
   STANDBY_ENCERRADO,
   type StandByNaJanela,
   type StandByRelido,
@@ -103,7 +102,6 @@ import {
   entrarStandBy,
   type JobDoResumo,
   lerJob,
-  prorrogarStandBy,
   sairStandBy,
   salvarAlocacao,
   salvarConclusoes,
@@ -389,7 +387,6 @@ function Conteudo({
   const calendario = useCalendario()
   const cal: Calendario | undefined = calendario.pronto ? calendario.calendario : undefined
   const standBy = situacaoDoStandBy(foto.periodos)
-  const periodoAberto = foto.periodos.find((p) => p.id === standBy.periodoId)
   // Caixa e motivo com o que a pessoa viu gravado; a cópia em `standByRef` vale no meio de um Salvar.
   const [naJanela, setNaJanela] = useState(() => standByAoAbrir(standBy))
   const standByRef = useRef(naJanela)
@@ -467,13 +464,6 @@ function Conteudo({
       else aoAbrirJob(id)
     },
   })
-
-  /** O que o botão "Prorrogar" faria no dia; nulo = sem botão. */
-  function prorrogacaoNoDia(dia: string) {
-    if (!cal || !periodoAberto) return null
-    const { inicio, diasUteisProrrogados: prorrogados } = periodoAberto
-    return prorrogacaoDisponivel({ inicio, prorrogados, hoje: dia, cal, prazo: foto.prazo })
-  }
 
   function limparErro() {
     setErro(null)
@@ -722,36 +712,6 @@ function Conteudo({
     })
   }
 
-  /** Adia só o prazo de entrega, na hora; antes grava a alocação pendente. As marcas esperam o "Salvar". */
-  async function prorrogar() {
-    const dia = hoje()
-    const oferta = prorrogacaoNoDia(dia)
-    const { periodoId } = standBy
-    if (ocupado.current || !mexeNoStandBy || !oferta || !periodoId || !podeGravar()) return
-    const mudancas = mudancasDaAlocacao(inicial, atual)
-    const pendentes = pedido.ok ? pedido.valor : []
-    const naTela = atual
-    await gravar(async () => {
-      if (!semMudancas(mudancas)) {
-        await salvarAlocacao(job.job.id, mudancas)
-        const { standBy: relido } = await reler()
-        if (relido.aviso) {
-          setErro(`${relido.aviso} O prazo não foi prorrogado.`)
-          atualizarTelas()
-          return
-        }
-      }
-      if (acao === 'mudar_motivo') await entrarStandBy(job.job.id, motivo, periodoId)
-      await prorrogarStandBy(periodoId, dia, oferta)
-      const { foto: nova } = await reler()
-      // A releitura pode trazer o que outra pessoa fez nos serviços com marca pendente: avisa já.
-      const r = conferirEnvio(naTela, nova, pendentes)
-      if (!r.ok) setErro(r.aviso)
-      atualizarTelas()
-      avisar(`Prazo prorrogado para ${formatarDataCurta(oferta.para)}.`)
-    })
-  }
-
   const diaDeHoje = hoje()
   // Os prazos e o registro vêm do job lido agora: mudar o prazo não depende do "Salvar" nem apaga o que foi digitado.
   const prazoCliente = prazoClienteVisivel({
@@ -830,7 +790,6 @@ function Conteudo({
             informacoes={cal ? informacoesDoStandBy(foto.periodos, diaDeHoje, cal) : []}
             erroDoCalendario={foto.periodos.length > 0 ? calendario.erro : null}
             // Com a caixa desmarcada o job está para sair: o Salvar já adia tudo, sem "Prorrogar".
-            prorrogacao={mexeNoStandBy && marcado ? prorrogacaoNoDia(diaDeHoje) : null}
             historico={job.historicoDePrazo}
             gravando={gravando}
             aoMarcar={(v) => {
@@ -843,7 +802,6 @@ function Conteudo({
               setErroMotivo(null)
               mudarStandBy({ ...naJanela, motivo: v })
             }}
-            aoProrrogar={() => void prorrogar()}
           />
 
           <BlocoPrazos job={job} />

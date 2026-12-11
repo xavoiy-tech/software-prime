@@ -697,22 +697,6 @@ export async function entrarStandBy(jobId: string, motivo: string, periodoId: st
   recusar(error)
 }
 
-/** Botão "Prorrogar prazo": só o prazo de entrega, exatamente o que o botão mostrou. */
-export async function prorrogarStandBy(
-  periodoId: string,
-  hoje: string,
-  prorrogacao: { dias: number; de: string; para: string },
-): Promise<void> {
-  const { error } = await supabase.rpc('prorrogar_standby', {
-    p_periodo_id: periodoId,
-    p_hoje: hoje,
-    p_dias: prorrogacao.dias,
-    p_prazo_de: prorrogacao.de,
-    p_prazo_para: prorrogacao.para,
-  })
-  recusar(error)
-}
-
 /**
  * Tira o job do stand by e devolve os dias úteis que o BANCO gravou: se outra pessoa já tinha encerrado, nada é
  * gravado e valem os dias dela, não os calculados nesta tela.
