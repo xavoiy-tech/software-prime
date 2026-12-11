@@ -4,6 +4,7 @@ import {
   argumentosDaCoordenacao,
   botoesDaSituacao,
   confirmacaoDaConclusao,
+  confirmacaoDoProprioServico,
   DICA_SERVICO_INTEIRO,
   mensagemDaCoordenacao,
   type QuemOlha,
@@ -365,6 +366,28 @@ describe('confirmação antes de concluir o serviço de outra pessoa', () => {
       dono,
       'A finalização também será concluída.',
     ])
+  })
+
+  it('na própria lista, a confirmação diz o que acontece e que não se desfaz (T-148)', () => {
+    const r = comParte(iniciada)
+    const linha = linhaDe(r)
+    expect(confirmacaoDoProprioServico(r, 'ana', linha, {})).toEqual({
+      avisos: ['O serviço sai da sua lista e a próxima etapa pode começar. Hoje não dá para desfazer a conclusão.'],
+      contagens: [],
+      botao: `Concluir ${linha.sigla}`,
+    })
+  })
+
+  it('na própria lista, mostra a contagem que será gravada', () => {
+    const r = preparacao()
+    const c = confirmacaoDoProprioServico(r, 'ana', linhaDe(r), { 'p1:a1': '1250' })
+    expect(c?.contagens).toEqual(['Doc. 01: 1.250 palavras'])
+    expect(c?.avisos.at(-1)).toBe('A contagem informada será gravada como a contagem real.')
+  })
+
+  it('na própria lista, o serviço que saiu da lista não tem o que confirmar', () => {
+    const r = comParte(iniciada)
+    expect(confirmacaoDoProprioServico(r, 'ana', { ...linhaDe(r), chave: 'p9' }, {})).toBeNull()
   })
 
   it('serviço que saiu da lista não tem o que confirmar', () => {

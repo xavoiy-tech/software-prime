@@ -2,12 +2,14 @@ import { Botao, Janela } from '@/app/ui'
 import type { ConfirmacaoDaConclusao } from '@/domain/job/filaDaCoordenacao'
 import { avisoDaJanelaSemCampos, type GrupoDaFila, type LinhaDaTela } from '@/domain/job/meusServicos'
 
-// Confirmação antes de a coordenação concluir o serviço de outra pessoa (T-82): os textos vêm de
-// filaDaCoordenacao.ts. Nenhum botão recebe o foco sozinho: um Enter repetido não confirma.
+// Confirmação antes de concluir um serviço, o próprio (T-148) ou o de outra pessoa pela coordenação (T-82): os textos
+// vêm de filaDaCoordenacao.ts. Nenhum botão recebe o foco sozinho: um Enter repetido não confirma.
 
 interface Props {
   /** Nulo = o serviço saiu da lista enquanto a janela estava aberta. */
   alvo: { grupo: GrupoDaFila; linha: LinhaDaTela } | null
+  /** Quem olha é a dona da lista (muda só o texto de quando o serviço saiu da lista). */
+  propria: boolean
   confirmacao: ConfirmacaoDaConclusao | null
   aoConfirmar: () => void
   aoFechar: () => void
@@ -15,12 +17,12 @@ interface Props {
   erro: string | null
 }
 
-export function JanelaDeConfirmacao({ alvo, confirmacao, aoConfirmar, aoFechar, enviando, erro }: Props) {
+export function JanelaDeConfirmacao({ alvo, propria, confirmacao, aoConfirmar, aoFechar, enviando, erro }: Props) {
   if (!alvo || !confirmacao || alvo.linha.botao?.acao !== 'concluir') {
     return (
       <Janela aberta aoFechar={aoFechar} titulo="Concluir">
         <p className="erro" role="alert">
-          {erro ?? avisoDaJanelaSemCampos(alvo?.linha ?? null, false)}
+          {erro ?? avisoDaJanelaSemCampos(alvo?.linha ?? null, propria)}
         </p>
       </Janela>
     )
