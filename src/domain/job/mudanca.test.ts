@@ -19,6 +19,7 @@ import { MSG_JOB_DESFEITO_NO_CANCELAMENTO, MSG_JOB_JA_CANCELADO, MSG_JOB_JA_LIBE
 import {
   type Alvo,
   classificarRetirada,
+  conferirMudanca,
   diferencaDoPedido,
   type EntradaDaEstrutura,
   type EntradaDasEtapasDaMudanca,
@@ -29,11 +30,13 @@ import {
   etapasDaMudanca,
   fatosFinanceirosDoJob,
   itensQueUsamOsArquivos,
+  MSG_FALTA_COTACAO,
   MSG_LIBERAR_COM_MUDANCA,
   MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO,
   MSG_OPCOES_SERVICO_A_MAIS,
   MSG_PARCELAS_PASSAM,
   MSG_PERFIL_DA_MUDANCA,
+  MSG_PROPOSTA_SEM_MUDANCA,
   MSG_PROPOSTA_TIRA,
   MSG_RETIRADA,
   MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
@@ -315,6 +318,64 @@ describe('diferencaDoPedido', () => {
   })
 })
 
+describe('conferirMudanca (Guardar mudança e "Cliente aprovou")', () => {
+  let n = 0
+  const novoId = () => `novo${++n}`
+  const juramentada = bloco('j', 'juramentada', {
+    destinos: [dest('j-pt', 'pt', cot({ fornecedorValor: 30_000 }))],
+    idiomaOrigem: 'de',
+    arquivos: [arq('j-a1'), arq('j-a2')],
+  })
+  const atual = pedido([juramentada])
+
+  it('arquivo a mais que vira serviço à parte com tradutor de fora: recusa até a cotação ser informada', () => {
+    n = 0
+    const proposta = pedido([{ ...juramentada, arquivos: [...juramentada.arquivos, arq('j-a3')] }])
+    const comecado = estrutura(atual, [etapa('j', 'j-pt', {}, [parte({ iniciada: true })])])
+    const r = encaixarArquivosNovos({ pedidoAtual: atual, proposta, estrutura: comecado, novoId })
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(conferirMudanca({ pedidoAtual: atual, proposta: r.pedido, catalogo })).toEqual({
+      ok: false,
+      mensagem: MSG_FALTA_COTACAO,
+    })
+    const informada: OrcamentoGravavel = {
+      ...r.pedido,
+      itens: r.pedido.itens.map((it, k) =>
+        k === 1
+          ? { ...it, destinos: it.destinos.map((d) => ({ ...d, cotacao: cot({ fornecedorValor: 12_000 }) })) }
+          : it,
+      ),
+    }
+    expect(conferirMudanca({ pedidoAtual: atual, proposta: informada, catalogo })).toMatchObject({
+      ok: true,
+      itensNovos: [informada.itens[1].id],
+    })
+  })
+
+  it('idioma novo de fornecedor sem valor também recusa; idioma interno não precisa de cotação', () => {
+    const s1 = simples('s1')
+    const base = pedido([s1])
+    const comDe = pedido([{ ...s1, destinos: [...s1.destinos, dest('s1-de', 'de', cot({ fornecedorValor: null }))] }])
+    expect(conferirMudanca({ pedidoAtual: base, proposta: comDe, catalogo })).toEqual({
+      ok: false,
+      mensagem: MSG_FALTA_COTACAO,
+    })
+    const comFr = pedido([{ ...s1, destinos: [...s1.destinos, dest('s1-fr', 'fr')] }])
+    expect(conferirMudanca({ pedidoAtual: base, proposta: comFr, catalogo })).toMatchObject({ ok: true })
+  })
+
+  it('nada mudou ou proposta que tira: recusa com a frase', () => {
+    expect(conferirMudanca({ pedidoAtual: atual, proposta: atual, catalogo })).toEqual({
+      ok: false,
+      mensagem: MSG_PROPOSTA_SEM_MUDANCA,
+    })
+    expect(conferirMudanca({ pedidoAtual: atual, proposta: pedido([]), catalogo })).toEqual({
+      ok: false,
+      mensagem: MSG_PROPOSTA_TIRA,
+    })
+  })
+})
+
 describe('estrutura do job', () => {
   it('maior cadeia conta etapas removidas; o serviço fora do job (outra opção) não entra', () => {
     const orc = pedido([simples('s1'), simples('s2')])
@@ -477,6 +538,28 @@ describe('serviço novo do arquivo a mais', () => {
       ok: true,
       pedido: proposta,
     })
+  })
+
+  it('pedido com opções: vídeo a mais em serviço que ninguém começou também precisa de serviço à parte: recusa', () => {
+    n = 0
+    const atual = pedido([simples('s1'), simples('s2')], { comOpcoes: true, idsDasOpcoes: ['op1', 'op2'] })
+    const s1 = atual.itens[0]
+    const proposta = {
+      ...atual,
+      itens: [{ ...s1, arquivos: [...s1.arquivos, arq('v', null, 'v.mp4')] }, atual.itens[1]],
+    }
+    const e = estruturaDoJob({
+      pedido: atual,
+      itensDoJob: ['s1'],
+      etapas: etapasDe(s1),
+      tjsAtivos: [],
+      destinosComCusto: [],
+      notaEmVigor: false,
+      recebidoEmVigor: false,
+    })
+    const r = encaixarArquivosNovos({ pedidoAtual: atual, proposta, estrutura: e, novoId })
+    expect(r).toEqual({ ok: false, mensagem: MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO })
+    expect(MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO).not.toContain('já começado')
   })
 
   it('vídeo a mais em serviço só de PDF, mesmo sem ninguém ter começado: serviço novo (falta a transcrição)', () => {
@@ -964,6 +1047,36 @@ describe('retiradaDoPedido', () => {
     expect(tirar({ ...comSinal, valorDoJob: 0, semCobranca: true })).toMatchObject({ ok: true, valorPara: 0 })
   })
 
+  it('segunda retirada antes do cliente aprovar a primeira: o serviço que já saiu não conta como "sobra serviço"', () => {
+    // A cópia do job ainda lista s2 (tirado numa retirada que aguarda o cliente); o pedido atual só tem s1.
+    const orc = pedido([simples('s1')])
+    const daCopia = ['s1', 's2']
+    const tirar = (alvos: Alvo[]) =>
+      retiradaDoPedido({
+        pedido: orc,
+        alvos,
+        itensDoJob: daCopia,
+        calcularTotal: cemReaisPorArquivo,
+        dinheiro: semNotaNemRecebimento,
+      })
+    expect(tirar([{ alvo: 'item', id: 's1' }])).toEqual({ ok: false, mensagem: MSG_RETIRADA.ultimo })
+    expect(
+      tirar([
+        { alvo: 'arquivo', id: 's1-a1' },
+        { alvo: 'arquivo', id: 's1-a2' },
+      ]),
+    ).toEqual({ ok: false, mensagem: MSG_RETIRADA.ultimo })
+    // A estrutura vinda do banco com o serviço fantasma também não deixa.
+    const e = estrutura(orc, [])
+    const comFantasma: EstruturaDoJob = {
+      ...e,
+      itens: [...e.itens, { ...e.itens[0], id: 's2', destinos: [], arquivos: [] }],
+    }
+    expect(
+      classificarRetirada({ alvos: [{ alvo: 'item', id: 's1' }], pedido: orc, estrutura: comFantasma }).motivo,
+    ).toBe(MSG_RETIRADA.ultimo)
+  })
+
   it('com opções, os ids das opções ficam alinhados aos serviços', () => {
     const orc = pedido([simples('s1'), simples('s2')], { comOpcoes: true, idsDasOpcoes: ['op1', 'op2'] })
     const r = retiradaDoPedido({
@@ -1102,8 +1215,9 @@ describe('situacaoDaMudanca', () => {
       situacao: 'descartada',
       valorPara: 100,
     })
+    // Com retirada e o mesmo valor: nada para o cliente aprovar, a mudança fica aprovada (M8), não "descartada".
     expect(situacaoDepoisDeDescartar({ temRetirada: true, valorDe: 200, valorDoPedidoAtual: 200 })).toEqual({
-      situacao: 'descartada',
+      situacao: 'aprovada',
       valorPara: 200,
     })
   })

@@ -36,9 +36,10 @@ import {
 } from '../etapas'
 import { formatarDinheiro } from '../formato'
 import { palavrasDoBlocoPorArquivo, somaDasPalavrasPorArquivo } from '../orcamento/arquivosDoItem'
-import type { ArquivoGravavel, ItemGravavel, OrcamentoGravavel } from '../orcamento/gravacao'
-import { type CatalogoIdiomas, opcoesAtivas } from '../orcamento/item'
+import { type ArquivoGravavel, type ItemGravavel, itemDoDominio, type OrcamentoGravavel } from '../orcamento/gravacao'
+import { alvosDoItem, type CatalogoIdiomas, opcoesAtivas, vaiParaCotacao } from '../orcamento/item'
 import type { TotalDoOrcamento } from '../orcamento/opcoes'
+import { aguardaFornecedor } from '../orcamento/status'
 import type { Parcela } from '../parcelas'
 import { itemParaEtapas, preencherPelaCotacao, valorAprovado } from './aprovacao'
 import { recusaDoEstadoNoCancelamento } from './cancelamento'
@@ -107,9 +108,12 @@ export const MSG_PROPOSTA_TIRA = "Para tirar um arquivo, use 'Tirar do job'."
 /** Provisório (pergunta 7 do PR A): com opções, o serviço a mais viraria uma opção, não parte do job. */
 export const MSG_OPCOES_SERVICO_A_MAIS =
   'Pedido aprovado com opções: por enquanto, serviço a mais não entra pelo sistema.'
-/** Provisório (pergunta 7 do PR A): no pedido com opções, o serviço à parte do arquivo a mais ficaria fora do job. */
+/**
+ * Provisório (pergunta 7 do PR A): no pedido com opções, o serviço à parte do arquivo a mais (serviço já começado, ou
+ * arquivo de mídia que muda as etapas) ficaria fora do job.
+ */
 export const MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO =
-  'Pedido aprovado com opções: por enquanto, arquivo a mais em serviço já começado não entra pelo sistema.'
+  'Pedido aprovado com opções: por enquanto, arquivo a mais que precisa de serviço à parte não entra pelo sistema.'
 export const MSG_PROPOSTA_SEM_MUDANCA = 'Nada mudou no pedido.'
 
 export interface LinhaDoItem {
@@ -215,6 +219,57 @@ export function diferencaDoPedido({
   const outrasMudancas = !igual(semMarcas(semLinhasNovas), semMarcas(pedidoAtual))
   const vazia = !outrasMudancas && !itensNovos.length && !destinosNovos.length && !arquivosNovos.length
   return { ok: true, itensNovos, destinosNovos, arquivosNovos, arquivosAMais, outrasMudancas, vazia }
+}
+
+export const MSG_FALTA_COTACAO = 'Informe a cotação do fornecedor para o que entra a mais no pedido.'
+
+/**
+ * O que entra a mais e vai para fornecedor de fora (cotação) está sem o valor do fornecedor: serviço novo (inclusive o
+ * serviço à parte do arquivo a mais, que nasce com a cotação vazia) ou idioma novo. Sem esse valor, o arquivo a mais
+ * entraria em produção de graça e sem custo previsto. Serviço novo de juramentada que precisa de envio também pede o
+ * valor do envio (a mesma regra do status "Aguardando informação do fornecedor").
+ */
+export function faltaCotacaoNaMudanca({
+  pedidoAtual,
+  proposta,
+  catalogo,
+}: {
+  pedidoAtual: OrcamentoGravavel
+  proposta: OrcamentoGravavel
+  catalogo: CatalogoIdiomas
+}): boolean {
+  const atuais = new Map(pedidoAtual.itens.map((i) => [i.id, i]))
+  const novos = proposta.itens.filter((i) => !atuais.has(i.id))
+  if (novos.length && aguardaFornecedor(novos.map(itemDoDominio), catalogo)) return true
+  return proposta.itens.some((it) => {
+    const atual = atuais.get(it.id)
+    if (!atual) return false
+    const antigos = new Set(atual.destinos.map((d) => d.id))
+    const dominio = itemDoDominio(it)
+    return alvosDoItem(dominio).some(
+      ({ indice }) =>
+        !antigos.has(it.destinos[indice]?.id ?? '') &&
+        vaiParaCotacao(dominio, indice, catalogo) &&
+        (dominio.destinos[indice]?.cotacao?.fornecedorValor ?? null) === null,
+    )
+  })
+}
+
+/**
+ * A conferência de "Guardar mudança" e do "Cliente aprovou" (a tela confere de novo antes de aprovar; o banco, nas
+ * partes B3 e B5, repete): a proposta não tira nada (`diferencaDoPedido`), muda alguma coisa e não deixa cotação de
+ * fornecedor sem valor no que entra a mais (`faltaCotacaoNaMudanca`).
+ */
+export function conferirMudanca(e: {
+  pedidoAtual: OrcamentoGravavel
+  proposta: OrcamentoGravavel
+  catalogo: CatalogoIdiomas
+}): ({ ok: true } & DiferencaDoPedido) | { ok: false; mensagem: string } {
+  const d = diferencaDoPedido(e)
+  if (!d.ok) return { ok: false, mensagem: d.mensagem }
+  if (d.vazia) return { ok: false, mensagem: MSG_PROPOSTA_SEM_MUDANCA }
+  if (faltaCotacaoNaMudanca(e)) return { ok: false, mensagem: MSG_FALTA_COTACAO }
+  return d
 }
 
 // ---------------------------------------------------------------------------
@@ -729,9 +784,13 @@ function oQueSai(pedido: OrcamentoGravavel, doJob: ReadonlySet<string>, alvo: Al
 
 /**
  * Junta o que sai de vários alvos (sem repetir), vira "serviço inteiro" o serviço que ficaria sem nenhum arquivo ou
- * sem nenhum idioma (cada alvo sozinho não percebe isso), e só então confere se sobra algum serviço no job.
+ * sem nenhum idioma (cada alvo sozinho não percebe isso), e só então confere se sobra algum serviço no job, contando
+ * só os serviços do job que ainda estão no pedido atual.
  */
-function juntarOQueSai(pedido: OrcamentoGravavel, doJob: ReadonlySet<string>, alvos: readonly Alvo[]) {
+function juntarOQueSai(pedido: OrcamentoGravavel, doJobNaCopia: ReadonlySet<string>, alvos: readonly Alvo[]) {
+  // A cópia do job só muda no "Cliente aprovou": com uma retirada ainda aguardando o cliente, ela lista serviço que
+  // já saiu do pedido. Esse serviço não pode contar como "sobra serviço": vale sempre o pedido atual.
+  const doJob = new Set(pedido.itens.filter((i) => doJobNaCopia.has(i.id)).map((i) => i.id))
   const itens = new Set<string>()
   const destinos = new Map<string, LinhaDoItem>()
   const arquivos = new Map<string, LinhaDoItem>()
@@ -1090,7 +1149,7 @@ export function textoDaSituacao(s: SituacaoDaMudanca, moeda: Moeda = 'BRL'): str
  * "Descartar mudança" limpa a proposta. Sem retirada, a mudança fica descartada. Com retirada, o valor que aguarda o
  * cliente é recalculado pelo pedido atual (já sem as linhas tiradas e sem a proposta descartada): o valor guardado
  * com a proposta incluía os arquivos descartados. Se esse valor for igual ao do job, não há o que o cliente aprovar e
- * a mudança fica descartada; senão continua aguardando (M8) com o valor recalculado.
+ * a mudança fica aprovada (como em M8); senão continua aguardando com o valor recalculado.
  */
 export function situacaoDepoisDeDescartar({
   temRetirada,
@@ -1105,7 +1164,10 @@ export function situacaoDepoisDeDescartar({
 }): { situacao: SituacaoDaMudancaNoBanco; valorPara: Centavos } {
   exigirValor(valorDe, 'Valor do job')
   exigirValor(valorDoPedidoAtual, 'Valor do pedido')
-  if (!temRetirada || valorDoPedidoAtual === valorDe) return { situacao: 'descartada', valorPara: valorDe }
+  if (!temRetirada) return { situacao: 'descartada', valorPara: valorDe }
+  // Com retirada e o mesmo valor, não há o que o cliente aprovar: como a retirada que já nasce com o valor igual (M8),
+  // a mudança fica aprovada (sem etapas novas), e a retirada não aparece no histórico como descartada.
+  if (valorDoPedidoAtual === valorDe) return { situacao: 'aprovada', valorPara: valorDe }
   return { situacao: 'aguardando', valorPara: valorDoPedidoAtual }
 }
 
