@@ -131,7 +131,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | concluida | [spec](tarefas/T-120.md) | #153 | 2026-12-10 |
 | T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | planejada | [spec](tarefas/T-121.md) | #148 | 2026-12-10 |
 | T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-09 |
-| T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | planejada | [spec](tarefas/T-123.md) | #139 | 2026-12-11 |
+| T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | em-andamento | [spec](tarefas/T-123.md) | #139 | 2026-12-11 |
 | T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | planejada | [spec](tarefas/T-124.md) | #177 | 2026-12-11 |
 | T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | planejada | [spec](tarefas/T-125.md) | #172 | 2026-12-10 |
 | T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | backlog | [spec](tarefas/T-126.md) |  | 2026-12-09 |
@@ -167,4 +167,6 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-156 | Cliente atendido por: coordenação libera os jobs dos clientes dela e os do comercial ausente (rodada 4, pergunta 12) | feat | 5 | dificil | backlog | [spec](tarefas/T-156.md) |  | 2026-12-11 |
 | T-157 | Docs: registrar as decisões da 4ª rodada (feriados, imposto, parcelas, a devolver, mínimo de R$ 180) | doc | 0 | facil | backlog |  |  | 2026-12-11 |
 | T-158 | Retirar colunas sem uso: folga do fornecedor e palavras por minuto (rodada 4, pergunta 20) | infra | 0 | facil | backlog |  |  | 2026-12-11 |
+| T-159 | Previsão de caixa: abrir por mês (rodada 4, pergunta 7) | feat | 5 | media | em-andamento |  |  | 2026-12-11 |
+| T-160 | Stand by: tirar o botão que adia só o prazo interno (rodada 4, pergunta 15) | feat | 3 | media | em-andamento |  |  | 2026-12-11 |
 <!-- tabela:fim -->
