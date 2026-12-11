@@ -61,18 +61,22 @@ export interface LinhaJobEmAberto {
   clienteId: string | null
   valor: string | null
   moeda: string | null
+  /** Job cancelado ou com a aprovação desfeita não conta (o banco devolve a coluna; a regra é daqui). */
+  canceladoEm: string | null
+  aprovacaoDesfeitaEm: string | null
 }
 
-/** Recebimento em vigor como a leitura leve o traz: só o que a soma precisa. */
+/** Recebimento como a leitura leve o traz: só o que a soma precisa. O estornado não entra na soma. */
 export interface LinhaRecebimentoEmAberto {
   jobId: string
   valor: string | number
   moeda: string
+  estornadoEm: string | null
 }
 
 /**
- * Monta os jobs para `emAbertoPorCliente` a partir das duas leituras leves (jobs ativos; recebimentos em vigor).
- * Mesma seleção da lista do financeiro: job sem valor gravado ou sem cliente fica de fora (não há o que cobrar do
+ * Monta os jobs para `emAbertoPorCliente` a partir das duas leituras leves (jobs; recebimentos). Fica de fora o job
+ * cancelado ou com a aprovação desfeita, e o recebimento estornado não abate nada. Mesma seleção da lista do financeiro: job sem valor gravado ou sem cliente fica de fora (não há o que cobrar do
  * cliente). Job com valor, moeda ou recebimento ilegível (inclusive fora do real) entra marcado como dado inválido:
  * não derruba a lista, aparece como "conferir job".
  */
@@ -82,11 +86,13 @@ export function jobsEmAbertoDasLeituras(
 ): JobEmAberto[] {
   const porJob = new Map<string, LinhaRecebimentoEmAberto[]>()
   for (const r of recebimentos) {
+    if (r.estornadoEm !== null) continue
     const lista = porJob.get(r.jobId) ?? []
     lista.push(r)
     porJob.set(r.jobId, lista)
   }
   return jobs.flatMap((j): JobEmAberto[] => {
+    if (j.canceladoEm !== null || j.aprovacaoDesfeitaEm !== null) return []
     if (j.clienteId === null || j.valor === null || j.moeda === null) return []
     try {
       const centavos = deNumericBanco(j.valor, 2)

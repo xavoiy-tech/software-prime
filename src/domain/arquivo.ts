@@ -35,15 +35,15 @@ export const LIMITE_DO_ARQUIVO = 400
 
 /**
  * Período lido do Arquivo (T-151, auditoria B-03). O Arquivo só cresce; abrir a tela baixava toda a história. Agora ela
- * abre com o último ano e quem precisa de mais pede "Todo o histórico".
+ * abre com 12 meses e quem precisa de mais pede "Todo o histórico".
  */
 export type PeriodoDoArquivo = '3m' | '12m' | 'tudo'
 
 export const PERIODO_INICIAL_DO_ARQUIVO: PeriodoDoArquivo = '12m'
 
 export const PERIODOS_DO_ARQUIVO: ReadonlyArray<{ valor: PeriodoDoArquivo; rotulo: string }> = [
-  { valor: '3m', rotulo: 'Últimos 3 meses' },
-  { valor: '12m', rotulo: 'Último ano' },
+  { valor: '3m', rotulo: '3 meses' },
+  { valor: '12m', rotulo: '12 meses' },
   { valor: 'tudo', rotulo: 'Todo o histórico' },
 ]
 

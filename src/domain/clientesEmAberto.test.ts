@@ -81,13 +81,16 @@ describe('jobs a partir das leituras leves (T-151)', () => {
     clienteId: 'a',
     valor: '1000.00',
     moeda: 'BRL',
+    canceladoEm: null,
+    aprovacaoDesfeitaEm: null,
     ...parcial,
   })
-  const pago = (jobId: string, valor: string | number, moeda = 'BRL'): LinhaRecebimentoEmAberto => ({
-    jobId,
-    valor,
-    moeda,
-  })
+  const pago = (
+    jobId: string,
+    valor: string | number,
+    moeda = 'BRL',
+    estornadoEm: string | null = null,
+  ): LinhaRecebimentoEmAberto => ({ jobId, valor, moeda, estornadoEm })
   const emAberto = (jobs: LinhaJobEmAberto[], recebimentos: LinhaRecebimentoEmAberto[], id = 'a') =>
     emAbertoPorCliente(jobsEmAbertoDasLeituras(jobs, recebimentos)).get(id)
 
@@ -106,6 +109,29 @@ describe('jobs a partir das leituras leves (T-151)', () => {
   it('job sem valor gravado ou sem cliente fica de fora', () => {
     const jobs = [linha({ valor: null }), linha({ id: 'j2', moeda: null }), linha({ id: 'j3', clienteId: null })]
     expect(jobsEmAbertoDasLeituras(jobs, [])).toEqual([])
+  })
+
+  it('recebimento estornado não abate o em aberto', () => {
+    const r = [pago('j1', '400.00'), pago('j1', '300.00', 'BRL', '2026-12-01T10:00:00Z')]
+    expect(emAberto([linha()], r)?.emAberto).toBe(60000)
+  })
+
+  it('recebimento estornado em outra moeda não é erro nem entra na soma', () => {
+    const r = emAberto([linha()], [pago('j1', '1.00', 'USD', '2026-12-01T10:00:00Z')])
+    expect(r?.comErro).toBe(0)
+    expect(r?.emAberto).toBe(100000)
+  })
+
+  it('job cancelado ou com a aprovação desfeita fica fora, mesmo com saldo', () => {
+    const jobs = [
+      linha({ canceladoEm: '2026-12-02T10:00:00Z' }),
+      linha({ id: 'j2', aprovacaoDesfeitaEm: '2026-12-02T10:00:00Z' }),
+      linha({ id: 'j3', valor: '30.00' }),
+    ]
+    expect(jobsEmAbertoDasLeituras(jobs.slice(0, 2), [])).toEqual([])
+    const r = emAberto(jobs, [])
+    expect(r?.emAberto).toBe(3000)
+    expect(r?.comErro).toBe(0)
   })
 
   it('pago a mais não vira crédito', () => {

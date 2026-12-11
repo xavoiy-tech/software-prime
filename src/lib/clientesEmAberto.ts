@@ -6,10 +6,10 @@ import { supabase } from './supabase'
 
 // "Em aberto" da lista de Clientes (T-151, auditoria B-02). Antes a tela lia o financeiro inteiro de cada job (notas,
 // parcelas, vínculos, em lotes de 100 jobs, um depois do outro) só para somar o saldo. Aqui são duas leituras estreitas,
-// feitas ao mesmo tempo e em páginas de 1000: os jobs ativos (3 colunas) e os recebimentos em vigor (3 colunas). A conta
+// feitas ao mesmo tempo e em páginas de 1000: os jobs e os recebimentos (poucas colunas cada; cancelados e estornados saem na conta, em src/domain/). A conta
 // é a mesma de antes (`emAbertoPorCliente`, em src/domain/). Só leitura; a permissão é a RLS (financeiro do cliente).
 //
-// Ainda lê todos os jobs ativos e todos os recebimentos em vigor: o total por cliente, sem leitura do financeiro por
+// Ainda lê todos os jobs e todos os recebimentos: o total por cliente, sem leitura do financeiro por
 // job, pediria uma função (ou visão) no banco que some por cliente. Fica registrado como evolução, sem migração aqui.
 
 const PAGINA = 1000
@@ -30,6 +30,8 @@ interface LinhaDoJob {
   id: string
   valor: string | null
   moeda: string | null
+  cancelado_em: string | null
+  aprovacao_desfeita_em: string | null
   // `orcamentos!jobs_orcamento_id_fkey`: o orçamento do job (há duas ligações entre as tabelas desde a T-120).
   orcamentos: { cliente_id: string | null } | null
 }
@@ -38,6 +40,7 @@ interface LinhaDoRecebimento {
   job_id: string
   valor: string | number
   moeda: string
+  estornado_em: string | null
 }
 
 /**
@@ -54,10 +57,8 @@ export function useEmAbertoPorCliente() {
             supabase
               .from('jobs')
               .select(
-                'id, valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, orcamentos!jobs_orcamento_id_fkey(cliente_id)',
+                'id, cancelado_em, aprovacao_desfeita_em, valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, orcamentos!jobs_orcamento_id_fkey(cliente_id)',
               )
-              .is('aprovacao_desfeita_em', null)
-              .is('cancelado_em', null)
               .order('id')
               .range(de, ate) as unknown as Pagina<LinhaDoJob>,
         ),
@@ -65,15 +66,21 @@ export function useEmAbertoPorCliente() {
           (de, ate) =>
             supabase
               .from('recebimentos')
-              .select('job_id, valor, moeda')
-              .is('estornado_em', null)
+              .select('job_id, valor, moeda, estornado_em')
               .order('id')
               .range(de, ate) as unknown as Pagina<LinhaDoRecebimento>,
         ),
       ])
       return jobsEmAbertoDasLeituras(
-        jobs.map((j) => ({ id: j.id, clienteId: j.orcamentos?.cliente_id ?? null, valor: j.valor, moeda: j.moeda })),
-        recebimentos.map((r) => ({ jobId: r.job_id, valor: r.valor, moeda: r.moeda })),
+        jobs.map((j) => ({
+          id: j.id,
+          clienteId: j.orcamentos?.cliente_id ?? null,
+          valor: j.valor,
+          moeda: j.moeda,
+          canceladoEm: j.cancelado_em,
+          aprovacaoDesfeitaEm: j.aprovacao_desfeita_em,
+        })),
+        recebimentos.map((r) => ({ jobId: r.job_id, valor: r.valor, moeda: r.moeda, estornadoEm: r.estornado_em })),
       )
     },
   })

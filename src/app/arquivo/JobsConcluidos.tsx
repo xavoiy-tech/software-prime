@@ -49,10 +49,13 @@ const FRASE_DOS_CONCLUIDOS = 'Jobs liberados ao cliente e já faturados, pagos, 
 export function JobsConcluidos({
   jobs,
   semCobranca,
+  periodoLimitado = false,
   aoAbrir,
 }: {
   jobs: JobConcluido[]
   semCobranca: ReadonlySet<string>
+  /** A leitura é só de um período: lista vazia não quer dizer que não há nenhum no histórico. */
+  periodoLimitado?: boolean
   aoAbrir: (jobId: string) => void
 }) {
   return (
@@ -64,7 +67,7 @@ export function JobsConcluidos({
           linhas={jobs.slice(0, LIMITE_DO_ARQUIVO)}
           chave={(j) => j.id}
           aoClicarLinha={(j) => aoAbrir(j.id)}
-          vazio="Nenhum job concluído ainda."
+          vazio={periodoLimitado ? 'Nenhum job concluído neste período.' : 'Nenhum job concluído ainda.'}
         />
       </section>
     </>
