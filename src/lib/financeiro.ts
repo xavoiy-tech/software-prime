@@ -311,6 +311,10 @@ async function leituraLeveDosPagos(jobs: readonly LinhaDoJobFinanceiro[]): Promi
 export function useJobsDoFinanceiro() {
   const brutos = useQuery({
     queryKey: ['jobs', 'financeiro'],
+    // Sempre fresca (T-151): o saldo desta lista é o que a janela "Registrar pagamento" sugere; lista velha levaria a
+    // registrar o mesmo recebimento duas vezes. Relê ao abrir a tela e ao voltar para a aba.
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: async (): Promise<JobBruto[]> => {
       const linhas: LinhaDoJobFinanceiro[] = []
       for (let de = 0; ; de += PAGINA_DE_JOBS) {
