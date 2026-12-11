@@ -205,6 +205,8 @@ export function useContasAPagar() {
     dados,
     // Só a primeira leitura mostra "Carregando"; as seguintes atualizam por baixo, mantendo a tela.
     carregando: (!anteriores.current && consultas.some((c) => c.isLoading)) || !feriados.pronto,
+    /** Releitura em andamento: `dados` continua com a resposta anterior até a nova chegar. */
+    atualizando: consultas.some((c) => c.isFetching),
     erro: consultas.find((c) => c.error)?.error ?? feriados.erro,
   }
 }

@@ -9,6 +9,8 @@ const secaoDoResumo = (page) => page.getByRole('region', { name: 'Resumo e proje
 const secaoDosClientes = (page) => page.getByRole('region', { name: 'Clientes (a receber)' })
 const secaoDosFornecedores = (page) => page.getByRole('region', { name: 'Custos e fornecedores (a pagar)' })
 
+const secaoDoFluxo = (page) => page.getByRole('region', { name: 'Fluxo previsto', exact: true })
+
 const FILTROS_A_PAGAR = ['A pagar', 'Pagos', 'Custo por job']
 const FILTROS = ['Antecipados', 'A faturar', 'A receber', 'Vencidos', 'Pagos']
 
@@ -89,6 +91,33 @@ for (const perfil of ['coordenacao', 'financeiro']) {
     }
     // "Custo por job" é o último filtro: uma tabela ou a frase de lista vazia.
     await expect(secao.locator('table.tabela').or(secao.getByText('Nenhum job ainda.')).first()).toBeVisible()
+  })
+  test(`${perfil} abre o fluxo previsto: quatro indicadores, visão por semana e por mês, atrasado e total`, async ({ page }) => {
+    await entrar(page, `rls.${perfil}`)
+    await page.getByRole('navigation').getByRole('link', { name: 'Financeiro', exact: true }).click()
+    const secao = secaoDoFluxo(page)
+    await expect(secao.getByRole('heading', { name: 'Fluxo previsto', exact: true })).toBeVisible()
+    // Lê todos os jobs em produção e os liberados no último ano: dá mais tempo.
+    const indicadores = secao.getByLabel('Indicadores do fluxo previsto')
+    for (const titulo of [
+      'A receber nos próximos 30 dias',
+      'A pagar nos próximos 30 dias',
+      'Saldo previsto dos próximos 30 dias',
+      'Atrasado',
+    ])
+      await expect(indicadores.getByText(titulo, { exact: true })).toBeVisible({ timeout: 30_000 })
+    const visoes = secao.getByRole('group', { name: 'Visão do fluxo', exact: true })
+    for (const visao of ['Por mês', 'Por semana']) {
+      const botao = visoes.getByRole('button', { name: visao, exact: true })
+      await botao.click()
+      await expect(botao).toHaveAttribute('aria-pressed', 'true')
+    }
+    await secao.getByRole('group', { name: 'Horizonte', exact: true }).getByRole('button', { name: '4 semanas', exact: true }).click()
+    await secao.getByLabel('Incluir jobs em produção').uncheck()
+    // Com ou sem lançamentos na homologação: a tabela (com Atrasado e Total) ou a frase de vazio.
+    await expect(
+      secao.getByRole('cell', { name: 'Total', exact: true }).or(secao.getByText('Nada a receber nem a pagar no período.')),
+    ).toBeVisible()
   })
 }
 
