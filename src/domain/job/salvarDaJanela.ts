@@ -7,21 +7,28 @@
  * entrar em stand by ou mudar o motivo.
  */
 
+import { MSG_ALOCACAO_SALVA } from './alocacao'
 import type { AcaoDeConclusao } from './conclusao'
 import type { AcaoDoStandBy, StandByRelido } from './standby'
 
 export type PassoDoSalvar =
   | { tipo: 'alocacao' }
+  | { tipo: 'tj' }
   | { tipo: 'conclusoes'; acoes: AcaoDeConclusao[] }
   | { tipo: 'sair' }
   | { tipo: 'entrar' }
   | { tipo: 'mudar_motivo' }
 
-/** `acao` é o que a pessoa pediu para o stand by (`acaoDoStandBy` sobre o que ela viu). Lista vazia = nada a gravar. */
+/**
+ * `acao` é o que a pessoa pediu para o stand by (`acaoDoStandBy` sobre o que ela viu). Lista vazia = nada a gravar.
+ * `temTj`: há TJ a gravar (T-75). Vem logo depois da alocação: o juramentado que assina já está gravado quando o TJ é salvo,
+ * e o TJ não depende de conclusão nem de stand by.
+ */
 export function passosDoSalvar(
   temAlocacao: boolean,
   acao: AcaoDoStandBy,
   conclusoes: readonly AcaoDeConclusao[],
+  temTj = false,
 ): PassoDoSalvar[] {
   const lote = (acoes: AcaoDeConclusao[]): PassoDoSalvar[] => (acoes.length > 0 ? [{ tipo: 'conclusoes', acoes }] : [])
   const stand: PassoDoSalvar[] =
@@ -32,7 +39,18 @@ export function passosDoSalvar(
           ...lote(conclusoes.filter((a) => a.acao !== 'reabrir')),
         ]
       : [...lote([...conclusoes]), ...(acao === 'nada' ? [] : [{ tipo: acao }])]
-  return [...(temAlocacao ? [{ tipo: 'alocacao' as const }] : []), ...stand]
+  return [
+    ...(temAlocacao ? [{ tipo: 'alocacao' as const }] : []),
+    ...(temTj ? [{ tipo: 'tj' as const }] : []),
+    ...stand,
+  ]
+}
+
+export const MSG_TJ_SALVO = 'TJ salvo.'
+
+/** O aviso de quando o Salvar chega ao fim: só o TJ foi gravado (job liberado) ou, nos outros casos, a alocação. */
+export function mensagemDoSalvo(passos: readonly PassoDoSalvar[]): string {
+  return passos.every((p) => p.tipo === 'tj') ? MSG_TJ_SALVO : MSG_ALOCACAO_SALVA
 }
 
 /** Por que o Salvar parou. */

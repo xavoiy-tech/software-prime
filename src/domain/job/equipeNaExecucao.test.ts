@@ -184,6 +184,7 @@ const dados = (numero: number, x: Partial<DadosDoJob> = {}): DadosDoJob => ({
       situacao: 'em_etapa',
       executores: [],
       faltaAlocar: true,
+      tj: { exige: false, numeros: '', falta: null, texto: '—' },
       prazoDaEtapa: null,
       primeira: true,
     },

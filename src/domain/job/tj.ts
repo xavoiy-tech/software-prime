@@ -533,26 +533,232 @@ function tjsDoRascunho(r: RascunhoDeTj): TjParaGravar[] {
 /**
  * Só os blocos que mudaram. `inicial` e `atual` são por id do destino; `registros`, os que foram lidos.
  * Chame depois de `validarBloco`: bloco alterado e inválido é erro de programação.
+ *
+ * `etapas` (o que a janela vai deixar gravado): bloco já gravado cujo juramentado não é o executor da ASS de agora
+ * também vai, mesmo sem mudar nos campos. O banco só atualiza o juramentado nesse caso (revisão do PR #102): o TJ
+ * digitado antes de escolher quem assina passa a contar no livro desse juramentado.
  */
 export function mudancasDoTj(
   blocos: readonly BlocoDeTj[],
   registros: readonly RegistroDeTj[],
   inicial: ReadonlyMap<string, RascunhoDeTj>,
   atual: ReadonlyMap<string, RascunhoDeTj>,
+  etapas: readonly EtapaParaAndamento[] = [],
 ): BlocoParaGravar[] {
   return blocos.flatMap((bloco) => {
     const antes = inicial.get(bloco.destinoId)
     const depois = atual.get(bloco.destinoId)
-    if (!antes || !depois || !blocoAlterado(antes, depois)) return []
+    if (!antes || !depois) return []
+    const doBloco = registrosDoBloco(bloco, registros)
+    const jurado = juramentadoDoBloco(bloco, etapas)
+    const soOJuramentado = jurado !== null && doBloco.length > 0 && doBloco.some((r) => r.juramentadoId !== jurado)
+    if (!blocoAlterado(antes, depois) && !soOJuramentado) return []
     const erro = validarBloco(depois, bloco.quantidade)
     if (erro) throw new Error(erro)
     return [
       {
         item_id: bloco.itemId,
         destino_id: bloco.destinoId,
-        esperado: registrosDoBloco(bloco, registros).map((r) => ({ id: r.id, atualizado_em: r.atualizadoEm })),
+        esperado: doBloco.map((r) => ({ id: r.id, atualizado_em: r.atualizadoEm })),
         tjs: tjsDoRascunho(depois),
       },
     ]
   })
+}
+
+// ---------------------------------------------------------------------------
+// PR C: a janela do job (T-75, N-43)
+
+export const NOTA_TJ_NA_ASSINATURA = 'Preenchido antes da assinatura (ASS).'
+export const TJ_NAO_INFORMADO = 'ainda não informado'
+
+/** Mais que isto num só bloco não é um bloco de verdade (digitação errada): fica fora das sugestões. */
+const MAXIMO_DE_TJS_NO_BLOCO = 1000
+
+/** R9: o que a janela mostra do bloco. Bloco já gravado continua com os campos, mesmo antes da hora. */
+export function situacaoDoBlocoNaJanela(
+  bloco: BlocoDeTj,
+  registros: readonly RegistroDeTj[],
+  idiomas: CatalogoDoTj,
+  etapas: readonly EtapaParaAndamento[],
+): 'campos' | 'na_assinatura' {
+  if (registrosDoBloco(bloco, registros).length > 0) return 'campos'
+  return tjDevidoAgora(bloco, idiomas, etapas) ? 'campos' : 'na_assinatura'
+}
+
+/** Folha final já digitada na linha `i`, se for número. */
+function folhaFinalDigitada(r: RascunhoDeTj, i: number): number | null {
+  const n = lerInteiro(r.folhas[i]?.final ?? '')
+  return n === null || Number.isNaN(n) ? null : n
+}
+
+/**
+ * Tudo o que já conta como usado quando se sugere para o `bloco` (revisão do PR #96 e do PR #102): os registros
+ * gravados de todos os jobs, menos os dos blocos deste job, que entram pelo que está digitado agora (os outros blocos
+ * da janela, ainda não salvos, contam; o próprio bloco não). Os blocos deste job entram com o executor da ASS de agora,
+ * então o TJ gravado antes de escolher quem assina já conta no livro de quem assina.
+ */
+export function usadosParaOBloco(
+  bloco: Pick<BlocoDeTj, 'destinoId'>,
+  blocos: readonly BlocoDeTj[],
+  rascunhos: ReadonlyMap<string, RascunhoDeTj>,
+  usados: readonly TjUsado[],
+  etapas: readonly EtapaParaAndamento[],
+  contexto: { jobNumero: number | null; agora: string },
+): TjUsado[] {
+  const destinosDoJob = new Set(blocos.map((b) => b.destinoId))
+  const dosOutrosJobs = usados.filter((u) => u.destinoId === null || !destinosDoJob.has(u.destinoId))
+  const digitados = blocos
+    .filter((outro) => outro.destinoId !== bloco.destinoId)
+    .flatMap((outro): TjUsado[] => {
+      const r = rascunhos.get(outro.destinoId)
+      const faixa = r ? faixaDigitada(r) : null
+      if (!r || !faixa || Number.isNaN(faixa.de) || Number.isNaN(faixa.ate)) return []
+      const total = faixa.ate - faixa.de + 1
+      if (total < 1 || total > MAXIMO_DE_TJS_NO_BLOCO || !chaveDoLivro(r.livro)) return []
+      const juramentadoId = juramentadoDoBloco(outro, etapas)
+      return Array.from({ length: total }, (_, i) => ({
+        destinoId: outro.destinoId,
+        numero: faixa.de + i,
+        livro: limparLivro(r.livro),
+        juramentadoId,
+        folhaFinal: folhaFinalDigitada(r, i),
+        gravadoEm: contexto.agora,
+        jobNumero: contexto.jobNumero,
+      }))
+    })
+  return [...dosOutrosJobs, ...digitados]
+}
+
+/**
+ * Os campos de cada bloco a partir do que está gravado. Bloco sem TJ vem só com o livro sugerido (R7): o último livro
+ * do juramentado (ou, sem juramentado, o último de todos).
+ */
+export function rascunhosIniciais(
+  blocos: readonly BlocoDeTj[],
+  registros: readonly RegistroDeTj[],
+  usados: readonly TjUsado[],
+  etapas: readonly EtapaParaAndamento[],
+  contexto: { jobNumero: number | null; agora: string },
+): Map<string, RascunhoDeTj> {
+  const gravados = new Map(
+    blocos.map((b) => [b.destinoId, rascunhoDosRegistros(registrosDoBloco(b, registros), b.quantidade)] as const),
+  )
+  return new Map(
+    blocos.map((b) => {
+      const doBloco = gravados.get(b.destinoId)!
+      if (registrosDoBloco(b, registros).length > 0) return [b.destinoId, doBloco] as const
+      const outros = usadosParaOBloco(b, blocos, gravados, usados, etapas, contexto)
+      const livro = ultimoLivro(outros, juramentadoDoBloco(b, etapas))
+      return [b.destinoId, { ...doBloco, livro }] as const
+    }),
+  )
+}
+
+/**
+ * Depois de reler o job no meio do Salvar: o bloco que a pessoa não mexeu passa a mostrar o que está gravado agora
+ * (outra pessoa pode ter mudado); o que ela mexeu continua como digitou. Sem isso, um bloco intocado viraria "apagar o
+ * TJ de outra pessoa".
+ */
+export function rascunhosDepoisDaLeitura(
+  blocos: readonly BlocoDeTj[],
+  antes: ReadonlyMap<string, RascunhoDeTj>,
+  atual: ReadonlyMap<string, RascunhoDeTj>,
+  depois: ReadonlyMap<string, RascunhoDeTj>,
+): Map<string, RascunhoDeTj> {
+  return new Map(
+    blocos.flatMap((b) => {
+      const novo = depois.get(b.destinoId)
+      if (!novo) return []
+      const digitado = atual.get(b.destinoId)
+      const ant = antes.get(b.destinoId)
+      const mexeu = !!digitado && !!ant && blocoAlterado(ant, digitado)
+      const livroSoDigitado = !!digitado && digitado.de.trim() === '' && novo.de === ''
+      return [[b.destinoId, mexeu || livroSoDigitado ? digitado! : novo] as const]
+    }),
+  )
+}
+
+/** O que as sugestões precisam saber do bloco: a quantidade, o que já foi usado e quem assina. */
+export interface ContextoDoBloco {
+  quantidade: number
+  usados: readonly TjUsado[]
+  juramentadoId: string | null
+}
+
+/**
+ * R3 e R6: ao digitar o "de", o "até" vira de + quantidade − 1 e as folhas iniciais em branco recebem a sugestão do
+ * livro (a maior folha final do livro + 1, encadeada nas linhas de baixo). O que foi digitado nunca é trocado.
+ */
+export function mudarDe(rascunho: RascunhoDeTj, de: string, contexto: ContextoDoBloco): RascunhoDeTj {
+  const comAte = preencherAte({ ...rascunho, de }, contexto.quantidade)
+  const numero = lerInteiro(de)
+  if (numero === null || Number.isNaN(numero)) return comAte
+  const primeira = proximaFolha(contexto.usados, rascunho.livro, contexto.juramentadoId)
+  return { ...comAte, folhas: encadearFolhas(comAte.folhas, primeira) }
+}
+
+/** O "até" é livre: a conferência acusa quando não bate com a quantidade de arquivos. */
+export function mudarAte(rascunho: RascunhoDeTj, ate: string): RascunhoDeTj {
+  return { ...rascunho, ate }
+}
+
+/** R6 e R7: ao trocar o livro, a folha inicial sugerida acompanha o livro novo, se ainda for a sugerida. */
+export function mudarLivro(rascunho: RascunhoDeTj, livro: string, contexto: ContextoDoBloco): RascunhoDeTj {
+  const numero = lerInteiro(rascunho.de)
+  if (numero === null || Number.isNaN(numero)) return { ...rascunho, livro }
+  const antes = proximaFolha(contexto.usados, rascunho.livro, contexto.juramentadoId)
+  const depois = proximaFolha(contexto.usados, livro, contexto.juramentadoId)
+  return { ...rascunho, livro, folhas: encadearFolhas(rascunho.folhas, depois, antes) }
+}
+
+export function mudarFolha(
+  rascunho: RascunhoDeTj,
+  indice: number,
+  campo: keyof FolhasDigitadas,
+  texto: string,
+): RascunhoDeTj {
+  if (campo === 'final') return { ...rascunho, folhas: digitarFolhaFinal(rascunho.folhas, indice, texto) }
+  return { ...rascunho, folhas: rascunho.folhas.map((f, i) => (i === indice ? { ...f, inicial: texto } : { ...f })) }
+}
+
+/** Os números do bloco, um por arquivo, quando a conferência fecha (é onde se digitam as folhas). Vazio nos outros casos. */
+export function numerosDoRascunho(rascunho: RascunhoDeTj, quantidade: number): number[] {
+  const faixa = faixaDigitada(rascunho)
+  if (!faixa || Number.isNaN(faixa.de) || Number.isNaN(faixa.ate)) return []
+  if (faixa.ate - faixa.de + 1 !== quantidade) return []
+  return Array.from({ length: quantidade }, (_, i) => faixa.de + i)
+}
+
+export interface SugestaoDeNumero {
+  numero: number
+  texto: string
+}
+
+/** R7: "Próximo número livre no livro B-2026: 0612", só enquanto o "de" está vazio. Em nota, nunca como texto de exemplo no campo (bug 13). */
+export function sugestaoDeNumero(rascunho: RascunhoDeTj, contexto: ContextoDoBloco): SugestaoDeNumero | null {
+  if (rascunho.de.trim() !== '') return null
+  const numero = proximoNumero(contexto.usados, rascunho.livro, contexto.juramentadoId)
+  if (numero === null) return null
+  return {
+    numero,
+    texto: `Próximo número livre no livro ${limparLivro(rascunho.livro)}: ${formatarNumeroTj(numero)}`,
+  }
+}
+
+/** Número do job de um registro de TJ: o job em vigor do orçamento; sem ele, o mais recente que existiu. */
+export function numeroDoJobDoTj(jobs: readonly { numero: number | null; aprovacaoDesfeita: boolean }[]): number | null {
+  const numeros = (lista: typeof jobs) => lista.flatMap((j) => (j.numero === null ? [] : [j.numero]))
+  const emVigor = numeros(jobs.filter((j) => !j.aprovacaoDesfeita))
+  const todos = emVigor.length > 0 ? emVigor : numeros(jobs)
+  return todos.length > 0 ? Math.max(...todos) : null
+}
+
+/**
+ * R11: o texto do TJ do item para quem só lê (comercial e financeiro), sem etapas: o TJ de cada bloco, "ainda não
+ * informado" no que falta, separados por " | ". Nulo = o item não pede TJ.
+ */
+export function textoDoTjNoResumo(blocos: readonly BlocoDeTj[], registros: readonly RegistroDeTj[]): string | null {
+  if (blocos.length === 0) return null
+  return blocos.map((b) => textoDoTj(registrosDoBloco(b, registros)) || TJ_NAO_INFORMADO).join(' | ')
 }
