@@ -20,6 +20,12 @@ import type { SubtotalDoItem, TipoDeLinha } from './subtotais'
 export interface ItemComSubtotal {
   servico: Servico
   subtotal: SubtotalDoItem
+  /**
+   * Mínimo do orçamento que vem da tabela padrão para este item (T-123: juramentada de francês), já conferido como
+   * vigente (preço ainda igual ao sugerido, orçamento em reais). Nulo ou ausente = sem mínimo. Vale para o bloco
+   * inteiro: o bloco nunca custa menos que o maior mínimo entre o do cliente e o dos itens.
+   */
+  minimoDoPadrao?: Centavos | null
 }
 
 /** Serviços sem urgência (`SEMURG` l. 468). */
@@ -56,7 +62,11 @@ export interface TotalDoBloco {
   urgencia: Centavos
   /** R2: sujeito + urgência + fora, antes do mínimo. */
   brutoSemMinimo: Centavos
-  /** O mínimo do cliente é maior que o bruto: a tela mostra a frase e a caixa (`minApl`). */
+  /** O maior mínimo do bloco (o do cliente ou o da tabela padrão), em centavos; zero = sem mínimo. */
+  minimo: Centavos
+  /** O mínimo em vigor é o da tabela padrão (e não o do cliente): a tela diz de onde ele vem. */
+  minimoDoPadrao: boolean
+  /** O mínimo é maior que o bruto: a tela mostra a frase e a caixa (`minApl`). */
   minimoAplicavel: boolean
   /** O mínimo entrou de fato (aplicável e não dispensado). */
   minimoAplicado: boolean
@@ -170,11 +180,19 @@ export function totalDoBloco(itens: readonly ItemComSubtotal[], p: ParametrosDoB
   const brutoSemMinimo = somar(somar(sujeito, urgencia), fora)
 
   // R3: mínimo depois da urgência e antes do desconto
-  let minimo = 0
+  let minimoDoCliente = 0
   if (p.minimo) {
     exigirCentavos(p.minimo.valor, 'valor mínimo do cliente')
-    minimo = p.minimo.valor
+    minimoDoCliente = p.minimo.valor
   }
+  // T-123: o mínimo da tabela padrão (nunca menos que o valor) vale junto com o do cliente pelo maior dos dois.
+  let minimoDoPadrao = 0
+  for (const i of itens) {
+    if (i.minimoDoPadrao == null) continue
+    exigirCentavos(i.minimoDoPadrao, 'valor mínimo da tabela padrão')
+    minimoDoPadrao = Math.max(minimoDoPadrao, i.minimoDoPadrao)
+  }
+  const minimo = Math.max(minimoDoCliente, minimoDoPadrao)
   const minimoAplicavel = minimo > brutoSemMinimo
   const minimoAplicado = minimoAplicavel && !p.dispensarMinimo
   const bruto = minimoAplicado ? minimo : brutoSemMinimo
@@ -202,6 +220,8 @@ export function totalDoBloco(itens: readonly ItemComSubtotal[], p: ParametrosDoB
     foraDaUrgencia: fora,
     urgencia,
     brutoSemMinimo,
+    minimo,
+    minimoDoPadrao: minimoDoPadrao > minimoDoCliente,
     minimoAplicavel,
     minimoAplicado,
     bruto,

@@ -85,6 +85,12 @@ begin
   perform public._t_igual('origem português é versão, destino português é tradução',
     public._t_conta($$select 1 from public.precos_padrao where servico <> 'revisao'
       and direcao is distinct from (case when idioma_origem = 'pt' then 'versao' else 'traducao' end)::public.direcao$$), '0');
+  -- Mínimo (4ª rodada): R$ 180,00 só na juramentada de francês (4 linhas: FR>PT e PT>FR, pessoa jurídica e física).
+  perform public._t_igual('mínimo 180,00 só na juramentada de francês',
+    public._t_conta($select 1 from public.precos_padrao where valor_minimo is not null$), '4');
+  perform public._t_igual('mínimo da juramentada de francês',
+    public._t_conta($select 1 from public.precos_padrao where servico = 'juramentada' and valor_minimo = 180.00
+      and (idioma_origem = 'fr' or idioma_destino = 'fr')$), '4');
   perform public._t_igual('simples PT>EN pessoa jurídica 20,00',
     (select valor::text from public.precos_padrao where servico = 'simples' and idioma_origem = 'pt' and idioma_destino = 'en' and tipo_cliente = 'pj'), '20.0000');
   perform public._t_igual('simples ES>PT pessoa física 25,00',

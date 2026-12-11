@@ -31,7 +31,7 @@ import {
   type TipoValor,
 } from './gravacao'
 import { alvosDoItem, type CatalogoIdiomas, cobrancaDaFormatacao, temExtraDeCartorio, vaiParaCotacao } from './item'
-import { type PrecoPadrao, precoSugeridoComPadrao } from './precoPadrao'
+import { minimoDoPadraoSugerido, type PrecoPadrao, precoSugeridoComPadrao } from './precoPadrao'
 import { aplicarSugestao, type PrecoDoCliente, precoSugeridoFormatacao, type Unidade } from './precoSugerido'
 import { arredondarParaCima5, podeDigitarTotal } from './total'
 import { chaveDeNome } from './transicoes'
@@ -655,6 +655,7 @@ export function aplicarPrecosDoCliente(
     const campo: CampoDePreco = it.servico === 'video' ? 'precoVideo' : 'preco'
     const guardada = it.precoSugerido
     let sugestaoDoItem = guardada
+    let minimoDoItem = it.minimoPadrao
     let unidade: 'palavra' | 'lauda' | null = null
     let primeira = true
     const destinos = it.destinos.map((d, k) => {
@@ -668,17 +669,26 @@ export function aplicarPrecosDoCliente(
         if (primeira) {
           primeira = false
           sugestaoDoItem = r.sugestao
+          // O mínimo da tabela padrão acompanha a sugestão. Ao abrir o orçamento salvo (sem `anterior`) o que foi
+          // guardado vale: mudar a tabela depois não altera o orçamento.
+          if (r.sugestao === s.valor)
+            minimoDoItem =
+              !anterior && it.minimoPadrao !== null && guardada === s.valor
+                ? it.minimoPadrao
+                : minimoDoPadraoSugerido(dominio, tabela, contextoPadrao, k)
           if (r.preco === s.valor && (d[campo] === null || d[campo] === antes)) unidade = unidadeDeTexto(s.unidade)
         }
       } else {
         // Sem sugestão nova: a sugestão antiga que sobrou sai; o que foi digitado fica.
         preco = anterior && antes !== null && d[campo] === antes ? null : d[campo]
+        if (preco !== d[campo]) minimoDoItem = null
       }
       return preco === d[campo] ? d : { ...d, [campo]: preco }
     })
     let novo: ItemGravavel = it
     if (destinos.some((d, k) => d !== it.destinos[k])) novo = { ...novo, destinos }
     if (sugestaoDoItem !== it.precoSugerido) novo = { ...novo, precoSugerido: sugestaoDoItem }
+    if (minimoDoItem !== it.minimoPadrao) novo = { ...novo, minimoPadrao: minimoDoItem }
     if (unidade) {
       if (it.servico === 'video' && it.unidadeVideo !== unidade) novo = { ...novo, unidadeVideo: unidade }
       else if (it.servico !== 'video' && it.unidade !== unidade) novo = { ...novo, unidade }

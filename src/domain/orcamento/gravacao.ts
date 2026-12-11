@@ -165,6 +165,11 @@ export interface ItemGravavel
   quantidadeManual: Centesimos | null
   /** Última sugestão de preço, para saber se o consultor alterou. */
   precoSugerido: Dezmilesimos | null
+  /**
+   * Mínimo do orçamento copiado da tabela padrão quando o preço foi sugerido por ela (T-123); nulo = sem mínimo. Só
+   * vale enquanto o preço do item continua igual a `precoSugerido`.
+   */
+  minimoPadrao: Centavos | null
   unidadeVideo: 'lauda' | 'palavra'
   /** "Só parte das páginas": vale a seleção de páginas de cada arquivo. */
   paginasParciais: boolean
@@ -342,6 +347,7 @@ export function novoItemGravavel(id: string, servico: Servico, idDoDestino: stri
     unidade: 'palavra',
     quantidadeManual: null,
     precoSugerido: null,
+    minimoPadrao: null,
     unidadeVideo: 'lauda',
     paginasParciais: false,
     semTaxaArquivo: false,
@@ -437,6 +443,7 @@ export interface ItemEnvio {
   unidade: Unidade
   quantidade_manual: NumericTexto | null
   preco_sugerido: NumericTexto | null
+  minimo_padrao: NumericTexto | null
   unidade_video: 'lauda' | 'palavra'
   videos_duracao_seg: (number | null)[]
   formatacao: Formatacao | null
@@ -594,6 +601,7 @@ export interface LinhaItem {
   unidade: Unidade
   quantidade_manual: NumericLido
   preco_sugerido: NumericLido
+  minimo_padrao: NumericLido
   unidade_video: string
   videos_duracao_seg: (number | null)[] | null
   formatacao: Formatacao | null
@@ -787,6 +795,7 @@ function itemParaEnvio(it: ItemGravavel, ordem: number): ItemEnvio {
     unidade: it.unidade,
     quantidade_manual: n2(it.quantidadeManual),
     preco_sugerido: n4(it.precoSugerido),
+    minimo_padrao: n2(it.minimoPadrao),
     unidade_video: it.unidadeVideo,
     videos_duracao_seg: it.videos.map((v) => v.duracaoSeg),
     formatacao: it.formatacao,
@@ -1030,6 +1039,7 @@ function itemLido(l: LinhaItem, prazoDaOpcao: PrazoDaOpcao): ItemGravavel {
     unidade: l.unidade,
     quantidadeManual: de2(l.quantidade_manual),
     precoSugerido: de4(l.preco_sugerido),
+    minimoPadrao: de2(l.minimo_padrao),
     unidadeVideo: l.unidade_video === 'palavra' ? 'palavra' : 'lauda',
     paginasParciais: l.paginas_parciais,
     semTaxaArquivo: l.sem_taxa_arquivo,

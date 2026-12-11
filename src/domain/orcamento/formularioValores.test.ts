@@ -817,6 +817,7 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
     para: string | null,
     tipoCliente: 'pf' | 'pj',
     valor: number,
+    valorMinimo: number | null = null,
   ): PrecoPadrao => ({
     servico,
     direcao: servico === 'revisao' ? null : de === 'pt' ? 'versao' : 'traducao',
@@ -827,6 +828,7 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
     valor,
     moeda: 'BRL',
     ativo: true,
+    valorMinimo,
   })
   const tabelaPadrao = [
     padrao('simples', 'pt', 'en', 'pj', 200000),
@@ -834,6 +836,11 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
     padrao('simples', 'en', 'pt', 'pj', 200000),
     padrao('simples', 'en', 'pt', 'pf', 250000),
     padrao('simples', 'pt', 'es', 'pj', 200000),
+    padrao('revisao', 'fr', null, 'pj', 135000),
+    padrao('revisao', 'fr', null, 'pf', 150000),
+    padrao('juramentada', 'fr', 'pt', 'pj', 400000, 18000),
+    padrao('juramentada', 'fr', 'pt', 'pf', 500000, 18000),
+    padrao('juramentada', 'en', 'pt', 'pj', 320000),
   ]
   type TabelaDoClienteTeste = { moeda: Moeda; precos: PrecoCliente[] }
   const semTabela: TabelaDoClienteTeste = { moeda: 'BRL', precos: [] }
@@ -925,6 +932,72 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
     expect(preco(e1)).toBe(200000)
     const e2 = aplicar(e1, null, null, { estado: e1, cliente: semTabela, padrao: tabelaPadrao, tipoCliente: 'pj' })
     expect(preco(e2)).toBeNull()
+  })
+
+  it('revisão: a metade da simples do idioma do texto, pelo tipo do cliente; o consultor ajusta', () => {
+    const e = aplicar(estado([bloco('revisao', 'fr', null)]), semTabela, 'pj')
+    expect(preco(e)).toBe(135000)
+    expect(preco(aplicar(estado([bloco('revisao', 'fr', null)]), semTabela, 'pf'))).toBe(150000)
+    const ajustado = mudarPrecoDoDestino(e, 0, 0, 'preco', 120000).estado
+    expect(aplicar(ajustado, semTabela, 'pj')).toBe(ajustado)
+  })
+
+  it('juramentada de francês: o item guarda o mínimo da tabela junto com a sugestão', () => {
+    const e = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, 'pj')
+    expect(preco(e)).toBe(400000)
+    expect(e.orc.itens[0].minimoPadrao).toBe(18000)
+    // Sem mínimo na linha (juramentada de inglês): nada guardado.
+    expect(aplicar(estado([bloco('juramentada', 'en', 'pt')]), semTabela, 'pj').orc.itens[0].minimoPadrao).toBeNull()
+  })
+
+  it('o mínimo some quando o preço vem do cliente e quando o cliente troca (preço intocado)', () => {
+    const base = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, 'pj')
+    const comPrecoProprio = {
+      moeda: 'BRL' as const,
+      precos: [
+        {
+          servico: 'juramentada',
+          direcao: 'traducao',
+          idiomaOrigem: null,
+          idiomaDestino: null,
+          unidade: 'lauda',
+          valor: 450000,
+        },
+      ] as PrecoCliente[],
+    }
+    const trocado = aplicar(base, comPrecoProprio, 'pj', {
+      estado: base,
+      cliente: semTabela,
+      padrao: tabelaPadrao,
+      tipoCliente: 'pj',
+    })
+    expect(preco(trocado)).toBe(450000)
+    expect(trocado.orc.itens[0].minimoPadrao).toBeNull()
+  })
+
+  it('mudar o tipo do cliente novo atualiza a sugestão e mantém o mínimo da linha', () => {
+    const novo = estado([bloco('juramentada', 'fr', 'pt')], { clienteId: null })
+    const pj = aplicar({ ...novo, clienteTipoNovo: 'pj' }, null, 'pj')
+    const pf = aplicar({ ...pj, clienteTipoNovo: 'pf' }, null, 'pf', {
+      estado: pj,
+      cliente: null,
+      padrao: tabelaPadrao,
+      tipoCliente: 'pj',
+    })
+    expect(preco(pf)).toBe(500000)
+    expect(pf.orc.itens[0].minimoPadrao).toBe(18000)
+  })
+
+  it('o orçamento salvo guarda o mínimo: mudar a tabela depois não o altera ao abrir', () => {
+    const salvo = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, 'pj')
+    const tabelaNova = tabelaPadrao.map((l) => (l.valorMinimo === null ? l : { ...l, valorMinimo: 20000 }))
+    const aberto = aplicarPrecosDoCliente(salvo, {
+      cliente: semTabela,
+      catalogo,
+      padrao: tabelaNova,
+      tipoCliente: 'pj',
+    }).estado
+    expect(aberto.orc.itens[0].minimoPadrao).toBe(18000)
   })
 
   it('chave da sugestão muda com o tipo do cliente novo, não com o do cliente cadastrado', () => {

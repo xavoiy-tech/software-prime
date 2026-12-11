@@ -731,9 +731,13 @@ export function ajustesDoTotal(
   const bloco = total.blocos.find((b) => b.minimoAplicavel) ?? total.blocos[0]
   const minimoValor = orc.marcos.valorMinimo ?? cliente?.valorMinimo ?? null
   let minimo: AjustesDaTela['minimo'] = null
-  if (bloco?.minimoAplicavel && minimoValor !== null) {
+  // O mínimo da tabela padrão (T-123) vale quando é maior que o do cliente; a frase diz de onde ele vem.
+  const doPadrao = bloco?.minimoDoPadrao === true
+  const valorDoMinimo = doPadrao ? (bloco?.minimo ?? null) : minimoValor
+  if (bloco?.minimoAplicavel && valorDoMinimo !== null) {
+    const origem = doPadrao ? 'dos preços padrão para este serviço' : 'deste cliente'
     minimo = {
-      frase: `Valor mínimo de cobrança deste cliente: ${dinheiro(minimoValor, moeda)} · os serviços somam ${dinheiro(bloco.brutoSemMinimo, moeda)}, então o orçamento sai pelo mínimo.`,
+      frase: `Valor mínimo de cobrança ${origem}: ${dinheiro(valorDoMinimo, moeda)} · os serviços somam ${dinheiro(bloco.brutoSemMinimo, moeda)}, então o orçamento sai pelo mínimo.`,
       mostrarCaixa: true,
       dispensado: orc.dispensaMinimo,
     }

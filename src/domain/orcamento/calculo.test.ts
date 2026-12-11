@@ -128,6 +128,39 @@ describe('cálculo do orçamento na tela', () => {
     expect(total(calcularOrcamento(estado([it]), contexto({ cliente })))).toBe(1_000_000)
   })
 
+  describe('mínimo da tabela padrão: nunca menos que R$ 180,00 na juramentada de francês (T-123)', () => {
+    // 1.000 palavras × R$ 0,08 = R$ 80,00; o item guarda a sugestão (R$ 0,08) e o mínimo de R$ 180,00 da tabela.
+    const frances = (preco: number, extra: Partial<ItemGravavel> = {}) =>
+      comPreco(
+        bloco('juramentada', 'fr', 'pt', { unidade: 'palavra', precoSugerido: 800, minimoPadrao: 18_000, ...extra }),
+        preco,
+      )
+    it('com o preço da tabela, o total sobe para o mínimo', () => {
+      const c = calcularOrcamento(estado([frances(800)]), contexto())
+      expect(total(c)).toBe(18_000)
+      expect(c.totaisPorOpcao).toEqual([18_000])
+    })
+    it('o consultor digita outro preço: o mínimo some', () => {
+      expect(total(calcularOrcamento(estado([frances(900)]), contexto()))).toBe(9_000)
+    })
+    it('o consultor dispensa o mínimo: vale o total dos serviços', () => {
+      expect(total(calcularOrcamento(estado([frances(800)], { dispensaMinimo: true }), contexto()))).toBe(8_000)
+    })
+    it('sem mínimo guardado no item, nada muda', () => {
+      expect(total(calcularOrcamento(estado([frances(800, { minimoPadrao: null })]), contexto()))).toBe(8_000)
+    })
+    it('o mínimo vale pelo orçamento inteiro, com outros serviços somados', () => {
+      const simples = comPreco(bloco('simples', 'pt', 'en', { unidade: 'palavra' }), 500)
+      // R$ 80,00 + R$ 50,00 de simples = R$ 130,00 → R$ 180,00
+      expect(total(calcularOrcamento(estado([frances(800), simples]), contexto()))).toBe(18_000)
+    })
+    it('com opções, cada opção compara com o mínimo só se tem o item do padrão', () => {
+      const simples = comPreco(bloco('simples', 'pt', 'en', { unidade: 'palavra' }), 500)
+      const c = calcularOrcamento(estado([frances(800), simples], { comOpcoes: true }), contexto())
+      expect(c.totaisPorOpcao).toEqual([18_000, 5_000])
+    })
+  })
+
   it('arquivado sem mínimo congelado: o mínimo do cadastro não entra (situação recusado)', () => {
     expect(situacaoParaMinimo(true, false)).toBe('recusado')
     expect(situacaoParaMinimo(false, true)).toBe('aprovado')
