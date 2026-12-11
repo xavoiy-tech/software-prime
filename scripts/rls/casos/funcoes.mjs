@@ -14,7 +14,7 @@ import { PERFIS_DO_FINANCEIRO_DO_JOB } from '../../../src/domain/financeiroDoJob
 import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
-import { chavesDeValor } from '../../../src/domain/job/minhasTarefas'
+import { chavesDeValor, vazamentosParaExecutor } from '../../../src/domain/job/minhasTarefas'
 import { PERFIS_DO_PRAZO } from '../../../src/domain/job/prazos'
 import { PERFIS_QUE_CRIAM_SEM_COBRANCA } from '../../../src/domain/job/semCobranca'
 import { PERFIS_DO_STANDBY } from '../../../src/domain/job/standby'
@@ -28,38 +28,6 @@ const CCF = ['coordenacao', 'comercial', 'financeiro']
 const COM_LOGIN = ['coordenacao', 'comercial', 'financeiro', 'executor', 'inativo']
 const NINGUEM = []
 const ZERO = '00000000-0000-0000-0000-000000000000'
-
-/** Campos que a parte de outra pessoa (ou sem executor) nunca traz no recorte do executor (T-124 D1). */
-const CAMPOS_DA_PARTE_DE_OUTRA = [
-  'prazo',
-  'prazo_hora',
-  'palavras',
-  'palavras_contadas',
-  'priorizada_em',
-  'iniciada_em',
-  'concluida_em',
-  'concluida_por',
-  'documentos',
-  'atualizado_em',
-]
-
-/**
- * O que a fila/histórico cortados (T-124) ainda entregam e não são da pessoa (vazio = nada). Rede mínima do caso de
- * permissão; a regra inteira (arquivos dela, herança, parciais) é `vazamentosParaExecutor`, da parte A.
- */
-function vazamentosDoRecorte(v) {
-  const achados = []
-  for (const p of v.pessoas ?? []) if (p.id !== v.pessoa_id) achados.push('pessoas com alguém além dela')
-  for (const j of v.jobs) {
-    for (const k of ['prazo_cliente', 'pedido_compra']) if (k in j) achados.push(`job com ${k}`)
-    for (const p of j.partes ?? []) {
-      if (p.executor_id === v.pessoa_id) continue
-      if (p.executor_id !== null && !/^outro-\d+$/.test(String(p.executor_id))) achados.push('parte com executor real')
-      for (const c of CAMPOS_DA_PARTE_DE_OUTRA) if (p[c] != null) achados.push(`parte de outra pessoa com ${c}`)
-    }
-  }
-  return [...new Set(achados)]
-}
 
 const perfilEsperado = {
   coordenacao: 'coordenacao',
@@ -432,8 +400,9 @@ export const FUNCOES = [
     },
   })),
   // T-124 (parte B): a fila e o histórico CORTADOS para a pessoa. Mesmos perfis de minhas_tarefas/meu_historico; além de
-  // nenhuma chave de valor, nada de prazo ao cliente, pedido de compra, outras pessoas nem dados das partes dos outros.
-  // O recorte completo (arquivos, serviços, parciais, herança) fica em scripts/testes-banco/job-do-executor.sql.
+  // nenhuma chave de valor, nada de prazo ao cliente, pedido de compra, outras pessoas nem dados das partes, arquivos e
+  // serviços dos outros (`vazamentosParaExecutor`). Os casos montados (herança, divisão, parcial) ficam em
+  // scripts/testes-banco/job-do-executor.sql.
   ...[
     ['fila_do_executor', 'minhas_tarefas'],
     ['historico_do_executor', 'meu_historico'],
@@ -446,7 +415,8 @@ export const FUNCOES = [
       if (!v || typeof v !== 'object' || !Array.isArray(v.jobs)) return 'não devolveu { jobs: [...] }'
       const proibidas = chavesDeValor(v)
       if (proibidas.length) return `devolveu chave de valor: ${proibidas.join(', ')}`
-      const vazou = vazamentosDoRecorte(v)
+      // A mesma conferência dos testes de unidade (src/domain/job/minhasTarefas.ts): nada que não seja da pessoa.
+      const vazou = vazamentosParaExecutor(v, v.pessoa_id)
       return vazou.length ? `entregou o que não é da pessoa: ${vazou.join('; ')}` : null
     },
   })),

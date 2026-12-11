@@ -6,7 +6,7 @@ import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
 
 // "Meus serviços" (T-79) e o trabalho de uma pessoa visto pela coordenação (T-82): só chama o banco
-// (`minhas_tarefas`, `meu_historico`, `iniciar_parte`, `retomar_parte`, `concluir_parte`, T-78). Quem pode cada coisa
+// (`fila_do_executor`, `historico_do_executor`, `iniciar_parte`, `retomar_parte`, `concluir_parte`, T-78). Quem pode cada coisa
 // é o banco que decide; nenhuma regra aqui.
 
 const CHAVE = 'meus-servicos'
@@ -17,7 +17,7 @@ export function useMinhasTarefas(pessoaId: string) {
     queryKey: [CHAVE, 'fila', pessoaId],
     refetchInterval: RELEITURA_MS,
     queryFn: async (): Promise<RespostaMinhasTarefas> => {
-      const { data, error } = await supabase.rpc('minhas_tarefas', { p_pessoa_id: pessoaId })
+      const { data, error } = await supabase.rpc('fila_do_executor', { p_pessoa_id: pessoaId })
       if (error) throw error
       return data as unknown as RespostaMinhasTarefas
     },
@@ -50,7 +50,7 @@ export function useMeuHistorico(pessoaId: string, mes: string | null) {
     refetchInterval: RELEITURA_MS,
     queryFn: async (): Promise<RespostaHistorico> => {
       const args = { p_pessoa_id: pessoaId, ...(mes ? { p_mes: mes } : {}) }
-      const { data, error } = await supabase.rpc('meu_historico', args)
+      const { data, error } = await supabase.rpc('historico_do_executor', args)
       if (error) throw error
       return data as unknown as RespostaHistorico
     },

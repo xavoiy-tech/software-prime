@@ -21,7 +21,13 @@ const MENU_COORDENACAO = [
   'Configurações',
 ]
 const MENU_COMERCIAL = ['Visão Geral', 'Orçamentos', 'Jobs', 'Calendário', 'Arquivo', CLIENTES]
-const FUNCOES_DE_LEITURA = new Set(['meus_avisos', 'minhas_tarefas', 'meu_historico', 'orcamento_tem_job'])
+const FUNCOES_DE_LEITURA = new Set([
+  'meus_avisos',
+  'fila_do_executor',
+  'historico_do_executor',
+  'job_do_executor',
+  'orcamento_tem_job',
+])
 const AVISO = 'Modo Ver como: nada é salvo.'
 
 /** Rede de segurança: aborta e conta todo pedido de gravação ao Supabase (fora do login e das funções de leitura). */

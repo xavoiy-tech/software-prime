@@ -17,7 +17,7 @@ import {
   jobParaFila,
   type LinhaArquivoDoItem,
   type LinhaEtapa,
-  type LinhaParcial,
+  type LinhaParcialLida,
   type LinhaParteArquivo,
   type LinhaParteLida,
   type LinhaTipoEtapa,
@@ -125,7 +125,8 @@ export interface JobDaResposta {
   partes: ParteDaResposta[]
   parte_arquivos: LinhaParteArquivo[]
   parte_arquivo_palavras: PalavrasDaResposta[]
-  parciais: LinhaParcial[]
+  /** As parciais das partes dos outros vêm sem `pagina_de` e `pagina_ate` (T-124 B). */
+  parciais: LinhaParcialLida[]
 }
 
 export interface PessoaDaResposta {
@@ -482,6 +483,13 @@ export function vazamentosParaExecutor(json: unknown, pessoaId: string): string[
     for (const item of itens) {
       const doItem = arquivosDaPessoaNoItem(recorte, String(item.id), pessoaId)
       for (const id of doItem.arquivoIds) arquivosDela.add(id)
+      // Ela tem só alguns dos arquivos do serviço: o total do serviço (palavras, páginas, imagens) entregaria, por
+      // subtração, o tamanho dos arquivos dos colegas (revisão do PR 173). A tela soma só os arquivos dela.
+      if (doItem.temParte && !doItem.todos) {
+        for (const campo of ['palavras', 'paginas', 'imagens'] as const) {
+          if (preenchido(item[campo])) achados.push(`${job}: serviço com só parte dos arquivos da pessoa com ${campo}`)
+        }
+      }
       if (!doItem.temParte) {
         for (const campo of CAMPOS_DO_SERVICO) {
           if (preenchido(item[campo])) achados.push(`${job}: serviço sem parte da pessoa com ${campo}`)

@@ -17,21 +17,16 @@ import { verComoLigado } from './verComo'
 export type LeitorDoJob = () => Promise<JobParaFila | null>
 
 /**
- * Leitor pela lista de serviços da pessoa (`minhas_tarefas`; se o job saiu da lista porque a última parte dela foi
- * concluída, `meu_historico`). Só traz o que a própria lista já mostra: nenhum valor e nenhum nome além do que a tela
- * da pessoa já recebe.
+ * Leitor pelo job cortado da pessoa (`job_do_executor`, T-124): o job como a pessoa o vê, sem prazo ao cliente, pedido
+ * de compra, valores nem dados dos outros (quem faz o resto aparece como `outro-1`, `outro-2`, igual nas duas
+ * leituras, antes e depois). Traz o suficiente para saber o que ficou disponível (R6). Vale também para o job que saiu
+ * da fila porque a última parte dela foi concluída: o banco entrega o job enquanto ela tiver parte nele.
  */
 export function leitorPelaListaDaPessoa(jobId: string, pessoaId: string): LeitorDoJob {
-  const doJob = (r: RespostaMinhasTarefas) =>
-    jobsDasMinhasTarefas({ ...r, jobs: r.jobs.filter((j) => j.id === jobId) })[0] ?? null
   return async () => {
-    const lista = await supabase.rpc('minhas_tarefas', { p_pessoa_id: pessoaId })
-    if (lista.error) return null
-    const achado = doJob(lista.data as unknown as RespostaMinhasTarefas)
-    if (achado) return achado
-    const historico = await supabase.rpc('meu_historico', { p_pessoa_id: pessoaId })
-    if (historico.error) return null
-    return doJob(historico.data as unknown as RespostaMinhasTarefas)
+    const { data, error } = await supabase.rpc('job_do_executor', { p_job_id: jobId, p_pessoa_id: pessoaId })
+    if (error) return null
+    return jobsDasMinhasTarefas(data as unknown as RespostaMinhasTarefas)[0] ?? null
   }
 }
 
