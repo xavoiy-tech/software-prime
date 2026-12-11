@@ -34,6 +34,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'definir_ausencia',
   'descartar_orcamento',
   'desfazer_aprovacao',
+  'devolver_para_edt',
   'entrar_standby',
   'estornar_nota',
   'estornar_pagamento_fornecedor',

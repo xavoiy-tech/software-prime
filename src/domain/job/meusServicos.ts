@@ -52,6 +52,14 @@ import {
   proximasDepoisDeConcluir,
 } from '../trabalho'
 import {
+  BOTAO_DEVOLVER_PARA_EDT,
+  CONFIRMAR_DEVOLVER_PARA_EDT,
+  DICA_DEVOLVER_PARA_EDT,
+  mensagemDeDevolvido,
+  PRAZO_PARA_CONFIRMAR_MS,
+  podeDevolverParaEdt,
+} from './correcao'
+import {
   arquivosDaPessoaNoItem,
   type ItemDaResposta,
   itemDeOndeVemOsArquivos,
@@ -299,6 +307,23 @@ export interface BotaoDaLinha {
   dica: string | null
 }
 
+/** "Correções a fazer → devolver para EDT" (T-81): segundo botão da linha, com dois cliques. */
+export interface BotaoDeDevolver {
+  rotulo: string
+  /** Texto do botão depois do primeiro clique. */
+  rotuloDeConfirmar: string
+  dica: string
+  /** Sem o segundo clique neste prazo, o botão volta ao texto normal. */
+  prazoParaConfirmarMs: number
+}
+
+const BOTAO_DE_DEVOLVER: BotaoDeDevolver = {
+  rotulo: BOTAO_DEVOLVER_PARA_EDT,
+  rotuloDeConfirmar: CONFIRMAR_DEVOLVER_PARA_EDT,
+  dica: DICA_DEVOLVER_PARA_EDT,
+  prazoParaConfirmarMs: PRAZO_PARA_CONFIRMAR_MS,
+}
+
 export interface LinhaDaTela {
   /** Estável por parte (e por arquivo, na linha por arquivo). */
   chave: string
@@ -324,6 +349,8 @@ export interface LinhaDaTela {
   espera: string | null
   prioridade: boolean
   botao: BotaoDaLinha | null
+  /** Só na conferência da editoração em andamento (T-81): fica abaixo de "Conferência concluída". */
+  devolver: BotaoDeDevolver | null
   /** O que o botão Concluir pede (só em linha com esse botão). */
   campos: CamposDePalavras
 }
@@ -371,6 +398,21 @@ function botaoDaLinha(c: Contexto, linha: LinhaDaFila, pessoaId: string, perfil:
   return null
 }
 
+/** T-81 R1 e R2: a regra é `podeDevolverParaEdt`; aqui só se acha a etapa e a parte da linha. */
+function podeDevolverLinha(c: Contexto, linha: LinhaDaFila, pessoaId: string, perfil: Perfil | null): boolean {
+  const job = c.fila.get(linha.jobId)
+  const etapa = job?.etapas.find((e) => e.id === linha.etapaId)
+  const parte = etapa?.partes.find((p) => p.id === linha.parteId)
+  if (!job || !etapa || !parte) return false
+  return podeDevolverParaEdt(etapa, parte, linha, {
+    pessoaId,
+    perfil,
+    jobLiberado: job.liberado,
+    jobCancelado: job.cancelado,
+    emStandBy: job.emStandBy,
+  })
+}
+
 function linhaDaTela(
   c: Contexto,
   linha: LinhaDaFila,
@@ -416,6 +458,7 @@ function linhaDaTela(
     espera: linha.motivo ? textoDoMotivo(linha.motivo, { nomeDaEtapa: (cod) => nomeDaEtapa(c, cod), ehVoce }) : null,
     prioridade: linha.prioridade && linha.situacao !== 'aguardando',
     botao,
+    devolver: podeDevolverLinha(c, linha, pessoaId, perfil) ? BOTAO_DE_DEVOLVER : null,
     campos: botao?.acao === 'concluir' ? camposDaLinha(c, linha) : { modo: 'nenhum' },
   }
 }
@@ -548,6 +591,31 @@ export function argumentosDeRetomar(
   const x = localizarLinha(r, pessoaId, chave)
   if (!x) return erro(MSG_SAIU_DA_LISTA)
   return ok({ p_parte_id: x.linha.parteId, p_atualizado_em: x.versao })
+}
+
+export interface ArgumentosDeDevolver {
+  p_parte_id: string
+  p_atualizado_em: string
+}
+
+/** T-81: a linha tem de continuar podendo devolver (a lista pode ter mudado depois de desenhada). */
+export function argumentosDeDevolver(
+  r: RespostaMinhasTarefas,
+  pessoaId: string,
+  chave: string,
+  perfil: Perfil | null,
+): Resultado<ArgumentosDeDevolver> {
+  const x = localizarLinha(r, pessoaId, chave)
+  if (!x) return erro(MSG_SAIU_DA_LISTA)
+  if (!podeDevolverLinha(x.c, x.linha, pessoaId, perfil)) return erro(MSG_SERVICO_MUDOU)
+  return ok({ p_parte_id: x.linha.parteId, p_atualizado_em: x.versao })
+}
+
+/** "1234_567: devolvido para EDT (2ª rodada)". Calculada com a lista de ANTES da ação, como a de concluir. */
+export function mensagemDepoisDeDevolver(r: RespostaMinhasTarefas, pessoaId: string, chave: string): string {
+  const x = localizarLinha(r, pessoaId, chave)
+  if (!x) return ''
+  return mensagemDeDevolvido(numeroDoPedido(x.c.jobs.get(x.linha.jobId) as JobDaResposta), x.linha.rodada + 1)
 }
 
 export function argumentosDeConcluir(

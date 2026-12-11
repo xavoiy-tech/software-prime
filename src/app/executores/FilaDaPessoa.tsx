@@ -15,11 +15,13 @@ import {
 import {
   type AcaoDaLinha,
   argumentosDeConcluir,
+  argumentosDeDevolver,
   argumentosDeIniciar,
   argumentosDeRetomar,
   type LinhaDaTela,
   localizarLinha,
   mensagemDepoisDaAcao,
+  mensagemDepoisDeDevolver,
   mensagemParaQuemOlha,
   mostraIndicadores,
   type PalavrasDigitadas,
@@ -34,6 +36,7 @@ import { pausarParte, priorizarParte, tirarPrioridade } from '@/lib/executores'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
 import {
   concluirParte,
+  devolverParaEdt,
   iniciarParte,
   retomarParte,
   useMarcaDosIndicadores,
@@ -41,6 +44,7 @@ import {
   useReler,
   useServicosEmTempoReal,
 } from '@/lib/meusServicos'
+import { BotaoDevolverParaEdt } from './BotaoDevolverParaEdt'
 import { HistoricoDoExecutor } from './HistoricoDoExecutor'
 import { JanelaDeConfirmacao } from './JanelaDeConfirmacao'
 import { JanelaDePalavras } from './JanelaDePalavras'
@@ -119,7 +123,7 @@ function Servicos({
   const digitar = (chave: string, texto: string) => setDigitado((d) => ({ ...d, [chave]: texto }))
 
   /** Monta os argumentos, envia uma vez só, relê a lista e mostra a mensagem. */
-  async function executar(acao: AcaoDaLinha | AcaoDaCoordenacao, chave: string, naJanela: boolean) {
+  async function executar(acao: AcaoDaLinha | AcaoDaCoordenacao | 'devolver', chave: string, naJanela: boolean) {
     if (ocupado.current) return
     const falhar = (mensagem: string) => {
       if (naJanela) setErroDaJanela(mensagem)
@@ -137,6 +141,9 @@ function Servicos({
       mensagem = mensagemDaCoordenacao(resposta, pessoaId, chave, acao)
       const chamar = { pausar: pausarParte, priorizar: priorizarParte, tirar_prioridade: tirarPrioridade }[acao]
       enviar = preparar(daParte(), chamar)
+    } else if (acao === 'devolver') {
+      mensagem = mensagemDepoisDeDevolver(resposta, pessoaId, chave)
+      enviar = preparar(argumentosDeDevolver(resposta, pessoaId, chave, perfil), devolverParaEdt)
     } else {
       mensagem = mensagemDepoisDaAcao(resposta, pessoaId, chave, acao)
       enviar =
@@ -154,8 +161,10 @@ function Servicos({
     ocupado.current = true
     setEnviando(true)
     try {
-      // Aviso "disponível para você" (T-80): só ao concluir. O "antes" é lido do banco agora, não da lista da tela.
-      const jobId = acao === 'concluir' ? localizarLinha(resposta, pessoaId, chave)?.linha.jobId : undefined
+      // Aviso "disponível para você" (T-80): só ao concluir ou devolver para a EDT (T-81, a nova editoração fica
+      // disponível). O "antes" é lido do banco agora, não da lista da tela.
+      const jobId =
+        acao === 'concluir' || acao === 'devolver' ? localizarLinha(resposta, pessoaId, chave)?.linha.jobId : undefined
       const ler = jobId ? leitorPelaListaDaPessoa(jobId, pessoaId) : null
       const antes = ler ? await lerDisponiveis(ler) : null
       await enviar()
@@ -284,19 +293,28 @@ function Servicos({
               />
             )
           }}
-          acao={(linha) =>
-            linha.botao && (
-              <Botao
-                tamanho="linha"
-                variante={linha.botao.acao === 'concluir' ? 'primario' : 'neutro'}
-                title={linha.botao.dica ?? undefined}
-                disabled={enviando}
-                onClick={() => acionar(linha)}
-              >
-                {linha.botao.rotulo}
-              </Botao>
-            )
-          }
+          acao={(linha) => (
+            <>
+              {linha.botao && (
+                <Botao
+                  tamanho="linha"
+                  variante={linha.botao.acao === 'concluir' ? 'primario' : 'neutro'}
+                  title={linha.botao.dica ?? undefined}
+                  disabled={enviando}
+                  onClick={() => acionar(linha)}
+                >
+                  {linha.botao.rotulo}
+                </Botao>
+              )}
+              {linha.devolver && (
+                <BotaoDevolverParaEdt
+                  botao={linha.devolver}
+                  desabilitado={enviando}
+                  aoConfirmar={() => void executar('devolver', linha.chave, false)}
+                />
+              )}
+            </>
+          )}
         />
       </section>
 
