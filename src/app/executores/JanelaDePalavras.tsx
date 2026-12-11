@@ -95,7 +95,9 @@ export function JanelaDePalavras(props: Props) {
           </p>
         )}
         <div className="acoes">
-          <Botao onClick={aoFechar}>Cancelar</Botao>
+          <Botao disabled={enviando} onClick={aoFechar}>
+            Cancelar
+          </Botao>
           <Botao type="submit" variante="primario" disabled={enviando}>
             {confirmacao?.botao ?? 'Concluir'}
           </Botao>

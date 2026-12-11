@@ -85,6 +85,9 @@ const SEM_MARCA_QUE_NAO_GRAVAM = [
   'eh_coordenacao',
   'eh_executor_da_parte',
   'faixas_validas',
+  'fila_do_executor', // leitura
+  'historico_do_executor', // leitura
+  'job_do_executor', // leitura
   'marcar_avisos_lidos', // vai com lista vazia: não marca nada
   'meu_historico',
   'meus_avisos',
