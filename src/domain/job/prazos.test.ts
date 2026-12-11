@@ -156,7 +156,7 @@ describe('R3: prazo ao cliente nunca antes da entrega', () => {
     ).toBe('O prazo ao cliente (09/12) não pode ser anterior ao prazo de entrega (10/12).')
   })
 
-  it('novo prazo de entrega depois do cliente é erro e manda pedir o prazo ao cliente', () => {
+  it('novo prazo de entrega depois do cliente é erro e manda alterar antes o prazo ao cliente', () => {
     const erro = validarMudancaDePrazo({
       campo: 'entrega',
       de: '2026-12-10',
@@ -166,7 +166,7 @@ describe('R3: prazo ao cliente nunca antes da entrega', () => {
       prazoCliente: '2026-12-15',
     })
     expect(erro).toContain('O prazo ao cliente (15/12) não pode ser anterior ao prazo de entrega (16/12).')
-    expect(erro).toContain('Peça antes a mudança do prazo ao cliente.')
+    expect(erro).toContain('Altere antes o prazo ao cliente.')
   })
 
   it('novo prazo de entrega até o cliente vale; cliente vazio não limita', () => {
@@ -223,12 +223,18 @@ describe('permissões por perfil e situação', () => {
     return { alterarEntrega, alterarCliente, pedirCliente, responderPedido, prorrogar }
   }
 
-  it('coordenação: pede, altera a entrega e prorroga; não altera o cliente nem responde', () => {
-    expect(mudancas('coordenacao')).toEqual({ ...nada, alterarEntrega: true, pedirCliente: true, prorrogar: true })
+  it('coordenação: pede e prorroga; não altera a entrega nem o cliente nem responde', () => {
+    expect(mudancas('coordenacao')).toEqual({ ...nada, pedirCliente: true, prorrogar: true })
   })
 
-  it('comercial: altera o cliente, responde e prorroga; não pede nem altera a entrega', () => {
-    expect(mudancas('comercial')).toEqual({ ...nada, alterarCliente: true, responderPedido: true, prorrogar: true })
+  it('comercial: altera a entrega e o cliente, responde e prorroga; não pede', () => {
+    expect(mudancas('comercial')).toEqual({
+      ...nada,
+      alterarEntrega: true,
+      alterarCliente: true,
+      responderPedido: true,
+      prorrogar: true,
+    })
   })
 
   it('financeiro, executor e visitante: nada', () => {

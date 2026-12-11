@@ -21,6 +21,7 @@ export const FUNCOES_DE_LEITURA = [
 export const FUNCOES_DE_GRAVACAO = [
   'acrescentar_solicitante',
   'alterar_prazo_cliente',
+  'alterar_prazo_entrega',
   'anexar_pdf_nota',
   'aprovar_orcamento',
   'arquivar_orcamento',
