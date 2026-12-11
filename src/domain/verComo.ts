@@ -74,6 +74,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'salvar_pessoa_externa',
   'salvar_pessoa_interna',
   'solicitar_prazo_cliente',
+  'solicitar_prazo_entrega',
   'tirar_prioridade',
 ] as const
 

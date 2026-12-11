@@ -340,6 +340,7 @@ export const TABELAS = [
   // T-74 B: o prazo_historico ganhou os pedidos de mudança do prazo ao cliente (pendente, autorizado, recusado) e
   // passou a ser auditado; a política de leitura e os grants são os mesmos (só as funções solicitar_prazo_cliente,
   // alterar_prazo_cliente, alterar_prazo_entrega, responder_prazo_cliente, cancelar_pedido_prazo e prorrogar_prazos gravam).
+  // T-161: o pedido também pode ser do prazo de entrega (solicitar_prazo_entrega); nenhuma política nem grant novo.
   ...['standby_periodos', 'prazo_historico'].map((tabela) =>
     base('20261207160000_standby.sql', {
       tabela,
