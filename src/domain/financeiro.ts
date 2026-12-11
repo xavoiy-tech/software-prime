@@ -72,6 +72,11 @@ export interface JobFinanceiro {
   parcelas?: readonly Parcela[] | null
   /** De onde conta o vencimento, já resolvido (`baseDoVencimento`: job, senão cliente); ausente = o padrão (P-01). */
   baseVencimento?: BaseVencimento
+  /**
+   * Baixa sem nota em vigor (T-168, `baixas_sem_nota` não estornada): o cliente pagou e não precisa de nota. Ausente =
+   * falso. O job deixa de pedir nota (`semEmissaoDeNota`) e fica sem imposto (`impostoDoJob`).
+   */
+  baixaSemNota?: boolean
 }
 
 /**
@@ -110,9 +115,16 @@ export function vencimentoCliente(
 // ---------------------------------------------------------------------------
 // Parcelas e base do vencimento (T-83 B3; as regras provisórias moram em parcelas.ts)
 
-/** Cliente pessoa física ou documento fiscal "sem emissão": não recebe nota e conta da liberação (P-04). */
-export function semEmissaoDeNota(job: Pick<JobFinanceiro, 'clientePessoaFisica' | 'documentoFiscal'>): boolean {
-  return job.clientePessoaFisica || job.documentoFiscal === 'sem'
+/**
+ * O job não pede nota: cliente pessoa física ou documento fiscal "sem emissão" (não recebe nota e conta da liberação,
+ * P-04), ou job com baixa sem nota em vigor (T-168). Ponto único de "não pede nota": a situação, as linhas de
+ * "A receber", o fluxo previsto e a leitura leve herdam daqui. Com a baixa o saldo é zero (ela quita o job, P-168-04),
+ * então a conta do vencimento pela liberação não chega a aparecer.
+ */
+export function semEmissaoDeNota(
+  job: Pick<JobFinanceiro, 'clientePessoaFisica' | 'documentoFiscal' | 'baixaSemNota'>,
+): boolean {
+  return job.clientePessoaFisica || job.documentoFiscal === 'sem' || job.baixaSemNota === true
 }
 
 /**
@@ -336,7 +348,40 @@ export function previsaoParaGravar(manual: DataISO | null, automatica: DataISO |
   return manual && manual !== automatica ? manual : null
 }
 
-/** R6. Imposto efetivo (escala 2): o do job, senão o padrão da empresa, senão 0. Zero digitado vale. */
+/** Imposto padrão inicial (escala 2: 18% = 1800), o mesmo número que a migração da T-168 grava em Configurações. */
+export const IMPOSTO_PADRAO_INICIAL = 1800
+
+/** Por que o job não tem imposto: invoice de empresa de fora ou baixa sem nota em vigor; nulo = tem imposto. */
+export type MotivoSemImposto = 'invoice' | 'sem-nota'
+
+/**
+ * Imposto do job (T-168; escala 2): o padrão de Configurações, igual para todo job. Zero, com o motivo, em invoice de
+ * empresa de fora e em job com baixa sem nota em vigor (a baixa vence: invoice pago sem nota diz "sem-nota").
+ * - Provisório P-168-01 (pergunta a): pessoa física paga o imposto.
+ * - Provisório P-168-02 (pergunta d): cliente "sem emissão de nota" paga o imposto (só invoice e baixa sem nota ficaram
+ *   de fora).
+ * - Provisório P-168-03 (pergunta c): todo job usa o padrão ATUAL, inclusive os já faturados; mudar o padrão muda as
+ *   contas dos jobs antigos. O percentual gravado no job (`jobs.imposto_pct`, só dado de teste da homologação) não entra
+ *   aqui: fica no banco, sem uso, e nenhuma linha é apagada nem reescrita.
+ * Padrão fora de 0 a 100% (ou com mais de 2 casas) é erro de quem chama: o banco não deixa gravar.
+ */
+export function impostoDoJob(e: {
+  padraoPct: number
+  documentoFiscal: JobFinanceiro['documentoFiscal']
+  baixaSemNota?: boolean
+}): { pct: number; semImposto: MotivoSemImposto | null } {
+  if (!Number.isSafeInteger(e.padraoPct) || e.padraoPct < 0 || e.padraoPct > 10000) {
+    throw new RangeError(`Imposto padrão inválido: ${e.padraoPct}`)
+  }
+  if (e.baixaSemNota === true) return { pct: 0, semImposto: 'sem-nota' }
+  if (e.documentoFiscal === 'invoice') return { pct: 0, semImposto: 'invoice' }
+  return { pct: e.padraoPct, semImposto: null }
+}
+
+/**
+ * R6. Imposto efetivo (escala 2): o do job, senão o padrão da empresa, senão 0. Zero digitado vale.
+ * Substituída por `impostoDoJob` (T-168); sai na parte 2, junto com os chamadores.
+ */
 export function impostoEfetivoPct(doJob: number | null | undefined, padrao: number | null | undefined): number {
   return doJob ?? padrao ?? 0
 }

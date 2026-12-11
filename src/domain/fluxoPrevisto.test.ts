@@ -993,3 +993,48 @@ describe('montarFluxoPrevisto', () => {
     expect(VISAO_INICIAL).toBe('mes')
   })
 })
+
+describe('baixa sem nota e a visão por mês (T-168, conferência)', () => {
+  const pagoSemNota = job({
+    id: 'j2',
+    liberadoEm: '2026-12-01',
+    pagamentos: [reais(100000)],
+    ultimoRecebimentoEm: '2026-12-08',
+    baixaSemNota: true,
+  })
+
+  it('job pago sem nota não gera entrada; sem a baixa, pago e sem nota, também não (não há saldo)', () => {
+    expect(entradasPrevistas([pagoSemNota], HOJE, cal)).toEqual([])
+    expect(entradasPrevistas([{ ...pagoSemNota, baixaSemNota: false }], HOJE, cal)).toEqual([])
+  })
+
+  it('as saídas do mesmo job (fornecedor a pagar) continuam', () => {
+    const f = montarFluxoPrevisto({
+      jobs: [pagoSemNota],
+      origens: [origem({ jobId: 'j2', concluidaEm: '2026-11-30' })],
+      hoje: HOJE,
+      calendario: cal,
+      visao: 'mes',
+      horizonte: HORIZONTES.mes.padrao,
+      incluirPrevisoes: true,
+    })
+    expect(f.total).toEqual({ entradas: 0, saidas: 50000, saldo: -50000 })
+  })
+
+  it('a visão que abre é a por mês, e o mesmo mês mostra entradas e saídas', () => {
+    expect(VISAO_INICIAL).toBe('mes')
+    const f = montarFluxoPrevisto({
+      jobs: [liberadoComNota('2026-12-18'), pagoSemNota],
+      origens: [origem({ jobId: 'j2', concluidaEm: '2026-11-30' })],
+      hoje: HOJE,
+      calendario: cal,
+      visao: VISAO_INICIAL,
+      horizonte: HORIZONTES.mes.padrao,
+      incluirPrevisoes: true,
+    })
+    const [dezembro] = f.periodos
+    expect(dezembro.rotulo).toBe('Dezembro de 2026')
+    expect(dezembro).toMatchObject({ entradas: 100000, saidas: 50000, saldo: 50000 })
+    expect(dezembro.lancamentos.map((l) => l.sentido)).toEqual(['entrada', 'saida'])
+  })
+})
