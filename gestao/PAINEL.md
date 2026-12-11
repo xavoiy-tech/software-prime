@@ -172,4 +172,10 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-161 | Pedido da coordenação para mudar o prazo de entrega, com autorização do comercial (rodada 4, pergunta 11) | feat | 3 | dificil | concluida | [spec](tarefas/T-161.md) | #188 | 2026-12-11 |
 | T-162 | Arquivo a mais ou a menos depois de aprovado: Cliente aprovou, tirar do job e valor novo (desdobrada da T-77) | feat | 3 | muito-complexa | em-andamento | [spec](tarefas/T-162.md) |  | 2026-12-11 |
 | T-163 | Estabilizar os testes que estouram 5 s sob carga (bomba de PDF, gerador de PDF, guarda-gestao) | infra | 0 | facil | concluida |  | #194 | 2026-12-11 |
+| T-164 | Liberação e cancelamento conforme a Fernanda: só clientes dela, ausência por período para qualquer funcionário, só o comercial cancela | feat | 3 | dificil | em-andamento | [spec](tarefas/T-164.md) |  | 2026-12-11 |
+| T-165 | Calendário: Consciência Negra (20/11) é dia útil | fix | 3 | dificil | em-andamento | [spec](tarefas/T-165.md) |  | 2026-12-11 |
+| T-166 | Mínimo de R$ 180 sobre o orçamento inteiro (soma das laudas) | fix | 2 | dificil | em-andamento | [spec](tarefas/T-166.md) |  | 2026-12-11 |
+| T-167 | Italiano e alemão prontos na hora; pares de idiomas sem português | feat | 2 | dificil | planejada | [spec](tarefas/T-167.md) |  | 2026-12-11 |
+| T-168 | Financeiro: imposto fixo de 18%, baixa sem nota (Pago sem nota) e previsão com entradas e saídas | feat | 5 | muito-complexa | planejada | [spec](tarefas/T-168.md) |  | 2026-12-11 |
+| T-169 | Vencimento do pagamento ao tradutor conforme o cadastro dele | feat | 5 | dificil | planejada | [spec](tarefas/T-169.md) |  | 2026-12-11 |
 <!-- tabela:fim -->
