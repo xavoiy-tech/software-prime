@@ -20,18 +20,26 @@ import { AvisoProvider } from '@/app/ui'
 import { LimiteDeErro } from '@/app/ui/LimiteDeErro'
 import { Vitrine } from '@/app/Vitrine'
 import { paginaInicial } from '@/domain/menu'
+import { repetirLeitura } from '@/domain/tempoMaximo'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import { definirDestino, registrarErro } from '@/lib/erros'
 import { enviarErroParaOBanco } from '@/lib/errosNoBanco'
+import { aoEstourarGravacao } from '@/lib/tempoMaximo'
 import './styles.css'
 
 // Toda falha passa por `registrarErro` (T-10): leitura, gravação, desenho da tela e o que ninguém tratou. O destino é o
 // banco (função `registrar_erro`, só a coordenação lê).
 definirDestino(enviarErroParaOBanco)
 const queryClient = new QueryClient({
+  // Leitura que estourou o tempo máximo (30 s) não é repetida sozinha 3 vezes: a tela mostra a falha com "Tentar de novo" (T-147).
+  defaultOptions: { queries: { retry: repetirLeitura } },
   queryCache: new QueryCache({ onError: (erro) => registrarErro(erro, 'leitura') }),
   mutationCache: new MutationCache({ onError: (erro) => registrarErro(erro, 'gravacao') }),
 })
+
+// Gravação que estourou o tempo pode ter chegado ao banco: relê as telas para a pessoa ver o que ficou salvo antes de
+// tentar de novo (T-147).
+aoEstourarGravacao(() => void queryClient.invalidateQueries())
 
 window.addEventListener('error', (evento) => {
   // Sem o objeto do erro são só avisos do navegador, sem o que corrigir.

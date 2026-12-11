@@ -7,6 +7,7 @@ import type { CustoGravadoComPagamento, QuandoPagar } from '@/domain/job/trabalh
 import type { ModoPagamento } from '@/domain/pagamentoFornecedor'
 import { type BaseVencimento, type Parcela, versaoDaCobranca } from '@/domain/parcelas'
 import type { RegraCobranca } from '@/domain/regrasCobranca'
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { lerRegras } from './custos'
 import { jaRegistrado, registrarErro } from './erros'
@@ -430,7 +431,11 @@ export async function enviarComprovante(arquivo: File, chave: string): Promise<v
   if (error) {
     registrarErro(error, 'gravacao')
     const traduzido = new Error(
-      error.message === MENSAGEM_VER_COMO ? MENSAGEM_VER_COMO : 'Não foi possível enviar o comprovante. Tente de novo.',
+      error.message === MENSAGEM_VER_COMO
+        ? MENSAGEM_VER_COMO
+        : ehTempoEsgotado(error)
+          ? MENSAGEM_TEMPO_ESGOTADO
+          : 'Não foi possível enviar o comprovante. Tente de novo.',
     )
     jaRegistrado(traduzido)
     throw traduzido

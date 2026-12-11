@@ -33,7 +33,7 @@ interface Props {
 /** Executores Internos da coordenação: cadastro da equipe (a RLS garante a permissão no banco). */
 export function CadastroEquipe({ children, semBlocos = false, processosAbertos }: Props) {
   const { pessoa: eu } = useAuth()
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   const pessoas = usePessoas()
   const funcoes = useFuncoes()
   const tiposEtapa = useTiposEtapa()
@@ -123,7 +123,7 @@ export function CadastroEquipe({ children, semBlocos = false, processosAbertos }
       await definirAtivo.mutateAsync({ id: p.id, ativo: true })
       avisar('Pessoa reativada')
     } catch (erro) {
-      avisar(mensagemDeErro(erro))
+      avisarErro(mensagemDeErro(erro))
     }
   }
 
