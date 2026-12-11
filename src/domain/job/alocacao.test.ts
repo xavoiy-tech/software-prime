@@ -788,6 +788,42 @@ describe('dividir (R1)', () => {
   })
 })
 
+describe('dividir uma correção (T-76 R6)', () => {
+  /** TRD feita, REV concluída "com erros" e a rodada: correção (0 palavras) e 2ª revisão (0 palavras). */
+  const comCorrecao = (palavras: number | null = 0) =>
+    job([
+      etapa('trd', 'TRD', 1, { partes: [parte('trd-p1', { concluida: true, palavras: 100 })] }),
+      etapa('rev', 'REV', 2, { partes: [parte('rev-p1', { concluida: true })] }),
+      etapa('trd2', 'TRD', 3, { correcao: true, correcaoDeId: 'rev', partes: [parte('trd2-p1', { palavras })] }),
+      etapa('rev2', 'REV', 4, { rodada: 2, correcaoDeId: 'rev', partes: [parte('rev2-p1', { palavras })] }),
+    ])
+
+  it('pelo botão: as partes ficam com 0 palavras, não com as dos documentos', () => {
+    const e = dividirEtapa(estadoInicial(comCorrecao()), 'trd2')
+    expect(partesDa(e, 'trd2').map((p) => p.palavras)).toEqual([0, 0, 0])
+    expect(linha(e, 'trd2').textoDaDivisao).toContain('0 palavras no total')
+  })
+
+  it('trocando o executor (divide sozinho): também 0 em cada parte, na correção e na 2ª revisão', () => {
+    for (const id of ['trd2', 'rev2']) {
+      const e = definirExecutor(estadoInicial(comCorrecao()), `${id}-p1`, 'ana', { dividir: true })
+      expect(partesDa(e, id).map((p) => p.palavras)).toEqual([0, 0, 0])
+    }
+  })
+
+  it('desfazer a divisão mantém 0', () => {
+    const e = desfazerDivisaoDaEtapa(dividirEtapa(estadoInicial(comCorrecao()), 'trd2'), 'trd2')
+    expect(partesDa(e, 'trd2').map((p) => p.palavras)).toEqual([0])
+  })
+
+  it('etapa normal e correção com palavras em branco continuam trazendo as dos documentos', () => {
+    const normal = dividirEtapa(estadoInicial(cadeia()), 'trd')
+    expect(partesDa(normal, 'trd').map((p) => p.palavras)).toEqual([100, 200, 300])
+    const emBranco = dividirEtapa(estadoInicial(comCorrecao(null)), 'trd2')
+    expect(partesDa(emBranco, 'trd2').map((p) => p.palavras)).toEqual([100, 200, 300])
+  })
+})
+
 describe('divisão automática ao escolher o executor (R2)', () => {
   it('escolher alguém divide um por arquivo com essa pessoa', () => {
     const e = definirExecutor(estadoInicial(cadeia()), 'trd-p1', 'ana', { dividir: true })

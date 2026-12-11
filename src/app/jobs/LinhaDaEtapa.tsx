@@ -3,8 +3,18 @@ import { Botao, CaixaMarcar, EtiquetaEtapa } from '@/app/ui'
 import { type ListaExecutores, rotuloExecutor } from '@/domain/executores'
 import type { LinhaDaAlocacao, LinhaDaParte } from '@/domain/job/alocacao'
 import type { CaixaDeConclusao } from '@/domain/job/conclusao'
+import {
+  BOTAO_DESFAZER_CORRECAO,
+  BOTAO_PEDIR_CORRECAO,
+  type BotoesDeCorrecao,
+  CONFIRMAR_DESFAZER_CORRECAO,
+  CONFIRMAR_PEDIR_CORRECAO,
+  DICA_DESFAZER_CORRECAO,
+  DICA_PEDIR_CORRECAO,
+} from '@/domain/job/correcao'
 import type { CustoNaTela, OrigemDaGravacao } from '@/domain/job/custosDoJob'
 import type { CampoDePalavra, PalavrasDigitadas } from '@/domain/job/meusServicos'
+import { BotaoDeCorrecao } from './BotaoDeCorrecao'
 import { CampoDoCusto } from './CampoDoCusto'
 import { PalavrasDaConclusao } from './PalavrasDaConclusao'
 
@@ -41,6 +51,17 @@ export interface ConclusaoDaLinha {
   aoDigitar: (chave: string, texto: string) => void
 }
 
+/** Correções (T-76): os botões "Pedir correção ao tradutor" e "Desfazer correção" desta etapa, que gravam na hora. */
+export interface CorrecaoDaLinha {
+  botoes: BotoesDeCorrecao
+  /** Gravando, ou com alteração não salva na janela. */
+  desligado: boolean
+  /** Por que está desligado (vira a dica do botão). */
+  motivoDesligado: string | null
+  aoPedir: () => void
+  aoDesfazer: () => void
+}
+
 /** Custo do fornecedor de cada parte concluída (T-85 C): só coordenação e financeiro recebem. */
 export interface CustosDaLinha {
   /** Por id da parte. */
@@ -63,6 +84,7 @@ interface Props extends AcoesDaLinha {
   editavel: boolean
   conclusao: ConclusaoDaLinha
   custos?: CustosDaLinha
+  correcao?: CorrecaoDaLinha
   /** Painel "Parciais", quando aberto nesta etapa. */
   painel: ReactNode
 }
@@ -89,6 +111,7 @@ export function LinhaDaEtapa({
   editavel,
   conclusao,
   custos,
+  correcao,
   painel,
   ...acoes
 }: Props) {
@@ -102,7 +125,8 @@ export function LinhaDaEtapa({
   ].filter(Boolean)
   const mostraOrdem = editavel && (linha.podeSubir || linha.podeDescer)
   const caixas = linha.mostraRevisorFinaliza || linha.mostraRevisaoParalela
-  const botoes = editavel && (linha.podeDividir || linha.podeParciais || linha.podeDesfazer)
+  const botoesDeCorrecao = correcao ? correcao.botoes.pedir || correcao.botoes.desfazer : false
+  const botoes = editavel && (linha.podeDividir || linha.podeParciais || linha.podeDesfazer || botoesDeCorrecao)
 
   const cabeca = (
     <span className="aloc-etapa">
@@ -270,6 +294,26 @@ export function LinhaDaEtapa({
             <Botao tamanho="linha" onClick={() => acoes.aoDesfazer(linha.id)}>
               Desfazer divisão
             </Botao>
+          )}
+          {editavel && correcao?.botoes.pedir && (
+            <BotaoDeCorrecao
+              rotulo={BOTAO_PEDIR_CORRECAO}
+              rotuloDeConfirmar={CONFIRMAR_PEDIR_CORRECAO}
+              dica={DICA_PEDIR_CORRECAO}
+              desligado={correcao.desligado}
+              motivoDesligado={correcao.motivoDesligado}
+              aoConfirmar={correcao.aoPedir}
+            />
+          )}
+          {editavel && correcao?.botoes.desfazer && (
+            <BotaoDeCorrecao
+              rotulo={BOTAO_DESFAZER_CORRECAO}
+              rotuloDeConfirmar={CONFIRMAR_DESFAZER_CORRECAO}
+              dica={DICA_DESFAZER_CORRECAO}
+              desligado={correcao.desligado}
+              motivoDesligado={correcao.motivoDesligado}
+              aoConfirmar={correcao.aoDesfazer}
+            />
           )}
           {linha.mostraRevisorFinaliza && (
             <CaixaMarcar

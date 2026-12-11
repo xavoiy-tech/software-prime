@@ -141,6 +141,10 @@ const coordenacaoEmJobAberto = (c: ContextoDaCorrecao): boolean =>
 const rodadaPedidaPor = <T extends EtapaDaCorrecao>(etapas: readonly T[], pedinteId: string): T[] =>
   porOrdem(etapas.filter((e) => !e.removida && e.correcaoDeId === pedinteId))
 
+/** A rodada pedida por `pedinteId` já gerou outra, ainda viva (pedido feito numa etapa dela). */
+const haRodadaMaisNova = <T extends EtapaDaCorrecao>(etapas: readonly T[], pedinteId: string): boolean =>
+  rodadaPedidaPor(etapas, pedinteId).some((e) => rodadaPedidaPor(etapas, e.id).length > 0)
+
 /** R5: a tradução de correção, ou a editoração de rodada 2 ou maior. */
 function abreRodada(e: EtapaDaCorrecao): boolean {
   if (e.etapaCod === ETAPA_TRADUCAO) return e.correcao
@@ -262,6 +266,8 @@ export function podeDesfazerCorrecao(
   if (!coordenacaoEmJobAberto(contexto)) return false
   const etapa = etapas.find((e) => e.id === etapaId)
   if (!etapa || etapa.removida || !etapa.correcaoDeId || !abreRodada(etapa)) return false
+  // Com uma rodada mais nova viva o banco recusa ("desfaça primeiro a mais nova"): o botão fica só nela.
+  if (haRodadaMaisNova(etapas, etapa.correcaoDeId)) return false
   return !etapaConcluida(etapa) && !etapaDividida(etapa)
 }
 
@@ -271,7 +277,7 @@ export function planoDeDesfazer(etapas: readonly EtapaDaCorrecao[], etapaId: str
   if (!etapa || etapa.removida) return erro(MSG_ETAPA_NAO_ENCONTRADA)
   if (!etapa.correcaoDeId || !abreRodada(etapa)) return erro(MSG_NAO_E_CORRECAO)
   const rodada = rodadaPedidaPor(etapas, etapa.correcaoDeId)
-  if (rodada.some((e) => rodadaPedidaPor(etapas, e.id).length > 0)) return erro(MSG_HA_CORRECAO_MAIS_NOVA)
+  if (haRodadaMaisNova(etapas, etapa.correcaoDeId)) return erro(MSG_HA_CORRECAO_MAIS_NOVA)
   if (rodada.some((e) => e.partes.some((p) => p.concluida))) return erro(MSG_CORRECAO_COM_CONCLUSAO)
   if (etapaDividida(etapa)) return erro(MSG_ETAPA_DIVIDIDA)
   const pedinte = etapas.find((e) => e.id === etapa.correcaoDeId)
@@ -285,4 +291,34 @@ export function planoDeDesfazer(etapas: readonly EtapaDaCorrecao[], etapaId: str
       revisorFinaliza: pedinte.revisorFinaliza || rodada.some((e) => e.revisorFinaliza),
     },
   })
+}
+
+// ---------------------------------------------------------------------------
+// Os botões da janela do job
+
+export interface BotoesDeCorrecao {
+  /** "Pedir correção ao tradutor" (na revisão). */
+  pedir: boolean
+  /** "Desfazer correção" (na tradução de correção ou na editoração de rodada 2 ou maior). */
+  desfazer: boolean
+}
+
+/**
+ * Os botões de cada etapa da janela, calculados sobre o que está GRAVADO (não sobre o que a pessoa está digitando):
+ * as funções do banco leem o gravado. Só as etapas com algum botão entram no mapa.
+ */
+export function botoesDeCorrecao(
+  etapas: readonly EtapaDaCorrecao[],
+  pessoas: readonly Pick<PessoaEquipe, 'id' | 'tipo'>[],
+  contexto: ContextoDaCorrecao,
+): ReadonlyMap<string, BotoesDeCorrecao> {
+  const botoes = new Map<string, BotoesDeCorrecao>()
+  for (const e of etapas) {
+    const b = {
+      pedir: podePedirCorrecaoAoTradutor(etapas, e.id, pessoas, contexto),
+      desfazer: podeDesfazerCorrecao(etapas, e.id, contexto),
+    }
+    if (b.pedir || b.desfazer) botoes.set(e.id, b)
+  }
+  return botoes
 }

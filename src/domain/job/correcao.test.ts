@@ -3,6 +3,7 @@ import { etapasAtuais, statusDoJob } from '../andamento'
 import type { EtapaDaFila, LinhaDaFila, ParteDaFila } from '../fila'
 import {
   BOTAO_DEVOLVER_PARA_EDT,
+  botoesDeCorrecao,
   CONFIRMAR_DEVOLVER_PARA_EDT,
   type ContextoDaCorrecao,
   DICA_DEVOLVER_PARA_EDT,
@@ -528,5 +529,40 @@ describe('desfazer correção (R5)', () => {
     )
     expect(planoDeDesfazer(duas, 'trd2')).toEqual({ ok: false, erro: MSG_HA_CORRECAO_MAIS_NOVA })
     expect(valor(planoDeDesfazer(duas, 'trd3')).removidas).toEqual(['trd3', 'rev3'])
+  })
+
+  it('com uma rodada mais nova viva, o botão fica só nela', () => {
+    const duas = pedir(comCorrecao(), 'rev2', ['trd3', 'rev3'])
+    expect(pode(duas, 'trd2')).toBe(false)
+    expect(pode(duas, 'trd3')).toBe(true)
+    // Mesma condição da recusa do plano: o botão só some quando o clique seria recusado por isso.
+    expect(planoDeDesfazer(duas, 'trd2').ok).toBe(false)
+  })
+})
+
+describe('botões da janela do job', () => {
+  const botoes = (etapas: EtapaDaFila[], contexto: Partial<ContextoDaCorrecao> = {}) =>
+    botoesDeCorrecao(etapas, PESSOAS, { ...COORDENACAO, ...contexto })
+
+  it('só a revisão tem "Pedir"; só as etapas de correção têm "Desfazer"', () => {
+    expect([...botoes(jobSimples())]).toEqual([['rev', { pedir: true, desfazer: false }]])
+    const comCorrecao = pedir(jobSimples(), 'rev', ['trd2', 'rev2'])
+    // A 2ª revisão também pode pedir de novo; a original (concluída com erros) não.
+    expect([...botoes(comCorrecao)]).toEqual([
+      ['trd2', { pedir: false, desfazer: true }],
+      ['rev2', { pedir: true, desfazer: false }],
+    ])
+  })
+
+  it('sem botão para tradutor da equipe, outro perfil ou job fechado', () => {
+    expect(botoes(jobSimples({}, { executor: REVISORA })).size).toBe(0)
+    expect(botoes(jobSimples(), { perfil: 'comercial' }).size).toBe(0)
+    expect(botoes(jobSimples(), { jobLiberado: true }).size).toBe(0)
+    expect(botoes(jobSimples(), { emStandBy: true }).size).toBe(0)
+  })
+
+  it('stand by: não pede, mas desfaz', () => {
+    const comCorrecao = pedir(jobSimples(), 'rev', ['trd2', 'rev2'])
+    expect([...botoes(comCorrecao, { emStandBy: true }).keys()]).toEqual(['trd2'])
   })
 })
