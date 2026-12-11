@@ -86,7 +86,11 @@ export interface ItemDoResumo
     | 'legendaTipo'
   > {
   destinos: readonly { idioma: string | null }[]
-  arquivos: readonly { nome: string; paginas: number | null; selecaoPaginas: string }[]
+  /**
+   * `chave`: identidade do nome só para numerar os arquivos ORG (executor: o nome dos arquivos de outros serviços não
+   * chega, mas a chave diz quais são o mesmo arquivo). Sem chave vale o nome.
+   */
+  arquivos: readonly { nome: string; paginas: number | null; selecaoPaginas: string; chave?: string | null }[]
 }
 
 export interface BlocoDoResumo {
@@ -134,18 +138,35 @@ function entregaDoItem(item: ItemDoResumo): string | null {
 
 const positivo = (n: number | null): number | null => (n !== null && n > 0 ? n : null)
 
-/** `itens` = só os da opção aprovada, na ordem do orçamento. */
+/** Chave de cada arquivo com nome ou chave, na ordem dos itens, sem repetir (o repetido mantém o número). */
+function chavesDosArquivos(itens: readonly ItemDoResumo[]): string[] {
+  const chaves: string[] = []
+  for (const it of itens) {
+    for (const a of it.arquivos) {
+      const chave = a.chave || a.nome
+      if (chave && !chaves.includes(chave)) chaves.push(chave)
+    }
+  }
+  return chaves
+}
+
+/**
+ * `itens` = só os da opção aprovada, na ordem do orçamento. `itensParaNumerar`: os itens do job inteiro, quando
+ * `itens` é só um recorte (o executor vê só os serviços dele, T-124) e a numeração ORG precisa ser a do job todo.
+ */
 export function blocosDoResumo(
   itens: readonly ItemDoResumo[],
   numeroDoJob: number,
   catalogo: CatalogoIdiomas,
+  itensParaNumerar: readonly ItemDoResumo[] = itens,
 ): BlocoDoResumo[] {
   // Numeração ORG única sobre todos os itens: o arquivo repetido mantém o número (a mesma da janela "Job criado").
-  const todos = nomesDosArquivos({ comOpcoes: false, itens }, null)
+  const todos = chavesDosArquivos(itensParaNumerar)
   return itens.map((item, n) => {
     // O rótulo só lê o idioma de cada destino.
     const rotulo = rotuloDoServico(item as unknown as Parameters<typeof rotuloDoServico>[0])
     const nomes = nomesDosArquivos({ comOpcoes: false, itens: [item] }, null)
+    const chaveDoNome = new Map(item.arquivos.map((a) => [a.nome, a.chave || a.nome] as const))
     const palavras = positivo(item.palavras)
     return {
       id: item.id,
@@ -157,7 +178,7 @@ export function blocosDoResumo(
       laudas: palavras === null ? null : laudas(palavras),
       formatacao: formatacaoDoItem(item),
       entrega: entregaDoItem(item),
-      nomesOrg: nomes.map((nome) => nomeOrg(numeroDoJob, todos.indexOf(nome), nome)),
+      nomesOrg: nomes.map((nome) => nomeOrg(numeroDoJob, todos.indexOf(chaveDoNome.get(nome) ?? nome), nome)),
     }
   })
 }

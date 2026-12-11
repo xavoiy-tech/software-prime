@@ -9,6 +9,7 @@ import {
   mensagemModeloRecusado,
   TIPO_DOCX,
 } from '@/domain/modelosWord'
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from './supabase'
 import { conferirModelo } from './word/conferirModelo'
@@ -39,6 +40,7 @@ export class ArquivoRecusado extends Error {
 export function mensagemDeErroDoEnvio(erro: unknown): string {
   if (erro instanceof ArquivoRecusado) return erro.message
   if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
   const e = erro as { code?: string; message?: string; statusCode?: string } | null
   if (e?.code === '42501' || e?.statusCode === '403' || /row-level security/i.test(e?.message ?? ''))
     return 'Só a coordenação pode enviar modelos e assinaturas.'

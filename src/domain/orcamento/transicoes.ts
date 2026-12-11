@@ -11,6 +11,7 @@
 
 import { type Centavos, lerDecimalBR, ValorInvalido } from '../dinheiro'
 import type { Perfil } from '../equipe'
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '../tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '../verComo'
 import type { MotivoArquivamento } from './gravacao'
 import type { StatusCalculado } from './status'
@@ -178,6 +179,7 @@ export function nomeDaPasta(p: {
  */
 export function mensagemDeErroFuncaoOrcamento(erro: unknown): string {
   if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
   const e = erro as { code?: string; message?: string } | null
   const mensagem = e?.message ?? ''
   if (e?.code === '42501') {
@@ -218,6 +220,20 @@ export function acoesDoOrcamento(status: StatusCalculado, perfil: Perfil | null)
   if (podeReabrir(status)) todas.push('reabrir')
   if (podeDescartar(status)) todas.push('descartar')
   return todas.filter((a) => perfilPode(FUNCAO_DA_ACAO[a], perfil))
+}
+
+/**
+ * Confirmação antes de uma ação de um clique que muda a situação do orçamento (T-150, C-02): diz o que acontece.
+ * Só o "Enviado" usa este texto; "Arquivar" já pede o motivo e "Descartar" tem a confirmação própria. Nulo = sem
+ * confirmação. Não há "voltar" de "Aguardando aprovação" para "Pronto para envio" (ver Perguntas abertas da T-150): o texto não promete desfazer.
+ */
+export function confirmacaoDaAcao(acao: AcaoDoOrcamento): { pergunta: string; botao: string } | null {
+  if (acao !== 'enviado') return null
+  return {
+    pergunta:
+      'Marcar como enviado ao cliente hoje? O orçamento sai de "Pronto para envio", passa para "Aguardando aprovação" e começa a contar os dias sem resposta. O sistema não envia nada ao cliente: só registra o envio. Depois de confirmar, não dá para voltar para "Pronto para envio"; se foi engano, só dá para arquivar, escolhendo um dos motivos disponíveis.',
+    botao: 'Confirmar: marcar como enviado',
+  }
 }
 
 /** Quanto tempo o botão "Descartar" fica pedindo confirmação antes de desarmar sozinho. */

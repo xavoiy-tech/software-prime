@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { EtiquetaEtapa, Janela, Prazo } from '@/app/ui'
+import { Janela, Prazo } from '@/app/ui'
 import type { ResumoDoExecutor as Resumo } from '@/domain/job/meusServicos'
 import type { BlocoDoResumo } from '@/domain/job/resumo'
 
-// Resumo do job para o executor (T-79 R13): só leitura e sem nenhum valor em dinheiro. Sem campos: clique fora
+// Resumo do job para o executor (T-79 R13, T-124): só leitura, sem valor em dinheiro, sem prazo para o cliente,
+// sem pedido de compra e sem a sigla das etapas do job; só os serviços e os arquivos dele. Sem campos: clique fora
 // fecha.
 
 interface Props {
@@ -23,16 +24,7 @@ export function ResumoDoExecutor({ resumo, hoje, aoFechar }: Props) {
   }
 
   return (
-    <Janela
-      aberta
-      aoFechar={aoFechar}
-      titulo={
-        <span className="orc-titulo">
-          {resumo.titulo}
-          <EtiquetaEtapa sigla={resumo.situacao.sigla} title={resumo.situacao.dica || undefined} />
-        </span>
-      }
-    >
+    <Janela aberta aoFechar={aoFechar} titulo={<span className="orc-titulo">{resumo.titulo}</span>}>
       <div className="ficha-campos">
         <div className="grade-form">
           {resumo.cliente && <Campo rotulo="Cliente">{resumo.cliente}</Campo>}
@@ -49,9 +41,7 @@ export function ResumoDoExecutor({ resumo, hoje, aoFechar }: Props) {
               />
             </Campo>
           )}
-          {resumo.prazoCliente && <Campo rotulo="Prazo para o cliente">{resumo.prazoCliente}</Campo>}
           {resumo.emStandBy && <Campo rotulo="Stand by">{resumo.motivoStandBy || 'sim'}</Campo>}
-          {resumo.pedidoCompra && <Campo rotulo="Pedido de compra">{resumo.pedidoCompra}</Campo>}
         </div>
 
         {resumo.aguardandoDocumentoFinal && (

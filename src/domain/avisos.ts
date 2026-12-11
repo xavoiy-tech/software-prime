@@ -6,6 +6,7 @@
 // Valor em dinheiro: só o tipo "aprovado" tem, e só chega a quem não é executor. Por segurança a frase também
 // ignora o valor quando `ocultarValor` é verdadeiro (executor).
 
+import type { Perfil } from './equipe'
 import { formatarDinheiro, type Moeda } from './formato'
 
 export type TipoAviso =
@@ -52,6 +53,11 @@ export interface FraseAviso {
 
 /** Limite de avisos mostrados na lista (docs/14 §7: "a lista mostra só os 80 mais recentes"). */
 export const LIMITE_AVISOS = 80
+
+/** "Abrir job" no aviso: o executor nunca abre o job inteiro (T-124 R3); só vê o que há em "Meus serviços". */
+export function podeAbrirJobDoAviso(perfil: Perfil | null | undefined): boolean {
+  return perfil !== 'executor'
+}
 
 /** Quantos avisos ainda não foram lidos. */
 export function contarNaoLidos(avisos: readonly { lidoEm: string | null }[]): number {

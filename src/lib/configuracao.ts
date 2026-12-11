@@ -8,6 +8,7 @@ import {
   type TipoChavePixConsultor,
 } from '@/domain/configuracao'
 import { type Centavos, deNumericBanco, type Moeda, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from './supabase'
 
@@ -125,6 +126,7 @@ const paraColuna = (escala2: number | null): number | null =>
 /** Mensagem para a tela. Erro de regra do banco já vem em português; o resto é genérico. */
 export function mensagemDeErroConfiguracao(erro: unknown): string {
   if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
   const e = erro as { code?: string; message?: string } | null
   if (e?.code === 'P0001' && e.message) return e.message
   if (e?.code === '42501') return 'Só a coordenação pode alterar as configurações.'

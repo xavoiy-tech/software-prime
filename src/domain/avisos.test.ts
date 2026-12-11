@@ -8,8 +8,18 @@ import {
   marcarComoLidos,
   mesclarAviso,
   ordenarAvisos,
+  podeAbrirJobDoAviso,
   rotuloContador,
 } from './avisos'
+
+describe('"Abrir job" no aviso (T-124 R3)', () => {
+  it('o executor nunca abre o job inteiro; os outros perfis abrem', () => {
+    expect(podeAbrirJobDoAviso('executor')).toBe(false)
+    for (const perfil of ['coordenacao', 'comercial', 'financeiro'] as const) {
+      expect(podeAbrirJobDoAviso(perfil)).toBe(true)
+    }
+  })
+})
 
 function aviso(p: Partial<AvisoLista> = {}): AvisoLista {
   return {

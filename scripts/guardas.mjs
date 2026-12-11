@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { problemasDeLeituraDeEtapas } from './guarda-etapas.mjs'
 import { gestaoAlteradoPelaBranch } from './guarda-gestao.mjs'
 import { checar as checarPainel } from './tarefa.mjs'
 
@@ -170,6 +171,12 @@ for (const f of arquivos.filter((f) => /^src\/.+\.(ts|tsx|css)$/.test(f) && !/\.
       p(`cor hex em ${f}:${i + 1} (use os tokens de src/styles.css ou a constante de src/domain/cores.ts)`)
   })
 }
+
+// 6b. Comercial e financeiro não leem etapas nem executores (T-125): a leitura completa é só da coordenação
+for (const msg of problemasDeLeituraDeEtapas(
+  Object.fromEntries(arquivos.filter((f) => /^src\/.+\.(ts|tsx)$/.test(f)).map((f) => [f, ler(f)])),
+))
+  p(msg)
 
 // 7. Painel de tarefas consistente
 for (const e of checarPainel()) p(`painel: ${e}`)

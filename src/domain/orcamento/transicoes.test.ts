@@ -5,6 +5,7 @@ import { acoesDaLista } from './status'
 import {
   acoesDoOrcamento,
   chaveDeNome,
+  confirmacaoDaAcao,
   descarteArmadoVale,
   deveOferecerSalvarPadrao,
   FUNCOES_DO_ORCAMENTO,
@@ -228,5 +229,24 @@ describe('descarteArmadoVale', () => {
     expect(descarteArmadoVale(null, 1000)).toBe(false)
     expect(descarteArmadoVale(1000, 1000 + TEMPO_DO_DESCARTE_ARMADO_MS - 1)).toBe(true)
     expect(descarteArmadoVale(1000, 1000 + TEMPO_DO_DESCARTE_ARMADO_MS)).toBe(false)
+  })
+})
+
+describe('confirmacaoDaAcao (T-150, C-02)', () => {
+  it('o Enviado pede confirmação e diz o que acontece', () => {
+    const c = confirmacaoDaAcao('enviado')
+    expect(c?.pergunta).toContain('Aguardando aprovação')
+    expect(c?.pergunta).toContain('dias sem resposta')
+    // Não promete desfazer: não existe voltar para "Pronto para envio", e arquivar exige um motivo.
+    expect(c?.pergunta).toContain('não dá para voltar para "Pronto para envio"')
+    expect(c?.pergunta).toContain('só dá para arquivar')
+    expect(c?.pergunta).not.toContain('Para desfazer')
+    expect(c?.botao).toBe('Confirmar: marcar como enviado')
+  })
+
+  it('as outras ações têm a sua própria forma de confirmar (motivo, descarte armado) ou não pedem', () => {
+    expect(confirmacaoDaAcao('arquivar')).toBeNull()
+    expect(confirmacaoDaAcao('reabrir')).toBeNull()
+    expect(confirmacaoDaAcao('descartar')).toBeNull()
   })
 })

@@ -5,7 +5,11 @@ import { type JobParaPainel, type LinhaDeProximoPrazo, proximosPrazos } from '@/
 
 export interface DetalheDoJob {
   servico: string
-  lista: JobDaLista
+  numero: number
+  clienteNome: string
+  prazoTipo: 'fatal' | 'ideal' | null
+  /** A lista completa, com etapas e executores: só na coordenação (T-125); nula para comercial e financeiro. */
+  lista: JobDaLista | null
 }
 
 const TITULO_DO_ESTADO = { concluida: 'Concluída', atual: 'Etapa atual', aguardando: 'Aguardando' } as const
@@ -39,9 +43,9 @@ export function ProximosPrazos({ jobs, detalhes, pessoas, comEtapas, hoje, aoAbr
         if (!d) return null
         return (
           <>
-            <b>{d.lista.numero}</b> · {d.lista.clienteNome}
+            <b>{d.numero}</b> · {d.clienteNome}
             <span className="nota-celula linha-celula">{d.servico}</span>
-            {comEtapas && (
+            {comEtapas && d.lista && (
               <span className="processos">
                 {d.lista.linhas
                   .flatMap((l) => l.etapas)
@@ -65,7 +69,7 @@ export function ProximosPrazos({ jobs, detalhes, pessoas, comEtapas, hoje, aoAbr
           return (
             <>
               <EtiquetaDoStatus codigo={status.codigo} tipo={status.tipo} />
-              {d && <span className="nota-celula linha-celula">{quemEsta(d.lista)}</span>}
+              {d?.lista && <span className="nota-celula linha-celula">{quemEsta(d.lista)}</span>}
             </>
           )
         }
@@ -78,12 +82,7 @@ export function ProximosPrazos({ jobs, detalhes, pessoas, comEtapas, hoje, aoAbr
       id: 'prazo',
       titulo: 'Prazo',
       celula: ({ job }) => (
-        <Prazo
-          data={job.prazo}
-          hora={job.prazoHora}
-          tipo={detalhes.get(job.id)?.lista.prazoTipo ?? undefined}
-          hoje={hoje}
-        />
+        <Prazo data={job.prazo} hora={job.prazoHora} tipo={detalhes.get(job.id)?.prazoTipo ?? undefined} hoje={hoje} />
       ),
     },
   ]

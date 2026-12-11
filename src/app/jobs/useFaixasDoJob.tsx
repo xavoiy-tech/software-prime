@@ -7,20 +7,28 @@ import { dataDeInstante } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
 import { formatarDataCurta } from '@/domain/formato'
 import { type DadosDoJobCriado, dadosDoJobCriado, podeUsarAJanelaJobCriado } from '@/domain/job/jobCriado'
-import { acoesDaLiberacao, type JobParaLiberacao } from '@/domain/job/liberacao'
+import {
+  acoesDaLiberacao,
+  acoesDaLiberacaoNoResumo,
+  type JobParaLiberacao,
+  type JobResumidoParaLiberar,
+} from '@/domain/job/liberacao'
 import { faltaConferirJobCriado, mostraFaixaDoDocumentoFinal, podeConfirmarDocumentoFinal } from '@/domain/job/resumo'
 import { type JobCriado, marcarDocumentoFinalRecebido } from '@/lib/aprovacao'
 import { useAuth } from '@/lib/auth'
 import { useCalendario } from '@/lib/feriados'
-import type { JobDoResumo } from '@/lib/jobs'
+import type { JobDoResumoSimples } from '@/lib/jobs'
 import { useLiberacao } from './useLiberacao'
 
 interface Props {
-  job: JobDoResumo
+  job: JobDoResumoSimples
   perfil: Perfil | null
   clienteNome: string
-  /** Do job como está agora (`liberacaoDoJob`): decide os botões da liberação. */
-  liberacao: JobParaLiberacao
+  /**
+   * Do job como está agora: decide os botões da liberação. A janela do job (coordenação, com etapas) passa
+   * `JobParaLiberacao`; o resumo, que não lê etapas, passa `JobResumidoParaLiberar` (só os botões de liberar e reabrir).
+   */
+  liberacao: JobParaLiberacao | JobResumidoParaLiberar
   /** A aprovação foi desfeita pela janela "Job criado": não há mais job, a janela de quem chamou fecha. */
   aoDesfazer: () => void
 }
@@ -105,7 +113,11 @@ export function useFaixasDoJob({ job, perfil, clienteNome, liberacao, aoDesfazer
     })
   }
 
-  const acoes = acoesDaLiberacao({ perfil, pessoaId: pessoa?.id ?? null, job: liberacao })
+  const pessoaId = pessoa?.id ?? null
+  const acoes =
+    'temEtapasVivas' in liberacao
+      ? acoesDaLiberacao({ perfil, pessoaId, job: liberacao })
+      : acoesDaLiberacaoNoResumo({ perfil, pessoaId, job: liberacao })
   const prontoEm = job.job.pronto_em
   const liberadoEm = job.job.liberado_em
   const standByDesde = job.periodosDeStandBy.find((p) => p.fim === null)?.inicio ?? null

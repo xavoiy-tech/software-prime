@@ -425,6 +425,39 @@ textarea[aria-invalid="true"] {
 .aviso.on {
   opacity: 1;
 }
+/* Falha: fica até a pessoa fechar (T-147); acima do aviso rápido e do aviso do Esc */
+.aviso-erro {
+  position: fixed;
+  bottom: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg);
+  color: var(--late);
+  border: 2px solid var(--late);
+  padding: 10px 14px 10px 18px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.3);
+  z-index: 11;
+  max-width: min(640px, 90vw);
+}
+/* Dentro da ficha: aviso de sucesso acima do aviso do Esc; falha no fluxo da ficha, depois do conteúdo, grudada na
+   borda de baixo ao rolar, sem cobrir os botões "Salvar" e "Cancelar" */
+.aviso.na-janela {
+  bottom: 64px;
+}
+.janela .aviso-erro {
+  position: sticky;
+  bottom: 8px;
+  left: auto;
+  transform: none;
+  width: fit-content;
+  margin: 12px auto 0;
+}
 @media (prefers-reduced-motion: reduce) {
   .aviso {
     transition: none;
@@ -1695,6 +1728,26 @@ a.indicador:hover {
   margin: 14px 0 4px;
 }
 @media (max-width: 640px) {
+  /* Executor no celular (T-148): Iniciar, Pausar, Retomar, Concluir e a caixa de palavras com 44 px de toque, e
+     espaço entre eles para o dedo não pegar o vizinho. A fonte de 16 px na caixa evita o zoom do navegador. */
+  .tabela.servicos .btn.linha {
+    min-height: 44px;
+    padding: 8px 18px;
+    font-size: 14.5px;
+  }
+  .tabela.servicos .servicos-coordenacao {
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .tabela.servicos .servicos-situacao {
+    margin-bottom: 4px;
+  }
+  .tabela.servicos .servicos-palavras {
+    width: 8em;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 16px;
+  }
   .tabela.servicos.empilhar tr.servicos-grupo td {
     padding: 8px 0 0;
   }

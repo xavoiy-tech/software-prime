@@ -23,7 +23,7 @@ const ROTULO_SITUACAO: Record<SituacaoLogin, string> = {
  */
 export function Acessos() {
   const { pessoa: eu } = useAuth()
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   const pessoas = useAcessos()
   const acao = useAcaoLogin()
   const [aberto, setAberto] = useState<{ modo: ModoFormLogin; pessoa: PessoaAcesso } | null>(null)
@@ -37,7 +37,8 @@ export function Acessos() {
     setReativando(p.id)
     const falha = await acao({ acao: 'reativar', pessoa_id: p.id })
     setReativando(null)
-    avisar(falha ?? 'Acesso reativado')
+    if (falha) avisarErro(falha)
+    else avisar('Acesso reativado')
   }
 
   const colunas: Coluna<PessoaAcesso>[] = [

@@ -7,7 +7,7 @@
  *
  * - A situação vem de `situacaoSimplesDoJob`; nada é recalculado a partir de etapas.
  * - Os filtros são os de hoje menos "A alocar" (que depende de etapa e executor): "Em andamento" continua incluindo o
- *   job disponível para liberar e, agora também, o que a coordenação ainda não alocou.
+ *   job disponível para liberar e o que a coordenação ainda não alocou (como já é hoje).
  * - A ordem "Prazo da etapa atual" não existe aqui (depende de etapa interna; pergunta 4 da T-125, provisório).
  * - Uma linha por item do orçamento aprovado. Hoje, num job com etapas, o item que não tem etapa (interpretação ou
  *   apostilamento junto de traduções) fica fora da lista; sem etapas não há como saber, então ele aparece. É a única
@@ -16,6 +16,7 @@
  */
 
 import type { StatusParaConsultor } from '../andamento'
+import type { JobParaFila } from '../fila'
 import type { CatalogoIdiomas, ItemOrcamento } from '../orcamento/item'
 import { resumoDoOrcamento } from '../orcamento/resumo'
 import { disponivelNoResumo, type JobResumidoParaLiberar } from './liberacao'
@@ -112,6 +113,27 @@ export function liberacaoDoJobSimples(job: JobSemEtapas, p: DadosParaLiberar): J
       recebidoNoOrcamentoEm: p.documentoFinalNoOrcamentoEm,
     }),
     consultorDoOrcamentoId: p.consultorDoOrcamentoId,
+  }
+}
+
+/**
+ * O job sem nenhuma etapa, no formato da fila, só para o painel "Próximos prazos" de comercial e financeiro
+ * (`juntarJobsDoPainel`, `proximosPrazos`): sem etapas, `statusDoJob` + `statusParaConsultor` dão a mesma situação que
+ * `situacaoSimplesDoJob`. Nunca serve para a fila, a lista completa ou a janela do job: faltam as etapas (o teste
+ * confere a equivalência com a situação simples).
+ */
+export function jobSemEtapasParaFila(j: JobSemEtapas): JobParaFila {
+  return {
+    id: j.id,
+    prazo: j.prazo,
+    prazoHora: j.prazoHora,
+    liberado: j.liberado,
+    cancelado: j.cancelado,
+    emStandBy: j.emStandBy,
+    motivoStandBy: j.motivoStandBy ?? null,
+    prontoMarcado: j.prontoMarcado,
+    etapas: [],
+    itens: [],
   }
 }
 

@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { AVISO_ESC, cliqueForaFecha, criarControleEsc, ESC_CONFIRMA_MS } from '@/domain/janela'
 import { Botao } from './Botao'
+import { registrarJanelaAberta } from './janelasAbertas'
 
 export interface JanelaProps {
   aberta: boolean
@@ -42,6 +43,7 @@ export function Janela({ aberta, aoFechar, titulo, children, alterado: alteradoP
       esc.current.reiniciar()
       setAviso(false)
       d.showModal()
+      registrarJanelaAberta(d)
     } else if (!aberta && d.open) {
       d.close()
     }

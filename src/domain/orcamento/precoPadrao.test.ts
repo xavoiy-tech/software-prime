@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { item } from '@/testes/orcamento'
 import {
   agruparPares,
+  alteracoesDosPrecos,
   type ContextoDoPadrao,
   chaveDoPar,
   type PrecoPadrao,
@@ -241,5 +242,33 @@ describe('par novo', () => {
     expect(validarNovoPar({ servico: 'revisao', idiomaOrigem: '', idiomaDestino: '' }, tabela)).toBe(
       'Escolha o idioma.',
     )
+  })
+})
+
+describe('alteracoesDosPrecos (Salvar único das Configurações)', () => {
+  const com = (id: string, p: Partial<PrecoPadrao>) => ({ ...linha(p), id })
+  const pares = agruparPares([com('a', { tipoCliente: 'pj' }), com('b', { tipoCliente: 'pf', valor: 150000 })])
+  const texto = (m: Record<string, string>) => (l: { id: string }) => m[l.id] ?? ''
+
+  it('sem mudança: nada a gravar', () => {
+    const r = alteracoesDosPrecos(pares, texto({ a: '20,00', b: '15,00' }), () => true)
+    expect(r.alteradas).toEqual([])
+    expect(r.erros).toEqual({})
+  })
+
+  it('valor mudado e par desativado entram como alteradas', () => {
+    const r = alteracoesDosPrecos(pares, texto({ a: '21,00', b: '15,00' }), () => true)
+    expect(r.alteradas.map((l) => [l.id, l.valor])).toEqual([['a', 210000]])
+    const d = alteracoesDosPrecos(pares, texto({ a: '20,00', b: '15,00' }), () => false)
+    expect(d.alteradas.map((l) => [l.id, l.ativo])).toEqual([
+      ['a', false],
+      ['b', false],
+    ])
+  })
+
+  it('valor inválido ou vazio vira erro da linha', () => {
+    const r = alteracoesDosPrecos(pares, texto({ a: 'abc', b: '' }), () => true)
+    expect(Object.keys(r.erros).sort()).toEqual(['a', 'b'])
+    expect(r.erros.b).toBe('Informe o valor')
   })
 })

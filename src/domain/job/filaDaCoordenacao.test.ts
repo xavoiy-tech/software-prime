@@ -4,6 +4,7 @@ import {
   argumentosDaCoordenacao,
   botoesDaSituacao,
   confirmacaoDaConclusao,
+  confirmacaoDoProprioServico,
   DICA_SERVICO_INTEIRO,
   mensagemDaCoordenacao,
   type QuemOlha,
@@ -367,6 +368,28 @@ describe('confirmação antes de concluir o serviço de outra pessoa', () => {
     ])
   })
 
+  it('na própria lista, a confirmação diz o que acontece e que não se desfaz (T-148)', () => {
+    const r = comParte(iniciada)
+    const linha = linhaDe(r)
+    expect(confirmacaoDoProprioServico(r, 'ana', linha, {})).toEqual({
+      avisos: ['O serviço sai da sua lista. Hoje não dá para desfazer a conclusão.'],
+      contagens: [],
+      botao: `Concluir ${linha.sigla}`,
+    })
+  })
+
+  it('na própria lista, mostra a contagem que será gravada', () => {
+    const r = preparacao()
+    const c = confirmacaoDoProprioServico(r, 'ana', linhaDe(r), { 'p1:a1': '1250' })
+    expect(c?.contagens).toEqual(['Doc. 01: 1.250 palavras'])
+    expect(c?.avisos.at(-1)).toBe('A contagem informada será gravada como a contagem real.')
+  })
+
+  it('na própria lista, o serviço que saiu da lista não tem o que confirmar', () => {
+    const r = comParte(iniciada)
+    expect(confirmacaoDoProprioServico(r, 'ana', { ...linhaDe(r), chave: 'p9' }, {})).toBeNull()
+  })
+
   it('serviço que saiu da lista não tem o que confirmar', () => {
     const r = comParte(iniciada)
     expect(confirmacaoDaConclusao(r, 'ana', 'coord', { ...linhaDe(r), chave: 'p9' }, {})).toBeNull()
@@ -399,11 +422,11 @@ describe('"você" é quem está olhando (T-82 R5)', () => {
   const esperas = (quemOlhaId?: string) =>
     telaDaFila(r, 'ana', 'coordenacao', HOJE, CATALOGO, quemOlhaId).grupos.flatMap((g) => g.linhas.map((l) => l.espera))
 
-  it('a pessoa vista aparece pelo nome para a coordenação; quem olha vê "você" onde é ela', () => {
-    expect(esperas('coord')).toEqual(['Aguardando tradução (você)', 'Aguardando revisão (Ana Exemplo)'])
+  it('nenhum nome de outra pessoa (T-124 D3); quem olha vê "você" onde é ela', () => {
+    expect(esperas('coord')).toEqual(['Aguardando tradução (você)', 'Aguardando revisão'])
   })
 
   it('sem informar quem olha, vale a própria pessoa (Meus serviços)', () => {
-    expect(esperas()).toEqual(['Aguardando tradução (Coordenação Exemplo)', 'Aguardando revisão (você)'])
+    expect(esperas()).toEqual(['Aguardando tradução', 'Aguardando revisão (você)'])
   })
 })

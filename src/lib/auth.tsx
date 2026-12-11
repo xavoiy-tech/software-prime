@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { mensagemDeErroDoLogin } from '@/domain/tempoMaximo'
 import { podeUsarVerComo } from '@/domain/verComo'
 import { acompanharCadastro, type Cadastro } from './cadastro'
 import { supabase, usuarioParaEmail } from './supabase'
@@ -150,7 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: usuarioParaEmail(usuario),
       password: senha,
     })
-    return error ? 'Usuário ou senha incorretos.' : null
+    return error ? mensagemDeErroDoLogin(error) : null
   }
 
   async function sair() {

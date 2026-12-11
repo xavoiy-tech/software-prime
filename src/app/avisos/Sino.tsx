@@ -4,7 +4,7 @@ import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { useLiberacao } from '@/app/jobs/useLiberacao'
 import { Botao, Etiqueta, Janela } from '@/app/ui'
-import { contarNaoLidos, frasePorAviso, haQuantoTempo, rotuloContador } from '@/domain/avisos'
+import { contarNaoLidos, frasePorAviso, haQuantoTempo, podeAbrirJobDoAviso, rotuloContador } from '@/domain/avisos'
 import { podeLiberarNoResumo } from '@/domain/job/liberacao'
 import { avisoLevaAosServicos } from '@/domain/job/meusServicos'
 import type { PessoaLogada } from '@/lib/auth'
@@ -139,7 +139,7 @@ function ListaAvisos({
                     </>
                   )}
                 </div>
-                {job && a.jobId && !verComo && (
+                {job && a.jobId && !verComo && podeAbrirJobDoAviso(pessoa.perfil) && (
                   <>
                     <Botao tamanho="pequeno" onClick={() => aoAbrirJob(a.jobId ?? '')}>
                       Abrir job

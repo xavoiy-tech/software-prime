@@ -18,6 +18,7 @@ import {
 import { hoje } from '@/domain/diasUteis'
 import { type Centavos, deNumericBanco, type Moeda, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
 import type { BaseVencimento } from '@/domain/parcelas'
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { usePessoas } from './equipe'
 import { supabase } from './supabase'
@@ -197,6 +198,7 @@ export interface DadosCliente {
 export function mensagemDeErroCliente(erro: unknown): string {
   if (erro instanceof ErroVencimentoBaseNaoGravado) return erro.message
   if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
   const e = erro as { code?: string; message?: string } | null
   if ((e?.code === 'P0001' || e?.code === 'PT409') && e.message) return e.message
   if (e?.code === '42501') return 'Você não tem permissão para alterar clientes.'

@@ -171,10 +171,26 @@ export function confirmacaoDaConclusao(
   const x = localizarLinha(r, pessoaVistaId, linha.chave)
   if (!x) return null
   const nome = r.pessoas.find((p) => p.id === pessoaVistaId)?.nome ?? 'outra pessoa'
+
+  return {
+    avisos: [
+      `Este serviço é de ${nome}. Hoje não dá para desfazer a conclusão.`,
+      ...avisosDaContagem(x, linha, digitado),
+    ],
+    contagens: linha.campos.modo === 'linha' ? [contagemDoCampo(linha.campos.campo, digitado)] : [],
+    botao: `Confirmar: concluir por ${nome}`,
+  }
+}
+
+/** Avisos que valem para quem conclui, seja a dona do serviço ou a coordenação. */
+function avisosDaContagem(
+  x: NonNullable<ReturnType<typeof localizarLinha>>,
+  linha: LinhaDaTela,
+  digitado: PalavrasDigitadas,
+): string[] {
   const campos =
     linha.campos.modo === 'nenhum' ? [] : linha.campos.modo === 'linha' ? [linha.campos.campo] : linha.campos.campos
-
-  const avisos = [`Este serviço é de ${nome}. Hoje não dá para desfazer a conclusão.`]
+  const avisos: string[] = []
   if (proximasDepoisDeConcluir(x.job, x.linha.parteId).finConcluida) {
     avisos.push('A finalização também será concluída.')
   }
@@ -183,9 +199,28 @@ export function confirmacaoDaConclusao(
   } else if (campos.length > 0) {
     avisos.push('A contagem informada será gravada como a contagem real.')
   }
+  return avisos
+}
+
+/**
+ * Confirmação antes de a própria pessoa concluir o seu serviço (T-148, auditoria D-02): um toque errado em "Concluir",
+ * ou um Enter a mais na caixa de palavras, não grava na hora. Hoje não existe como desfazer a conclusão do executor,
+ * então o texto diz isso. Nulo = o serviço saiu da lista.
+ */
+export function confirmacaoDoProprioServico(
+  r: RespostaMinhasTarefas,
+  pessoaId: string,
+  linha: LinhaDaTela,
+  digitado: PalavrasDigitadas,
+): ConfirmacaoDaConclusao | null {
+  const x = localizarLinha(r, pessoaId, linha.chave)
+  if (!x) return null
   return {
-    avisos,
+    avisos: [
+      'O serviço sai da sua lista. Hoje não dá para desfazer a conclusão.',
+      ...avisosDaContagem(x, linha, digitado),
+    ],
     contagens: linha.campos.modo === 'linha' ? [contagemDoCampo(linha.campos.campo, digitado)] : [],
-    botao: `Confirmar: concluir por ${nome}`,
+    botao: `Concluir ${linha.sigla}`,
   }
 }

@@ -56,7 +56,7 @@ export function Clientes() {
   const pessoas = usePessoas()
   const fiz = useFollowUpHoje()
   const jobsFinanceiro = useJobsDoFinanceiro()
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   const [busca, setBusca] = useState('')
   const [visao, setVisao] = useState<Visao>('todos')
   const [ordenar, setOrdenar] = useState(false)
@@ -124,7 +124,7 @@ export function Clientes() {
       await fiz.mutateAsync(c.id)
       avisar('Follow-up registrado')
     } catch (erro) {
-      avisar(mensagemDeErroCliente(erro))
+      avisarErro(mensagemDeErroCliente(erro))
     }
   }
 

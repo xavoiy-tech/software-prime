@@ -7,6 +7,7 @@ import { deLinhas, paraValidar } from '@/domain/orcamento/gravacao'
 import { totalDaLinha, valoresDaLista, valoresParaStatus } from '@/domain/orcamento/lista'
 import { statusDoOrcamento } from '@/domain/orcamento/status'
 import type { JobDoAnoParaResumo, OrcamentoParaResumo } from '@/domain/resumoFinanceiro'
+import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { useClientes } from './clientes'
 import { useCatalogoDeIdiomas, useJobsDosOrcamentos, useParametrosDaLista } from './listaOrcamentos'
@@ -55,6 +56,7 @@ export function useMetaDoMes(mes: MesISO, habilitado = true) {
 /** Mensagem para a tela quando a meta não grava. */
 export function mensagemDeErroDaMeta(erro: unknown): string {
   if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
   const e = erro as { code?: string } | null
   if (e?.code === '42501') return 'Só a coordenação e o financeiro podem informar a meta.'
   return 'Não foi possível salvar a meta. Tente de novo.'
