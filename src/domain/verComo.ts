@@ -25,6 +25,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'anexar_pdf_nota',
   'aprovar_orcamento',
   'arquivar_orcamento',
+  'cancelar_job',
   'cancelar_pedido_prazo',
   'concluir_parte',
   'confirmar_job_criado',

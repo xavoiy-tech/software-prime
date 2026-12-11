@@ -56,7 +56,7 @@ export function EtiquetaEtapa({ sigla, title }: EtiquetaEtapaProps) {
 }
 
 export interface EtiquetaStatusProps extends Base {
-  status: StatusConsultor | StatusOrcamento
+  status: StatusConsultor | StatusOrcamento | 'Cancelado'
 }
 
 /** Status do consultor ou do orçamento, com as cores combinadas. */
@@ -65,7 +65,7 @@ export function EtiquetaStatus({ status, title }: EtiquetaStatusProps) {
     (CORES_STATUS_CONSULTOR as Record<string, ParDeCores>)[status] ??
     (CORES_STATUS_ORCAMENTO as Record<string, ParDeCores>)[status]
   return (
-    <Etiqueta cores={cores} title={title}>
+    <Etiqueta cores={cores} tom={status === 'Cancelado' ? 'mudo' : undefined} title={title}>
       {status}
     </Etiqueta>
   )
