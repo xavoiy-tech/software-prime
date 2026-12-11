@@ -2,13 +2,13 @@ import { useMemo } from 'react'
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { type LinhaDeCusto, linhasDeCusto } from '@/domain/financeiroDoJob'
 import { itensParaCusto } from '@/domain/job/custosDoJob'
-import { jobParaFila } from '@/domain/job/leitura'
 import { trabalhosDoJob } from '@/domain/job/trabalhosComCusto'
 import { nomeDoIdioma } from '@/domain/orcamento/item'
+import { filaParaCustos, usePartesParaCustos } from '@/lib/custosDosJobs'
 import { usePessoas } from '@/lib/equipe'
 import { useCalendario } from '@/lib/feriados'
 import { useCustosParaOFinanceiro } from '@/lib/financeiroDoJob'
-import { useJob, useTiposDeEtapa } from '@/lib/jobs'
+import { useJobResumido } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
 
 export type CustosDaJanela =
@@ -22,19 +22,17 @@ export type CustosDaJanela =
  * Só coordenação e financeiro: quem chama só monta este componente para esses perfis (a RLS também nega).
  */
 export function useCustosDoFinanceiro(jobId: string): CustosDaJanela {
-  const job = useJob(jobId, true)
-  const tipos = useTiposDeEtapa()
+  const job = useJobResumido(jobId, true)
+  // As partes dos externos vêm da função do banco (financeiro não lê as etapas direto, T-125).
+  const partes = usePartesParaCustos([jobId], !!job.data)
   const pessoas = usePessoas()
   const idiomas = useCatalogoDeIdiomas()
   const feriados = useCalendario()
 
   const fila = useMemo(() => {
-    if (!job.data || !tipos.data || !pessoas.data) return null
-    const tipoDoExecutor = new Map(
-      pessoas.data.map((p) => [p.id, p.tipo === 'EXT' ? ('EXT' as const) : ('INT' as const)]),
-    )
-    return jobParaFila({ ...job.data.leitura, tiposEtapa: tipos.data, tipoDoExecutor })
-  }, [job.data, tipos.data, pessoas.data])
+    if (!job.data || !partes.data) return null
+    return filaParaCustos(job.data, partes.data)
+  }, [job.data, partes.data])
   const itens = useMemo(() => (job.data ? itensParaCusto(job.data.orcamento.itens) : []), [job.data])
 
   const fornecedores = useMemo(() => {
@@ -64,13 +62,14 @@ export function useCustosDoFinanceiro(jobId: string): CustosDaJanela {
       externos,
       nomes,
       quandoPagar: lidos.data.quandoPagar,
-      prontoEm: job.data.leitura.job.pronto_em ? dataDeInstante(job.data.leitura.job.pronto_em) : null,
+      prontoEm: job.data.job.pronto_em ? dataDeInstante(job.data.job.pronto_em) : null,
       idioma: (codigo) => nomeDoIdioma(catalogo, codigo),
     })
     return linhasDeCusto(trabalhos, feriados.calendario)
   }, [fila, job.data, lidos.data, idiomas.data, feriados.calendario, pessoas.data, itens, nomes])
 
-  const falhou = [job, tipos, pessoas, idiomas, lidos].some((c) => c.isError && c.data === undefined) || !!feriados.erro
+  const falhou =
+    [job, partes, pessoas, idiomas, lidos].some((c) => c.isError && c.data === undefined) || !!feriados.erro
   if (falhou || job.data === null) return { estado: 'erro' }
   if (resultado === null) return { estado: 'carregando' }
   return { estado: 'ok', linhas: resultado, nomes }

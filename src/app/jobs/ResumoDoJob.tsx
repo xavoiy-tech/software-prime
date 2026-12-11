@@ -4,16 +4,14 @@ import { JanelaOrcamento } from '@/app/orcamentos/JanelaOrcamento'
 import { Etiqueta, EtiquetaStatus, Janela, Prazo } from '@/app/ui'
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
-import { jobParaFila } from '@/domain/job/leitura'
-import { type JobDaLista, jobDaLista } from '@/domain/job/lista'
+import { type JobDaListaSimples, jobDaListaSimples } from '@/domain/job/listaSimples'
 import { pedidoPendente, perfilMexeNosPrazos, prazoClienteVisivel } from '@/domain/job/prazos'
 import { type BlocoDoResumo, blocosDoResumo } from '@/domain/job/resumo'
 import { identificacaoPedido } from '@/domain/numeracao'
 import type { CatalogoIdiomas } from '@/domain/orcamento/item'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
-import { usePessoas } from '@/lib/equipe'
-import { type JobDoResumo, useJob, useTiposDeEtapa } from '@/lib/jobs'
+import { type JobDoResumoSimples, useJobResumido } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
 import { BlocoPrazos } from './BlocoPrazos'
 import { RegistroDePrazo } from './BlocoStandBy'
@@ -63,17 +61,16 @@ interface PropsLido extends Props {
 }
 
 function ResumoLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
-  const job = useJob(jobId)
-  const tipos = useTiposDeEtapa()
+  // O resumo lê o job sem etapas, para todo perfil (T-125): a situação sai das colunas do job e do stand by.
+  const job = useJobResumido(jobId)
   const clientes = useClientes()
-  const pessoas = usePessoas()
   const idiomas = useCatalogoDeIdiomas()
 
-  const consultas = [job, tipos, clientes, pessoas, idiomas]
+  const consultas = [job, clientes, idiomas]
   // Falha numa atualização não apaga o que já está na tela.
   const falhou = consultas.some((c) => c.isError && c.data === undefined)
 
-  if (falhou || !tipos.data || !clientes.data || !pessoas.data || !idiomas.data || !job.data) {
+  if (falhou || !clientes.data || !idiomas.data || !job.data) {
     return (
       <Janela aberta aoFechar={aoFechar} titulo="Job">
         {falhou ? (
@@ -89,13 +86,10 @@ function ResumoLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
 
   const j = job.data
   const clienteNome = clientes.data.find((c) => c.id === j.clienteId)?.nome ?? ''
-  const tipoDoExecutor = new Map(
-    pessoas.data.map((p) => [p.id, p.tipo === 'EXT' ? ('EXT' as const) : ('INT' as const)]),
-  )
-  // Mesma montagem da aba Jobs: o status e o stand by vêm das regras, não são recalculados aqui.
-  const situacao = jobDaLista(
+  // A mesma montagem da aba Jobs para comercial e financeiro: a situação vem das regras, não é recalculada aqui.
+  const situacao = jobDaListaSimples(
     {
-      job: jobParaFila({ ...j.leitura, tiposEtapa: tipos.data, tipoDoExecutor }),
+      job: j.semEtapas,
       numero: j.numero,
       clienteNome,
       itens: j.itensDoOrcamento,
@@ -127,8 +121,8 @@ function Conteudo({
   aoAbrirJob,
   aoCriado,
 }: {
-  job: JobDoResumo
-  situacao: JobDaLista
+  job: JobDoResumoSimples
+  situacao: JobDaListaSimples
   catalogo: CatalogoIdiomas
   aoFechar: () => void
   aoAbrirJob: (jobId: string) => void
@@ -156,7 +150,7 @@ function Conteudo({
   })
   const revisto = orc.marcos.valorRevisto
   const blocos = blocosDoResumo(orc.itens, job.numero, catalogo)
-  const status = situacao.statusSimples
+  const status = situacao.situacao
   const semCobranca = useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado })
 
   return (

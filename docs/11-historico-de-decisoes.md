@@ -76,6 +76,9 @@ O desenvolvedor decidiu que o sistema trabalha **só em reais**: nem US$, nem eu
 ## Decisão de 09/12/2026: preço padrão por idioma (T-123, T-35 3ª rodada)
 Cada cliente continua com os seus preços por serviço e direção. O que o cliente não tem vem de uma tabela padrão da Prime, por serviço, direção, par de idiomas e tipo de cliente (pessoa jurídica ou física), em reais, editável pela coordenação em Configurações. Sem faixas por idioma e sem moeda estrangeira na tabela. Italiano e alemão: o consultor define o valor; idioma raro: o tradutor externo avalia (cotação). Revisão: em geral metade da lauda da simples (provisório: metade da simples do idioma, ajustável). Mínimo de R$ 180,00 até 3 laudas só na juramentada em francês: parte 2, à espera da resposta sobre o que acontece acima de 3 laudas.
 
+## Decisão de 10/12/2026: lista de Jobs do comercial e do financeiro sem etapas (T-125, parte C)
+Comercial e financeiro passam a ver o job só pela situação (Em andamento, Disponível para liberar, Stand by, Liberado), lida sem etapas nem executores. Uma consequência na aba Jobs: **job sem nenhuma etapa com 2 ou mais itens** (por exemplo, interpretação junto de apostilamento) mostrava só 1 linha para eles; agora mostra **uma linha por item**, como manda `docs/05` ("job com vários itens: uma linha por item"), e a busca por esse serviço passa a achar o job. A coordenação segue como hoje. Contas a pagar e a janela "Financeiro do job" mostram as mesmas linhas, vencimentos e totais de antes (as partes dos fornecedores externos vêm de funções do banco, em lotes de 100 jobs).
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 

@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { statusDoJob, statusParaConsultor } from '../andamento'
 import type { EtapaDaFila, JobParaFila, ParteDaFila } from '../fila'
 import type { CatalogoIdiomas } from '../orcamento/item'
 import { novoItem } from '../orcamento/item'
-import { acoesDaLiberacao, podeLiberarNoResumo } from './liberacao'
+import { acoesDaLiberacao, acoesDaLiberacaoNoResumo, podeLiberarNoResumo } from './liberacao'
 import { type EntradaJobDaLista, jobDaLista, listarJobs } from './lista'
 import {
   type EntradaJobDaListaSimples,
   FILTROS_DE_JOBS_SIMPLES,
   jobDaListaSimples,
+  jobSemEtapasParaFila,
   listarJobsSimples,
   ORDENS_DE_JOBS_SIMPLES,
 } from './listaSimples'
@@ -281,6 +283,27 @@ describe('jobDaListaSimples contra jobDaLista', () => {
     expect(jobDaListaSimples(entradaSimples(c), catalogo, dia).linhas.map((l) => l.itemId)).toEqual(['i1', 'i2'])
   })
 
+  it('DIFERENÇA ESPERADA: job sem etapas com 2 itens mostra uma linha por item (hoje a lista completa mostra só 1)', () => {
+    // Interpretação junto de apostilamento, por exemplo. `jobDaLista` esconde o item sem etapa e, sem nenhuma etapa,
+    // fica com o primeiro; sem etapas não há como saber qual item tinha, e docs/05 manda uma linha por item.
+    const c: Caso = {
+      nome: 'sem etapas, 2 itens',
+      numero: 210,
+      cliente: 'Ni',
+      etapas: [],
+      job: {},
+      itens: [item('i1', 0, 'juramentada'), item('i2', 40, 'juramentada')],
+    }
+    const hoje = jobDaLista(entradaCompleta(c), catalogo, dia)
+    const novo = jobDaListaSimples(entradaSimples(c), catalogo, dia)
+    expect(hoje.linhas.map((l) => l.itemId)).toEqual(['i1'])
+    expect(novo.linhas.map((l) => [l.itemId, l.primeira])).toEqual([
+      ['i1', true],
+      ['i2', false],
+    ])
+    expect(novo.situacao).toEqual(hoje.statusSimples)
+  })
+
   it('orçamento prévio sem documento final não fica disponível; com o documento, fica', () => {
     const c = CASOS.find((x) => x.nome === 'prévia aguardando documento final') as Caso
     const sem = jobDaListaSimples(entradaSimples(c), catalogo, dia)
@@ -309,6 +332,43 @@ describe('jobDaListaSimples contra jobDaLista', () => {
         const novo = podeLiberarNoResumo({ perfil, pessoaId, job: simples[n].liberacao })
         expect(novo, `${c.nome} / ${perfil} / ${pessoaId}`).toBe(hoje)
       }
+    })
+  })
+
+  it('as ações do resumo (liberar e reabrir) são as de hoje, por perfil; marcar é só da janela da coordenação', () => {
+    CASOS.forEach((c, n) => {
+      for (const [perfil, pessoaId] of [
+        ['comercial', 'leo'],
+        ['comercial', 'outro'],
+        ['coordenacao', 'leo'],
+        ['coordenacao', 'c1'],
+        ['financeiro', 'viera'],
+        ['executor', 'x1'],
+      ] as const) {
+        const hoje = acoesDaLiberacao({ perfil, pessoaId, job: completas[n].liberacao })
+        const novo = acoesDaLiberacaoNoResumo({ perfil, pessoaId, job: simples[n].liberacao })
+        expect(novo, `${c.nome} / ${perfil} / ${pessoaId}`).toEqual({ ...hoje, marcar: null })
+      }
+    })
+  })
+
+  it('o comercial do job liberado continua podendo reabri-lo; o financeiro não', () => {
+    const liberado = simples[CASOS.findIndex((c) => c.nome === 'liberado')]
+    const comercial = acoesDaLiberacaoNoResumo({ perfil: 'comercial', pessoaId: 'leo', job: liberado.liberacao })
+    expect(comercial.reabrir).toBe(true)
+    expect(acoesDaLiberacaoNoResumo({ perfil: 'financeiro', pessoaId: 'viera', job: liberado.liberacao }).reabrir).toBe(
+      false,
+    )
+  })
+
+  it('o job sem etapas do painel dá a mesma situação da lista simples', () => {
+    CASOS.forEach((c, n) => {
+      const e = entradaSimples(c)
+      const fila = jobSemEtapasParaFila(e.job)
+      expect(fila.etapas).toEqual([])
+      expect(statusParaConsultor(statusDoJob(fila), fila.motivoStandBy, fila.prontoMarcado), c.nome).toEqual(
+        simples[n].situacao,
+      )
     })
   })
 
