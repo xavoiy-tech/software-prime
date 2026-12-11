@@ -265,6 +265,23 @@ describe('custo da parte na janela do job', () => {
     expect(comCorrecao.partes.get('p1')?.texto).toBe('R$ 150,00 · pela cotação')
   })
 
+  it('arquivo a mais como serviço novo (T-162 M20): cotação própria, não divide nem dobra a do serviço de origem', () => {
+    const cotacao = (id: string, centavos: number) => ({
+      id,
+      idioma: 'pt',
+      fornecedorId: 'ext1',
+      valor: { centavos, moeda: 'BRL' as const },
+      interpretes: [],
+    })
+    const origem: ItemParaCusto = { ...ITEM, destinos: [cotacao('dest1', 15000)] }
+    const novo: ItemParaCusto = { ...ITEM, id: 'item2', destinos: [cotacao('dest2', 4000)] }
+    const trdNova = etapa({ id: 'e2', itemId: 'item2', destinoId: 'dest2', ordem: 2, cadeia: 2 }, [parte({ id: 'p2' })])
+    const c = custosDoJob(entrada({ itens: [origem, novo], fila: fila([etapa(), trdNova]) }))
+    expect(c.partes.get('p1')?.custo).toMatchObject({ tipo: 'valor', valor: { centavos: 15000 } })
+    expect(c.partes.get('p2')?.custo).toMatchObject({ tipo: 'valor', valor: { centavos: 4000 } })
+    expect(c.partes.get('p2')?.texto).toContain('pela cotação')
+  })
+
   it('regra por página: soma as páginas dos arquivos da parte, ou de todos quando a etapa não é dividida', () => {
     const porPagina: RegraCobranca = { ...LAUDA, unidade: 'pagina', valor: 100000 }
     const regras = new Map([['ext1', [porPagina]]])
