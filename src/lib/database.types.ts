@@ -3979,6 +3979,15 @@ export type Database = {
         }
         Returns: number
       }
+      cancelar_job: {
+        Args: {
+          p_atualizado_em_esperado?: string
+          p_dias_uteis_parados?: number
+          p_job_id: string
+          p_motivo?: string
+        }
+        Returns: Json
+      }
       cancelar_pedido_prazo: {
         Args: { p_pedido_id: string }
         Returns: {
@@ -5366,6 +5375,7 @@ export type Database = {
         | "prazo_resposta"
         | "concluido"
         | "nota"
+        | "job_cancelado"
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_contador: "orcamento" | "job"
       tipo_documento_gerado: "docx" | "pdf"
@@ -5584,6 +5594,7 @@ export const Constants = {
         "prazo_resposta",
         "concluido",
         "nota",
+        "job_cancelado",
       ],
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
       tipo_contador: ["orcamento", "job"],

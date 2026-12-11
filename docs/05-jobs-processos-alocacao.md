@@ -93,6 +93,9 @@ Colunas: Job · Cliente · Serviço · Idiomas · palavras · TJ · Processos (s
 - No fim: o botão **Disponível para liberar** e, depois, os botões **Fechar** e **Salvar**.
 - Só a coordenação edita (ver também "Mudanças depois de aprovado"). Os outros perfis veem um resumo.
 
+## Cancelar o job (T-77, 4ª rodada, 11/12/2026)
+O **comercial** cancela um job em andamento (a coordenação também, provisório; financeiro e executor não). Só job ativo: o liberado, o já cancelado e o de aprovação desfeita são recusados. Confirma em dois cliques; o motivo é opcional. Nada se apaga: o job continua com o número, as etapas, os custos, as notas e os recebimentos, e passa a aparecer como **Cancelado** em todas as telas (só leitura; some da fila do executor, do Calendário e dos indicadores de produção). Cancelar encerra o stand by e o pedido de mudança de prazo que estiver esperando, e avisa o financeiro, a coordenação, o comercial e os executores com serviço aberto. **Tradutor de fora que já fez parte: a coordenação decide caso a caso**; o sistema não paga nada sozinho. **Cancelado depois de pago:** cancela, e o dinheiro recebido fica visível como **"a devolver"** (não bloqueia o cancelamento); a devolução se registra estornando o recebimento. Desfazer a aprovação (clique por engano) é outra coisa: solta o número, exige estornar antes qualquer lançamento financeiro e também encerra o stand by.
+
 ## Mudanças depois de aprovado (07/12/2026)
 Arquivo a mais ou a menos: corrige-se **no próprio job**, criando ou tirando as etapas; o valor só muda depois que o cliente aprovar de novo. Podem fazer a coordenação e o comercial (T-77). Em aberto (2ª rodada): se o arquivo novo entra em produção antes da nova aprovação, como o cliente recebe o novo valor e o que acontece com o que já foi começado.
 

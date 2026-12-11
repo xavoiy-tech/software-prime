@@ -13,6 +13,7 @@ import { PERFIS_DA_EMISSAO } from '../../../src/domain/faturamento'
 import { PERFIS_DO_FINANCEIRO_DO_JOB } from '../../../src/domain/financeiroDoJob'
 import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
+import { PERFIS_DO_CANCELAMENTO } from '../../../src/domain/job/cancelamento'
 import { PERFIS_DA_AUSENCIA, PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
 import { chavesDeValor, vazamentosParaExecutor } from '../../../src/domain/job/minhasTarefas'
 import { PERFIS_DO_PRAZO } from '../../../src/domain/job/prazos'
@@ -564,6 +565,16 @@ export const FUNCOES = [
     executam: PERFIS_DA_LIBERACAO[funcao],
     semSucesso: true,
   })),
+  // T-77: cancelar o job. Quem pode vem de PERFIS_DO_CANCELAMENTO (src/domain/job/cancelamento.ts). Job zerado: quem pode
+  // passa da autorização e recebe "Job não encontrado." (P0001) antes de gravar; os demais recebem 42501 antes de qualquer
+  // leitura. Recusas e gravações ficam em scripts/testes-banco/cancelamento.sql.
+  {
+    funcao: 'cancelar_job',
+    migracao: '20261211200100_cancelar_job.sql',
+    args: { p_job_id: ZERO },
+    executam: PERFIS_DO_CANCELAMENTO,
+    semSucesso: true,
+  },
   // T-156: marcar a ausência do comercial. Quem pode vem de PERFIS_DA_AUSENCIA (src/domain/job/liberacao.ts). Pessoa
   // zerada: a coordenação passa da autorização e recebe "Pessoa não encontrada." (P0001) antes de gravar; os demais
   // recebem 42501. Recusas e gravações ficam em scripts/testes-banco/liberacao.sql.
