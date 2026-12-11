@@ -43,7 +43,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-32.md) |  | 2026-12-05 |
 | T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | concluida |  | #18 | 2026-12-06 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
-| T-35 | N-03: Perguntas à Fernanda (1ª rodada, só o que trava ou gera retrabalho) | decisao | 2 |  | aguardando-fernanda | [spec](tarefas/T-35.md) |  | 2026-12-09 |
+| T-35 | N-03: Perguntas à Fernanda (1ª rodada, só o que trava ou gera retrabalho) | decisao | 2 |  | aguardando-fernanda | [spec](tarefas/T-35.md) |  | 2026-12-11 |
 | T-36 | N-04: Regras do item, validação e status do orçamento | feat | 2 | dificil | concluida | [spec](tarefas/T-36.md) | #17 | 2026-12-06 |
 | T-37 | N-05: Prazo do orçamento (regra) | feat | 2 | dificil | concluida | [spec](tarefas/T-37.md) | #16 | 2026-12-06 |
 | T-38 | N-06: Leitura dos arquivos do cliente (páginas, palavras, duração) | feat | 2 | dificil | concluida | [spec](tarefas/T-38.md) | #14 | 2026-12-06 |
@@ -82,16 +82,16 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-71 | N-39: Partes e parciais na janela do job | feat | 3 | muito-complexa | concluida | [spec](tarefas/T-71.md) | #80 | 2026-12-07 |
 | T-72 | N-40: Concluir etapas pela coordenação e palavras obrigatórias | feat | 3 | dificil | concluida | [spec](tarefas/T-72.md) | #78 | 2026-12-07 |
 | T-73 | N-41: Stand by | feat | 3 | dificil | concluida | [spec](tarefas/T-73.md) | #73 | 2026-12-07 |
-| T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | planejada | [spec](tarefas/T-74.md) | #161 | 2026-12-10 |
+| T-74 | N-42: Alteração do prazo de entrega com autorização do consultor | feat | 3 | dificil | planejada | [spec](tarefas/T-74.md) | #161 | 2026-12-11 |
 | T-75 | N-43: TJ (termo da juramentada) | feat | 3 | dificil | planejada | [spec](tarefas/T-75.md) | #102 | 2026-12-08 |
 | T-76 | N-44: Correções: pedir ao tradutor e desfazer | feat | 3 | dificil | planejada | [spec](tarefas/T-76.md) | #111 | 2026-12-08 |
-| T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | planejada | [spec](tarefas/T-77.md) |  | 2026-12-10 |
+| T-77 | N-45: Ajustar etapas depois da aprovação e cancelar o job | feat | 3 | dificil | planejada | [spec](tarefas/T-77.md) |  | 2026-12-11 |
 | T-78 | N-46: Trabalho do executor no banco: iniciar, pausar, retomar, prioridade, concluir, fila | feat | 4 | muito-complexa | concluida | [spec](tarefas/T-78.md) | #58 | 2026-12-07 |
 | T-79 | N-47: Tela "Meus serviços" | feat | 4 | dificil | concluida | [spec](tarefas/T-79.md) | #72 | 2026-12-07 |
 | T-80 | N-48: Aviso "disponível para você" | feat | 4 | dificil | concluida | [spec](tarefas/T-80.md) | #134 | 2026-12-09 |
 | T-81 | N-49: CONF EDT com erros: botão "devolver para EDT" | feat | 4 | dificil | planejada | [spec](tarefas/T-81.md) | #113 | 2026-12-08 |
 | T-82 | N-50: Executores Internos (coordenação): resumo da equipe, filas, processos sem executor | feat | 4 | dificil | concluida | [spec](tarefas/T-82.md) | #76 | 2026-12-07 |
-| T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | planejada | [spec](tarefas/T-83.md) | #166 | 2026-12-10 |
+| T-83 | N-51: Banco do financeiro: tabelas, permissões, buckets | feat | 5 | muito-complexa | planejada | [spec](tarefas/T-83.md) | #166 | 2026-12-11 |
 | T-84 | N-52: Liberação: Disponível para liberar, Marcar como liberado, Reabrir job | feat | 5 | dificil | concluida | [spec](tarefas/T-84.md) | #130 | 2026-12-09 |
 | T-85 | N-53: Custos de fornecedor por parte | feat | 5 | dificil | concluida | [spec](tarefas/T-85.md) | #135 | 2026-12-10 |
 | T-86 | N-54: A faturar e emissão de nota fiscal ou invoice | feat | 5 | dificil | concluida | [spec](tarefas/T-86.md) | #149 | 2026-12-10 |
@@ -131,7 +131,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | concluida | [spec](tarefas/T-120.md) | #153 | 2026-12-10 |
 | T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | planejada | [spec](tarefas/T-121.md) | #148 | 2026-12-10 |
 | T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-09 |
-| T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | planejada | [spec](tarefas/T-123.md) | #139 | 2026-12-10 |
+| T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | planejada | [spec](tarefas/T-123.md) | #139 | 2026-12-11 |
 | T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | planejada | [spec](tarefas/T-124.md) | #177 | 2026-12-11 |
 | T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | planejada | [spec](tarefas/T-125.md) | #172 | 2026-12-10 |
 | T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | backlog | [spec](tarefas/T-126.md) |  | 2026-12-09 |
@@ -162,4 +162,9 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | concluida | [spec](tarefas/T-151.md) | #176 | 2026-12-10 |
 | T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | bloqueada | [spec](tarefas/T-152.md) |  | 2026-12-10 |
 | T-153 | Executor vê a quantidade de imagens a formatar do serviço dele | fix | 4 | dificil | planejada | [spec](tarefas/T-153.md) |  | 2026-12-10 |
+| T-154 | Feriados: Carnaval, Corpus Christi, aniversário de São Paulo e Revolução de 1932 contam como folga (rodada 4, pergunta 14) | feat | 3 | dificil | backlog | [spec](tarefas/T-154.md) |  | 2026-12-11 |
+| T-155 | Texto da nota: orçamento, idioma, solicitante, parcela vigente, pagamento e dados fiscais (rodada 4, pergunta 2) | feat | 5 | dificil | backlog | [spec](tarefas/T-155.md) |  | 2026-12-11 |
+| T-156 | Cliente atendido por: coordenação libera os jobs dos clientes dela e os do comercial ausente (rodada 4, pergunta 12) | feat | 5 | dificil | backlog | [spec](tarefas/T-156.md) |  | 2026-12-11 |
+| T-157 | Docs: registrar as decisões da 4ª rodada (feriados, imposto, parcelas, a devolver, mínimo de R$ 180) | doc | 0 | facil | backlog |  |  | 2026-12-11 |
+| T-158 | Retirar colunas sem uso: folga do fornecedor e palavras por minuto (rodada 4, pergunta 20) | infra | 0 | facil | backlog |  |  | 2026-12-11 |
 <!-- tabela:fim -->
