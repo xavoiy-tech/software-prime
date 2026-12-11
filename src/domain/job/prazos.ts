@@ -7,9 +7,9 @@
  * "AAAA-MM-DD"; o calendário (feriados nacionais, da Prime e extras) vem por parâmetro. Nenhum valor em dinheiro entra nem sai.
  *
  * Regras (spec gestao/tarefas/T-74.md):
- * - R1: só o comercial altera o prazo ao cliente; a coordenação solicita (um pedido por job).
+ * - R1: só o comercial altera o prazo ao cliente; a coordenação solicita (um pedido por job, de um prazo só).
  * - R3: o prazo ao cliente nunca é anterior ao prazo de entrega (o mesmo dia vale).
- * - R4: o prazo de entrega muda direto só pelo comercial (a coordenação sempre pede) e não move o prazo ao cliente.
+ * - R4: o prazo de entrega muda direto só pelo comercial (a coordenação sempre pede, T-161) e não move o prazo ao cliente.
  * - R5: "Prorrogar N dias úteis" (coordenação e comercial) move os dois prazos, N de 1 a 120; as etapas não andam.
  * - R6: com o job em stand by, desfeito, cancelado ou liberado, nada grava; recusar um pedido vale sempre.
  */
@@ -48,7 +48,7 @@ export const PERFIS_DO_PRAZO = {
   entrega: ['comercial'],
   /** Prazo ao cliente, direto. */
   clienteDireto: ['comercial'],
-  /** Pedir ao comercial a mudança do prazo ao cliente. */
+  /** Pedir ao comercial a mudança do prazo ao cliente ou do prazo de entrega (T-161). */
   pedir: ['coordenacao'],
   /** Autorizar o pedido (recusar também é do comercial). */
   responder: ['comercial'],
@@ -70,9 +70,9 @@ export const MSG_JOB_CANCELADO = 'Este job foi cancelado.'
 export const MSG_JOB_LIBERADO = 'Este job já foi liberado ao cliente.'
 export const MSG_PEDIDO_RESPONDIDO = 'Este pedido já foi respondido.'
 export const MSG_JA_HA_PEDIDO = 'Já existe um pedido aguardando resposta do comercial.'
+export const MSG_PECA_ANTES_O_PRAZO_CLIENTE = 'Peça antes a mudança do prazo ao cliente.'
 export const MSG_RESPONDA_O_PEDIDO = 'Responda primeiro ao pedido da coordenação.'
-export const MSG_PRORROGAR_COM_PEDIDO =
-  'Responda ou cancele o pedido de mudança do prazo ao cliente antes de prorrogar.'
+export const MSG_PRORROGAR_COM_PEDIDO = 'Responda ou cancele o pedido de mudança de prazo antes de prorrogar.'
 
 export interface SituacaoDoJobParaPrazo {
   liberado: boolean
@@ -89,6 +89,8 @@ export interface PermissoesDePrazo {
   alterarCliente: boolean
   /** Pedir ao comercial a mudança do prazo ao cliente (coordenação). */
   pedirCliente: boolean
+  /** Pedir ao comercial a mudança do prazo de entrega (coordenação, T-161). */
+  pedirEntrega: boolean
   /** Autorizar um pedido pendente (comercial). */
   responderPedido: boolean
   /** "Prorrogar N dias úteis" (coordenação e comercial). */
@@ -128,6 +130,7 @@ export function permissoesDePrazo(perfil: Perfil | null, job: SituacaoDoJobParaP
     alterarEntrega: aberto && ehDe(PERFIS_DO_PRAZO.entrega, perfil),
     alterarCliente: aberto && ehDe(PERFIS_DO_PRAZO.clienteDireto, perfil),
     pedirCliente: aberto && ehDe(PERFIS_DO_PRAZO.pedir, perfil),
+    pedirEntrega: aberto && ehDe(PERFIS_DO_PRAZO.pedir, perfil),
     responderPedido: aberto && ehDe(PERFIS_DO_PRAZO.responder, perfil),
     prorrogar: aberto && ehDe(PERFIS_DO_PRAZO.prorrogar, perfil),
     recusarPedido: ehDe(PERFIS_DO_PRAZO.responder, perfil),
@@ -156,14 +159,19 @@ export interface EntradaDaMudancaDePrazo {
   /** Os dois prazos gravados agora; o conjunto novo é montado aqui. */
   prazoEntrega: DataISO | null
   prazoCliente: DataISO | null
+  /**
+   * Direto (comercial, padrão) ou pedido (coordenação, T-161). Só muda a frase quando a entrega nova passa do prazo ao
+   * cliente: o comercial altera antes o prazo ao cliente; a coordenação pede antes a mudança dele.
+   */
+  quem?: 'direto' | 'pedido'
 }
 
 /**
  * Mudança de um prazo (direta ou pedido). Devolve o texto do erro ou nulo. R3 vale sobre o conjunto novo; quando
- * o que passa do limite é o prazo de entrega, a frase manda alterar antes o prazo ao cliente (R4).
+ * o que passa do limite é o prazo de entrega, a frase manda alterar (ou pedir) antes o prazo ao cliente (R4).
  */
 export function validarMudancaDePrazo(entrada: EntradaDaMudancaDePrazo): string | null {
-  const { campo, de, para, motivo, prazoEntrega, prazoCliente } = entrada
+  const { campo, de, para, motivo, prazoEntrega, prazoCliente, quem = 'direto' } = entrada
   if (motivo.trim() === '') return MSG_MOTIVO_OBRIGATORIO
   if (!para) return MSG_PRAZO_OBRIGATORIO
   if (!dataEhValida(para)) return MSG_PRAZO_INVALIDO
@@ -172,7 +180,8 @@ export function validarMudancaDePrazo(entrada: EntradaDaMudancaDePrazo): string 
   const novoCliente = campo === 'cliente' ? para : prazoCliente
   const erro = erroDoPrazoCliente(novoEntrega, novoCliente)
   if (erro === null) return null
-  return campo === 'entrega' ? `${erro} Altere antes o prazo ao cliente.` : erro
+  if (campo !== 'entrega') return erro
+  return quem === 'pedido' ? `${erro} ${MSG_PECA_ANTES_O_PRAZO_CLIENTE}` : `${erro} Altere antes o prazo ao cliente.`
 }
 
 // ---------------------------------------------------------------------------
@@ -277,22 +286,24 @@ export function textoDoPedido(
 }
 
 /**
- * O que o pedido pendente faz com as ações (R2, R5): impede outro pedido, impede a alteração direta do comercial
- * e a prorrogação. Devolve a frase de quem tentou, ou nulo.
+ * O que o pedido pendente faz com as ações (R2, R5): impede outro pedido (de qualquer prazo), impede a alteração direta
+ * do prazo ao cliente (qualquer pedido) e a do prazo de entrega (só pedido de entrega, T-161) e a prorrogação. Devolve a
+ * frase de quem tentou, ou nulo.
  */
 export function erroPorPedidoPendente(
-  acao: 'pedir' | 'alterarCliente' | 'prorrogar',
-  pendente: unknown | null,
+  acao: 'pedir' | 'alterarCliente' | 'alterarEntrega' | 'prorrogar',
+  pendente: { campo?: LinhaDoHistoricoDePrazo['campo'] } | null,
 ): string | null {
   if (!pendente) return null
   if (acao === 'pedir') return MSG_JA_HA_PEDIDO
   if (acao === 'alterarCliente') return MSG_RESPONDA_O_PEDIDO
+  if (acao === 'alterarEntrega') return pendente.campo === 'entrega' ? MSG_RESPONDA_O_PEDIDO : null
   return MSG_PRORROGAR_COM_PEDIDO
 }
 
-/** Autorizar usa o prazo que o pedido viu: se o prazo ao cliente mudou desde então, recusa (o banco confere igual). */
-export function pedidoDesatualizado(pedidoDe: DataISO | null, prazoClienteAtual: DataISO | null): boolean {
-  return (pedidoDe ?? null) !== (prazoClienteAtual ?? null)
+/** Autorizar usa o prazo que o pedido viu: se esse prazo mudou desde então, recusa (o banco confere igual). */
+export function pedidoDesatualizado(pedidoDe: DataISO | null, prazoAtual: DataISO | null): boolean {
+  return (pedidoDe ?? null) !== (prazoAtual ?? null)
 }
 
 export const MSG_PEDIDO_DESATUALIZADO = 'O prazo mudou desde o pedido. Recuse e peça de novo.'
@@ -307,8 +318,13 @@ export const MSG_PEDIDO_ENVIADO = 'Pedido enviado ao comercial.'
 export const MSG_PRAZO_CLIENTE_ALTERADO = 'Prazo ao cliente alterado.'
 export const MSG_PRAZO_ENTREGA_ALTERADO = 'Prazo de entrega alterado.'
 export const MSG_PEDIDO_AUTORIZADO = 'Pedido autorizado: prazo ao cliente alterado.'
+export const MSG_PEDIDO_AUTORIZADO_ENTREGA = 'Pedido autorizado: prazo de entrega alterado.'
 export const MSG_PEDIDO_RECUSADO = 'Pedido recusado.'
 export const MSG_PEDIDO_CANCELADO = 'Pedido cancelado.'
+/** Frase do pedido autorizado, conforme o prazo que o pedido mudou. */
+export function mensagemDoPedidoAutorizado(campo: 'entrega' | 'cliente' | undefined): string {
+  return campo === 'entrega' ? MSG_PEDIDO_AUTORIZADO_ENTREGA : MSG_PEDIDO_AUTORIZADO
+}
 export const MSG_FERIADOS_DOS_PRAZOS = 'Os feriados ainda estão carregando. Tente de novo.'
 
 /** Só a coordenação e o comercial mexem nos prazos; financeiro e executor só leem (o executor nem vê). */
@@ -340,15 +356,22 @@ export function lerDiasDaProrrogacao(texto: string): number | null {
 }
 
 /**
- * Antes de autorizar: o pedido ainda vale (o prazo ao cliente é o que ele viu) e o novo prazo não fica antes do de
- * entrega de agora. O banco confere igual; aqui só se poupa a ida e volta. Nulo = pode autorizar.
+ * Antes de autorizar: o pedido ainda vale (o prazo que ele muda é o que ele viu) e a relação entre os dois prazos
+ * continua em ordem: pedido do prazo ao cliente, o novo prazo não fica antes do de entrega de agora; pedido do prazo de
+ * entrega (T-161), o novo prazo não passa do prazo ao cliente de agora. O banco confere igual; aqui só se poupa a ida e
+ * volta. Nulo = pode autorizar. Sem `campo`, vale o pedido do prazo ao cliente.
  */
 export function erroAoAutorizarPedido(entrada: {
+  campo?: 'entrega' | 'cliente'
   pedidoDe: DataISO | null
   pedidoPara: DataISO
   prazoEntrega: DataISO | null
   prazoCliente: DataISO | null
 }): string | null {
+  if (entrada.campo === 'entrega') {
+    if (pedidoDesatualizado(entrada.pedidoDe, entrada.prazoEntrega)) return MSG_PEDIDO_DESATUALIZADO
+    return erroDoPrazoCliente(entrada.pedidoPara, entrada.prazoCliente)
+  }
   if (pedidoDesatualizado(entrada.pedidoDe, entrada.prazoCliente)) return MSG_PEDIDO_DESATUALIZADO
   return erroDoPrazoCliente(entrada.prazoEntrega, entrada.pedidoPara)
 }
