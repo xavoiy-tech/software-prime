@@ -217,7 +217,7 @@ export function confirmacaoDoProprioServico(
   if (!x) return null
   return {
     avisos: [
-      'O serviço sai da sua lista e a próxima etapa pode começar. Hoje não dá para desfazer a conclusão.',
+      'O serviço sai da sua lista. Hoje não dá para desfazer a conclusão.',
       ...avisosDaContagem(x, linha, digitado),
     ],
     contagens: linha.campos.modo === 'linha' ? [contagemDoCampo(linha.campos.campo, digitado)] : [],

@@ -176,6 +176,11 @@ function Servicos({
     }
   }
 
+  // Durante a gravação a janela não fecha (Cancelar, X ou Esc): se falhar, o erro aparece nela, e não se perde.
+  const fecharJanela = () => {
+    if (!ocupado.current) setJanela(null)
+  }
+
   function acionar(linha: LinhaDaTela) {
     const acao = linha.botao?.acao
     if (!acao) return
@@ -306,7 +311,7 @@ function Servicos({
             digitado={digitado}
             aoDigitar={digitar}
             aoConcluir={() => void executar('concluir', janela, true)}
-            aoFechar={() => setJanela(null)}
+            aoFechar={fecharJanela}
             enviando={enviando}
             erro={erroDaJanela}
           />
@@ -316,7 +321,7 @@ function Servicos({
             propria={propria}
             confirmacao={confirmacao}
             aoConfirmar={() => void executar('concluir', janela, true)}
-            aoFechar={() => setJanela(null)}
+            aoFechar={fecharJanela}
             enviando={enviando}
             erro={erroDaJanela}
           />

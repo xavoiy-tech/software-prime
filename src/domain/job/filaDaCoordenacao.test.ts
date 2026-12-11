@@ -372,7 +372,7 @@ describe('confirmação antes de concluir o serviço de outra pessoa', () => {
     const r = comParte(iniciada)
     const linha = linhaDe(r)
     expect(confirmacaoDoProprioServico(r, 'ana', linha, {})).toEqual({
-      avisos: ['O serviço sai da sua lista e a próxima etapa pode começar. Hoje não dá para desfazer a conclusão.'],
+      avisos: ['O serviço sai da sua lista. Hoje não dá para desfazer a conclusão.'],
       contagens: [],
       botao: `Concluir ${linha.sigla}`,
     })

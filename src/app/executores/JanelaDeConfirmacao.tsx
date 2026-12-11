@@ -50,7 +50,9 @@ export function JanelaDeConfirmacao({ alvo, propria, confirmacao, aoConfirmar, a
         </p>
       )}
       <div className="acoes">
-        <Botao onClick={aoFechar}>Cancelar</Botao>
+        <Botao disabled={enviando} onClick={aoFechar}>
+          Cancelar
+        </Botao>
         <Botao variante="primario" disabled={enviando} onClick={aoConfirmar}>
           {confirmacao.botao}
         </Botao>
