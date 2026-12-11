@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  argumentosDaAusencia,
   ausenteNoDia,
   MSG_AUSENCIA_DATAS_PELA_METADE,
   MSG_AUSENCIA_FIM_ANTES_DO_INICIO,
@@ -92,6 +93,35 @@ describe('situacaoDaAusencia e texto', () => {
 
   it('o período em português', () => {
     expect(textoDoPeriodoDeAusencia(ferias)).toBe('de 20/12/2026 a 05/01/2027')
+  })
+})
+
+describe('argumentosDaAusencia', () => {
+  it('marcar manda as duas datas', () => {
+    expect(argumentosDaAusencia('p1', ferias)).toEqual({ p_pessoa_id: 'p1', p_de: '2026-12-20', p_ate: '2027-01-05' })
+  })
+
+  it('retirar manda as duas chaves como nulo explícito (a função do banco não tem valor padrão)', () => {
+    const args = argumentosDaAusencia('p1', semAusencia)
+    expect(Object.keys(args).sort()).toEqual(['p_ate', 'p_de', 'p_pessoa_id'])
+    expect(args.p_de).toBeNull()
+    expect(args.p_ate).toBeNull()
+  })
+
+  it('período pela metade vira retirar, nunca meia data', () => {
+    expect(argumentosDaAusencia('p1', { de: '2026-12-20', ate: null })).toEqual({
+      p_pessoa_id: 'p1',
+      p_de: null,
+      p_ate: null,
+    })
+  })
+
+  it('a função do banco não tem valor padrão nas datas', () => {
+    const sql = readFileSync(
+      resolve(__dirname, '../../supabase/migrations/20261211220000_ausencia_por_periodo.sql'),
+      'utf-8',
+    )
+    expect(sql).toContain('create function public.definir_ausencia(p_pessoa_id uuid, p_de date, p_ate date)')
   })
 })
 

@@ -45,6 +45,18 @@ export function validarPeriodoDeAusencia(periodo: PeriodoDeAusencia, hoje: DataI
   return null
 }
 
+/**
+ * Os parâmetros de `definir_ausencia(p_pessoa_id, p_de, p_ate)`. A função não tem valor padrão: para retirar a ausência
+ * os DOIS campos de data vão como nulo explícito (omiti-los faz a API responder "função não encontrada").
+ */
+export function argumentosDaAusencia(
+  pessoaId: string,
+  periodo: PeriodoDeAusencia,
+): { p_pessoa_id: string; p_de: DataISO | null; p_ate: DataISO | null } {
+  const completo = periodo.de !== null && periodo.ate !== null
+  return { p_pessoa_id: pessoaId, p_de: completo ? periodo.de : null, p_ate: completo ? periodo.ate : null }
+}
+
 export type SituacaoDaAusencia = 'agora' | 'futura' | 'encerrada'
 
 /** Onde o período está em relação a hoje; nulo = sem ausência marcada. */

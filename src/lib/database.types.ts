@@ -4141,7 +4141,7 @@ export type Database = {
         Returns: string
       }
       definir_ausencia: {
-        Args: { p_ate?: string; p_de?: string; p_pessoa_id: string }
+        Args: { p_ate: string | null; p_de: string | null; p_pessoa_id: string }
         Returns: Json
       }
       desfazer_aprovacao: {

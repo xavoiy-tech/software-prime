@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { argumentosDaAusencia } from '@/domain/ausencia'
 import { hoje } from '@/domain/diasUteis'
 import type { Capacidade, CapacidadeSelecionada, Funcao, Perfil, PessoaEquipe, TipoEtapa } from '@/domain/equipe'
 import { mapaDeAusencia, type PessoaParaAusencia } from '@/domain/job/liberacao'
@@ -251,10 +252,7 @@ export function useDefinirAusencia() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, de, ate }: { id: string; de: string | null; ate: string | null }) => {
-      const { error } = await supabase.rpc('definir_ausencia', {
-        p_pessoa_id: id,
-        ...(de !== null && ate !== null ? { p_de: de, p_ate: ate } : {}),
-      })
+      const { error } = await supabase.rpc('definir_ausencia', argumentosDaAusencia(id, { de, ate }))
       if (error) throw error
     },
     onSuccess: () => {
