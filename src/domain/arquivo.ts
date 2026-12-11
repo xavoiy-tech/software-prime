@@ -62,7 +62,7 @@ export function inicioDoPeriodoDoArquivo(periodo: PeriodoDoArquivo, hoje: DataIS
 
 /**
  * Texto sob "Liberado em": só quando a liberação foi antes do prazo. Dias úteis entre a liberação e o prazo
- * (feriados nacionais e extras); sem nenhum no meio (ex.: sábado para domingo), sem número. Vazio = nada a mostrar.
+ * (feriados nacionais, da Prime e extras); sem nenhum no meio (ex.: sábado para domingo), sem número. Vazio = nada a mostrar.
  */
 export function textoAntesDoPrazo(liberadoEm: DataISO | null, prazo: DataISO | null, cal: Calendario): string {
   if (!liberadoEm || !prazo || liberadoEm >= prazo) return ''

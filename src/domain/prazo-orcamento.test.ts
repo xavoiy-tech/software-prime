@@ -100,6 +100,12 @@ describe('base de contagem e feriados', () => {
     )
   })
 
+  it('aviso do Carnaval lista os dois dias no plural (T-154)', () => {
+    expect(avisoFeriados('2027-02-05', '2027-02-10', cal)).toBe(
+      '⚠ Feriados no período: Carnaval (08/02/2027, segunda), Carnaval (09/02/2027, terça) — esses dias não contam no prazo.',
+    )
+  })
+
   it('feriado extra cadastrado aparece no aviso e não conta no prazo', () => {
     const comExtra = criarCalendario([{ data: '2026-12-08', nome: 'Feriado municipal' }])
     expect(avisoFeriados(SABADO, '2026-12-10', comExtra)).toBe(
