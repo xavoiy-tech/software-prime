@@ -213,8 +213,11 @@ describe('vencimento sugerido (R5; T-83 B3)', () => {
     // Sexta 24/12/2027 + 1 dia = sábado 25/12 (Natal).
     expect(sugerido(nota(1, '2027-12-20'), '2027-12-24')).toBe('2027-12-27')
   })
-  it('liberado 21/10/2026 + 30 = 20/11 (feriado) → 23/11', () => {
-    expect(sugerido(job('j', { liberadoEm: '2026-10-21' }), '2026-10-22')).toBe('2026-11-23')
+  it('liberado 03/10/2026 + 30 = 02/11 (Finados, feriado) → 03/11', () => {
+    expect(sugerido(job('j', { liberadoEm: '2026-10-03' }), '2026-10-22')).toBe('2026-11-03')
+  })
+  it('liberado 21/10/2026 + 30 = 20/11 (Consciência Negra é dia útil, T-165) → fica 20/11', () => {
+    expect(sugerido(job('j', { liberadoEm: '2026-10-21' }), '2026-10-22')).toBe('2026-11-20')
   })
   it('nota emitida com atraso: nunca antes da emissão (P-44)', () => {
     expect(sugerido(job('j', { liberadoEm: '2026-10-01' }), '2026-12-10')).toBe('2026-12-10')

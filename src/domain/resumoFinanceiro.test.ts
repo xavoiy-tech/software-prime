@@ -52,12 +52,12 @@ function job(dados: Partial<JobParaResumo> = {}): JobParaResumo {
 }
 
 describe('diasUteisDoMes', () => {
-  it('desconta fim de semana e feriados: novembro de 2026 tem 19 dias úteis', () => {
-    expect(diasUteisDoMes('2026-11', '2026-11-30', cal)).toEqual({ total: 19, passados: 19 })
+  it('desconta fim de semana e feriados: novembro de 2026 tem 20 dias úteis (20/11 conta, T-165)', () => {
+    expect(diasUteisDoMes('2026-11', '2026-11-30', cal)).toEqual({ total: 20, passados: 20 })
   })
 
   it('no mês atual conta até hoje, inclusive', () => {
-    expect(diasUteisDoMes('2026-11', '2026-11-10', cal)).toEqual({ total: 19, passados: 6 })
+    expect(diasUteisDoMes('2026-11', '2026-11-10', cal)).toEqual({ total: 20, passados: 6 })
   })
 
   it('não conta o sábado de hoje', () => {
@@ -66,13 +66,13 @@ describe('diasUteisDoMes', () => {
   })
 
   it('mês passado tem todos os dias passados; mês futuro, nenhum', () => {
-    expect(diasUteisDoMes('2026-11', '2026-12-08', cal)).toEqual({ total: 19, passados: 19 })
-    expect(diasUteisDoMes('2026-11', '2026-10-31', cal)).toEqual({ total: 19, passados: 0 })
+    expect(diasUteisDoMes('2026-11', '2026-12-08', cal)).toEqual({ total: 20, passados: 20 })
+    expect(diasUteisDoMes('2026-11', '2026-10-31', cal)).toEqual({ total: 20, passados: 0 })
   })
 
   it('desconta o feriado extra do calendário', () => {
     const comExtra = criarCalendario([{ data: '2026-11-03', nome: 'Folga' }])
-    expect(diasUteisDoMes('2026-11', '2026-11-10', comExtra)).toEqual({ total: 18, passados: 5 })
+    expect(diasUteisDoMes('2026-11', '2026-11-10', comExtra)).toEqual({ total: 19, passados: 5 })
   })
 })
 

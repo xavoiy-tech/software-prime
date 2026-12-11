@@ -110,10 +110,10 @@ describe('valores da nota (R3, R4, P-16)', () => {
 })
 
 describe("dados da emissão: valor e vencimento sugerido (R5, R5', P-09 a P-11)", () => {
-  it('liberado em 21/10, 30 dias: vence 20/11, feriado, e a sugestão vai para 23/11', () => {
-    const j = naLista(job('a', { liberadoEm: '2026-10-21' }))
+  it('liberado em 03/10, 30 dias: vence 02/11 (Finados, feriado), e a sugestão vai para 03/11', () => {
+    const j = naLista(job('a', { liberadoEm: '2026-10-03' }))
     const d = dadosDaEmissao({ jobs: j, modo: 'unica', parcelaNumero: null, emissao: '2026-10-22', cal })
-    expect(d.vencimentoSugerido).toBe('2026-11-23')
+    expect(d.vencimentoSugerido).toBe('2026-11-03')
     expect(d.valores).toEqual([{ jobId: 'a', valor: brl(10000) }])
     expect(d.baseDoVencimento).toBe('Conta da entrega')
     expect(d.vencimentoDigitavel).toBe(true)

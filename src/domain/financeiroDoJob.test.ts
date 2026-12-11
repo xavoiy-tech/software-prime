@@ -187,9 +187,9 @@ describe('linhasDeCusto', () => {
   })
 
   it('vencimento do fornecedor em feriado passa ao próximo dia útil', () => {
-    // 21/10/2026 + 30 dias = 20/11/2026 (feriado) → segunda, 23/11
-    const [linha] = linhasDeCusto([trabalho({ concluidaEm: '2026-10-21' })], cal)
-    expect(linha.previsao).toBe('2026-11-23')
+    // 03/10/2026 + 30 dias = 02/11/2026 (Finados, feriado) → terça, 03/11
+    const [linha] = linhasDeCusto([trabalho({ concluidaEm: '2026-10-03' })], cal)
+    expect(linha.previsao).toBe('2026-11-03')
   })
 
   it('"mediante aprovação" vence na própria conclusão', () => {
@@ -504,13 +504,13 @@ describe('linhasDaCobranca', () => {
     expect(linhas[0].vencimento).toBe('2027-01-04')
   })
 
-  it('liberado em 21/10/2026 com 30 dias → 23/11 (20/11 é feriado)', () => {
+  it('liberado em 03/10/2026 com 30 dias → 03/11 (02/11 é feriado)', () => {
     const linhas = linhasDaCobranca({
       ...entrada,
       parcelas: [{ numero: 1, dias: 30, valor: 300000 }],
-      liberadoEm: '2026-10-21',
+      liberadoEm: '2026-10-03',
     })
-    expect(linhas[0].vencimento).toBe('2026-11-23')
+    expect(linhas[0].vencimento).toBe('2026-11-03')
   })
 
   it('vencimento nunca antes da emissão da nota (P-44)', () => {

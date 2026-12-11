@@ -90,8 +90,8 @@ describe('pascoa e Sexta-feira Santa', () => {
 })
 
 describe('feriadosNacionais', () => {
-  it('gera exatamente 10 feriados nacionais por ano, com os nomes do protótipo', () => {
-    for (let ano = 2024; ano <= 2030; ano++) expect(feriadosNacionais(ano).size).toBe(10)
+  it('gera exatamente 9 feriados nacionais por ano, com os nomes do protótipo', () => {
+    for (let ano = 2024; ano <= 2030; ano++) expect(feriadosNacionais(ano).size).toBe(9)
     expect(feriadosNacionais(2026)).toEqual(
       new Map([
         ['2026-01-01', 'Confraternização Universal'],
@@ -101,7 +101,6 @@ describe('feriadosNacionais', () => {
         ['2026-10-12', 'Nossa Senhora Aparecida'],
         ['2026-11-02', 'Finados'],
         ['2026-11-15', 'Proclamação da República'],
-        ['2026-11-20', 'Consciência Negra'],
         ['2026-12-25', 'Natal'],
         ['2026-04-03', 'Sexta-feira Santa'],
       ]),
@@ -109,7 +108,7 @@ describe('feriadosNacionais', () => {
   })
 
   it('Carnaval e Corpus Christi ficam em feriadosDaPrime, não nos nacionais', () => {
-    for (const d of ['2026-02-16', '2026-02-17', '2026-06-04', '2026-01-25', '2026-07-09']) {
+    for (const d of ['2026-02-16', '2026-02-17', '2026-06-04', '2026-01-25', '2026-07-09', '2026-11-20']) {
       expect(feriadosNacionais(2026).has(d)).toBe(false)
     }
   })
@@ -195,7 +194,7 @@ describe('ehDiaUtil', () => {
     expect(ehDiaUtil('2026-12-05', cal)).toBe(false)
     expect(ehDiaUtil('2026-12-06', cal)).toBe(false)
     expect(ehDiaUtil('2026-12-25', cal)).toBe(false)
-    expect(ehDiaUtil('2026-11-20', cal)).toBe(false)
+    expect(ehDiaUtil('2026-11-20', cal)).toBe(true) // Consciência Negra é dia útil (T-165)
     expect(ehDiaUtil('2026-12-24', cal)).toBe(true)
     expect(ehDiaUtil('2026-12-02', cal)).toBe(true)
   })
@@ -337,7 +336,8 @@ describe('feriadosNoPeriodo', () => {
   })
 
   it('ignora feriado no fim de semana', () => {
-    expect(feriadosNoPeriodo('2026-11-10', '2026-11-30', cal)).toEqual([['2026-11-20', 'Consciência Negra']])
+    // 15/11/2026 (Proclamação da República) cai num domingo; 20/11 é dia útil (T-165).
+    expect(feriadosNoPeriodo('2026-11-10', '2026-11-30', cal)).toEqual([])
   })
 
   it('fim antes ou igual ao início devolve vazio', () => {
