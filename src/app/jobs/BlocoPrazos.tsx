@@ -7,12 +7,12 @@ import {
   LIMITE_DO_MOTIVO_DO_PRAZO,
   lerDiasDaProrrogacao,
   MSG_FERIADOS_DOS_PRAZOS,
-  MSG_PEDIDO_AUTORIZADO,
   MSG_PEDIDO_CANCELADO,
   MSG_PEDIDO_ENVIADO,
   MSG_PEDIDO_RECUSADO,
   MSG_PRAZO_CLIENTE_ALTERADO,
   MSG_PRAZO_ENTREGA_ALTERADO,
+  mensagemDoPedidoAutorizado,
   pedidoPendente,
   perfilMexeNosPrazos,
   permissoesDePrazo,
@@ -32,17 +32,18 @@ import {
   prorrogarPrazos,
   responderPedidoDePrazo,
   solicitarPrazoCliente,
+  solicitarPrazoEntrega,
 } from '@/lib/jobs'
 
-type Formulario = 'pedir' | 'alterar' | 'entrega' | 'prorrogar' | 'recusar'
+type Formulario = 'pedir' | 'pedirEntrega' | 'alterar' | 'entrega' | 'prorrogar' | 'recusar'
 
 interface Props {
   job: JobDoResumoSimples
 }
 
 /**
- * Prazos do job (T-74, PR C). Coordenação: pede ao comercial a mudança do prazo ao cliente, cancela o pedido e prorroga os
- * dois prazos. Comercial: altera o prazo ao cliente e o de entrega na hora, autoriza ou recusa o pedido e prorroga. Financeiro e
+ * Prazos do job (T-74, PR C). Coordenação: pede ao comercial a mudança do prazo ao cliente ou do prazo de entrega (T-161),
+ * cancela o pedido e prorroga os dois prazos. Comercial: altera o prazo ao cliente e o de entrega na hora, autoriza ou recusa o pedido e prorroga. Financeiro e
  * executor não veem este bloco (o registro das mudanças fica no resumo). Com o job liberado, cancelado ou em stand by só
  * sobram "Recusar" e "Cancelar pedido", com a frase do motivo. As regras (quem pode, datas, dias úteis, textos) ficam em
  * `src/domain/job/prazos.ts`; o banco confere tudo de novo. Gravar é sempre um clique de cada vez.
@@ -95,9 +96,17 @@ export function BlocoPrazos({ job }: Props) {
 
   function abrir(formulario: Formulario) {
     setErro(null)
-    const acao = formulario === 'pedir' ? 'pedir' : formulario === 'alterar' ? 'alterarCliente' : 'prorrogar'
-    // Mudar só o prazo de entrega não depende do pedido do prazo ao cliente (o banco confere o limite do prazo ao cliente).
-    const recusa = formulario === 'entrega' ? null : erroPorPedidoPendente(acao, pendente)
+    const acao =
+      formulario === 'pedir' || formulario === 'pedirEntrega'
+        ? 'pedir'
+        : formulario === 'alterar'
+          ? 'alterarCliente'
+          : formulario === 'entrega'
+            ? 'alterarEntrega'
+            : 'prorrogar'
+    // Alterar o prazo de entrega só espera o pedido do prazo de entrega; o pedido do prazo ao cliente não o impede
+    // (o banco confere o limite do prazo ao cliente).
+    const recusa = erroPorPedidoPendente(acao, pendente)
     if (recusa) {
       setErro(recusa)
       return
@@ -123,6 +132,29 @@ export function BlocoPrazos({ job }: Props) {
       ocupado.current = false
       setGravando(false)
     }
+  }
+
+  /** "Enviar pedido" da coordenação, do prazo de entrega: só a data; a hora e o prazo ao cliente não mudam. */
+  function confirmarPedidoDeEntrega() {
+    if (aberto !== 'pedirEntrega' || !job.job.prazo) return
+    const falha = validarMudancaDePrazo({
+      campo: 'entrega',
+      quem: 'pedido',
+      de: job.job.prazo,
+      para: novoPrazo || null,
+      motivo: motivo.trim(),
+      prazoEntrega: job.job.prazo,
+      prazoCliente: job.prazoCliente,
+    })
+    if (falha) {
+      setErro(falha)
+      return
+    }
+    const de = job.job.prazo
+    void executar(async () => {
+      await solicitarPrazoEntrega(job.job.id, de, novoPrazo, motivo.trim())
+      return MSG_PEDIDO_ENVIADO
+    })
   }
 
   /** "Enviar pedido" (coordenação) e "Alterar prazo" (comercial): o mesmo formulário. */
@@ -192,6 +224,7 @@ export function BlocoPrazos({ job }: Props) {
   function autorizar() {
     if (!pendente) return
     const falha = erroAoAutorizarPedido({
+      campo: pendente.campo,
       pedidoDe: pendente.deData,
       pedidoPara: pendente.paraData,
       prazoEntrega: job.job.prazo,
@@ -203,7 +236,7 @@ export function BlocoPrazos({ job }: Props) {
     }
     void executar(async () => {
       await responderPedidoDePrazo(pendente.id, true)
-      return MSG_PEDIDO_AUTORIZADO
+      return mensagemDoPedidoAutorizado(pendente.campo)
     })
   }
 
@@ -226,8 +259,11 @@ export function BlocoPrazos({ job }: Props) {
   const recusando = aberto === 'recusar'
   const podeProrrogar = permissoes.prorrogar && job.job.prazo !== null
   const podeAlterarEntrega = permissoes.alterarEntrega && job.job.prazo !== null
-  const temAcao = permissoes.pedirCliente || permissoes.alterarCliente || podeAlterarEntrega || podeProrrogar
-  const preencheuPrazo = aberto === 'pedir' || aberto === 'alterar' || aberto === 'entrega'
+  const podePedirEntrega = permissoes.pedirEntrega && job.job.prazo !== null
+  const temAcao =
+    permissoes.pedirCliente || podePedirEntrega || permissoes.alterarCliente || podeAlterarEntrega || podeProrrogar
+  const preencheuPrazo = aberto === 'pedir' || aberto === 'pedirEntrega' || aberto === 'alterar' || aberto === 'entrega'
+  const doPrazoDeEntrega = aberto === 'pedirEntrega' || aberto === 'entrega'
 
   return (
     <section className="prazos-bloco" aria-label="Prazos">
@@ -283,6 +319,11 @@ export function BlocoPrazos({ job }: Props) {
               Pedir mudança do prazo ao cliente
             </Botao>
           )}
+          {podePedirEntrega && (
+            <Botao tamanho="pequeno" disabled={gravando} onClick={() => abrir('pedirEntrega')}>
+              Pedir mudança do prazo de entrega
+            </Botao>
+          )}
           {permissoes.alterarCliente && (
             <Botao tamanho="pequeno" disabled={gravando} onClick={() => abrir('alterar')}>
               Alterar prazo ao cliente
@@ -304,7 +345,7 @@ export function BlocoPrazos({ job }: Props) {
       {preencheuPrazo && (
         <div className="prazos-linha">
           <CampoData
-            rotulo={aberto === 'entrega' ? 'Novo prazo de entrega' : 'Novo prazo ao cliente'}
+            rotulo={doPrazoDeEntrega ? 'Novo prazo de entrega' : 'Novo prazo ao cliente'}
             value={novoPrazo}
             disabled={gravando}
             onChange={(e) => setNovoPrazo(e.target.value)}
@@ -320,9 +361,15 @@ export function BlocoPrazos({ job }: Props) {
           <Botao
             variante="primario"
             disabled={gravando}
-            onClick={aberto === 'entrega' ? confirmarPrazoDeEntrega : confirmarPrazoAoCliente}
+            onClick={
+              aberto === 'entrega'
+                ? confirmarPrazoDeEntrega
+                : aberto === 'pedirEntrega'
+                  ? confirmarPedidoDeEntrega
+                  : confirmarPrazoAoCliente
+            }
           >
-            {aberto === 'pedir' ? 'Enviar pedido' : 'Alterar prazo'}
+            {aberto === 'pedir' || aberto === 'pedirEntrega' ? 'Enviar pedido' : 'Alterar prazo'}
           </Botao>
           <Botao disabled={gravando} onClick={fechar}>
             Voltar

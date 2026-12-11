@@ -754,6 +754,17 @@ export async function solicitarPrazoCliente(
   recusar(error)
 }
 
+/** Coordenação: pede ao comercial a mudança do prazo de entrega (fica pendente; um pedido por job, de qualquer prazo). */
+export async function solicitarPrazoEntrega(jobId: string, de: string, para: string, motivo: string): Promise<void> {
+  const { error } = await supabase.rpc('solicitar_prazo_entrega', {
+    p_job_id: jobId,
+    p_de: de,
+    p_para: para,
+    p_motivo: motivo,
+  })
+  recusar(error)
+}
+
 /** Comercial: muda o prazo ao cliente na hora, com motivo. */
 export async function alterarPrazoCliente(
   jobId: string,
