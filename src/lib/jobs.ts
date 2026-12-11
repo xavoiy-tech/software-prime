@@ -16,6 +16,7 @@ import type {
   LinhaTipoEtapa,
 } from '@/domain/job/leitura'
 import type { EntradaLeituraParaCustos } from '@/domain/job/leituraParaCustos'
+import { comercialDoJobAusente, type PessoaParaAusencia } from '@/domain/job/liberacao'
 import type { DadosParaLiberar } from '@/domain/job/lista'
 import type { JobSemEtapas } from '@/domain/job/listaSimples'
 import type { PlanoDeProrrogacao } from '@/domain/job/prazos'
@@ -31,6 +32,7 @@ import { identificacaoPedido } from '@/domain/numeracao'
 import type { LinhaOrcamento, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
 import type { ItemOrcamento } from '@/domain/orcamento/item'
+import { lerEquipeParaAusencia } from './equipe'
 import { erroDaFuncao } from './orcamentoFuncoes'
 import { SELECAO_ARVORE } from './orcamentos'
 import { supabase } from './supabase'
@@ -62,14 +64,14 @@ const SELECAO_HISTORICO_DE_PRAZO =
   'respondente:pessoas!prazo_historico_respondido_por_fkey(nome))'
 
 /** A leitura resumida da lista: sem etapas, partes nem executores (T-125). */
-const SELECAO_RESUMIDA = `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, job_parciais(*)`
+const SELECAO_RESUMIDA = `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}, clientes(atendente_id)), ${SELECAO_STANDBY}, job_parciais(*)`
 
 /** Um job só, resumido (resumo do job e janela do financeiro): a lista mais o registro dos prazos. */
 const SELECAO_RESUMIDA_UM = `${SELECAO_RESUMIDA}, ${SELECAO_HISTORICO_DE_PRAZO}`
 
 // [leitura-completa:inicio]
 const SELECAO_JOB =
-  `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
+  `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}, clientes(atendente_id)), ${SELECAO_STANDBY}, ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id))), job_parciais(*)'
 
 /**
@@ -77,7 +79,7 @@ const SELECAO_JOB =
  * prazo registrado (a janela não oferece remover parte com histórico, T-71 D4).
  */
 const SELECAO_JOB_UM =
-  `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}), ${SELECAO_STANDBY}, ` +
+  `*, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}, clientes(atendente_id)), ${SELECAO_STANDBY}, ` +
   `${SELECAO_HISTORICO_DE_PRAZO}, ` +
   'job_etapas(*, job_etapa_partes(*, parte_arquivos(parte_id, arquivo_id), parte_arquivo_palavras(arquivo_id, palavras), ' +
   'trabalho_eventos(id), prazo_historico(id))), ' +
@@ -134,7 +136,7 @@ interface LinhaResumida {
   documento_final_recebido_em: string | null
   /** Cópia congelada na aprovação (`valor` em texto e `moeda`). */
   orcamento_aprovado: { valor?: string | number | null; moeda?: string | null } | null
-  orcamentos: LinhaOrcamento
+  orcamentos: LinhaOrcamento & { clientes: { atendente_id: string | null } | null }
   job_parciais: LinhaParcial[]
   standby_periodos: LinhaStandBy[]
 }
@@ -200,7 +202,10 @@ function orcamentoAprovado(l: LinhaResumida): OrcamentoGravavel {
 }
 
 /** O job sem etapas: serve a todo perfil. */
-function converterResumida(l: LinhaResumida): JobResumidoDoBanco | null {
+function converterResumida(
+  l: LinhaResumida,
+  equipe: ReadonlyMap<string, PessoaParaAusencia>,
+): JobResumidoDoBanco | null {
   // Job com a aprovação desfeita não é job; sem opção ou sem número não há o que mostrar.
   if (l.aprovacao_desfeita_em || l.numero === null || l.opcao_id === null) return null
   const opcoes = (l.orcamentos.orcamento_opcoes ?? []).filter((o) => o.id === l.opcao_id)
@@ -236,6 +241,11 @@ function converterResumida(l: LinhaResumida): JobResumidoDoBanco | null {
     clienteId: l.orcamentos.cliente_id,
     paraLiberar: {
       consultorDoOrcamentoId: l.orcamentos.consultor_id,
+      atendenteDoClienteId: l.orcamentos.clientes?.atendente_id ?? null,
+      comercialDoJobAusente: comercialDoJobAusente({
+        donos: [l.orcamentos.consultor_id, l.orcamentos.clientes?.atendente_id ?? null],
+        equipe,
+      }),
       previa: l.orcamentos.previa,
       documentoFinalNoJobEm: l.documento_final_recebido_em,
       documentoFinalNoOrcamentoEm: l.orcamentos.documento_final_em,
@@ -299,8 +309,11 @@ export function useJobsResumidos(liberados: boolean, habilitado = true, liberado
     enabled: habilitado,
     queryKey: chaveDaLista('lista-resumida', liberados, liberadosDesde),
     queryFn: async (): Promise<JobResumidoDoBanco[]> => {
-      const linhas = await lerEmPaginas<LinhaResumida>(SELECAO_RESUMIDA, liberados, liberadosDesde)
-      return linhas.map(converterResumida).filter((x): x is JobResumidoDoBanco => x !== null)
+      const [linhas, equipe] = await Promise.all([
+        lerEmPaginas<LinhaResumida>(SELECAO_RESUMIDA, liberados, liberadosDesde),
+        lerEquipeParaAusencia(),
+      ])
+      return linhas.map((l) => converterResumida(l, equipe)).filter((x): x is JobResumidoDoBanco => x !== null)
     },
   })
 }
@@ -312,8 +325,8 @@ interface LinhaDoBanco extends LinhaResumida {
   })[]
 }
 
-function converter(l: LinhaDoBanco): JobDoBanco | null {
-  const base = converterResumida(l)
+function converter(l: LinhaDoBanco, equipe: ReadonlyMap<string, PessoaParaAusencia>): JobDoBanco | null {
+  const base = converterResumida(l, equipe)
   if (!base) return null
   const etapas = l.job_etapas
   const partes = etapas.flatMap((e) => e.job_etapa_partes)
@@ -343,8 +356,11 @@ export function useJobsDaLista(liberados: boolean, habilitado = true, liberadosD
     enabled: habilitado,
     queryKey: chaveDaLista('lista', liberados, liberadosDesde),
     queryFn: async (): Promise<JobDoBanco[]> => {
-      const linhas = await lerEmPaginas<LinhaDoBanco>(SELECAO_JOB, liberados, liberadosDesde)
-      return linhas.map(converter).filter((x): x is JobDoBanco => x !== null)
+      const [linhas, equipe] = await Promise.all([
+        lerEmPaginas<LinhaDoBanco>(SELECAO_JOB, liberados, liberadosDesde),
+        lerEquipeParaAusencia(),
+      ])
+      return linhas.map((l) => converter(l, equipe)).filter((x): x is JobDoBanco => x !== null)
     },
   })
 }
@@ -472,7 +488,7 @@ async function lerJobResumido(jobId: string): Promise<JobDoResumoSimples | null>
   if (error) throw error
   if (!data) return null
   const linha = data as unknown as LinhaDoResumoSimples
-  const base = converterResumida(linha)
+  const base = converterResumida(linha, await lerEquipeParaAusencia())
   if (!base) return null
   return { ...base, ...doResumo(linha) }
 }
@@ -530,7 +546,7 @@ export async function lerJob(jobId: string): Promise<JobDoResumo | null> {
   if (error) throw error
   if (!data) return null
   const linha = data as unknown as LinhaDoResumo
-  const base = converter(linha)
+  const base = converter(linha, await lerEquipeParaAusencia())
   if (!base) return null
   return {
     ...base,

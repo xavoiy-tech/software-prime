@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import type { JobResumidoParaLiberar } from '@/domain/job/liberacao'
+import { comercialDoJobAusente, type JobResumidoParaLiberar } from '@/domain/job/liberacao'
 import { aguardandoDocumentoFinal } from '@/domain/job/resumo'
 import { situacaoDoStandBy } from '@/domain/job/standby'
+import { lerEquipeParaAusencia } from './equipe'
 import { type LinhaStandBy, periodosDeStandBy, SELECAO_STANDBY } from './jobs'
 import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
@@ -55,7 +56,12 @@ interface LinhaDoJobDoAviso {
   aprovacao_desfeita_em: string | null
   documento_final_recebido_em: string | null
   standby_periodos: LinhaStandBy[]
-  orcamentos: { previa: boolean; documento_final_em: string | null; consultor_id: string | null } | null
+  orcamentos: {
+    previa: boolean
+    documento_final_em: string | null
+    consultor_id: string | null
+    clientes: { atendente_id: string | null } | null
+  } | null
 }
 
 /**
@@ -69,10 +75,11 @@ export function useJobsDosAvisos(ids: readonly string[], ativo: boolean) {
     enabled: ativo && chave.length > 0,
     queryKey: ['jobs', 'dos-avisos', chave],
     queryFn: async (): Promise<Map<string, JobDoAviso>> => {
+      const equipe = await lerEquipeParaAusencia()
       const { data, error } = await supabase
         .from('jobs')
         .select(
-          `id, pronto_em, liberado_em, cancelado_em, aprovacao_desfeita_em, documento_final_recebido_em, ${SELECAO_STANDBY}, orcamentos!jobs_orcamento_id_fkey(previa, documento_final_em, consultor_id)`,
+          `id, pronto_em, liberado_em, cancelado_em, aprovacao_desfeita_em, documento_final_recebido_em, ${SELECAO_STANDBY}, orcamentos!jobs_orcamento_id_fkey(previa, documento_final_em, consultor_id, clientes(atendente_id))`,
         )
         .in('id', chave)
       if (error) throw error
@@ -92,6 +99,11 @@ export function useJobsDosAvisos(ids: readonly string[], ativo: boolean) {
             recebidoNoOrcamentoEm: j.orcamentos.documento_final_em,
           }),
           consultorDoOrcamentoId: j.orcamentos.consultor_id,
+          atendenteDoClienteId: j.orcamentos.clientes?.atendente_id ?? null,
+          comercialDoJobAusente: comercialDoJobAusente({
+            donos: [j.orcamentos.consultor_id, j.orcamentos.clientes?.atendente_id ?? null],
+            equipe,
+          }),
         })
       }
       return mapa
