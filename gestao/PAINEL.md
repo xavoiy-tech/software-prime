@@ -163,8 +163,8 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | bloqueada | [spec](tarefas/T-152.md) |  | 2026-12-10 |
 | T-153 | Executor vê a quantidade de imagens a formatar do serviço dele | fix | 4 | dificil | concluida | [spec](tarefas/T-153.md) | #180 | 2026-12-11 |
 | T-154 | Feriados: Carnaval, Corpus Christi, aniversário de São Paulo e Revolução de 1932 contam como folga (rodada 4, pergunta 14) | feat | 3 | dificil | concluida | [spec](tarefas/T-154.md) | #181 | 2026-12-11 |
-| T-155 | Texto da nota: orçamento, idioma, solicitante, parcela vigente, pagamento e dados fiscais (rodada 4, pergunta 2) | feat | 5 | dificil | concluida | [spec](tarefas/T-155.md) | #185 | 2026-12-11 |
-| T-156 | Cliente atendido por: coordenação libera os jobs dos clientes dela e os do comercial ausente (rodada 4, pergunta 12) | feat | 5 | dificil | planejada | [spec](tarefas/T-156.md) |  | 2026-12-11 |
+| T-155 | Texto da nota: orçamento, idioma, solicitante, parcela vigente, pagamento e dados fiscais (rodada 4, pergunta 2) | feat | 5 | dificil | planejada | [spec](tarefas/T-155.md) | #185 | 2026-12-11 |
+| T-156 | Cliente atendido por: coordenação libera os jobs dos clientes dela e os do comercial ausente (rodada 4, pergunta 12) | feat | 5 | dificil | em-andamento | [spec](tarefas/T-156.md) |  | 2026-12-11 |
 | T-157 | Docs: registrar as decisões da 4ª rodada (feriados, imposto, parcelas, a devolver, mínimo de R$ 180) | doc | 0 | facil | backlog |  |  | 2026-12-11 |
 | T-158 | Retirar colunas sem uso: folga do fornecedor e palavras por minuto (rodada 4, pergunta 20) | infra | 0 | facil | backlog |  |  | 2026-12-11 |
 | T-159 | Previsão de caixa: abrir por mês (rodada 4, pergunta 7) | feat | 5 | media | concluida |  | #182 | 2026-12-11 |
