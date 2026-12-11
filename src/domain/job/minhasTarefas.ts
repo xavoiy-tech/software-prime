@@ -483,13 +483,6 @@ export function vazamentosParaExecutor(json: unknown, pessoaId: string): string[
     for (const item of itens) {
       const doItem = arquivosDaPessoaNoItem(recorte, String(item.id), pessoaId)
       for (const id of doItem.arquivoIds) arquivosDela.add(id)
-      // Ela tem só alguns dos arquivos do serviço: o total do serviço (palavras, páginas, imagens) entregaria, por
-      // subtração, o tamanho dos arquivos dos colegas (revisão do PR 173). A tela soma só os arquivos dela.
-      if (doItem.temParte && !doItem.todos) {
-        for (const campo of ['palavras', 'paginas', 'imagens'] as const) {
-          if (preenchido(item[campo])) achados.push(`${job}: serviço com só parte dos arquivos da pessoa com ${campo}`)
-        }
-      }
       if (!doItem.temParte) {
         for (const campo of CAMPOS_DO_SERVICO) {
           if (preenchido(item[campo])) achados.push(`${job}: serviço sem parte da pessoa com ${campo}`)
@@ -497,6 +490,19 @@ export function vazamentosParaExecutor(json: unknown, pessoaId: string): string[
         for (const d of item.destinos) {
           if (preenchido(d.idioma_destino)) achados.push(`${job}: serviço sem parte da pessoa com idioma de destino`)
         }
+      }
+    }
+    // Ela tem só alguns dos arquivos do bloco de onde o serviço tira os arquivos: o total do serviço (palavras,
+    // páginas, imagens) entregaria, por subtração, o tamanho dos arquivos dos colegas (revisão do PR 173). A tela soma
+    // só os arquivos dela. "Completo" é o critério do banco (`item_completo` de job_cortado_para_executor): todos os
+    // arquivos do bloco são dela em algum serviço (ela pode ter parte dos arquivos aqui e o bloco inteiro no serviço
+    // que herda dele), ou o bloco não tem arquivo.
+    for (const item of itens) {
+      if (!arquivosDaPessoaNoItem(recorte, String(item.id), pessoaId).temParte) continue
+      const fonte = itens.find((i) => i.id === itemDeOndeVemOsArquivos(recorte, String(item.id))) ?? item
+      if (lista(fonte.arquivos).every((a) => arquivosDela.has(String(a.id)))) continue
+      for (const campo of ['palavras', 'paginas', 'imagens'] as const) {
+        if (preenchido(item[campo])) achados.push(`${job}: serviço com só parte dos arquivos da pessoa com ${campo}`)
       }
     }
     // Um arquivo é dela em qualquer serviço que o use (o bloco de origem e os que herdam dele).

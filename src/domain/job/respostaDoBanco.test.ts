@@ -311,6 +311,10 @@ describe('resposta do banco (job cortado) na conversão e na tela', () => {
     const blocos = resumo?.blocos ?? []
     // O serviço C é só de outra pessoa e não aparece; o A mostra só o contrato.pdf (1.000 palavras, 10 págs.).
     expect(blocos).toHaveLength(2)
+    // A soma é dos arquivos dela: A = contrato.pdf (1 arquivo, 10 págs., 1.000 palavras); B = laudo.pdf inteiro (4 págs.,
+    // 400 palavras, o total do serviço que o banco manda).
+    expect(blocos[0]).toMatchObject({ arquivos: 1, paginas: 10, palavras: 1000 })
+    expect(blocos[1]).toMatchObject({ arquivos: 1, paginas: 4, palavras: 400 })
     const texto = JSON.stringify(resumo)
     expect(texto).toContain('contrato.pdf')
     expect(texto).not.toMatch(/anexo|NaN|undefined|null\b.*prazo_cliente/)
@@ -359,6 +363,50 @@ describe('resposta do banco (job cortado) na conversão e na tela', () => {
     expect(vazamentosParaExecutor(r, ANA)).toEqual([
       'job 998241: parcial de outra pessoa com pagina_de',
       'job 998241: parcial de outra pessoa com pagina_ate',
+    ])
+  })
+
+  it('parte dos arquivos num serviço e o bloco inteiro no serviço seguinte que herda dele: totais completos não são vazamento', () => {
+    // O banco (`item_completo`) manda os totais do serviço A porque os dois arquivos são dela em algum serviço: o D,
+    // "mesmo arquivo do bloco anterior", usa os arquivos de A e ela tem o serviço inteiro.
+    const r = copia()
+    const [j] = r.jobs
+    const [a] = j.itens
+    a.palavras = 1400
+    a.paginas = 14
+    a.arquivos = [arquivoDela('a1', 0, 'contrato.pdf', 1, 10, 1000), arquivoDela('a2', 1, 'anexo.pdf', 2, 4, 400)]
+    j.itens = [
+      a,
+      {
+        ...a,
+        id: 'iD',
+        ordem: 1,
+        mesmo_arquivo_anterior: true,
+        palavras: 1400,
+        paginas: 14,
+        destinos: [destino('dD', 0, 'es')],
+        arquivos: [],
+      },
+    ]
+    j.etapas = [etapa('e1', 'iA', 'dA', 'TRD', 1), etapa('e6', 'iD', 'dD', 'TRD', 2)]
+    j.partes = [parteDela('p1', 'e1', 1), parteDeOutro('p2', 'e1', 2, 'outro-1'), parteDela('p10', 'e6', 1)]
+    j.parte_arquivos = [
+      { parte_id: 'p1', arquivo_id: 'a1' },
+      { parte_id: 'p2', arquivo_id: 'a2' },
+    ]
+    j.parte_arquivo_palavras = []
+    j.parciais = []
+    expect(vazamentosParaExecutor(r, ANA)).toEqual([])
+    // Sem o serviço D, ela tem só o contrato.pdf: o total de A seria vazamento.
+    j.itens = [a]
+    j.etapas = [j.etapas[0]]
+    j.partes = j.partes.slice(0, 2)
+    expect(vazamentosParaExecutor(r, ANA)).toEqual([
+      'job 998241: serviço com só parte dos arquivos da pessoa com palavras',
+      'job 998241: serviço com só parte dos arquivos da pessoa com paginas',
+      'job 998241: arquivo que não é da pessoa com nome',
+      'job 998241: arquivo que não é da pessoa com paginas',
+      'job 998241: arquivo que não é da pessoa com palavras',
     ])
   })
 })
