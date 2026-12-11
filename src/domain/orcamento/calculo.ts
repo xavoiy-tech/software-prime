@@ -14,9 +14,10 @@ import type { ClienteCadastro } from '../clientes'
 import type { Centavos } from '../dinheiro'
 import { valorAoCliente } from './cotacao'
 import type { EstadoDoFormulario } from './formulario'
-import { complementoDoItem, itemDoDominio, paraValidar } from './gravacao'
+import { complementoDoItem, type ItemGravavel, itemDoDominio, paraValidar } from './gravacao'
 import { aplicarHeranca, type CatalogoIdiomas, destinoDoAlvo, type ItemOrcamento, opcoesAtivas } from './item'
 import { type TotalDoOrcamento, totalDoOrcamento } from './opcoes'
+import { minimoDoPadraoVigente } from './precoPadrao'
 import { type StatusCalculado, statusDoOrcamento } from './status'
 import { type ComplementoDeValor, type SubtotalDoItem, subtotaisDosItens } from './subtotais'
 import { type DescontoOuBV, minimoVigente, type SituacaoParaMinimo } from './total'
@@ -78,6 +79,20 @@ function descontoDo(tipo: 'pct' | 'valor', pct: number | null, valor: Centavos |
   return valor !== null && valor > 0 ? { tipo: 'valor', valor } : null
 }
 
+/**
+ * Mínimo da tabela padrão que vale para o item (T-123): o mínimo guardado no item, enquanto algum destino ainda tem o
+ * preço que a tabela sugeriu (o preço digitado tira o mínimo; a caixa "Não aplicar o mínimo" é tratada no total).
+ */
+function minimoDoPadraoDoItem(it: ItemGravavel | undefined): Centavos | null {
+  if (!it) return null
+  const campo = it.servico === 'video' ? 'precoVideo' : 'preco'
+  return minimoDoPadraoVigente(
+    it.minimoPadrao,
+    it.minimoPadraoPreco,
+    it.destinos.map((d) => d[campo]),
+  )
+}
+
 function valoresZerados(): ValoresCalculados {
   return { subtotalDoItem: () => 0, valorAoClienteDaCotacao: () => null, total: 0, totalCalculado: 0 }
 }
@@ -130,7 +145,11 @@ export function calcularOrcamento(estado: EstadoDoFormulario, ctx: ContextoDoCal
         ? { valor: ctx.cliente.valorMinimo, moeda: ctx.cliente.moeda }
         : null
     total = totalDoOrcamento(
-      itens.map((it, n) => ({ servico: it.servico, subtotal: subtotais[n] })),
+      itens.map((it, n) => ({
+        servico: it.servico,
+        subtotal: subtotais[n],
+        minimoDoPadrao: minimoDoPadraoDoItem(orc.itens[n]),
+      })),
       {
         moeda: orc.moeda,
         urgencia: { ativa: orc.urgente, pct: orc.urgenciaPct },

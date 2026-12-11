@@ -2287,6 +2287,8 @@ export type Database = {
           legenda_antes: boolean
           legendagem: Database["public"]["Enums"]["legendagem"] | null
           mesmo_arquivo_anterior: boolean
+          minimo_padrao: number | null
+          minimo_padrao_preco: number | null
           minutos_legenda: number | null
           moeda: Database["public"]["Enums"]["moeda"]
           opcao_id: string
@@ -2324,6 +2326,8 @@ export type Database = {
           legenda_antes?: boolean
           legendagem?: Database["public"]["Enums"]["legendagem"] | null
           mesmo_arquivo_anterior?: boolean
+          minimo_padrao?: number | null
+          minimo_padrao_preco?: number | null
           minutos_legenda?: number | null
           moeda: Database["public"]["Enums"]["moeda"]
           opcao_id: string
@@ -2360,6 +2364,8 @@ export type Database = {
           legenda_antes?: boolean
           legendagem?: Database["public"]["Enums"]["legendagem"] | null
           mesmo_arquivo_anterior?: boolean
+          minimo_padrao?: number | null
+          minimo_padrao_preco?: number | null
           minutos_legenda?: number | null
           moeda?: Database["public"]["Enums"]["moeda"]
           opcao_id?: string
@@ -3327,6 +3333,7 @@ export type Database = {
           tipo_cliente: Database["public"]["Enums"]["tipo_cliente"]
           unidade: Database["public"]["Enums"]["unidade"]
           valor: number
+          valor_minimo: number | null
         }
         ComputedFields: never
         Insert: {
@@ -3342,6 +3349,7 @@ export type Database = {
           tipo_cliente: Database["public"]["Enums"]["tipo_cliente"]
           unidade?: Database["public"]["Enums"]["unidade"]
           valor: number
+          valor_minimo?: number | null
         }
         Update: {
           ativo?: boolean
@@ -3356,6 +3364,7 @@ export type Database = {
           tipo_cliente?: Database["public"]["Enums"]["tipo_cliente"]
           unidade?: Database["public"]["Enums"]["unidade"]
           valor?: number
+          valor_minimo?: number | null
         }
         Relationships: [
           {

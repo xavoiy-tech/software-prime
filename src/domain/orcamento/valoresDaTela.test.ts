@@ -539,6 +539,31 @@ describe('ajustes e total', () => {
     expect(ajustes(um(), cliente(500)).minimo).toBeNull()
   })
 
+  it('mínimo da tabela padrão: a frase diz de onde ele vem (T-123)', () => {
+    const doPadrao = (extra: Partial<OrcamentoGravavel> = {}) =>
+      estado(
+        [
+          {
+            ...comPreco(bloco('juramentada', 'fr', 'pt', { unidade: 'palavra' }), 800),
+            minimoPadrao: 18_000,
+            minimoPadraoPreco: 800,
+          },
+        ],
+        extra,
+      )
+    // 1.000 palavras × R$ 0,08 = R$ 80,00; mínimo da tabela padrão R$ 180,00
+    const a = ajustes(doPadrao())
+    // O formatador usa espaço sem quebra entre o R$ e o número.
+    const semNbsp = (s: string | undefined) => s?.replace(/\s/g, ' ')
+    expect(semNbsp(a.minimo?.frase)).toBe(
+      'Valor mínimo deste serviço (tabela de preços padrão): R$ 180,00 · os serviços somam R$ 80,00, então o orçamento sai pelo mínimo.',
+    )
+    expect(a.minimo).toMatchObject({ mostrarCaixa: true, dispensado: false })
+    expect(ajustes(doPadrao({ dispensaMinimo: true })).minimo?.dispensado).toBe(true)
+    // O mínimo do cliente maior que o da tabela vale e a frase continua sendo a do cliente.
+    expect(semNbsp(ajustes(doPadrao(), cliente(1_500_000)).minimo?.frase)).toContain('deste cliente: R$ 15.000,00')
+  })
+
   it('desconto: equivalente em R$ (percentual) e em % (valor); escondido só com Apostilamento', () => {
     const pct = ajustes(um({ descontoTipo: 'pct', descontoPct: 1000 }))
     expect(pct.descontoEquivalente).toBe('= R$ 1.000,00')

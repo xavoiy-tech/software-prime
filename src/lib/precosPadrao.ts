@@ -22,7 +22,9 @@ export function usePrecosPadrao(habilitada = true) {
     queryFn: async (): Promise<PrecoPadraoCadastro[]> => {
       const { data, error } = await supabase
         .from('precos_padrao')
-        .select('id, servico, direcao, idioma_origem, idioma_destino, tipo_cliente, unidade, valor, moeda, ativo')
+        .select(
+          'id, servico, direcao, idioma_origem, idioma_destino, tipo_cliente, unidade, valor, moeda, ativo, valor_minimo',
+        )
         .order('id')
       if (error) throw error
       return data.flatMap((l): PrecoPadraoCadastro[] => {
@@ -41,6 +43,7 @@ export function usePrecosPadrao(habilitada = true) {
             valor: deNumericBanco(l.valor, 4),
             moeda: moedaDoBanco(l.moeda),
             ativo: l.ativo,
+            valorMinimo: deNumericBanco(l.valor_minimo, 2),
           },
         ]
       })

@@ -166,6 +166,63 @@ describe('valor mínimo do cliente (R3)', () => {
     expect(r.calculado).toBe(10_000)
   })
 
+  describe('mínimo da tabela padrão (T-123): nunca menos que R$ 180,00 na juramentada de francês', () => {
+    const doPadrao = (centavos: number, minimo: number | null = 18_000): ItemComSubtotal => ({
+      ...trad(centavos),
+      minimoDoPadrao: minimo,
+    })
+    it('2 laudas a R$ 40,00 = R$ 80,00 sobe para R$ 180,00', () => {
+      const r = totalDoBloco([doPadrao(8_000)], SEM_NADA)
+      expect(r.minimo).toBe(18_000)
+      expect(r.minimoDoPadrao).toBe(true)
+      expect(r.minimoAplicavel).toBe(true)
+      expect(r.calculado).toBe(18_000)
+    })
+    it('4 laudas de pessoa jurídica (R$ 160,00) = R$ 180,00; 5 laudas (R$ 200,00) = R$ 200,00', () => {
+      expect(totalDoBloco([doPadrao(16_000)], SEM_NADA).calculado).toBe(18_000)
+      const cinco = totalDoBloco([doPadrao(20_000)], SEM_NADA)
+      expect(cinco.minimoAplicavel).toBe(false)
+      expect(cinco.calculado).toBe(20_000)
+    })
+    it('pelo orçamento inteiro: outro item no orçamento soma antes de comparar com o mínimo', () => {
+      const r = totalDoBloco([doPadrao(8_000), trad(7_000)], SEM_NADA)
+      expect(r.brutoSemMinimo).toBe(15_000)
+      expect(r.calculado).toBe(18_000)
+      expect(totalDoBloco([doPadrao(8_000), trad(12_000)], SEM_NADA).calculado).toBe(20_000)
+    })
+    it('o consultor dispensa o mínimo: vale o bruto', () => {
+      const r = totalDoBloco([doPadrao(8_000)], com({ dispensarMinimo: true }))
+      expect(r.minimoAplicavel).toBe(true)
+      expect(r.minimoAplicado).toBe(false)
+      expect(r.calculado).toBe(8_000)
+    })
+    it('o mínimo é comparado depois da urgência e antes do desconto', () => {
+      const r = totalDoBloco(
+        [doPadrao(8_000)],
+        com({ urgencia: { ativa: true, pct: 1000 }, desconto: { tipo: 'pct', pct: 1000 } }),
+      )
+      expect(r.brutoSemMinimo).toBe(8_800)
+      expect(r.bruto).toBe(18_000)
+      expect(r.calculado).toBe(16_200)
+    })
+    it('item sem mínimo (ou nulo) não muda nada', () => {
+      expect(totalDoBloco([trad(8_000)], SEM_NADA).minimo).toBe(0)
+      expect(totalDoBloco([doPadrao(8_000, null)], SEM_NADA).calculado).toBe(8_000)
+    })
+    it('com o mínimo do cliente: vale o maior dos dois, e a frase diz de quem é', () => {
+      const cliente = com({ minimo: R(25_000) })
+      const maiorDoCliente = totalDoBloco([doPadrao(8_000)], cliente)
+      expect(maiorDoCliente.calculado).toBe(25_000)
+      expect(maiorDoCliente.minimoDoPadrao).toBe(false)
+      const maiorDoPadrao = totalDoBloco([doPadrao(8_000)], com({ minimo: R(10_000) }))
+      expect(maiorDoPadrao.calculado).toBe(18_000)
+      expect(maiorDoPadrao.minimoDoPadrao).toBe(true)
+    })
+    it('mínimo em centavos inválido é recusado', () => {
+      expect(() => totalDoBloco([doPadrao(8_000, 180.5)], SEM_NADA)).toThrow()
+    })
+  })
+
   it('qual mínimo vale: o congelado, senão o do cadastro (só antes da aprovação), senão nenhum', () => {
     const congelado = { valor: 5_000, moeda: 'BRL' as const }
     const cadastro = { valor: 9_000, moeda: 'BRL' as const }

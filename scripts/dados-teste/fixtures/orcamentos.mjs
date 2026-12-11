@@ -80,6 +80,8 @@ const item = (id, ordem, servico, p = {}) => ({
   unidade: 'palavra',
   quantidade_manual: null,
   preco_sugerido: null,
+  minimo_padrao: null,
+  minimo_padrao_preco: null,
   unidade_video: 'lauda',
   videos_duracao_seg: [],
   formatacao: null,

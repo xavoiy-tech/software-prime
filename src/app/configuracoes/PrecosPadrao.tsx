@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useMemo, useState } from 'react'
 import { Botao, CampoSelecao, CampoValor, type Coluna, GradeFormulario, Tabela, useAviso } from '@/app/ui'
 import { centavosParaEscala4, formatarDecimalBR } from '@/domain/dinheiro'
+import { formatarDinheiro } from '@/domain/formato'
 import {
   agruparPares,
   alteracoesDosPrecos,
@@ -132,6 +133,7 @@ export function BlocoPrecosPadrao({
         valor: centavosParaEscala4(centavos),
         moeda: 'BRL',
         ativo: true,
+        valorMinimo: existente?.valorMinimo ?? null,
       }
     }
     try {
@@ -174,8 +176,19 @@ export function BlocoPrecosPadrao({
     {
       id: 'idiomas',
       titulo: 'Idiomas',
-      celula: (p) =>
-        p.idiomaDestino ? `${nomeDe(p.idiomaOrigem)} para ${nomeDe(p.idiomaDestino)}` : nomeDe(p.idiomaOrigem),
+      celula: (p) => {
+        const idiomasDoPar = p.idiomaDestino
+          ? `${nomeDe(p.idiomaOrigem)} para ${nomeDe(p.idiomaDestino)}`
+          : nomeDe(p.idiomaOrigem)
+        const minimo = p.pj?.valorMinimo ?? p.pf?.valorMinimo ?? null
+        return minimo === null ? (
+          idiomasDoPar
+        ) : (
+          <>
+            {idiomasDoPar} <span className="nota">· mínimo de {formatarDinheiro(minimo, 'BRL')} por orçamento</span>
+          </>
+        )
+      },
     },
     {
       id: 'pj',

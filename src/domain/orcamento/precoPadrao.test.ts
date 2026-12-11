@@ -5,6 +5,8 @@ import {
   alteracoesDosPrecos,
   type ContextoDoPadrao,
   chaveDoPar,
+  minimoDoPadraoSugerido,
+  minimoDoPadraoVigente,
   type PrecoPadrao,
   precoPadraoSugerido,
   precoSugeridoComPadrao,
@@ -24,6 +26,7 @@ const linha = (p: Partial<PrecoPadrao>): PrecoPadrao => ({
   valor: 200000,
   moeda: 'BRL',
   ativo: true,
+  valorMinimo: null,
   ...p,
 })
 
@@ -52,6 +55,8 @@ const tabela: PrecoPadrao[] = [
         direcao: de === 'pt' ? 'versao' : 'traducao',
         tipoCliente: tipo,
         valor: tipo === 'pj' ? pj : pf,
+        // R$ 180,00 só na juramentada de francês (a carga do banco), nos dois tipos.
+        valorMinimo: servico === 'juramentada' && (de === 'fr' || para === 'fr') ? 18000 : null,
       }),
     ),
   ),
@@ -188,6 +193,81 @@ describe('preço sugerido: cliente primeiro, padrão depois (T-123)', () => {
   })
   it('agência vale como pessoa jurídica', () => {
     expect(precoSugeridoComPadrao(ex, [], contexto({ tipoCliente: 'agencia' }))?.valor).toBe(200000)
+  })
+})
+
+describe('revisão: metade da tradução simples do idioma (T-123, 4ª rodada)', () => {
+  // Carga do banco: inglês, espanhol e português 10,00 e 12,50; francês 13,50 e 15,00.
+  const revisao = (idioma: string, tipo: 'pj' | 'pf', valor: number) =>
+    linha({ servico: 'revisao', direcao: null, idiomaOrigem: idioma, idiomaDestino: null, tipoCliente: tipo, valor })
+  const tabelaRevisao = [
+    revisao('en', 'pj', 100000),
+    revisao('en', 'pf', 125000),
+    revisao('fr', 'pj', 135000),
+    revisao('fr', 'pf', 150000),
+  ]
+  it('sugere a linha do idioma do texto, pelo tipo do cliente, sem pedir o par', () => {
+    const fr = item('revisao', 'fr')
+    expect(precoSugeridoComPadrao(fr, [], contexto({ padrao: tabelaRevisao }))?.valor).toBe(135000)
+    expect(precoSugeridoComPadrao(fr, [], contexto({ padrao: tabelaRevisao, tipoCliente: 'pf' }))?.valor).toBe(150000)
+    expect(precoSugeridoComPadrao(item('revisao', 'en'), [], contexto({ padrao: tabelaRevisao }))?.valor).toBe(100000)
+  })
+  it('idioma sem linha (italiano, alemão, raro): o consultor digita', () => {
+    expect(precoSugeridoComPadrao(item('revisao', 'it'), [], contexto({ padrao: tabelaRevisao }))).toBeNull()
+  })
+  it('a revisão não tem mínimo', () => {
+    expect(minimoDoPadraoSugerido(item('revisao', 'fr'), [], contexto({ padrao: tabelaRevisao }))).toBeNull()
+  })
+})
+
+describe('mínimo da tabela padrão (T-123, 4ª rodada: nunca menos que R$ 180,00 na juramentada de francês)', () => {
+  it('juramentada de francês, tradução e versão, pessoa jurídica e física: R$ 180,00', () => {
+    for (const tipoCliente of ['pj', 'pf'] as const) {
+      for (const [de, para] of [
+        ['fr', 'pt'],
+        ['pt', 'fr'],
+      ]) {
+        expect(minimoDoPadraoSugerido(item('juramentada', de, [para]), [], contexto({ tipoCliente }))).toBe(18000)
+      }
+    }
+  })
+  it('só a juramentada de francês: simples de francês e juramentada de inglês ficam sem mínimo', () => {
+    expect(minimoDoPadraoSugerido(item('simples', 'fr', ['pt']), [], contexto())).toBeNull()
+    expect(minimoDoPadraoSugerido(item('juramentada', 'en', ['pt']), [], contexto())).toBeNull()
+  })
+  it('só quando o preço vem do padrão: cliente com preço próprio do serviço não recebe o mínimo', () => {
+    const ex = item('juramentada', 'fr', ['pt'])
+    expect(minimoDoPadraoSugerido(ex, [doCliente({ servico: 'juramentada' })], contexto())).toBeNull()
+    // Preço do cliente só de simples: o padrão da juramentada vale, com o mínimo.
+    expect(minimoDoPadraoSugerido(ex, [doCliente({ servico: 'simples' })], contexto())).toBe(18000)
+  })
+  it('sem tipo de cliente, linha desativada ou sem mínimo na linha: nulo', () => {
+    const ex = item('juramentada', 'fr', ['pt'])
+    expect(minimoDoPadraoSugerido(ex, [], contexto({ tipoCliente: null }))).toBeNull()
+    expect(minimoDoPadraoSugerido(ex, [], contexto({ padrao: tabela.map((l) => ({ ...l, ativo: false })) }))).toBeNull()
+    expect(
+      minimoDoPadraoSugerido(ex, [], contexto({ padrao: tabela.map((l) => ({ ...l, valorMinimo: null })) })),
+    ).toBeNull()
+  })
+  it('cada destino tem o seu: francês no segundo destino', () => {
+    const dois = item('juramentada', 'pt', ['en', 'fr'])
+    expect(minimoDoPadraoSugerido(dois, [], contexto(), 0)).toBeNull()
+    expect(minimoDoPadraoSugerido(dois, [], contexto(), 1)).toBe(18000)
+  })
+
+  describe('vigente: some com preço digitado', () => {
+    it('vale com o preço ainda igual ao sugerido (em qualquer destino)', () => {
+      expect(minimoDoPadraoVigente(18000, 400000, [400000])).toBe(18000)
+      expect(minimoDoPadraoVigente(18000, 400000, [300000, 400000])).toBe(18000)
+    })
+    it('some quando o consultor digita outro preço', () => {
+      expect(minimoDoPadraoVigente(18000, 400000, [450000])).toBeNull()
+      expect(minimoDoPadraoVigente(18000, 400000, [null])).toBeNull()
+    })
+    it('sem mínimo guardado ou sem sugestão guardada: nulo', () => {
+      expect(minimoDoPadraoVigente(null, 400000, [400000])).toBeNull()
+      expect(minimoDoPadraoVigente(18000, null, [null])).toBeNull()
+    })
   })
 })
 

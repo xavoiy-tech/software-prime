@@ -31,7 +31,7 @@ import {
   type TipoValor,
 } from './gravacao'
 import { alvosDoItem, type CatalogoIdiomas, cobrancaDaFormatacao, temExtraDeCartorio, vaiParaCotacao } from './item'
-import { type PrecoPadrao, precoSugeridoComPadrao } from './precoPadrao'
+import { minimoDoPadraoSugerido, type PrecoPadrao, precoSugeridoComPadrao } from './precoPadrao'
 import { aplicarSugestao, type PrecoDoCliente, precoSugeridoFormatacao, type Unidade } from './precoSugerido'
 import { arredondarParaCima5, podeDigitarTotal } from './total'
 import { chaveDeNome } from './transicoes'
@@ -655,6 +655,8 @@ export function aplicarPrecosDoCliente(
     const campo: CampoDePreco = it.servico === 'video' ? 'precoVideo' : 'preco'
     const guardada = it.precoSugerido
     let sugestaoDoItem = guardada
+    // O maior mínimo da tabela padrão entre os destinos cujo preço é o sugerido por ela, com o preço desse destino.
+    const minimoDoItem: { minimo: Centavos | null; preco: Dezmilesimos | null } = { minimo: null, preco: null }
     let unidade: 'palavra' | 'lauda' | null = null
     let primeira = true
     const destinos = it.destinos.map((d, k) => {
@@ -665,6 +667,16 @@ export function aplicarPrecosDoCliente(
       if (s) {
         const r = aplicarSugestao(d[campo], antes, s.valor)
         preco = r.preco
+        // O mínimo da tabela padrão acompanha o preço sugerido de cada destino (o maior vale para o item). Ao abrir o
+        // orçamento salvo (sem `anterior`) o mínimo guardado vale: mudar a tabela depois não altera o orçamento.
+        if (r.preco === s.valor) {
+          const guardadoServe = !anterior && it.minimoPadrao !== null && it.minimoPadraoPreco === s.valor
+          const minimo = guardadoServe ? it.minimoPadrao : minimoDoPadraoSugerido(dominio, tabela, contextoPadrao, k)
+          if (minimo !== null && (minimoDoItem.minimo === null || minimo > minimoDoItem.minimo)) {
+            minimoDoItem.minimo = minimo
+            minimoDoItem.preco = s.valor
+          }
+        }
         if (primeira) {
           primeira = false
           sugestaoDoItem = r.sugestao
@@ -679,6 +691,10 @@ export function aplicarPrecosDoCliente(
     let novo: ItemGravavel = it
     if (destinos.some((d, k) => d !== it.destinos[k])) novo = { ...novo, destinos }
     if (sugestaoDoItem !== it.precoSugerido) novo = { ...novo, precoSugerido: sugestaoDoItem }
+    const minimoNovo = minimoDoItem.minimo
+    const minimoPrecoNovo = minimoDoItem.preco
+    if (minimoNovo !== it.minimoPadrao || minimoPrecoNovo !== it.minimoPadraoPreco)
+      novo = { ...novo, minimoPadrao: minimoNovo, minimoPadraoPreco: minimoPrecoNovo }
     if (unidade) {
       if (it.servico === 'video' && it.unidadeVideo !== unidade) novo = { ...novo, unidadeVideo: unidade }
       else if (it.servico !== 'video' && it.unidade !== unidade) novo = { ...novo, unidade }
