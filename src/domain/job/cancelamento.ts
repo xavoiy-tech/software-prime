@@ -5,11 +5,11 @@
  * Funções puras, sem banco e sem tela: o banco (`cancelar_job`) confere os mesmos fatos e grava.
  *
  * Regras (gestao/tarefas/T-77.md):
- * - R1. Quem cancela: o comercial; a coordenação também, provisório (ambiguidade G da T-35). Um só ponto: trocar a
- *   lista abaixo (e nada mais) muda o cancelamento na tela e no teste de permissão do banco.
+ * - R1. Quem cancela: SÓ o comercial (T-164, resposta 7 da Fernanda; a T-77 deixava a coordenação também). Um só ponto:
+ *   a lista abaixo muda o cancelamento na tela e no teste de permissão do banco.
  * - R2. Só job ativo: recusa o desfeito, o já cancelado e o já liberado.
  * - R3. Nada se apaga; o motivo é opcional.
- * - R5. Tradutor de fora que já fez parte: a coordenação decide caso a caso. O cancelamento não cria nem apaga custo
+ * - R5. Tradutor de fora que já fez parte: a coordenação decide caso a caso (quem cancela é o comercial). O cancelamento não cria nem apaga custo
  *   e não paga nada; a janela só lista quem é.
  * - R6. Cancelado depois de pago: cancela, e o dinheiro recebido fica visível como "a devolver" (não bloqueia).
  * Dinheiro em centavos inteiros, moeda junto (regra 3 do AGENTS.md).
@@ -23,8 +23,8 @@ import { formatarDinheiro } from '../formato'
 // ---------------------------------------------------------------------------
 // Quem cancela (R1) e em que estado (R2)
 
-/** Provisório (T-77 R1; T-35, 4ª rodada, pergunta 13 e ambiguidade G): o comercial; a coordenação também. */
-export const PERFIS_DO_CANCELAMENTO: readonly Perfil[] = ['comercial', 'coordenacao']
+/** T-164 (resposta 7 da Fernanda, rodada 4b): só o comercial cancela o job. */
+export const PERFIS_DO_CANCELAMENTO: readonly Perfil[] = ['comercial']
 
 /** Frases iguais às das outras funções do job (`liberar_job`, `desfazer_aprovacao`). */
 export const MSG_JOB_DESFEITO_NO_CANCELAMENTO = 'Este job não está mais ativo.'
@@ -199,7 +199,7 @@ export function resumoDoCancelamento(e: EntradaDoResumoDoCancelamento): string[]
 
 // ---------------------------------------------------------------------------
 // Aviso (R9): o texto não leva dinheiro. Os mesmos textos estão em `cancelar_job`
-// (supabase/migrations/20261211210000_cancelar_job_aviso_a_devolver.sql); o teste confere que os dois batem.
+// (supabase/migrations/20261211220200_cancelar_job_so_comercial.sql); o teste confere que os dois batem.
 
 export const TEXTO_DO_AVISO_JOB_CANCELADO = 'Job cancelado.'
 export const TEXTO_DO_AVISO_COM_NOTA = 'Job cancelado: conferir a nota emitida.'

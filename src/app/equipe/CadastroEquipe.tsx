@@ -1,6 +1,8 @@
 import { type ReactNode, useState } from 'react'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import { Botao, Carregando, type Coluna, Etiqueta, EtiquetaEtapa, FalhaAoCarregar, Tabela, useAviso } from '@/app/ui'
+import { ausenteNoDia } from '@/domain/ausencia'
+import { hoje } from '@/domain/diasUteis'
 import { type Capacidade, separarEquipe, type TipoEtapa } from '@/domain/equipe'
 import { useAuth } from '@/lib/auth'
 import {
@@ -71,7 +73,7 @@ export function CadastroEquipe({ children, semBlocos = false, processosAbertos }
             <Etiqueta tom="ok">você</Etiqueta>
           </>
         )}
-        {p.ausente && p.ativo && p.perfil === 'comercial' && (
+        {p.ativo && ausenteNoDia({ de: p.ausenteDe, ate: p.ausenteAte }, hoje()) && (
           <>
             {' '}
             <Etiqueta tom="alerta">Ausente</Etiqueta>
