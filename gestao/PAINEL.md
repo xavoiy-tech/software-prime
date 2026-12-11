@@ -155,14 +155,14 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-144 | Testes mais leves para o banco de testes (menos logins e limpeza de sessões) | infra | 0 | dificil | concluida | [spec](tarefas/T-144.md) | #168 | 2026-12-10 |
 | T-145 | Auditoria geral do sistema: permissões, segurança, erros e testes (só leitura) | pesquisa | 0 | muito-complexa | concluida | [spec](tarefas/T-145.md) |  | 2026-12-10 |
 | T-146 | Auditoria de design e experiência de uso das telas (só leitura; etapa 1 pelo código) | pesquisa | 0 | dificil | em-andamento | [spec](tarefas/T-146.md) |  | 2026-12-10 |
-| T-147 | Falhas ao salvar visíveis: tempo máximo nos pedidos, aviso que não some e erro de rede claro no login | fix | 0 | dificil | em-andamento | [spec](tarefas/T-147.md) | #171 | 2026-12-11 |
+| T-147 | Falhas ao salvar visíveis: tempo máximo nos pedidos, aviso que não some e erro de rede claro no login | fix | 0 | dificil | em-revisao | [spec](tarefas/T-147.md) | #179 | 2026-12-11 |
 | T-148 | Executor no celular: botões maiores e confirmar o Concluir | fix | 0 | dificil | planejada | [spec](tarefas/T-148.md) | #174 | 2026-12-10 |
 | T-149 | Configurações: o Salvar do topo salva tudo, inclusive a tabela de preços | fix | 0 | media | concluida | [spec](tarefas/T-149.md) | #169 | 2026-12-10 |
 | T-150 | Orçamentos: escolher o cliente da lista, confirmar o Enviado e buscar/ordenar a lista | fix | 0 | dificil | concluida | [spec](tarefas/T-150.md) | #170 | 2026-12-10 |
 | T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | concluida | [spec](tarefas/T-151.md) | #176 | 2026-12-10 |
 | T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | bloqueada | [spec](tarefas/T-152.md) |  | 2026-12-10 |
-| T-153 | Executor vê a quantidade de imagens a formatar do serviço dele | fix | 4 | dificil | em-andamento | [spec](tarefas/T-153.md) |  | 2026-12-11 |
-| T-154 | Feriados: Carnaval, Corpus Christi, aniversário de São Paulo e Revolução de 1932 contam como folga (rodada 4, pergunta 14) | feat | 3 | dificil | em-andamento | [spec](tarefas/T-154.md) |  | 2026-12-11 |
+| T-153 | Executor vê a quantidade de imagens a formatar do serviço dele | fix | 4 | dificil | em-revisao | [spec](tarefas/T-153.md) | #180 | 2026-12-11 |
+| T-154 | Feriados: Carnaval, Corpus Christi, aniversário de São Paulo e Revolução de 1932 contam como folga (rodada 4, pergunta 14) | feat | 3 | dificil | em-revisao | [spec](tarefas/T-154.md) | #181 | 2026-12-11 |
 | T-155 | Texto da nota: orçamento, idioma, solicitante, parcela vigente, pagamento e dados fiscais (rodada 4, pergunta 2) | feat | 5 | dificil | backlog | [spec](tarefas/T-155.md) |  | 2026-12-11 |
 | T-156 | Cliente atendido por: coordenação libera os jobs dos clientes dela e os do comercial ausente (rodada 4, pergunta 12) | feat | 5 | dificil | backlog | [spec](tarefas/T-156.md) |  | 2026-12-11 |
 | T-157 | Docs: registrar as decisões da 4ª rodada (feriados, imposto, parcelas, a devolver, mínimo de R$ 180) | doc | 0 | facil | backlog |  |  | 2026-12-11 |
