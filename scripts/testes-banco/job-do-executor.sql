@@ -9,7 +9,9 @@
 -- 42501, cabeçalho sem prazo ao cliente nem pedido de compra, só a própria pessoa em `pessoas`, partes dos outros só
 -- com apelido outro-N e marcas, arquivos dela (divisão por arquivo, parcial, etapa removida não conta) e herdados
 -- (mesmo arquivo do bloco anterior, etapa 2 da versão dupla, + idioma de origem), serviços sem parte como esqueleto,
--- nome_chave, palavras por arquivo e páginas das parciais só dela, coordenação vendo o mesmo recorte, e o aviso
+-- nome_chave, palavras por arquivo e páginas das parciais só dela, totais do serviço nulos quando ela tem só parte
+-- dos arquivos (sem vazamento por subtração), job com a aprovação desfeita fora de tudo, coordenação vendo o mesmo
+-- recorte, e o aviso
 -- "disponível para você" com o id da parte do revisor tirado da resposta cortada (R6).
 
 begin;
@@ -120,6 +122,10 @@ declare
   v_orc2 uuid := gen_random_uuid();  v_op2 uuid := gen_random_uuid();  v_job2 uuid := gen_random_uuid();
   v_k1 uuid := gen_random_uuid();  v_k1d uuid := gen_random_uuid();  v_b1 uuid := gen_random_uuid();
   v_f1 uuid := gen_random_uuid();  v_f2 uuid := gen_random_uuid();
+  -- job 3: da Ana (uma parte concluída em nov/2026 e uma aberta), com a aprovação desfeita
+  v_orc3 uuid := gen_random_uuid();  v_op3 uuid := gen_random_uuid();  v_job3 uuid := gen_random_uuid();
+  v_m1 uuid := gen_random_uuid();  v_m1d uuid := gen_random_uuid();  v_m1a uuid := gen_random_uuid();
+  v_g1 uuid := gen_random_uuid();  v_g2 uuid := gen_random_uuid();
   v_r jsonb;  v_j jsonb;  v_x jsonb;  v_jb jsonb;
   v_bruno_ap text;  v_carla_ap text;
   v_f text;
@@ -213,6 +219,22 @@ begin
     (gen_random_uuid(), v_f2, 1, v_ana, null, null, null, null, null, null, false, null, null);
   insert into public.parte_arquivos (parte_id, arquivo_id) values (v_p1, v_a1), (v_p2, v_a2);
   insert into public.parte_arquivo_palavras (parte_id, arquivo_id, palavras) values (v_p1, v_a1, 900), (v_p2, v_a2, 400);
+
+  insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values (v_orc3, 'T124-' || v_orc3, v_cli, 'BRL');
+  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op3, v_orc3, 'BRL', 1);
+  insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico, palavras) values (v_m1, v_op3, 'BRL', 0, 'simples', 100);
+  insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario) values (v_m1d, v_m1, 'BRL', 0, 0.1);
+  insert into public.orcamento_item_arquivos (id, item_id, ordem, nome, paginas) values (v_m1a, v_m1, 0, 'desfeito.pdf', 1);
+  insert into public.jobs (id, orcamento_id, opcao_id, numero) values (v_job3, v_orc3, v_op3, 998243);
+  insert into public.job_etapas (id, job_id, item_id, destino_id, cadeia, ordem, etapa_cod) values
+    (v_g1, v_job3, v_m1, v_m1d, 1, 1, 'TRD'), (v_g2, v_job3, v_m1, v_m1d, 1, 2, 'REV');
+  insert into public.job_etapa_partes (etapa_id, numero, executor_id, iniciada_em, concluida_em, concluida_por) values
+    (v_g1, 1, v_ana, '2026-11-12 12:00:00-03', '2026-11-12 15:00:00-03', v_ana), (v_g2, 1, v_ana, null, null, null);
+  set constraints all immediate;
+  set constraints all deferred;
+  -- Desfaz a aprovação do job 3 como a função faz: o job e todas as etapas.
+  update public.jobs set aprovacao_desfeita_em = now(), aprovacao_desfeita_por = v_coord, numero = null where id = v_job3;
+  update public.job_etapas set desfeita_em = now(), desfeita_por = v_coord where job_id = v_job3;
   set constraints all immediate;
   set constraints all deferred;
 
@@ -317,6 +339,19 @@ begin
     concat_ws('|', v_x ->> 'nome', v_x ->> 'paginas', v_x ->> 'palavras', v_x ->> 'palavras_word', v_x ->> 'selecao_paginas',
       v_x ->> 'imagens', v_x ->> 'duracao_seg'), '');
   perform public._t_igual('a2: ordem', v_x ->> 'ordem', '1');
+  -- Vazamento por subtração (revisão do PR 173): com só a1 (10 pág., 1.000 palavras) do i1 (14 pág., 1.400), o total
+  -- do serviço menos o arquivo dela daria o tamanho do a2 do Bruno. Os totais saem nulos e nada soma 1.400 ou 14.
+  v_x := public._t_item(v_j, v_i1);
+  perform public._t_igual('i1 com parte dos arquivos: totais nulos',
+    concat_ws('|', v_x ->> 'palavras', v_x ->> 'paginas', v_x ->> 'imagens'), '');
+  perform public._t_igual('i1: nenhum número do serviço inteiro nem do a2 no serviço',
+    (select count(*)::text from jsonb_each_text(v_x) e where e.value in ('1400', '14', '400', '4')), '0');
+  perform public._t_igual('i1: a soma do que ela recebe é só o a1',
+    (select sum((a ->> 'palavras')::int)::text from jsonb_array_elements(v_x -> 'arquivos') a), '1000');
+  -- Com todos os arquivos (i6 herda os dois do i3; i5 herda o único do i4) os totais ficam.
+  v_x := public._t_item(v_j, v_i6);
+  perform public._t_igual('i6 com todos os arquivos: totais', (v_x ->> 'palavras') || '|' || (v_x ->> 'paginas'), '500|5');
+  perform public._t_igual('i5 com todos os arquivos: páginas', public._t_item(v_j, v_i5) ->> 'paginas', '1');
   -- i2 (mesmo arquivo do anterior, só da Carla): esqueleto.
   v_x := public._t_item(v_j, v_i2);
   perform public._t_igual('i2 esqueleto',
@@ -372,6 +407,12 @@ begin
   perform public._t_igual('recorte do Bruno: i6 (só da Ana) é esqueleto', coalesce(public._t_item(v_jb, v_i6) ->> 'servico', '-'), '-');
   perform public._t_igual('recorte do Bruno: a1 é dele (REV inteira)', public._t_arquivo(v_jb, v_a1) ->> 'nome', 'contrato.pdf');
   perform public._t_igual('recorte do Bruno: a6 é dele (parcial)', public._t_arquivo(v_jb, v_a6) ->> 'nome', 'so-do-bruno.pdf');
+  perform public._t_igual('recorte do Bruno: i1 inteiro dele, totais ficam',
+    (public._t_item(v_jb, v_i1) ->> 'palavras') || '|' || (public._t_item(v_jb, v_i1) ->> 'paginas'), '1400|14');
+  -- Parcial conta o arquivo inteiro (provisório da parte A): a6 é o único arquivo do i7 e já vem inteiro para ele, então
+  -- os totais do serviço não dizem nada a mais.
+  perform public._t_igual('recorte do Bruno: i7 (parcial do único arquivo) mantém os totais',
+    (public._t_item(v_jb, v_i7) ->> 'paginas') || '|' || (public._t_item(v_jb, v_i7) ->> 'palavras'), '4|700');
 
   perform public._t_como('executor');
   perform public._t_igual('job_do_executor = o job da fila', (public._t_job_de(public.job_do_executor(v_job), v_job) = v_j)::text, 'true');
@@ -383,6 +424,18 @@ begin
   perform public._t_igual('histórico: mesmo recorte do job', (public._t_job_de(v_x, v_job) = v_j)::text, 'true');
   perform public._t_igual('histórico: pessoas só ela',
     (select string_agg(p ->> 'id', ',') from jsonb_array_elements(v_x -> 'pessoas') p), v_ana::text);
+
+  -- Job com a aprovação desfeita: some da fila, do histórico e da leitura de um job (todas as etapas desfeitas).
+  perform public._t_igual('desfeito: fora da fila', (public._t_job_de(public.fila_do_executor(), v_job3) is null)::text, 'true');
+  perform public._t_igual('desfeito: fora do histórico do mês',
+    (public._t_job_de(public.historico_do_executor(null, '2026-11'), v_job3) is null)::text, 'true');
+  perform public._t_erra(format('select public.job_do_executor(%L)', v_job3), '[42501]');
+  reset role;
+  perform public._t_como('coordenacao');
+  perform public._t_igual('desfeito: fora da fila vista pela coordenação',
+    (public._t_job_de(public.fila_do_executor(v_ana), v_job3) is null)::text, 'true');
+  reset role;
+  perform public._t_como('executor');
 
   -- 8. R6: o id da REV do Bruno sai da resposta cortada e o aviso "disponível" chega a ele ----------------------------
   perform public._t_igual('aviso ao revisor com o id tirado da resposta cortada',
