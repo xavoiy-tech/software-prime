@@ -19,7 +19,7 @@ import type { DataISO } from './diasUteis'
 import { dataEhValida } from './diasUteis'
 import type { Centavos } from './dinheiro'
 import type { Perfil } from './equipe'
-import type { JobFinanceiro, SituacaoFinanceira } from './financeiro'
+import { type JobFinanceiro, notasEmVigorDoJob, type SituacaoFinanceira } from './financeiro'
 import {
   DATA_MAIS_ANTIGA_DO_PAGAMENTO,
   MSG_DATA_MUITO_ANTIGA,
@@ -69,15 +69,20 @@ export type CabeBaixaSemNota = { ok: true } | { ok: false; mensagem: string }
  * 5) alguma nota ou invoice em vigor, mesmo que só de uma parcela (estorne a nota antes);
  * 6) baixa sem nota já em vigor;
  * 7) ainda não liberado, salvo cliente que paga antes (os casos em que o job está ou vai estar em "A faturar").
- * Invoice de empresa de fora aceita. Stand by não muda nada.
- * `notasEmVigor` conta as notas e invoices não estornadas do job (nota única ou de parcela).
+ * Invoice de empresa de fora aceita.
+ * As notas em vigor saem do próprio job (`notasEmVigorDoJob`: a lista `notas`, senão a `nota`), não de uma contagem
+ * à parte: a leitura precisa preencher `nota`/`notas` com as notas e invoices NÃO estornadas.
+ * Esta função só decide se o botão aparece. EXIGÊNCIA PARA A PARTE 3 (banco): `dar_baixa_sem_nota` refaz todas estas
+ * conferências por conta própria, sob a trava do job (`job_travar`), contando as notas em vigor direto em
+ * `documento_fiscal_jobs` (não confia em nada que venha da tela), e o gatilho de `documento_fiscal_jobs` recusa nota
+ * nova enquanto houver baixa em vigor (P-168-07).
  */
-export function baixaSemNotaCabe(job: JobFinanceiro & { notasEmVigor: number }): CabeBaixaSemNota {
+export function baixaSemNotaCabe(job: JobFinanceiro): CabeBaixaSemNota {
   if (!job.ativo) return { ok: false, mensagem: MSG_BAIXA.inativo }
   if (job.total.centavos <= 0) return { ok: false, mensagem: MSG_BAIXA.semCobranca }
   if (job.clientePessoaFisica) return { ok: false, mensagem: MSG_BAIXA.pessoaFisica }
   if (job.documentoFiscal === 'sem') return { ok: false, mensagem: MSG_BAIXA.semEmissao }
-  if (job.notasEmVigor > 0) return { ok: false, mensagem: MSG_BAIXA.comNota }
+  if (notasEmVigorDoJob(job).length > 0) return { ok: false, mensagem: MSG_BAIXA.comNota }
   if (job.baixaSemNota === true) return { ok: false, mensagem: MSG_BAIXA.jaPagoSemNota }
   if (job.liberadoEm === null && job.condicao.modo !== 'antecipado')
     return { ok: false, mensagem: MSG_BAIXA.naoLiberado }
@@ -93,7 +98,7 @@ export const MOTIVO_DA_BAIXA_MAXIMO = 500
 export const MSG_MOTIVO_LONGO = `A observação pode ter até ${MOTIVO_DA_BAIXA_MAXIMO} caracteres.`
 
 export interface EntradaBaixaSemNota {
-  /** Data do pagamento ('YYYY-MM-DD'), como digitada. */
+  /** Data do pagamento ('YYYY-MM-DD'), como digitada; só conta quando há saldo. */
   data: string
   /** Código de `formas_pagamento` (sugerida `formaPagamentoPadrao()`, P-23); só conta quando há saldo. */
   forma: string
@@ -105,7 +110,8 @@ export interface EntradaBaixaSemNota {
 }
 
 export interface DadosDaBaixaSemNota {
-  data: DataISO
+  /** Data do recebimento; nula quando o saldo é zero (não há recebimento a gravar, a data nem é pedida). */
+  data: DataISO | null
   /** Nulo quando o saldo é zero (não há recebimento a gravar). */
   forma: string | null
   /** Nulo quando vazio. */
@@ -118,8 +124,10 @@ export type LeituraBaixaSemNota = { ok: true; dados: DadosDaBaixaSemNota } | { o
 
 /**
  * Confere a janela "Baixa sem nota". As mensagens vêm todas de uma vez, na ordem da janela: data, forma, observação.
- * - Data obrigatória, real, não depois de hoje e não antes de 2020 (as mesmas frases do registro de pagamento).
- * - Forma obrigatória só com saldo; sem saldo não há recebimento e a forma é ignorada (nula).
+ * - Com saldo (a baixa grava um recebimento): data obrigatória, real, não depois de hoje e não antes de 2020 (as mesmas
+ *   frases do registro de pagamento), e forma obrigatória.
+ * - Sem saldo (o job já estava pago e só recebe a marca): data e forma não são pedidas nem conferidas e voltam nulas;
+ *   o banco não tem onde gravá-las (parte 3), então a janela (parte 4) esconde os dois campos.
  * - Observação opcional: vazia vira nula; até 500 caracteres.
  * - Valor = saldo, sem digitar (P-168-04).
  */
@@ -127,12 +135,15 @@ export function validarBaixaSemNota(e: EntradaBaixaSemNota): LeituraBaixaSemNota
   if (!Number.isSafeInteger(e.saldo) || e.saldo < 0) throw new RangeError(`Saldo inválido: ${e.saldo}`)
   const mensagens: string[] = []
 
-  if (!dataEhValida(e.data)) mensagens.push(MSG_INFORME_A_DATA)
-  else if (e.data > e.hoje) mensagens.push(MSG_DATA_NO_FUTURO)
-  else if (e.data < DATA_MAIS_ANTIGA_DO_PAGAMENTO) mensagens.push(MSG_DATA_MUITO_ANTIGA)
+  const comRecebimento = e.saldo > 0
+  if (comRecebimento) {
+    if (!dataEhValida(e.data)) mensagens.push(MSG_INFORME_A_DATA)
+    else if (e.data > e.hoje) mensagens.push(MSG_DATA_NO_FUTURO)
+    else if (e.data < DATA_MAIS_ANTIGA_DO_PAGAMENTO) mensagens.push(MSG_DATA_MUITO_ANTIGA)
+  }
 
   const forma = e.forma.trim()
-  if (e.saldo > 0 && forma === '') mensagens.push(MSG_ESCOLHA_A_FORMA)
+  if (comRecebimento && forma === '') mensagens.push(MSG_ESCOLHA_A_FORMA)
 
   const motivo = e.motivo.trim()
   if (motivo.length > MOTIVO_DA_BAIXA_MAXIMO) mensagens.push(MSG_MOTIVO_LONGO)
@@ -141,8 +152,8 @@ export function validarBaixaSemNota(e: EntradaBaixaSemNota): LeituraBaixaSemNota
   return {
     ok: true,
     dados: {
-      data: e.data as DataISO,
-      forma: e.saldo > 0 ? forma : null,
+      data: comRecebimento ? (e.data as DataISO) : null,
+      forma: comRecebimento ? forma : null,
       motivo: motivo === '' ? null : motivo,
       valor: e.saldo,
     },

@@ -21,7 +21,7 @@ const cal = criarCalendario()
 const brl = (centavos: number) => ({ centavos, moeda: 'BRL' as const })
 
 /** Job base: PJ com nota fiscal, R$ 1.000,00, liberado em 07/12, sem nota e sem pagamento ("A faturar"). */
-function job(extra: Partial<JobFinanceiro & { notasEmVigor: number }> = {}): JobFinanceiro & { notasEmVigor: number } {
+function job(extra: Partial<JobFinanceiro> = {}): JobFinanceiro {
   return {
     ativo: true,
     total: brl(100000),
@@ -31,7 +31,6 @@ function job(extra: Partial<JobFinanceiro & { notasEmVigor: number }> = {}): Job
     clientePessoaFisica: false,
     liberadoEm: '2026-12-07',
     nota: null,
-    notasEmVigor: 0,
     ...extra,
   }
 }
@@ -74,14 +73,20 @@ describe('baixaSemNotaCabe (P-168-05)', () => {
   })
 
   it('recusa job com nota em vigor, mesmo que só da 1ª parcela', () => {
-    expect(baixaSemNotaCabe(job({ notasEmVigor: 1 }))).toEqual(recusa(MSG_BAIXA.comNota))
+    expect(baixaSemNotaCabe(job({ nota: { vencimento: '2027-01-07' } }))).toEqual(recusa(MSG_BAIXA.comNota))
     const so1aParcela = job({
       condicao: { modo: 'nota', dias: 30, foraOMes: false, parcelasDias: [30, 60, 90] },
       notas: [{ id: 'n1', parcelaNumero: 1, emissao: '2026-12-08', vencimento: null }],
       nota: { vencimento: null },
-      notasEmVigor: 1,
     })
     expect(baixaSemNotaCabe(so1aParcela)).toEqual(recusa(MSG_BAIXA.comNota))
+  })
+
+  it('as notas saem do próprio job: a lista `notas`, senão a `nota` (nada de contagem à parte)', () => {
+    const notaUnica = { id: 'n1', parcelaNumero: null, emissao: '2026-12-08', vencimento: null }
+    expect(baixaSemNotaCabe(job({ notas: [notaUnica], nota: null }))).toEqual(recusa(MSG_BAIXA.comNota))
+    // Nota estornada não vem nas notas em vigor: o job volta a aceitar a baixa.
+    expect(baixaSemNotaCabe(job({ notas: [], nota: null }))).toEqual({ ok: true })
   })
 
   it('recusa job que já tem baixa sem nota em vigor', () => {
@@ -99,7 +104,7 @@ describe('baixaSemNotaCabe (P-168-05)', () => {
     expect(baixaSemNotaCabe(job({ ativo: false, total: brl(0), clientePessoaFisica: true }))).toEqual(
       recusa(MSG_BAIXA.inativo),
     )
-    expect(baixaSemNotaCabe(job({ notasEmVigor: 1, baixaSemNota: true, liberadoEm: null }))).toEqual(
+    expect(baixaSemNotaCabe(job({ nota: { vencimento: null }, baixaSemNota: true, liberadoEm: null }))).toEqual(
       recusa(MSG_BAIXA.comNota),
     )
     expect(baixaSemNotaCabe(job({ baixaSemNota: true, liberadoEm: null }))).toEqual(recusa(MSG_BAIXA.jaPagoSemNota))
@@ -118,10 +123,8 @@ describe('baixaSemNotaCabe (P-168-05)', () => {
     })
   })
 
-  it('aceita cliente mensal liberado e job em stand by liberado (stand by não muda nada)', () => {
+  it('aceita cliente mensal liberado', () => {
     expect(baixaSemNotaCabe(job({ condicao: { modo: 'mensal', dias: 30, foraOMes: true } }))).toEqual({ ok: true })
-    const emStandBy = { ...job(), emStandBy: true }
-    expect(baixaSemNotaCabe(emStandBy)).toEqual({ ok: true })
   })
 })
 
@@ -152,13 +155,19 @@ describe('validarBaixaSemNota', () => {
     })
   })
 
-  it('sem forma com saldo é recusado; sem forma com saldo zero vale (só a marca, forma nula)', () => {
+  it('sem forma com saldo é recusado', () => {
     expect(validarBaixaSemNota({ ...base, forma: ' ' })).toEqual({ ok: false, mensagens: [MSG_ESCOLHA_A_FORMA] })
-    expect(validarBaixaSemNota({ ...base, forma: '', saldo: 0 })).toEqual({
+  })
+
+  it('saldo zero (já pago, só a marca): data e forma não são pedidas nem conferidas e voltam nulas', () => {
+    const soAMarca = { ok: true, dados: { data: null, forma: null, motivo: null, valor: 0 } }
+    expect(validarBaixaSemNota({ ...base, data: '', forma: '', saldo: 0 })).toEqual(soAMarca)
+    expect(validarBaixaSemNota({ ...base, saldo: 0 })).toEqual(soAMarca)
+    expect(validarBaixaSemNota({ ...base, data: '2027-01-04', saldo: 0 })).toEqual(soAMarca)
+    expect(validarBaixaSemNota({ ...base, data: '2026-02-30', saldo: 0, motivo: ' ok ' })).toEqual({
       ok: true,
-      dados: { data: HOJE, forma: null, motivo: null, valor: 0 },
+      dados: { data: null, forma: null, motivo: 'ok', valor: 0 },
     })
-    expect(validarBaixaSemNota({ ...base, saldo: 0 })).toMatchObject({ ok: true, dados: { forma: null } })
   })
 
   it('observação opcional: aparada; até 500 caracteres vale, 501 é recusado', () => {

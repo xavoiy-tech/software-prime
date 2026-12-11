@@ -348,7 +348,12 @@ export function previsaoParaGravar(manual: DataISO | null, automatica: DataISO |
   return manual && manual !== automatica ? manual : null
 }
 
-/** Imposto padrão inicial (escala 2: 18% = 1800), o mesmo número que a migração da T-168 grava em Configurações. */
+/**
+ * Imposto padrão inicial (escala 2: 18% = 1800), o mesmo número que a migração da T-168 grava em Configurações.
+ * Só documenta o valor inicial e serve aos testes: NUNCA usar como reserva quando o padrão vier vazio (AGENTS 10:
+ * configuração mora no banco). A parte 2 garante no banco que o padrão nunca é vazio (`not null default 18`); padrão
+ * ausente na leitura é erro a mostrar, não 18% em silêncio.
+ */
 export const IMPOSTO_PADRAO_INICIAL = 1800
 
 /** Por que o job não tem imposto: invoice de empresa de fora ou baixa sem nota em vigor; nulo = tem imposto. */

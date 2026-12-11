@@ -11,10 +11,11 @@ import {
   OPCOES_DE_PENDENCIA,
   parcelaInicialDaEmissao,
   tipoDaNota,
+  totaisDaNota,
   valoresDaEmissao,
 } from './emissaoDaNota'
 import { type JobParaFaturar, listasAFaturar, MSG_EMISSAO } from './faturamento'
-import { IMPOSTO_PADRAO_INICIAL, impostoDoJob, type NotaEmVigor } from './financeiro'
+import { IMPOSTO_PADRAO_INICIAL, type NotaEmVigor } from './financeiro'
 import { formatarDinheiro } from './formato'
 import { type CatalogoIdiomas, novoItem } from './orcamento/item'
 import { condicaoDoJob } from './recebimentos'
@@ -109,52 +110,64 @@ describe('valores da nota (R3, R4, P-16)', () => {
   })
 })
 
-describe('valores da nota com o imposto fixo (T-168; o que o passo 5 da T-155 usa)', () => {
-  /** Uma entrada de `valoresDaEmissao` com o imposto de `impostoDoJob` (padrão de 18%). */
-  const entrada = (centavos: number, documentoFiscal: 'nf' | 'invoice' | 'sem' = 'nf') => ({
-    valor: brl(centavos),
-    impostoPct: impostoDoJob({ padraoPct: IMPOSTO_PADRAO_INICIAL, documentoFiscal }).pct,
-  })
+describe('totais da nota com o imposto fixo (T-168; o que o passo 5 da T-155 usa)', () => {
+  /** Nota fiscal (ou invoice) com os valores dados e o padrão de 18%. */
+  const nota = (centavos: number[], documentoFiscal: 'nf' | 'invoice' | 'sem' = 'nf') =>
+    totaisDaNota({ valores: centavos.map(brl), padraoPct: IMPOSTO_PADRAO_INICIAL, documentoFiscal })
 
   it('R$ 3.000,00 a 18%: bruto R$ 3.000,00, impostos R$ 540,00, líquido a pagar R$ 2.460,00', () => {
-    expect(valoresDaEmissao([entrada(300000)])).toEqual({
+    expect(nota([300000])).toEqual({
       bruto: brl(300000),
       imposto: brl(54000),
       liquido: brl(246000),
+      impostoPct: 1800,
+      semImposto: null,
     })
   })
   it('invoice de empresa de fora: sem imposto, líquido igual ao bruto', () => {
-    expect(valoresDaEmissao([entrada(300000, 'invoice')])).toEqual({
+    expect(nota([300000], 'invoice')).toEqual({
       bruto: brl(300000),
       imposto: brl(0),
       liquido: brl(300000),
+      impostoPct: 0,
+      semImposto: 'invoice',
     })
+  })
+  it('cliente "sem emissão" paga o imposto (P-168-02)', () => {
+    expect(nota([100000], 'sem').imposto).toEqual(brl(18000))
   })
   it('nota por parcela: o imposto é sobre o valor da parcela (R$ 1.000,00 → R$ 180,00)', () => {
-    expect(valoresDaEmissao([entrada(100000)])).toEqual({
-      bruto: brl(100000),
-      imposto: brl(18000),
-      liquido: brl(82000),
-    })
+    expect(nota([100000])).toMatchObject({ bruto: brl(100000), imposto: brl(18000), liquido: brl(82000) })
   })
-  it('centavos inteiros, meio centavo para cima: R$ 0,05 → R$ 0,01; R$ 0,03 → R$ 0,01; R$ 0,02 → zero', () => {
-    expect(valoresDaEmissao([entrada(5)]).imposto).toEqual(brl(1)) // 0,9 centavo
-    expect(valoresDaEmissao([entrada(3)]).imposto).toEqual(brl(1)) // 0,54 centavo
-    expect(valoresDaEmissao([entrada(2)]).imposto).toEqual(brl(0)) // 0,36 centavo
-    expect(valoresDaEmissao([entrada(1234567)])).toEqual({
-      bruto: brl(1234567),
-      imposto: brl(222222), // 2.222,2206
-      liquido: brl(1012345),
-    })
+  it('centavos inteiros, meio centavo para cima', () => {
+    expect(nota([25]).imposto).toEqual(brl(5)) // R$ 0,25 × 18% = 4,5 centavos, exatamente meio → R$ 0,05
+    expect(nota([5]).imposto).toEqual(brl(1)) // 0,9 centavo
+    expect(nota([3]).imposto).toEqual(brl(1)) // 0,54 centavo
+    expect(nota([2]).imposto).toEqual(brl(0)) // 0,36 centavo
+    expect(nota([1234567])).toMatchObject({ imposto: brl(222222), liquido: brl(1012345) }) // 2.222,2206
   })
   it('valor zero dá tudo zero', () => {
-    expect(valoresDaEmissao([entrada(0)])).toEqual({ bruto: brl(0), imposto: brl(0), liquido: brl(0) })
+    expect(nota([0])).toMatchObject({ bruto: brl(0), imposto: brl(0), liquido: brl(0) })
   })
-  it('nota do mês com vários jobs: cada um arredondado e depois somado; bruto = líquido + impostos', () => {
-    const v = valoresDaEmissao([entrada(5), entrada(5), entrada(300000)])
-    expect(v.imposto).toEqual(brl(1 + 1 + 54000))
-    expect(v.bruto).toEqual(brl(300010))
+  it('nota do mês com vários jobs: o imposto sai do total da nota, uma vez (P-168-10)', () => {
+    // 18% de R$ 204,50 = R$ 36,81. Somando job a job (R$ 18,41 + R$ 18,41) dariam R$ 36,82.
+    const v = nota([10225, 10225])
+    expect(v).toMatchObject({ bruto: brl(20450), imposto: brl(3681), liquido: brl(16769) })
     expect(v.liquido.centavos + v.imposto.centavos).toBe(v.bruto.centavos)
+    const jobAJob = valoresDaEmissao([
+      { valor: brl(10225), impostoPct: 1800 },
+      { valor: brl(10225), impostoPct: 1800 },
+    ])
+    expect(jobAJob.imposto).toEqual(brl(3682))
+  })
+  it('valor fora do real não entra em silêncio', () => {
+    expect(() =>
+      totaisDaNota({
+        valores: [{ centavos: 100, moeda: 'USD' as never }],
+        padraoPct: 1800,
+        documentoFiscal: 'nf',
+      }),
+    ).toThrow()
   })
 })
 
