@@ -16,17 +16,18 @@ import { supabase } from './supabase'
 const PAGINA_DE_ORCAMENTOS = 300
 const PAGINA_DE_JOBS = 100
 
-/** Orçamentos arquivados, inteiros. Sob a chave `orcamentos`: arquivar ou reabrir em qualquer tela relê. */
-export function useOrcamentosArquivados() {
+/**
+ * Orçamentos arquivados, inteiros, a partir de `desde` (arquivados nesse dia em diante; nulo = todo o histórico, T-151).
+ * Sob a chave `orcamentos`: arquivar ou reabrir em qualquer tela relê.
+ */
+export function useOrcamentosArquivados(desde: DataISO | null) {
   return useQuery({
-    queryKey: ['orcamentos', 'arquivados'],
+    queryKey: ['orcamentos', 'arquivados', desde ?? 'tudo'],
     queryFn: async (): Promise<OrcamentoDaConsulta[]> => {
       const todos: LinhaOrcamento[] = []
       for (let de = 0; ; de += PAGINA_DE_ORCAMENTOS) {
-        const { data, error } = await supabase
-          .from('orcamentos')
-          .select(SELECAO_ARVORE)
-          .not('arquivado_em', 'is', null)
+        const base = supabase.from('orcamentos').select(SELECAO_ARVORE).not('arquivado_em', 'is', null)
+        const { data, error } = await (desde ? base.gte('arquivado_em', desde) : base)
           .order('id')
           .range(de, de + PAGINA_DE_ORCAMENTOS - 1)
         if (error) throw error
@@ -118,18 +119,22 @@ function converter(l: LinhaDoJob, financeiro: FinanceiroDoJob): JobLidoDoArquivo
   }
 }
 
-/** Jobs liberados com a aprovação em vigor; quais são do Arquivo, o domínio decide. */
-export function useJobsLiberados() {
+/**
+ * Jobs liberados com a aprovação em vigor, a partir de `desde` (liberados nesse dia em diante; nulo = todo o histórico,
+ * T-151); quais são do Arquivo, o domínio decide.
+ */
+export function useJobsLiberados(desde: DataISO | null) {
   return useQuery({
-    queryKey: ['jobs', 'arquivo'],
+    queryKey: ['jobs', 'arquivo', desde ?? 'tudo'],
     queryFn: async (): Promise<JobLidoDoArquivo[]> => {
       const todos: LinhaDoJob[] = []
       for (let de = 0; ; de += PAGINA_DE_JOBS) {
-        const { data, error } = await supabase
+        const base = supabase
           .from('jobs')
           .select(SELECAO_JOB)
           .not('liberado_em', 'is', null)
           .is('aprovacao_desfeita_em', null)
+        const { data, error } = await (desde ? base.gte('liberado_em', desde) : base)
           .order('id')
           .range(de, de + PAGINA_DE_JOBS - 1)
         if (error) throw error

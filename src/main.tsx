@@ -20,8 +20,8 @@ import { AvisoProvider } from '@/app/ui'
 import { LimiteDeErro } from '@/app/ui/LimiteDeErro'
 import { Vitrine } from '@/app/Vitrine'
 import { paginaInicial } from '@/domain/menu'
-import { repetirLeitura } from '@/domain/tempoMaximo'
 import { AuthProvider, useAuth } from '@/lib/auth'
+import { OPCOES_PADRAO_DAS_CONSULTAS } from '@/lib/consultas'
 import { definirDestino, registrarErro } from '@/lib/erros'
 import { enviarErroParaOBanco } from '@/lib/errosNoBanco'
 import { aoEstourarGravacao } from '@/lib/tempoMaximo'
@@ -31,8 +31,8 @@ import './styles.css'
 // banco (função `registrar_erro`, só a coordenação lê).
 definirDestino(enviarErroParaOBanco)
 const queryClient = new QueryClient({
-  // Leitura que estourou o tempo máximo (30 s) não é repetida sozinha 3 vezes: a tela mostra a falha com "Tentar de novo" (T-147).
-  defaultOptions: { queries: { retry: repetirLeitura } },
+  // Validade, volta à aba e repetição das leituras: src/lib/consultas.ts (T-147, T-151).
+  defaultOptions: { queries: OPCOES_PADRAO_DAS_CONSULTAS },
   queryCache: new QueryCache({ onError: (erro) => registrarErro(erro, 'leitura') }),
   mutationCache: new MutationCache({ onError: (erro) => registrarErro(erro, 'gravacao') }),
 })

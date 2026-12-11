@@ -23,10 +23,9 @@ import {
   textoCondicao,
   textoFollowUp,
 } from '@/domain/clientes'
-import { emAbertoPorCliente, textoEmAberto } from '@/domain/clientesEmAberto'
+import { textoEmAberto } from '@/domain/clientesEmAberto'
 import { hoje } from '@/domain/diasUteis'
 import { formatarDecimalBR } from '@/domain/dinheiro'
-import { pagamentosDoJob } from '@/domain/financeiro-leitura'
 import { formatarData } from '@/domain/formato'
 import { useAuth } from '@/lib/auth'
 import {
@@ -36,8 +35,8 @@ import {
   useFollowUpHoje,
   useFormasPagamento,
 } from '@/lib/clientes'
+import { useEmAbertoPorCliente } from '@/lib/clientesEmAberto'
 import { usePessoas } from '@/lib/equipe'
-import { useJobsDoFinanceiro } from '@/lib/financeiro'
 import { JanelaCliente } from './JanelaCliente'
 
 type Visao = 'todos' | 'pendentes' | 'followup' | 'desativados'
@@ -55,7 +54,7 @@ export function Clientes() {
   const formas = useFormasPagamento()
   const pessoas = usePessoas()
   const fiz = useFollowUpHoje()
-  const jobsFinanceiro = useJobsDoFinanceiro()
+  const { emAberto } = useEmAbertoPorCliente()
   const { avisar, avisarErro } = useAviso()
   const [busca, setBusca] = useState('')
   const [visao, setVisao] = useState<Visao>('todos')
@@ -88,29 +87,6 @@ export function Clientes() {
         diaDeHoje,
       ),
     [todos, busca, visao, ordenar, diaDeHoje],
-  )
-
-  // Em aberto por cliente: só os recebimentos em vigor. Job com dado inválido fica fora da soma, sem derrubar a lista.
-  const emAberto = useMemo(
-    () =>
-      jobsFinanceiro.jobs &&
-      emAbertoPorCliente(
-        jobsFinanceiro.jobs.flatMap(({ entrada }) => {
-          try {
-            return [
-              {
-                clienteId: entrada.clienteId,
-                ativo: entrada.ativo,
-                total: entrada.total,
-                recebimentos: pagamentosDoJob(entrada.recebimentos),
-              },
-            ]
-          } catch {
-            return []
-          }
-        }),
-      ),
-    [jobsFinanceiro.jobs],
   )
 
   if (pessoa && !permitido) return <Navigate to="/" replace />

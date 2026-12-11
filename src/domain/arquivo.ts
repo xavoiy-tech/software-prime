@@ -34,6 +34,33 @@ export function podeVerArquivo(perfil: Perfil | null | undefined): boolean {
 export const LIMITE_DO_ARQUIVO = 400
 
 /**
+ * Período lido do Arquivo (T-151, auditoria B-03). O Arquivo só cresce; abrir a tela baixava toda a história. Agora ela
+ * abre com 12 meses e quem precisa de mais pede "Todo o histórico".
+ */
+export type PeriodoDoArquivo = '3m' | '12m' | 'tudo'
+
+export const PERIODO_INICIAL_DO_ARQUIVO: PeriodoDoArquivo = '12m'
+
+export const PERIODOS_DO_ARQUIVO: ReadonlyArray<{ valor: PeriodoDoArquivo; rotulo: string }> = [
+  { valor: '3m', rotulo: '3 meses' },
+  { valor: '12m', rotulo: '12 meses' },
+  { valor: 'tudo', rotulo: 'Todo o histórico' },
+]
+
+const MESES_DO_PERIODO: Record<Exclude<PeriodoDoArquivo, 'tudo'>, number> = { '3m': 3, '12m': 12 }
+
+/**
+ * Primeiro dia lido: o dia 1 do mês de `hoje` menos os meses do período (3 meses: de 10/12 a leitura começa em 01/09).
+ * Sempre no dia 1, para a leitura só mudar uma vez por mês. `null` = sem limite (todo o histórico).
+ */
+export function inicioDoPeriodoDoArquivo(periodo: PeriodoDoArquivo, hoje: DataISO): DataISO | null {
+  if (periodo === 'tudo') return null
+  const [ano, mes] = hoje.split('-').map(Number)
+  const indice = ano * 12 + (mes - 1) - MESES_DO_PERIODO[periodo]
+  return `${String(Math.floor(indice / 12)).padStart(4, '0')}-${String((indice % 12) + 1).padStart(2, '0')}-01`
+}
+
+/**
  * Texto sob "Liberado em": só quando a liberação foi antes do prazo. Dias úteis entre a liberação e o prazo
  * (feriados nacionais e extras); sem nenhum no meio (ex.: sábado para domingo), sem número. Vazio = nada a mostrar.
  */

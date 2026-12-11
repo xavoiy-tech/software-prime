@@ -100,7 +100,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-89 | N-57: Contas a pagar a fornecedores | feat | 5 | dificil | concluida | [spec](tarefas/T-89.md) | #155 | 2026-12-10 |
 | T-90 | N-58: Resumo e projeção (meta do mês, tabela mensal) | feat | 5 | dificil | concluida | [spec](tarefas/T-90.md) | #158 | 2026-12-10 |
 | T-91 | N-59: Coluna "Em aberto" na lista de clientes | feat | 5 | media | concluida | [spec](tarefas/T-91.md) | #146 | 2026-12-10 |
-| T-92 | N-60: Fluxo previsto de entradas e saídas | feat | 5 | dificil | em-andamento | [spec](tarefas/T-92.md) | #175 | 2026-12-10 |
+| T-92 | N-60: Fluxo previsto de entradas e saídas | feat | 5 | dificil | aguardando-fernanda | [spec](tarefas/T-92.md) | #178 | 2026-12-10 |
 | T-93 | N-61: Histórico das planilhas: tabelas, siglas antigas e permissões | feat | 6 | dificil | cancelada | [spec](tarefas/T-93.md) |  | 2026-12-07 |
 | T-94 | N-62: Importar o histórico das planilhas (script) | feat | 6 | muito-complexa | cancelada | [spec](tarefas/T-94.md) |  | 2026-12-07 |
 | T-95 | N-63: Tela Histórico e ficha do registro | feat | 6 | media | cancelada |  |  | 2026-12-07 |
@@ -159,6 +159,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-148 | Executor no celular: botões maiores e confirmar o Concluir | fix | 0 | dificil | planejada | [spec](tarefas/T-148.md) | #174 | 2026-12-10 |
 | T-149 | Configurações: o Salvar do topo salva tudo, inclusive a tabela de preços | fix | 0 | media | concluida | [spec](tarefas/T-149.md) | #169 | 2026-12-10 |
 | T-150 | Orçamentos: escolher o cliente da lista, confirmar o Enviado e buscar/ordenar a lista | fix | 0 | dificil | concluida | [spec](tarefas/T-150.md) | #170 | 2026-12-10 |
-| T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | aguardando-fernanda | [spec](tarefas/T-151.md) | #176 | 2026-12-10 |
+| T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | planejada | [spec](tarefas/T-151.md) | #176 | 2026-12-10 |
 | T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | bloqueada | [spec](tarefas/T-152.md) |  | 2026-12-10 |
+| T-153 | Executor vê a quantidade de imagens a formatar do serviço dele | fix | 4 | dificil | planejada | [spec](tarefas/T-153.md) |  | 2026-12-10 |
 <!-- tabela:fim -->

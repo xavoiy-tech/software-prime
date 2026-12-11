@@ -10,6 +10,8 @@ import { reabrirOrcamento } from '@/lib/orcamentoFuncoes'
 interface Props {
   orcamentos: OrcamentoArquivado[]
   perfil: Perfil | null
+  /** A leitura é só de um período: lista vazia não quer dizer que não há nenhum no histórico. */
+  periodoLimitado?: boolean
   aoAbrir: (orcamentoId: string) => void
 }
 
@@ -17,7 +19,7 @@ interface Props {
  * Orçamentos arquivados (T-100). A linha abre a ficha; "Reabrir" (coordenação e comercial; o banco confere de novo)
  * devolve o orçamento para a aba Orçamentos.
  */
-export function OrcamentosArquivados({ orcamentos, perfil, aoAbrir }: Props) {
+export function OrcamentosArquivados({ orcamentos, perfil, periodoLimitado = false, aoAbrir }: Props) {
   const { avisar } = useAviso()
   const queryClient = useQueryClient()
   const ocupado = useRef(false)
@@ -104,7 +106,7 @@ export function OrcamentosArquivados({ orcamentos, perfil, aoAbrir }: Props) {
           linhas={orcamentos.slice(0, LIMITE_DO_ARQUIVO)}
           chave={(o) => o.id}
           aoClicarLinha={(o) => aoAbrir(o.id)}
-          vazio="Nenhum orçamento arquivado."
+          vazio={periodoLimitado ? 'Nenhum orçamento arquivado neste período.' : 'Nenhum orçamento arquivado.'}
         />
       </section>
     </>
