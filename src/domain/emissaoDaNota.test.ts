@@ -353,8 +353,8 @@ describe('descrição sugerida (R3)', () => {
       `Valor: ${formatarDinheiro(150000, 'BRL')} – Parcelas: 1ª ${formatarDinheiro(100000, 'BRL')}, vence 07/12/2026; 2ª ${formatarDinheiro(50000, 'BRL')}, vence 04/01/2027`,
     )
   })
-  it('T-155: nota por parcela traz "Parcela 2 de 3" e o vencimento vindo da janela (dia depois de feriado)', () => {
-    // 21/04/2027 é feriado (Tiradentes): o vencimento sugerido já vem pronto como dia útil seguinte.
+  it('T-155: nota por parcela traz "Parcela 2 de 3" com o vencimento que a janela entrega', () => {
+    // O vencimento já vem pronto de `dadosDaEmissao` (dias úteis e feriados são resolvidos lá); aqui só se escreve.
     const texto = descricaoSugeridaDaNota({
       itens: [simples('en', ['pt'], 1)],
       catalogo,
@@ -363,5 +363,29 @@ describe('descrição sugerida (R3)', () => {
       valor: { total: 50000, parcelaVigente: { numero: 2, de: 3, vencimento: '2027-04-22' } },
     })
     expect(texto).toContain(`Parcela 2 de 3 – Valor: ${formatarDinheiro(50000, 'BRL')} – vence 22/04/2027`)
+  })
+  it('T-155: nota do mês (vários jobs) não lista parcelas: o total é de todos e as parcelas seriam só do primeiro', () => {
+    const texto = descricaoSugeridaDaNota({
+      itens: [simples('en', ['pt'], 1)],
+      catalogo,
+      jobs: [
+        { rotulo: '7_1', pedidoCompra: null },
+        { rotulo: '8_2', pedidoCompra: null },
+      ],
+      parcelas: {
+        parcelas: [
+          { numero: 1, dias: 30, valor: 100000 },
+          { numero: 2, dias: 60, valor: 100000 },
+        ],
+        vencimentos: ['2026-12-07', '2027-01-04'],
+      },
+      orcamentos: [
+        { numero: '1', solicitante: null },
+        { numero: '2', solicitante: null },
+      ],
+      valor: { total: 500000 },
+    })
+    expect(texto).toContain(`Valor: ${formatarDinheiro(500000, 'BRL')}`)
+    expect(texto).not.toContain('Parcela')
   })
 })

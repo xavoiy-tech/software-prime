@@ -145,7 +145,8 @@ export function descricaoSugeridaDaNota({
   if (valor) {
     const resto = montarTextoDaNota({
       orcamentos: orcamentos ?? [],
-      valor: { ...valor, parcelas: valor.parcelas ?? parcelas ?? null },
+      // Nota do mês (vários jobs): o total é de todos e as parcelas seriam só do primeiro; não se listam.
+      valor: { ...valor, parcelas: jobs.length > 1 ? null : (valor.parcelas ?? parcelas ?? null) },
       pagamento,
       fiscal,
     })
