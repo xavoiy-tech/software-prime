@@ -1007,8 +1007,11 @@ describe('devolver para EDT (T-81)', () => {
         ...jobX,
       }),
     )
-  const como = (r: RespostaMinhasTarefas, perfil: 'executor' | 'coordenacao' | 'financeiro', quem = 'eu') =>
-    telaDaFila(r, 'eu', perfil, HOJE, CATALOGO, quem).grupos[0]?.linhas[0]
+  const como = (
+    r: RespostaMinhasTarefas,
+    perfil: 'executor' | 'coordenacao' | 'financeiro' | 'comercial',
+    quem = 'eu',
+  ) => telaDaFila(r, 'eu', perfil, HOJE, CATALOGO, quem).grupos[0]?.linhas[0]
 
   it('aparece na conferência em andamento do dono, com os textos da spec', () => {
     const l = como(conferencia(iniciada), 'executor')
@@ -1064,6 +1067,33 @@ describe('devolver para EDT (T-81)', () => {
       }),
     )
     expect(linhas(dividida).every((l) => l.devolver === null)).toBe(true)
+  })
+
+  it('não aparece para o comercial', () => {
+    expect(como(conferencia(iniciada), 'comercial')?.devolver ?? null).toBeNull()
+  })
+
+  it('outro executor não tem a linha, então não tem o botão', () => {
+    const r = conferencia({ ...iniciada, executor_id: 'bia' })
+    expect(tela(r).grupos).toEqual([])
+  })
+
+  it('etapa removida: sem botão', () => {
+    const r = conferencia(iniciada, {}, { removida_em: '2026-12-03T12:00:00Z' })
+    expect(como(r, 'executor')?.devolver ?? null).toBeNull()
+  })
+
+  it('aguardando a editoração: sem botão', () => {
+    const r = resposta(
+      job({
+        itens: [item({ arquivos: [] })],
+        etapas: [etapa('e0', 1, 'TRD'), etapa('e1', 2, 'CONF EDT')],
+        partes: [parte('p0', 'e0', { executor_id: 'bia' }), parte('p1', 'e1', iniciada)],
+      }),
+    )
+    const l = como(r, 'executor')
+    expect(l?.situacao).toBe('aguardando')
+    expect(l?.devolver ?? null).toBeNull()
   })
 
   it('argumentos: a parte e a versão; a lista que mudou é recusada', () => {
