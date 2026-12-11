@@ -7,14 +7,21 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm.cmd
 2. Os agentes do chat antigo não passam para o novo. Um só gerente por vez: não retomar chats anteriores. Quem estava rodando terminou; nenhum executor ficou pela metade.
 3. Papel: gerente (main). Fale com o desenvolvedor em português simples, curto, só impacto de negócio. Ele não é programador; a Fernanda (dona do produto) também não.
 
-## Onde parou (11/12, manhã)
-- **Único PR aberto: #178 (T-92 C, tela "Fluxo previsto" dentro de Financeiro).** CI todo verde. Falta o "Libero" do desenvolvedor: perguntar "Libero o fluxo previsto (T-92)?"; depois `gh pr edit 178 --add-label aprovado-fernanda`, comentário "Conferência visual adiada (T-31).", nota na T-31 (`tarefa status T-31 bloqueada --nota ...` + `tarefa publicar`), `npm.cmd run pr -- situacao 178` e `integrar 178`. Perguntas dela já estão na spec T-92 (P-92-01 a P-92-15; a lista de jobs com problema deve abrir a janela do job?).
-- **Integrado nesta sessão (tudo só na homologação):** T-125 A, B e C; T-124 A, B e C; T-92 A e B; T-83 B5-3 (parcelas no formulário); T-144 (testes mais leves); T-147; T-148; T-149; T-150; T-151.
-- **Painel:** T-124 e T-125 ficam `planejada` só pela parte D (cortar funções e políticas antigas, **só depois da produção**). T-92: ao integrar a C, concluída.
-- A última chamada do chat antigo (integrar #177 e atualizar painel) foi refeita e deu certo; a main está limpa e sincronizada.
+## PRIMEIRA TAREFA DO CHAT NOVO: absorver as respostas da Fernanda (rodada 4)
+O desenvolvedor vai anexar direto no chat novo o arquivo com as **respostas da Fernanda à rodada 4** (perguntas em `gestao/perguntas/Prime_perguntas_Fernanda_rodada_4.docx`, 20 perguntas). Antes de qualquer outra coisa:
+1. Ler o anexo inteiro e a rodada 4 original; casar cada resposta com a pergunta. Registrar na **T-35** (respostas e decisões) e nas **specs** das tarefas que cada resposta toca (seção "Perguntas abertas": marcar como respondida e escrever a regra decidida; ajustar critérios).
+2. **Destravar** tarefas que estavam esperando (`tarefa status T-xx planejada`, publicar) e anotar o que a resposta muda no que já foi construído (abrir tarefa nova para ajuste, sem mexer em PR integrado).
+3. Resposta ambígua ou que contradiga `docs/`: não inventar; listar à parte para o desenvolvedor decidir. Atualizar `docs/` (regra de negócio) só por tarefa de documentação, via `tarefa nova`.
+4. Contar ao desenvolvedor, curto e em português simples: o que foi decidido, o que isso destrava e qual é o próximo passo. **Só depois** disso, olhar a fila abaixo. A **rodada 5** só é montada depois desta absorção, com as perguntas acumuladas nas specs.
 
-## Próximos passos (em ordem de custo/benefício)
-1. Libero + integrar #178 (T-92 C).
+## Onde parou (11/12, manhã)
+- **Nenhum PR aberto.** O fluxo previsto (T-92 C, PR 178) foi liberado pelo desenvolvedor e integrado; T-92 concluída (as perguntas P-92-01 a P-92-15 e "a lista de jobs com problema deve abrir a janela do job?" seguem para a rodada 5). Nota na T-31 registrada.
+- **Integrado nesta sessão (tudo só na homologação):** T-125 A, B e C; T-124 A, B e C; T-92 A, B e C; T-83 B5-3 (parcelas no formulário); T-144 (testes mais leves); T-147; T-148; T-149; T-150; T-151.
+- **Painel:** T-124 e T-125 ficam `planejada` só pela parte D (cortar funções e políticas antigas, **só depois da produção**).
+- A main está limpa e sincronizada.
+
+## Próximos passos (depois de absorver as respostas)
+1. (feito) Fluxo previsto T-92 integrado.
 2. **T-153** (executor não vê a quantidade de imagens a formatar quando recebe só alguns documentos do serviço): migração própria em `job_do_executor`, uma migração por vez, sem deixar deduzir o tamanho dos arquivos dos colegas (ver "Revisão do PR #177" em `gestao/tarefas/T-124.md`). Planejador/executor sonnet high.
 3. **T-147 resto:** trocar `avisar` por `avisarErro` nas telas que sobraram (Configurações, fila do executor, orçamentos).
 4. **T-144, validação:** com a fila do CI parada, `npm.cmd run sessoes:limpar -- --yes` na homologação; conferir nas execuções seguintes "5 logins, 5 sessões encerradas" (rls) e "6 logins" (e2e).
