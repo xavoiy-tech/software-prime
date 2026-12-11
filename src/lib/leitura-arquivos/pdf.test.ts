@@ -72,6 +72,12 @@ describe('textoDoPdf', () => {
 
 const IMAGEM = '6 0 obj\n<< /Type /XObject /Subtype /Image /Width 10 >>\nendobj\n'
 const lerBytes = (b: Uint8Array) => lerPdf(b)
+/**
+ * Teto de tempo dos testes de travamento. Uma busca linear leva dezenas de ms; um regex com
+ * backtracking catastrófico leva minutos. 5 s separa os dois sem depender de a máquina estar
+ * ocupada (antes: 1 a 2,5 s, que falhava sob carga).
+ */
+const LIMITE_MS = 5000
 /** Roda a função e devolve o tempo gasto em milissegundos. */
 const tempo = (f: () => unknown) => {
   const t = performance.now()
@@ -214,7 +220,7 @@ describe('limites contra arquivo malicioso (T-106, R5)', () => {
       r = lerBytes(bytes)
     })
     expect(r?.paginas).toBeNull()
-    expect(ms).toBeLessThan(1500)
+    expect(ms).toBeLessThan(LIMITE_MS)
   })
 
   it('muitas bombas no mesmo arquivo: o limite total vale, tempo curto', () => {
@@ -225,7 +231,7 @@ describe('limites contra arquivo malicioso (T-106, R5)', () => {
       r = lerBytes(bytes)
     })
     expect(r?.paginas).toBeNull()
-    expect(ms).toBeLessThan(2500)
+    expect(ms).toBeLessThan(LIMITE_MS)
   })
 
   it('o que a bomba gastou conta no limite total: para de abrir fluxos', () => {
@@ -275,13 +281,13 @@ describe('limites contra arquivo malicioso (T-106, R5)', () => {
     expect(lerBytes(pdfCom([lixo, objStm(arvore(5))])).paginas).toBe(5)
   })
 
-  it('texto aberto enorme com /Type /Pages repetido: busca linear, menos de 1 s', () => {
+  it('texto aberto enorme com /Type /Pages repetido: busca linear, tempo limitado', () => {
     const texto = '/Type /Pages '.repeat(Math.ceil((4 * 1024 * 1024) / 13))
-    expect(tempo(() => paginasDoPdf(texto))).toBeLessThan(1000)
+    expect(tempo(() => paginasDoPdf(texto))).toBeLessThan(LIMITE_MS)
     expect(paginasDoPdf(texto)).toBeNull()
   })
 
-  it('outros textos patológicos de 4 MB: menos de 1 s', () => {
+  it('outros textos patológicos de 4 MB: tempo limitado', () => {
     const quatroMb = 4 * 1024 * 1024
     const casos = [
       '/Count '.repeat(quatroMb / 7),
@@ -290,14 +296,14 @@ describe('limites contra arquivo malicioso (T-106, R5)', () => {
       '/Type   '.repeat(quatroMb / 8),
       ' '.repeat(quatroMb),
     ]
-    for (const t of casos) expect(tempo(() => paginasDoPdf(t))).toBeLessThan(1000)
+    for (const t of casos) expect(tempo(() => paginasDoPdf(t))).toBeLessThan(LIMITE_MS)
   })
 
   it('muitos "stream" e /ObjStm falsos: tempo curto', () => {
     const lixo = juntar('/ObjStm stream\n'.repeat(60000))
-    expect(tempo(() => lerBytes(lixo))).toBeLessThan(1000)
+    expect(tempo(() => lerBytes(lixo))).toBeLessThan(LIMITE_MS)
     const semObj = juntar('stream\n'.repeat(200000))
-    expect(tempo(() => lerBytes(semObj))).toBeLessThan(1000)
+    expect(tempo(() => lerBytes(semObj))).toBeLessThan(LIMITE_MS)
   })
 
   it('limites coerentes', () => {
