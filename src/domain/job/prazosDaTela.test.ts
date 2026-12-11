@@ -89,4 +89,42 @@ describe('antes de autorizar o pedido', () => {
   it('o mesmo dia da entrega vale', () => {
     expect(erroAoAutorizarPedido({ ...pedido, pedidoPara: '2026-12-10' })).toBeNull()
   })
+
+  it('pedido do prazo ao cliente dito pelo campo se comporta como sempre', () => {
+    expect(erroAoAutorizarPedido({ ...pedido, campo: 'cliente' })).toBeNull()
+    expect(erroAoAutorizarPedido({ ...pedido, campo: 'cliente', prazoCliente: '2026-12-12' })).toBe(
+      MSG_PEDIDO_DESATUALIZADO,
+    )
+  })
+})
+
+describe('antes de autorizar o pedido do prazo de entrega', () => {
+  // A entrega estava em 10/12, o cliente em 15/12; a coordenação pediu a entrega para 14/12.
+  const pedido = {
+    campo: 'entrega' as const,
+    pedidoDe: '2026-12-10',
+    pedidoPara: '2026-12-14',
+    prazoEntrega: '2026-12-10',
+    prazoCliente: '2026-12-15',
+  }
+
+  it('tudo em ordem: nada a dizer', () => {
+    expect(erroAoAutorizarPedido(pedido)).toBeNull()
+  })
+
+  it('a entrega mudou desde o pedido', () => {
+    expect(erroAoAutorizarPedido({ ...pedido, prazoEntrega: '2026-12-11' })).toBe(MSG_PEDIDO_DESATUALIZADO)
+    expect(erroAoAutorizarPedido({ ...pedido, prazoEntrega: null })).toBe(MSG_PEDIDO_DESATUALIZADO)
+  })
+
+  it('o prazo ao cliente andou e ficou antes da nova entrega', () => {
+    expect(erroAoAutorizarPedido({ ...pedido, prazoCliente: '2026-12-12' })).toBe(
+      'O prazo ao cliente (12/12) não pode ser anterior ao prazo de entrega (14/12).',
+    )
+  })
+
+  it('o mesmo dia do cliente vale; cliente vazio não limita', () => {
+    expect(erroAoAutorizarPedido({ ...pedido, prazoCliente: '2026-12-14' })).toBeNull()
+    expect(erroAoAutorizarPedido({ ...pedido, prazoCliente: null })).toBeNull()
+  })
 })

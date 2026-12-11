@@ -492,6 +492,13 @@ export const FUNCOES = [
       PERFIS_DO_PRAZO.pedir,
     ],
     [
+      // T-161: a coordenação também pede a mudança do prazo de entrega (o comercial autoriza pelo mesmo responder_prazo_cliente).
+      'solicitar_prazo_entrega',
+      { p_job_id: ZERO, p_de: '2000-01-03', p_para: '2000-01-04', p_motivo: 'teste de permissão' },
+      PERFIS_DO_PRAZO.pedir,
+      '20261211190000_pedido_prazo_entrega.sql',
+    ],
+    [
       'alterar_prazo_cliente',
       { p_job_id: ZERO, p_de: '2000-01-03', p_para: '2000-01-04', p_motivo: 'teste de permissão' },
       PERFIS_DO_PRAZO.clienteDireto,

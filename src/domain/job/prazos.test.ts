@@ -15,9 +15,13 @@ import {
   MSG_JOB_DESFEITO,
   MSG_JOB_EM_STANDBY,
   MSG_JOB_LIBERADO,
+  MSG_PECA_ANTES_O_PRAZO_CLIENTE,
+  MSG_PEDIDO_AUTORIZADO,
+  MSG_PEDIDO_AUTORIZADO_ENTREGA,
   MSG_PRORROGAR_COM_PEDIDO,
   MSG_RESPONDA_O_PEDIDO,
   MSG_SEM_PRAZO_DE_ENTREGA,
+  mensagemDoPedidoAutorizado,
   motivoDaProrrogacao,
   pedidoDesatualizado,
   pedidoPendente,
@@ -169,6 +173,69 @@ describe('R3: prazo ao cliente nunca antes da entrega', () => {
     expect(erro).toContain('Altere antes o prazo ao cliente.')
   })
 
+  it('pedido (coordenação) de entrega depois do cliente manda pedir antes a mudança do prazo ao cliente', () => {
+    const erro = validarMudancaDePrazo({
+      campo: 'entrega',
+      quem: 'pedido',
+      de: '2026-12-10',
+      para: '2026-12-16',
+      motivo: 'atraso',
+      prazoEntrega: '2026-12-10',
+      prazoCliente: '2026-12-15',
+    })
+    expect(erro).toBe(
+      `O prazo ao cliente (15/12) não pode ser anterior ao prazo de entrega (16/12). ${MSG_PECA_ANTES_O_PRAZO_CLIENTE}`,
+    )
+    expect(MSG_PECA_ANTES_O_PRAZO_CLIENTE).toBe('Peça antes a mudança do prazo ao cliente.')
+  })
+
+  it('pedido de entrega: mesmo dia do cliente vale, cliente vazio nunca limita, o modo direto segue como estava', () => {
+    const base = {
+      campo: 'entrega',
+      quem: 'pedido',
+      de: '2026-12-10',
+      motivo: 'm',
+      prazoEntrega: '2026-12-10',
+    } as const
+    expect(validarMudancaDePrazo({ ...base, para: '2026-12-15', prazoCliente: '2026-12-15' })).toBeNull()
+    expect(validarMudancaDePrazo({ ...base, para: '2027-01-15', prazoCliente: null })).toBeNull()
+    expect(
+      validarMudancaDePrazo({ ...base, para: '2026-12-16', prazoCliente: '2026-12-15', quem: 'direto' }),
+    ).toContain('Altere antes o prazo ao cliente.')
+    expect(
+      validarMudancaDePrazo({ ...base, para: '2026-12-16', prazoCliente: '2026-12-15', quem: undefined }),
+    ).toContain('Altere antes o prazo ao cliente.')
+  })
+
+  it('pedido de entrega: motivo vazio, data vazia e data igual à atual são recusados', () => {
+    const base = {
+      campo: 'entrega',
+      quem: 'pedido',
+      de: '2026-12-10',
+      para: '2026-12-12',
+      motivo: 'm',
+      prazoEntrega: '2026-12-10',
+      prazoCliente: '2026-12-15',
+    } as const
+    expect(validarMudancaDePrazo(base)).toBeNull()
+    expect(validarMudancaDePrazo({ ...base, motivo: '  ' })).toBe('Informe o motivo.')
+    expect(validarMudancaDePrazo({ ...base, para: null })).toBe('Informe o novo prazo.')
+    expect(validarMudancaDePrazo({ ...base, para: '2026-12-10' })).toBe('O novo prazo é igual ao atual.')
+  })
+
+  it('pedido de entrega em fim de semana ou feriado vale: a data é só a digitada (sem conta de dias úteis)', () => {
+    const base = {
+      campo: 'entrega',
+      quem: 'pedido',
+      de: '2026-12-10',
+      motivo: 'm',
+      prazoEntrega: '2026-12-10',
+    } as const
+    // sábado 12/12 e Natal (25/12)
+    expect(validarMudancaDePrazo({ ...base, para: '2026-12-12', prazoCliente: null })).toBeNull()
+    expect(validarMudancaDePrazo({ ...base, para: '2026-12-25', prazoCliente: null })).toBeNull()
+  })
+
   it('novo prazo de entrega até o cliente vale; cliente vazio não limita', () => {
     const base = { campo: 'entrega', de: '2026-12-10', motivo: 'm', prazoEntrega: '2026-12-10' } as const
     expect(validarMudancaDePrazo({ ...base, para: '2026-12-15', prazoCliente: '2026-12-15' })).toBeNull()
@@ -214,17 +281,19 @@ describe('permissões por perfil e situação', () => {
     alterarEntrega: false,
     alterarCliente: false,
     pedirCliente: false,
+    pedirEntrega: false,
     responderPedido: false,
     prorrogar: false,
   }
 
   function mudancas(perfil: Perfil | null, job = aberto) {
-    const { alterarEntrega, alterarCliente, pedirCliente, responderPedido, prorrogar } = permissoesDePrazo(perfil, job)
-    return { alterarEntrega, alterarCliente, pedirCliente, responderPedido, prorrogar }
+    const { alterarEntrega, alterarCliente, pedirCliente, pedirEntrega, responderPedido, prorrogar } =
+      permissoesDePrazo(perfil, job)
+    return { alterarEntrega, alterarCliente, pedirCliente, pedirEntrega, responderPedido, prorrogar }
   }
 
-  it('coordenação: pede e prorroga; não altera a entrega nem o cliente nem responde', () => {
-    expect(mudancas('coordenacao')).toEqual({ ...nada, pedirCliente: true, prorrogar: true })
+  it('coordenação: pede (entrega e cliente) e prorroga; não altera a entrega nem o cliente nem responde', () => {
+    expect(mudancas('coordenacao')).toEqual({ ...nada, pedirCliente: true, pedirEntrega: true, prorrogar: true })
   })
 
   it('comercial: altera a entrega e o cliente, responde e prorroga; não pede', () => {
@@ -328,13 +397,32 @@ describe('pedido pendente', () => {
   })
 
   it('o que o pedido pendente faz com as ações', () => {
-    const p = { situacao: 'pendente' }
+    const p = { situacao: 'pendente', campo: 'cliente' as const }
     expect(erroPorPedidoPendente('pedir', p)).toBe(MSG_JA_HA_PEDIDO)
     expect(erroPorPedidoPendente('alterarCliente', p)).toBe(MSG_RESPONDA_O_PEDIDO)
     expect(erroPorPedidoPendente('prorrogar', p)).toBe(MSG_PRORROGAR_COM_PEDIDO)
-    for (const acao of ['pedir', 'alterarCliente', 'prorrogar'] as const) {
+    for (const acao of ['pedir', 'alterarCliente', 'alterarEntrega', 'prorrogar'] as const) {
       expect(erroPorPedidoPendente(acao, null)).toBeNull()
     }
+  })
+
+  it('pedido de entrega impede qualquer outro pedido e a alteração direta da entrega; o do cliente não impede a entrega', () => {
+    const deEntrega = { campo: 'entrega' as const }
+    const deCliente = { campo: 'cliente' as const }
+    expect(erroPorPedidoPendente('alterarEntrega', deEntrega)).toBe(MSG_RESPONDA_O_PEDIDO)
+    expect(erroPorPedidoPendente('alterarEntrega', deCliente)).toBeNull()
+    for (const pendente of [deEntrega, deCliente]) {
+      expect(erroPorPedidoPendente('pedir', pendente)).toBe(MSG_JA_HA_PEDIDO)
+      expect(erroPorPedidoPendente('alterarCliente', pendente)).toBe(MSG_RESPONDA_O_PEDIDO)
+      expect(erroPorPedidoPendente('prorrogar', pendente)).toBe(MSG_PRORROGAR_COM_PEDIDO)
+    }
+    expect(MSG_PRORROGAR_COM_PEDIDO).toBe('Responda ou cancele o pedido de mudança de prazo antes de prorrogar.')
+  })
+
+  it('a frase do pedido autorizado diz qual prazo mudou', () => {
+    expect(mensagemDoPedidoAutorizado('entrega')).toBe(MSG_PEDIDO_AUTORIZADO_ENTREGA)
+    expect(mensagemDoPedidoAutorizado('cliente')).toBe(MSG_PEDIDO_AUTORIZADO)
+    expect(MSG_PEDIDO_AUTORIZADO_ENTREGA).toBe('Pedido autorizado: prazo de entrega alterado.')
   })
 
   it('autorizar só vale com o prazo ao cliente igual ao que o pedido viu', () => {
@@ -353,6 +441,14 @@ describe('pedido pendente', () => {
         solicitadoPorNome: 'Fernanda',
       }),
     ).toBe('Pedido de alteração do prazo ao cliente para 15/12 · cliente pediu mais tempo · pedido por Fernanda')
+    expect(
+      textoDoPedido({
+        paraData: '2026-12-15',
+        motivo: 'obra atrasou',
+        campo: 'entrega',
+        solicitadoPorNome: 'Fernanda',
+      }),
+    ).toBe('Pedido de alteração do prazo de entrega para 15/12 · obra atrasou · pedido por Fernanda')
     expect(textoDoPedido({ paraData: '2026-12-15', motivo: 'm', campo: 'cliente' })).toBe(
       'Pedido de alteração do prazo ao cliente para 15/12 · m',
     )
@@ -409,6 +505,25 @@ describe('textos do registro', () => {
         motivoResposta: MOTIVO_DO_CANCELAMENTO,
       }),
     ).toBe('Pedido de alteração do prazo ao cliente para 15/12 cancelado por Fernanda em 09/12')
+  })
+
+  it('pedido de entrega no registro: autorizado por nome, recusado e cancelado', () => {
+    const entrega: LinhaDoHistoricoDePrazo = { ...base, campo: 'entrega' }
+    expect(textoDoHistoricoDePrazo(entrega)).toBe(
+      'Prazo alterado de 10/12 para 15/12 em 09/12 · cliente pediu · autorizado por Leonardo',
+    )
+    expect(textoDoHistoricoDePrazo({ ...entrega, situacao: 'recusado' })).toBe(
+      'Pedido de alteração do prazo de entrega para 15/12 recusado por Leonardo em 09/12',
+    )
+    expect(
+      textoDoHistoricoDePrazo({
+        ...entrega,
+        situacao: 'recusado',
+        respondidoPorNome: 'Fernanda',
+        motivoResposta: MOTIVO_DO_CANCELAMENTO,
+      }),
+    ).toBe('Pedido de alteração do prazo de entrega para 15/12 cancelado por Fernanda em 09/12')
+    expect(textoDoHistoricoDePrazo({ ...entrega, situacao: 'pendente' })).toBeNull()
   })
 
   it('a prorrogação nunca leva o nome, mesmo que a tela o passe (R8)', () => {

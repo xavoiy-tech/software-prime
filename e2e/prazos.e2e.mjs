@@ -23,6 +23,8 @@ test('coordenação vê o bloco de prazos, sem alterar o prazo ao cliente direto
   const prazos = janela.getByRole('region', { name: 'Prazos', exact: true })
   await expect(prazos).toBeVisible()
   await expect(prazos.getByRole('button', { name: 'Alterar prazo ao cliente', exact: true })).toHaveCount(0)
+  // T-161: a coordenação pede a mudança do prazo de entrega (o comercial autoriza), nunca a altera direto.
+  await expect(prazos.getByRole('button', { name: 'Alterar prazo de entrega', exact: true })).toHaveCount(0)
   await expect(prazos.getByRole('button', { name: 'Autorizar', exact: true })).toHaveCount(0)
 })
 
@@ -31,5 +33,6 @@ test('comercial vê o bloco de prazos, sem pedir a mudança nem cancelar pedido'
   const prazos = janela.getByRole('region', { name: 'Prazos', exact: true })
   await expect(prazos).toBeVisible()
   await expect(prazos.getByRole('button', { name: 'Pedir mudança do prazo ao cliente', exact: true })).toHaveCount(0)
+  await expect(prazos.getByRole('button', { name: 'Pedir mudança do prazo de entrega', exact: true })).toHaveCount(0)
   await expect(prazos.getByRole('button', { name: 'Cancelar pedido', exact: true })).toHaveCount(0)
 })

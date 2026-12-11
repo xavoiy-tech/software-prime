@@ -4806,6 +4806,42 @@ export type Database = {
         Args: { p_job_id: string }
         Returns: undefined
       }
+      prazo_pedir: {
+        Args: {
+          p_campo: Database["public"]["Enums"]["prazo_campo"]
+          p_de: string
+          p_job_id: string
+          p_motivo: string
+          p_para: string
+        }
+        Returns: {
+          atualizado_em: string
+          campo: Database["public"]["Enums"]["prazo_campo"]
+          criado_em: string
+          de_data: string | null
+          de_hora: string | null
+          id: string
+          job_id: string
+          motivo: string
+          motivo_resposta: string | null
+          origem: Database["public"]["Enums"]["prazo_origem"]
+          para_data: string
+          para_hora: string | null
+          parte_id: string | null
+          respondido_em: string | null
+          respondido_por: string | null
+          situacao: Database["public"]["Enums"]["prazo_situacao"]
+          solicitado_em: string
+          solicitado_por: string | null
+          standby_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "prazo_historico"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       priorizar_parte: {
         Args: { p_atualizado_em?: string; p_parte_id: string }
         Returns: {
@@ -5156,6 +5192,41 @@ export type Database = {
         Returns: undefined
       }
       solicitar_prazo_cliente: {
+        Args: {
+          p_de: string
+          p_job_id: string
+          p_motivo: string
+          p_para: string
+        }
+        Returns: {
+          atualizado_em: string
+          campo: Database["public"]["Enums"]["prazo_campo"]
+          criado_em: string
+          de_data: string | null
+          de_hora: string | null
+          id: string
+          job_id: string
+          motivo: string
+          motivo_resposta: string | null
+          origem: Database["public"]["Enums"]["prazo_origem"]
+          para_data: string
+          para_hora: string | null
+          parte_id: string | null
+          respondido_em: string | null
+          respondido_por: string | null
+          situacao: Database["public"]["Enums"]["prazo_situacao"]
+          solicitado_em: string
+          solicitado_por: string | null
+          standby_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "prazo_historico"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      solicitar_prazo_entrega: {
         Args: {
           p_de: string
           p_job_id: string
