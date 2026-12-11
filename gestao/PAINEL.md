@@ -169,5 +169,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-158 | Retirar colunas sem uso: folga do fornecedor e palavras por minuto (rodada 4, pergunta 20) | infra | 0 | facil | backlog |  |  | 2026-12-11 |
 | T-159 | Previsão de caixa: abrir por mês (rodada 4, pergunta 7) | feat | 5 | media | concluida |  | #182 | 2026-12-11 |
 | T-160 | Stand by: tirar o botão que adia só o prazo interno (rodada 4, pergunta 15) | feat | 3 | media | concluida |  | #183 | 2026-12-11 |
-| T-161 | Pedido da coordenação para mudar o prazo de entrega, com autorização do comercial (rodada 4, pergunta 11) | feat | 3 | dificil | em-revisao | [spec](tarefas/T-161.md) | #188 | 2026-12-11 |
+| T-161 | Pedido da coordenação para mudar o prazo de entrega, com autorização do comercial (rodada 4, pergunta 11) | feat | 3 | dificil | concluida | [spec](tarefas/T-161.md) | #188 | 2026-12-11 |
 <!-- tabela:fim -->
