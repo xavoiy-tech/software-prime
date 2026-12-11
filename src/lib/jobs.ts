@@ -724,6 +724,29 @@ export async function salvarConclusoes(
   return data as unknown as { concluidas: number }
 }
 
+// Correções (T-76): gravam na hora, fora do "Salvar". O banco confere perfil, versão, situação do job e a regra; as
+// recusas já vêm em português. Pedido repetido devolve a mesma rodada sem gravar (`nova = false`).
+
+/** Pede a correção ao tradutor na revisão `parteId` (a parte da revisão), com a versão lida da parte. */
+export async function pedirCorrecaoAoTradutor(parteId: string, atualizadoEm: string): Promise<{ nova: boolean }> {
+  const { data, error } = await supabase.rpc('pedir_correcao_ao_tradutor', {
+    p_parte_id: parteId,
+    p_atualizado_em: atualizadoEm,
+  })
+  recusar(error)
+  return { nova: (data as { criada?: boolean } | null)?.criada !== false }
+}
+
+/** Desfaz a rodada da etapa de correção `etapaId`, com a versão lida da etapa. */
+export async function desfazerCorrecao(etapaId: string, atualizadoEm: string): Promise<{ desfeita: boolean }> {
+  const { data, error } = await supabase.rpc('desfazer_correcao', {
+    p_etapa_id: etapaId,
+    p_atualizado_em: atualizadoEm,
+  })
+  recusar(error)
+  return { desfeita: (data as { desfeita?: boolean } | null)?.desfeita !== false }
+}
+
 // Stand by (T-73): o banco confere quem, quando e os valores "de"; as datas novas vêm de src/domain/job/standby.ts.
 
 /** Sem `periodoId`, deixa o job em stand by; com ele, corrige o motivo do período aberto. */

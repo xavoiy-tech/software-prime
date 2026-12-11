@@ -55,7 +55,7 @@ import {
   MSG_MESMA_PESSOA_TRD_REV,
   mesmaPessoaTrdRev,
 } from '../executores'
-import { type SituacaoDaParte, situacaoDaParte, textoDaRodada } from '../fila'
+import { correcaoSemPalavras, type SituacaoDaParte, situacaoDaParte, textoDaRodada } from '../fila'
 import {
   type ArquivoParaDivisao,
   arquivoIdsDoRotulo,
@@ -1005,10 +1005,10 @@ export function dividirEtapa(estado: EstadoDaAlocacao, etapaId: string): EstadoD
   )
   const r = dividirUmPorArquivo(e.partes.map(paraParteDaEtapa), arquivos, preparacao)
   if (!r.ok) return estado
-  return trocarPartes(
-    estado,
-    new Map([[etapaId, reaproveitar(estado.etapas[i].partes, r.valor, geradorDeIds(estado))]]),
-  )
+  // T-76 R6: correção (ou rodada 2 em diante) com 0 palavras continua em 0 em cada parte, sem trazer as do documento.
+  const zerada = e.partes.length === 1 && correcaoSemPalavras(e, e.partes[0])
+  const partes = zerada ? r.valor.map((p) => ({ ...p, palavras: 0 })) : r.valor
+  return trocarPartes(estado, new Map([[etapaId, reaproveitar(estado.etapas[i].partes, partes, geradorDeIds(estado))]]))
 }
 
 /**

@@ -63,6 +63,12 @@ import {
   marcasDepoisDaLeitura,
 } from '@/domain/job/conclusao'
 import {
+  botoesDeCorrecao,
+  MSG_CORRECAO_CRIADA,
+  MSG_CORRECAO_DESFEITA,
+  MSG_SALVE_ANTES_DA_CORRECAO,
+} from '@/domain/job/correcao'
+import {
   dadosDosExecutores,
   jobDaAlocacao,
   listaDaParte,
@@ -108,9 +114,11 @@ import { useExternos } from '@/lib/externos'
 import { useCalendario } from '@/lib/feriados'
 import {
   chaveDoJob,
+  desfazerCorrecao,
   entrarStandBy,
   type JobDoResumo,
   lerJob,
+  pedirCorrecaoAoTradutor,
   sairStandBy,
   salvarAlocacao,
   salvarConclusoes,
@@ -527,6 +535,14 @@ function Conteudo({
     },
   })
 
+  // Os botões de correção valem sobre o que está gravado; com alteração não salva ficam desligados.
+  const correcoes = botoesDeCorrecao(base.etapas, dados.pessoas, {
+    perfil,
+    jobLiberado: base.liberado,
+    jobCancelado: base.cancelado,
+    emStandBy: base.emStandBy,
+  })
+
   function limparErro() {
     setErro(null)
     setCampoComErro(null)
@@ -650,6 +666,56 @@ function Conteudo({
     mudarStandBy(relido.janela)
     return { lido, foto: nova, standBy: relido }
   }
+
+  /**
+   * Pedir correção e desfazer (T-76) gravam na hora, fora do "Salvar", e só com a janela sem alteração (os botões ficam
+   * desligados). Depois do pedido relê o job (o status e as etapas vêm do banco); com a versão velha também relê, para
+   * mostrar o que está gravado. Um único ponto depois do sucesso: telas de trás e aviso "disponível" (T-80).
+   */
+  async function corrigir(passo: () => Promise<string>) {
+    if (ocupado.current || alterado) return
+    const jobId = job.job.id
+    const ler: LeitorDoJob = async () => {
+      const lido = await lerJob(jobId)
+      return lido ? lerFila(lido) : null
+    }
+    await gravar(async () => {
+      const antes = await lerDisponiveis(ler)
+      let gravou = false
+      try {
+        let mensagem: string
+        try {
+          mensagem = await passo()
+        } catch (e) {
+          if (e instanceof ErroDoOrcamento && e.alteradoPorOutraPessoa) await reler().catch(() => null)
+          throw e
+        }
+        gravou = true
+        await reler()
+        atualizarTelas()
+        avisar(mensagem)
+      } finally {
+        if (gravou) void registrarDisponiveis({ jobId, antes, ler, quemAgiu: pessoa?.id ?? null })
+      }
+    })
+  }
+
+  /** As versões lidas: a parte da revisão para pedir, a etapa de correção para desfazer. */
+  const pedirCorrecao = (etapaId: string) =>
+    corrigir(async () => {
+      const parte = base.etapas.find((e) => e.id === etapaId)?.partes[0]
+      if (!parte) throw new Error('Etapa não encontrada.')
+      await pedirCorrecaoAoTradutor(parte.id, parte.atualizadoEm)
+      return MSG_CORRECAO_CRIADA
+    })
+
+  const desfazerRodada = (etapaId: string) =>
+    corrigir(async () => {
+      const etapa = base.etapas.find((e) => e.id === etapaId)
+      if (!etapa) throw new Error('Etapa não encontrada.')
+      await desfazerCorrecao(etapa.id, etapa.atualizadoEm)
+      return MSG_CORRECAO_DESFEITA
+    })
 
   const quemConcluiu = (f: Foto) => ({
     concluidasPor: f.concluidasPor,
@@ -955,6 +1021,17 @@ function Conteudo({
                         aoDigitar: digitar,
                       }}
                       custos={custos.naLinha}
+                      correcao={
+                        correcoes.has(l.id)
+                          ? {
+                              botoes: correcoes.get(l.id) ?? { pedir: false, desfazer: false },
+                              desligado: gravando || alterado,
+                              motivoDesligado: alterado ? MSG_SALVE_ANTES_DA_CORRECAO : null,
+                              aoPedir: () => void pedirCorrecao(l.id),
+                              aoDesfazer: () => void desfazerRodada(l.id),
+                            }
+                          : undefined
+                      }
                       painel={painel}
                       // R2: escolher o executor de etapa com 2 ou mais arquivos já divide por documento.
                       aoExecutor={(parteId, id) => mudar((e) => definirExecutor(e, parteId, id, { dividir: true }))}
