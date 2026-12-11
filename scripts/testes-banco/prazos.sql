@@ -60,6 +60,9 @@ $$;
 create function public._t_alt(p_job uuid, p_de date, p_para date, p_motivo text) returns text language sql as $$
   select format('select public.alterar_prazo_cliente(%L, %L, %L, %L)', p_job, p_de, p_para, p_motivo)
 $$;
+create function public._t_ent(p_job uuid, p_de date, p_para date, p_motivo text) returns text language sql as $$
+  select format('select public.alterar_prazo_entrega(%L, %L, %L, %L)', p_job, p_de, p_para, p_motivo)
+$$;
 create function public._t_resp(p_pedido uuid, p_autorizar boolean, p_motivo text default null) returns text language sql as $$
   select format('select public.responder_prazo_cliente(%L, %L, %L)', p_pedido, p_autorizar, p_motivo)
 $$;
@@ -101,7 +104,7 @@ language sql security definer set search_path = public as $$
 $$;
 grant execute on function public._t_uid(text), public._t_pid(text), public._t_como(text), public._t_anonimo(),
   public._t_erra(text, text), public._t_igual(text, text, text), public._t_sol(uuid, date, date, text),
-  public._t_alt(uuid, date, date, text), public._t_resp(uuid, boolean, text), public._t_canc(uuid),
+  public._t_alt(uuid, date, date, text), public._t_ent(uuid, date, date, text), public._t_resp(uuid, boolean, text), public._t_canc(uuid),
   public._t_pror(uuid, integer, date, date, date, date), public._t_prazos(uuid), public._t_historico(uuid),
   public._t_quantas(uuid), public._t_avisos(uuid, text, text), public._t_aviso_texto(uuid, text, text) to public;
 
@@ -168,6 +171,7 @@ begin
   -- 0. Privilégios ---------------------------------------------------------------------------------------------------
   foreach v_f2 in array array['public.solicitar_prazo_cliente(uuid, date, date, text)',
       'public.alterar_prazo_cliente(uuid, date, date, text)',
+      'public.alterar_prazo_entrega(uuid, date, date, text)',
       'public.responder_prazo_cliente(uuid, boolean, text)',
       'public.cancelar_pedido_prazo(uuid)',
       'public.prorrogar_prazos(uuid, integer, date, date, date, date)'] loop
@@ -176,7 +180,7 @@ begin
     perform public._t_igual('service_role não executa ' || v_f2, has_function_privilege('service_role', v_f2, 'execute')::text, 'false');
   end loop;
   foreach v_f2 in array array['public.job_para_prazo(uuid)', 'public.prazo_exigir_job_aberto(uuid)',
-      'public.prazo_conferir_cliente(date, date)'] loop
+      'public.prazo_conferir_cliente(date, date)', 'public.prazo_encerrar_pedido(uuid, text)'] loop
     perform public._t_igual('interna sem grant: ' || v_f2, (has_function_privilege('authenticated', v_f2, 'execute')
       or has_function_privilege('anon', v_f2, 'execute') or has_function_privilege('service_role', v_f2, 'execute'))::text, 'false');
   end loop;
@@ -221,6 +225,7 @@ begin
     end if;
     perform public._t_erra(public._t_sol(gen_random_uuid(), null, v_hoje, 'x'), '[42501]');
     perform public._t_erra(public._t_alt(gen_random_uuid(), null, v_hoje, 'x'), '[42501]');
+    perform public._t_erra(public._t_ent(gen_random_uuid(), v_hoje, v_hoje + 1, 'x'), '[42501]');
     perform public._t_erra(public._t_resp(gen_random_uuid(), true), '[42501]');
     perform public._t_erra(public._t_canc(gen_random_uuid()), '[42501]');
     perform public._t_erra(public._t_pror(gen_random_uuid(), 1, v_hoje, v_hoje + 1, null, null), '[42501]');
@@ -231,7 +236,9 @@ begin
   perform public._t_erra(public._t_sol(gen_random_uuid(), null, v_hoje, 'x'), '[42501]');
   perform public._t_erra(public._t_canc(gen_random_uuid()), '[42501]');
   reset role;
-  perform public._t_como('coordenacao');               -- coordenação não altera o prazo ao cliente nem responde
+  perform public._t_como('coordenacao');               -- coordenação não altera nenhum prazo direto (pede) nem responde
+  perform public._t_erra(public._t_ent(gen_random_uuid(), v_hoje, v_hoje + 1, 'x'), 'Só o comercial altera o prazo de entrega.');
+  perform public._t_erra(public._t_ent(gen_random_uuid(), v_hoje, v_hoje + 1, 'x'), '[42501]');
   perform public._t_erra(public._t_alt(gen_random_uuid(), null, v_hoje, 'x'), 'Só o comercial altera o prazo ao cliente.');
   perform public._t_erra(public._t_alt(gen_random_uuid(), null, v_hoje, 'x'), '[42501]');
   perform public._t_erra(public._t_resp(gen_random_uuid(), true), '[42501]');
@@ -484,6 +491,52 @@ begin
   perform public._t_igual('B: do vazio para uma data', concat_ws('|', v_x.de_data is null, v_x.para_data), concat_ws('|', true, v_hoje + 20));
   reset role;
 
+  -- 12b. Alterar o prazo de entrega (só o comercial; a coordenação pede) ----------------------------------------------------
+  -- B: entrega hoje+13 às 18:00 (prorrogada acima), prazo ao cliente hoje+20.
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_ent(v_b, v_hoje + 13, v_hoje + 14, null), 'Informe o motivo.');
+  perform public._t_erra(public._t_ent(v_b, v_hoje + 13, null, 'x'), 'Informe o novo prazo.');
+  perform public._t_erra(public._t_ent(gen_random_uuid(), v_hoje + 13, v_hoje + 14, 'x'), 'Job não encontrado.');
+  perform public._t_erra(public._t_ent(v_d, v_hoje + 10, v_hoje + 11, 'x'), 'Este job já foi liberado ao cliente.');
+  perform public._t_erra(public._t_ent(v_e, v_hoje + 10, v_hoje + 11, 'x'), 'Este job foi cancelado.');
+  perform public._t_erra(public._t_ent(v_f, v_hoje + 10, v_hoje + 11, 'x'), 'Este job não está mais ativo.');
+  perform public._t_erra(public._t_ent(v_g, v_hoje + 10, v_hoje + 11, 'x'),
+    'Este job está em stand by. Tire do stand by antes de mudar os prazos.');
+  perform public._t_erra(public._t_ent(v_c, null, v_hoje + 11, 'x'), 'Este job não tem prazo de entrega.');
+  perform public._t_erra(public._t_ent(v_b, v_hoje + 12, v_hoje + 14, 'x'), '[PT409]');                 -- "de" velho
+  perform public._t_erra(public._t_ent(v_b, null, v_hoje + 14, 'x'), '[PT409]');
+  perform public._t_erra(public._t_ent(v_b, v_hoje + 13, v_hoje + 13, 'x'), 'O novo prazo é igual ao atual.');
+  perform public._t_erra(public._t_ent(v_b, v_hoje + 13, v_hoje + 21, 'x'),                              -- R3: passa do prazo ao cliente
+    format('O prazo ao cliente (%s) não pode ser anterior ao prazo de entrega (%s). Altere antes o prazo ao cliente.',
+      to_char(v_hoje + 20, 'DD/MM'), to_char(v_hoje + 21, 'DD/MM')));
+  reset role;
+  perform public._t_igual('nada mudou nas recusas da entrega', public._t_prazos(v_b), concat_ws(' | ', v_hoje + 13, '18:00:00', v_hoje + 20));
+  perform public._t_como('comercial');
+  v_x := public.alterar_prazo_entrega(v_b, v_hoje + 13, v_hoje + 20, '  cliente pediu a entrega no mesmo dia  ');   -- até o cliente vale
+  perform public._t_igual('alteração direta da entrega no registro', concat_ws('|', v_x.campo, v_x.origem, v_x.situacao, v_x.de_data, v_x.para_data,
+    v_x.motivo, v_x.solicitado_por = v_com, v_x.respondido_por is null, v_x.de_hora is null and v_x.para_hora is null, v_x.parte_id is null),
+    concat_ws('|', 'entrega', 'manual', 'aplicado', v_hoje + 13, v_hoje + 20, 'cliente pediu a entrega no mesmo dia', true, true, true, true));
+  perform public._t_igual('a entrega muda, a hora e o prazo ao cliente não', public._t_prazos(v_b), concat_ws(' | ', v_hoje + 20, '18:00:00', v_hoje + 20));
+  perform public._t_erra(public._t_ent(v_b, v_hoje + 13, v_hoje + 20, 'cliente pediu a entrega no mesmo dia'), '[PT409]');   -- clique duplo
+  perform public.alterar_prazo_entrega(v_b, v_hoje + 20, v_hoje + 15, 'voltou');
+  reset role;
+  perform public._t_igual('a coordenação recebeu os dois avisos da entrega', (select count(*)::text from public.avisos a
+    where a.job_id = v_b and a.tipo = 'prazo_resposta' and a.pessoa_id = v_coord and a.texto like 'Prazo de entrega alterado de %'), '2');
+  perform public._t_igual('texto do aviso da entrega', (select count(*)::text from public.avisos a
+    where a.job_id = v_b and a.tipo = 'prazo_resposta' and a.pessoa_id = v_coord and a.texto =
+      format('Prazo de entrega alterado de %s para %s · cliente pediu a entrega no mesmo dia', to_char(v_hoje + 13, 'DD/MM'), to_char(v_hoje + 20, 'DD/MM'))), '1');
+  perform public._t_igual('quem alterou a entrega não recebe', (select count(*)::text from public.avisos a
+    where a.job_id = v_b and a.pessoa_id = v_com and a.texto like 'Prazo de entrega alterado de %'), '0');
+  -- com um pedido do prazo ao cliente pendente o comercial ainda altera a entrega (não depende do pedido)
+  perform public._t_como('coordenacao');
+  v_x := public.solicitar_prazo_cliente(v_b, v_hoje + 20, v_hoje + 22, 'pedido pendente na entrega');
+  reset role;
+  perform public._t_como('comercial');
+  perform public.alterar_prazo_entrega(v_b, v_hoje + 15, v_hoje + 16, 'segue com o pedido pendente');
+  perform public.responder_prazo_cliente(v_x.id, false);
+  reset role;
+  perform public._t_igual('B: entrega e cliente depois das alterações', public._t_prazos(v_b), concat_ws(' | ', v_hoje + 16, '18:00:00', v_hoje + 20));
+
   -- 13. Restrições da tabela --------------------------------------------------------------------------------------------
   perform public._t_erra(format('insert into public.prazo_historico (job_id, campo, para_data, para_hora, motivo, origem, situacao) '
     'values (%L, ''cliente'', %L, ''18:00'', ''x'', ''manual'', ''aplicado'')', v_a, v_hoje), 'prazo_historico_cliente');
@@ -528,6 +581,9 @@ begin
     select 1 from public.auditoria where tabela = 'jobs' and registro_id = v_a::text and por = v_coord
       and contexto = 'prorrogação de prazos do job 999741' and 'prazo' = any (campos_alterados)
       and 'prazo_cliente' = any (campos_alterados)))::text, 'true');
+  perform public._t_igual('auditoria do prazo de entrega na alteração direta', (exists (
+    select 1 from public.auditoria where tabela = 'jobs' and registro_id = v_b::text and por = v_com
+      and contexto = 'prazo de entrega do job 999742' and 'prazo' = any (campos_alterados)))::text, 'true');
   perform public._t_igual('auditoria do prazo ao cliente na alteração direta', (exists (
     select 1 from public.auditoria where tabela = 'jobs' and registro_id = v_a::text and por = v_com
       and contexto = 'prazo ao cliente do job 999741' and 'prazo_cliente' = any (campos_alterados)))::text, 'true');

@@ -9,7 +9,7 @@
  * Regras (spec gestao/tarefas/T-74.md):
  * - R1: só o comercial altera o prazo ao cliente; a coordenação solicita (um pedido por job).
  * - R3: o prazo ao cliente nunca é anterior ao prazo de entrega (o mesmo dia vale).
- * - R4: o prazo de entrega é da coordenação e não move o prazo ao cliente. Provisório (pergunta aberta 1).
+ * - R4: o prazo de entrega muda direto só pelo comercial (a coordenação sempre pede) e não move o prazo ao cliente.
  * - R5: "Prorrogar N dias úteis" (coordenação e comercial) move os dois prazos, N de 1 a 120; as etapas não andam.
  * - R6: com o job em stand by, desfeito, cancelado ou liberado, nada grava; recusar um pedido vale sempre.
  */
@@ -44,8 +44,8 @@ export {
 // Quem pode (R1, R2, R4, R5)
 
 export const PERFIS_DO_PRAZO = {
-  /** Prazo de entrega (interno). */
-  entrega: ['coordenacao'],
+  /** Prazo de entrega (interno), direto: só o comercial (4ª rodada, pergunta 11). A coordenação pede. */
+  entrega: ['comercial'],
   /** Prazo ao cliente, direto. */
   clienteDireto: ['comercial'],
   /** Pedir ao comercial a mudança do prazo ao cliente. */
@@ -83,7 +83,7 @@ export interface SituacaoDoJobParaPrazo {
 }
 
 export interface PermissoesDePrazo {
-  /** Mudar o prazo de entrega (coordenação). */
+  /** Mudar o prazo de entrega direto (comercial). */
   alterarEntrega: boolean
   /** Mudar o prazo ao cliente direto (comercial). */
   alterarCliente: boolean
@@ -160,7 +160,7 @@ export interface EntradaDaMudancaDePrazo {
 
 /**
  * Mudança de um prazo (direta ou pedido). Devolve o texto do erro ou nulo. R3 vale sobre o conjunto novo; quando
- * o que passa do limite é o prazo de entrega, a frase manda pedir antes a mudança do prazo ao cliente (R4).
+ * o que passa do limite é o prazo de entrega, a frase manda alterar antes o prazo ao cliente (R4).
  */
 export function validarMudancaDePrazo(entrada: EntradaDaMudancaDePrazo): string | null {
   const { campo, de, para, motivo, prazoEntrega, prazoCliente } = entrada
@@ -172,7 +172,7 @@ export function validarMudancaDePrazo(entrada: EntradaDaMudancaDePrazo): string 
   const novoCliente = campo === 'cliente' ? para : prazoCliente
   const erro = erroDoPrazoCliente(novoEntrega, novoCliente)
   if (erro === null) return null
-  return campo === 'entrega' ? `${erro} Peça antes a mudança do prazo ao cliente.` : erro
+  return campo === 'entrega' ? `${erro} Altere antes o prazo ao cliente.` : erro
 }
 
 // ---------------------------------------------------------------------------
@@ -305,6 +305,7 @@ export const LIMITE_DO_MOTIVO_DO_PRAZO = 300
 
 export const MSG_PEDIDO_ENVIADO = 'Pedido enviado ao comercial.'
 export const MSG_PRAZO_CLIENTE_ALTERADO = 'Prazo ao cliente alterado.'
+export const MSG_PRAZO_ENTREGA_ALTERADO = 'Prazo de entrega alterado.'
 export const MSG_PEDIDO_AUTORIZADO = 'Pedido autorizado: prazo ao cliente alterado.'
 export const MSG_PEDIDO_RECUSADO = 'Pedido recusado.'
 export const MSG_PEDIDO_CANCELADO = 'Pedido cancelado.'

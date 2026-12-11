@@ -754,6 +754,17 @@ export async function alterarPrazoCliente(
   recusar(error)
 }
 
+/** Comercial: muda o prazo de entrega na hora, com motivo (a coordenação pede; o comercial altera). A hora não muda. */
+export async function alterarPrazoEntrega(jobId: string, de: string, para: string, motivo: string): Promise<void> {
+  const { error } = await supabase.rpc('alterar_prazo_entrega', {
+    p_job_id: jobId,
+    p_de: de,
+    p_para: para,
+    p_motivo: motivo,
+  })
+  recusar(error)
+}
+
 /** Comercial: autoriza (aplica o prazo) ou recusa o pedido pendente; o motivo da recusa é opcional. */
 export async function responderPedidoDePrazo(
   pedidoId: string,

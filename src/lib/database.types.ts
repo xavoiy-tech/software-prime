@@ -3898,6 +3898,41 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      alterar_prazo_entrega: {
+        Args: {
+          p_de: string
+          p_job_id: string
+          p_motivo: string
+          p_para: string
+        }
+        Returns: {
+          atualizado_em: string
+          campo: Database["public"]["Enums"]["prazo_campo"]
+          criado_em: string
+          de_data: string | null
+          de_hora: string | null
+          id: string
+          job_id: string
+          motivo: string
+          motivo_resposta: string | null
+          origem: Database["public"]["Enums"]["prazo_origem"]
+          para_data: string
+          para_hora: string | null
+          parte_id: string | null
+          respondido_em: string | null
+          respondido_por: string | null
+          situacao: Database["public"]["Enums"]["prazo_situacao"]
+          solicitado_em: string
+          solicitado_por: string | null
+          standby_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "prazo_historico"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       anexar_pdf_nota: {
         Args: { p_nota_id: string; p_pdf_path: string }
         Returns: Json
@@ -4754,6 +4789,10 @@ export type Database = {
       }
       prazo_conferir_cliente: {
         Args: { p_cliente: string; p_entrega: string }
+        Returns: undefined
+      }
+      prazo_encerrar_pedido: {
+        Args: { p_job_id: string; p_motivo: string }
         Returns: undefined
       }
       prazo_exigir_job_aberto: {

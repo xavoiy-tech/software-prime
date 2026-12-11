@@ -395,7 +395,12 @@ begin
   perform public._t_igual('histórico da saída (total de dias e hora)', concat_ws('|', v_hist.para_data, v_hist.de_hora,
     v_hist.para_hora, v_hist.motivo, v_hist.standby_id = v_id2),
     concat_ws('|', v_hoje + 15, '18:00:00', '18:00:00', 'stand by de 5 dias úteis', true));
-  perform public._t_igual('histórico: 2 do botão + 1 da saída', public._t_historico(v_job), '3');
+  perform public._t_igual('histórico: 2 do botão + 1 da saída + 1 do prazo ao cliente (T-74)', public._t_historico(v_job), '4');
+  select * into v_hist from public.prazo_historico where job_id = v_job and campo = 'cliente' and de_data = v_hoje + 11;
+  perform public._t_igual('histórico do prazo ao cliente na saída (sem hora nem parte, sem aviso)', concat_ws('|', v_hist.para_data,
+      v_hist.de_hora is null and v_hist.para_hora is null, v_hist.parte_id is null, v_hist.motivo, v_hist.origem, v_hist.situacao,
+      v_hist.standby_id = v_id2, (select count(*) from public.avisos where job_id = v_job and tipo in ('prazo_pedido', 'prazo_resposta'))),
+    concat_ws('|', v_hoje + 16, true, true, 'stand by de 5 dias úteis', 'standby', 'aplicado', true, 0));
   perform public._t_igual('deixou de estar parado', concat_ws('|', public.job_em_standby(v_job),
     public.job_motivo_standby(v_job) is null), 'f|t');
 
@@ -414,7 +419,9 @@ begin
   reset role;
   perform public._t_igual('entrega parada, cliente andou', (select concat_ws('|', prazo, prazo_cliente) from public.jobs where id = v_job),
     concat_ws('|', v_hoje + 15, v_hoje + 19));
-  perform public._t_igual('sem linha nova no histórico', public._t_historico(v_job), '3');
+  perform public._t_igual('sem linha nova da entrega; só a do prazo ao cliente que andou', public._t_historico(v_job), '5');
+  perform public._t_igual('a linha nova é a do prazo ao cliente', (select concat_ws('|', campo, de_data, para_data)
+    from public.prazo_historico where job_id = v_job and standby_id = v_per.id), concat_ws('|', 'cliente', v_hoje + 16, v_hoje + 19));
 
   -- 9. Job sem prazo de entrega nem do cliente (valor zero): data vazia continua vazia --------------------------------
   perform public._t_como('coordenacao');

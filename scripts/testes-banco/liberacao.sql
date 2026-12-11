@@ -203,13 +203,19 @@ begin
   perform public._t_igual('A liberado de novo não repete o faturar',
     public._t_avisos(v_a, 'faturar', v_com) || ' ' || coalesce(v_r ->> 'aviso_faturar', '-'), '1 -');
 
-  -- B pela coordenadora (job dela), invoice; ela também reabre.
+  -- B pela coordenadora (job dela), invoice; ela também reabre. Com um pedido de prazo ao cliente pendente (T-74): liberar o encerra.
+  insert into public.prazo_historico (job_id, campo, de_data, para_data, motivo, origem, situacao, solicitado_por)
+    values (v_b, 'cliente', null, v_hoje + 30, 'pedido de teste', 'pedido', 'pendente', v_coord);
   perform public._t_como('coordenacao');
   v_r := public.liberar_job(v_b);
   perform public._t_igual('B: invoice', v_r ->> 'aviso_faturar', 'Liberado ao cliente: emitir invoice');
   perform public.reabrir_job(v_b);
   perform public._t_igual('B reaberto', public._t_marcos(v_b), 'true false');
   reset role;
+  perform public._t_igual('B: liberar encerra o pedido de prazo pendente (sem aviso)', (select concat_ws('|', situacao, motivo_resposta,
+      respondido_por = v_coord, respondido_em is not null,
+      (select count(*) from public.avisos a where a.job_id = v_b and a.tipo in ('prazo_pedido', 'prazo_resposta')))
+    from public.prazo_historico where job_id = v_b and origem = 'pedido'), 'recusado|Job liberado.|true|true|0');
 
   -- 3. Aviso "faturar" (R9) --------------------------------------------------------------------------------------------
   for r in
@@ -340,8 +346,12 @@ begin
   perform public._t_erra(format('select public.reabrir_job(%L)', v_j), 'Este job foi cancelado.');
   reset role;
   v_j := public._t_job(v_n + 52, v_cli, v_coord, v_ext, false);
+  insert into public.prazo_historico (job_id, campo, de_data, para_data, motivo, origem, situacao, solicitado_por)
+    values (v_j, 'cliente', null, v_hoje + 30, 'pedido de teste', 'pedido', 'pendente', v_coord);
   perform public._t_como('coordenacao');
   perform public.desfazer_aprovacao(v_j);
+  perform public._t_igual('desfazer a aprovação encerra o pedido de prazo pendente', (select concat_ws('|', situacao, motivo_resposta,
+      respondido_por = v_coord) from public.prazo_historico where job_id = v_j and origem = 'pedido'), 'recusado|Aprovação desfeita.|true');
   perform public._t_erra(format('select public.marcar_disponivel_para_liberar(%L)', v_j), 'não está mais ativo');
   perform public._t_erra(format('select public.liberar_job(%L)', v_j), 'não está mais ativo');
   perform public._t_erra(format('select public.reabrir_job(%L)', v_j), 'não está mais ativo');

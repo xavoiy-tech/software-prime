@@ -481,7 +481,7 @@ export const FUNCOES = [
     semSucesso: true,
   })),
   // T-74 B: prazos do job. Quem pode vem de PERFIS_DO_PRAZO (src/domain/job/prazos.ts): coordenação pede e cancela o
-  // pedido; comercial altera o prazo ao cliente e responde ao pedido; os dois prorrogam. Ids zerados: quem pode passa
+  // pedido; comercial altera o prazo ao cliente e o de entrega e responde ao pedido; os dois prorrogam. Ids zerados: quem pode passa
   // da autorização e recebe "Job não encontrado." ou "Pedido não encontrado." (P0001) antes de gravar; os demais
   // recebem 42501 antes de qualquer leitura (coordenação nas do comercial e o contrário, financeiro, executor e login
   // desativado em todas). Recusas e gravações ficam em scripts/testes-banco/prazos.sql.
@@ -495,6 +495,12 @@ export const FUNCOES = [
       'alterar_prazo_cliente',
       { p_job_id: ZERO, p_de: '2000-01-03', p_para: '2000-01-04', p_motivo: 'teste de permissão' },
       PERFIS_DO_PRAZO.clienteDireto,
+    ],
+    [
+      'alterar_prazo_entrega',
+      { p_job_id: ZERO, p_de: '2000-01-03', p_para: '2000-01-04', p_motivo: 'teste de permissão' },
+      PERFIS_DO_PRAZO.entrega,
+      '20261211160000_prazo_entrega_direto.sql',
     ],
     [
       'responder_prazo_cliente',
@@ -514,9 +520,9 @@ export const FUNCOES = [
       },
       PERFIS_DO_PRAZO.prorrogar,
     ],
-  ].map(([funcao, args, executam]) => ({
+  ].map(([funcao, args, executam, migracao]) => ({
     funcao,
-    migracao: '20261210150000_prazos.sql',
+    migracao: migracao ?? '20261210150000_prazos.sql',
     args,
     executam,
     semSucesso: true,
