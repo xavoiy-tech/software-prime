@@ -100,6 +100,14 @@ Colunas: Job · Cliente · Serviço · Idiomas · palavras · TJ · Processos (s
 ## Mudanças depois de aprovado (07/12/2026)
 Arquivo a mais ou a menos: corrige-se **no próprio job**, criando ou tirando as etapas; o valor só muda depois que o cliente aprovar de novo. Podem fazer a coordenação e o comercial (T-77). Em aberto (2ª rodada): se o arquivo novo entra em produção antes da nova aprovação, como o cliente recebe o novo valor e o que acontece com o que já foi começado.
 
+**Tirar do job** (T-162, regras M5, M8, M12 e M13; no banco desde a parte B4, tela na parte C2): sai um arquivo, um idioma ou um serviço inteiro do pedido aprovado, na hora.
+- Junto saem a outra etapa da versão dupla, o mesmo idioma nos "+ idioma" de origem e os serviços seguintes marcados "mesmo arquivo". O arquivo único de um serviço, ou o idioma único, leva o serviço inteiro. Não se tira tudo: "Para tirar tudo, cancele o job."
+- As etapas que só existiam pelo que saiu deixam a fila de quem estava nelas (ficam guardadas como removidas, nunca apagadas). Tirar só um arquivo não tira etapa: ela segue com os outros arquivos.
+- Ninguém começou: a coordenação ou o comercial tiram. Alguém já começou: só a coordenação, com o motivo. Não sai pelo sistema o trabalho concluído, pago ao fornecedor, com custo registrado ou com TJ, o arquivo único de uma parte dividida por arquivo e o arquivo com entrega parcial em uso.
+- Tirar um arquivo refaz o que depende dele, como o formulário: quantidade de arquivos (taxas, apostila, reconhecimento, cobrança por documento), palavras do vídeo pela duração que fica, minutos a legendar e páginas da formatação. Job marcado "Realizado" ou interpretação cujo evento já aconteceu: nada sai pelo sistema (o fornecedor já tem a receber).
+- O valor do job só muda quando o cliente aprovar o novo valor ("Cliente aprovou", parte B5). Se o valor não muda, a mudança já fica aprovada. Job com nota emitida ou dinheiro recebido não muda de valor pelo sistema (provisório; fale com o financeiro).
+- Avisam-se, sem valores, os executores com parte aberta nas etapas que saíram, a coordenação e o comercial (menos quem tirou). Custos, pagamentos, notas e recebimentos não mudam. O histórico guarda o que saiu, quem tirou, quando e o motivo.
+
 ## Aba Executores (internos)
 - "Meus serviços": cada executor vê as suas etapas e partes disponíveis, com Iniciar, Pausar e Concluir (com palavras, quando obrigatório) e o prazo.
 - Ao abrir o serviço, o executor vê **só a parte dele** (07/12/2026; T-124, ainda não aplicado).

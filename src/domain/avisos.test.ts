@@ -170,6 +170,14 @@ describe('frases', () => {
     expect(f.apoio).toBe('Leo')
     expect(f.tom).toBe('normal')
   })
+  it('serviço retirado: o texto do banco, com quem tirou, sem valor (T-162)', () => {
+    const f = frasePorAviso(
+      aviso({ tipo: 'servico_retirado', texto: 'Serviço retirado do job.', criadoPorNome: 'Leo' }),
+    )
+    expect(f.corpo).toBe('Serviço retirado do job.')
+    expect(f.apoio).toBe('Leo')
+    expect(f.tom).toBe('normal')
+  })
   it('pedido de prazo', () => {
     expect(frasePorAviso(aviso({ tipo: 'prazo_pedido', texto: 'novo prazo 10/12', criadoPorNome: 'Caio' })).apoio).toBe(
       'pedido por Caio',

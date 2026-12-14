@@ -163,14 +163,14 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | bloqueada | [spec](tarefas/T-152.md) |  | 2026-12-11 |
 | T-153 | Executor vê a quantidade de imagens a formatar do serviço dele | fix | 4 | dificil | concluida | [spec](tarefas/T-153.md) | #180 | 2026-12-11 |
 | T-154 | Feriados: Carnaval, Corpus Christi, aniversário de São Paulo e Revolução de 1932 contam como folga (rodada 4, pergunta 14) | feat | 3 | dificil | concluida | [spec](tarefas/T-154.md) | #181 | 2026-12-11 |
-| T-155 | Texto da nota: orçamento, idioma, solicitante, parcela vigente, pagamento e dados fiscais (rodada 4, pergunta 2) | feat | 5 | dificil | em-andamento | [spec](tarefas/T-155.md) | #185 | 2026-12-14 |
+| T-155 | Texto da nota: orçamento, idioma, solicitante, parcela vigente, pagamento e dados fiscais (rodada 4, pergunta 2) | feat | 5 | dificil | em-revisao | [spec](tarefas/T-155.md) | #211 | 2026-12-14 |
 | T-156 | Cliente atendido por: coordenação libera os jobs dos clientes dela e os do comercial ausente (rodada 4, pergunta 12) | feat | 5 | dificil | concluida | [spec](tarefas/T-156.md) | #187 | 2026-12-11 |
 | T-157 | Docs: registrar as decisões da 4ª rodada (feriados, imposto, parcelas, a devolver, mínimo de R$ 180) | doc | 0 | facil | concluida |  | #205 | 2026-12-14 |
 | T-158 | Retirar colunas sem uso: folga do fornecedor e palavras por minuto (rodada 4, pergunta 20) | infra | 0 | facil | backlog |  |  | 2026-12-11 |
 | T-159 | Previsão de caixa: abrir por mês (rodada 4, pergunta 7) | feat | 5 | media | concluida |  | #182 | 2026-12-11 |
 | T-160 | Stand by: tirar o botão que adia só o prazo interno (rodada 4, pergunta 15) | feat | 3 | media | concluida |  | #183 | 2026-12-11 |
 | T-161 | Pedido da coordenação para mudar o prazo de entrega, com autorização do comercial (rodada 4, pergunta 11) | feat | 3 | dificil | concluida | [spec](tarefas/T-161.md) | #188 | 2026-12-11 |
-| T-162 | Arquivo a mais ou a menos depois de aprovado: Cliente aprovou, tirar do job e valor novo (desdobrada da T-77) | feat | 3 | muito-complexa | em-andamento | [spec](tarefas/T-162.md) | #206 | 2026-12-14 |
+| T-162 | Arquivo a mais ou a menos depois de aprovado: Cliente aprovou, tirar do job e valor novo (desdobrada da T-77) | feat | 3 | muito-complexa | em-andamento | [spec](tarefas/T-162.md) | #209 | 2026-12-14 |
 | T-163 | Estabilizar os testes que estouram 5 s sob carga (bomba de PDF, gerador de PDF, guarda-gestao) | infra | 0 | facil | concluida |  | #194 | 2026-12-11 |
 | T-164 | Liberação e cancelamento conforme a Fernanda: só clientes dela, ausência por período para qualquer funcionário, só o comercial cancela | feat | 3 | dificil | concluida | [spec](tarefas/T-164.md) | #198 | 2026-12-14 |
 | T-165 | Calendário: Consciência Negra (20/11) é dia útil | fix | 3 | dificil | concluida | [spec](tarefas/T-165.md) | #196 | 2026-12-11 |
@@ -179,5 +179,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-168 | Financeiro: imposto fixo de 18%, baixa sem nota (Pago sem nota) e previsão com entradas e saídas | feat | 5 | muito-complexa | concluida | [spec](tarefas/T-168.md) | #210 | 2026-12-14 |
 | T-169 | Vencimento do pagamento ao tradutor conforme o cadastro dele | feat | 5 | dificil | planejada | [spec](tarefas/T-169.md) | #201 | 2026-12-14 |
 | T-170 | Testes de PDF com limite de tempo interno que falha sob carga (1 s para textos de 4 MB, bomba de PDF) | infra | 0 | facil | concluida |  | #200 | 2026-12-14 |
-| T-171 | Vencimento '30 dias fora o mês' conta sempre da entrega (cliente com base na nota ainda conta da emissão) | fix | 5 | dificil | backlog | [spec](tarefas/T-171.md) |  | 2026-12-14 |
+| T-171 | Vencimento '30 dias fora o mês' conta sempre da entrega (cliente com base na nota ainda conta da emissão) | fix | 5 | dificil | em-revisao | [spec](tarefas/T-171.md) | #212 | 2026-12-14 |
 <!-- tabela:fim -->
