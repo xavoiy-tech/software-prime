@@ -154,7 +154,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-143 | Apontar tudo para o novo projeto de testes (prime-testes) | infra | 0 | dificil | concluida | [spec](tarefas/T-143.md) | #138 | 2026-12-09 |
 | T-144 | Testes mais leves para o banco de testes (menos logins e limpeza de sessões) | infra | 0 | dificil | concluida | [spec](tarefas/T-144.md) | #168 | 2026-12-10 |
 | T-145 | Auditoria geral do sistema: permissões, segurança, erros e testes (só leitura) | pesquisa | 0 | muito-complexa | concluida | [spec](tarefas/T-145.md) |  | 2026-12-10 |
-| T-146 | Auditoria de design e experiência de uso das telas (só leitura; etapa 1 pelo código) | pesquisa | 0 | dificil | em-andamento | [spec](tarefas/T-146.md) |  | 2026-12-14 |
+| T-146 | Auditoria de design e experiência de uso das telas (só leitura; etapa 1 pelo código) | pesquisa | 0 | dificil | concluida | [spec](tarefas/T-146.md) |  | 2026-12-14 |
 | T-147 | Falhas ao salvar visíveis: tempo máximo nos pedidos, aviso que não some e erro de rede claro no login | fix | 0 | dificil | concluida | [spec](tarefas/T-147.md) | #179 | 2026-12-11 |
 | T-148 | Executor no celular: botões maiores e confirmar o Concluir | fix | 0 | dificil | planejada | [spec](tarefas/T-148.md) | #174 | 2026-12-10 |
 | T-149 | Configurações: o Salvar do topo salva tudo, inclusive a tabela de preços | fix | 0 | media | concluida | [spec](tarefas/T-149.md) | #169 | 2026-12-10 |
