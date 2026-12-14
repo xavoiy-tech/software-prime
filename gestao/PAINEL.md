@@ -180,6 +180,6 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-169 | Vencimento do pagamento ao tradutor conforme o cadastro dele | feat | 5 | dificil | planejada | [spec](tarefas/T-169.md) | #201 | 2026-12-14 |
 | T-170 | Testes de PDF com limite de tempo interno que falha sob carga (1 s para textos de 4 MB, bomba de PDF) | infra | 0 | facil | concluida |  | #200 | 2026-12-14 |
 | T-171 | Vencimento '30 dias fora o mês' conta sempre da entrega (cliente com base na nota ainda conta da emissão) | fix | 5 | dificil | planejada | [spec](tarefas/T-171.md) | #212 | 2026-12-14 |
-| T-172 | Jobs em aberto somem das listas de coordenacao, comercial e financeiro (leitura dos jobs) | fix | 3 | media | em-andamento |  |  | 2026-12-14 |
+| T-172 | Jobs em aberto somem das listas de coordenacao, comercial e financeiro (leitura dos jobs) | fix | 3 | media | concluida |  | #216 | 2026-12-14 |
 | T-173 | Acertos das telas vistas na auditoria: texto cortado, sobreposicoes e acabamento (T-146, E-02 a E-21) | fix | 0 | media | em-andamento |  |  | 2026-12-14 |
 <!-- tabela:fim -->
