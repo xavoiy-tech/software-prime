@@ -968,6 +968,8 @@ begin
     select v_it, 'BRL', t.n - 1, t.d, 0.1 from unnest(p_destinos) with ordinality as t(d, n);
   insert into public.orcamento_item_arquivos (item_id, ordem, nome)
     select v_it, n, 'doc-' || n || '.pdf' from generate_series(0, p_arquivos - 1) as n;
+  -- Como o formulário grava: a quantidade de arquivos é a da lista.
+  update public.orcamento_itens set quantidade_arquivos = nullif(p_arquivos, 0) where id = v_it;
   return v_it;
 end $$;
 create function public._t_job_de(p_numero integer, p_orc uuid, p_valor numeric default 300) returns uuid
@@ -1012,12 +1014,16 @@ create function public._t_pedido(p_orc uuid) returns jsonb language sql as $$
                      from public.orcamento_item_destinos d where d.item_id = i.id),
         'arquivos', (select coalesce(jsonb_agg(to_jsonb(a) - array['item_id', 'criado_em', 'atualizado_em']
                                                order by a.ordem), '[]')
-                     from public.orcamento_item_arquivos a where a.item_id = i.id)) order by i.ordem), '[]')
+                     from public.orcamento_item_arquivos a where a.item_id = i.id),
+        'eventos', (select coalesce(jsonb_agg(to_jsonb(ev) - array['item_id', 'criado_em', 'atualizado_em']
+                                              order by ev.ordem), '[]')
+                    from public.orcamento_item_eventos ev where ev.item_id = i.id)) order by i.ordem), '[]')
       from public.orcamento_itens i where i.opcao_id = op.id)) order by op.numero)
     from public.orcamento_opcoes op where op.orcamento_id = o.id))
   from public.orcamentos o where o.id = p_orc
 $$;
--- O pedido sem os serviços, idiomas e arquivos de p_ids.
+-- O pedido sem os serviços, idiomas e arquivos de p_ids. No serviço que perde arquivo, a quantidade de arquivos passa a
+-- ser a dos que ficam (a conta do formulário; revisão B4, item 1).
 create function public._t_pedido_sem(p_orc uuid, p_ids uuid[]) returns jsonb language sql as $$
   select jsonb_set(e.v, '{opcoes}', (
     select coalesce(jsonb_agg(op.v || jsonb_build_object('itens', (
@@ -1025,10 +1031,14 @@ create function public._t_pedido_sem(p_orc uuid, p_ids uuid[]) returns jsonb lan
         'destinos', (select coalesce(jsonb_agg(d.v order by d.n), '[]')
                      from jsonb_array_elements(it.v -> 'destinos') with ordinality as d(v, n)
                      where not ((d.v ->> 'id')::uuid = any (p_ids))),
-        'arquivos', (select coalesce(jsonb_agg(a.v order by a.n), '[]')
-                     from jsonb_array_elements(it.v -> 'arquivos') with ordinality as a(v, n)
-                     where not ((a.v ->> 'id')::uuid = any (p_ids)))) order by it.n), '[]')
+        'arquivos', fa.v)
+        || case when jsonb_array_length(fa.v) between 1 and jsonb_array_length(it.v -> 'arquivos') - 1
+                then jsonb_build_object('quantidade_arquivos', jsonb_array_length(fa.v)) else '{}'::jsonb end
+        order by it.n), '[]')
       from jsonb_array_elements(op.v -> 'itens') with ordinality as it(v, n)
+      cross join lateral (select coalesce(jsonb_agg(a.v order by a.n), '[]') as v
+                          from jsonb_array_elements(it.v -> 'arquivos') with ordinality as a(v, n)
+                          where not ((a.v ->> 'id')::uuid = any (p_ids))) fa
       where not ((it.v ->> 'id')::uuid = any (p_ids)))) order by op.n), '[]')
     from jsonb_array_elements(e.v -> 'opcoes') with ordinality as op(v, n)))
   from (select public._t_pedido(p_orc) as v) e
@@ -1620,12 +1630,14 @@ begin
   perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s2, 1)), v_ped, 200, null, v_ver),
     'seguem a conta do sistema');
   perform public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s2, 1)),
-    jsonb_set(v_ped, '{opcoes,0,itens,1,videos_duracao_seg}', '[60]'), 200, null, v_ver);
+    jsonb_set(jsonb_set(v_ped, '{opcoes,0,itens,1,videos_duracao_seg}', '[60]'), '{opcoes,0,itens,1,palavras}', '160'),
+    200, null, v_ver);
   reset role;
   perform public._t_igual('palavras pela soma; vídeo sem a duração do que saiu',
     concat_ws('|', (select palavras from public.orcamento_itens where id = v_s1),
-      (select videos_duracao_seg::text from public.orcamento_itens where id = v_s2)),
-    '300|{60}');
+      (select concat_ws(' ', videos_duracao_seg::text, palavras, quantidade_arquivos) from public.orcamento_itens
+       where id = v_s2)),
+    '300|{60} 160 1');
 
   -- 10.10 Guardar (revisão B3, itens 1 e 2): a proposta não troca cliente, consultor nem opções, nem mexe fora dos
   -- serviços do job; com nota ou recebimento em vigor, mudar o valor é recusado já ao guardar.
@@ -1659,6 +1671,163 @@ begin
 
   set constraints all immediate;
 end $b4$;
+
+-- 11. Revisão B4 (20261214250000): o que depende dos arquivos segue a conta do sistema; realizado e evento contam como
+-- concluídos; quem já começou é avisado quando sai só um arquivo dele. Cada caso falha sem a correção.
+do $b4r$
+declare
+  v_coord uuid;  v_com uuid;  v_exec uuid;
+  v_cli uuid := gen_random_uuid();
+  v_n integer := 998500;
+  v_orc uuid;  v_job uuid;  v_s1 uuid;  v_s2 uuid;  v_i uuid;  v_ap uuid;
+  v_ped jsonb;  v_ver timestamptz;  v_res jsonb;
+begin
+  set constraints all deferred;
+  select id into v_coord from public.pessoas where id_legado = 'rls:coordenacao';
+  select id into v_com from public.pessoas where id_legado = 'rls:comercial';
+  select id into v_exec from public.pessoas where id_legado = 'rls:executor';
+  insert into public.clientes (id, nome, tipo) values (v_cli, 'T162 B4R Cliente', 'pj');
+
+  -- 11.1 Juramentada com 3 certidões (quantidade 3): tirar uma e manter a quantidade 3 é recusado (o cliente pagaria a
+  -- taxa, a apostila e o reconhecimento da que saiu); com 2, grava 2.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'juramentada', array['pt'], 3);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['es'], 1);
+  v_job := public._t_job_de(v_n + 1, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 1)]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,quantidade_arquivos}', '3'), 200, null, v_ver), 'seguem a conta do sistema');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)), v_ped, 200, null, v_ver);
+  reset role;
+  perform public._t_igual('juramentada: quantidade dos arquivos que ficam',
+    (select concat_ws(' ', quantidade_arquivos, (select count(*) from public.orcamento_item_arquivos where item_id = v_s1))
+     from public.orcamento_itens where id = v_s1), '2 2');
+
+  -- 11.2 Vídeo com 480 palavras (60 s + 120 s): tirar o de 120 s mantendo 480 é recusado; só passa com 160.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'video', array['es'], 2);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['es'], 1);
+  update public.orcamento_itens set videos_duracao_seg = array[60, 120], palavras = 480 where id = v_s1;
+  v_job := public._t_job_de(v_n + 2, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  v_ped := jsonb_set(public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 1)]),
+    '{opcoes,0,itens,0,videos_duracao_seg}', '[60]');
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)), v_ped, 200, null, v_ver),
+    'seguem a conta do sistema');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '160'), 200, null, v_ver);
+  reset role;
+  perform public._t_igual('vídeo: palavras da duração que fica',
+    (select concat_ws(' ', palavras, quantidade_arquivos) from public.orcamento_itens where id = v_s1), '160 1');
+
+  -- 11.3 Minutos a legendar (vinham da duração: 3,00) e páginas da diagramação (10): passam a 1,00 e 4; minutos que
+  -- não são os da duração e páginas a mais são recusados.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 2);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['fr'], 2);
+  update public.orcamento_item_arquivos set nome = 'm' || ordem || '.mp3', duracao_seg = 60 * (ordem + 1)
+  where item_id = v_s1;
+  update public.orcamento_itens set legenda = true, minutos_legenda = 3 where id = v_s1;
+  update public.orcamento_item_arquivos set paginas = 4 + 2 * ordem where item_id = v_s2;
+  update public.orcamento_itens set formatacao = 'diagramacao', paginas = 10 where id = v_s2;
+  v_job := public._t_job_de(v_n + 3, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 1), public._t_arq(v_s2, 1)]);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, jsonb_build_array(
+      jsonb_build_object('alvo', 'arquivo', 'id', public._t_arq(v_s1, 1)),
+      jsonb_build_object('alvo', 'arquivo', 'id', public._t_arq(v_s2, 1))),
+    jsonb_set(jsonb_set(v_ped, '{opcoes,0,itens,0,minutos_legenda}', '2'), '{opcoes,0,itens,1,paginas}', '4'),
+    200, null, v_ver), 'os minutos a legendar seguem a duração dos arquivos que ficam');
+  perform public._t_erra(public._t_tira(v_job, jsonb_build_array(
+      jsonb_build_object('alvo', 'arquivo', 'id', public._t_arq(v_s1, 1)),
+      jsonb_build_object('alvo', 'arquivo', 'id', public._t_arq(v_s2, 1))),
+    jsonb_set(jsonb_set(v_ped, '{opcoes,0,itens,0,minutos_legenda}', '1'), '{opcoes,0,itens,1,paginas}', '11'),
+    200, null, v_ver), 'as páginas da formatação não aumentam');
+  perform public.retirar_do_job(v_job, jsonb_build_array(
+      jsonb_build_object('alvo', 'arquivo', 'id', public._t_arq(v_s1, 1)),
+      jsonb_build_object('alvo', 'arquivo', 'id', public._t_arq(v_s2, 1))),
+    jsonb_set(jsonb_set(v_ped, '{opcoes,0,itens,0,minutos_legenda}', '1'), '{opcoes,0,itens,1,paginas}', '4'),
+    200, null, v_ver);
+  reset role;
+  perform public._t_igual('minutos e páginas dos arquivos que ficam',
+    concat_ws('|', (select minutos_legenda from public.orcamento_itens where id = v_s1),
+      (select paginas from public.orcamento_itens where id = v_s2)), '1.00|4');
+
+  -- 11.4 Interpretação e apostilamento (sem etapas) com o job marcado "Realizado": a conta a pagar nasce daí, então
+  -- não saem (nem pelo comercial, nem pela coordenação com motivo). Sem o realizado, saem.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 1);
+  v_i := public._t_serv(v_orc, 1, 'interpretacao', array['pt'], 0);
+  v_ap := public._t_serv(v_orc, 2, 'apostilamento', array[]::text[], 1);
+  v_job := public._t_job_de(v_n + 4, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  update public.job_etapa_partes set iniciada_em = now(), concluida_em = now()
+  where id = public._t_parte(public._t_trd(v_job, 1));
+  update public.jobs set pronto_em = now(), pronto_por = v_coord where id = v_job;
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('item', v_i), public._t_pedido_sem(v_orc, array[v_i]),
+    100, null, v_ver), 'Este trabalho já foi concluído: por enquanto, não sai pelo sistema.');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('item', v_ap), public._t_pedido_sem(v_orc, array[v_ap]),
+    100, null, v_ver), 'Este trabalho já foi concluído: por enquanto, não sai pelo sistema.');
+  reset role;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('item', v_i), public._t_pedido_sem(v_orc, array[v_i]),
+    100, 'motivo', v_ver), 'Este trabalho já foi concluído');
+  v_res := public.estrutura_do_job_para_mudanca(v_job);
+  reset role;
+  perform public._t_igual('realizado: interpretação concluída na estrutura',
+    (select concat_ws(' ', public._t_jb(x -> 'concluido'), public._t_jb(x #> '{destinos,0,concluido}'))
+     from jsonb_array_elements(v_res -> 'itens') x where x ->> 'id' = v_i::text), 'sim sim');
+  perform public._t_igual('nada saiu', (select count(*)::text from public.job_retiradas where job_id = v_job), '0');
+
+  -- 11.5 Interpretação com o evento já acontecido (ontem), job não realizado: não sai. Com o evento amanhã, sai.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 1);
+  v_i := public._t_serv(v_orc, 1, 'interpretacao', array['pt'], 0);
+  v_s2 := public._t_serv(v_orc, 2, 'interpretacao', array['en'], 0);
+  insert into public.orcamento_item_eventos (item_id, ordem, data) values
+    (v_i, 0, (now() at time zone 'America/Sao_Paulo')::date - 1),
+    (v_s2, 0, (now() at time zone 'America/Sao_Paulo')::date + 1);
+  v_job := public._t_job_de(v_n + 5, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('item', v_i), public._t_pedido_sem(v_orc, array[v_i]),
+    100, null, v_ver), 'Este trabalho já foi concluído: por enquanto, não sai pelo sistema.');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('item', v_s2), public._t_pedido_sem(v_orc, array[v_s2]),
+    100, null, v_ver);
+  reset role;
+  perform public._t_igual('evento amanhã: sai livre',
+    (select classe::text from public.job_retiradas where mudanca_id = (v_res ->> 'mudanca_id')::uuid), 'livre');
+
+  -- 11.6 Sai só um arquivo de um tradutor que já começou (parte sem divisão): ele é avisado, sem etapa removida.
+  v_job := public._t_job_b4(v_n + 6, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  update public.job_etapa_partes set executor_id = v_exec, iniciada_em = now()
+  where id = public._t_parte(public._t_trd(v_job, 1));
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('coordenacao');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]), 250, 'cliente desistiu', v_ver);
+  reset role;
+  perform public._t_igual('arquivo começado: o tradutor é avisado; nenhuma etapa sai',
+    concat_ws('|', jsonb_array_length(v_res -> 'etapas_removidas'),
+      (select count(*) from public.avisos where job_id = v_job and tipo = 'servico_retirado' and pessoa_id = v_exec)),
+    '0|1');
+
+  set constraints all immediate;
+end $b4r$;
 
 select 'tudo certo' as resultado;
 
