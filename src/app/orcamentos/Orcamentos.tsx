@@ -48,6 +48,7 @@ import {
   useOrcamentosDaLista,
   useParametrosDaLista,
 } from '@/lib/listaOrcamentos'
+import { useJobsComMudancaAguardando } from '@/lib/mudancaDoJob'
 import { falhouAoCarregar } from './formulario/carregamento'
 import { IndicadoresDoDia } from './IndicadoresDoDia'
 import { JanelaOrcamento } from './JanelaOrcamento'
@@ -79,6 +80,8 @@ export function Orcamentos() {
   const idiomas = useCatalogoDeIdiomas()
   const parametros = useParametrosDaLista()
   const jobs = useJobsDosOrcamentos()
+  // Marca "aguardando cliente" (T-162 C2): falha na leitura só tira a marca, não a lista.
+  const comMudanca = useJobsComMudancaAguardando(permitido).data
   const liberacao = useLiberacao()
   const aFaturar = useAFaturar()
   const criacao = useCriacaoRecenteDosOrcamentos()
@@ -142,6 +145,9 @@ export function Orcamentos() {
               cancelado: jobDoOrcamento.canceladoEm !== null,
               standByDesde: jobDoOrcamento.standByDesde,
               motivoStandBy: jobDoOrcamento.motivoStandBy,
+              valor: jobDoOrcamento.valor,
+              opcaoNumero: jobDoOrcamento.opcaoNumero,
+              mudancaAguardando: comMudanca?.has(jobDoOrcamento.id) ?? false,
             }
           : null,
       }
@@ -149,7 +155,7 @@ export function Orcamentos() {
       if (linha) resultado.push(linha)
     }
     return ordenarPorNumero(resultado)
-  }, [orcamentos.data, clientes.data, pessoas.data, idiomas.data, parametros.data, jobs.data, diaDeHoje])
+  }, [orcamentos.data, clientes.data, pessoas.data, idiomas.data, parametros.data, jobs.data, comMudanca, diaDeHoje])
 
   /**
    * Orçamentos internos de trabalho sem cobrança (T-120), com o job de onde partem: levam a marca ao lado do número e
@@ -313,6 +319,7 @@ export function Orcamentos() {
           {l.liberadoEm && (
             <span className="linha-celula">liberado em {formatarDataCurta(dataDeInstante(l.liberadoEm))}</span>
           )}
+          {l.aguardandoCliente && <span className="linha-celula">aguardando cliente</span>}
           {l.liberacao && podeLiberarNoResumo({ perfil: perfil ?? null, pessoaId, job: l.liberacao }) && (
             <span className="linha-celula">
               <Botao

@@ -34,6 +34,7 @@ import { useClientes } from '@/lib/clientes'
 import { usePessoas } from '@/lib/equipe'
 import { useJobsDaLista, useTiposDeEtapa } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
+import { useJobsComMudancaAguardando } from '@/lib/mudancaDoJob'
 import { useCatalogoDoTj } from '@/lib/tj'
 import { EtiquetaSemCobranca } from './EtiquetaSemCobranca'
 import { JanelaDoJob } from './JanelaDoJob'
@@ -74,6 +75,8 @@ function JobsDaCoordenacao() {
   const [ordem, setOrdem] = useState<OrdemDeJobs | null>(null)
   const [aberto, setAberto] = useState<string | null>(null)
   const abertos = useJobsDaLista(false)
+  // Marca "aguardando cliente" (T-162 C2): falha na leitura só tira a marca.
+  const comMudanca = useJobsComMudancaAguardando().data
   // O histórico de liberados só é buscado em "Liberados" e "Todos".
   const liberados = useJobsDaLista(true, filtro === 'liberados' || filtro === 'todos')
   const jobs = useMemo(
@@ -145,6 +148,7 @@ function JobsDaCoordenacao() {
           <>
             <b>{job.numero}</b>
             {ligados.has(job.id) && <EtiquetaSemCobranca numero={job.numero} />}
+            {comMudanca?.has(job.id) && <span className="nota-celula linha-celula">aguardando cliente</span>}
           </>
         ) : null,
     },

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Botao } from '@/app/ui'
 
 /** Botão de dois cliques: o primeiro arma (o rótulo pede a confirmação), o segundo faz. Desarma sozinho em 5 s. */
-function BotaoConfirmado({
+export function BotaoConfirmado({
   rotulo,
   rotuloConfirmar,
   variante,
