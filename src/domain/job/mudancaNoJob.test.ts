@@ -15,6 +15,7 @@ import {
   comValorMantido,
   type EtapaParaMudanca,
   estruturaDoJob,
+  MSG_COORDENACAO_MANTEM_O_VALOR,
   MSG_DESCARTAR_SO_RETIRADA,
   MSG_RETIRADA,
   MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
@@ -351,7 +352,14 @@ describe('acoesDaMudanca', () => {
   it('sem mudança aguardando: só "Tirar do job"', () => {
     expect(
       acoesDaMudanca({ perfil: 'comercial', podeMudar: true, mudanca: null, valorDoJob: 30_000, financeiro: livre }),
-    ).toEqual({ tirar: true, clienteAprovou: false, descartar: false, manterValor: false, recusaDoValor: null })
+    ).toEqual({
+      tirar: true,
+      clienteAprovou: false,
+      descartar: false,
+      manterValor: false,
+      recusaDoValor: null,
+      orientacao: null,
+    })
   })
 
   it('arquivo a mais guardado: descarta e marca "Cliente aprovou"', () => {
@@ -362,7 +370,13 @@ describe('acoesDaMudanca', () => {
       valorDoJob: 30_000,
       financeiro: livre,
     })
-    expect(r).toMatchObject({ clienteAprovou: true, descartar: true, manterValor: false, recusaDoValor: null })
+    expect(r).toMatchObject({
+      clienteAprovou: true,
+      descartar: true,
+      manterValor: false,
+      recusaDoValor: null,
+      orientacao: null,
+    })
   })
 
   it('só retirada: não se descarta (revisão B3, item 5)', () => {
@@ -380,9 +394,14 @@ describe('acoesDaMudanca', () => {
   it('retirada e depois sinal: a frase da recusa e "Manter o valor" só para a coordenação', () => {
     const base = { podeMudar: true, mudanca: soRetirada, valorDoJob: 30_000 }
     const coord = acoesDaMudanca({ ...base, perfil: 'coordenacao', financeiro: { ...livre, recebidoEmVigor: true } })
-    expect(coord).toMatchObject({ manterValor: true, recusaDoValor: MSG_VALOR_COM_NOTA_OU_PAGAMENTO })
+    expect(coord).toMatchObject({ manterValor: true, recusaDoValor: MSG_VALOR_COM_NOTA_OU_PAGAMENTO, orientacao: null })
     const com = acoesDaMudanca({ ...base, perfil: 'comercial', financeiro: { ...livre, recebidoEmVigor: true } })
-    expect(com).toMatchObject({ manterValor: false, recusaDoValor: MSG_VALOR_COM_NOTA_OU_PAGAMENTO })
+    // Revisão C2, item 2: o comercial fica sabendo quem destrava.
+    expect(com).toMatchObject({
+      manterValor: false,
+      recusaDoValor: MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
+      orientacao: MSG_COORDENACAO_MANTEM_O_VALOR,
+    })
     // Pago sem nota (T-168): a frase própria.
     const baixa = acoesDaMudanca({
       ...base,
@@ -402,7 +421,12 @@ describe('acoesDaMudanca', () => {
       valorDoJob: 30_000,
       financeiro: { ...livre, notaEmVigor: true },
     })
-    expect(r).toMatchObject({ manterValor: false, descartar: true, recusaDoValor: MSG_VALOR_COM_NOTA_OU_PAGAMENTO })
+    expect(r).toMatchObject({
+      manterValor: false,
+      descartar: true,
+      recusaDoValor: MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
+      orientacao: null,
+    })
   })
 
   it('financeiro, executor ou job inativo: nada (só leitura)', () => {
@@ -419,6 +443,7 @@ describe('acoesDaMudanca', () => {
       descartar: false,
       manterValor: false,
       recusaDoValor: null,
+      orientacao: null,
     })
   })
 })

@@ -17,6 +17,7 @@ import {
   type ClasseRetirada,
   classificarRetirada,
   type EstruturaDoJob,
+  MSG_COORDENACAO_MANTEM_O_VALOR,
   MSG_RETIRADA,
   mudancaDeValorPermitida,
   type OQueSai,
@@ -186,6 +187,8 @@ export interface AcoesDaMudanca {
   manterValor: boolean
   /** Por que o valor novo não pode valer agora (M13); nula quando pode. Mostrada no bloco. */
   recusaDoValor: string | null
+  /** Retirada parada e quem vê não é a coordenação: quem destrava (revisão C2, item 2). */
+  orientacao: string | null
 }
 
 /**
@@ -212,17 +215,15 @@ export function acoesDaMudanca({
       : null
   const recusaDoValor = permitida && !permitida.ok ? permitida.mensagem : null
   const aguardando = podeMudar && mudanca !== null
+  const retiradaParada = aguardando && !mudanca.temProposta && recusaDoValor !== null
+  const coordenacao = perfil !== null && PERFIS_QUE_MANTEM_O_VALOR.includes(perfil)
   return {
     tirar: podeMudar,
     clienteAprovou: aguardando,
     descartar: aguardando && mudanca.temProposta,
-    manterValor:
-      aguardando &&
-      !mudanca.temProposta &&
-      recusaDoValor !== null &&
-      perfil !== null &&
-      PERFIS_QUE_MANTEM_O_VALOR.includes(perfil),
+    manterValor: retiradaParada && coordenacao,
     recusaDoValor,
+    orientacao: retiradaParada && !coordenacao ? MSG_COORDENACAO_MANTEM_O_VALOR : null,
   }
 }
 

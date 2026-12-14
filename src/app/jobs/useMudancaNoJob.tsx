@@ -204,7 +204,11 @@ function AcoesCarregadas({
 
   return (
     <>
-      {acoes.recusaDoValor && <span className="aviso-texto">{acoes.recusaDoValor}</span>}
+      {acoes.recusaDoValor && (
+        <span className="aviso-texto">
+          {acoes.orientacao ? `${acoes.recusaDoValor} ${acoes.orientacao}` : acoes.recusaDoValor}
+        </span>
+      )}
       {mantendo && (
         <CampoAreaTexto
           rotulo="Motivo para manter o valor"

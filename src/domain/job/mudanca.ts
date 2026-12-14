@@ -89,8 +89,25 @@ export function podeMudarOPedido(e: EstadoDoJobParaMudanca & { perfil: Perfil | 
 export const MSG_LIBERAR_COM_MUDANCA =
   "Há uma mudança no pedido aguardando o cliente: marque 'Cliente aprovou' ou descarte a mudança antes de liberar."
 
-export function recusaDaLiberacaoPorMudanca(mudancaAguardando: boolean): string | null {
-  return mudancaAguardando ? MSG_LIBERAR_COM_MUDANCA : null
+/**
+ * Retirada parada por pagamento, nota ou baixa sem nota (revisão C2, item 2): "Cliente aprovou" é recusado e a retirada
+ * não se descarta; quem destrava é a coordenação, com "Manter o valor". Igual no banco (`jobs_mudanca_pendente`).
+ */
+export const MSG_LIBERAR_COM_RETIRADA_PARADA =
+  'Há uma mudança no pedido que tirou algo do job e o valor novo não pode valer (pagamento ou nota): peça à coordenação para manter o valor antes de liberar.'
+
+/** Para quem não é coordenação, junto da frase da M13, na retirada parada (revisão C2, item 2). */
+export const MSG_COORDENACAO_MANTEM_O_VALOR = 'A coordenação pode fechar a mudança mantendo o valor.'
+
+/**
+ * Por que liberar é recusado pela mudança aguardando; nula sem ela. `valorRecusado`: o valor novo não pode valer agora
+ * (`mudancaDeValorPermitida`).
+ */
+export function recusaDaLiberacaoPorMudanca(
+  mudanca: { temProposta: boolean; valorRecusado: boolean } | null,
+): string | null {
+  if (!mudanca) return null
+  return !mudanca.temProposta && mudanca.valorRecusado ? MSG_LIBERAR_COM_RETIRADA_PARADA : MSG_LIBERAR_COM_MUDANCA
 }
 
 // ---------------------------------------------------------------------------
