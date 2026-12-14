@@ -145,6 +145,7 @@ grant execute on function public._t_com_arquivo(jsonb, uuid), public._t_sem_arqu
 do $teste$
 declare
   v_h uuid;  v_orc uuid;  v_env jsonb;  v_res jsonb;
+  v_i uuid;  v_orc2 uuid;  v_op2 uuid;  v_itb uuid;
   v_coord uuid;  v_com uuid;  v_exec uuid;  v_fin uuid;
   v_cli uuid := gen_random_uuid();
   v_n integer := 998300;
@@ -552,6 +553,72 @@ begin
   perform public._t_igual('auditoria guardou o arquivo apagado',
     (select count(*)::text from public.auditoria where tabela = 'orcamento_item_arquivos' and acao = 'delete'
        and registro_id = public._t_arquivo_id(v_env, 1)::text), '1');
+
+  -- Revisão B2, bloqueio 1: o mesmo uuid em outra grafia (sem hífens, entre chaves) não pula "só a coordenação".
+  v_env := public._t_envio(v_orc);
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)',
+    jsonb_set(v_env, '{id}', to_jsonb(replace(v_orc::text, '-', '')))), 'só a coordenação');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)',
+    jsonb_set(v_env, '{id}', to_jsonb('{' || v_orc::text || '}'))), 'só a coordenação');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)',
+    jsonb_set(v_env, '{id}', to_jsonb(upper(v_orc::text)))), 'só a coordenação');
+  perform public._t_erra(format('select public.salvar_orcamento_e_parcelas(%L::jsonb)',
+    jsonb_set(v_env, '{id}', to_jsonb(replace(v_orc::text, '-', '')))), 'só a coordenação');
+  reset role;
+  perform public._t_igual('orcamento_retrato: ninguém de fora executa',
+    concat_ws(' ',
+      case when has_function_privilege('authenticated', 'public.orcamento_retrato(uuid)', 'execute') then 'sim' else 'nao' end,
+      case when has_function_privilege('anon', 'public.orcamento_retrato(uuid)', 'execute') then 'sim' else 'nao' end,
+      case when has_function_privilege('service_role', 'public.orcamento_retrato(uuid)', 'execute') then 'sim' else 'nao' end),
+    'nao nao nao');
+
+  -- Revisão B2, item 2: job I com duas opções (A na opção 1, do job; B na opção 2). Linha que muda de lugar recusa nos
+  -- três modos; na retirada, só sai o que saiu.
+  v_i := public._t_job(v_n + 10, v_cli, v_com, 2);
+  select orcamento_id into v_orc2 from public.jobs where id = v_i;
+  v_op2 := gen_random_uuid();  v_itb := gen_random_uuid();
+  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op2, v_orc2, 'BRL', 2);
+  insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico) values (v_itb, v_op2, 'BRL', 0, 'simples');
+  insert into public.orcamento_item_destinos (item_id, moeda, ordem, preco_unitario) values (v_itb, 'BRL', 0, 0.1);
+  insert into public.orcamento_item_arquivos (item_id, ordem, nome) values (v_itb, 0, 'b.pdf');
+  v_env := public._t_envio(v_orc2);
+  -- serviço B para a opção do job
+  v_txt := jsonb_set(jsonb_set(v_env, '{opcoes,0,itens}', (v_env #> '{opcoes,0,itens}') || (v_env #> '{opcoes,1,itens}')),
+    '{opcoes,1,itens}', '[]')::text;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)', v_txt), 'aguarda o cliente');
+  reset role;
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''mudanca'')', v_txt), 'aguarda o cliente');
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''retirada'')', v_txt), 'aguarda o cliente');
+  -- arquivo 0 do serviço A para o serviço B
+  v_txt := jsonb_set(public._t_sem_arquivo(v_env, 0), '{opcoes,1,itens,0,arquivos}', (v_env #> '{opcoes,1,itens,0,arquivos}')
+    || jsonb_build_array(jsonb_build_object('id', public._t_arquivo_id(v_env, 0), 'ordem', 1, 'nome', 'arquivo-0.pdf')))::text;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)', v_txt), 'aguarda o cliente');
+  reset role;
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''mudanca'')', v_txt), 'aguarda o cliente');
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''retirada'')', v_txt), 'aguarda o cliente');
+  -- retirada que leva junto preço, cabeçalho ou palavras de um serviço que não perdeu arquivo
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''retirada'')',
+    jsonb_set(public._t_sem_arquivo(v_env, 1), '{opcoes,0,itens,0,destinos,0,preco_unitario}', '0.99')), 'A retirada só tira');
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''retirada'')',
+    public._t_sem_arquivo(v_env, 1) || '{"obs": "outra coisa"}'::jsonb), 'A retirada só tira');
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''retirada'')',
+    jsonb_set(public._t_sem_arquivo(v_env, 1), '{opcoes,1,itens,0,palavras}', '500')), 'A retirada só tira');
+  perform public._t_igual('nada gravado nas recusas do job I',
+    (select string_agg(a.nome || '@' || case when a.item_id = v_itb then 'B' else 'A' end, ',' order by a.nome)
+     from public.orcamento_item_arquivos a where a.item_id in (v_itb, public._t_item(v_i)))
+      || ' ' || (select string_agg(d.preco_unitario::text, ',') from public.orcamento_item_destinos d where d.item_id = v_itb)
+      || ' ' || (select count(*)::text from public.orcamento_itens i where i.opcao_id = v_op2),
+    'arquivo-0.pdf@A,arquivo-1.pdf@A,b.pdf@B 0.1000 1');
+  -- retirada certa: tira o arquivo 1 de A, refaz as palavras de A (perdeu arquivo) e reordena o que ficou
+  v_res := public.orcamento_gravar(jsonb_set(public._t_sem_arquivo(v_env, 1), '{opcoes,0,itens,0,palavras}', '100'),
+    null, 'retirada');
+  perform public._t_igual('retirada certa gravou',
+    (select string_agg(a.nome, ',') from public.orcamento_item_arquivos a where a.item_id = public._t_item(v_i))
+      || ' ' || (select coalesce(palavras::text, '-') from public.orcamento_itens where id = public._t_item(v_i)),
+    'arquivo-0.pdf 100');
 
   -- Sem job: o comercial grava, acrescenta e tira, como sempre (os três modos iguais).
   perform public._t_como('comercial');
