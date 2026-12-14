@@ -1450,6 +1450,99 @@ export type Database = {
           },
         ]
       }
+      job_mudancas: {
+        Row: {
+          aprovada_em: string | null
+          aprovada_por: string | null
+          atualizado_em: string
+          copia_anterior: Json | null
+          criada_em: string
+          criada_por: string | null
+          descartada_em: string | null
+          descartada_por: string | null
+          etapas_criadas: number
+          id: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          motivo_descarte: string | null
+          orcamento_versao: string | null
+          proposta: Json | null
+          situacao: Database["public"]["Enums"]["situacao_mudanca"]
+          valor_de: number
+          valor_para: number
+        }
+        ComputedFields: never
+        Insert: {
+          aprovada_em?: string | null
+          aprovada_por?: string | null
+          atualizado_em?: string
+          copia_anterior?: Json | null
+          criada_em?: string
+          criada_por?: string | null
+          descartada_em?: string | null
+          descartada_por?: string | null
+          etapas_criadas?: number
+          id?: string
+          job_id: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          motivo_descarte?: string | null
+          orcamento_versao?: string | null
+          proposta?: Json | null
+          situacao?: Database["public"]["Enums"]["situacao_mudanca"]
+          valor_de: number
+          valor_para: number
+        }
+        Update: {
+          aprovada_em?: string | null
+          aprovada_por?: string | null
+          atualizado_em?: string
+          copia_anterior?: Json | null
+          criada_em?: string
+          criada_por?: string | null
+          descartada_em?: string | null
+          descartada_por?: string | null
+          etapas_criadas?: number
+          id?: string
+          job_id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          motivo_descarte?: string | null
+          orcamento_versao?: string | null
+          proposta?: Json | null
+          situacao?: Database["public"]["Enums"]["situacao_mudanca"]
+          valor_de?: number
+          valor_para?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_mudancas_aprovada_por_fkey"
+            columns: ["aprovada_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_mudancas_criada_por_fkey"
+            columns: ["criada_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_mudancas_descartada_por_fkey"
+            columns: ["descartada_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_mudancas_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_parcelas: {
         Row: {
           atualizado_em: string
@@ -1581,6 +1674,71 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "jobs"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_retiradas: {
+        Row: {
+          alvo: Database["public"]["Enums"]["alvo_retirada"]
+          alvo_id: string
+          classe: Database["public"]["Enums"]["classe_retirada"]
+          descricao: string
+          etapas_removidas: string[]
+          feita_em: string
+          feita_por: string | null
+          id: string
+          job_id: string
+          motivo: string | null
+          mudanca_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          alvo: Database["public"]["Enums"]["alvo_retirada"]
+          alvo_id: string
+          classe: Database["public"]["Enums"]["classe_retirada"]
+          descricao: string
+          etapas_removidas?: string[]
+          feita_em?: string
+          feita_por?: string | null
+          id?: string
+          job_id: string
+          motivo?: string | null
+          mudanca_id: string
+        }
+        Update: {
+          alvo?: Database["public"]["Enums"]["alvo_retirada"]
+          alvo_id?: string
+          classe?: Database["public"]["Enums"]["classe_retirada"]
+          descricao?: string
+          etapas_removidas?: string[]
+          feita_em?: string
+          feita_por?: string | null
+          id?: string
+          job_id?: string
+          motivo?: string | null
+          mudanca_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_retiradas_feita_por_fkey"
+            columns: ["feita_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_retiradas_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_retiradas_mudanca"
+            columns: ["mudanca_id", "job_id"]
+            isOneToOne: false
+            referencedRelation: "job_mudancas"
+            referencedColumns: ["id", "job_id"]
           },
         ]
       }
@@ -5317,8 +5475,10 @@ export type Database = {
     }
     Enums: {
       acao_auditoria: "insert" | "update" | "delete"
+      alvo_retirada: "arquivo" | "destino" | "item"
       base_vencimento: "entrega" | "nota"
       categoria_externo: "simples" | "juramentada" | "interpretacao"
+      classe_retirada: "livre" | "comecada"
       direcao: "traducao" | "versao"
       documento_fiscal: "nf" | "invoice" | "sem"
       entrega: "digital" | "fisico"
@@ -5373,6 +5533,7 @@ export type Database = {
         | "revisao"
         | "diagramacao_pagina"
         | "imagem"
+      situacao_mudanca: "aguardando" | "aprovada" | "descartada"
       tipo_aviso:
         | "disp"
         | "prio"
@@ -5531,8 +5692,10 @@ export const Constants = {
   public: {
     Enums: {
       acao_auditoria: ["insert", "update", "delete"],
+      alvo_retirada: ["arquivo", "destino", "item"],
       base_vencimento: ["entrega", "nota"],
       categoria_externo: ["simples", "juramentada", "interpretacao"],
+      classe_retirada: ["livre", "comecada"],
       direcao: ["traducao", "versao"],
       documento_fiscal: ["nf", "invoice", "sem"],
       entrega: ["digital", "fisico"],
@@ -5592,6 +5755,7 @@ export const Constants = {
         "diagramacao_pagina",
         "imagem",
       ],
+      situacao_mudanca: ["aguardando", "aprovada", "descartada"],
       tipo_aviso: [
         "disp",
         "prio",

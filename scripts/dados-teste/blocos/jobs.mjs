@@ -50,8 +50,9 @@ export const idParte = (job, e, n) => uuidV5(`job_etapa_partes:${job}:${e}:${n}`
 const idStandBy = (job, s) => uuidV5(`standby_periodos:${job}:${s}`)
 
 /**
- * Linhas das 10 tabelas de um job. `ids`: { pessoas: Map chave -> id, orcamentos: Map chave -> id }.
- * Devolve { job, parciais, etapas, partes, parteArquivos, palavras, eventos, standby, historico, tjs, desfazer }.
+ * Linhas das 12 tabelas de um job. `ids`: { pessoas: Map chave -> id, orcamentos: Map chave -> id }.
+ * Devolve { job, parciais, etapas, partes, parteArquivos, palavras, eventos, standby, historico, tjs, mudancas,
+ * retiradas, desfazer }.
  */
 export function linhasDoJob(f, ids) {
   const pessoa = (ref) => {
@@ -185,6 +186,30 @@ export function linhasDoJob(f, ids) {
     removido_em: null,
     removido_por: null,
   }))
+  const mudancas = []
+  const retiradas = []
+  for (const { chave, retiradas: saidas, criada_por, descartada_por, ...m } of f.mudancas) {
+    const mudancaId = uuidV5(`job_mudancas:${f.chave}:${chave}`)
+    mudancas.push({
+      id: mudancaId,
+      job_id: jobId,
+      situacao: 'descartada',
+      ...m,
+      criada_por: pessoa(criada_por),
+      descartada_por: pessoa(descartada_por),
+    })
+    for (const { chave: r, feita_por, ...x } of saidas) {
+      retiradas.push({
+        id: uuidV5(`job_retiradas:${f.chave}:${chave}:${r}`),
+        job_id: jobId,
+        mudanca_id: mudancaId,
+        // A linha do pedido que saiu já não existe: um id fixo inventado, sem ligação com o orçamento de teste.
+        alvo_id: uuidV5(`retirado:${f.chave}:${chave}:${r}`),
+        ...x,
+        feita_por: pessoa(feita_por),
+      })
+    }
+  }
   const desfazer = f.desfeita ? { em: f.desfeita.em, por: pessoa(f.desfeita.por) } : null
   const encerrarPedidos = f.encerrarPedidos ? { por: job.aprovado_por } : null
   return {
@@ -198,6 +223,8 @@ export function linhasDoJob(f, ids) {
     standby,
     historico,
     tjs,
+    mudancas,
+    retiradas,
     desfazer,
     encerrarPedidos,
   }
@@ -273,6 +300,9 @@ const MUTAVEIS = {
   ],
   prazo_historico: [],
   tjs: ['numero', 'livro', 'juramentado_id', 'folha_inicial', 'folha_final', 'removido_em', 'removido_por'],
+  // T-162: a mudança descartada e a retirada não mudam mais (o banco recusa); semear de novo não as reescreve.
+  job_mudancas: [],
+  job_retiradas: [],
 }
 
 /** Insere a linha ou atualiza só o que mudou; conta em _semeados (criado = true/false). */
@@ -340,6 +370,8 @@ function comandosDoJob(l) {
     ...encerrarPedidosPendentes(l),
     ...retirarOutrosTjs(l),
     ...l.tjs.map((x) => upsert('tjs', x)),
+    ...l.mudancas.map((x) => upsert('job_mudancas', x)),
+    ...l.retiradas.map((x) => upsert('job_retiradas', x)),
   ]
   if (!l.desfazer) return cmds
   // Aprovação desfeita: grava ativo e desfaz na mesma transação, só na primeira vez (job desfeito não recebe
@@ -356,7 +388,7 @@ function comandosDoJob(l) {
   ]
 }
 
-/** Quantas linhas o job grava nas 10 tabelas (para o "sem mudança" do relatório). */
+/** Quantas linhas o job grava nas 12 tabelas (para o "sem mudança" do relatório). */
 export const linhasNoTotal = (l) =>
   1 +
   l.parciais.length +
@@ -367,7 +399,9 @@ export const linhasNoTotal = (l) =>
   l.eventos.length +
   l.standby.length +
   l.historico.length +
-  l.tjs.length
+  l.tjs.length +
+  l.mudancas.length +
+  l.retiradas.length
 
 /**
  * Script inteiro, numa transação. Os jobs com aprovação desfeita vêm antes dos ativos do mesmo orçamento (o
@@ -440,6 +474,8 @@ export default {
     'standby_periodos',
     'prazo_historico',
     'tjs',
+    'job_mudancas',
+    'job_retiradas',
   ],
 
   async semear(ctx) {
