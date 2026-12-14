@@ -138,13 +138,13 @@ begin
     perform public._t_igual(v_tab || ': authenticated lê',
       has_table_privilege('authenticated', v_tab, 'select')::text, 'true');
     perform public._t_igual(v_tab || ': authenticated não grava nem apaga',
-      concat_ws(' ', has_table_privilege('authenticated', v_tab, 'insert'), has_table_privilege('authenticated', v_tab, 'update'),
-        has_table_privilege('authenticated', v_tab, 'delete')), 'false false false');
+      concat_ws(' ', has_table_privilege('authenticated', v_tab, 'insert')::text, has_table_privilege('authenticated', v_tab, 'update')::text,
+        has_table_privilege('authenticated', v_tab, 'delete')::text), 'false false false');
     perform public._t_igual(v_tab || ': anon nada',
-      concat_ws(' ', has_table_privilege('anon', v_tab, 'select'), has_table_privilege('anon', v_tab, 'insert')), 'false false');
+      concat_ws(' ', has_table_privilege('anon', v_tab, 'select')::text, has_table_privilege('anon', v_tab, 'insert')::text), 'false false');
     perform public._t_igual(v_tab || ': service_role só lê',
-      concat_ws(' ', has_table_privilege('service_role', v_tab, 'select'), has_table_privilege('service_role', v_tab, 'insert'),
-        has_table_privilege('service_role', v_tab, 'update'), has_table_privilege('service_role', v_tab, 'delete')),
+      concat_ws(' ', has_table_privilege('service_role', v_tab, 'select')::text, has_table_privilege('service_role', v_tab, 'insert')::text,
+        has_table_privilege('service_role', v_tab, 'update')::text, has_table_privilege('service_role', v_tab, 'delete')::text),
       'true false false false');
   end loop;
 
@@ -395,9 +395,9 @@ begin
   v_nova := v_copia || jsonb_build_object('valor', '300.00', 'mudanca_id', v_mg, 'mudanca_em', now());
   update public.jobs set orcamento_aprovado = v_nova where id = v_g;
   perform public._t_igual('cópia nova vigente, chaves da aprovação preservadas',
-    (select concat_ws('|', orcamento_aprovado ->> 'valor', orcamento_aprovado ->> 'mudanca_id' = v_mg::text,
-       orcamento_aprovado -> 'valor_minimo_antes' = v_copia -> 'valor_minimo_antes',
-       orcamento_aprovado ->> 'aprovado_em' = v_copia ->> 'aprovado_em')
+    (select concat_ws('|', orcamento_aprovado ->> 'valor', (orcamento_aprovado ->> 'mudanca_id' = v_mg::text)::text,
+       (orcamento_aprovado -> 'valor_minimo_antes' = v_copia -> 'valor_minimo_antes')::text,
+       (orcamento_aprovado ->> 'aprovado_em' = v_copia ->> 'aprovado_em')::text)
      from public.jobs where id = v_g), '300.00|true|true|true');
   perform public._t_igual('a cópia anterior ficou inteira na mudança',
     (select (copia_anterior = v_copia)::text from public.job_mudancas where id = v_mg), 'true');
