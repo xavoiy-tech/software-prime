@@ -10,6 +10,9 @@
 /** Quem estorna e resolve na limpeza: a coordenação de teste. */
 export const COORDENACAO = 'eq-01'
 
+/** Quem dá a baixa sem nota de teste (T-168): só o financeiro dá baixa. */
+export const FINANCEIRO = 'eq-04'
+
 /** Jobs que recebem a cópia congelada da aprovação (só os que ainda não têm), com o valor aprovado. */
 export const COPIAS = [
   { job: 'job-06', valor: '255.00' }, // liberado, em reais
@@ -18,6 +21,9 @@ export const COPIAS = [
   { job: 'job-03', valor: '765.00' }, // parte externa com custo pago
   // Liberado, cliente empresa, em 30/60/90 (T-83 B2): a condição entra na cópia no lugar da do orçamento de teste.
   { job: 'job-14', valor: '1000.00', condicao: 'd306090' },
+  // Baixa sem nota (T-168): cliente empresa que paga antes ("À vista"), ainda não liberados.
+  { job: 'job-10', valor: '300.00', condicao: 'avista' }, // pago sem nota: a baixa gravou o pagamento
+  { job: 'job-04', valor: '200.00', condicao: 'avista' }, // já tinha pago: a baixa só pôs a marca
 ]
 
 /** Comprovante de pagamento do cliente anexado no job (bucket comprovantes-recebimento). */
@@ -55,6 +61,52 @@ export const RECEBIMENTOS = [
     valor: '520.00',
     data: '2026-12-07',
     forma: 'wire_swift',
+  },
+  // Cliente que paga antes, pago por inteiro antes da baixa sem nota (baixa-02, só a marca).
+  {
+    chave: 'rec-03',
+    job: 'job-04',
+    nota: null,
+    valor: '200.00',
+    data: '2026-12-08',
+    forma: 'transferencia_pix',
+  },
+  // O pagamento gravado pela baixa sem nota baixa-01 (o saldo inteiro do job).
+  {
+    chave: 'rec-04',
+    job: 'job-10',
+    nota: null,
+    valor: '300.00',
+    data: '2026-12-09',
+    forma: 'transferencia_pix',
+  },
+]
+
+/**
+ * Baixas sem nota em vigor (T-168): o job fica "Pago sem nota". `recebimento`: o pagamento que a baixa gravou (nulo = o
+ * job já estava pago e só recebeu a marca). Como os demais lançamentos: a limpeza estorna e semear cria a geração
+ * seguinte. Só entram se o job não tiver outra baixa em vigor nem nota em vigor (quem testou pode ter mexido).
+ */
+export const BAIXAS = [
+  { chave: 'baixa-01', job: 'job-10', recebimento: 'rec-04', motivo: '[TESTE] Cliente pagou e não precisa de nota' },
+  { chave: 'baixa-02', job: 'job-04', recebimento: null, motivo: null },
+]
+
+/**
+ * Baixa sem nota já estornada, com o pagamento que ela gravou (estornado junto): o job volta a "A faturar". Id fixo (sem
+ * geração): já nasce estornada, então a limpeza não a mexe e semear de novo não a repete.
+ */
+export const BAIXAS_ESTORNADAS = [
+  {
+    chave: 'baixa-03',
+    job: 'job-14',
+    valor: '1000.00',
+    data: '2026-12-09',
+    forma: 'transferencia_pix',
+    motivo: '[TESTE] Baixa dada por engano',
+    criadaEm: '2026-12-09T15:00:00Z',
+    estornadaEm: '2026-12-10T12:00:00Z',
+    motivoEstorno: '[TESTE] O cliente pediu a nota',
   },
 ]
 
