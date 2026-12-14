@@ -1547,6 +1547,7 @@ export type Database = {
           proposta: Json | null
           situacao: Database["public"]["Enums"]["situacao_mudanca"]
           valor_de: number
+          valor_mantido_motivo: string | null
           valor_para: number
         }
         ComputedFields: never
@@ -1568,6 +1569,7 @@ export type Database = {
           proposta?: Json | null
           situacao?: Database["public"]["Enums"]["situacao_mudanca"]
           valor_de: number
+          valor_mantido_motivo?: string | null
           valor_para: number
         }
         Update: {
@@ -1588,6 +1590,7 @@ export type Database = {
           proposta?: Json | null
           situacao?: Database["public"]["Enums"]["situacao_mudanca"]
           valor_de?: number
+          valor_mantido_motivo?: string | null
           valor_para?: number
         }
         Relationships: [
@@ -4855,6 +4858,10 @@ export type Database = {
           p_usuario: string
         }
         Returns: undefined
+      }
+      manter_valor_da_mudanca: {
+        Args: { p_motivo: string; p_mudanca_id: string; p_mudanca_versao: string }
+        Returns: Json
       }
       marcar_avisos_lidos: { Args: { p_ids?: string[] }; Returns: number }
       marcar_disponivel_para_liberar: {

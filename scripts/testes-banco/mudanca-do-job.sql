@@ -12,7 +12,8 @@
 -- job para a mudança (fatos sem nomes nem valores), guardar a mudança (sem tocar o pedido nem o job) e descartá-la. B4
 -- (seção 10): tirar do job (retirar_do_job) com cada fato que bloqueia ou deixa tirar, por perfil; o descarte que aprova
 -- com o valor igual; e as recusas novas de guardar. B5 (seção 12): o "Cliente aprovou" (aprovar_mudanca_do_job), a
--- recusa do valor com baixa sem nota e as páginas da formatação na retirada. Se algo estiver errado, o script para com
+-- recusa do valor com baixa sem nota e as páginas da formatação na retirada; seção 13, as correções da revisão B5 e o
+-- "manter o valor". Se algo estiver errado, o script para com
 -- "FALHOU: ..."; se tudo passar, devolve "tudo certo".
 
 begin;
@@ -2145,7 +2146,7 @@ begin
     returning id into v_baixa;
   perform public._t_como('comercial');
   perform public._t_erra(public._t_aprova(v_m, '[]', 350, public._t_mver(v_m)),
-    'Este job foi pago sem nota: desfaça a baixa sem nota antes de mudar o valor.');
+    'Este job foi pago sem nota. Por enquanto, a mudança de valor desse job não é feita pelo sistema: fale com o financeiro.');
   perform public._t_erra(format(
     'select public.guardar_mudanca_do_job(%L, %L::jsonb, 360, %L::timestamptz, %L::timestamptz)',
     v_job, v_ped, public._t_ver(v_orc), public._t_mver(v_m)), 'Este job foi pago sem nota');
@@ -2173,7 +2174,7 @@ begin
   v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]);
   perform public._t_como('comercial');
   perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)), v_ped, 250, null, v_ver),
-    'Este job foi pago sem nota: desfaça a baixa sem nota antes de mudar o valor.');
+    'Este job foi pago sem nota. Por enquanto, a mudança de valor desse job não é feita pelo sistema: fale com o financeiro.');
   v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)), v_ped, 300, null, v_ver);
   reset role;
   perform public._t_igual('pago sem nota: tirar com o valor igual passa (aprovada)', v_res ->> 'situacao', 'aprovada');
@@ -2242,6 +2243,239 @@ begin
 
   set constraints all immediate;
 end $b5$;
+
+-- 13. Revisão B5 (20261215020000): cabeçalho só de preço; "Disponível para liberar" desfeito por serviço novo; etapa
+-- repetida; manter o valor (pergunta 1, provisório); "Cliente aprovou" com stand by, cancelado, desfeito e liberado.
+do $b5r$
+declare
+  v_coord uuid;  v_com uuid;  v_fin uuid;
+  v_cli uuid := gen_random_uuid();
+  v_n integer := 998700;
+  v_orc uuid;  v_job uuid;  v_s1 uuid;  v_s3 uuid;  v_dpt uuid;  v_dde uuid;  v_a3 uuid;
+  v_ped jsonb;  v_ruim jsonb;  v_res jsonb;  v_m uuid;  v_txt text;  v_cond text;  v_doc text;  v_rec uuid;
+begin
+  set constraints all deferred;
+  select id into v_coord from public.pessoas where id_legado = 'rls:coordenacao';
+  select id into v_com from public.pessoas where id_legado = 'rls:comercial';
+  select id into v_fin from public.pessoas where id_legado = 'rls:financeiro';
+  insert into public.clientes (id, nome, tipo) values (v_cli, 'T162 B5R Cliente', 'pj');
+
+  perform public._t_igual('B5R: manter o valor executa authenticated; anon não; a interna do cabeçalho, ninguém',
+    concat_ws(' ',
+      public._t_s(has_function_privilege('authenticated', 'public.manter_valor_da_mudanca(uuid, text, timestamptz)',
+        'execute')),
+      public._t_s(has_function_privilege('anon', 'public.manter_valor_da_mudanca(uuid, text, timestamptz)', 'execute')),
+      public._t_s(has_function_privilege('authenticated', 'public.mudanca_cabecalho_fora_do_preco(jsonb, jsonb)',
+        'execute'))),
+    'sim nao nao');
+
+  -- 13.1 Cabeçalho (revisão B5, item 1): com um arquivo a mais, trocar a condição de pagamento, o documento fiscal ou a
+  -- observação é recusado ao guardar; desconto (preço) passa. No "Cliente aprovou", a mesma recusa de novo, para a
+  -- mudança que chegasse por outro caminho.
+  v_job := public._t_job_b4(v_n + 1, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);
+  select coalesce(condicao_pagamento, '-'), documento_fiscal::text into v_cond, v_doc from public.orcamentos where id = v_orc;
+  v_ped := public._t_com_arquivo(public._t_pedido(v_orc), gen_random_uuid());
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.guardar_mudanca_do_job(%L, %L::jsonb, 300, %L::timestamptz)', v_job,
+    v_ped || jsonb_build_object('condicao_pagamento', case when v_cond = 'd306090' then 'd30' else 'd306090' end),
+    public._t_ver(v_orc)), 'Na mudança do pedido só entram arquivo, idioma, serviço e preço.');
+  perform public._t_erra(format('select public.guardar_mudanca_do_job(%L, %L::jsonb, 300, %L::timestamptz)', v_job,
+    v_ped || jsonb_build_object('documento_fiscal', case when v_doc = 'sem' then 'nf' else 'sem' end),
+    public._t_ver(v_orc)), 'Na mudança do pedido só entram arquivo, idioma, serviço e preço.');
+  perform public._t_erra(format('select public.guardar_mudanca_do_job(%L, %L::jsonb, 300, %L::timestamptz)', v_job,
+    v_ped || '{"obs": "outra observação"}'::jsonb, public._t_ver(v_orc)),
+    'Na mudança do pedido só entram arquivo, idioma, serviço e preço.');
+  v_res := public.guardar_mudanca_do_job(v_job, v_ped || '{"desconto_pct": 10}'::jsonb, 270, public._t_ver(v_orc));
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  perform public.aprovar_mudanca_do_job(v_m, '[]', 270, public._t_mver(v_m));
+  reset role;
+  perform public._t_igual('desconto entra; a condição e o documento fiscal ficam',
+    (select concat_ws(' ', desconto_pct, coalesce(condicao_pagamento, '-'), documento_fiscal)
+     from public.orcamentos where id = v_orc),
+    concat_ws(' ', '10.00', v_cond, v_doc));
+  -- Mudança gravada sem passar por guardar (dono do banco), com o documento fiscal trocado: o aprovar recusa.
+  v_job := public._t_job_b4(v_n + 2, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);
+  v_ruim := public._t_com_arquivo(public._t_pedido(v_orc), gen_random_uuid()) || '{"documento_fiscal": "sem"}'::jsonb;
+  insert into public.job_mudancas (job_id, valor_de, valor_para, proposta, orcamento_versao)
+    values (v_job, 300, 300, v_ruim, public._t_ver(v_orc)) returning id into v_m;
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_aprova(v_m, '[]', 300, public._t_mver(v_m)),
+    'Na mudança do pedido só entram arquivo, idioma, serviço e preço.');
+  reset role;
+  perform public._t_igual('aprovar recusado não grava', concat_ws('|',
+    (select documento_fiscal::text from public.orcamentos where id = v_orc),
+    (select situacao::text from public.job_mudancas where id = v_m)), 'nf|aguardando');
+
+  -- 13.2 Job "Disponível para liberar" e apostilamento a mais (serviço novo sem etapa): o "Cliente aprovou" tira a marca.
+  v_job := public._t_job_b4(v_n + 3, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);
+  v_s3 := gen_random_uuid();  v_dde := gen_random_uuid();  v_a3 := gen_random_uuid();
+  v_ped := public._t_com_servico(public._t_pedido(v_orc), v_s3, v_dde, v_a3);
+  v_ped := jsonb_set(jsonb_set(v_ped, '{opcoes,0,itens,2,servico}', '"apostilamento"'), '{opcoes,0,itens,2,destinos}', '[]');
+  update public.jobs set pronto_em = now(), pronto_por = v_coord where id = v_job;
+  perform public._t_como('comercial');
+  v_res := public.guardar_mudanca_do_job(v_job, v_ped, 500, public._t_ver(v_orc));
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  v_res := public.aprovar_mudanca_do_job(v_m, '[]', 500, public._t_mver(v_m));
+  reset role;
+  perform public._t_igual('apostilamento novo: sem etapa e o job deixa de estar disponível para liberar',
+    concat_ws('|', v_res ->> 'etapas_criadas',
+      (select concat_ws(' ', public._t_s(pronto_em is null), public._t_s(pronto_por is null)) from public.jobs
+       where id = v_job)),
+    '0|sim sim');
+
+  -- 13.3 A mesma etapa repetida no envio é recusada.
+  v_job := public._t_job_b4(v_n + 4, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  v_dpt := gen_random_uuid();
+  perform public._t_como('comercial');
+  v_res := public.guardar_mudanca_do_job(v_job, public._t_com_idioma(public._t_pedido(v_orc), v_dpt, 'pt'), 300,
+    public._t_ver(v_orc));
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  perform public._t_erra(public._t_aprova(v_m, jsonb_build_array(public._t_etp(v_s1, v_dpt, 'TRD', 1, v_s1),
+    public._t_etp(v_s1, v_dpt, 'TRD', 1, v_s1)), 300, public._t_mver(v_m)), 'Dados inválidos (etapas).');
+  reset role;
+
+  -- 13.4 Manter o valor (pergunta 1, provisório): retirada aguardando o cliente e, depois, um sinal recebido.
+  v_job := public._t_job_b4(v_n + 5, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  insert into public.job_parcelas (job_id, numero, dias, valor) values (v_job, 1, 30, 100), (v_job, 2, 60, 200);
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 1)]), 280, null, public._t_ver(v_orc));
+  reset role;
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento)
+    values (v_job, 100, 'BRL', current_date, 'boleto') returning id into v_rec;
+  -- Sem saída antes: o "Cliente aprovou" é recusado pela M13.
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_aprova(v_m, '[]', 280, public._t_mver(v_m)),
+    'Este job já tem nota emitida ou pagamento registrado.');
+  reset role;
+  -- Só a coordenação.
+  foreach v_txt in array array['comercial', 'financeiro', 'executor', 'inativo'] loop
+    if v_txt = 'financeiro' and v_fin is null then
+      continue;
+    end if;
+    perform public._t_como(v_txt);
+    perform public._t_erra(format('select public.manter_valor_da_mudanca(%L, %L, %L::timestamptz)', v_m, 'motivo',
+      public._t_mver(v_m)), '[42501]');
+    reset role;
+  end loop;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.manter_valor_da_mudanca(%L, %L, %L::timestamptz)', v_m, '   ',
+    public._t_mver(v_m)), 'Informe o motivo para manter o valor.');
+  perform public._t_erra(format('select public.manter_valor_da_mudanca(%L, %L, %L::timestamptz)', gen_random_uuid(),
+    'motivo', public._t_mver(v_m)), 'Mudança não encontrada.');
+  perform public._t_erra(format('select public.manter_valor_da_mudanca(%L, %L, %L::timestamptz)', v_m, 'motivo',
+    public._t_mver(v_m) - interval '1 day'), '[PT409]');
+  v_res := public.manter_valor_da_mudanca(v_m, 'cliente já pagou o sinal', public._t_mver(v_m));
+  perform public._t_erra(format('select public.manter_valor_da_mudanca(%L, %L, %L::timestamptz)', v_m, 'motivo',
+    public._t_mver(v_m)), 'Esta mudança já foi aprovada.');
+  reset role;
+  perform public._t_igual('manter o valor: aprovada com o valor de antes e o motivo; a cópia fica no valor de antes',
+    concat_ws('|', v_res ->> 'valor',
+      (select concat_ws(' ', situacao, valor_para, etapas_criadas, public._t_s(aprovada_por = v_coord))
+       from public.job_mudancas where id = v_m),
+      (select valor_mantido_motivo from public.job_mudancas where id = v_m),
+      (select concat_ws(' ', orcamento_aprovado ->> 'valor', public._t_s(orcamento_aprovado ->> 'mudanca_id' = v_m::text))
+       from public.jobs where id = v_job)),
+    '300.00|aprovada 300.00 0 sim|cliente já pagou o sinal|300.00 sim');
+  perform public._t_igual('manter o valor: nada financeiro muda; aviso ao financeiro, sem valor',
+    concat_ws('|',
+      (select string_agg(numero || ':' || valor, ',' order by numero) from public.job_parcelas
+       where job_id = v_job and substituida_em is null),
+      (select count(*) from public.job_parcelas where job_id = v_job and substituida_em is not null),
+      (select public._t_s(estornado_em is null) from public.recebimentos where id = v_rec),
+      public._t_avisos(v_job, array[coalesce(v_fin, v_coord), v_coord])),
+    case when v_fin is null
+      then '1:100.00,2:200.00|0|sim|0 0 | sem valor | sem aviso'
+      else '1:100.00,2:200.00|0|sim|1 0 | sem valor | A coordenação fechou a mudança no pedido mantendo o valor do job '
+           || '(havia pagamento ou nota). Motivo: cliente já pagou o sinal' end);
+  -- O job sai do beco: sem mudança aguardando, liberar não é mais recusado pela M16.
+  update public.jobs set liberado_em = now() where id = v_job;
+  perform public._t_igual('manter o valor: o job libera', (select public._t_s(liberado_em is not null) from public.jobs
+    where id = v_job), 'sim');
+
+  -- Nada impede o valor novo (sem pagamento nem nota): é "Cliente aprovou".
+  v_job := public._t_job_b4(v_n + 6, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  perform public._t_como('coordenacao');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 1)]), 280, null, public._t_ver(v_orc));
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  perform public._t_erra(format('select public.manter_valor_da_mudanca(%L, %L, %L::timestamptz)', v_m, 'motivo',
+    public._t_mver(v_m)), 'Nada impede o valor novo: marque ''Cliente aprovou''.');
+  reset role;
+  -- Arquivo a mais aguardando: descartar antes.
+  v_job := public._t_job_b4(v_n + 7, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);
+  perform public._t_como('comercial');
+  v_res := public.guardar_mudanca_do_job(v_job, public._t_com_arquivo(public._t_pedido(v_orc), gen_random_uuid()), 350,
+    public._t_ver(v_orc));
+  reset role;
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento)
+    values (v_job, 100, 'BRL', current_date, 'boleto');
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.manter_valor_da_mudanca(%L, %L, %L::timestamptz)', v_m, 'motivo',
+    public._t_mver(v_m)), 'Esta mudança tem arquivo a mais aguardando o cliente');
+  reset role;
+  -- O motivo só vale com o valor de antes.
+  perform public._t_erra(format(
+    'insert into public.job_mudancas (job_id, valor_de, valor_para, valor_mantido_motivo) values (%L, 300, 280, ''x'')',
+    public._t_job_b4(v_n + 8, v_cli, v_com)), 'job_mudancas_valor_mantido');
+
+  -- 13.5 "Cliente aprovou" e o estado do job: stand by não impede; cancelar e desfazer a aprovação descartam a mudança
+  -- (M16), então o aprovar recusa com "foi descartada"; liberar com a mudança aguardando é recusado (M16), então o job
+  -- liberado nunca tem mudança aguardando.
+  v_job := public._t_job_b4(v_n + 9, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);
+  perform public._t_como('comercial');
+  v_res := public.guardar_mudanca_do_job(v_job, public._t_com_arquivo(public._t_pedido(v_orc), gen_random_uuid()), 350,
+    public._t_ver(v_orc));
+  reset role;
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  insert into public.standby_periodos (job_id, inicio, motivo) values (v_job, current_date, 'cliente pediu para parar');
+  perform public._t_como('comercial');
+  v_res := public.aprovar_mudanca_do_job(v_m, '[]', 350, public._t_mver(v_m));
+  reset role;
+  perform public._t_igual('stand by: aprova', (select situacao::text from public.job_mudancas where id = v_m), 'aprovada');
+
+  v_job := public._t_job_b4(v_n + 10, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);
+  perform public._t_como('comercial');
+  v_res := public.guardar_mudanca_do_job(v_job, public._t_com_arquivo(public._t_pedido(v_orc), gen_random_uuid()), 350,
+    public._t_ver(v_orc));
+  reset role;
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  update public.jobs set cancelado_em = now(), motivo_cancelamento = 'teste' where id = v_job;
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_aprova(v_m, '[]', 350, public._t_mver(v_m)), 'Esta mudança foi descartada.');
+  reset role;
+
+  v_job := public._t_job_b4(v_n + 11, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);
+  perform public._t_como('comercial');
+  v_res := public.guardar_mudanca_do_job(v_job, public._t_com_arquivo(public._t_pedido(v_orc), gen_random_uuid()), 350,
+    public._t_ver(v_orc));
+  reset role;
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  perform public._t_erra(format('update public.jobs set liberado_em = now() where id = %L', v_job),
+    'Há uma mudança no pedido aguardando o cliente');
+  perform public._t_como('coordenacao');
+  perform public.desfazer_aprovacao(v_job);
+  reset role;
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_aprova(v_m, '[]', 350, public._t_mver(v_m)), 'Esta mudança foi descartada.');
+  reset role;
+  perform public._t_igual('desfeito: a mudança foi descartada pelo job',
+    public._t_mudancas(v_job), 'descartada|Aprovação desfeita.|true');
+
+  set constraints all immediate;
+end $b5r$;
 
 select 'tudo certo' as resultado;
 

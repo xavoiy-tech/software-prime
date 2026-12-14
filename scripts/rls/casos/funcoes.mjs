@@ -19,7 +19,7 @@ import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { PERFIS_DO_CANCELAMENTO } from '../../../src/domain/job/cancelamento'
 import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
 import { chavesDeValor, vazamentosParaExecutor } from '../../../src/domain/job/minhasTarefas'
-import { PERFIS_DA_MUDANCA } from '../../../src/domain/job/mudanca'
+import { PERFIS_DA_MUDANCA, PERFIS_QUE_MANTEM_O_VALOR } from '../../../src/domain/job/mudanca'
 import { PERFIS_DO_PRAZO } from '../../../src/domain/job/prazos'
 import { PERFIS_QUE_CRIAM_SEM_COBRANCA } from '../../../src/domain/job/semCobranca'
 import { PERFIS_DO_STANDBY } from '../../../src/domain/job/standby'
@@ -637,6 +637,15 @@ export const FUNCOES = [
     migracao: '20261215010000_aprovar_mudanca_do_job.sql',
     args: { p_mudanca_id: ZERO, p_etapas: [], p_valor_novo: 0, p_mudanca_versao: '2099-01-01T00:00:00Z' },
     executam: PERFIS_DA_MUDANCA,
+    semSucesso: true,
+  },
+  // T-162 B5 (revisão, pergunta 1): manter o valor. Só a coordenação (PERFIS_QUE_MANTEM_O_VALOR); mudança zerada: ela
+  // recebe "Mudança não encontrada." (P0001) antes de gravar; os demais, 42501 antes de qualquer leitura.
+  {
+    funcao: 'manter_valor_da_mudanca',
+    migracao: '20261215020000_cliente_aprovou_correcoes.sql',
+    args: { p_mudanca_id: ZERO, p_motivo: 'teste de permissão', p_mudanca_versao: '2099-01-01T00:00:00Z' },
+    executam: PERFIS_QUE_MANTEM_O_VALOR,
     semSucesso: true,
   },
   // T-85: custo informado à mão. Quem pode vem de PERFIS_DO_CUSTO (src/domain/custos.ts). Parte zerada: quem pode passa
