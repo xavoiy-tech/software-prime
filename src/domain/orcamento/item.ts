@@ -458,9 +458,19 @@ export function destinoDoAlvo(item: Pick<ItemOrcamento, 'destinos'>, alvo: numbe
 }
 
 /**
- * R8 (`extK` l. 196): o alvo vai para cotação externa (o valor vem do fornecedor).
+ * T-167: par sem português avaliado caso a caso — os dois idiomas são orçados na hora, mas um deles é marcado
+ * `idiomas.caso_a_caso_sem_pt` (inglês → francês sim; inglês → espanhol não).
+ */
+function parCasoACaso(de: string, para: string, catalogo: CatalogoIdiomas): boolean {
+  if (de === PORTUGUES || para === PORTUGUES || de === para) return false
+  if (!idiomaInterno(catalogo, de) || !idiomaInterno(catalogo, para)) return false
+  return [de, para].some((c) => catalogo.get(c)?.casoACasoSemPt === true)
+}
+
+/**
+ * R8 (`extK` l. 196): o alvo vai para cotação externa (sem preço automático).
  * Interpretação sempre; Apostilamento ou sem origem, nunca; origem não interna, sempre;
- * serviço sem par, não; destino não interno, sim.
+ * serviço sem par, não; destino não interno ou par sem português caso a caso (T-167), sim.
  */
 export function vaiParaCotacao(
   item: Pick<ItemOrcamento, 'servico' | 'idiomaOrigem' | 'destinos'>,
@@ -472,11 +482,11 @@ export function vaiParaCotacao(
   if (!idiomaInterno(catalogo, item.idiomaOrigem)) return true
   if (!temPar(item.servico)) return false
   const para = numeroDeAlvos(item) > 1 ? item.destinos[alvo]?.idioma : idiomasDeDestino(item)[0]
-  return !!para && !idiomaInterno(catalogo, para)
+  return !!para && (!idiomaInterno(catalogo, para) || parCasoACaso(item.idiomaOrigem, para, catalogo))
 }
 
 // ---------------------------------------------------------------------------
-// Valor final digitado para a equipe (T-167: italiano e alemão)
+// Valor final digitado para a equipe (T-167: italiano, alemão e pares sem português caso a caso)
 
 type ItemDeCotacao = Pick<ItemOrcamento, 'servico' | 'idiomaOrigem' | 'destinos'>
 
@@ -491,14 +501,15 @@ function idiomasDoAlvo(item: ItemDeCotacao, alvo: number): string[] {
 
 /**
  * O alvo em cotação que a equipe também pode fazer: não é Interpretação, todos os idiomas dele são orçados na hora ou
- * de valor fechado (`idiomas.valor_fechado`) e pelo menos um é de valor fechado. Italiano → japonês fica só com
- * fornecedor.
+ * de valor fechado (`idiomas.valor_fechado`) e pelo menos um é de valor fechado, ou é um par sem português caso a
+ * caso. Italiano → japonês fica só com fornecedor.
  */
 export function podeSerDaEquipe(item: ItemDeCotacao, alvo: number, catalogo: CatalogoIdiomas): boolean {
   if (item.servico === 'interpretacao' || !vaiParaCotacao(item, alvo, catalogo)) return false
   const idiomas = idiomasDoAlvo(item, alvo)
   const fechado = (c: string) => catalogo.get(c)?.valorFechado === true
-  return idiomas.every((c) => idiomaInterno(catalogo, c) || fechado(c)) && idiomas.some(fechado)
+  if (!idiomas.every((c) => idiomaInterno(catalogo, c) || fechado(c))) return false
+  return idiomas.some(fechado) || (idiomas.length === 2 && parCasoACaso(idiomas[0], idiomas[1], catalogo))
 }
 
 /**

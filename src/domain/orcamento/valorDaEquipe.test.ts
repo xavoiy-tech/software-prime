@@ -12,6 +12,7 @@ import { type ContextoDoPrazo, prazoManualPorFornecedor, sincronizarPrazo, situa
 import {
   AVISO_VALOR_ZERADO,
   aceitaValorDaEquipe,
+  aplicarPrecosDoCliente,
   definirValorAoCliente,
   escolherFornecedor,
   mudarValorDoFornecedor,
@@ -340,6 +341,38 @@ describe('prazo (R7)', () => {
 function regras() {
   return { catalogo: cat, padroesCartorio: { apostila: 4500, reconhecimento: 1200 } }
 }
+
+describe('pares sem português (R3)', () => {
+  const precos = [
+    {
+      servico: 'simples' as const,
+      direcao: 'traducao' as const,
+      idiomaOrigem: 'en',
+      idiomaDestino: 'fr',
+      valor: 10000,
+      unidade: 'lauda' as const,
+    },
+  ]
+
+  it('inglês → francês não recebe preço nem da tabela do cliente; vale o valor final ou o fornecedor', () => {
+    const e = estado([bloco('en', ['fr'])])
+    const sugerido = aplicarPrecosDoCliente(e, { cliente: { precos, moeda: 'BRL' }, catalogo: cat }).estado
+    expect(sugerido.orc.itens[0].destinos[0].preco).toBeNull()
+    expect(calc(e).status).toBe('Aguardando informação do fornecedor')
+    expect(calc(digitar(e, 50000)).status).toBe('Pronto para envio')
+    expect(calc(digitar(e, 50000)).total?.total).toBe(50000)
+  })
+
+  it('dois destinos (es e fr a partir de en): o espanhol é por preço e o francês pelo valor digitado', () => {
+    const base = bloco('en', ['es', 'fr'])
+    const destinos = base.destinos.map((d, k) => (k === 0 ? { ...d, preco: 1000 } : d))
+    const e = estado([{ ...base, destinos }])
+    expect(calc(e).status).toBe('Aguardando informação do fornecedor')
+    const c = calc(digitar(e, 50000, 1))
+    expect(c.status).toBe('Pronto para envio')
+    expect(c.total?.total).toBe(30000 + 50000)
+  })
+})
 
 describe('frases da tela', () => {
   const cliente = { nome: 'Acme', moeda: 'BRL' as const, precos: [], valorMinimo: null }
