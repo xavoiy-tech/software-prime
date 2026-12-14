@@ -179,5 +179,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-168 | Financeiro: imposto fixo de 18%, baixa sem nota (Pago sem nota) e previsão com entradas e saídas | feat | 5 | muito-complexa | concluida | [spec](tarefas/T-168.md) | #210 | 2026-12-14 |
 | T-169 | Vencimento do pagamento ao tradutor conforme o cadastro dele | feat | 5 | dificil | planejada | [spec](tarefas/T-169.md) | #201 | 2026-12-14 |
 | T-170 | Testes de PDF com limite de tempo interno que falha sob carga (1 s para textos de 4 MB, bomba de PDF) | infra | 0 | facil | concluida |  | #200 | 2026-12-14 |
-| T-171 | Vencimento '30 dias fora o mês' conta sempre da entrega (cliente com base na nota ainda conta da emissão) | fix | 5 | dificil | em-andamento | [spec](tarefas/T-171.md) |  | 2026-12-14 |
+| T-171 | Vencimento '30 dias fora o mês' conta sempre da entrega (cliente com base na nota ainda conta da emissão) | fix | 5 | dificil | em-revisao | [spec](tarefas/T-171.md) | #212 | 2026-12-14 |
 <!-- tabela:fim -->
