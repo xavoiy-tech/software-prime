@@ -1,5 +1,7 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { Botao, Carregando, type Coluna, FalhaAoCarregar, Prazo, Tabela } from '@/app/ui'
+import { Botao, CaixaMarcar, Carregando, type Coluna, Etiqueta, FalhaAoCarregar, Prazo, Tabela } from '@/app/ui'
+import { baixaSemNotaCabe, podeDarBaixaSemNota, ROTULO_PAGO_SEM_NOTA, soPagosSemNota } from '@/domain/baixaSemNota'
+import { TOM_FINANCEIRO } from '@/domain/cores'
 import { saldoDoJob } from '@/domain/financeiro'
 import { type GrupoAReceber, rotuloDocumento } from '@/domain/financeiro-nota'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
@@ -18,7 +20,7 @@ import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { useJobsADevolver } from '@/lib/financeiro'
 import { JanelaFinanceiroDoJob } from './JanelaFinanceiroDoJob'
-import { JanelaDarBaixa, JanelaRegistrarPagamento } from './JanelasDoRecebimento'
+import { JanelaBaixaSemNota, JanelaDarBaixa, JanelaRegistrarPagamento } from './JanelasDoRecebimento'
 import { ListaADevolver } from './ListaADevolver'
 import { FRASE_A_FATURAR, ListasAFaturar } from './ListasAFaturar'
 import { aFaturarDosJobs } from './useAFaturar'
@@ -55,12 +57,16 @@ function Indicador({ titulo, valor, destaque }: { titulo: string; valor: string;
 export function ClientesAReceber() {
   const { pessoa } = useAuth()
   const pode = podeRegistrarRecebimento(pessoa?.perfil)
+  const podeSemNota = podeDarBaixaSemNota(pessoa?.perfil)
   const { dados, carregando, erro } = useJobsDoReceber()
   const aDevolver = useJobsADevolver()
   const clientes = useClientes()
   const [filtro, setFiltro] = useState<FiltroDaTela>('antecipados')
   const [registrando, setRegistrando] = useState<{ jobId: string; valorSugerido?: number } | null>(null)
   const [baixando, setBaixando] = useState<{ filtro: FiltroAReceber; chave: string } | null>(null)
+  /** Job na janela "Baixa sem nota" (T-168). */
+  const [semNotaDe, setSemNotaDe] = useState<string | null>(null)
+  const [soSemNota, setSoSemNota] = useState(false)
   /** Job aberto na janela "Financeiro do job" (pagamentos, nota, valores e custos; T-88 C). */
   const [financeiroDe, setFinanceiroDe] = useState<string | null>(null)
 
@@ -90,19 +96,35 @@ export function ClientesAReceber() {
       })()
     : null
 
-  const colunasDosJobs = (acao: boolean): Coluna<JobDaLista>[] => [
+  /** O botão "Baixa sem nota" do job: só o financeiro, e só onde a baixa cabe (T-168). */
+  const botaoSemNota = (id: string): ReactNode => {
+    const job = porId.get(id)
+    if (!podeSemNota || !job || !baixaSemNotaCabe(job).ok) return null
+    return (
+      <Botao tamanho="linha" onClick={() => setSemNotaDe(id)}>
+        Baixa sem nota
+      </Botao>
+    )
+  }
+
+  const colunasDosJobs = (): Coluna<JobDaLista>[] => [
     { id: 'job', titulo: 'Job', celula: (j) => <b>{j.rotulo}</b> },
     { id: 'cliente', titulo: 'Cliente', celula: (j) => j.clienteNome },
     { id: 'saldo', titulo: 'Saldo', numerica: true, celula: (j) => formatarDinheiro(saldoDoJob(j), 'BRL') },
-    ...(acao && pode
+    ...(pode || podeSemNota
       ? [
           {
             id: 'acao',
             titulo: '',
             celula: (j: JobDaLista) => (
-              <Botao tamanho="linha" variante="primario" onClick={() => setRegistrando({ jobId: j.id })}>
-                Registrar pagamento
-              </Botao>
+              <span className="acoes-linha">
+                {pode && (
+                  <Botao tamanho="linha" variante="primario" onClick={() => setRegistrando({ jobId: j.id })}>
+                    Registrar pagamento
+                  </Botao>
+                )}
+                {botaoSemNota(j.id)}
+              </span>
             ),
           },
         ]
@@ -112,7 +134,16 @@ export function ClientesAReceber() {
   const colunasPagos: Coluna<JobDaLista>[] = [
     { id: 'job', titulo: 'Job', celula: (j) => <b>{j.rotulo}</b> },
     { id: 'cliente', titulo: 'Cliente', celula: (j) => j.clienteNome },
-    { id: 'nota', titulo: 'Nota/fatura', celula: (j) => dados.leitura.get(j.id)?.nota?.numero ?? '—' },
+    {
+      id: 'nota',
+      titulo: 'Nota/fatura',
+      celula: (j) =>
+        j.baixaSemNota ? (
+          <Etiqueta tom={TOM_FINANCEIRO.Pago}>{ROTULO_PAGO_SEM_NOTA}</Etiqueta>
+        ) : (
+          (dados.leitura.get(j.id)?.nota?.numero ?? '—')
+        ),
+    },
     { id: 'pago', titulo: 'Pago em', celula: (j) => formatarData(j.ultimoRecebimentoEm) },
     { id: 'valor', titulo: 'Valor', numerica: true, celula: (j) => formatarDinheiro(j.total.centavos, 'BRL') },
   ]
@@ -220,7 +251,7 @@ export function ClientesAReceber() {
             <p className="nota">{FRASE_DOS_ANTECIPADOS}</p>
             <section className="card bloco">
               <Tabela
-                colunas={colunasDosJobs(true)}
+                colunas={colunasDosJobs()}
                 linhas={filtrarFinanceiroCliente(dados.jobs, 'antecipados', hoje, calendario)}
                 chave={(j) => j.id}
                 aoClicarLinha={(j) => setFinanceiroDe(j.id)}
@@ -233,7 +264,11 @@ export function ClientesAReceber() {
         return (
           <>
             <p className="nota">{FRASE_A_FATURAR}</p>
-            <ListasAFaturar dados={{ ...aFaturarDosJobs(dados), comErro: 0 }} aoAbrirJob={setFinanceiroDe} />
+            <ListasAFaturar
+              dados={{ ...aFaturarDosJobs(dados), comErro: 0 }}
+              aoAbrirJob={setFinanceiroDe}
+              acaoDoJob={botaoSemNota}
+            />
           </>
         )
       case 'a-receber':
@@ -251,22 +286,34 @@ export function ClientesAReceber() {
             />
           </section>
         )
-      case 'pagos':
+      case 'pagos': {
+        const pagos = filtrarFinanceiroCliente(dados.jobs, 'pagos', hoje, calendario)
         return (
-          <section className="card bloco">
-            <Tabela
-              colunas={colunasPagos}
-              linhas={filtrarFinanceiroCliente(dados.jobs, 'pagos', hoje, calendario)}
-              chave={(j) => j.id}
-              aoClicarLinha={(j) => setFinanceiroDe(j.id)}
-              vazio={VAZIO.pagos}
-            />
-          </section>
+          <>
+            <div className="filtros">
+              <CaixaMarcar
+                rotulo="Só pagos sem nota"
+                checked={soSemNota}
+                onChange={(e) => setSoSemNota(e.target.checked)}
+              />
+            </div>
+            <section className="card bloco">
+              <Tabela
+                colunas={colunasPagos}
+                linhas={soSemNota ? soPagosSemNota(pagos) : pagos}
+                chave={(j) => j.id}
+                aoClicarLinha={(j) => setFinanceiroDe(j.id)}
+                vazio={soSemNota ? 'Nenhum job pago sem nota.' : VAZIO.pagos}
+              />
+            </section>
+          </>
         )
+      }
     }
   }
 
   const jobParaRegistrar = aberto(registrando?.jobId ?? null)
+  const jobSemNota = aberto(semNotaDe)
   return (
     <>
       <section className="indicadores" aria-label="Indicadores do financeiro dos clientes">
@@ -342,6 +389,7 @@ export function ClientesAReceber() {
           aoFechar={() => setRegistrando(null)}
         />
       )}
+      {jobSemNota && <JanelaBaixaSemNota job={jobSemNota} aoFechar={() => setSemNotaDe(null)} />}
       {daBaixa && (
         <JanelaDarBaixa
           filtro={daBaixa.filtro}
