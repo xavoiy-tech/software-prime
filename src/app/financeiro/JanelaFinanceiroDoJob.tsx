@@ -12,6 +12,7 @@ import {
   Tabela,
   useAviso,
 } from '@/app/ui'
+import { podeEstornarBaixa, podeEstornarPagamento, ROTULO_PAGO_SEM_NOTA } from '@/domain/baixaSemNota'
 import { type Calendario, type DataISO, dataDeInstante, hoje } from '@/domain/diasUteis'
 import { type Centavos, formatarDecimalBR } from '@/domain/dinheiro'
 import { podeEstornar } from '@/domain/estorno'
@@ -84,6 +85,7 @@ import {
   salvarFinanceiroDoJob,
   useFinanceiroDoJob,
 } from '@/lib/financeiroDoJob'
+import { EstornoDaBaixa } from './EstornoDaBaixa'
 import { EstornoDaNota } from './EstornoDaNota'
 import { EstornoDoRecebimento } from './EstornoDoRecebimento'
 import { type CustosDaJanela, useCustosDoFinanceiro } from './useCustosDoFinanceiro'
@@ -144,6 +146,7 @@ export function JanelaFinanceiroDoJob({ jobId, aoFechar }: Props) {
         calendario={feriados.calendario as Calendario}
         nomeDoConsultor={pessoas.data.find((p) => p.id === lido.job.consultorId)?.nome ?? null}
         nomeDaForma={formas.data.find((f) => f.codigo === lido.job.formaPagamento)?.nome ?? null}
+        nomeDaPessoa={(id) => pessoas.data.find((p) => p.id === id)?.nome ?? '—'}
         custos={custos}
         aoFechar={aoFechar}
       />
@@ -177,6 +180,7 @@ interface FormularioProps {
   calendario: Calendario
   nomeDoConsultor: string | null
   nomeDaForma: string | null
+  nomeDaPessoa: (id: string) => string
   /** Nulo = o perfil não vê custos nem margem. */
   custos: CustosDaJanela | null
   aoFechar: () => void
@@ -208,6 +212,7 @@ function Formulario({
   calendario,
   nomeDoConsultor,
   nomeDaForma,
+  nomeDaPessoa,
   custos,
   aoFechar,
 }: FormularioProps) {
@@ -219,6 +224,8 @@ function Formulario({
   const diaDeHoje = hoje()
   const verCustos = podeVerCustos(perfil)
   const estorna = podeEstornar(perfil)
+  /** A baixa sem nota em vigor (T-168): o job está "Pago sem nota". */
+  const baixa = lido.baixas.find((b) => b.estornadoEm === null) ?? null
 
   const total: Centavos = job.valor ?? 0
   const semCobranca = total === 0
@@ -260,6 +267,7 @@ function Formulario({
     notas: notasEmVigor(financeiro),
     parcelas: financeiro.parcelas,
     baseVencimento: baseDoVencimento(job.baseDoJob, job.baseDoCliente),
+    baixaSemNota: job.baixaSemNota,
   }
   const previsaoAutomatica = previsaoRecebimento(
     {
@@ -358,8 +366,12 @@ function Formulario({
   const dadosJaGravados = useRef<DadosParaGravar | null>(null)
   const cobrancaJaGravada = useRef<string | null>(null)
 
-  // T-168: o imposto é o padrão de Configurações (invoice sem imposto); o job não tem imposto próprio.
-  const imposto = impostoDoJob({ padraoPct: impostoPadrao, documentoFiscal: job.documentoFiscal })
+  // T-168: o imposto é o padrão de Configurações (invoice e pago sem nota, sem imposto); o job não tem imposto próprio.
+  const imposto = impostoDoJob({
+    padraoPct: impostoPadrao,
+    documentoFiscal: job.documentoFiscal,
+    baixaSemNota: job.baixaSemNota,
+  })
   const valores = valoresDoJob({
     total,
     impostoPct: imposto.pct,
@@ -504,6 +516,8 @@ function Formulario({
   const formasDoCliente = useFormasDoCliente()
   const [estornandoNota, setEstornandoNota] = useState<string | null>(null)
   const [estornando, setEstornando] = useState<RecebimentoLido | null>(null)
+  const [estornandoBaixa, setEstornandoBaixa] = useState(false)
+  const recebimentoDaBaixa = financeiro.recebimentos.find((r) => r.id === baixa?.recebimentoId) ?? null
 
   // --- Tabelas ---------------------------------------------------------------------------------------------------
   const mexerNasLinhas = (mudar: (atuais: LinhaDeParcelaDigitada[]) => LinhaDeParcelaDigitada[]) => {
@@ -636,7 +650,7 @@ function Formulario({
       titulo: '',
       celula: (r) =>
         r.estornado_em === null ? (
-          estorna && (
+          podeEstornarPagamento(perfil, job.baixaSemNota) && (
             <Botao tamanho="linha" onClick={() => setEstornando(r)}>
               Estornar
             </Botao>
@@ -886,6 +900,33 @@ function Formulario({
             <Campo rotulo="Recebido">{formatarDinheiro(recebido, 'BRL')}</Campo>
             <Campo rotulo="Saldo">{formatarDinheiro(saldoDoJob(jobFinanceiro), 'BRL')}</Campo>
           </div>
+          {baixa && (
+            <div className="ficha-acoes">
+              <span>
+                <b>{ROTULO_PAGO_SEM_NOTA}</b> em {formatarData(dataDeInstante(baixa.criadoEm))} por{' '}
+                {nomeDaPessoa(baixa.criadoPor)}
+                {baixa.motivo && <span className="nota-celula linha-celula">{baixa.motivo}</span>}
+              </span>
+              {podeEstornarBaixa(perfil) && !estornandoBaixa && (
+                <Botao tamanho="pequeno" onClick={() => setEstornandoBaixa(true)}>
+                  Estornar baixa
+                </Botao>
+              )}
+            </div>
+          )}
+          {baixa && estornandoBaixa && (
+            <EstornoDaBaixa
+              baixaId={baixa.id}
+              pagamento={
+                recebimentoDaBaixa && {
+                  data: recebimentoDaBaixa.data,
+                  valor: valorDoRecebimento(recebimentoDaBaixa),
+                }
+              }
+              aoCancelar={() => setEstornandoBaixa(false)}
+              aoEstornar={aoFechar}
+            />
+          )}
           <Tabela
             colunas={colunasDasNotas}
             linhas={[...financeiro.notas]}
