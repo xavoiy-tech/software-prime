@@ -8,7 +8,7 @@
  */
 
 import type { Calendario, DataISO } from './diasUteis'
-import type { Valor } from './dinheiro'
+import { aplicarPercentual, type Valor } from './dinheiro'
 import {
   documentoDoJob,
   fraseDaBaseDoVencimento,
@@ -21,10 +21,14 @@ import {
 } from './faturamento'
 import {
   calcularValoresDoJob,
+  impostoDoJob,
+  type JobFinanceiro,
+  type MotivoSemImposto,
   notasEmVigorDoJob,
   parcelasDoJob,
   regraDoVencimento,
   semEmissaoDeNota,
+  somaEmReais,
 } from './financeiro'
 import {
   descricaoNota,
@@ -158,7 +162,11 @@ export function descricaoSugeridaDaNota({
 // ---------------------------------------------------------------------------
 // Valores, vencimento e conferência
 
-/** R3. Bruto, impostos e líquido da nota: cada job com o imposto efetivo dele, somados (tudo em reais, T-140). */
+/**
+ * R3. Bruto, impostos e líquido da nota: cada job com o imposto efetivo dele, somados (tudo em reais, T-140).
+ * Do tempo em que cada job podia ter um percentual próprio (T-88). Com o imposto fixo (T-168), a nota usa
+ * `totaisDaNota`; a parte 2 da T-168 troca a janela de emissão e esta função sai.
+ */
 export function valoresDaEmissao(entradas: readonly { valor: Valor; impostoPct: number }[]): {
   bruto: Valor
   imposto: Valor
@@ -175,6 +183,49 @@ export function valoresDaEmissao(entradas: readonly { valor: Valor; impostoPct: 
     bruto: { centavos: bruto, moeda: 'BRL' },
     imposto: { centavos: imposto, moeda: 'BRL' },
     liquido: { centavos: bruto - imposto, moeda: 'BRL' },
+  }
+}
+
+/** Totais da nota com o imposto fixo: o que o texto da nota (T-155, passo 5) mostra. */
+export interface TotaisDaNota {
+  /** "Valor total bruto": a soma do valor de cada job na nota (ou da parcela, na nota por parcela). */
+  bruto: Valor
+  /** "Impostos (18%)": o percentual sobre o bruto da nota inteira. */
+  imposto: Valor
+  /** "Valor líquido a pagar": bruto − imposto (bruto = líquido + imposto, sempre). */
+  liquido: Valor
+  /** Percentual usado (escala 2: 18% = 1800); zero quando a nota não tem imposto. */
+  impostoPct: number
+  /** Por que não tem imposto (invoice de empresa de fora); nulo = tem. */
+  semImposto: MotivoSemImposto | null
+}
+
+/**
+ * T-168. Totais da nota (nota única, por parcela ou do mês com vários jobs): o percentual de `impostoDoJob` (o padrão de
+ * Configurações; invoice sem imposto) aplicado UMA VEZ sobre o bruto da nota inteira, em centavos inteiros, meio
+ * centavo para cima. Não soma o imposto arredondado de cada job: dois jobs de R$ 102,25 dão R$ 36,81 (18% de
+ * R$ 204,50), não R$ 18,41 + R$ 18,41 = R$ 36,82. O cálculo job a job (`calcularValoresDoJob`) continua onde não há
+ * nota agrupada: Financeiro do job e margem do Resumo.
+ * Provisório P-168-10 (pergunta à Fernanda): o imposto da nota do mês sai do total da nota, como a prefeitura calcula.
+ * Todos os jobs de uma nota têm o mesmo documento (a lista já separa); job pago sem nota nunca chega à emissão
+ * (P-168-07), por isso a baixa não entra aqui.
+ */
+export function totaisDaNota(e: {
+  /** O valor de cada job na nota (`dadosDaEmissao().valores`), em reais. */
+  valores: readonly Valor[]
+  /** Imposto padrão de Configurações (escala 2). */
+  padraoPct: number
+  documentoFiscal: JobFinanceiro['documentoFiscal']
+}): TotaisDaNota {
+  const { pct, semImposto } = impostoDoJob({ padraoPct: e.padraoPct, documentoFiscal: e.documentoFiscal })
+  const bruto = somaEmReais(e.valores)
+  const imposto = aplicarPercentual(bruto, pct)
+  return {
+    bruto: { centavos: bruto, moeda: 'BRL' },
+    imposto: { centavos: imposto, moeda: 'BRL' },
+    liquido: { centavos: bruto - imposto, moeda: 'BRL' },
+    impostoPct: pct,
+    semImposto,
   }
 }
 
