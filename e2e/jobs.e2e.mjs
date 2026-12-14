@@ -2,6 +2,20 @@
 // Usa os logins de teste rls.* da homologação. Só abre e fecha: nada é salvo.
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
+import { sessaoDe } from './sessoes.mjs'
+
+// T-172: a tela vinha vazia por erro na leitura e o teste pulava como se não houvesse jobs. Quem decide é o banco.
+async function haJobEmAndamento(page, usuario) {
+  const sessao = await sessaoDe(usuario.replace(/^rls\./, ''))
+  const resposta = await page.request.get(
+    `${process.env.VITE_SUPABASE_URL}/rest/v1/jobs?select=standby_periodos(fim)` +
+      '&aprovacao_desfeita_em=is.null&liberado_em=is.null&cancelado_em=is.null',
+    { headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY, Authorization: `Bearer ${sessao.access_token}` } },
+  )
+  expect(resposta.status()).toBe(200)
+  // Job em stand by não aparece em "Em andamento".
+  return (await resposta.json()).some((j) => !j.standby_periodos.some((p) => p.fim === null))
+}
 
 async function abrirPrimeiroJob(page, usuario) {
   await entrar(page, usuario)
@@ -10,9 +24,13 @@ async function abrirPrimeiroJob(page, usuario) {
   await expect(page.getByRole('heading', { name: 'Jobs', exact: true })).toBeVisible()
   const linha = page.locator('table tbody tr').first()
   const vazio = page.locator('p.vazio')
-  await expect(linha.or(vazio)).toBeVisible()
-  // Lista vazia: a homologação ainda não tem jobs de teste (`npm run dados-teste`).
-  test.skip(await vazio.isVisible(), 'Sem jobs de teste na homologação.')
+  if (await haJobEmAndamento(page, usuario)) {
+    await expect(linha, 'há job em aberto no banco, mas a tela Jobs não o mostra').toBeVisible()
+  } else {
+    await expect(linha.or(vazio)).toBeVisible()
+    // Sem job em andamento: a homologação ainda não tem jobs de teste (`npm run dados-teste`).
+    test.skip(await vazio.isVisible(), 'Sem jobs de teste na homologação.')
+  }
   await linha.click()
   const janela = page.locator('dialog[open]')
   await expect(janela).toBeVisible()
