@@ -4,6 +4,7 @@ import {
   BASE_VENCIMENTO_PADRAO,
   baseDoVencimento,
   type CondicaoDasParcelas,
+  contaSempreDaEntrega,
   dataBaseDoVencimento,
   distribuirPagamentos,
   dividirEmParcelas,
@@ -23,6 +24,7 @@ import {
   podeAjustarCobranca,
   podeTerParcelas,
   type RegraDoVencimento,
+  regraDaCobranca,
   resumoDasParcelas,
   situacaoDaCobranca,
   textoDasParcelas,
@@ -71,6 +73,28 @@ describe('baseDoVencimento (P-01, P-02)', () => {
   })
   it('job sem ajuste segue o cliente', () => {
     expect(baseDoVencimento(null, 'nota')).toBe('nota')
+  })
+})
+
+describe('regraDaCobranca (T-171)', () => {
+  const foraOMes = { modo: 'nota', foraOMes: true } as const
+  const trintaDias = { modo: 'nota', foraOMes: false } as const
+  it('"30 dias fora o mês" conta da entrega, mesmo marcado "nota"', () => {
+    expect(contaSempreDaEntrega(foraOMes)).toBe(true)
+    expect(regraDaCobranca(foraOMes, 'nota')).toEqual({ modo: 'nota', foraOMes: true, base: 'entrega' })
+    expect(regraDaCobranca(foraOMes, 'entrega')).toEqual({ modo: 'nota', foraOMes: true, base: 'entrega' })
+  })
+  it('sem "fora o mês", vale a base marcada', () => {
+    expect(contaSempreDaEntrega(trintaDias)).toBe(false)
+    expect(regraDaCobranca(trintaDias, 'nota').base).toBe('nota')
+    expect(regraDaCobranca(trintaDias, 'entrega').base).toBe('entrega')
+  })
+  it('faturamento mensal segue a base marcada (pergunta 1 da T-171); em "fora o mês", a entrega', () => {
+    expect(regraDaCobranca({ modo: 'mensal', foraOMes: false }, 'nota').base).toBe('nota')
+    expect(regraDaCobranca({ modo: 'mensal', foraOMes: true }, 'nota').base).toBe('entrega')
+  })
+  it('não leva para a regra o que veio a mais na condição', () => {
+    expect(regraDaCobranca(condicao({ parcelasDias: [30, 60] }) as never, 'nota')).not.toHaveProperty('dias')
   })
 })
 

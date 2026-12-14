@@ -394,6 +394,18 @@ describe('parcelas no núcleo (T-83 B3)', () => {
     expect(situacao(j)).toBe('A receber')
     expect(situacao(j, '2026-12-22')).toBe('Vencido')
   })
+  it('"30 dias fora o mês" marcado "nota", sem nota: as parcelas contam da entrega (T-171)', () => {
+    const condicao = { modo: 'nota' as const, dias: 30, foraOMes: true, parcelasDias: [30, 60] }
+    const j = emParcelas([], { condicao, liberadoEm: '2026-11-10', baseVencimento: 'nota' })
+    expect(parcelasComVencimento(j, cal).map((p) => p.vencimento)).toEqual(['2026-12-30', '2027-01-29'])
+    expect(vencimentoDoJob(j, cal)).toBe('2026-12-30')
+    // Nota já emitida: vale o vencimento gravado nela.
+    const comNotas = emParcelas(
+      [nota('n1', 1, { vencimento: '2027-01-11' }), nota('n2', 2, { vencimento: '2027-02-10' })],
+      { condicao, liberadoEm: '2026-11-10', baseVencimento: 'nota' },
+    )
+    expect(parcelasComVencimento(comNotas, cal).map((p) => p.vencimento)).toEqual(['2027-01-11', '2027-02-10'])
+  })
   it('vencimento do job = o da próxima parcela em aberto; tudo pago, o da última', () => {
     expect(vencimentoDoJob(emParcelas(unica), cal)).toBe('2026-12-07')
     expect(vencimentoDoJob(emParcelas(unica, { pagamentos: [brl(150000)] }), cal)).toBe('2027-01-04')

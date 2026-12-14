@@ -67,11 +67,29 @@ export interface RegraDoVencimento {
 }
 
 /**
+ * "30 dias fora o mês" conta sempre do fim do mês da **entrega**, qualquer que seja a base marcada no job ou no
+ * cliente (decisão de 11/12/2026, `docs/07`; T-171). `modo` entra na assinatura porque o faturamento mensal com base
+ * "nota" ainda espera resposta (T-171, pergunta 1): até lá ele segue a base marcada.
+ */
+export function contaSempreDaEntrega(condicao: Pick<RegraDoVencimento, 'modo' | 'foraOMes'>): boolean {
+  return condicao.foraOMes
+}
+
+/** Regra de vencimento que vale: a condição de pagamento com a base que se aplica a ela. */
+export function regraDaCobranca(
+  condicao: Pick<RegraDoVencimento, 'modo' | 'foraOMes'>,
+  base: BaseVencimento,
+): RegraDoVencimento {
+  const { modo, foraOMes } = condicao
+  return { modo, foraOMes, base: contaSempreDaEntrega(condicao) ? 'entrega' : base }
+}
+
+/**
  * Vencimento de uma parcela: data-base + dias corridos, passando ao próximo dia útil (`vencimentoCliente`).
- * Provisório P-03: "fora o mês" = fim do mês da data-base + dias. Cliente mensal: com base "entrega", fim do mês
- * da entrega + dias; com base "nota", emissão + dias. Em "fora o mês" e no mensal, **0 dias vale 30** (mesma regra
- * de `vencimentoCliente` e de `previsaoRecebimento`, T-49 pergunta 7: "0 ou vazio vale 30"); fora deles, 0 dias
- * vence na própria data-base. Sem data-base → `null`.
+ * "Fora o mês" = fim do mês da entrega + dias (`regraDaCobranca`). Provisório P-03, cliente mensal: com base
+ * "entrega", fim do mês da entrega + dias; com base "nota", emissão + dias. Em "fora o mês" e no mensal,
+ * **0 dias vale 30** (mesma regra de `vencimentoCliente` e de `previsaoRecebimento`, T-49 pergunta 7: "0 ou vazio
+ * vale 30"); fora deles, 0 dias vence na própria data-base. Sem data-base → `null`.
  */
 export function vencimentoDaParcela(
   dataBase: DataISO | null,

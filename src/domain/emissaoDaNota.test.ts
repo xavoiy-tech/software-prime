@@ -168,6 +168,21 @@ describe("dados da emissão: valor e vencimento sugerido (R5, R5', P-09 a P-11)"
     expect(d.vencimentoSugerido).toBe('2027-01-11') // 10/12 + 30 = 09/01/2027 (sábado) → segunda 11/01
     expect(d.baseDoVencimento).toBe('Conta da nota')
   })
+  it('"30 dias fora o mês" com cliente "conta da nota": nota única e por parcela contam da entrega (T-171)', () => {
+    const condicao = { modo: 'nota' as const, dias: 30, foraOMes: true }
+    const parcelas = [
+      { numero: 1, dias: 30, valor: 100000 },
+      { numero: 2, dias: 60, valor: 200000 },
+    ]
+    const j = naLista(em306090('a', { condicao, parcelas, liberadoEm: '2026-11-10', baseVencimento: 'nota' }))
+    const unica = dadosDaEmissao({ jobs: j, modo: 'unica', parcelaNumero: null, emissao: '2026-12-10', cal })
+    expect(unica.parcelasDaNotaUnica?.map((p) => p.vencimento)).toEqual(['2026-12-30', '2027-01-29'])
+    expect(unica.vencimentoSugerido).toBe('2027-01-29')
+    expect(unica.baseDoVencimento).toBe('Conta da entrega')
+    const porParcela = dadosDaEmissao({ jobs: j, modo: 'parcela', parcelaNumero: 2, emissao: '2026-12-10', cal })
+    expect(porParcela.vencimentoSugerido).toBe('2027-01-29')
+    expect(porParcela.baseDoVencimento).toBe('Conta da entrega')
+  })
   it('"30/60/90" de R$ 3.000,00, nota única: três parcelas de R$ 1.000,00 com o vencimento de cada, o da última gravado', () => {
     const j = naLista(em306090('a'))
     const d = dadosDaEmissao({ jobs: j, modo: 'unica', parcelaNumero: null, emissao: '2026-11-06', cal })
