@@ -399,8 +399,10 @@ begin
                  and acao = 'update' and 'destino_id' = any (campos_alterados) and antes ->> 'destino_id' = v_d1::text) then
     raise exception 'FALHOU: a auditoria deveria guardar o destino antigo da etapa desfeita';
   end if;
-  -- no job ATIVO a ligação nunca vira nula
-  perform public._t_erra(format('delete from public.orcamento_item_arquivos where id = %L', v_a3), 'Informe o arquivo');
+  -- no job ATIVO a ligação da etapa viva nunca vira nula (T-162 B1: o arquivo só sai se a parte dividida por arquivo
+  -- ficar com outro; aqui a3 é o único da parte)
+  perform public._t_erra(format('delete from public.orcamento_item_arquivos where id = %L', v_a3),
+    'único de uma parte dividida por arquivo');
   perform public._t_erra(format('delete from public.orcamento_item_destinos where id = %L', v_d3), 'destino de uma etapa');
   -- opção removida do orçamento: o job desfeito fica sem opção; o job ativo recusa
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values (v_orc3, 'T60-C-' || v_orc3, v_cli, 'BRL');
