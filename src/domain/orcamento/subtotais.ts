@@ -37,6 +37,7 @@ import {
   temExtraDeCartorio,
   temPar,
   vaiParaCotacao,
+  valorDaEquipe,
 } from './item'
 import {
   arquivosEfetivos,
@@ -201,8 +202,14 @@ function linhasDeApostilamento(
   return [{ tipo: 'apostilamento', destino: null, centavos: valorDeCartorio(quantidade, cartorio, pct) + taxa }]
 }
 
-/** Valor ao cliente da cotação do destino `k` (R5, R14 a R17); nulo = sem valor. */
+/** Valor ao cliente da cotação do destino `k` (R5, R14 a R17) ou o valor da equipe (T-167); nulo = sem valor. */
 function valorDaCotacao(item: ItemOrcamento, k: number, c: ComplementoDeValor, p: ParametrosDeValor): Centavos | null {
+  // Valor digitado para a equipe: é o do serviço, sem acréscimo.
+  const equipe = valorDaEquipe(item, k, p.catalogo)
+  if (equipe !== null) {
+    exigirNaoNegativo(equipe, 'valor ao cliente')
+    return equipe
+  }
   const cot = c.cotacoes[k] ?? null
   const destino = destinoDoAlvo(item, k)
   const fornecedor =

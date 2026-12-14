@@ -155,6 +155,33 @@ describe('cotação externa (R8)', () => {
   })
 })
 
+describe('par sem português caso a caso (T-167)', () => {
+  const vai = (de: string, para: string, catalogo = cat) => vaiParaCotacao(item('simples', de, [para]), 0, catalogo)
+
+  it('inglês ↔ francês e espanhol ↔ francês vão para avaliação, sem preço automático', () => {
+    for (const [de, para] of [
+      ['en', 'fr'],
+      ['fr', 'en'],
+      ['es', 'fr'],
+      ['fr', 'es'],
+    ])
+      expect(vai(de, para)).toBe(true)
+  })
+
+  it('inglês ↔ espanhol é direto; com português e revisão de francês, como antes', () => {
+    expect(vai('en', 'es')).toBe(false)
+    expect(vai('es', 'en')).toBe(false)
+    expect(vai('fr', 'pt')).toBe(false)
+    expect(vai('pt', 'fr')).toBe(false)
+    expect(vaiParaCotacao(item('revisao', 'fr'), 0, cat)).toBe(false)
+  })
+
+  it('a marca vem do catálogo (sem lista fixa)', () => {
+    expect(vai('en', 'fr', catalogoDeTeste({ fr: { casoACasoSemPt: false } }))).toBe(false)
+    expect(vai('en', 'es', catalogoDeTeste({ es: { casoACasoSemPt: true } }))).toBe(true)
+  })
+})
+
 describe('alvos (R9)', () => {
   it('sem par tem um alvo só', () => {
     expect(alvosDoItem(item('revisao', 'en', ['en', 'es']))).toEqual([{ indice: 0, idioma: null }])

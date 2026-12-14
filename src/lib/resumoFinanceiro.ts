@@ -252,7 +252,7 @@ export function useResumoDoAno(ano: number, habilitado = true) {
         status: statusDoOrcamento(validar, {
           catalogo: idiomas.data,
           padroesCartorio: parametros.data.padroesCartorio,
-          valores: valoresParaStatus(validar, valores),
+          valores: valoresParaStatus(validar, valores, idiomas.data),
         }),
         criadoEm,
         recebidoEm: o.recebidoEm,

@@ -5,6 +5,7 @@ import { simboloMoeda } from '@/domain/dinheiro'
 import { formatarDinheiro, formatarValor, lerCampoValor } from '@/domain/formato'
 import {
   ATALHOS_DE_ACRESCIMO,
+  aceitaValorDaEquipe,
   definirValorAoCliente,
   escolherFornecedor,
   marcarEstimada,
@@ -87,7 +88,10 @@ function ValorAoCliente({
   )
 }
 
-/** Cotação externa de um destino (V8–V11) ou, em Interpretação, a lista de intérpretes (V12). */
+/**
+ * Cotação externa de um destino (V8–V11) ou, em Interpretação, a lista de intérpretes (V12). No destino que a equipe
+ * também faz e ainda sem fornecedor (T-167), "Valor ao cliente" é o valor final, sem acréscimo nem atalhos.
+ */
 export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: LinhaDaTela }) {
   const { estado, alterar, calculo, cadastros, somenteLeitura, registrarCampo } = useFormularioOrcamento()
   const { externos } = useFornecedoresDoOrcamento()
@@ -108,11 +112,12 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
   const digitado = fornecedorDigitado(c?.fornecedorNome ?? '', externos, equipe)
   const aviso = avisoDoNome(digitado)
   const campoDaFalta = registrarCampo({ nome: 'cotacao', item: n, alvo: k })
+  const daEquipe = aceitaValorDaEquipe(it, k, cadastros.catalogo)
 
   return (
     <div className="orc-valor-linha orc-cotacao">
       <b className="orc-valor-rotulo">
-        {linha.rotulo} <span className="orc-etiqueta">cotação externa</span>
+        {linha.rotulo} <span className="orc-etiqueta">{daEquipe ? 'equipe ou fornecedor' : 'cotação externa'}</span>
       </b>
       {interpretacao && <Interpretes n={n} k={k} />}
       <div className="orc-linha orc-cotacao-campos">
@@ -138,7 +143,7 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
               aoMudar={(centavos, valido) => {
                 if (valido) alterar((e, ctx) => mudarValorDoFornecedor(e, n, k, centavos, ctx))
               }}
-              {...campoDaFalta}
+              {...(daEquipe ? {} : campoDaFalta)}
             />
             <div className="orc-cotacao-prazo">
               <CampoNumero
@@ -154,23 +159,32 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
           </div>
         )}
         <div className="orc-cotacao-grupo">
-          <CampoPorcentagem
-            rotulo="Acréscimo"
-            pct={c?.acrescimoPct ?? texto.acrescimoEfetivo}
-            aoMudar={(pct) => alterar((e, ctx) => mudarAcrescimo(e, n, k, pct, ctx))}
-          />
+          {!daEquipe && (
+            <CampoPorcentagem
+              rotulo="Acréscimo"
+              pct={c?.acrescimoPct ?? texto.acrescimoEfetivo}
+              aoMudar={(pct) => alterar((e, ctx) => mudarAcrescimo(e, n, k, pct, ctx))}
+            />
+          )}
           <ValorAoCliente
             rotulo={`Valor ao cliente (${simboloMoeda(moeda)})`}
             centavos={texto.valorAoCliente}
             aoAplicar={(centavos) => alterar((e, ctx) => definirValorAoCliente(e, n, k, centavos, ctx))}
+            {...(daEquipe ? campoDaFalta : {})}
           />
         </div>
       </div>
+      {daEquipe && !somenteLeitura && (
+        <p className="nota">
+          Para a equipe fazer, digite o valor final. Para cotar fora, escolha o fornecedor.
+          {it.legenda && ' O valor final não inclui a legendagem: informe o valor dela na linha própria.'}
+        </p>
+      )}
       {aviso && !interpretacao && <p className="nota">{aviso}</p>}
       {texto.totalDosInterpretes && <p className="nota">{texto.totalDosInterpretes}</p>}
       {texto.avisoDoPrazo && <p className="aviso-texto">{texto.avisoDoPrazo}</p>}
       <div className="orc-cotacao-atalhos">
-        {!somenteLeitura && (
+        {!somenteLeitura && !daEquipe && (
           <span className="orc-botoes">
             {ATALHOS_DE_ACRESCIMO.map((pct) => (
               <Botao

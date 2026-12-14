@@ -242,7 +242,7 @@ describe('valores', () => {
 
   it('para o status, opção sem valor puxa o total para zero', () => {
     const o = orcamento(dois, { comOpcoes: true })
-    const v = valoresParaStatus(o, valoresDaLista(dois, true, false, null, [10000, null]))
+    const v = valoresParaStatus(o, valoresDaLista(dois, true, false, null, [10000, null]), ctx.catalogo)
     expect(v.total).toBe(0)
     expect(v.subtotalDoItem(0)).toBe(10000)
     expect(v.subtotalDoItem(1)).toBe(0)

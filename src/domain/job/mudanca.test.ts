@@ -360,8 +360,14 @@ describe('conferirMudanca (Guardar mudança e "Cliente aprovou")', () => {
       ok: false,
       mensagem: MSG_FALTA_COTACAO,
     })
+    const comEs = pedido([{ ...s1, destinos: [...s1.destinos, dest('s1-es', 'es')] }])
+    expect(conferirMudanca({ pedidoAtual: base, proposta: comEs, catalogo })).toMatchObject({ ok: true })
+    // Inglês → francês é caso a caso (T-167): também pede o valor.
     const comFr = pedido([{ ...s1, destinos: [...s1.destinos, dest('s1-fr', 'fr')] }])
-    expect(conferirMudanca({ pedidoAtual: base, proposta: comFr, catalogo })).toMatchObject({ ok: true })
+    expect(conferirMudanca({ pedidoAtual: base, proposta: comFr, catalogo })).toEqual({
+      ok: false,
+      mensagem: MSG_FALTA_COTACAO,
+    })
   })
 
   it('nada mudou ou proposta que tira: recusa com a frase', () => {

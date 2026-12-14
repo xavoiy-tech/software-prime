@@ -37,7 +37,7 @@ import {
 import { formatarDinheiro } from '../formato'
 import { palavrasDoBlocoPorArquivo, somaDasPalavrasPorArquivo } from '../orcamento/arquivosDoItem'
 import { type ArquivoGravavel, type ItemGravavel, itemDoDominio, type OrcamentoGravavel } from '../orcamento/gravacao'
-import { alvosDoItem, type CatalogoIdiomas, opcoesAtivas, vaiParaCotacao } from '../orcamento/item'
+import { alvosDoItem, type CatalogoIdiomas, opcoesAtivas, precisaDeFornecedor } from '../orcamento/item'
 import type { TotalDoOrcamento } from '../orcamento/opcoes'
 import { aguardaFornecedor } from '../orcamento/status'
 import type { Parcela } from '../parcelas'
@@ -249,7 +249,7 @@ export function faltaCotacaoNaMudanca({
     return alvosDoItem(dominio).some(
       ({ indice }) =>
         !antigos.has(it.destinos[indice]?.id ?? '') &&
-        vaiParaCotacao(dominio, indice, catalogo) &&
+        precisaDeFornecedor(dominio, indice, catalogo) &&
         (dominio.destinos[indice]?.cotacao?.fornecedorValor ?? null) === null,
     )
   })
