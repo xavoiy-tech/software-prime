@@ -637,6 +637,7 @@ Nomes, colunas e tipos **da spec da T-14** (linha única com `id boolean primary
 | `cnpj` | `text` | nulo | T-14 | só dígitos |
 | `razao_social` | `text` | nulo | T-14 | |
 | `chave_pix`, `tipo_chave_pix`, `titular_pix` | `text` | nulo | T-14 | Pix da empresa (e-mail do orçamento PF/à vista) |
+| `banco`, `agencia`, `conta` | `text` | nulo | T-155 | conta da própria empresa, como digitada; sai no texto da nota. Nunca dado bancário de pessoa |
 | `preco_apostila` | `numeric(14,2)` | nulo | T-14 | valor do cartório (`config/precos.apostila`) |
 | `preco_reconhecimento_firma` | `numeric(14,2)` | nulo | T-14 | `config/precos.recFirma` |
 | `moeda_precos` | `text` | `not null default 'BRL'` | T-14 | moeda dos dois preços acima; `text` na T-14 (a conversão para o enum `moeda`, se o gerente quiser, é uma migração futura de uma linha) |

@@ -77,7 +77,10 @@ export function JanelaEmissao({ jobs, aoFechar }: Props) {
           leitura={leitura.data}
           cliente={clientes.data.find((c) => c.id === jobs[0].clienteId) ?? null}
           impostoPadrao={configuracao.data.impostoPct}
-          pix={{
+          pagamento={{
+            banco: configuracao.data.banco,
+            agencia: configuracao.data.agencia,
+            conta: configuracao.data.conta,
             chave: configuracao.data.chavePix,
             tipo: configuracao.data.tipoChavePix,
             titular: configuracao.data.titularPix,
@@ -105,14 +108,23 @@ interface FormularioProps {
   cliente: Cliente | null
   /** Imposto padrão de Configurações (escala 2): o de toda nota, salvo invoice (T-168). */
   impostoPadrao: number
-  /** Chave Pix da empresa (Configurações); nunca de pessoa da equipe. */
-  pix: PagamentoDaNota
+  /** Banco e chave Pix da empresa (Configurações); nunca de pessoa da equipe. */
+  pagamento: PagamentoDaNota
   catalogo: NonNullable<ReturnType<typeof useCatalogoDeIdiomas>['data']>
   calendario: NonNullable<ReturnType<typeof useCalendario>['calendario']>
   aoFechar: () => void
 }
 
-function Formulario({ jobs, leitura, cliente, impostoPadrao, pix, catalogo, calendario, aoFechar }: FormularioProps) {
+function Formulario({
+  jobs,
+  leitura,
+  cliente,
+  impostoPadrao,
+  pagamento,
+  catalogo,
+  calendario,
+  aoFechar,
+}: FormularioProps) {
   const { pessoa } = useAuth()
   const perfil = pessoa?.perfil ?? null
   const { avisar } = useAviso()
@@ -147,8 +159,19 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, pix, catalogo, cale
     [jobs, modo, parcelaNumero, emissaoValida, calendario],
   )
   const vencimento = vencimentoDigitado ?? dados.vencimentoSugerido ?? ''
-  /** O vencimento da parcela no texto é o da janela (digitado ou sugerido). */
+  /** O vencimento no texto é o da janela (digitado ou sugerido). */
   const vencimentoNaJanela = /^\d{4}-\d{2}-\d{2}$/.test(vencimento) ? (vencimento as DataISO) : null
+
+  // T-168: o imposto padrão sobre o total da nota, uma vez; invoice sem imposto. A tela e o texto mostram os mesmos.
+  const valores = useMemo(
+    () =>
+      totaisDaNota({
+        valores: dados.valores.map((v) => v.valor),
+        padraoPct: impostoPadrao,
+        documentoFiscal: jobs[0].documentoFiscal,
+      }),
+    [dados.valores, impostoPadrao, jobs],
+  )
 
   const sugerida = useMemo(
     () =>
@@ -156,48 +179,39 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, pix, catalogo, cale
         itens: jobs.flatMap((j) => leitura.get(j.id)?.itens ?? []),
         catalogo,
         jobs: jobs.map((j) => ({ rotulo: j.rotulo, pedidoCompra: j.pedidoCompra })),
-        parcelas: dados.parcelasDaNotaUnica
-          ? {
-              parcelas: dados.parcelasDaNotaUnica.map((p) => p.parcela),
-              vencimentos: dados.parcelasDaNotaUnica.map((p) => p.vencimento),
-            }
-          : null,
         orcamentos: jobs.map((j) => {
           const l = leitura.get(j.id)
           const cadastrado = cliente?.solicitantes.find((s) => s.id === l?.solicitanteId)?.nome
           return { numero: l?.orcamentoNumero ?? '', solicitante: l?.solicitanteNome ?? cadastrado ?? null }
         }),
-        valor: {
-          total: dados.total.centavos,
+        vencimento: {
+          vencimento: vencimentoNaJanela,
+          parcelas: dados.parcelasDaNotaUnica
+            ? {
+                parcelas: dados.parcelasDaNotaUnica.map((p) => p.parcela),
+                vencimentos: dados.parcelasDaNotaUnica.map((p) => p.vencimento),
+              }
+            : null,
           parcelaVigente:
-            so && dados.parcelaNumero !== null
-              ? { numero: dados.parcelaNumero, de: so.parcelas.length, vencimento: vencimentoNaJanela }
-              : null,
+            so && dados.parcelaNumero !== null ? { numero: dados.parcelaNumero, de: so.parcelas.length } : null,
         },
-        pagamento: pix,
-        fiscal: { tipoCliente: cliente?.tipo ?? null, documentoDoCliente: cliente?.documento ?? null },
+        pagamento,
+        totais: valores,
       }),
     [
       jobs,
       leitura,
       catalogo,
       dados.parcelasDaNotaUnica,
-      dados.total,
       dados.parcelaNumero,
       so,
       cliente,
-      pix,
+      pagamento,
       vencimentoNaJanela,
+      valores,
     ],
   )
   const descricao = descricaoDigitada ?? sugerida
-
-  // T-168: o imposto padrão sobre o total da nota, uma vez; invoice sem imposto.
-  const valores = totaisDaNota({
-    valores: dados.valores.map((v) => v.valor),
-    padraoPct: impostoPadrao,
-    documentoFiscal: jobs[0].documentoFiscal,
-  })
 
   const comPendencia = jobs.filter((j) => j.pendencia !== null)
   const informacoes = jobs.flatMap((j) => {
@@ -468,11 +482,14 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, pix, catalogo, cale
       <section className="ficha-campos">
         <CampoAreaTexto
           rotulo="Descrição do serviço (sugestão)"
-          rows={7}
+          rows={10}
           value={descricao}
           onChange={(e) => setDescricaoDigitada(e.target.value)}
         />
-        {!pix.chave?.trim() && <p className="aviso-texto">Chave Pix não cadastrada em Configurações.</p>}
+        {![pagamento.banco, pagamento.agencia, pagamento.conta].every((v) => v?.trim()) && (
+          <p className="aviso-texto">Banco, agência ou conta não cadastrados em Configurações.</p>
+        )}
+        {!pagamento.chave?.trim() && <p className="aviso-texto">Chave Pix não cadastrada em Configurações.</p>}
         <div className="ficha-acoes">
           <Botao tamanho="pequeno" onClick={() => void copiarDescricao()}>
             Copiar

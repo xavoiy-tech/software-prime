@@ -44,20 +44,8 @@ import {
   temPar,
   usaSoOrigem,
 } from './orcamento/item'
-import {
-  dataBaseDoVencimento,
-  type ModoDeEmissao,
-  type Parcela,
-  textoDasParcelas,
-  vencimentosDaNotaUnica,
-} from './parcelas'
-import {
-  type FiscalDaNota,
-  montarTextoDaNota,
-  type OrcamentoDaNota,
-  type PagamentoDaNota,
-  type ValorDaNota,
-} from './textoDaNota'
+import { dataBaseDoVencimento, type ModoDeEmissao, type Parcela, vencimentosDaNotaUnica } from './parcelas'
+import { montarTextoDaNota, type OrcamentoDaNota, type PagamentoDaNota, type VencimentoDaNota } from './textoDaNota'
 
 export const MSG_ESCOLHA_A_PARCELA = 'Escolha a parcela'
 
@@ -115,47 +103,45 @@ export interface EntradaDaDescricao {
   >[]
   catalogo: CatalogoIdiomas
   jobs: readonly JobDescricaoNota[]
-  /** Nota única de job em parcelas: as parcelas e seus vencimentos entram no fim do texto (Provisório P-15). */
-  parcelas?: { parcelas: readonly Parcela[]; vencimentos: readonly (DataISO | null)[] } | null
-  /**
-   * T-155: com `valor`, o texto ganha as linhas de orçamento, valor e parcela, pagamento e dados fiscais (e as
-   * parcelas da nota única passam para a linha do valor). Sem `valor`, sai só a frase do serviço de sempre.
-   */
-  orcamentos?: readonly OrcamentoDaNota[]
-  valor?: ValorDaNota
-  pagamento?: PagamentoDaNota | null
-  fiscal?: FiscalDaNota | null
+  orcamentos: readonly OrcamentoDaNota[]
+  /** O vencimento da janela e, se for o caso, as parcelas da nota única (P-15) ou a parcela desta nota. */
+  vencimento: VencimentoDaNota
+  /** Banco e Pix da empresa (Configurações). */
+  pagamento: PagamentoDaNota
+  /** Os mesmos totais que a janela mostra (`totaisDaNota`). */
+  totais: TotaisDaNota
 }
 
 /**
- * R3. Descrição sugerida (`descricaoNota`) e, na nota única com parcelas, "Parcelas: 1ª R$ …, vence …" (P-15).
- * T-155: com os campos novos, vem em linhas depois da frase do serviço (orçamento, valor e parcela, Pix, documento).
+ * R3. Descrição sugerida: a frase do serviço (`descricaoNota`, com idioma, job e pedido de compra) e, em linhas, o que
+ * a Fernanda pediu (T-155, resposta 11): orçamento e solicitante, vencimento, banco e Pix, líquido, bruto e impostos.
  */
 export function descricaoSugeridaDaNota({
   itens,
   catalogo,
   jobs,
-  parcelas,
   orcamentos,
-  valor,
+  vencimento,
   pagamento,
-  fiscal,
+  totais,
 }: EntradaDaDescricao): string {
-  const base = descricaoNota(
+  const servico = descricaoNota(
     itens.map((i) => itemDaDescricaoDaNota(i, catalogo)),
     jobs,
   )
-  if (valor) {
-    const resto = montarTextoDaNota({
-      orcamentos: orcamentos ?? [],
-      // Nota do mês (vários jobs): o total é de todos e as parcelas seriam só do primeiro; não se listam.
-      valor: { ...valor, parcelas: jobs.length > 1 ? null : (valor.parcelas ?? parcelas ?? null) },
-      pagamento,
-      fiscal,
-    })
-    return `${base}\n${resto}`
-  }
-  return parcelas ? `${base} – ${textoDasParcelas(parcelas.parcelas, parcelas.vencimentos)}` : base
+  const resto = montarTextoDaNota({
+    orcamentos,
+    // Nota do mês (vários jobs): os valores são de todos e as parcelas seriam só do primeiro; não se listam.
+    vencimento: jobs.length > 1 ? { ...vencimento, parcelas: null } : vencimento,
+    pagamento,
+    valores: {
+      liquido: totais.liquido.centavos,
+      bruto: totais.bruto.centavos,
+      imposto: totais.imposto.centavos,
+      impostoPct: totais.impostoPct,
+    },
+  })
+  return `${servico}\n${resto}`
 }
 
 // ---------------------------------------------------------------------------

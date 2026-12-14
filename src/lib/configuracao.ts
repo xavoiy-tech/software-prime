@@ -22,6 +22,10 @@ export interface ConfiguracaoEmpresa {
   chavePix: string | null
   tipoChavePix: TipoChavePix | null
   titularPix: string | null
+  /** Conta da própria empresa, impressa no texto da nota (T-155). */
+  banco: string | null
+  agencia: string | null
+  conta: string | null
   precoApostila: Centavos | null
   precoReconhecimentoFirma: Centavos | null
   moedaPrecos: Moeda
@@ -48,7 +52,7 @@ export function useConfiguracaoEmpresa(habilitada = true) {
       const { data, error } = await supabase
         .from('configuracao_empresa')
         .select(
-          'cnpj, razao_social, chave_pix, tipo_chave_pix, titular_pix, preco_apostila, preco_reconhecimento_firma, moeda_precos, imposto_padrao_pct',
+          'cnpj, razao_social, chave_pix, tipo_chave_pix, titular_pix, banco, agencia, conta, preco_apostila, preco_reconhecimento_firma, moeda_precos, imposto_padrao_pct',
         )
         .single()
       if (error) throw error
@@ -61,6 +65,9 @@ export function useConfiguracaoEmpresa(habilitada = true) {
         chavePix: data.chave_pix,
         tipoChavePix: ehTipoChavePix(data.tipo_chave_pix) ? data.tipo_chave_pix : null,
         titularPix: data.titular_pix,
+        banco: data.banco,
+        agencia: data.agencia,
+        conta: data.conta,
         precoApostila: deNumericBanco(data.preco_apostila, 2),
         precoReconhecimentoFirma: deNumericBanco(data.preco_reconhecimento_firma, 2),
         moedaPrecos: moedaDoBanco(data.moeda_precos),
@@ -144,6 +151,9 @@ export interface GravarConfiguracao {
   chavePix: string
   tipoChavePix: TipoChavePix | null
   titularPix: string
+  banco: string
+  agencia: string
+  conta: string
   precoApostila: Centavos | null
   precoReconhecimentoFirma: Centavos | null
 }
@@ -160,6 +170,9 @@ export function useSalvarConfiguracao() {
           chave_pix: vazioParaNulo(d.chavePix),
           tipo_chave_pix: d.tipoChavePix,
           titular_pix: vazioParaNulo(d.titularPix),
+          banco: vazioParaNulo(d.banco),
+          agencia: vazioParaNulo(d.agencia),
+          conta: vazioParaNulo(d.conta),
           preco_apostila: paraColuna(d.precoApostila),
           preco_reconhecimento_firma: paraColuna(d.precoReconhecimentoFirma),
         })
