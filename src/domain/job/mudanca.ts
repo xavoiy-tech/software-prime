@@ -292,6 +292,11 @@ export interface EstruturaDoArquivo extends FatosDoTrabalho {
   id: string
   /** É o único arquivo de alguma parte de etapa viva dividida por arquivo. */
   unicoDaParte: boolean
+  /**
+   * Alguma parte de etapa viva usa uma entrega parcial deste arquivo (revisão B1, item 1): a parte ficaria com páginas
+   * de um arquivo que não existe mais, e o banco recusa tirar.
+   */
+  temParcialViva: boolean
 }
 
 export interface EstruturaDoDestino extends FatosDoTrabalho {
@@ -328,6 +333,8 @@ export interface ParteParaMudanca {
   comRegistro: boolean
   /** Custo pago em vigor. */
   custoPago: boolean
+  /** O arquivo da entrega parcial da parte (`parcial_id`); nulo ou ausente = a parte não é de uma parcial. */
+  parcialArquivoId?: string | null
 }
 
 export interface EtapaParaMudanca {
@@ -431,8 +438,79 @@ export function estruturaDoJob(e: EntradaDaEstrutura): EstruturaDoJob {
             unicoDaParte: etapasDoBloco.some((x) =>
               x.partes.some((p) => p.arquivoIds.length === 1 && p.arquivoIds[0] === a.id),
             ),
+            temParcialViva: vivas.some((x) => x.partes.some((p) => (p.parcialArquivoId ?? null) === a.id)),
           }),
         ),
+      }
+    }),
+  }
+}
+
+export const MSG_ESTRUTURA_INVALIDA = 'Dados inválidos (estrutura do job).'
+
+function objeto(x: unknown): Record<string, unknown> {
+  if (x === null || typeof x !== 'object' || Array.isArray(x)) throw new Error(MSG_ESTRUTURA_INVALIDA)
+  return x as Record<string, unknown>
+}
+function lista(x: unknown): unknown[] {
+  if (!Array.isArray(x)) throw new Error(MSG_ESTRUTURA_INVALIDA)
+  return x
+}
+function sim(r: Record<string, unknown>, chave: string): boolean {
+  const v = r[chave]
+  if (typeof v !== 'boolean') throw new Error(MSG_ESTRUTURA_INVALIDA)
+  return v
+}
+function texto(r: Record<string, unknown>, chave: string): string {
+  const v = r[chave]
+  if (typeof v !== 'string' || !v) throw new Error(MSG_ESTRUTURA_INVALIDA)
+  return v
+}
+function inteiro(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) throw new Error(MSG_ESTRUTURA_INVALIDA)
+  return v
+}
+function fatosDoBanco(r: Record<string, unknown>): FatosDoTrabalho {
+  return {
+    comecado: sim(r, 'comecado'),
+    concluido: sim(r, 'concluido'),
+    temCustoPago: sim(r, 'tem_custo_pago'),
+    temCustoRegistrado: sim(r, 'tem_custo_registrado'),
+    temTjAtivo: sim(r, 'tem_tj_ativo'),
+  }
+}
+
+/**
+ * Lê o que `estrutura_do_job_para_mudanca` (T-162 B3) devolve, em `snake_case`, para a forma do domínio. Formato
+ * diferente: erro (nunca adivinha um fato que falta, porque um fato a menos liberaria uma retirada).
+ */
+export function estruturaDoBanco(bruto: unknown): EstruturaDoJob {
+  const r = objeto(bruto)
+  return {
+    maiorCadeia: inteiro(r.maior_cadeia),
+    notaEmVigor: sim(r, 'nota_em_vigor'),
+    recebidoEmVigor: sim(r, 'recebido_em_vigor'),
+    itens: lista(r.itens).map((x): EstruturaDoItem => {
+      const i = objeto(x)
+      return {
+        id: texto(i, 'id'),
+        temEtapaViva: sim(i, 'tem_etapa_viva'),
+        cadeia: i.cadeia === null ? null : inteiro(i.cadeia),
+        divididoPorArquivo: sim(i, 'dividido_por_arquivo'),
+        ...fatosDoBanco(i),
+        destinos: lista(i.destinos).map((y): EstruturaDoDestino => {
+          const d = objeto(y)
+          return { id: texto(d, 'id'), temEtapaViva: sim(d, 'tem_etapa_viva'), ...fatosDoBanco(d) }
+        }),
+        arquivos: lista(i.arquivos).map((y): EstruturaDoArquivo => {
+          const a = objeto(y)
+          return {
+            id: texto(a, 'id'),
+            ...fatosDoBanco(a),
+            unicoDaParte: sim(a, 'unico_da_parte'),
+            temParcialViva: sim(a, 'tem_parcial_viva'),
+          }
+        }),
       }
     }),
   }
@@ -696,6 +774,8 @@ export const MSG_RETIRADA = {
   custoRegistrado: 'Este serviço já tem custo registrado: não sai pelo sistema.',
   tj: 'Este serviço já tem TJ preenchido: não sai pelo sistema.',
   unicoDaParte: 'Este arquivo é o único de uma parte da divisão por arquivo: mude a divisão antes de tirá-lo.',
+  /** A mesma frase do banco (`job_parciais_valida`, T-162 B1). */
+  parcial: 'Este arquivo tem entrega parcial numa etapa em andamento: não pode sair do pedido.',
   ultimo: 'Para tirar tudo, cancele o job.',
   comercialComecado: 'Este trabalho já foi começado: peça à coordenação.',
   motivo: 'Informe o motivo: este trabalho já foi começado.',
@@ -833,7 +913,7 @@ export interface ClassificacaoDaRetirada {
 /**
  * Livre (nenhuma parte que o cobre começou), começado (alguma começou, nenhuma concluída) ou bloqueado: parte
  * concluída (provisório, pergunta 4), custo pago, custo registrado do destino ou do intérprete, TJ ativo no serviço,
- * arquivo único de uma parte dividida, ou o último serviço do job. Etapas removidas, desfeitas, de correção ou de
+ * arquivo único de uma parte dividida, arquivo com entrega parcial numa etapa viva, ou o último serviço do job. Etapas removidas, desfeitas, de correção ou de
  * rodada seguinte não contam como trabalho. Vale para vários alvos de uma vez (a pior classe vence).
  */
 export function classificarRetirada({
@@ -851,7 +931,7 @@ export function classificarRetirada({
   const { sai } = r
 
   const porItem = new Map(estrutura.itens.map((i) => [i.id, i]))
-  const fatos: (FatosDoTrabalho & { unicoDaParte?: boolean })[] = []
+  const fatos: (FatosDoTrabalho & { unicoDaParte?: boolean; temParcialViva?: boolean })[] = []
   for (const id of sai.itens) {
     const i = porItem.get(id)
     if (i) fatos.push(i)
@@ -871,6 +951,7 @@ export function classificarRetirada({
   if (fatos.some((f) => f.temCustoRegistrado)) return bloqueio(MSG_RETIRADA.custoRegistrado)
   if (fatos.some((f) => f.temTjAtivo)) return bloqueio(MSG_RETIRADA.tj)
   if (fatos.some((f) => f.unicoDaParte)) return bloqueio(MSG_RETIRADA.unicoDaParte)
+  if (fatos.some((f) => f.temParcialViva)) return bloqueio(MSG_RETIRADA.parcial)
   return { classe: fatos.some((f) => f.comecado) ? 'comecada' : 'livre', motivo: null, sai }
 }
 

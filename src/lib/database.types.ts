@@ -4300,6 +4300,14 @@ export type Database = {
           job_id: string
         }[]
       }
+      descartar_mudanca_do_job: {
+        Args: {
+          p_atualizado_em: string
+          p_mudanca_id: string
+          p_valor_para?: number
+        }
+        Returns: Json
+      }
       descartar_orcamento: {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
@@ -4366,6 +4374,10 @@ export type Database = {
         Args: { p_id: string; p_motivo: string }
         Returns: Json
       }
+      estrutura_do_job_para_mudanca: {
+        Args: { p_job_id: string }
+        Returns: Json
+      }
       etapa_dividida: { Args: { p_etapa_id: string }; Returns: boolean }
       executor_principal_da_etapa: {
         Args: { p_etapa_id: string }
@@ -4410,6 +4422,16 @@ export type Database = {
           fonte_id: string
           item_id: string
         }[]
+      }
+      guardar_mudanca_do_job: {
+        Args: {
+          p_job_id: string
+          p_mudanca_versao?: string
+          p_orcamento_versao: string
+          p_proposta: Json
+          p_valor_para: number
+        }
+        Returns: Json
       }
       historico_do_executor: {
         Args: { p_mes?: string; p_pessoa_id?: string }

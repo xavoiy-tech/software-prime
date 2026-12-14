@@ -18,6 +18,7 @@ import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { PERFIS_DO_CANCELAMENTO } from '../../../src/domain/job/cancelamento'
 import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
 import { chavesDeValor, vazamentosParaExecutor } from '../../../src/domain/job/minhasTarefas'
+import { PERFIS_DA_MUDANCA } from '../../../src/domain/job/mudanca'
 import { PERFIS_DO_PRAZO } from '../../../src/domain/job/prazos'
 import { PERFIS_QUE_CRIAM_SEM_COBRANCA } from '../../../src/domain/job/semCobranca'
 import { PERFIS_DO_STANDBY } from '../../../src/domain/job/standby'
@@ -586,6 +587,31 @@ export const FUNCOES = [
     migracao: '20261211220000_ausencia_por_periodo.sql',
     args: { p_pessoa_id: ZERO, p_de: '2099-01-01', p_ate: '2099-01-02' },
     executam: PERFIS_DA_AUSENCIA,
+    semSucesso: true,
+  },
+  // T-162 B3: mudança no pedido depois de aprovado (ler a estrutura do job, guardar e descartar a mudança). Quem pode vem
+  // de PERFIS_DA_MUDANCA (src/domain/job/mudanca.ts). Job ou mudança zerados: quem pode passa da autorização e recebe
+  // "Job não encontrado." ou "Mudança não encontrada." (P0001) antes de gravar; os demais recebem 42501 antes de
+  // qualquer leitura. Recusas e gravações ficam em scripts/testes-banco/mudanca-do-job.sql.
+  {
+    funcao: 'estrutura_do_job_para_mudanca',
+    migracao: '20261214140000_mudanca_do_job_guardar.sql',
+    args: { p_job_id: ZERO },
+    executam: PERFIS_DA_MUDANCA,
+    semSucesso: true,
+  },
+  {
+    funcao: 'guardar_mudanca_do_job',
+    migracao: '20261214140000_mudanca_do_job_guardar.sql',
+    args: { p_job_id: ZERO, p_proposta: {}, p_valor_para: 0, p_orcamento_versao: '2099-01-01T00:00:00Z' },
+    executam: PERFIS_DA_MUDANCA,
+    semSucesso: true,
+  },
+  {
+    funcao: 'descartar_mudanca_do_job',
+    migracao: '20261214140000_mudanca_do_job_guardar.sql',
+    args: { p_mudanca_id: ZERO, p_atualizado_em: '2099-01-01T00:00:00Z' },
+    executam: PERFIS_DA_MUDANCA,
     semSucesso: true,
   },
   // T-85: custo informado à mão. Quem pode vem de PERFIS_DO_CUSTO (src/domain/custos.ts). Parte zerada: quem pode passa
