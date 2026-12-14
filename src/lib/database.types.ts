@@ -4185,6 +4185,15 @@ export type Database = {
         Args: { p_nota_id: string; p_pdf_path: string }
         Returns: Json
       }
+      aprovar_mudanca_do_job: {
+        Args: {
+          p_etapas: Json
+          p_mudanca_id: string
+          p_mudanca_versao: string
+          p_valor_novo: number
+        }
+        Returns: Json
+      }
       aprovar_orcamento: {
         Args: {
           p_atualizado_em_esperado?: string
@@ -5674,6 +5683,7 @@ export type Database = {
         | "concluido"
         | "nota"
         | "job_cancelado"
+        | "job_valor_mudou"
         | "servico_retirado"
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_contador: "orcamento" | "job"
@@ -5897,6 +5907,7 @@ export const Constants = {
         "concluido",
         "nota",
         "job_cancelado",
+        "job_valor_mudou",
         "servico_retirado",
       ],
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],

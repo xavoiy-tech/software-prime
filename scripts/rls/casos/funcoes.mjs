@@ -630,6 +630,15 @@ export const FUNCOES = [
     executam: PERFIS_DA_MUDANCA,
     semSucesso: true,
   },
+  // T-162 B5: "Cliente aprovou". Mudança zerada: quem pode recebe "Mudança não encontrada." (P0001) antes de gravar; os
+  // demais, 42501 antes de qualquer leitura. Recusas e gravações em scripts/testes-banco/mudanca-do-job.sql (seção 12).
+  {
+    funcao: 'aprovar_mudanca_do_job',
+    migracao: '20261215010000_aprovar_mudanca_do_job.sql',
+    args: { p_mudanca_id: ZERO, p_etapas: [], p_valor_novo: 0, p_mudanca_versao: '2099-01-01T00:00:00Z' },
+    executam: PERFIS_DA_MUDANCA,
+    semSucesso: true,
+  },
   // T-85: custo informado à mão. Quem pode vem de PERFIS_DO_CUSTO (src/domain/custos.ts). Parte zerada: quem pode passa
   // da autorização e recebe "Parte não encontrada." (P0001) antes de gravar; os demais recebem 42501 antes de qualquer
   // leitura. Recusas e gravações ficam em scripts/testes-banco/custos.sql.
