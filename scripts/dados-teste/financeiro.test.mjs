@@ -8,13 +8,17 @@ import {
   caminhoDoPdf,
   GERACOES,
   geracaoAtual,
+  idDaBaixaEstornada,
   idDaGeracao,
   idDaParcela,
+  idDoRecebimentoDaBaixaEstornada,
   linhasNoTotal,
   sqlDoFinanceiro,
 } from './blocos/financeiro.mjs'
 import { EXTERNOS } from './fixtures/externos.mjs'
 import {
+  BAIXAS,
+  BAIXAS_ESTORNADAS,
   COMPROVANTES,
   COPIAS,
   CUSTOS,
@@ -52,7 +56,15 @@ describe('fixture do financeiro', () => {
   })
 
   it('todo job usado existe na fixture e recebe a cópia da aprovação', () => {
-    for (const x of [...NOTAS, ...RECEBIMENTOS, ...PENDENCIAS, ...CUSTOS, ...COMPROVANTES]) {
+    for (const x of [
+      ...NOTAS,
+      ...RECEBIMENTOS,
+      ...PENDENCIAS,
+      ...CUSTOS,
+      ...COMPROVANTES,
+      ...BAIXAS,
+      ...BAIXAS_ESTORNADAS,
+    ]) {
       expect(jobDaFixture(x.job), x.job).toBeTruthy()
       expect(comCopia.has(x.job), x.job).toBe(true)
     }
@@ -79,7 +91,35 @@ describe('fixture do financeiro', () => {
   })
 
   it('nada ligado aos logins de teste de permissão', () => {
-    expect(JSON.stringify({ NOTAS, RECEBIMENTOS, PENDENCIAS, PAGAMENTOS, CUSTOS, PARCELAS })).not.toMatch(/rls/)
+    expect(
+      JSON.stringify({ NOTAS, RECEBIMENTOS, PENDENCIAS, PAGAMENTOS, CUSTOS, PARCELAS, BAIXAS, BAIXAS_ESTORNADAS }),
+    ).not.toMatch(/rls/)
+  })
+
+  it('baixa sem nota (T-168): job de empresa com nota, sem nota emitida, liberado ou que paga antes, e quitado', () => {
+    const jobsComNota = new Set(NOTAS.map((n) => n.job))
+    for (const b of [...BAIXAS, ...BAIXAS_ESTORNADAS]) {
+      const copia = COPIAS.find((c) => c.job === b.job)
+      expect(jobsComNota.has(b.job), b.chave).toBe(false)
+      expect(Boolean(jobDaFixture(b.job)?.liberado_em) || copia?.condicao === 'avista', b.chave).toBe(true)
+    }
+    expect(new Set(BAIXAS.map((b) => b.job)).size).toBe(BAIXAS.length) // uma em vigor por job
+    for (const b of BAIXAS) {
+      const copia = COPIAS.find((c) => c.job === b.job)
+      const pagos = RECEBIMENTOS.filter((r) => r.job === b.job)
+      // Quitado: o pagamento da baixa é o saldo inteiro; só a marca, o job já estava pago.
+      expect(
+        pagos.reduce((s, r) => s + escala(r.valor, 2), 0n),
+        b.chave,
+      ).toBe(escala(copia.valor, 2))
+      if (b.recebimento) expect(RECEBIMENTOS.find((r) => r.chave === b.recebimento)?.job).toBe(b.job)
+      if (b.motivo !== null) expect(b.motivo.trim().length > 0 && b.motivo.length <= 500).toBe(true)
+    }
+    for (const b of BAIXAS_ESTORNADAS) {
+      expect(b.motivoEstorno.trim()).not.toBe('')
+      expect(b.estornadaEm > b.criadaEm).toBe(true)
+      expect(escala(b.valor, 2)).toBe(escala(COPIAS.find((c) => c.job === b.job).valor, 2))
+    }
   })
 
   it('parcelas (T-83 B2): job liberado com cópia em 30/60/90, números 1..n, dias crescentes, soma = valor do job', () => {
@@ -115,7 +155,7 @@ describe('geracaoAtual', () => {
 })
 
 describe('sqlDoFinanceiro', () => {
-  const pessoas = new Map(['ext-01', 'ext-02'].map((c) => [c, uuidV5(`pessoa-falsa:${c}`)]))
+  const pessoas = new Map(['ext-01', 'ext-02', 'eq-01', 'eq-04'].map((c) => [c, uuidV5(`pessoa-falsa:${c}`)]))
   const atual = (tabela, chave) => idDaGeracao(tabela, chave, 0)
   const sql = sqlDoFinanceiro({ pessoas, atual })
 
@@ -148,7 +188,21 @@ describe('sqlDoFinanceiro', () => {
     expect(sql).toContain('and substituida_em is null')
   })
 
+  it('baixas sem nota (T-168): em vigor só sem outra baixa nem nota; a estornada nasce estornada, com o pagamento', () => {
+    expect(sql.match(/insert into public\.baixas_sem_nota/g)?.length).toBe(BAIXAS.length + BAIXAS_ESTORNADAS.length)
+    for (const b of BAIXAS) expect(sql).toContain(idDaGeracao('baixas_sem_nota', b.chave, 0))
+    expect(sql).toContain('from public.baixas_sem_nota where job_id')
+    for (const b of BAIXAS_ESTORNADAS) {
+      expect(sql).toContain(idDaBaixaEstornada(b))
+      expect(sql).toContain(idDoRecebimentoDaBaixaEstornada(b))
+    }
+    // Depois dos recebimentos: a baixa aponta para o pagamento que gravou.
+    expect(sql.indexOf('insert into public.baixas_sem_nota')).toBeGreaterThan(
+      sql.indexOf('insert into public.recebimentos'),
+    )
+  })
+
   it('pessoa que falta: erro claro', () => {
-    expect(() => sqlDoFinanceiro({ pessoas: new Map(), atual })).toThrow(/ext-01/)
+    expect(() => sqlDoFinanceiro({ pessoas: new Map(), atual })).toThrow(/falta a pessoa de teste (eq|ext)-0\d/)
   })
 })

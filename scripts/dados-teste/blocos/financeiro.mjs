@@ -1,7 +1,8 @@
 // Bloco "financeiro" (T-83, Plano §9): nota em reais com vínculo e recebimento num job liberado, recebimento de
 // cliente do exterior (tudo em reais, T-140), pendência aberta, custo de parte externa pago, custo zero, meta do mês e um PDF e um PNG
 // inventados nos buckets "notas" e "comprovantes-recebimento". T-83 B2: um job liberado em 30/60/90 com as três
-// parcelas gravadas (job_parcelas). Fixture em fixtures/financeiro.mjs.
+// parcelas gravadas (job_parcelas). T-168 parte 3: baixas sem nota (uma com o pagamento que ela gravou, uma só com a
+// marca num job já pago e uma estornada, com o pagamento estornado junto). Fixture em fixtures/financeiro.mjs.
 //
 // Por que SQL pela CLI (como o bloco jobs): os jobs de teste nascem sem a cópia congelada da aprovação, que guarda a
 // moeda do job e que os gatilhos do financeiro exigem; a cópia é montada por public.orcamento_copia, que só o dono do
@@ -17,10 +18,13 @@
 // duplica: se a geração em vigor existe, nada muda. Os arquivos têm caminho fixo (enviar de novo não cria outro).
 
 import {
+  BAIXAS,
+  BAIXAS_ESTORNADAS,
   COMPROVANTES,
   COORDENACAO,
   COPIAS,
   CUSTOS,
+  FINANCEIRO,
   METAS,
   NOTAS,
   PAGAMENTOS,
@@ -89,12 +93,16 @@ const copiaDoOrcamento = (condicao) =>
     ? `jsonb_set(public.orcamento_copia(j.orcamento_id), '{orcamento,condicao_pagamento}', to_jsonb(${literal(condicao)}::text))`
     : 'public.orcamento_copia(j.orcamento_id)'
 
+/** Ids fixos da baixa já estornada e do pagamento dela (sem geração: já nascem estornados). */
+export const idDaBaixaEstornada = (b) => uuidV5(`baixas_sem_nota:${b.chave}`)
+export const idDoRecebimentoDaBaixaEstornada = (b) => uuidV5(`recebimentos:${b.chave}`)
+
 /** Id fixo da parcela de teste (sem geração: parcela não se estorna; trocada, fica substituída). */
 export const idDaParcela = (p) => uuidV5(`job_parcelas:${p.job}:${p.numero}`)
 
 /**
  * Script inteiro, numa transação. `ids`: { pessoas: Map chave -> id, atual: (tabela, chave) => id da geração }.
- * Ordem: cópias, comprovante, notas e vínculos, recebimentos, pendências, pagamentos, custos, metas.
+ * Ordem: cópias, comprovante, notas e vínculos, recebimentos, baixas sem nota, pendências, pagamentos, custos, metas.
  */
 export function sqlDoFinanceiro(ids) {
   const pessoa = (chave) => {
@@ -157,6 +165,47 @@ export function sqlDoFinanceiro(ids) {
           `values (${literal(ids.atual('recebimentos', r.chave))}, ${literal(job)}, ${literal(nota)}, ${literal(r.valor)}, ` +
           `${moedaDoJob(job)}, ${literal(r.data)}, ${literal(r.forma)})\n` +
           `on conflict (id) do nothing`,
+        'true as criado',
+      ),
+    )
+  }
+  // Baixas sem nota (T-168), depois dos recebimentos (a baixa aponta para o pagamento que gravou). Uma em vigor por job
+  // e nunca em job com nota em vigor (quem testou pode ter dado outra baixa ou emitido a nota pela tela).
+  const semBaixaNemNota = (job) =>
+    `where not exists (select 1 from public.baixas_sem_nota where job_id = ${literal(job)} and estornado_em is null)\n` +
+    `  and not exists (select 1 from public.documento_fiscal_jobs v join public.documentos_fiscais d on d.id = v.documento_fiscal_id\n` +
+    `    where v.job_id = ${literal(job)} and d.estornado_em is null)\n`
+  for (const b of BAIXAS) {
+    const job = idJob(b.job)
+    const recebimento = b.recebimento ? ids.atual('recebimentos', b.recebimento) : null
+    cmds.push(
+      contar(
+        'baixas_sem_nota',
+        `insert into public.baixas_sem_nota (id, job_id, recebimento_id, motivo, criado_por)\n` +
+          `select ${literal(ids.atual('baixas_sem_nota', b.chave))}, ${literal(job)}, ${literal(recebimento)}, ` +
+          `${literal(b.motivo)}, ${literal(pessoa(FINANCEIRO))}\n` +
+          semBaixaNemNota(job) +
+          `on conflict (id) do nothing`,
+        'true as criado',
+      ),
+    )
+  }
+  for (const b of BAIXAS_ESTORNADAS) {
+    const job = idJob(b.job)
+    const estorno = `${literal(b.estornadaEm)}, ${literal(pessoa(COORDENACAO))}, ${literal(b.motivoEstorno)}`
+    cmds.push(
+      contar(
+        'recebimentos',
+        `insert into public.recebimentos (id, job_id, valor, moeda, data, forma_pagamento, estornado_em, estornado_por, motivo_estorno)\n` +
+          `values (${literal(idDoRecebimentoDaBaixaEstornada(b))}, ${literal(job)}, ${literal(b.valor)}, ${moedaDoJob(job)}, ` +
+          `${literal(b.data)}, ${literal(b.forma)}, ${estorno})\non conflict (id) do nothing`,
+        'true as criado',
+      ),
+      contar(
+        'baixas_sem_nota',
+        `insert into public.baixas_sem_nota (id, job_id, recebimento_id, motivo, criado_por, criado_em, estornado_em, estornado_por, motivo_estorno)\n` +
+          `values (${literal(idDaBaixaEstornada(b))}, ${literal(job)}, ${literal(idDoRecebimentoDaBaixaEstornada(b))}, ` +
+          `${literal(b.motivo)}, ${literal(pessoa(FINANCEIRO))}, ${literal(b.criadaEm)}, ${estorno})\non conflict (id) do nothing`,
         'true as criado',
       ),
     )
@@ -248,6 +297,8 @@ export const linhasNoTotal = () =>
   COMPROVANTES.length +
   NOTAS.length * 2 +
   RECEBIMENTOS.length +
+  BAIXAS.length +
+  BAIXAS_ESTORNADAS.length * 2 +
   PENDENCIAS.length +
   PAGAMENTOS.length +
   CUSTOS.length +
@@ -259,12 +310,14 @@ export const linhasNoTotal = () =>
 
 /** Coluna que diz se o lançamento ainda vale. */
 const COLUNA_EM_VIGOR = {
+  baixas_sem_nota: 'estornado_em',
   documentos_fiscais: 'estornado_em',
   recebimentos: 'estornado_em',
   pagamentos_fornecedores: 'estornado_em',
   pendencias_faturamento: 'resolvida_em',
 }
 const CHAVES = {
+  baixas_sem_nota: BAIXAS.map((b) => b.chave),
   documentos_fiscais: NOTAS.map((n) => n.chave),
   recebimentos: RECEBIMENTOS.map((r) => r.chave),
   pagamentos_fornecedores: PAGAMENTOS.map((p) => p.chave),
@@ -306,6 +359,7 @@ export default {
     'documentos_fiscais',
     'documento_fiscal_jobs',
     'recebimentos',
+    'baixas_sem_nota',
     'pendencias_faturamento',
     'pagamentos_fornecedores',
     'custos',
@@ -318,7 +372,18 @@ export default {
       throw new Error('O bloco financeiro grava só na homologação, e o ambiente aponta para outro projeto.')
     }
     const jobs = [
-      ...new Set([...COPIAS, ...NOTAS, ...RECEBIMENTOS, ...PENDENCIAS, ...CUSTOS, ...PARCELAS].map((x) => x.job)),
+      ...new Set(
+        [
+          ...COPIAS,
+          ...NOTAS,
+          ...RECEBIMENTOS,
+          ...BAIXAS,
+          ...BAIXAS_ESTORNADAS,
+          ...PENDENCIAS,
+          ...CUSTOS,
+          ...PARCELAS,
+        ].map((x) => x.job),
+      ),
     ]
     const { data, error } = await ctx.admin
       .from('jobs')
@@ -332,7 +397,7 @@ export default {
       throw Object.assign(new Error('faltam jobs de teste: semeie "jobs" antes'), { pular: true })
     }
     const fornecedores = [...new Set([...PAGAMENTOS, ...CUSTOS].map((x) => x.fornecedor))]
-    const pessoas = await idsDasPessoas(ctx, fornecedores)
+    const pessoas = await idsDasPessoas(ctx, [...fornecedores, FINANCEIRO, COORDENACAO])
     const geracoes = await lerGeracoes(ctx)
     const atual = (tabela, chave) => geracaoAtual(tabela, chave, geracoes.get(tabela)).id
     await enviarArquivos(ctx)
@@ -348,8 +413,15 @@ export default {
     const geracoes = await lerGeracoes(ctx)
     const agora = new Date().toISOString()
     const total = { criados: 0, atualizados: 0, semMudanca: 0 }
-    // Recebimentos antes das notas e dos pagamentos (ordem de leitura de quem vê o histórico).
-    for (const tabela of ['recebimentos', 'documentos_fiscais', 'pagamentos_fornecedores', 'pendencias_faturamento']) {
+    // Baixas sem nota antes dos recebimentos (o pagamento da baixa em vigor só se estorna depois dela, T-168);
+    // recebimentos antes das notas e dos pagamentos (ordem de leitura de quem vê o histórico).
+    for (const tabela of [
+      'baixas_sem_nota',
+      'recebimentos',
+      'documentos_fiscais',
+      'pagamentos_fornecedores',
+      'pendencias_faturamento',
+    ]) {
       const emVigor = [...geracoes.get(tabela)].filter(([, vale]) => vale).map(([id]) => id)
       total.semMudanca += geracoes.get(tabela).size - emVigor.length
       if (!emVigor.length) continue

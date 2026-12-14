@@ -1,6 +1,7 @@
 import type { PostgrestError } from '@supabase/supabase-js'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { baixaEmVigor, type LinhaBaixaSemNota } from '@/domain/baixaSemNota'
 import { type DataISO, dataDeInstante } from '@/domain/diasUteis'
 import { deNumericBanco, moedaDoBanco } from '@/domain/dinheiro'
 import { semEmissaoDeNota } from '@/domain/financeiro'
@@ -161,6 +162,7 @@ export async function lerFinanceiroDosJobs(jobIds: readonly string[]): Promise<M
 // `orcamentos!jobs_orcamento_id_fkey`: o orçamento do job. Com `orcamentos.job_original_id` (T-120) há duas ligações
 // entre as tabelas e o nome simples deixa de valer ("more than one relationship").
 // T-92 B: `prazo`, `previsao_recebimento` e o stand by também chegam, para o fluxo previsto (sem tabela nova).
+// T-168: as baixas sem nota do job (em vigor e estornadas), embutidas na mesma leitura, para a marca "Pago sem nota".
 const SELECAO_JOB_FINANCEIRO =
   'id, numero, aprovado_em, liberado_em, prazo, previsao_recebimento, vencimento_base, pedido_compra, faturamento_mensal, ' +
   'valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
@@ -169,6 +171,7 @@ const SELECAO_JOB_FINANCEIRO =
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
   'cliente_tipo:orcamento_aprovado->cliente->>tipo, ' +
   'orcamentos!jobs_orcamento_id_fkey(cliente_id, numero, numero_legado, clientes(vencimento_base)), ' +
+  'baixas_sem_nota(estornado_em), ' +
   SELECAO_STANDBY
 
 interface LinhaDoJobFinanceiro {
@@ -197,6 +200,8 @@ interface LinhaDoJobFinanceiro {
     clientes: { vencimento_base: BaseVencimento } | null
   }
   standby_periodos: LinhaStandBy[]
+  /** `baixas_sem_nota` do job (T-168); a em vigor faz o job "Pago sem nota". */
+  baixas_sem_nota: LinhaBaixaSemNota[]
 }
 
 /** O job como a lista o mostra, com o que a tela precisa para o rótulo (número do pedido, cliente) e o recebimento lido. */
@@ -297,6 +302,7 @@ async function leituraLeveDosPagos(jobs: readonly LinhaDoJobFinanceiro[]): Promi
             clientePessoaFisica: l.cliente_tipo === 'pf',
             documentoFiscal:
               l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
+            baixaSemNota: baixaEmVigor(l.baixas_sem_nota),
           }),
           notasEmVigor: notasDoJobNaLeitura.get(l.id) ?? [],
         }),
@@ -372,6 +378,7 @@ export function useJobsDoFinanceiro() {
             notas: notasEmVigor(financeiro),
             parcelas: financeiro.parcelas,
             baseVencimento: baseDoVencimento(l.vencimento_base, l.orcamentos.clientes?.vencimento_base ?? null),
+            baixaSemNota: baixaEmVigor(l.baixas_sem_nota),
             recebimentos: financeiro.recebimentos,
           },
           numero: l.numero,

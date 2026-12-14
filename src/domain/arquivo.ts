@@ -126,6 +126,8 @@ export interface EntradaJobDoArquivo {
   parcelas?: JobFinanceiro['parcelas']
   /** De onde conta o vencimento, já resolvido; ausente = o padrão. */
   baseVencimento?: JobFinanceiro['baseVencimento']
+  /** Baixa sem nota em vigor (T-168); ausente = não. */
+  baixaSemNota?: boolean
 }
 
 export interface ContextoDosJobs {
@@ -184,6 +186,7 @@ export function jobFinanceiroDoArquivo(
     notas: e.notas,
     parcelas: e.parcelas,
     baseVencimento: e.baseVencimento,
+    baixaSemNota: e.baixaSemNota,
   }
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  baixaEmVigor,
   baixaSemNotaCabe,
   MOTIVO_DA_BAIXA_MAXIMO,
   MSG_BAIXA,
@@ -217,5 +218,25 @@ describe('como aparece (P-168-08)', () => {
     ]
     expect(soPagosSemNota(lista).map((j) => j.id)).toEqual(['a', 'd'])
     expect(soPagosSemNota([])).toEqual([])
+  })
+})
+
+describe('baixaEmVigor (leitura, parte 3)', () => {
+  it('em vigor só com uma linha não estornada', () => {
+    expect(baixaEmVigor([{ estornado_em: null }])).toBe(true)
+    expect(baixaEmVigor([{ estornado_em: '2026-12-10T12:00:00Z' }, { estornado_em: null }])).toBe(true)
+  })
+
+  it('só estornadas, lista vazia ou ausente: não', () => {
+    expect(baixaEmVigor([{ estornado_em: '2026-12-10T12:00:00Z' }])).toBe(false)
+    expect(baixaEmVigor([])).toBe(false)
+    expect(baixaEmVigor(null)).toBe(false)
+    expect(baixaEmVigor(undefined)).toBe(false)
+  })
+
+  it('baixa estornada: o job volta a pedir nota ("A faturar")', () => {
+    const estornada = job({ pagamentos: [], baixaSemNota: baixaEmVigor([{ estornado_em: '2026-12-10T12:00:00Z' }]) })
+    expect(situacaoFinanceira(estornada, HOJE, cal)).toBe('A faturar')
+    expect(baixaSemNotaCabe(estornada)).toEqual({ ok: true })
   })
 })

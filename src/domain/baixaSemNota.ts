@@ -161,6 +161,22 @@ export function validarBaixaSemNota(e: EntradaBaixaSemNota): LeituraBaixaSemNota
 }
 
 // ---------------------------------------------------------------------------
+// O que se lê do banco (parte 3)
+
+/** Linha de `baixas_sem_nota` como as leituras das listas a embutem no job (só o que decide se está em vigor). */
+export interface LinhaBaixaSemNota {
+  estornado_em: string | null
+}
+
+/**
+ * O job tem baixa sem nota em vigor? Verdadeiro com ao menos uma linha não estornada (o banco garante no máximo uma).
+ * Lista ausente (perfil que não lê a tabela, leitura sem a baixa) = falso.
+ */
+export function baixaEmVigor(linhas: readonly LinhaBaixaSemNota[] | null | undefined): boolean {
+  return (linhas ?? []).some((b) => b.estornado_em === null)
+}
+
+// ---------------------------------------------------------------------------
 // Como aparece
 
 export const ROTULO_PAGO_SEM_NOTA = 'Pago sem nota'

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { EntradaJobDoArquivo } from '@/domain/arquivo'
+import { baixaEmVigor, type LinhaBaixaSemNota } from '@/domain/baixaSemNota'
 import type { DataISO } from '@/domain/diasUteis'
 import { deNumericBanco, moedaDoBanco } from '@/domain/dinheiro'
 import { pagamentosDoJob } from '@/domain/financeiro-leitura'
@@ -45,7 +46,7 @@ export function useOrcamentosArquivados(desde: DataISO | null) {
 }
 
 // Valor, moeda, condição, documento fiscal e tipo do cliente vêm da cópia congelada na aprovação. A base do vencimento
-// é a do job e, sem ela, a marca atual do cadastro do cliente (P-02).
+// é a do job e, sem ela, a marca atual do cadastro do cliente (P-02). As baixas sem nota (T-168) vêm embutidas.
 const SELECAO_JOB =
   'id, numero, job_original_id, opcao_id, aprovado_em, prazo, prazo_cliente, liberado_em, cancelado_em, aprovacao_desfeita_em, ' +
   'vencimento_base, ' +
@@ -53,7 +54,7 @@ const SELECAO_JOB =
   'condicao_pagamento:orcamento_aprovado->orcamento->>condicao_pagamento, ' +
   'condicao_dias:orcamento_aprovado->orcamento->>condicao_dias, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
-  'cliente_tipo:orcamento_aprovado->cliente->>tipo, standby_periodos(id), ' +
+  'cliente_tipo:orcamento_aprovado->cliente->>tipo, standby_periodos(id), baixas_sem_nota(estornado_em), ' +
   `orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE}, clientes(vencimento_base))`
 
 interface LinhaDoJob {
@@ -75,6 +76,7 @@ interface LinhaDoJob {
   documento_fiscal: string | null
   cliente_tipo: string | null
   standby_periodos: { id: string }[]
+  baixas_sem_nota: LinhaBaixaSemNota[]
   orcamentos: LinhaOrcamento & { clientes: { vencimento_base: BaseVencimento } | null }
 }
 
@@ -116,6 +118,7 @@ function converter(l: LinhaDoJob, financeiro: FinanceiroDoJob): JobLidoDoArquivo
     notas: notasEmVigor(financeiro),
     parcelas: financeiro.parcelas,
     baseVencimento: baseDoVencimento(l.vencimento_base, l.orcamentos.clientes?.vencimento_base ?? null),
+    baixaSemNota: baixaEmVigor(l.baixas_sem_nota),
   }
 }
 
