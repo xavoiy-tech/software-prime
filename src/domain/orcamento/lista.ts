@@ -17,7 +17,7 @@ import { disponivelNoResumo, type JobResumidoParaLiberar } from '../job/liberaca
 import { aguardandoDocumentoFinal } from '../job/resumo'
 import { identificacaoPedido } from '../numeracao'
 import { normalizarBusca } from '../sugestoes'
-import { type CatalogoIdiomas, type ItemOrcamento, opcoesAtivas } from './item'
+import { aplicarHeranca, type CatalogoIdiomas, type ItemOrcamento, opcoesAtivas, valorDaEquipe } from './item'
 import { resumoDoOrcamento } from './resumo'
 import { diasSemResposta, type StatusCalculado, statusDoOrcamento, temCotacaoEstimada } from './status'
 import { podeDigitarTotal } from './total'
@@ -179,13 +179,22 @@ export function totalDaLinha(valores: readonly ValorDaLista[]): Centavos {
  * Valores que `statusDoOrcamento` pede, aproximados pelos totais gravados (ver o cabeçalho do arquivo).
  * Com opções, o total é o menor das opções e uma opção sem valor conta zero (`totalDoOrcamento`).
  */
-export function valoresParaStatus(orc: OrcamentoParaValidar, valores: readonly ValorDaLista[]): ValoresCalculados {
+export function valoresParaStatus(
+  orc: OrcamentoParaValidar,
+  valores: readonly ValorDaLista[],
+  catalogo: CatalogoIdiomas,
+): ValoresCalculados {
+  const itens = aplicarHeranca(orc.itens)
   const total = Math.min(...valores.map((v) => v.valor ?? 0))
   const totalCalculado = valores.length ? total : 0
   const ativas = opcoesAtivas(orc.comOpcoes, orc.itens)
   return {
     subtotalDoItem: (indice) => (ativas ? (valores[indice]?.valor ?? 0) : totalCalculado),
-    valorAoClienteDaCotacao: (indice, alvo) => orc.itens[indice]?.destinos[alvo]?.cotacao?.fornecedorValor ?? null,
+    valorAoClienteDaCotacao: (indice, alvo) => {
+      const it = itens[indice]
+      if (!it) return null
+      return valorDaEquipe(it, alvo, catalogo) ?? it.destinos[alvo]?.cotacao?.fornecedorValor ?? null
+    },
     total: totalCalculado,
     totalCalculado,
   }
@@ -251,7 +260,7 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
   const status = statusDoOrcamento(orc, {
     catalogo: ctx.catalogo,
     padroesCartorio: ctx.padroesCartorio,
-    valores: valoresParaStatus(orc, valores),
+    valores: valoresParaStatus(orc, valores, ctx.catalogo),
   })
   const aba = abaDoStatus(status)
   if (!aba) return null

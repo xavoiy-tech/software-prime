@@ -165,6 +165,10 @@ export interface Cotacao {
   fornecedorValor: Centavos | null
   /** Marcada pelo consultor como "valor estimado". */
   estimada: boolean
+  /** T-167: valor final do serviço, digitado para a equipe fazer (só vale em `valorDaEquipe`). */
+  valorFechado?: Centavos | null
+  /** T-167: há fornecedor escolhido ou nome digitado (o valor da equipe deixa de valer). */
+  comFornecedor?: boolean
 }
 
 /**
@@ -469,6 +473,48 @@ export function vaiParaCotacao(
   if (!temPar(item.servico)) return false
   const para = numeroDeAlvos(item) > 1 ? item.destinos[alvo]?.idioma : idiomasDeDestino(item)[0]
   return !!para && !idiomaInterno(catalogo, para)
+}
+
+// ---------------------------------------------------------------------------
+// Valor final digitado para a equipe (T-167: italiano e alemão)
+
+type ItemDeCotacao = Pick<ItemOrcamento, 'servico' | 'idiomaOrigem' | 'destinos'>
+
+/** Idiomas do alvo: a origem e, no serviço com par, o destino dele. Vazio enquanto falta um dos dois. */
+function idiomasDoAlvo(item: ItemDeCotacao, alvo: number): string[] {
+  const de = item.idiomaOrigem
+  if (!de) return []
+  if (!temPar(item.servico)) return [de]
+  const para = numeroDeAlvos(item) > 1 ? item.destinos[alvo]?.idioma : idiomasDeDestino(item)[0]
+  return para ? [de, para] : []
+}
+
+/**
+ * O alvo em cotação que a equipe também pode fazer: não é Interpretação, todos os idiomas dele são orçados na hora ou
+ * de valor fechado (`idiomas.valor_fechado`) e pelo menos um é de valor fechado. Italiano → japonês fica só com
+ * fornecedor.
+ */
+export function podeSerDaEquipe(item: ItemDeCotacao, alvo: number, catalogo: CatalogoIdiomas): boolean {
+  if (item.servico === 'interpretacao' || !vaiParaCotacao(item, alvo, catalogo)) return false
+  const idiomas = idiomasDoAlvo(item, alvo)
+  const fechado = (c: string) => catalogo.get(c)?.valorFechado === true
+  return idiomas.every((c) => idiomaInterno(catalogo, c) || fechado(c)) && idiomas.some(fechado)
+}
+
+/**
+ * O valor final que a equipe digitou e que vale para o alvo: maior que zero, sem fornecedor escolhido nem valor de
+ * fornecedor, num alvo que `podeSerDaEquipe`. Nulo = não há.
+ */
+export function valorDaEquipe(item: ItemDeCotacao, alvo: number, catalogo: CatalogoIdiomas): Centavos | null {
+  const c = destinoDoAlvo(item, alvo).cotacao
+  if (!c || c.comFornecedor || c.fornecedorValor !== null) return null
+  const valor = c.valorFechado ?? null
+  return valor !== null && valor > 0 && podeSerDaEquipe(item, alvo, catalogo) ? valor : null
+}
+
+/** O alvo vai para cotação e o valor da equipe não o resolveu: o que vale é o fornecedor (status, prazo, avisos). */
+export function precisaDeFornecedor(item: ItemDeCotacao, alvo: number, catalogo: CatalogoIdiomas): boolean {
+  return vaiParaCotacao(item, alvo, catalogo) && valorDaEquipe(item, alvo, catalogo) === null
 }
 
 /**

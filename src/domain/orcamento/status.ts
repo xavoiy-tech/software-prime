@@ -17,8 +17,8 @@ import {
   destinoDoAlvo,
   ehOrigemExtra,
   type ItemOrcamento,
+  precisaDeFornecedor,
   precisaEnvio,
-  vaiParaCotacao,
 } from './item'
 import { type ContextoDoOrcamento, faltaParaEnvio, type OrcamentoParaValidar, orcamentoCompleto } from './validacao'
 
@@ -26,8 +26,8 @@ import { type ContextoDoOrcamento, faltaParaEnvio, type OrcamentoParaValidar, or
 export type StatusCalculado = Exclude<StatusOrcamento, 'Aguardando informação do cliente'> | 'Aprovado'
 
 /**
- * R10: algum alvo com cotação externa sem o valor do fornecedor, ou juramentada que precisa de
- * envio sem o valor do envio. O envio do item "+ idioma" de origem é o do principal (mesmo
+ * R10: algum alvo com cotação externa sem o valor do fornecedor (nem o valor da equipe, T-167), ou juramentada que
+ * precisa de envio sem o valor do envio. O envio do item "+ idioma" de origem é o do principal (mesmo
  * documento): não é pedido de novo.
  */
 export function aguardaFornecedor(itens: readonly ItemOrcamento[], catalogo: CatalogoIdiomas): boolean {
@@ -35,7 +35,8 @@ export function aguardaFornecedor(itens: readonly ItemOrcamento[], catalogo: Cat
     (it, n) =>
       alvosDoItem(it).some(
         ({ indice }) =>
-          vaiParaCotacao(it, indice, catalogo) && (destinoDoAlvo(it, indice).cotacao?.fornecedorValor ?? null) === null,
+          precisaDeFornecedor(it, indice, catalogo) &&
+          (destinoDoAlvo(it, indice).cotacao?.fornecedorValor ?? null) === null,
       ) ||
       (!ehOrigemExtra(itens, n) && precisaEnvio(it) && (it.extras.envio?.valor ?? null) === null),
   )

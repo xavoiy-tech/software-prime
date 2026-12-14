@@ -28,6 +28,7 @@ import {
   nomeDoIdioma,
   opcoesAtivas,
   palavrasOpcionais,
+  podeSerDaEquipe,
   precisaEnvio,
   rotuloDoServico,
   temExtraDeCartorio,
@@ -425,11 +426,16 @@ export function bloqueioDoOrcamento(
     if (it.servico !== 'apostilamento') {
       const alvos = alvosDoItem(it)
       for (const { indice: k } of alvos)
-        if (vaiParaCotacao(it, k, ctx.catalogo) && v.valorAoClienteDaCotacao(n, k) === null)
+        if (vaiParaCotacao(it, k, ctx.catalogo) && v.valorAoClienteDaCotacao(n, k) === null) {
+          const servico = `${rotuloDoServico(it)}${etiquetaDoPar(it, k, ctx.catalogo)}`
+          const daEquipe = podeSerDaEquipe(it, k, ctx.catalogo) && !destinoDoAlvo(it, k).cotacao?.comFornecedor
           return {
-            mensagem: `Valores: informe o valor do fornecedor de ${rotuloDoServico(it)}${etiquetaDoPar(it, k, ctx.catalogo)}`,
+            mensagem: daEquipe
+              ? `Valores: informe o valor ao cliente de ${servico}, ou o do fornecedor`
+              : `Valores: informe o valor do fornecedor de ${servico}`,
             campo: { nome: 'cotacao', item: n, alvo: k },
           }
+        }
     }
     if (!(v.subtotalDoItem(n) > 0))
       return { mensagem: `Valores: ${rotuloDoServico(it)} está sem valor`, campo: { nome: 'preco', item: n } }

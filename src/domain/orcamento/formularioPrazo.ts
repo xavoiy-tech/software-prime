@@ -46,7 +46,7 @@ import {
   PRAZO_DA_OPCAO_VAZIO,
   type PrazoDaOpcao,
 } from './gravacao'
-import { alvosDoItem, type CatalogoIdiomas, opcoesAtivas, rotuloDoBloco } from './item'
+import { alvosDoItem, type CatalogoIdiomas, opcoesAtivas, rotuloDoBloco, vaiParaCotacao } from './item'
 
 export interface ContextoDoPrazo {
   catalogo: CatalogoIdiomas
@@ -87,18 +87,16 @@ export function itensParaPrazo(orc: Pick<OrcamentoGravavel, 'itens'>, catalogo: 
 }
 
 /**
- * A sugestão do prazo é manual por fornecedor: algum item que não é Interpretação tem destino que vai para
- * tradutor externo (R3a). É o que põe o "Tipo de prazo" depois dos "Valores" (T-135). Conta que falha: não.
+ * Algum item que não é Interpretação tem destino que vai para cotação (R3a). É o que põe o "Tipo de prazo" depois
+ * dos "Valores" (T-135). Olha só os idiomas: digitar o valor da equipe (T-167) tira o prazo manual, mas não troca a
+ * ordem das seções.
  */
 export function prazoManualPorFornecedor(orc: Pick<OrcamentoGravavel, 'itens'>, ctx: ContextoDoPrazo): boolean {
-  try {
-    return (
-      sugerirPrazo(itensParaPrazo(orc, ctx.catalogo), ctx.parametros, ctx.hoje, ctx.calendario).tipo ===
-      'manual_fornecedor'
-    )
-  } catch {
-    return false
-  }
+  return orc.itens.some((it) => {
+    if (it.servico === 'interpretacao') return false
+    const dominio = itemDoDominio(it)
+    return alvosDoItem(dominio).some(({ indice }) => vaiParaCotacao(dominio, indice, ctx.catalogo))
+  })
 }
 
 /** Conta que falha (número impossível) não derruba a tela: vira "sem dados". */

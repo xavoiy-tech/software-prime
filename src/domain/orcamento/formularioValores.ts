@@ -29,8 +29,16 @@ import {
   itemDoDominio,
   type OrcamentoGravavel,
   type TipoValor,
+  temFornecedor,
 } from './gravacao'
-import { alvosDoItem, type CatalogoIdiomas, cobrancaDaFormatacao, temExtraDeCartorio, vaiParaCotacao } from './item'
+import {
+  alvosDoItem,
+  type CatalogoIdiomas,
+  cobrancaDaFormatacao,
+  podeSerDaEquipe,
+  temExtraDeCartorio,
+  vaiParaCotacao,
+} from './item'
 import { minimoDoPadraoSugerido, type PrecoPadrao, precoSugeridoComPadrao } from './precoPadrao'
 import { aplicarSugestao, type PrecoDoCliente, precoSugeridoFormatacao, type Unidade } from './precoSugerido'
 import { arredondarParaCima5, podeDigitarTotal } from './total'
@@ -42,6 +50,7 @@ import { chaveDeNome } from './transicoes'
 export const AVISO_SEM_VALOR_DO_FORNECEDOR = 'Informe o valor do fornecedor antes do valor ao cliente.'
 export const AVISO_VALOR_MENOR_QUE_O_DO_FORNECEDOR = 'O valor ao cliente não pode ser menor que o do fornecedor.'
 export const AVISO_ACRESCIMO_ALTO = 'O acréscimo não pode passar de 999,99%.'
+export const AVISO_VALOR_ZERADO = 'O valor ao cliente precisa ser maior que zero.'
 
 /** Atalhos de acréscimo da cotação (`cotPct` l. 1777): +50%, +80%, +100%, +200% e +300%. */
 export const ATALHOS_DE_ACRESCIMO: readonly number[] = [5000, 8000, 10000, 20000, 30000]
@@ -207,11 +216,12 @@ export function escolherFornecedor(
 ): ResultadoDaAcao {
   const { id, nome } = resolverEscolha(escolha, externos)
   return resultado(
-    mudarCotacao(estado, n, k, ctx, (c) =>
-      c.fornecedorId === id && (c.fornecedorNome ?? null) === nome
-        ? c
-        : { ...c, fornecedorId: id, fornecedorNome: nome },
-    ),
+    mudarCotacao(estado, n, k, ctx, (c) => {
+      if (c.fornecedorId === id && (c.fornecedorNome ?? null) === nome) return c
+      const novo = { ...c, fornecedorId: id, fornecedorNome: nome }
+      // Com fornecedor, o valor digitado para a equipe deixa de existir (T-167).
+      return temFornecedor(novo) ? { ...novo, valorClienteManual: null } : novo
+    }),
   )
 }
 
@@ -223,7 +233,11 @@ export function mudarValorDoFornecedor(
   ctx: Pick<ContextoDoFormulario, 'novoId'>,
 ): ResultadoDaAcao {
   return resultado(
-    mudarCotacao(estado, n, k, ctx, (c) => (c.fornecedorValor === centavos ? c : { ...c, fornecedorValor: centavos })),
+    mudarCotacao(estado, n, k, ctx, (c) => {
+      if (c.fornecedorValor === centavos) return c
+      const novo = { ...c, fornecedorValor: centavos }
+      return centavos === null ? novo : { ...novo, valorClienteManual: null }
+    }),
   )
 }
 
@@ -269,7 +283,17 @@ export function valorDoFornecedor(c: CotacaoGravavel, it: Pick<ItemGravavel, 'se
 }
 
 /**
- * "Valor ao cliente" digitado: o acréscimo é recalculado (R$ 300 e final R$ 600 = 100%); recusa, com aviso e o
+ * T-167: o destino aceita o valor final para a equipe fazer e ainda não tem fornecedor nem valor de fornecedor (a tela
+ * mostra "Valor ao cliente" livre e esconde o acréscimo).
+ */
+export function aceitaValorDaEquipe(it: ItemGravavel, k: number, catalogo: CatalogoIdiomas): boolean {
+  const c = it.destinos[k]?.cotacao
+  return !temFornecedor(c) && (c?.fornecedorValor ?? null) === null && podeSerDaEquipe(itemDoDominio(it), k, catalogo)
+}
+
+/**
+ * "Valor ao cliente" digitado. No destino da equipe sem fornecedor (T-167) é o valor final do serviço, guardado como
+ * está. Com fornecedor, o acréscimo é recalculado (R$ 300 e final R$ 600 = 100%); recusa, com aviso e o
  * estado intacto, o final menor que o do fornecedor, o acréscimo acima de 999,99% e a falta do valor do fornecedor.
  */
 export function definirValorAoCliente(
@@ -277,10 +301,19 @@ export function definirValorAoCliente(
   n: number,
   k: number,
   centavos: Centavos | null,
-  ctx: Pick<ContextoDoFormulario, 'novoId'>,
+  ctx: Pick<ContextoDoFormulario, 'novoId' | 'catalogo'>,
 ): ResultadoDaAcao {
   const it = estado.orc.itens[n]
   const c = it?.destinos[k]?.cotacao
+  if (it && aceitaValorDaEquipe(it, k, ctx.catalogo)) {
+    if (centavos !== null && centavos <= 0) return resultado(estado, AVISO_VALOR_ZERADO)
+    if (!c && centavos === null) return resultado(estado)
+    return resultado(
+      mudarCotacao(estado, n, k, ctx, (x) =>
+        x.valorClienteManual === centavos ? x : { ...x, valorClienteManual: centavos },
+      ),
+    )
+  }
   if (!it || !c) {
     // Sem cotação ainda não há valor do fornecedor para calcular o acréscimo.
     return centavos === null ? resultado(estado) : resultado(estado, AVISO_SEM_VALOR_DO_FORNECEDOR)
@@ -717,7 +750,8 @@ export function aplicarPrecosDoCliente(
 
 /**
  * Mantém as regras de valores que dependem do conjunto: (a) a cotação só existe onde o destino vai para cotação
- * externa (quem deixa de ir perde a cotação); (b) a taxa de serviço só existe com CDT, apostilamento ou
+ * externa (quem deixa de ir perde a cotação; o valor digitado para a equipe some quando o destino deixa de permitir,
+ * T-167); (b) a taxa de serviço só existe com CDT, apostilamento ou
  * reconhecimento de firma na juramentada; (c) o valor final digitado só vale sem opções e sem valor por arquivo.
  * Devolve o mesmo estado quando nada muda.
  */
@@ -727,9 +761,12 @@ export function normalizarValores(estado: EstadoDoFormulario, catalogo: Catalogo
     let novo = it
     if (it.destinos.some((d) => d.cotacao)) {
       const dominio = itemDoDominio(it)
-      const destinos = it.destinos.map((d, k) =>
-        d.cotacao && !vaiParaCotacao(dominio, k, catalogo) ? { ...d, cotacao: null } : d,
-      )
+      const destinos = it.destinos.map((d, k) => {
+        if (!d.cotacao) return d
+        if (!vaiParaCotacao(dominio, k, catalogo)) return { ...d, cotacao: null }
+        if (d.cotacao.valorClienteManual === null || podeSerDaEquipe(dominio, k, catalogo)) return d
+        return { ...d, cotacao: { ...d.cotacao, valorClienteManual: null } }
+      })
       if (destinos.some((d, k) => d !== it.destinos[k])) novo = { ...novo, destinos }
     }
     if (it.servico === 'juramentada' && it.extras.taxaServico !== null && !temExtraDeCartorio(it))
