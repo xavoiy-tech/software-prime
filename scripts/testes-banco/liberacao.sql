@@ -220,7 +220,7 @@ begin
   perform public._t_igual('B reaberto', public._t_marcos(v_b), 'true false');
   reset role;
   perform public._t_igual('B: liberar encerra o pedido de prazo pendente (sem aviso)', (select concat_ws('|', situacao, motivo_resposta,
-      respondido_por = v_coord, respondido_em is not null,
+      (respondido_por = v_coord)::text, (respondido_em is not null)::text,
       (select count(*) from public.avisos a where a.job_id = v_b and a.tipo in ('prazo_pedido', 'prazo_resposta')))
     from public.prazo_historico where job_id = v_b and origem = 'pedido'), 'recusado|Job liberado.|true|true|0');
 
@@ -358,7 +358,7 @@ begin
   perform public._t_como('coordenacao');
   perform public.desfazer_aprovacao(v_j);
   perform public._t_igual('desfazer a aprovação encerra o pedido de prazo pendente', (select concat_ws('|', situacao, motivo_resposta,
-      respondido_por = v_coord) from public.prazo_historico where job_id = v_j and origem = 'pedido'), 'recusado|Aprovação desfeita.|true');
+      (respondido_por = v_coord)::text) from public.prazo_historico where job_id = v_j and origem = 'pedido'), 'recusado|Aprovação desfeita.|true');
   perform public._t_erra(format('select public.marcar_disponivel_para_liberar(%L)', v_j), 'não está mais ativo');
   perform public._t_erra(format('select public.liberar_job(%L)', v_j), 'não está mais ativo');
   perform public._t_erra(format('select public.reabrir_job(%L)', v_j), 'não está mais ativo');
