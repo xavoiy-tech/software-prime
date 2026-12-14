@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Custo } from './custos'
 import { criarCalendario } from './diasUteis'
-import { impostoEfetivoPct } from './financeiro'
 import {
   custosDasLinhas,
   dadosParaGravar,
   type EntradaParaGravar,
   faturamentoMensalEfetivo,
-  lerImposto,
   linhasDaCobranca,
   linhasDeCusto,
-  MSG_IMPOSTO_CASAS,
-  MSG_IMPOSTO_FORA_DA_FAIXA,
   MSG_PREVISAO_INVALIDA,
   opcoesDaBase,
   podeAbrirFinanceiroDoJob,
@@ -40,54 +36,6 @@ describe('quem abre e quem vê custos', () => {
     expect(podeVerCustos('comercial')).toBe(false)
     expect(podeVerCustos('executor')).toBe(false)
     expect(podeVerCustos(null)).toBe(false)
-  })
-})
-
-describe('lerImposto', () => {
-  it('vazio vale o padrão (nulo)', () => {
-    expect(lerImposto('')).toEqual({ ok: true, pct: null })
-    expect(lerImposto('   ')).toEqual({ ok: true, pct: null })
-  })
-
-  it('zero digitado vale como zero', () => {
-    expect(lerImposto('0')).toEqual({ ok: true, pct: 0 })
-  })
-
-  it('lê em centésimos de ponto percentual', () => {
-    expect(lerImposto('6,25')).toEqual({ ok: true, pct: 625 })
-    expect(lerImposto('6')).toEqual({ ok: true, pct: 600 })
-    expect(lerImposto('6%')).toEqual({ ok: true, pct: 600 })
-    expect(lerImposto('100')).toEqual({ ok: true, pct: 10000 })
-  })
-
-  it('recusa acima de 100, negativo, texto e mais de 2 casas', () => {
-    expect(lerImposto('100,5')).toEqual({
-      ok: false,
-      mensagem: MSG_IMPOSTO_FORA_DA_FAIXA,
-    })
-    expect(lerImposto('101')).toEqual({
-      ok: false,
-      mensagem: MSG_IMPOSTO_FORA_DA_FAIXA,
-    })
-    expect(lerImposto('-1')).toEqual({
-      ok: false,
-      mensagem: MSG_IMPOSTO_FORA_DA_FAIXA,
-    })
-    expect(lerImposto('abc')).toEqual({
-      ok: false,
-      mensagem: MSG_IMPOSTO_FORA_DA_FAIXA,
-    })
-    expect(lerImposto('6,255')).toEqual({
-      ok: false,
-      mensagem: MSG_IMPOSTO_CASAS,
-    })
-  })
-
-  it('vazio no job cai no padrão da empresa; zero digitado não cai', () => {
-    const vazio = lerImposto('')
-    const zero = lerImposto('0')
-    expect(vazio.ok && impostoEfetivoPct(vazio.pct, 600)).toBe(600)
-    expect(zero.ok && impostoEfetivoPct(zero.pct, 600)).toBe(0)
   })
 })
 
@@ -299,7 +247,6 @@ describe('faturamento', () => {
 
 describe('dadosParaGravar', () => {
   const base: EntradaParaGravar = {
-    impostoTexto: '',
     pedidoCompra: '',
     previsaoManual: '',
     previsaoAutomatica: '2027-02-01',
@@ -308,35 +255,16 @@ describe('dadosParaGravar', () => {
     comprovantePath: null,
   }
 
-  it('tudo vazio grava tudo nulo (vale o padrão)', () => {
+  it('tudo vazio grava tudo nulo; não há imposto no job (T-168)', () => {
     expect(dadosParaGravar(base)).toEqual({
       ok: true,
       dados: {
-        impostoPct: null,
         previsaoRecebimento: null,
         pedidoCompra: null,
         faturamentoMensal: null,
         obsFaturamento: null,
         comprovantePath: null,
       },
-    })
-  })
-
-  it('imposto digitado grava o número, mesmo igual ao padrão; zero também', () => {
-    expect(dadosParaGravar({ ...base, impostoTexto: '6' })).toMatchObject({
-      ok: true,
-      dados: { impostoPct: 600 },
-    })
-    expect(dadosParaGravar({ ...base, impostoTexto: '0' })).toMatchObject({
-      ok: true,
-      dados: { impostoPct: 0 },
-    })
-  })
-
-  it('imposto inválido recusa com a mensagem', () => {
-    expect(dadosParaGravar({ ...base, impostoTexto: '100,5' })).toEqual({
-      ok: false,
-      mensagens: [MSG_IMPOSTO_FORA_DA_FAIXA],
     })
   })
 
@@ -358,14 +286,14 @@ describe('dadosParaGravar', () => {
     })
   })
 
-  it('previsão com data impossível recusa; junta os erros', () => {
+  it('previsão com data impossível recusa', () => {
     expect(dadosParaGravar({ ...base, previsaoManual: '2027-02-31' })).toEqual({
       ok: false,
       mensagens: [MSG_PREVISAO_INVALIDA],
     })
-    expect(dadosParaGravar({ ...base, impostoTexto: 'x', previsaoManual: 'amanhã' })).toEqual({
+    expect(dadosParaGravar({ ...base, previsaoManual: 'amanhã' })).toEqual({
       ok: false,
-      mensagens: [MSG_IMPOSTO_FORA_DA_FAIXA, MSG_PREVISAO_INVALIDA],
+      mensagens: [MSG_PREVISAO_INVALIDA],
     })
   })
 

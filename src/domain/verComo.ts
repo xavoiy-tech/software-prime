@@ -73,6 +73,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'salvar_cobranca_job',
   'salvar_conclusoes',
   'salvar_financeiro_job',
+  'salvar_imposto_padrao',
   'salvar_orcamento_e_parcelas',
   'salvar_padrao_cartorio',
   'salvar_pessoa_externa',

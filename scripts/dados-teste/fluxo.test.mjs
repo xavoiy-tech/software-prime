@@ -21,6 +21,8 @@ const BLOCOS = TODOS_OS_BLOCOS.filter((b) => !['orcamentos', 'jobs', 'modelos', 
 function bancoFalso(inicial = {}) {
   const dados = structuredClone(inicial)
   const gravacoes = { insert: 0, update: 0 }
+  /** Funções do banco chamadas (só `salvar_imposto_padrao` mexe nos dados, como no banco). */
+  const chamadas = []
   const tabela = (nome) => {
     dados[nome] ??= []
     return dados[nome]
@@ -57,6 +59,12 @@ function bancoFalso(inicial = {}) {
   return {
     dados,
     gravacoes,
+    chamadas,
+    rpc: (nome, args) => {
+      chamadas.push({ nome, args })
+      if (nome === 'salvar_imposto_padrao') tabela('configuracao_empresa')[0].imposto_padrao_pct = args.p_pct
+      return Promise.resolve({ data: null, error: null })
+    },
     from: (nome) => ({
       select: () => consulta(nome),
       insert: (novas) => {
@@ -190,6 +198,27 @@ describe('fluxo completo com banco falso', () => {
     expect(banco.dados.pessoas.filter(deTeste).filter((p) => p.ativo)).toHaveLength(
       PESSOAS_EQUIPE.filter((p) => p.ativo).length + EXTERNOS.filter((e) => e.pessoa.ativo).length,
     )
+  })
+
+  it('imposto padrão (T-168): só o 6% antigo dos dados de teste vira 18%, pela função; a limpeza não mexe', async () => {
+    const comImposto = (pct) => {
+      const inicial = bancoInicial()
+      inicial.configuracao_empresa[0].imposto_padrao_pct = pct
+      return bancoFalso(inicial)
+    }
+    const antigo = comImposto(6)
+    await executarBlocos(montar(antigo).ctx, BLOCOS, { modo: 'semear' })
+    expect(antigo.chamadas).toEqual([{ nome: 'salvar_imposto_padrao', args: { p_pct: 18, p_pct_anterior: 6 } }])
+    expect(antigo.dados.configuracao_empresa[0].imposto_padrao_pct).toBe(18)
+    await executarBlocos(montar(antigo).ctx, BLOCOS, { modo: 'semear' })
+    await executarBlocos(montar(antigo).ctx, BLOCOS, { modo: 'limpar' })
+    expect(antigo.chamadas).toHaveLength(1)
+    expect(antigo.dados.configuracao_empresa[0].imposto_padrao_pct).toBe(18)
+
+    const escolhido = comImposto(16)
+    await executarBlocos(montar(escolhido).ctx, BLOCOS, { modo: 'semear' })
+    expect(escolhido.chamadas).toEqual([])
+    expect(escolhido.dados.configuracao_empresa[0].imposto_padrao_pct).toBe(16)
   })
 
   it('a limpeza deixa a equipe (com os logins) por último', async () => {

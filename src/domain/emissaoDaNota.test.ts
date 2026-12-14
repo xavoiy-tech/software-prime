@@ -12,7 +12,6 @@ import {
   parcelaInicialDaEmissao,
   tipoDaNota,
   totaisDaNota,
-  valoresDaEmissao,
 } from './emissaoDaNota'
 import { type JobParaFaturar, listasAFaturar, MSG_EMISSAO } from './faturamento'
 import { IMPOSTO_PADRAO_INICIAL, type NotaEmVigor } from './financeiro'
@@ -88,28 +87,6 @@ describe('motivos da pendência (R6)', () => {
   })
 })
 
-describe('valores da nota (R3, R4, P-16)', () => {
-  it('bruto, imposto e líquido de um job; o imposto é o do job', () => {
-    const v = valoresDaEmissao([{ valor: brl(300000), impostoPct: 600 }])
-    expect(v.bruto).toEqual(brl(300000))
-    expect(v.imposto).toEqual(brl(18000))
-    expect(v.liquido).toEqual(brl(282000))
-  })
-  it('vários jobs somam, cada um com o seu imposto', () => {
-    const v = valoresDaEmissao([
-      { valor: brl(10000), impostoPct: 600 },
-      { valor: brl(20000), impostoPct: 0 },
-    ])
-    expect(v.bruto.centavos).toBe(30000)
-    expect(v.imposto.centavos).toBe(600)
-    expect(v.liquido.centavos).toBe(29400)
-  })
-  it('imposto com meio centavo arredonda para cima', () => {
-    // R$ 0,10 a 5% = 0,5 centavo
-    expect(valoresDaEmissao([{ valor: brl(10), impostoPct: 500 }]).imposto.centavos).toBe(1)
-  })
-})
-
 describe('totais da nota com o imposto fixo (T-168; o que o passo 5 da T-155 usa)', () => {
   /** Nota fiscal (ou invoice) com os valores dados e o padrão de 18%. */
   const nota = (centavos: number[], documentoFiscal: 'nf' | 'invoice' | 'sem' = 'nf') =>
@@ -146,6 +123,9 @@ describe('totais da nota com o imposto fixo (T-168; o que o passo 5 da T-155 usa
     expect(nota([2]).imposto).toEqual(brl(0)) // 0,36 centavo
     expect(nota([1234567])).toMatchObject({ imposto: brl(222222), liquido: brl(1012345) }) // 2.222,2206
   })
+  it('o padrão atual vale: mudar o padrão muda a nota (P-168-03)', () => {
+    expect(totaisDaNota({ valores: [brl(300000)], padraoPct: 1600, documentoFiscal: 'nf' }).imposto).toEqual(brl(48000))
+  })
   it('valor zero dá tudo zero', () => {
     expect(nota([0])).toMatchObject({ bruto: brl(0), imposto: brl(0), liquido: brl(0) })
   })
@@ -154,11 +134,6 @@ describe('totais da nota com o imposto fixo (T-168; o que o passo 5 da T-155 usa
     const v = nota([10225, 10225])
     expect(v).toMatchObject({ bruto: brl(20450), imposto: brl(3681), liquido: brl(16769) })
     expect(v.liquido.centavos + v.imposto.centavos).toBe(v.bruto.centavos)
-    const jobAJob = valoresDaEmissao([
-      { valor: brl(10225), impostoPct: 1800 },
-      { valor: brl(10225), impostoPct: 1800 },
-    ])
-    expect(jobAJob.imposto).toEqual(brl(3682))
   })
   it('valor fora do real não entra em silêncio', () => {
     expect(() =>

@@ -29,7 +29,7 @@ import { type MesISO, mesDe, somarMeses, ultimoDiaDoMes } from './calendario'
 import type { Custo } from './custos'
 import { type Calendario, type DataISO, dataDeInstante, ehDiaUtil, somarDias, validarData } from './diasUteis'
 import { type Centavos, dividirArredondando, formatarDecimalBR, lerDecimalBR, type Moeda } from './dinheiro'
-import { impostoEfetivoPct, somaEmReais } from './financeiro'
+import { impostoDoJob, type JobFinanceiro, somaEmReais } from './financeiro'
 import { valoresDoJob } from './financeiroDoJob'
 import type { StatusCalculado } from './orcamento/status'
 
@@ -354,29 +354,32 @@ export function anosDoFiltro(hoje: DataISO): number[] {
 /** O job como a leitura do ano o entrega: ainda sem a margem, que depende dos custos com fornecedores. */
 export interface JobDoAnoParaResumo extends Omit<JobParaResumo, 'margem'> {
   id: string
-  /** `jobs.imposto_pct` na escala 2; nulo = vale o padrão da empresa. */
-  impostoPct: number | null
+  /** Documento fiscal da cópia congelada: invoice não tem imposto (`impostoDoJob`, T-168). */
+  documentoFiscal: JobFinanceiro['documentoFiscal']
+  /** Baixa sem nota em vigor (T-168 parte 3); ausente = não. */
+  baixaSemNota?: boolean
 }
 
 /**
- * Margem do job (T-88 A, `valoresDoJob`): líquido menos os custos com fornecedores. Nula sem a lista de custos do job
+ * Margem do job (T-88 A, `valoresDoJob`): líquido menos os custos com fornecedores. O imposto é o de `impostoDoJob`
+ * (o padrão; zero em invoice). Nula sem a lista de custos do job
  * (ainda não lida) ou com algum custo "a informar" (P-32): o job fica fora da soma da margem e é contado.
  * `custosPorJob`: um item por custo de fornecedor, em centavos; `null` = "a informar".
  */
 export function jobsParaOResumo(
   jobs: readonly JobDoAnoParaResumo[],
   contexto: {
-    /** Imposto padrão da empresa, na escala 2. */
-    impostoPadrao: number | null
+    /** Imposto padrão de Configurações, na escala 2 (18% = 1800): o de todo job (T-168). */
+    impostoPadrao: number
     custosPorJob: ReadonlyMap<string, readonly (Centavos | null)[]>
   },
 ): JobParaResumo[] {
-  return jobs.map(({ id, impostoPct, ...resto }) => {
+  return jobs.map(({ id, documentoFiscal, baixaSemNota, ...resto }) => {
     const custos = contexto.custosPorJob.get(id)
     const margem = custos
       ? valoresDoJob({
           total: resto.valor,
-          impostoPct: impostoEfetivoPct(impostoPct, contexto.impostoPadrao),
+          impostoPct: impostoDoJob({ padraoPct: contexto.impostoPadrao, documentoFiscal, baixaSemNota }).pct,
           custos,
         }).margem
       : null

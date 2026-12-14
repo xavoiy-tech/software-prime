@@ -4,7 +4,6 @@ import {
   calcularValoresDoJob,
   IMPOSTO_PADRAO_INICIAL,
   impostoDoJob,
-  impostoEfetivoPct,
   type JobFinanceiro,
   jobEstaEmLiberados,
   jobEstaNoArquivo,
@@ -297,12 +296,6 @@ describe('previsaoRecebimento (R5)', () => {
 })
 
 describe('valores do job (R6)', () => {
-  it('imposto: o do job, senão o padrão, senão 0; 0% digitado vale', () => {
-    expect(impostoEfetivoPct(650, 1000)).toBe(650)
-    expect(impostoEfetivoPct(0, 1000)).toBe(0)
-    expect(impostoEfetivoPct(null, 1000)).toBe(1000)
-    expect(impostoEfetivoPct(undefined, null)).toBe(0)
-  })
   it('6,5% sobre R$ 1.234,57 dá R$ 80,25 (meio centavo para cima)', () => {
     const v = calcularValoresDoJob({ total: brl(123457), impostoPct: 650, custos: [] })
     expect(v.imposto).toEqual(brl(8025))

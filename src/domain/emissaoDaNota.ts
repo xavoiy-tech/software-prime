@@ -20,7 +20,6 @@ import {
   vencimentoSugerido,
 } from './faturamento'
 import {
-  calcularValoresDoJob,
   impostoDoJob,
   type JobFinanceiro,
   type MotivoSemImposto,
@@ -161,30 +160,6 @@ export function descricaoSugeridaDaNota({
 
 // ---------------------------------------------------------------------------
 // Valores, vencimento e conferência
-
-/**
- * R3. Bruto, impostos e líquido da nota: cada job com o imposto efetivo dele, somados (tudo em reais, T-140).
- * Do tempo em que cada job podia ter um percentual próprio (T-88). Com o imposto fixo (T-168), a nota usa
- * `totaisDaNota`; a parte 2 da T-168 troca a janela de emissão e esta função sai.
- */
-export function valoresDaEmissao(entradas: readonly { valor: Valor; impostoPct: number }[]): {
-  bruto: Valor
-  imposto: Valor
-  liquido: Valor
-} {
-  let bruto = 0
-  let imposto = 0
-  for (const e of entradas) {
-    const v = calcularValoresDoJob({ total: e.valor, impostoPct: e.impostoPct, custos: [] })
-    bruto += v.bruto.centavos
-    imposto += v.imposto.centavos
-  }
-  return {
-    bruto: { centavos: bruto, moeda: 'BRL' },
-    imposto: { centavos: imposto, moeda: 'BRL' },
-    liquido: { centavos: bruto - imposto, moeda: 'BRL' },
-  }
-}
 
 /** Totais da nota com o imposto fixo: o que o texto da nota (T-155, passo 5) mostra. */
 export interface TotaisDaNota {

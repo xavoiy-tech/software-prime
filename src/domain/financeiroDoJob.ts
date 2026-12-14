@@ -1,6 +1,7 @@
 /**
  * Financeiro do job (T-88, parte A). Funções puras, sem banco e sem tela: quem pode abrir e quem vê custos, valores e
- * margem em reais, linhas de custo com fornecedores, leitura do imposto, parcelas da cobrança e o que a janela grava.
+ * margem em reais, linhas de custo com fornecedores, parcelas da cobrança e o que a janela grava. O imposto não é do
+ * job: é o padrão de Configurações (`impostoDoJob`, financeiro.ts; T-168).
  *
  * Regras: gestao/tarefas/T-88.md (R1 a R14 e o registro de 09/12/2026); docs/07 "Financeiro do job".
  * Tudo em reais (T-140): sem cotação, sem valor em reais à parte, sem moedas misturadas. Margem = líquido menos os
@@ -9,13 +10,12 @@
  * Regras provisórias, cada uma num ponto só (mudar a decisão = mudar aqui e no teste):
  * - P-32: a única margem incompleta é a de custo sem valor ("a informar"); ela não é chutada, fica nula.
  * - P-33: a margem soma também o custo previsto das partes ainda abertas, como o protótipo.
- * - R2: gravar o imposto do job não muda o padrão da empresa.
  * - R10: coordenação, comercial e financeiro abrem e gravam; só coordenação e financeiro veem custos e margem.
  */
 
 import { type Custo, type SituacaoDoCusto, situacaoDoCusto } from './custos'
 import { type Calendario, type DataISO, dataEhValida, validarData } from './diasUteis'
-import { type Centavos, formatarDecimalBR, lerDecimalBR, ValorInvalido } from './dinheiro'
+import { type Centavos, formatarDecimalBR } from './dinheiro'
 import type { Perfil } from './equipe'
 import { calcularValoresDoJob, previsaoParaGravar, vencimentosDasParcelas } from './financeiro'
 import { type PagamentoFornecedor, vencimentoFornecedor } from './pagamentoFornecedor'
@@ -51,37 +51,6 @@ export function podeVerCustos(perfil: Perfil | null): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Imposto
-
-export const MSG_IMPOSTO_FORA_DA_FAIXA = 'O imposto precisa estar entre 0% e 100%.'
-export const MSG_IMPOSTO_CASAS = 'Use no máximo 2 casas decimais no imposto.'
-
-/** Imposto em centésimos de ponto percentual (6,25% = 625); nulo = vale o padrão de Configurações. */
-export type LeituraDoImposto = { ok: true; pct: number | null } | { ok: false; mensagem: string }
-
-const IMPOSTO_MAXIMO = 10_000
-
-/**
- * Lê o imposto digitado ("6", "6,25", "6%"). Vazio = nulo (vale o padrão da empresa); "0" é zero e vale (D2).
- * Fora de 0 a 100 ou com mais de 2 casas é recusado.
- */
-export function lerImposto(texto: string): LeituraDoImposto {
-  const limpo = texto.replace(/%\s*$/, '')
-  let pct: number | null
-  try {
-    pct = lerDecimalBR(limpo, 2)
-  } catch (e) {
-    if (!(e instanceof ValorInvalido)) throw e
-    return {
-      ok: false,
-      mensagem: e.motivo === 'casas' ? MSG_IMPOSTO_CASAS : MSG_IMPOSTO_FORA_DA_FAIXA,
-    }
-  }
-  if (pct !== null && pct > IMPOSTO_MAXIMO) return { ok: false, mensagem: MSG_IMPOSTO_FORA_DA_FAIXA }
-  return { ok: true, pct }
-}
-
-// ---------------------------------------------------------------------------
 // Valores e margem
 
 /** Custo sem valor ainda: a margem fica incompleta e diz o que falta (P-32). */
@@ -99,7 +68,8 @@ export interface ValoresDoFinanceiro {
 }
 
 /**
- * R2 e R3'. `impostoPct` é o que vale (o do job ou o padrão: `impostoEfetivoPct`), em centésimos de ponto percentual.
+ * R3'. `impostoPct` é o que vale para o job (`impostoDoJob`: o padrão, ou zero em invoice), em centésimos de ponto
+ * percentual.
  * `custos`: um item por custo de fornecedor; `null` = custo "a informar". Stand by não muda valores.
  * Valor zero (trabalho sem cobrança) tem imposto zero e margem igual a menos os custos.
  */
@@ -262,8 +232,6 @@ export function ordemDosSalvamentos({
 // O que gravar
 
 export interface EntradaParaGravar {
-  /** Imposto como digitado; vazio = vale o padrão. */
-  impostoTexto: string
   pedidoCompra: string
   /** Previsão digitada à mão ('AAAA-MM-DD'); vazia = automática. */
   previsaoManual: string
@@ -275,10 +243,8 @@ export interface EntradaParaGravar {
   comprovantePath: string | null
 }
 
-/** O que `salvar_financeiro_job` recebe (parte B). Vazio vira nulo em todos os campos. */
+/** O que `salvar_financeiro_job` recebe (parte B; sem imposto desde a T-168). Vazio vira nulo em todos os campos. */
 export interface DadosParaGravar {
-  /** Escala 2 (625 = 6,25%); nulo = vale o padrão da empresa. */
-  impostoPct: number | null
   /** Só a manual e só quando difere da automática. */
   previsaoRecebimento: DataISO | null
   pedidoCompra: string | null
@@ -296,14 +262,9 @@ const ounulo = (texto: string | null): string | null => {
   return limpo === '' ? null : limpo
 }
 
-/**
- * R2, R4, R7 e D2. O imposto vazio grava nulo (vale o padrão); o digitado grava o número, mesmo igual ao padrão,
- * e nunca muda o padrão da empresa. A previsão só grava quando difere da automática (`previsaoParaGravar`).
- */
+/** R4 e R7. A previsão só grava quando difere da automática (`previsaoParaGravar`). */
 export function dadosParaGravar(entrada: EntradaParaGravar): LeituraDosDados {
   const mensagens: string[] = []
-  const imposto = lerImposto(entrada.impostoTexto)
-  if (!imposto.ok) mensagens.push(imposto.mensagem)
 
   const manualTexto = entrada.previsaoManual.trim()
   let manual: DataISO | null = null
@@ -312,11 +273,10 @@ export function dadosParaGravar(entrada: EntradaParaGravar): LeituraDosDados {
     else mensagens.push(MSG_PREVISAO_INVALIDA)
   }
 
-  if (mensagens.length > 0 || !imposto.ok) return { ok: false, mensagens }
+  if (mensagens.length > 0) return { ok: false, mensagens }
   return {
     ok: true,
     dados: {
-      impostoPct: imposto.pct,
       previsaoRecebimento: previsaoParaGravar(manual, entrada.previsaoAutomatica),
       pedidoCompra: ounulo(entrada.pedidoCompra),
       faturamentoMensal: entrada.faturamentoMensal,
@@ -328,7 +288,6 @@ export function dadosParaGravar(entrada: EntradaParaGravar): LeituraDosDados {
 
 /** O que o job tem gravado hoje, na forma que `salvar_financeiro_job` recebe (para saber se a janela mudou algo). */
 export function dadosAtuaisDoJob(job: {
-  impostoPct: number | null
   previsaoManual: DataISO | null
   pedidoCompra: string | null
   faturamentoMensal: boolean | null
@@ -336,7 +295,6 @@ export function dadosAtuaisDoJob(job: {
   comprovantePath: string | null
 }): DadosParaGravar {
   return {
-    impostoPct: job.impostoPct,
     previsaoRecebimento: job.previsaoManual,
     pedidoCompra: ounulo(job.pedidoCompra),
     faturamentoMensal: job.faturamentoMensal,
@@ -348,7 +306,6 @@ export function dadosAtuaisDoJob(job: {
 /** Os dois conjuntos são iguais: a janela não mudou nada do financeiro e não precisa chamar o banco. */
 export function dadosIguais(a: DadosParaGravar, b: DadosParaGravar): boolean {
   return (
-    a.impostoPct === b.impostoPct &&
     a.previsaoRecebimento === b.previsaoRecebimento &&
     a.pedidoCompra === b.pedidoCompra &&
     a.faturamentoMensal === b.faturamentoMensal &&

@@ -34,7 +34,7 @@ const SEGUNDOS_DO_LINK = 60
 
 const SELECAO_DO_JOB =
   'id, numero, opcao_id, aprovado_em, liberado_em, prazo, prazo_cliente, atualizado_em, cancelado_em, aprovacao_desfeita_em, ' +
-  'imposto_pct, previsao_recebimento, pedido_compra, faturamento_mensal, comprovante_path, vencimento_base, ' +
+  'previsao_recebimento, pedido_compra, faturamento_mensal, comprovante_path, vencimento_base, ' +
   'valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
   'cliente_nome:orcamento_aprovado->cliente->>nome, cliente_tipo:orcamento_aprovado->cliente->>tipo, ' +
   'condicao_pagamento:orcamento_aprovado->orcamento->>condicao_pagamento, ' +
@@ -55,7 +55,6 @@ interface LinhaDoJob {
   atualizado_em: string
   cancelado_em: string | null
   aprovacao_desfeita_em: string | null
-  imposto_pct: string | number | null
   previsao_recebimento: string | null
   pedido_compra: string | null
   faturamento_mensal: boolean | null
@@ -126,9 +125,8 @@ export interface JobParaOFinanceiro {
   condicaoPagamento: string | null
   condicaoDias: number | null
   formaPagamento: string | null
+  /** Invoice de empresa de fora não tem imposto (`impostoDoJob`, T-168). */
   documentoFiscal: 'nf' | 'invoice' | 'sem'
-  /** Em centésimos de ponto percentual (625 = 6,25%); nulo = vale o padrão de Configurações. */
-  impostoPct: number | null
   /** Só a previsão manual; nulo = a automática. */
   previsaoManual: DataISO | null
   pedidoCompra: string | null
@@ -189,7 +187,6 @@ function jobDoBanco(l: LinhaDoJob, parcelas: ParcelaGravadaLida[]): JobParaOFina
     condicaoDias: l.condicao_dias === null ? null : Number(l.condicao_dias),
     formaPagamento: l.forma_pagamento,
     documentoFiscal: l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
-    impostoPct: l.imposto_pct === null ? null : deNumericBanco(l.imposto_pct, 2),
     previsaoManual: dataOuNula(l.previsao_recebimento),
     pedidoCompra: l.pedido_compra,
     faturamentoMensal: l.faturamento_mensal,
@@ -369,8 +366,9 @@ export interface JobGravado {
 
 /**
  * Grava o financeiro do job (estado completo, `salvar_financeiro_job`). `atualizadoEmEsperado`: o `jobs.atualizado_em` que
- * a janela leu; outra pessoa ter gravado antes recusa com "Este job foi alterado por outra pessoa". Imposto, previsão
- * manual, pedido, nota individual/mensal, informações para o financeiro e comprovante vão juntos.
+ * a janela leu; outra pessoa ter gravado antes recusa com "Este job foi alterado por outra pessoa". Previsão manual,
+ * pedido, nota individual/mensal, informações para o financeiro e comprovante vão juntos (o imposto não é do job:
+ * `salvar_imposto_padrao`, T-168).
  */
 export async function salvarFinanceiroDoJob(
   jobId: string,
@@ -379,7 +377,6 @@ export async function salvarFinanceiroDoJob(
 ): Promise<JobGravado> {
   const { data, error } = await supabase.rpc('salvar_financeiro_job', {
     p_job_id: jobId,
-    p_imposto_pct: aceitaNulo(dados.impostoPct === null ? null : Number(paraNumericBanco(dados.impostoPct, 2))),
     p_previsao_recebimento: aceitaNulo(dados.previsaoRecebimento),
     p_pedido_compra: aceitaNulo(dados.pedidoCompra),
     p_faturamento_mensal: aceitaNulo(dados.faturamentoMensal),

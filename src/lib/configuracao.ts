@@ -13,7 +13,8 @@ import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '@/domain/verComo'
 import { supabase } from './supabase'
 
 // Consultas e gravações das configurações da empresa (T-14). Valida em src/domain/configuracao.ts;
-// a garantia de permissão é a RLS (só a coordenação altera; comercial e financeiro leem).
+// a garantia de permissão é a RLS (só a coordenação altera; comercial e financeiro leem). O imposto padrão tem gravação
+// própria (`salvar_imposto_padrao`: coordenação e financeiro; T-168).
 
 export interface ConfiguracaoEmpresa {
   cnpj: string | null
@@ -24,8 +25,8 @@ export interface ConfiguracaoEmpresa {
   precoApostila: Centavos | null
   precoReconhecimentoFirma: Centavos | null
   moedaPrecos: Moeda
-  /** Percentual na escala 2 (5,5% = 550). */
-  impostoPct: number | null
+  /** Imposto padrão, o de todo job (T-168), na escala 2 (18% = 1800). O banco nunca o deixa vazio. */
+  impostoPct: number
 }
 
 export interface AssinaturaConsultor {
@@ -51,6 +52,9 @@ export function useConfiguracaoEmpresa(habilitada = true) {
         )
         .single()
       if (error) throw error
+      const impostoPct = deNumericBanco(data.imposto_padrao_pct, 2)
+      // Nunca 18% em silêncio: sem o padrão gravado, a leitura falha e a tela mostra o erro (AGENTS 10).
+      if (impostoPct === null) throw new Error('O imposto padrão não está preenchido em Configurações.')
       return {
         cnpj: data.cnpj,
         razaoSocial: data.razao_social,
@@ -60,7 +64,7 @@ export function useConfiguracaoEmpresa(habilitada = true) {
         precoApostila: deNumericBanco(data.preco_apostila, 2),
         precoReconhecimentoFirma: deNumericBanco(data.preco_reconhecimento_firma, 2),
         moedaPrecos: moedaDoBanco(data.moeda_precos),
-        impostoPct: deNumericBanco(data.imposto_padrao_pct, 2),
+        impostoPct,
       }
     },
   })
@@ -142,7 +146,6 @@ export interface GravarConfiguracao {
   titularPix: string
   precoApostila: Centavos | null
   precoReconhecimentoFirma: Centavos | null
-  impostoPct: number | null
 }
 
 export function useSalvarConfiguracao() {
@@ -159,7 +162,6 @@ export function useSalvarConfiguracao() {
           titular_pix: vazioParaNulo(d.titularPix),
           preco_apostila: paraColuna(d.precoApostila),
           preco_reconhecimento_firma: paraColuna(d.precoReconhecimentoFirma),
-          imposto_padrao_pct: paraColuna(d.impostoPct),
         })
         .eq('id', true)
         .select('id')
@@ -168,6 +170,36 @@ export function useSalvarConfiguracao() {
       if (!data.length) throw Object.assign(new Error('sem permissão'), { code: '42501' })
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: CHAVE_CONFIGURACAO }),
+  })
+}
+
+/** Mensagem do imposto padrão para a tela: as recusas do banco já vêm em português (P0001 e PT409). */
+export function mensagemDeErroDoImposto(erro: unknown): string {
+  if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
+  const e = erro as { code?: string; message?: string } | null
+  if ((e?.code === 'P0001' || e?.code === 'PT409') && e.message) return e.message
+  if (e?.code === '42501') return 'Você não tem permissão para mudar o imposto.'
+  return 'Não foi possível salvar o imposto. Tente de novo.'
+}
+
+/**
+ * Grava o imposto padrão (`salvar_imposto_padrao`, T-168): coordenação e financeiro. `anterior` é o que a tela leu ao
+ * abrir; se outra pessoa mudou antes, o banco recusa ("Feche e abra de novo"). Já conferido por `lerImpostoPadrao`.
+ */
+export function useSalvarImpostoPadrao() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ pct, anterior }: { pct: number; anterior: number }) => {
+      const { error } = await supabase.rpc('salvar_imposto_padrao', {
+        p_pct: Number(paraNumericBanco(pct, 2)),
+        p_pct_anterior: Number(paraNumericBanco(anterior, 2)),
+      })
+      if (error) throw error
+    },
+    // As telas calculam o imposto de cada job a partir da configuração: relê-la basta. Também na recusa (outra pessoa
+    // pode ter mudado o imposto: a tela passa a mostrar o valor novo).
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_CONFIGURACAO }),
   })
 }
 

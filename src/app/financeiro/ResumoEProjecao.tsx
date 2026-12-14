@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CampoSelecao, CampoTexto, Carregando, FalhaAoCarregar, useAviso } from '@/app/ui'
 import { type MesISO, mesDe, nomeDoMes, tituloMes } from '@/domain/calendario'
+import { podeAlterarImpostoPadrao } from '@/domain/configuracao'
 import type { DataISO } from '@/domain/diasUteis'
 import type { Centavos } from '@/domain/dinheiro'
 import { formatarDinheiro } from '@/domain/formato'
@@ -23,10 +24,12 @@ import {
   textoDeQuantidade,
   textoDoPercentual,
 } from '@/domain/resumoFinanceiro'
+import { useAuth } from '@/lib/auth'
 import { useHoje } from '@/lib/calendario'
 import { useConfiguracaoEmpresa } from '@/lib/configuracao'
 import { useCalendario } from '@/lib/feriados'
 import { mensagemDeErroDaMeta, useMetaDoMes, useResumoDosAnos, useSalvarMeta } from '@/lib/resumoFinanceiro'
+import { BlocoImpostoPadrao } from './BlocoImpostoPadrao'
 import { useContasAPagar } from './useContasAPagar'
 
 const reais = (centavos: Centavos) => formatarDinheiro(centavos, 'BRL')
@@ -111,6 +114,7 @@ const NOME_CURTO = (mes: MesISO) => capitalizar(nomeDoMes(mes).slice(0, 3))
  * só aparece onde os custos dos fornecedores foram lidos (as mesmas leituras de "Custos e fornecedores (a pagar)").
  */
 export function ResumoEProjecao() {
+  const { pessoa } = useAuth()
   const hoje = useHoje() as DataISO
   const feriados = useCalendario()
   const [mes, setMes] = useState<MesISO>(() => mesDe(hoje))
@@ -128,15 +132,17 @@ export function ResumoEProjecao() {
   )
   const custosDaMargem = configuracao.data !== undefined ? custosPorJob : null
   const margemPronta = custosDaMargem !== null
+  // Sem o imposto padrão lido, nenhuma margem é calculada (custos vazios = margem nula): nunca imposto chutado.
+  const impostoPadrao = configuracao.data?.impostoPct ?? null
   const jobs = useMemo(
     () =>
       lido.dados
         ? jobsParaOResumo(lido.dados.jobs, {
-            impostoPadrao: configuracao.data?.impostoPct ?? null,
-            custosPorJob: custosPorJob ?? new Map(),
+            impostoPadrao: impostoPadrao ?? 0,
+            custosPorJob: impostoPadrao === null ? new Map() : (custosPorJob ?? new Map()),
           })
         : null,
-    [lido.dados, configuracao.data, custosPorJob],
+    [lido.dados, impostoPadrao, custosPorJob],
   )
 
   const calendario = feriados.calendario
@@ -362,6 +368,10 @@ export function ResumoEProjecao() {
           </p>
         )}
       </section>
+
+      {podeAlterarImpostoPadrao(pessoa?.perfil) && configuracao.data && (
+        <BlocoImpostoPadrao atual={configuracao.data.impostoPct} />
+      )}
     </>
   )
 }

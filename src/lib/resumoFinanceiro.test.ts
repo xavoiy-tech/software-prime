@@ -11,7 +11,7 @@ function linha(dados: Partial<LinhaDoJobDoAno> = {}): LinhaDoJobDoAno {
     aprovado_em: '2026-11-10T15:00:00Z',
     aprovacao_desfeita_em: null,
     cancelado_em: null,
-    imposto_pct: null,
+    documento_fiscal: 'nf',
     opcao_id: 'o2',
     valor: '1500.50',
     moeda: 'BRL',
@@ -35,7 +35,7 @@ describe('diaDaMeta', () => {
 
 describe('jobDoAnoDe', () => {
   it('usa o valor da cópia congelada na aprovação, em centavos', () => {
-    expect(jobDoAnoDe(linha())).toMatchObject({ id: 'j1', valor: 150_050, moeda: 'BRL', impostoPct: null })
+    expect(jobDoAnoDe(linha())).toMatchObject({ id: 'j1', valor: 150_050, moeda: 'BRL', documentoFiscal: 'nf' })
   })
 
   it('job importado, sem cópia: vale o total gravado da opção aprovada', () => {
@@ -56,11 +56,16 @@ describe('jobDoAnoDe', () => {
     expect(jobDoAnoDe(linha({ valor: null, orcamentos: orc })).valor).toBe(0)
   })
 
-  it('marca aprovação desfeita e cancelamento e lê o imposto do job (escala 2)', () => {
-    const j = jobDoAnoDe(
-      linha({ aprovacao_desfeita_em: '2026-11-11T10:00:00Z', cancelado_em: 'x', imposto_pct: '6.25' }),
-    )
-    expect(j).toMatchObject({ aprovacaoDesfeita: true, cancelado: true, impostoPct: 625 })
+  it('marca aprovação desfeita e cancelamento', () => {
+    const j = jobDoAnoDe(linha({ aprovacao_desfeita_em: '2026-11-11T10:00:00Z', cancelado_em: 'x' }))
+    expect(j).toMatchObject({ aprovacaoDesfeita: true, cancelado: true })
+  })
+
+  it('lê o documento fiscal da cópia (invoice não tem imposto); sem documento vale nota fiscal', () => {
+    expect(jobDoAnoDe(linha({ documento_fiscal: 'invoice' })).documentoFiscal).toBe('invoice')
+    expect(jobDoAnoDe(linha({ documento_fiscal: 'sem' })).documentoFiscal).toBe('sem')
+    expect(jobDoAnoDe(linha({ documento_fiscal: null })).documentoFiscal).toBe('nf')
+    expect(jobDoAnoDe(linha())).not.toHaveProperty('impostoPct')
   })
 
   it('moeda fora do real é erro, nunca R$ em silêncio', () => {

@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { Navigate } from 'react-router'
+import { BlocoImpostoPadrao } from '@/app/financeiro/BlocoImpostoPadrao'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import {
   Botao,
@@ -16,7 +17,6 @@ import {
 import {
   type CampoConfiguracao,
   formatarCnpj,
-  lerImposto,
   MODELOS_WORD,
   type ModeloWord,
   ROTULO_MODELO_WORD,
@@ -30,7 +30,6 @@ import {
   validarChavePixConsultor,
   validarConfiguracao,
 } from '@/domain/configuracao'
-import { formatarDecimalBR } from '@/domain/dinheiro'
 import { ordenarEquipe } from '@/domain/equipe'
 import { useAuth } from '@/lib/auth'
 import {
@@ -152,7 +151,6 @@ function Formulario({
   const [apostilaValida, setApostilaValida] = useState(true)
   const [firma, setFirma] = useState(inicial.precoReconhecimentoFirma)
   const [firmaValida, setFirmaValida] = useState(true)
-  const [imposto, setImposto] = useState(inicial.impostoPct === null ? '' : formatarDecimalBR(inicial.impostoPct, 2))
   const [erros, setErros] = useState<Partial<Record<CampoConfiguracao, string>>>({})
 
   const consultores = ordenarEquipe(
@@ -191,8 +189,6 @@ function Formulario({
     const novos: Partial<Record<CampoConfiguracao, string>> = {}
     if (!apostilaValida) novos.precoApostila = 'Valor inválido'
     if (!firmaValida) novos.precoReconhecimentoFirma = 'Valor inválido'
-    const leitura = lerImposto(imposto)
-    if (!leitura.ok) novos.impostoPct = leitura.mensagem
 
     const tipo = tipoPix === '' ? null : tipoPix
     const dados = {
@@ -201,7 +197,6 @@ function Formulario({
       tipoChavePix: tipo,
       precoApostila: apostila,
       precoReconhecimentoFirma: firma,
-      impostoPct: leitura.ok ? leitura.pct : null,
     }
     for (const erro of validarConfiguracao(dados)) novos[erro.campo] ??= erro.mensagem
     setErros(novos)
@@ -327,7 +322,7 @@ function Formulario({
       </section>
 
       <section className="card bloco">
-        <h3>Preços padrão e imposto</h3>
+        <h3>Preços padrão</h3>
         <GradeFormulario>
           <CampoValor
             rotulo="Apostila (R$)"
@@ -347,16 +342,10 @@ function Formulario({
               setFirmaValida(v)
             }}
           />
-          <CampoTexto
-            rotulo="Imposto padrão (%)"
-            className="num"
-            inputMode="decimal"
-            value={imposto}
-            erro={erros.impostoPct}
-            onChange={(e) => setImposto(e.target.value)}
-          />
         </GradeFormulario>
       </section>
+
+      <BlocoImpostoPadrao atual={inicial.impostoPct} />
 
       <BlocoPrecosPadrao linhas={precosPadrao} idiomas={idiomas} edicao={edicaoPrecos} />
 

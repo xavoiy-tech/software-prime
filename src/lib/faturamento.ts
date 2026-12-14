@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import type { DataISO } from '@/domain/diasUteis'
-import { deNumericBanco } from '@/domain/dinheiro'
 import type { TipoPendencia } from '@/domain/financeiro-nota'
 import type { LinhaOrcamento } from '@/domain/orcamento/gravacao'
 import { deLinhas, itemDoDominio } from '@/domain/orcamento/gravacao'
@@ -55,8 +54,6 @@ export interface JobParaEmitir {
   /** Itens aprovados do job, na ordem do orçamento. */
   itens: ItemOrcamento[]
   pedidoCompra: string | null
-  /** Imposto do job na escala 2 (550 = 5,5%); nulo = vale o padrão da empresa. */
-  impostoPct: number | null
   /** "Informações para o financeiro" do orçamento. */
   informacoesParaOFinanceiro: string | null
   /** Número do orçamento como aparece (o novo, ou o antigo com "U"); nulo = sem número. */
@@ -66,17 +63,16 @@ export interface JobParaEmitir {
   solicitanteId: string | null
 }
 
-const SELECAO_PARA_EMITIR = `id, opcao_id, pedido_compra, imposto_pct, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE})`
+const SELECAO_PARA_EMITIR = `id, opcao_id, pedido_compra, orcamentos!jobs_orcamento_id_fkey(${SELECAO_ARVORE})`
 
 interface LinhaParaEmitir {
   id: string
   opcao_id: string | null
   pedido_compra: string | null
-  imposto_pct: number | string | null
   orcamentos: LinhaOrcamento
 }
 
-/** Os itens da opção aprovada, o pedido de compra e o imposto de cada job dado. Só abre quando a janela abre. */
+/** Os itens da opção aprovada e o pedido de compra de cada job dado. Só abre quando a janela abre. */
 export function useJobsParaEmitir(jobIds: readonly string[], ativo: boolean) {
   const chave = [...new Set(jobIds)].sort()
   return useQuery({
@@ -94,7 +90,6 @@ export function useJobsParaEmitir(jobIds: readonly string[], ativo: boolean) {
           jobId: l.id,
           itens: orc.itens.map(itemDoDominio),
           pedidoCompra: l.pedido_compra,
-          impostoPct: deNumericBanco(l.imposto_pct, 2),
           informacoesParaOFinanceiro: orc.obsFaturamento,
           orcamentoNumero: orc.numero !== null ? String(orc.numero) : (orc.numeroLegado ?? null),
           solicitanteNome: orc.solicitanteNome,

@@ -351,8 +351,8 @@ export function previsaoParaGravar(manual: DataISO | null, automatica: DataISO |
 /**
  * Imposto padrão inicial (escala 2: 18% = 1800), o mesmo número que a migração da T-168 grava em Configurações.
  * Só documenta o valor inicial e serve aos testes: NUNCA usar como reserva quando o padrão vier vazio (AGENTS 10:
- * configuração mora no banco). A parte 2 garante no banco que o padrão nunca é vazio (`not null default 18`); padrão
- * ausente na leitura é erro a mostrar, não 18% em silêncio.
+ * configuração mora no banco). O banco garante que o padrão nunca é vazio (`not null default 18`, migração
+ * 20261214200000_imposto_padrao_fixo.sql); padrão ausente na leitura é erro a mostrar, não 18% em silêncio.
  */
 export const IMPOSTO_PADRAO_INICIAL = 1800
 
@@ -381,14 +381,6 @@ export function impostoDoJob(e: {
   if (e.baixaSemNota === true) return { pct: 0, semImposto: 'sem-nota' }
   if (e.documentoFiscal === 'invoice') return { pct: 0, semImposto: 'invoice' }
   return { pct: e.padraoPct, semImposto: null }
-}
-
-/**
- * R6. Imposto efetivo (escala 2): o do job, senão o padrão da empresa, senão 0. Zero digitado vale.
- * Substituída por `impostoDoJob` (T-168); sai na parte 2, junto com os chamadores.
- */
-export function impostoEfetivoPct(doJob: number | null | undefined, padrao: number | null | undefined): number {
-  return doJob ?? padrao ?? 0
 }
 
 export interface ValoresDoJob {

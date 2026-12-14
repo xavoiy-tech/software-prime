@@ -361,28 +361,48 @@ describe('realizadoDoMes', () => {
 describe('jobsParaOResumo', () => {
   function doAno(dados: Partial<JobDoAnoParaResumo> = {}): JobDoAnoParaResumo {
     const { margem: _margem, ...base } = job()
-    return { ...base, id: 'j1', impostoPct: null, valor: 100_000, ...dados }
+    return { ...base, id: 'j1', documentoFiscal: 'nf', valor: 100_000, ...dados }
   }
 
-  it('margem = líquido menos os custos, com o imposto padrão quando o job não tem o dele', () => {
+  it('margem = líquido menos os custos, com o imposto padrão (T-168)', () => {
     const [j] = jobsParaOResumo([doAno()], {
-      impostoPadrao: 600,
+      impostoPadrao: 1800,
       custosPorJob: new Map([['j1', [10_000, 5_000]]]),
     })
-    // 100.000 − 6% (6.000) − 15.000
-    expect(j?.margem).toBe(79_000)
+    // 100.000 − 18% (18.000) − 15.000
+    expect(j?.margem).toBe(67_000)
     expect(j && 'id' in j).toBe(false)
+    expect(j && 'documentoFiscal' in j).toBe(false)
   })
 
-  it('o imposto do job vale, inclusive zero', () => {
+  it('todo job usa o padrão atual: mudar o padrão muda a margem', () => {
     const custosPorJob = new Map([['j1', [10_000]]])
-    expect(jobsParaOResumo([doAno({ impostoPct: 0 })], { impostoPadrao: 600, custosPorJob })[0]?.margem).toBe(90_000)
-    expect(jobsParaOResumo([doAno({ impostoPct: 1000 })], { impostoPadrao: 600, custosPorJob })[0]?.margem).toBe(80_000)
+    expect(jobsParaOResumo([doAno()], { impostoPadrao: 1600, custosPorJob })[0]?.margem).toBe(74_000)
+    expect(jobsParaOResumo([doAno()], { impostoPadrao: 0, custosPorJob })[0]?.margem).toBe(90_000)
   })
 
-  it('job sem imposto padrão nem o dele: imposto zero', () => {
-    const [j] = jobsParaOResumo([doAno()], { impostoPadrao: null, custosPorJob: new Map([['j1', []]]) })
+  it('invoice de empresa de fora: a margem não desconta imposto', () => {
+    const [j] = jobsParaOResumo([doAno({ documentoFiscal: 'invoice' })], {
+      impostoPadrao: 1800,
+      custosPorJob: new Map([['j1', [10_000]]]),
+    })
+    expect(j?.margem).toBe(90_000)
+  })
+
+  it('cliente "sem emissão" desconta o imposto (P-168-02)', () => {
+    const custosPorJob = new Map([['j1', []]])
+    expect(jobsParaOResumo([doAno({ documentoFiscal: 'sem' })], { impostoPadrao: 1800, custosPorJob })[0]?.margem).toBe(
+      82_000,
+    )
+  })
+
+  it('baixa sem nota em vigor: sem imposto (parte 3 preenche)', () => {
+    const [j] = jobsParaOResumo([doAno({ baixaSemNota: true })], {
+      impostoPadrao: 1800,
+      custosPorJob: new Map([['j1', []]]),
+    })
     expect(j?.margem).toBe(100_000)
+    expect(j && 'baixaSemNota' in j).toBe(false)
   })
 
   it('custo "a informar" deixa a margem nula', () => {
@@ -407,7 +427,7 @@ describe('jobsParaOResumo', () => {
 
 function jobDoAno(dados: Partial<JobDoAnoParaResumo> = {}): JobDoAnoParaResumo {
   const { margem: _margem, ...base } = job()
-  return { ...base, id: 'j1', impostoPct: null, valor: 100_000, ...dados }
+  return { ...base, id: 'j1', documentoFiscal: 'nf', valor: 100_000, ...dados }
 }
 
 describe('custosPorJobDasOrigens', () => {
