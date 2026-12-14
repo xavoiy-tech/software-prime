@@ -161,8 +161,8 @@ describe('média por dia útil (R8, R9)', () => {
     expect(v.resumo.mediaPorDiaUtil).toBe(250)
   })
 
-  it('semana com 20/11 tem 4 dias úteis', () => {
-    expect(visaoDaSemana([], '2026-11-16', HOJE, cal).resumo.diasUteis).toBe(4)
+  it('semana com 20/11 tem 5 dias úteis (Consciência Negra conta, T-165)', () => {
+    expect(visaoDaSemana([], '2026-11-16', HOJE, cal).resumo.diasUteis).toBe(5)
   })
 
   it('feriado extra cadastrado desconta', () => {

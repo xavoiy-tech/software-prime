@@ -100,7 +100,7 @@ export function Orcamentos() {
       return null
     const cliente = new Map(clientes.data.map((c) => [c.id, c]))
     const consultor = new Map(pessoas.data.map((p) => [p.id, p.nome]))
-    const equipe = mapaDeAusencia(pessoas.data)
+    const equipe = mapaDeAusencia(pessoas.data, diaDeHoje)
     const ctx = {
       catalogo: idiomas.data,
       padroesCartorio: parametros.data.padroesCartorio,

@@ -145,7 +145,6 @@ const FERIADOS_FIXOS: ReadonlyArray<[string, string]> = [
   ['10-12', 'Nossa Senhora Aparecida'],
   ['11-02', 'Finados'],
   ['11-15', 'Proclamação da República'],
-  ['11-20', 'Consciência Negra'],
   ['12-25', 'Natal'],
 ]
 
@@ -176,7 +175,7 @@ export function feriadosDaPrime(ano: number): Map<DataISO, string> {
   return mapa
 }
 
-/** Os 10 feriados nacionais do ano: 9 fixos + Sexta-feira Santa. */
+/** Os 9 feriados nacionais do ano: 8 fixos + Sexta-feira Santa. A Consciência Negra (20/11) é dia útil na Prime (T-165). */
 export function feriadosNacionais(ano: number): Map<DataISO, string> {
   const mapa = new Map<DataISO, string>(
     FERIADOS_FIXOS.map(([md, nome]) => [`${String(ano).padStart(4, '0')}-${md}`, nome]),

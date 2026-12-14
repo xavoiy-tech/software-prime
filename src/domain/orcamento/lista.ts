@@ -272,7 +272,6 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
         liberado: job.liberadoEm !== null,
         cancelado: job.cancelado,
         aguardandoDocumentoFinal: aguardandoDoc,
-        consultorDoOrcamentoId: e.consultorId,
         atendenteDoClienteId: e.atendenteDoClienteId,
         comercialDoJobAusente: e.comercialDoJobAusente,
       }

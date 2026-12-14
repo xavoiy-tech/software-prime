@@ -124,9 +124,10 @@ begin
 
   insert into public.clientes (id, nome, tipo) values (v_cli, 'T77 Cliente', 'pj');
 
-  -- 1. Quem cancela (R1): financeiro, executor e login desativado recebem 42501 antes de ler o job ---------------------
+  -- 1. Quem cancela (R1, T-164): só o comercial. Coordenação, financeiro, executor e login desativado recebem 42501 antes de
+  -- ler o job ----------------------------------------------------------------------------------------------------------------
   v_a := public._t_job(v_n + 1, v_cli, v_com, v_exec);
-  foreach v_txt in array array['financeiro', 'executor', 'inativo'] loop
+  foreach v_txt in array array['coordenacao', 'financeiro', 'executor', 'inativo'] loop
     perform public._t_como(v_txt);
     perform public._t_erra(format('select public.cancelar_job(%L)', v_a), '[42501]');
     perform public._t_erra(format('select public.cancelar_job(%L)', gen_random_uuid()), '[42501]');
@@ -175,19 +176,25 @@ begin
   update public.jobs set liberado_em = now() where id = v_b;
   v_c := public._t_job(v_n + 3, v_cli, v_com, v_exec);
   perform public._t_como('coordenacao');
-  perform public._t_erra(format('select public.cancelar_job(%L)', v_b), 'Este job já foi liberado ao cliente.');
   perform public.desfazer_aprovacao(v_c);
+  reset role;
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.cancelar_job(%L)', v_b), 'Este job já foi liberado ao cliente.');
   perform public._t_erra(format('select public.cancelar_job(%L)', v_c), 'Este job não está mais ativo.');
   reset role;
   perform public._t_igual('B liberado segue sem cancelamento', public._t_job_cancelado(v_b), (v_n + 2) || '|false|-|false');
 
-  -- 5. Coordenação cancela sem motivo; versão velha é recusada (PT409) ----------------------------------------------------------
+  -- 5. A coordenação não cancela, nem em job dela; o comercial cancela sem motivo; versão velha é recusada (PT409) ----------------
   v_d := public._t_job(v_n + 4, v_cli, v_coord, v_exec);
   perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.cancelar_job(%L)', v_d), '[42501]');
+  reset role;
+  perform public._t_igual('D segue ativo depois da recusa à coordenação', public._t_job_cancelado(v_d), (v_n + 4) || '|false|-|false');
+  perform public._t_como('comercial');
   perform public._t_erra(format('select public.cancelar_job(%L, null, null, %L)', v_d, now() - interval '1 day'), '[PT409]');
   v_r := public.cancelar_job(v_d, '   ');
   reset role;
-  perform public._t_igual('D cancelado pela coordenação sem motivo', public._t_job_cancelado(v_d), (v_n + 4) || '|true|-|false');
+  perform public._t_igual('D cancelado pelo comercial sem motivo', public._t_job_cancelado(v_d), (v_n + 4) || '|true|-|false');
 
   -- 6. Stand by aberto e pedido de prazo pendente: encerrados na mesma transação (R4) -----------------------------------------------
   v_e := public._t_job(v_n + 5, v_cli, v_com, v_exec);
@@ -228,9 +235,9 @@ begin
   perform public._t_igual('A: os avisos não levam valor',
     (select count(*)::text from public.avisos where job_id = v_a and tipo = 'job_cancelado' and (valor is not null or moeda is not null)),
     '0');
-  -- Job D (coordenação cancelou, sem nota): o comercial é avisado, a coordenação não; texto simples.
-  perform public._t_igual('D: comercial avisado, texto simples', public._t_texto_aviso(v_d, v_com), 'Job cancelado.');
-  perform public._t_igual('D: quem cancelou não recebe', public._t_avisos(v_d, v_coord), '0');
+  -- Job D (comercial cancelou, sem nota): a coordenação é avisada, o comercial (quem cancelou) não; texto simples.
+  perform public._t_igual('D: coordenação avisada, texto simples', public._t_texto_aviso(v_d, v_coord), 'Job cancelado.');
+  perform public._t_igual('D: quem cancelou não recebe', public._t_avisos(v_d, v_com), '0');
   -- Parte concluída não gera aviso ao executor.
   v_j := public._t_job(v_n + 6, v_cli, v_com, v_exec, true);
   perform public._t_como('comercial');

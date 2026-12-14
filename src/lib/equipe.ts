@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { argumentosDaAusencia } from '@/domain/ausencia'
+import { hoje } from '@/domain/diasUteis'
 import type { Capacidade, CapacidadeSelecionada, Funcao, Perfil, PessoaEquipe, TipoEtapa } from '@/domain/equipe'
 import { mapaDeAusencia, type PessoaParaAusencia } from '@/domain/job/liberacao'
 import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
@@ -11,8 +13,9 @@ import { supabase } from './supabase'
 export interface PessoaCadastro extends PessoaEquipe {
   nomeAssinatura: string | null
   obs: string | null
-  /** Marca "Ausente" do comercial (T-156); só a coordenação liga e desliga. */
-  ausente: boolean
+  /** Período de ausência (T-164), inclusive; os dois juntos ou nenhum. Só a coordenação marca e retira. */
+  ausenteDe: string | null
+  ausenteAte: string | null
 }
 
 const CHAVE_PESSOAS = ['pessoas'] as const
@@ -27,7 +30,7 @@ export function usePessoas() {
     queryFn: async (): Promise<PessoaCadastro[]> => {
       const { data, error } = await supabase
         .from('pessoas')
-        .select('id, num, nome, tipo, funcao, perfil, ativo, user_id, nome_assinatura, obs, ausente')
+        .select('id, num, nome, tipo, funcao, perfil, ativo, user_id, nome_assinatura, obs, ausente_de, ausente_ate')
       if (error) throw error
       return data.map((p) => ({
         id: p.id,
@@ -40,7 +43,8 @@ export function usePessoas() {
         userId: p.user_id,
         nomeAssinatura: p.nome_assinatura,
         obs: p.obs,
-        ausente: p.ausente,
+        ausenteDe: p.ausente_de,
+        ausenteAte: p.ausente_ate,
       }))
     },
   })
@@ -159,9 +163,21 @@ let ausenciasLidas: { em: number; lista: Promise<Map<string, PessoaParaAusencia>
 export function lerEquipeParaAusencia(): Promise<Map<string, PessoaParaAusencia>> {
   if (ausenciasLidas && Date.now() - ausenciasLidas.em < 5000) return ausenciasLidas.lista
   const lista = (async () => {
-    const { data, error } = await supabase.from('pessoas').select('id, perfil, ausente, ativo').eq('tipo', 'INT')
+    const { data, error } = await supabase
+      .from('pessoas')
+      .select('id, perfil, ausente_de, ausente_ate, ativo')
+      .eq('tipo', 'INT')
     if (error) throw error
-    return mapaDeAusencia(data)
+    return mapaDeAusencia(
+      data.map((p) => ({
+        id: p.id,
+        perfil: p.perfil,
+        ausenteDe: p.ausente_de,
+        ausenteAte: p.ausente_ate,
+        ativo: p.ativo,
+      })),
+      hoje(),
+    )
   })()
   ausenciasLidas = { em: Date.now(), lista }
   lista.catch(() => {
@@ -229,14 +245,14 @@ export function useDefinirAtivo() {
 }
 
 /**
- * Liga ou desliga a marca "Ausente" do comercial (T-156). Muda na hora quem vê o botão de liberar nos jobs dele; por isso
- * relê também jobs, orçamentos e avisos.
+ * Marca (de e até) ou retira (os dois nulos) a ausência de um funcionário (T-164). Muda quem vê o botão de liberar nos jobs
+ * do comercial ausente; por isso relê também jobs, orçamentos e avisos.
  */
 export function useDefinirAusencia() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, ausente }: { id: string; ausente: boolean }) => {
-      const { error } = await supabase.rpc('definir_ausencia', { p_pessoa_id: id, p_ausente: ausente })
+    mutationFn: async ({ id, de, ate }: { id: string; de: string | null; ate: string | null }) => {
+      const { error } = await supabase.rpc('definir_ausencia', argumentosDaAusencia(id, { de, ate }))
       if (error) throw error
     },
     onSuccess: () => {
