@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 import { Botao, CaixaMarcar } from '@/app/ui'
+import { MSG_TIRAR_PELO_JOB } from '@/domain/job/mudancaNoFormulario'
 import {
   adicionarParte,
   definirQuantidadeDeApostilas,
@@ -30,7 +31,8 @@ import { SecaoArquivos } from './SecaoArquivos'
 
 /** Um bloco (serviço) do orçamento, com os grupos de campos revelados em ordem (R15–R26). */
 export function BlocoDoItem({ n }: { n: number }) {
-  const { estado, alterar, alterarItem, calculo, cadastros, somenteLeitura, registrarCampo } = useFormularioOrcamento()
+  const { estado, alterar, alterarItem, calculo, cadastros, somenteLeitura, registrarCampo, travadas } =
+    useFormularioOrcamento()
   const { orc } = estado
   const it = orc.itens[n]
   if (!it) return null
@@ -151,7 +153,13 @@ export function BlocoDoItem({ n }: { n: number }) {
             + outra parte
           </Botao>
         )}
-        <Botao tamanho="pequeno" aria-label="Remover este bloco" onClick={() => alterar((e) => removerBloco(e, n))}>
+        <Botao
+          tamanho="pequeno"
+          aria-label="Remover este bloco"
+          disabled={travadas?.has(orc.itens[n].id)}
+          title={travadas?.has(orc.itens[n].id) ? MSG_TIRAR_PELO_JOB : undefined}
+          onClick={() => alterar((e) => removerBloco(e, n))}
+        >
           ×
         </Botao>
       </header>

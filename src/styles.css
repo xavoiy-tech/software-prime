@@ -781,6 +781,13 @@ select.ver-como {
 .orc-bloco-topo .espaco {
   flex: 1;
 }
+/* Grupo travado sem moldura própria (cabeçalho do pedido em "Mudar o pedido", T-162). */
+.orc-sem-moldura {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
 .orc-destaque {
   margin: 0;
   padding: 8px 12px;

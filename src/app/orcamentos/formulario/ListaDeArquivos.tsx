@@ -4,6 +4,7 @@ import { type Coluna, Tabela } from '@/app/ui/Tabela'
 import { tipoDeArquivo } from '@/domain/arquivos'
 import { lerInteiro } from '@/domain/clientes'
 import { corDoTipoDeArquivo } from '@/domain/cores'
+import { MSG_TIRAR_PELO_JOB } from '@/domain/job/mudancaNoFormulario'
 import {
   alternarPaginasParciais,
   cabecalhoDaLista,
@@ -73,7 +74,7 @@ export function ListaDeArquivos({
   mensagens: string[]
   aoEditar: () => void
 }) {
-  const { estado, alterar, somenteLeitura } = useFormularioOrcamento()
+  const { estado, alterar, somenteLeitura, travadas } = useFormularioOrcamento()
   const { orc } = estado
   const item = orc.itens[indice]
   const [separando, setSeparando] = useState(false)
@@ -245,8 +246,8 @@ export function ListaDeArquivos({
         <Botao
           tamanho="linha"
           aria-label={`Remover ${a.nome}`}
-          title="Remover este arquivo"
-          disabled={ocupado}
+          title={travadas?.has(a.id) ? MSG_TIRAR_PELO_JOB : 'Remover este arquivo'}
+          disabled={ocupado || travadas?.has(a.id)}
           onClick={() => alterar((e) => removerArquivo(e, indice, k))}
         >
           ×
