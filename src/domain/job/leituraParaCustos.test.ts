@@ -4,6 +4,7 @@ import { criarCalendario } from '../diasUteis'
 import type { Valor } from '../dinheiro'
 import type { JobParaFila } from '../fila'
 import { linhasDeCusto } from '../financeiroDoJob'
+import { saidasPrevistas } from '../fluxoPrevisto'
 import type { RegraCobranca } from '../regrasCobranca'
 import { custosDoJob, type EntradaDosCustos, type ItemParaCusto, type LinhaDeCusto } from './custosDoJob'
 import {
@@ -731,5 +732,26 @@ describe('inventário (A1): o que o custo lê do job', () => {
       'palavrasPadrao',
     ])
     expect(doTipo('etapa').filter((k) => !daEtapa.has(k))).toEqual([])
+  })
+})
+
+describe('vencimento de quem não tem "quando pagar" no cadastro (T-169)', () => {
+  it('"A pagar", financeiro do job e previsão de caixa dão a mesma data: 30 dias da conclusão', () => {
+    const c: Cenario = {
+      nome: 'sem regra no cadastro',
+      etapas: [etapa('e1', 'TRD', 1)],
+      partes: [parte('p1', 'e1', 1, { concluida_em: '2026-12-04T15:00:00Z' })],
+      quandoPagar: new Map(),
+    }
+    const r = resultados(comoHoje(c), c)
+    const previstos = saidasPrevistas(
+      r.contas.origens.map((o) => ({ ...o, prazoDaParte: null, prazoDoJob: null, emStandBy: false })),
+      HOJE,
+      CALENDARIO,
+    )
+    // 04/12 + 30 dias = 03/01/2027 (domingo): 04/01/2027
+    expect(r.contas.grupos.map((g) => g.vencimento)).toEqual(['2027-01-04'])
+    expect(r.linhas.map((l) => l.previsao)).toEqual(['2027-01-04'])
+    expect(previstos.map((p) => p.data)).toEqual(['2027-01-04'])
   })
 })

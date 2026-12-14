@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { criarCalendario } from '../diasUteis'
 import type { EtapaDaFila, JobParaFila, ParteDaFila } from '../fila'
 import { custosDasLinhas, linhasDeCusto, valoresDoJob } from '../financeiroDoJob'
+import { QUANDO_PAGAR_PADRAO } from '../pagamentoFornecedor'
 import type { RegraCobranca } from '../regrasCobranca'
 import type { ItemParaCusto } from './custosDoJob'
 import { type CustoGravadoComPagamento, type EntradaDosTrabalhos, trabalhosDoJob } from './trabalhosComCusto'
@@ -182,9 +183,11 @@ describe('trabalhos do job com custo (janela do financeiro)', () => {
     expect(t.map((x) => x.processo)).toEqual(['TRD · Português · parte 1', 'TRD · Português · parte 2'])
   })
 
-  it('fornecedor sem cadastro de pagamento vence no dia da conclusão (P-35)', () => {
+  it('fornecedor sem cadastro de pagamento vence em 30 dias, o mesmo padrão do "A pagar" (T-169)', () => {
     const t = trabalhosDoJob(entrada({ quandoPagar: new Map() }))
-    expect(linhasDeCusto(t, cal)[0].previsao).toBe('2026-12-04')
+    expect(t[0].quandoPagar).toEqual(QUANDO_PAGAR_PADRAO)
+    // 04/12 + 30 dias = 03/01/2027 (domingo): passa para segunda, 04/01/2027
+    expect(linhasDeCusto(t, cal)[0].previsao).toBe('2027-01-04')
   })
 
   it('intérprete sem etapa só entra depois do "Realizado", com o dia da marca', () => {
