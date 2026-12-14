@@ -66,9 +66,9 @@ describe('contagemDoPeriodo', () => {
     expect(uteis('2026-12-05', '2026-12-06')).toBe(0)
   })
 
-  it('pula Sexta-feira Santa, 20/11 e os feriados da virada de ano', () => {
+  it('pula Sexta-feira Santa e os feriados da virada de ano; 20/11 conta (T-165)', () => {
     expect(uteis('2026-04-01', '2026-04-06')).toBe(2)
-    expect(uteis('2026-11-19', '2026-11-23')).toBe(1)
+    expect(uteis('2026-11-19', '2026-11-23')).toBe(2)
     expect(uteis('2026-12-24', '2027-01-04')).toBe(5)
   })
 
@@ -158,7 +158,7 @@ describe('planoDeSaida com dias já prorrogados (dados antigos)', () => {
 })
 
 describe('situacaoDoStandBy e informacoesDoStandBy', () => {
-  const anterior = periodo({ id: 'p0', inicio: '2026-11-19', fim: '2026-11-23', diasUteisParados: 1 })
+  const anterior = periodo({ id: 'p0', inicio: '2026-11-19', fim: '2026-11-23', diasUteisParados: 2 })
 
   it('nunca parado: sem situação e sem linhas', () => {
     expect(situacaoDoStandBy([])).toEqual({ emStandBy: false, motivoStandBy: null, desde: null, periodoId: null })
@@ -167,7 +167,7 @@ describe('situacaoDoStandBy e informacoesDoStandBy', () => {
 
   it('só períodos encerrados: não está parado, mas o registro aparece', () => {
     expect(situacaoDoStandBy([anterior]).emStandBy).toBe(false)
-    expect(informacoesDoStandBy([anterior], '2026-12-08', cal)).toEqual(['Períodos anteriores: 19/11 a 23/11 (1 d.u.)'])
+    expect(informacoesDoStandBy([anterior], '2026-12-08', cal)).toEqual(['Períodos anteriores: 19/11 a 23/11 (2 d.u.)'])
   })
 
   it('o período aberto vale, mesmo com outros no mesmo job', () => {
@@ -184,14 +184,14 @@ describe('situacaoDoStandBy e informacoesDoStandBy', () => {
     const linhas = informacoesDoStandBy([periodo({ diasUteisProrrogados: 2 }), anterior, maisAntigo], '2026-12-08', cal)
     expect(linhas).toEqual([
       'Em stand by desde 02/12/2026 · 4 dia(s) útil(eis) (6 corrido(s))',
-      'Períodos anteriores: 01/04 a 06/04 (2 d.u.); 19/11 a 23/11 (1 d.u.)',
+      'Períodos anteriores: 01/04 a 06/04 (2 d.u.); 19/11 a 23/11 (2 d.u.)',
       'Já compensado no prazo: 2 d.u.',
     ])
   })
 
   it('usa os dias gravados na saída; sem eles, conta pelo calendário', () => {
-    expect(informacoesDoStandBy([{ ...anterior, diasUteisParados: 2 }], '2026-12-08', cal)[0]).toContain('(2 d.u.)')
-    expect(informacoesDoStandBy([{ ...anterior, diasUteisParados: null }], '2026-12-08', cal)[0]).toContain('(1 d.u.)')
+    expect(informacoesDoStandBy([{ ...anterior, diasUteisParados: 5 }], '2026-12-08', cal)[0]).toContain('(5 d.u.)')
+    expect(informacoesDoStandBy([{ ...anterior, diasUteisParados: null }], '2026-12-08', cal)[0]).toContain('(2 d.u.)')
   })
 })
 

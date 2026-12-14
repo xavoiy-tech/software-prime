@@ -162,17 +162,17 @@ describe('preencherPelaCotacao', () => {
     expect(rev).toMatchObject({ executorId: null, prazo: null })
   })
 
-  it('aprovado antes de feriado (19/11/2026, 20/11 feriado): 3 d.u. → 25/11', () => {
+  it('aprovado antes de feriado (30/10/2026, 02/11 Finados): 3 d.u. → 05/11', () => {
     const it = ja({ destinos: [dest('d1', 'pt', cot({ fornecedorPrazoDu: 3 }))] })
     const r = preencherPelaCotacao(
       [{ itemId: 'i1', destinoId: 'd1', cadeia: 1, ordem: 1, etapaCod: 'TRD' }],
       [it],
       catalogo,
       ativos,
-      '2026-11-19',
+      '2026-10-30',
       cal,
     )
-    expect(r[0].prazo).toBe('2026-11-25')
+    expect(r[0].prazo).toBe('2026-11-05')
   })
 
   it('aprovado num sábado conta da segunda; feriado extra da empresa entra na conta', () => {

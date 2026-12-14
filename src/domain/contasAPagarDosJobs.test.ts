@@ -281,9 +281,9 @@ describe('montarContasAPagar: casos de borda', () => {
     montarContasAPagar({ jobs, quandoPagarDe: () => ({ modo: 'aprovacao', dias: null }), hoje: HOJE, calendario: cal })
 
   it('concluído num feriado nacional e "mediante aprovação": vence no dia útil seguinte', () => {
-    // 20/11/2026 (sexta) é feriado nacional.
-    const noFeriado = job({}, { fila: fila([etapa([parte({ concluidaEm: '2026-11-20T15:00:00Z' })])]) })
-    expect(montar([noFeriado]).grupos[0].vencimento).toBe('2026-11-23')
+    // 02/11/2026 (segunda) é Finados, feriado nacional.
+    const noFeriado = job({}, { fila: fila([etapa([parte({ concluidaEm: '2026-11-02T15:00:00Z' })])]) })
+    expect(montar([noFeriado]).grupos[0].vencimento).toBe('2026-11-03')
   })
 
   it('custo informado em R$ 0,00 não entra em "a pagar" nem em "sem valor", mas aparece no custo por job', () => {

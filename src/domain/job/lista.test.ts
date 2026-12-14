@@ -82,7 +82,6 @@ const entrada = (j: JobParaFila, x: Partial<EntradaJobDaLista> = {}): EntradaJob
   prazoTipo: 'fatal',
   liberadoEm: null,
   paraLiberar: {
-    consultorDoOrcamentoId: 'leo',
     atendenteDoClienteId: null,
     comercialDoJobAusente: false,
     previa: false,
@@ -173,7 +172,6 @@ describe('jobDaLista', () => {
     const sem = jobDaLista(
       entrada(concluido, {
         paraLiberar: {
-          consultorDoOrcamentoId: 'leo',
           atendenteDoClienteId: null,
           comercialDoJobAusente: false,
           previa: true,
@@ -190,7 +188,6 @@ describe('jobDaLista', () => {
     const com = jobDaLista(
       entrada(concluido, {
         paraLiberar: {
-          consultorDoOrcamentoId: 'leo',
           atendenteDoClienteId: null,
           comercialDoJobAusente: false,
           previa: true,

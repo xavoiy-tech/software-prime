@@ -32,17 +32,17 @@ const real = (centavos: number, estornadoEm: string | null = null) => ({
 })
 
 describe('quem cancela (R1)', () => {
-  it('comercial e coordenação cancelam; financeiro, executor e sem login não', () => {
+  it('só o comercial cancela; coordenação, financeiro, executor e sem login não (T-164)', () => {
     const quem = (perfil: Perfil | null) => podeCancelar({ perfil, ...ativo })
     expect(quem('comercial')).toBe(true)
-    expect(quem('coordenacao')).toBe(true)
+    expect(quem('coordenacao')).toBe(false)
     expect(quem('financeiro')).toBe(false)
     expect(quem('executor')).toBe(false)
     expect(quem(null)).toBe(false)
   })
 
-  it('o ponto único lista os dois perfis do provisório', () => {
-    expect([...PERFIS_DO_CANCELAMENTO].sort()).toEqual(['comercial', 'coordenacao'])
+  it('o ponto único lista só o comercial', () => {
+    expect([...PERFIS_DO_CANCELAMENTO]).toEqual(['comercial'])
   })
 })
 
@@ -225,7 +225,7 @@ describe('texto do aviso (R9)', () => {
 
   it('os textos de cancelar_job (migração) são os mesmos do domínio', () => {
     const sql = readFileSync(
-      resolve(__dirname, '../../../supabase/migrations/20261211210000_cancelar_job_aviso_a_devolver.sql'),
+      resolve(__dirname, '../../../supabase/migrations/20261211220200_cancelar_job_so_comercial.sql'),
       'utf-8',
     )
     for (const t of [
