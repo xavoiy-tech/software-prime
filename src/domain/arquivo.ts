@@ -155,6 +155,8 @@ export interface JobConcluido {
   valor: Centavos
   /** Coluna "Financeiro" (T-87 R9): a situação do pagamento; nulo = sem cobrança (valor zero). */
   situacao: SituacaoFinanceira | null
+  /** Baixa sem nota em vigor (T-168): o "Pago" aparece como "Pago sem nota". */
+  baixaSemNota: boolean
 }
 
 /**
@@ -211,6 +213,7 @@ export function jobConcluidoDaLista(e: EntradaJobDoArquivo, ctx: ContextoDosJobs
     moeda: financeiro.total.moeda,
     valor: financeiro.total.centavos,
     situacao: situacaoFinanceira(financeiro, ctx.hoje, ctx.calendario),
+    baixaSemNota: e.baixaSemNota === true,
   }
 }
 

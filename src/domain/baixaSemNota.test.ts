@@ -9,6 +9,7 @@ import {
   PERFIS_DO_ESTORNO_DA_BAIXA,
   podeDarBaixaSemNota,
   podeEstornarBaixa,
+  podeEstornarPagamento,
   rotuloDaSituacao,
   soPagosSemNota,
   validarBaixaSemNota,
@@ -238,5 +239,18 @@ describe('baixaEmVigor (leitura, parte 3)', () => {
     const estornada = job({ pagamentos: [], baixaSemNota: baixaEmVigor([{ estornado_em: '2026-12-10T12:00:00Z' }]) })
     expect(situacaoFinanceira(estornada, HOJE, cal)).toBe('A faturar')
     expect(baixaSemNotaCabe(estornada)).toEqual({ ok: true })
+  })
+})
+
+describe('estorno de pagamento com baixa sem nota (T-168)', () => {
+  it('com a baixa em vigor ninguém estorna pagamento do job; sem ela, coordenação e financeiro', () => {
+    for (const perfil of ['coordenacao', 'financeiro'] as const) {
+      expect(podeEstornarPagamento(perfil, false)).toBe(true)
+      expect(podeEstornarPagamento(perfil, undefined)).toBe(true)
+      expect(podeEstornarPagamento(perfil, true)).toBe(false)
+    }
+    expect(podeEstornarPagamento('comercial', false)).toBe(false)
+    expect(podeEstornarPagamento('executor', false)).toBe(false)
+    expect(podeEstornarPagamento(null, false)).toBe(false)
   })
 })

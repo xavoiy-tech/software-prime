@@ -1,6 +1,7 @@
 import { EtiquetaSemCobranca } from '@/app/jobs/EtiquetaSemCobranca'
 import { type Coluna, Etiqueta, Tabela } from '@/app/ui'
 import { type JobConcluido, LIMITE_DO_ARQUIVO } from '@/domain/arquivo'
+import { rotuloDaSituacao } from '@/domain/baixaSemNota'
 import { TOM_FINANCEIRO } from '@/domain/cores'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 
@@ -35,7 +36,10 @@ function colunas(semCobranca: ReadonlySet<string>): Coluna<JobConcluido>[] {
       id: 'financeiro',
       titulo: 'Financeiro',
       // Sem cobrança (valor zero): sem etiqueta (T-87 R9).
-      celula: (j) => j.situacao && <Etiqueta tom={TOM_FINANCEIRO[j.situacao]}>{j.situacao}</Etiqueta>,
+      celula: (j) =>
+        j.situacao && (
+          <Etiqueta tom={TOM_FINANCEIRO[j.situacao]}>{rotuloDaSituacao(j.situacao, j.baixaSemNota)}</Etiqueta>
+        ),
     },
   ]
 }
