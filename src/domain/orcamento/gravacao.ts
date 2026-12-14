@@ -37,9 +37,9 @@ import {
   type ItemOrcamento,
   NOME_DA_FORMATACAO,
   opcoesAtivas,
+  precisaDeFornecedor,
   type Servico,
   temFormatacao,
-  vaiParaCotacao,
 } from './item'
 import { type ParcelaCombinada, parcelasDeLinhas } from './parcelasDoOrcamento'
 import type { Unidade } from './precoSugerido'
@@ -82,7 +82,7 @@ export interface CotacaoGravavel {
   fornecedorPrazoDu: number | null
   /** Escala 2; nulo = padrão da configuração. */
   acrescimoPct: number | null
-  /** Na moeda do orçamento; só vale quando a moeda do fornecedor é outra (R23). */
+  /** Valor final do serviço digitado para a equipe fazer (T-167); com fornecedor, fica nulo. */
   valorClienteManual: Centavos | null
   estimada: boolean
   /** Só na interpretação. */
@@ -1139,6 +1139,11 @@ export function deLinhas(l: LinhaOrcamento): OrcamentoGravavel {
 // ---------------------------------------------------------------------------
 // Adaptadores para as regras já escritas (T-36, T-37, T-38, T-43)
 
+/** A cotação tem fornecedor: escolhido do cadastro ou com o nome digitado. */
+export function temFornecedor(c: Pick<CotacaoGravavel, 'fornecedorId' | 'fornecedorNome'> | null | undefined): boolean {
+  return !!c && (!!c.fornecedorId || !!c.fornecedorNome?.trim())
+}
+
 /** O item no formato das regras (T-36): nomes dos arquivos, risco de formatação, mídia, cotação resumida. */
 export function itemDoDominio(it: ItemGravavel): ItemOrcamento {
   const nomes = it.arquivos.map((a) => a.nome.trim()).filter(Boolean)
@@ -1163,6 +1168,8 @@ export function itemDoDominio(it: ItemGravavel): ItemOrcamento {
             fornecedorValor:
               it.servico === 'interpretacao' ? totalDosInterpretes(d.cotacao.interpretes) : d.cotacao.fornecedorValor,
             estimada: d.cotacao.estimada,
+            valorFechado: d.cotacao.valorClienteManual,
+            comFornecedor: temFornecedor(d.cotacao),
           }
         : null,
     })),
@@ -1296,7 +1303,7 @@ export function itemParaPrazo(it: ItemGravavel, catalogo: CatalogoIdiomas): Item
     paginas: it.paginas,
     segundosVideo: it.servico === 'video' ? segundosDosVideos(dominio) : 0,
     destinos: alvosDoItem(dominio).map(({ indice }) => ({
-      externo: vaiParaCotacao(dominio, indice, catalogo),
+      externo: precisaDeFornecedor(dominio, indice, catalogo),
       fornecedorPrazoDu: it.destinos[indice]?.cotacao?.fornecedorPrazoDu ?? null,
     })),
     extras,

@@ -21,18 +21,20 @@ import { nossoValorEmCima } from './cotacao'
 import type { EstadoDoFormulario } from './formulario'
 import { quantidadeDeBlocos } from './formulario'
 import { valorDoFornecedor } from './formularioValores'
-import { type CotacaoGravavel, complementoDoItem, type ItemGravavel } from './gravacao'
+import { type CotacaoGravavel, complementoDoItem, type ItemGravavel, temFornecedor } from './gravacao'
 import {
   alvosDoItem,
   type CatalogoIdiomas,
   cobrancaDaFormatacao,
   ehOrigemExtra,
+  type ItemOrcamento,
   NOME_DA_FORMATACAO,
   nomeDoIdioma,
   numeroDeAlvos,
   numeroDoBloco,
   opcoesAtivas,
   PORTUGUES,
+  podeSerDaEquipe,
   precisaEnvio,
   rotuloDoServico,
   temExtraDeCartorio,
@@ -97,14 +99,17 @@ function nomesDosIdiomasInternos(catalogo: CatalogoIdiomas): string {
 function contarAlvos(calculo: Pick<CalculoDoOrcamento, 'itens'>, catalogo: CatalogoIdiomas) {
   let cotacao = 0
   let preco = 0
+  /** Os pares (ou idiomas, na revisão) que a equipe também pode fazer com o valor digitado (T-167), sem repetir. */
+  const daEquipe = new Set<string>()
   for (const it of calculo.itens) {
     if (it.servico === 'apostilamento' || it.servico === 'interpretacao') continue
     for (const { indice } of alvosDoItem(it)) {
-      if (vaiParaCotacao(it, indice, catalogo)) cotacao++
+      if (podeSerDaEquipe(it, indice, catalogo)) daEquipe.add(parDoAlvo(it, indice, catalogo))
+      else if (vaiParaCotacao(it, indice, catalogo)) cotacao++
       else preco++
     }
   }
-  return { cotacao, preco }
+  return { cotacao, preco, daEquipe: [...daEquipe] }
 }
 
 /** V2: a frase sob o título "Valores" (e, quando útil, o resumo da tabela do cliente). */
@@ -113,14 +118,19 @@ export function frasesDeCobranca(
   cliente: ClienteDaTela | null,
   catalogo: CatalogoIdiomas,
 ): string[] {
-  const { cotacao, preco } = contarAlvos(calculo, catalogo)
-  const todosEmCotacao = cotacao > 0 && preco === 0
+  const { cotacao, preco, daEquipe } = contarAlvos(calculo, catalogo)
+  const todosEmCotacao = cotacao + daEquipe.length > 0 && preco === 0
   const outros = 'Os outros idiomas dependem da consulta ao fornecedor.'
+  const semPrecoAutomatico = daEquipe.length
+    ? [`Sem preço automático em ${daEquipe.join(' e ')}: digite o valor final ou escolha o fornecedor para cotar fora.`]
+    : []
   if (!cliente) return ['Sem cliente cadastrado: digite o valor de cada linha.']
-  if (todosEmCotacao)
+  if (todosEmCotacao) {
+    if (semPrecoAutomatico.length) return cotacao > 0 ? [...semPrecoAutomatico, outros] : semPrecoAutomatico
     return [
       `Idioma fora de ${nomesDosIdiomasInternos(catalogo)}: o valor vem da consulta ao fornecedor (preço do cadastro do cliente não se aplica).`,
     ]
+  }
   const temTabela = cliente.precos.some((p) => p.valor !== null)
   const frases: string[] = []
   if (!temTabela) {
@@ -132,6 +142,7 @@ export function frasesDeCobranca(
     const resumo = resumoTabelaPrecos(cliente.precos, cliente.moeda)
     if (resumo.length && resumo[0] !== '—') frases.push(resumo.join(' · '))
   }
+  frases.push(...semPrecoAutomatico)
   if (cotacao > 0) frases.push(outros)
   return frases
 }
@@ -267,7 +278,7 @@ export interface LinhasDoItem {
 }
 
 function parDoAlvo(
-  item: ItemGravavel | ({ servico: ItemGravavel['servico'] } & Pick<ItemGravavel, 'idiomaOrigem' | 'destinos'>),
+  item: Pick<ItemOrcamento, 'servico' | 'idiomaOrigem' | 'destinos'>,
   k: number,
   catalogo: CatalogoIdiomas,
 ): string {
@@ -517,8 +528,12 @@ export function textoDaCotacao(
   const fornecedor = c ? valorDoFornecedor(c, it) : null
   const aoCliente = calculo.valores.valorAoClienteDaCotacao(n, k)
   const emCima = nossoValorEmCima(fornecedor, aoCliente)
+  // Com o valor da equipe (T-167) não há o que conferir com fornecedor.
+  const daEquipe = !!c && c.valorClienteManual !== null && !temFornecedor(c) && fornecedor === null
   const info =
-    interpretacao || !c ? null : infoFornecedor(c.fornecedorPrazoDu, estado.orc.prazo, ctx.hoje, ctx.calendario)
+    interpretacao || !c || daEquipe
+      ? null
+      : infoFornecedor(c.fornecedorPrazoDu, estado.orc.prazo, ctx.hoje, ctx.calendario)
   return {
     nossoValor: emCima === null ? null : `Nosso valor em cima: ${dinheiro(emCima, moeda)}`,
     totalDosInterpretes:

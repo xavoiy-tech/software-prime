@@ -1177,6 +1177,7 @@ export type Database = {
           alfabeto_latino: boolean | null
           ativo: boolean
           atualizado_em: string
+          caso_a_caso_sem_pt: boolean
           codigo: string
           conta_palavras: boolean
           criado_em: string
@@ -1189,12 +1190,14 @@ export type Database = {
           raro_simples: boolean
           sigla: string | null
           tj_so_na_assinatura: boolean
+          valor_fechado: boolean
         }
         ComputedFields: never
         Insert: {
           alfabeto_latino?: boolean | null
           ativo?: boolean
           atualizado_em?: string
+          caso_a_caso_sem_pt?: boolean
           codigo: string
           conta_palavras?: boolean
           criado_em?: string
@@ -1207,11 +1210,13 @@ export type Database = {
           raro_simples?: boolean
           sigla?: string | null
           tj_so_na_assinatura?: boolean
+          valor_fechado?: boolean
         }
         Update: {
           alfabeto_latino?: boolean | null
           ativo?: boolean
           atualizado_em?: string
+          caso_a_caso_sem_pt?: boolean
           codigo?: string
           conta_palavras?: boolean
           criado_em?: string
@@ -1224,6 +1229,7 @@ export type Database = {
           raro_simples?: boolean
           sigla?: string | null
           tj_so_na_assinatura?: boolean
+          valor_fechado?: boolean
         }
         Relationships: []
       }

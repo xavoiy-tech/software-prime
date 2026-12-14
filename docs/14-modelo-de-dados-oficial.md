@@ -532,6 +532,8 @@ Criada pela T-17 ("Banco 0"), antes das tabelas de externos.
 | `raro_simples` | `boolean` | `not null default true` | na simples, internos não aparecem na TRD, só externos do par e quem tem `par_raro` (`parRaro`, fora de `CASA5`) |
 | `exige_tj` | `boolean` | `not null default false` | juramentada exige número de TJ (`tjReq`) |
 | `tj_so_na_assinatura` | `boolean` | `not null default false` | o TJ só é pedido quando o job chega à assinatura (hoje só o espanhol; T-75) |
+| `valor_fechado` | `boolean` | `not null default false` | a equipe faz com o valor final digitado, sem preço automático; também pode ser cotado fora (hoje italiano e alemão; T-167). O valor fica em `orcamento_item_destinos.valor_cliente_manual` |
+| `caso_a_caso_sem_pt` | `boolean` | `not null default false` | par sem português com este idioma e outro que a empresa orça na hora: sem preço automático, valor final digitado ou fornecedor (hoje o francês; T-167) |
 | `criado_em`, `atualizado_em` | `timestamptz` | | |
 
 - A taxa por arquivo **não** fica aqui (a spec da T-17 prevê `idiomas.taxa_arquivo_juramentada`): fica em `taxas_arquivo` (§4.9), porque todo valor precisa da moeda ao lado (regra 3). Ajuste a fazer na spec da T-17 (§18.2).

@@ -97,6 +97,10 @@ export interface IdiomaInfo {
   orcaInterno: boolean
   /** `idiomas.conta_palavras`: a contagem de palavras na origem é obrigatória. */
   contaPalavras: boolean
+  /** `idiomas.valor_fechado`: a equipe faz com o valor final digitado (T-167). Ausente = falso. */
+  valorFechado?: boolean
+  /** `idiomas.caso_a_caso_sem_pt`: par sem português com ele é avaliado caso a caso (T-167). Ausente = falso. */
+  casoACasoSemPt?: boolean
 }
 
 /** Catálogo de idiomas por código. Código desconhecido = não interno, não conta palavras. */
@@ -161,6 +165,10 @@ export interface Cotacao {
   fornecedorValor: Centavos | null
   /** Marcada pelo consultor como "valor estimado". */
   estimada: boolean
+  /** T-167: valor final do serviço, digitado para a equipe fazer (só vale em `valorDaEquipe`). */
+  valorFechado?: Centavos | null
+  /** T-167: há fornecedor escolhido ou nome digitado (o valor da equipe deixa de valer). */
+  comFornecedor?: boolean
 }
 
 /**
@@ -450,9 +458,25 @@ export function destinoDoAlvo(item: Pick<ItemOrcamento, 'destinos'>, alvo: numbe
 }
 
 /**
- * R8 (`extK` l. 196): o alvo vai para cotação externa (o valor vem do fornecedor).
+ * T-167: par sem português avaliado caso a caso — os dois idiomas são orçados na hora, mas um deles é marcado
+ * `idiomas.caso_a_caso_sem_pt` (inglês → francês sim; inglês → espanhol não).
+ */
+function parCasoACaso(de: string, para: string, catalogo: CatalogoIdiomas): boolean {
+  if (de === PORTUGUES || para === PORTUGUES || de === para) return false
+  if (!idiomaInterno(catalogo, de) || !idiomaInterno(catalogo, para)) return false
+  return [de, para].some((c) => catalogo.get(c)?.casoACasoSemPt === true)
+}
+
+/** T-167: o destino do alvo é um par sem português avaliado caso a caso. */
+export function ehParCasoACaso(item: ItemDeCotacao, alvo: number, catalogo: CatalogoIdiomas): boolean {
+  const [de, para] = idiomasDoAlvo(item, alvo)
+  return !!para && parCasoACaso(de, para, catalogo)
+}
+
+/**
+ * R8 (`extK` l. 196): o alvo vai para cotação externa (sem preço automático).
  * Interpretação sempre; Apostilamento ou sem origem, nunca; origem não interna, sempre;
- * serviço sem par, não; destino não interno, sim.
+ * serviço sem par, não; destino não interno ou par sem português caso a caso (T-167), sim.
  */
 export function vaiParaCotacao(
   item: Pick<ItemOrcamento, 'servico' | 'idiomaOrigem' | 'destinos'>,
@@ -464,7 +488,50 @@ export function vaiParaCotacao(
   if (!idiomaInterno(catalogo, item.idiomaOrigem)) return true
   if (!temPar(item.servico)) return false
   const para = numeroDeAlvos(item) > 1 ? item.destinos[alvo]?.idioma : idiomasDeDestino(item)[0]
-  return !!para && !idiomaInterno(catalogo, para)
+  return !!para && (!idiomaInterno(catalogo, para) || parCasoACaso(item.idiomaOrigem, para, catalogo))
+}
+
+// ---------------------------------------------------------------------------
+// Valor final digitado para a equipe (T-167: italiano, alemão e pares sem português caso a caso)
+
+type ItemDeCotacao = Pick<ItemOrcamento, 'servico' | 'idiomaOrigem' | 'destinos'>
+
+/** Idiomas do alvo: a origem e, no serviço com par, o destino dele. Vazio enquanto falta um dos dois. */
+function idiomasDoAlvo(item: ItemDeCotacao, alvo: number): string[] {
+  const de = item.idiomaOrigem
+  if (!de) return []
+  if (!temPar(item.servico)) return [de]
+  const para = numeroDeAlvos(item) > 1 ? item.destinos[alvo]?.idioma : idiomasDeDestino(item)[0]
+  return para ? [de, para] : []
+}
+
+/**
+ * O alvo em cotação que a equipe também pode fazer: não é Interpretação, todos os idiomas dele são orçados na hora ou
+ * de valor fechado (`idiomas.valor_fechado`) e pelo menos um é de valor fechado, ou é um par sem português caso a
+ * caso. Italiano → japonês fica só com fornecedor.
+ */
+export function podeSerDaEquipe(item: ItemDeCotacao, alvo: number, catalogo: CatalogoIdiomas): boolean {
+  if (item.servico === 'interpretacao' || !vaiParaCotacao(item, alvo, catalogo)) return false
+  const idiomas = idiomasDoAlvo(item, alvo)
+  const fechado = (c: string) => catalogo.get(c)?.valorFechado === true
+  if (!idiomas.every((c) => idiomaInterno(catalogo, c) || fechado(c))) return false
+  return idiomas.some(fechado) || (idiomas.length === 2 && parCasoACaso(idiomas[0], idiomas[1], catalogo))
+}
+
+/**
+ * O valor final que a equipe digitou e que vale para o alvo: maior que zero, sem fornecedor escolhido nem valor de
+ * fornecedor, num alvo que `podeSerDaEquipe`. Nulo = não há.
+ */
+export function valorDaEquipe(item: ItemDeCotacao, alvo: number, catalogo: CatalogoIdiomas): Centavos | null {
+  const c = destinoDoAlvo(item, alvo).cotacao
+  if (!c || c.comFornecedor || c.fornecedorValor !== null) return null
+  const valor = c.valorFechado ?? null
+  return valor !== null && valor > 0 && podeSerDaEquipe(item, alvo, catalogo) ? valor : null
+}
+
+/** O alvo vai para cotação e o valor da equipe não o resolveu: o que vale é o fornecedor (status, prazo, avisos). */
+export function precisaDeFornecedor(item: ItemDeCotacao, alvo: number, catalogo: CatalogoIdiomas): boolean {
+  return vaiParaCotacao(item, alvo, catalogo) && valorDaEquipe(item, alvo, catalogo) === null
 }
 
 /**

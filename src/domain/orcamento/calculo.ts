@@ -15,7 +15,14 @@ import type { Centavos } from '../dinheiro'
 import { valorAoCliente } from './cotacao'
 import type { EstadoDoFormulario } from './formulario'
 import { complementoDoItem, type ItemGravavel, itemDoDominio, paraValidar } from './gravacao'
-import { aplicarHeranca, type CatalogoIdiomas, destinoDoAlvo, type ItemOrcamento, opcoesAtivas } from './item'
+import {
+  aplicarHeranca,
+  type CatalogoIdiomas,
+  destinoDoAlvo,
+  type ItemOrcamento,
+  opcoesAtivas,
+  valorDaEquipe,
+} from './item'
 import { type TotalDoOrcamento, totalDoOrcamento } from './opcoes'
 import { minimoDoPadraoVigente } from './precoPadrao'
 import { type StatusCalculado, statusDoOrcamento } from './status'
@@ -167,6 +174,8 @@ export function calcularOrcamento(estado: EstadoDoFormulario, ctx: ContextoDoCal
     // O valor ao cliente de cada cotação, já validado aqui (a conta dos subtotais acima já o fez sem erro).
     const aoCliente = itens.map((it, n) =>
       it.destinos.map((_, k) => {
+        const equipe = valorDaEquipe(it, k, ctx.catalogo)
+        if (equipe !== null) return equipe
         const cot = complementos[n]?.cotacoes[k] ?? null
         if (!cot) return null
         return valorAoCliente(destinoDoAlvo(it, k).cotacao?.fornecedorValor ?? null, cot, p.acrescimoCotacaoPct)
