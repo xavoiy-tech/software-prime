@@ -135,7 +135,8 @@ export const FUNCOES = [
     semSucesso: true,
   },
   // T-51: gravação do orçamento. Envio vazio: a autorização passa (coordenação e comercial) e a função recusa
-  // "Escolha um cliente." (P0001) antes de gravar qualquer coisa.
+  // "Escolha um cliente." (P0001) antes de gravar qualquer coisa. Desde a T-162 B2 é casca de orcamento_gravar
+  // (20261214120000), interna sem grant para ninguém (conferida em scripts/testes-banco/mudanca-do-job.sql, seção 8).
   {
     funcao: 'salvar_orcamento',
     migracao: '20261206190100_salvar_orcamento.sql',
