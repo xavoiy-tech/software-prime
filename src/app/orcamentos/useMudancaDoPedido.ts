@@ -18,6 +18,8 @@ import {
   conferirParaGuardar,
   faltaNaMudanca,
   type JobNaMudanca,
+  MSG_REVER_O_VALOR,
+  pedeRevisaoDoValor,
   pedidoComProposta,
   valorDoPedidoAtual,
 } from '@/domain/job/mudancaNoFormulario'
@@ -76,6 +78,8 @@ export function useMudancaDoPedido(p: Parametros) {
   const [erro, setErro] = useState<string | null>(null)
   /** Em "Mudar o pedido": os fatos do job lidos ao abrir (onde entra o arquivo a mais). */
   const [emMudanca, setEmMudanca] = useState<EstruturaDoJob | null>(null)
+  /** A proposta cujo valor igual já foi avisado (revisão C1, item 2): o clique seguinte, com ela igual, guarda. */
+  const valorAvisado = useRef<string | null>(null)
 
   const pedido = p.pedido
   const leitura = useLeituraDaMudanca(
@@ -150,6 +154,7 @@ export function useMudancaDoPedido(p: Parametros) {
       const estrutura = await lerEstruturaDoJob(job.id)
       const base = mudanca?.proposta ? pedidoComProposta(pedido, mudanca.proposta) : pedido
       p.definirEstado(estadoInicial(base, p.cad))
+      valorAvisado.current = null
       setEmMudanca(estrutura)
     })
   }
@@ -194,6 +199,21 @@ export function useMudancaDoPedido(p: Parametros) {
       })
       if (!conferida.ok) {
         setErro(conferida.mensagem)
+        return
+      }
+      // Arquivo a mais sem mudar o valor: o primeiro clique pede para rever; o seguinte, sem outra alteração, guarda.
+      const assinatura = JSON.stringify(atual.orc)
+      if (
+        valorAvisado.current !== assinatura &&
+        pedeRevisaoDoValor({
+          pedidoAtual: pedido,
+          proposta: atual.orc,
+          valorPara: conferida.valorPara,
+          job: jobNaMudanca,
+        })
+      ) {
+        valorAvisado.current = assinatura
+        setErro(MSG_REVER_O_VALOR)
         return
       }
       // Fornecedor ou intérprete digitado sem cadastro vira externo pendente, como no "Salvar".

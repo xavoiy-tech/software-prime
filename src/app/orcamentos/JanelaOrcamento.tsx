@@ -375,6 +375,10 @@ function Formulario({
     () => (mud.emMudanca && orcamento ? linhasDoPedido(orcamento) : null),
     [mud.emMudanca, orcamento],
   )
+  const naMudanca = useMemo(
+    () => (mud.emMudanca && orcamento ? { mesmoServicoEPar: orcamento.mesmoServicoEPar } : null),
+    [mud.emMudanca, orcamento],
+  )
 
   const sugestaoManual = useMemo(
     () =>
@@ -493,6 +497,7 @@ function Formulario({
     novoId,
     registrarCampo,
     travadas,
+    naMudanca,
   }
 
   // T-59 R6: o botão só em leitura, para o valor de antes ser o do orçamento gravado.
@@ -718,7 +723,10 @@ function Formulario({
             {etapas.prazo && (
               <div className="orc-secoes">
                 <div style={{ order: ordemDoPrazo(etapas.prazoDepoisDosValores) }}>
-                  <SecaoPrazo />
+                  {/* Na mudança do pedido, o prazo fica o aprovado (revisão C1, item 3). */}
+                  <fieldset className="orc-sem-moldura" disabled={!!mud.emMudanca}>
+                    <SecaoPrazo />
+                  </fieldset>
                 </div>
                 <div style={{ order: ORDEM_DOS_VALORES }}>{etapas.valores && <SecaoValores />}</div>
               </div>

@@ -56,6 +56,11 @@ export interface ValorDoFormulario {
    * aqui; o "×" delas fica desabilitado. Nulo fora da mudança.
    */
   travadas?: ReadonlySet<string> | null
+  /**
+   * "Mudar o pedido": a resposta do pedido aprovado a "mesmo serviço e par" (só pode ir para "Não"). Na mudança, os
+   * campos que não mudam (pagamento, B.V., prazo, opções) ficam desligados. Nulo fora da mudança.
+   */
+  naMudanca?: { mesmoServicoEPar: boolean | null } | null
 }
 
 const Contexto = createContext<ValorDoFormulario | null>(null)

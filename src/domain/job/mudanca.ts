@@ -1232,7 +1232,10 @@ export const CAMPOS_DE_PRECO_DO_PEDIDO = [
   'total_manual',
 ] as const
 
-/** Os campos do cabeçalho (fora os de preço e a versão) que mudam entre o pedido aprovado e a proposta. */
+/**
+ * Os campos do cabeçalho (fora os de preço e a versão) que mudam entre o pedido aprovado e a proposta. A resposta
+ * "mesmo serviço e par" pode ir para "Não" (serviço a mais em pedido de um serviço; revisão C1, item 1), nunca voltar.
+ */
 export function cabecalhoForaDoPreco(
   antes: Readonly<Record<string, unknown>>,
   depois: Readonly<Record<string, unknown>>,
@@ -1241,6 +1244,7 @@ export function cabecalhoForaDoPreco(
   const chaves = new Set([...Object.keys(antes), ...Object.keys(depois)])
   return [...chaves]
     .filter((k) => !livres.has(k) && JSON.stringify(antes[k] ?? null) !== JSON.stringify(depois[k] ?? null))
+    .filter((k) => !(k === 'mesmo_servico_e_par' && depois[k] === false))
     .sort()
 }
 

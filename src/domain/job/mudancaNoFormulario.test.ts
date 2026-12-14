@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { catalogoDeTeste } from '@/testes/orcamento'
 import { itemComLinhas } from '@/testes/subtotal'
+import { type EstadoDoFormulario, marcarServico, responderMesmoServico } from '../orcamento/formulario'
 import {
   type ArquivoGravavel,
   type DestinoGravavel,
@@ -31,6 +32,8 @@ import {
   linhasDoPedido,
   MSG_SEM_CALCULO,
   MSG_TIRAR_PELO_JOB,
+  mesmoServicoNaMudanca,
+  pedeRevisaoDoValor,
   pedidoComProposta,
   tiraLinhaDoPedido,
   valorDoPedidoAtual,
@@ -371,5 +374,63 @@ describe('faltaNaMudanca', () => {
     const doServico = faltaNaMudanca(validar(semCabecalho), regras)
     expect(doServico?.campo.item).toBe(0)
     expect(doServico).toEqual(faltaNaMudanca(validar(completo), regras))
+  })
+})
+
+describe('serviço a mais em pedido de um serviço, respondido "Sim" (revisão C1, item 1)', () => {
+  const s1 = simples('s1')
+  const atual = pedido([s1], { mesmoServicoEPar: true })
+  const estado = (orc: OrcamentoGravavel): EstadoDoFormulario => ({
+    orc,
+    clienteTexto: 'Acme',
+    clienteTipoNovo: null,
+    solicitanteTexto: '',
+    padroesDoClienteAplicados: null,
+  })
+  // Cada alteração do formulário passa por aplicarNaMudanca, como na tela.
+  const naTela = (orc: OrcamentoGravavel) => {
+    const r = aplicarNaMudanca({ pedidoAtual: atual, orc, estrutura: estrutura(atual, []), novoId: () => 'x' })
+    if (!r.ok) throw new Error(r.mensagem)
+    return r.orc
+  }
+
+  it('"Não" fica, e o serviço a mais entra sem mexer no serviço aprovado', () => {
+    let n = 0
+    const novoId = () => `novo${++n}`
+    const comNao = naTela(responderMesmoServico(estado(atual), false).estado.orc)
+    expect(comNao.mesmoServicoEPar).toBe(false)
+    const comJuramentada = naTela(marcarServico(estado(comNao), 'juramentada', true, { novoId }).estado.orc)
+    expect(comJuramentada.itens.map((i) => i.servico)).toEqual(['simples', 'juramentada'])
+    expect(comJuramentada.itens[0]).toEqual(s1)
+    expect(comJuramentada.mesmoServicoEPar).toBe(false)
+  })
+
+  it('a resposta só vai para "Não": "Sim" de novo volta à do pedido; de "Não" não volta', () => {
+    expect(mesmoServicoNaMudanca(true, false)).toBe(false)
+    expect(mesmoServicoNaMudanca(null, false)).toBe(false)
+    expect(mesmoServicoNaMudanca(true, true)).toBe(true)
+    expect(mesmoServicoNaMudanca(null, true)).toBe(null)
+    expect(mesmoServicoNaMudanca(false, true)).toBe(false)
+    expect(mesmoServicoNaMudanca(false, null)).toBe(false)
+  })
+})
+
+describe('pedeRevisaoDoValor (revisão C1, item 2)', () => {
+  const s1 = simples('s1')
+  const atual = pedido([s1])
+  const comA3 = pedido([{ ...s1, arquivos: [...s1.arquivos, arq('s1-a3')] }])
+  const job = { valor: 20_000, semCobranca: false }
+
+  it('arquivo a mais e o valor igual: pede para rever; valor diferente ou sem arquivo novo, não', () => {
+    expect(pedeRevisaoDoValor({ pedidoAtual: atual, proposta: comA3, valorPara: 20_000, job })).toBe(true)
+    expect(pedeRevisaoDoValor({ pedidoAtual: atual, proposta: comA3, valorPara: 30_000, job })).toBe(false)
+    const comIdioma = pedido([{ ...s1, destinos: [...s1.destinos, dest('s1-fr', 'fr')] }])
+    expect(pedeRevisaoDoValor({ pedidoAtual: atual, proposta: comIdioma, valorPara: 20_000, job })).toBe(false)
+  })
+
+  it('sem cobrança: o valor é sempre zero, não pede', () => {
+    expect(
+      pedeRevisaoDoValor({ pedidoAtual: atual, proposta: comA3, valorPara: 0, job: { valor: 0, semCobranca: true } }),
+    ).toBe(false)
   })
 })

@@ -22,7 +22,7 @@ const tiposDe = (moeda: Moeda) => [
 
 /** Mínimo do cliente, urgência, desconto, B.V., valor final e moeda do orçamento (V17–V22). */
 export function AjustesDoTotal() {
-  const { estado, alterar, calculo, cadastros, somenteLeitura, registrarCampo } = useFormularioOrcamento()
+  const { estado, alterar, calculo, cadastros, somenteLeitura, registrarCampo, naMudanca } = useFormularioOrcamento()
   const [descontoLigado, setDescontoLigado] = useState(false)
   const [bvLigado, setBvLigado] = useState(false)
   const [totalLigado, setTotalLigado] = useState(false)
@@ -119,7 +119,8 @@ export function AjustesDoTotal() {
         </div>
       )}
 
-      <div className="orc-ajuste">
+      {/* Na mudança do pedido, o B.V. fica o aprovado (T-162, revisão C1, item 3). */}
+      <fieldset className="orc-sem-moldura orc-ajuste" disabled={!!naMudanca}>
         <div className="orc-linha">
           <CaixaMarcar
             rotulo="B.V.?"
@@ -160,7 +161,7 @@ export function AjustesDoTotal() {
           )}
         </div>
         {comBv && a.bv && <p className="nota">{a.bv}</p>}
-      </div>
+      </fieldset>
 
       {a.podeAjustarOValorFinal && (
         <div className="orc-ajuste">

@@ -65,14 +65,29 @@ export function tiraLinhaDoPedido(pedidoAtual: OrcamentoGravavel, orc: Orcamento
 }
 
 /**
- * O formulário com o cabeçalho do pedido aprovado, menos os campos de preço (revisão B5, item 1: condição de
- * pagamento, documento fiscal, prazos, observações e o resto ficam como aprovados). Id, versão, marcos e parcelas
- * também são os do pedido.
+ * "Todos os arquivos terão o mesmo serviço e o mesmo par de idiomas?" na mudança (revisão C1, item 1): de "Sim" (ou
+ * sem resposta) pode ir para "Não", para entrar um serviço a mais (no "Sim", escolher outro serviço troca o do
+ * pedido); de "Não" não volta. A resposta "Sim" de novo, antes de guardar, volta à do pedido.
+ */
+export function mesmoServicoNaMudanca(aprovado: boolean | null, proposto: boolean | null): boolean | null {
+  return aprovado === false || proposto === false ? false : aprovado
+}
+
+/**
+ * O formulário com o cabeçalho do pedido aprovado, menos os campos de preço e o "Não" do mesmo serviço e par
+ * (revisão B5, item 1: condição de pagamento, documento fiscal, prazos, observações e o resto ficam como aprovados).
+ * Id, versão, marcos e parcelas também são os do pedido.
  */
 export function comCabecalhoDoPedido(pedidoAtual: OrcamentoGravavel, orc: OrcamentoGravavel): OrcamentoGravavel {
   const preco: Partial<OrcamentoGravavel> = {}
   for (const campo of CAMPOS_DE_PRECO_DO_FORMULARIO) Object.assign(preco, { [campo]: orc[campo] })
-  return { ...pedidoAtual, ...preco, idsDasOpcoes: orc.idsDasOpcoes, itens: orc.itens }
+  return {
+    ...pedidoAtual,
+    ...preco,
+    mesmoServicoEPar: mesmoServicoNaMudanca(pedidoAtual.mesmoServicoEPar, orc.mesmoServicoEPar),
+    idsDasOpcoes: orc.idsDasOpcoes,
+    itens: orc.itens,
+  }
 }
 
 /**
@@ -174,6 +189,31 @@ export function conferirParaGuardar({
   })
   if (!permitida.ok) return permitida
   return { ok: true, valorPara }
+}
+
+/** Revisão C1, item 2 (T-167, registro b): o primeiro "Guardar mudança" com arquivo a mais e o valor igual avisa. */
+export const MSG_REVER_O_VALOR =
+  'O valor não mudou com o arquivo a mais: confira as palavras do serviço, a cotação ou o valor fechado.'
+
+/**
+ * Arquivo a mais que não muda o valor do job (palavras digitadas para o serviço inteiro, cotação de tradutor de fora,
+ * valor fechado): pede para rever o valor antes de guardar. O sistema não inventa preço; quem orça confere.
+ * Sem cobrança, o valor é sempre zero e não há o que rever.
+ */
+export function pedeRevisaoDoValor({
+  pedidoAtual,
+  proposta,
+  valorPara,
+  job,
+}: {
+  pedidoAtual: OrcamentoGravavel
+  proposta: OrcamentoGravavel
+  valorPara: Centavos
+  job: Pick<JobNaMudanca, 'valor' | 'semCobranca'>
+}): boolean {
+  if (job.semCobranca || valorPara !== job.valor) return false
+  const doPedido = new Set(pedidoAtual.itens.flatMap((it) => it.arquivos.map((a) => a.id)))
+  return proposta.itens.some((it) => it.arquivos.some((a) => !doPedido.has(a.id)))
 }
 
 /**

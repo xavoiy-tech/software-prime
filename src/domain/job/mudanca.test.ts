@@ -1439,6 +1439,15 @@ describe('mudancaDeValorPermitida (provisório, pergunta 1)', () => {
     // Campo que some ou aparece também conta (nulo e ausente são iguais).
     expect(cabecalhoForaDoPreco({ canal: 'email' }, {})).toEqual(['canal'])
     expect(cabecalhoForaDoPreco({ canal: null }, {})).toEqual([])
+    // "Mesmo serviço e par" (revisão C1, item 1): de "Sim" ou vazio para "Não" passa; a volta e o vazio, não.
+    expect(cabecalhoForaDoPreco({ mesmo_servico_e_par: true }, { mesmo_servico_e_par: false })).toEqual([])
+    expect(cabecalhoForaDoPreco({ mesmo_servico_e_par: null }, { mesmo_servico_e_par: false })).toEqual([])
+    expect(cabecalhoForaDoPreco({ mesmo_servico_e_par: false }, { mesmo_servico_e_par: true })).toEqual([
+      'mesmo_servico_e_par',
+    ])
+    expect(cabecalhoForaDoPreco({ mesmo_servico_e_par: true }, { mesmo_servico_e_par: null })).toEqual([
+      'mesmo_servico_e_par',
+    ])
   })
 
   it('manter o valor (revisão B5, item 4): só com motivo, sem arquivo a mais e com o valor novo recusado', () => {

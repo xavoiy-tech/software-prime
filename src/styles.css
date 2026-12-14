@@ -1049,6 +1049,10 @@ select.ver-como {
   display: grid;
   gap: 12px;
 }
+.orc-pagamento {
+  display: grid;
+  gap: 12px;
+}
 .orc-valores-titulo {
   margin: 0;
   font-size: 16px;
