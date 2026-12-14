@@ -6,6 +6,7 @@
 //   semSucesso a chamada nunca pode terminar com sucesso (se terminar, a função gravou: o teste para)
 // Sem login e todos os não listados em `executam` precisam ser recusados (42501).
 
+import { PERFIS_DA_AUSENCIA } from '../../../src/domain/ausencia'
 import { PERFIS_DO_A_PAGAR } from '../../../src/domain/contasAPagar'
 import { PERFIS_DO_CUSTO } from '../../../src/domain/custos'
 import { PERFIS_DO_ESTORNO } from '../../../src/domain/estorno'
@@ -14,7 +15,7 @@ import { PERFIS_DO_FINANCEIRO_DO_JOB } from '../../../src/domain/financeiroDoJob
 import { PERFIS_DA_ALOCACAO } from '../../../src/domain/job/alocacao'
 import { PERFIS_DA_APROVACAO } from '../../../src/domain/job/aprovacao'
 import { PERFIS_DO_CANCELAMENTO } from '../../../src/domain/job/cancelamento'
-import { PERFIS_DA_AUSENCIA, PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
+import { PERFIS_DA_LIBERACAO } from '../../../src/domain/job/liberacao'
 import { chavesDeValor, vazamentosParaExecutor } from '../../../src/domain/job/minhasTarefas'
 import { PERFIS_DO_PRAZO } from '../../../src/domain/job/prazos'
 import { PERFIS_QUE_CRIAM_SEM_COBRANCA } from '../../../src/domain/job/semCobranca'
@@ -570,18 +571,18 @@ export const FUNCOES = [
   // leitura. Recusas e gravações ficam em scripts/testes-banco/cancelamento.sql.
   {
     funcao: 'cancelar_job',
-    migracao: '20261211200100_cancelar_job.sql',
+    migracao: '20261211220200_cancelar_job_so_comercial.sql',
     args: { p_job_id: ZERO },
     executam: PERFIS_DO_CANCELAMENTO,
     semSucesso: true,
   },
-  // T-156: marcar a ausência do comercial. Quem pode vem de PERFIS_DA_AUSENCIA (src/domain/job/liberacao.ts). Pessoa
-  // zerada: a coordenação passa da autorização e recebe "Pessoa não encontrada." (P0001) antes de gravar; os demais
-  // recebem 42501. Recusas e gravações ficam em scripts/testes-banco/liberacao.sql.
+  // T-164: marcar a ausência (de/até) de qualquer funcionário. Quem pode vem de PERFIS_DA_AUSENCIA (src/domain/ausencia.ts).
+  // Pessoa zerada e período válido: a coordenação passa da autorização e recebe "Pessoa não encontrada." (P0001) antes
+  // de gravar; os demais recebem 42501. Recusas e gravações ficam em scripts/testes-banco/liberacao.sql.
   {
     funcao: 'definir_ausencia',
-    migracao: '20261211170000_atendido_por_e_ausencia.sql',
-    args: { p_pessoa_id: ZERO, p_ausente: true },
+    migracao: '20261211220000_ausencia_por_periodo.sql',
+    args: { p_pessoa_id: ZERO, p_de: '2099-01-01', p_ate: '2099-01-02' },
     executam: PERFIS_DA_AUSENCIA,
     semSucesso: true,
   },

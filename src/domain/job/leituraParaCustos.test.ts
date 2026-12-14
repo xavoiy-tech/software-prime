@@ -429,7 +429,7 @@ const CENARIOS: Cenario[] = [
     etapas: [etapa('e1', 'TRD', 1), etapa('e2', 'REV', 2)],
     partes: [
       parte('p1', 'e1', 1, { concluida_em: '2026-12-11T15:00:00Z' }),
-      parte('p2', 'e2', 1, { executor_id: 'ext2', concluida_em: '2026-11-20T15:00:00Z' }),
+      parte('p2', 'e2', 1, { executor_id: 'ext2', concluida_em: '2026-11-02T15:00:00Z' }),
     ],
     regras: new Map([
       ['ext1', [LAUDA]],
@@ -439,7 +439,7 @@ const CENARIOS: Cenario[] = [
       ['ext1', { modo: 'dias', dias: 3 }],
       ['ext2', { modo: 'aprovacao', dias: null }],
     ]),
-    espera: (r) => expect(r.contas.grupos.map((g) => g.vencimento)).toEqual(['2026-11-23', '2026-12-15']),
+    espera: (r) => expect(r.contas.grupos.map((g) => g.vencimento)).toEqual(['2026-11-03', '2026-12-15']),
   },
 ]
 

@@ -110,19 +110,19 @@ describe('base e feriado (R6, R14)', () => {
     })
   })
 
-  it('feriado no caminho não conta: hoje 19/11/2026, 2 dias úteis passam por 20/11', () => {
-    const ctx = contexto('2026-11-19')
+  it('feriado no caminho não conta: hoje 30/10/2026, 2 dias úteis passam por 02/11 (Finados)', () => {
+    const ctx = contexto('2026-10-30')
     const e = comTipo([traducao('a')], 'ideal', {}, ctx)
-    expect(e.orc.prazo).toBe(somarDiasUteis('2026-11-19', 2, ctx.calendario))
-    expect(e.orc.prazo).toBe('2026-11-24')
+    expect(e.orc.prazo).toBe(somarDiasUteis('2026-10-30', 2, ctx.calendario))
+    expect(e.orc.prazo).toBe('2026-11-04')
     const s = situacaoDoPrazo(e.orc, ctx)
     expect(s.avisoFeriado).toContain('⚠ Feriado no período:')
-    expect(s.avisoFeriado).toContain('(20/11/2026, sexta)')
+    expect(s.avisoFeriado).toContain('(02/11/2026, segunda)')
     expect(s.avisoFeriado).toContain('esse dia não conta no prazo.')
   })
 
   it('dois feriados vão no plural', () => {
-    const ctx = contexto('2026-11-19')
+    const ctx = contexto('2026-10-30')
     const e = estado([traducao('a')], { prazoTipo: 'data', prazo: '2026-12-28', prazoCliente: '2026-12-28' })
     const aviso = situacaoDoPrazo(e.orc, ctx).avisoFeriado
     expect(aviso).toContain('⚠ Feriados no período:')
