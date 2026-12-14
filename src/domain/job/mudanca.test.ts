@@ -45,6 +45,7 @@ import {
   MSG_PROPOSTA_TIRA,
   MSG_RETIRADA,
   MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
+  MSG_VALOR_PAGO_SEM_NOTA,
   type MudancaParaSituacao,
   mudancaDeValorPermitida,
   ondeEntraOArquivoNovo,
@@ -1169,6 +1170,9 @@ describe('retiradaDoPedido', () => {
       ok: false,
       mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
     })
+    // Pago sem nota (T-168): a frase própria; com o valor igual, passa.
+    expect(tirar({ ...comSinal, pagoSemNota: true })).toEqual({ ok: false, mensagem: MSG_VALOR_PAGO_SEM_NOTA })
+    expect(tirar({ ...comSinal, pagoSemNota: true, valorDoJob: 30_000 })).toMatchObject({ ok: true })
     // Valor do job digitado à mão que não muda com a retirada: passa.
     expect(tirar({ ...comSinal, valorDoJob: 30_000 })).toMatchObject({ ok: true, valorPara: 30_000 })
     expect(tirar({ ...comSinal, recebidoEmVigor: false })).toMatchObject({ ok: true, valorPara: 30_000 })
@@ -1384,9 +1388,32 @@ describe('mudancaDeValorPermitida (provisório, pergunta 1)', () => {
       notas: [{ estornadoEm: '2026-12-01T10:00:00Z' }],
       recebimentos: [{ estornadoEm: '2026-12-02T10:00:00Z' }],
     })
-    expect(fatos).toEqual({ notaEmVigor: false, recebidoEmVigor: false })
+    expect(fatos).toEqual({ notaEmVigor: false, recebidoEmVigor: false, pagoSemNota: false })
     expect(mudancaDeValorPermitida({ ...base, ...fatos })).toEqual({ ok: true })
     expect(fatosFinanceirosDoJob({ notas: [{ estornadoEm: null }], recebimentos: [] }).notaEmVigor).toBe(true)
+  })
+
+  it('pago sem nota (T-168): frase própria, antes da de nota ou pagamento; valor igual passa (decisão de 14/12)', () => {
+    const fatos = fatosFinanceirosDoJob({
+      notas: [],
+      recebimentos: [{ estornadoEm: null }],
+      baixasSemNota: [{ estornadoEm: null }],
+    })
+    expect(fatos).toEqual({ notaEmVigor: false, recebidoEmVigor: true, pagoSemNota: true })
+    expect(mudancaDeValorPermitida({ ...base, ...fatos })).toEqual({ ok: false, mensagem: MSG_VALOR_PAGO_SEM_NOTA })
+    expect(mudancaDeValorPermitida({ ...base, ...fatos, valorPara: 80_000 })).toEqual({ ok: true })
+    // Baixa estornada não conta: volta a valer a regra da nota ou do pagamento.
+    const estornada = fatosFinanceirosDoJob({
+      notas: [],
+      recebimentos: [{ estornadoEm: null }],
+      baixasSemNota: [{ estornadoEm: '2026-12-10T10:00:00Z' }],
+    })
+    expect(estornada.pagoSemNota).toBe(false)
+    expect(mudancaDeValorPermitida({ ...base, ...estornada })).toEqual({
+      ok: false,
+      mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
+    })
+    expect(MSG_VALOR_PAGO_SEM_NOTA).toContain('desfaça a baixa sem nota antes de mudar o valor')
   })
 
   it('valor negativo ou quebrado é erro de programação', () => {
@@ -1469,6 +1496,7 @@ describe('estruturaDoBanco (o que estrutura_do_job_para_mudanca devolve, parte B
     maior_cadeia: 2,
     nota_em_vigor: false,
     recebido_em_vigor: true,
+    pago_sem_nota: true,
     itens: [
       {
         id: 's1',
@@ -1497,7 +1525,7 @@ describe('estruturaDoBanco (o que estrutura_do_job_para_mudanca devolve, parte B
 
   it('lê cada fato para a forma do domínio', () => {
     const e = estruturaDoBanco(doBanco)
-    expect(e).toMatchObject({ maiorCadeia: 2, notaEmVigor: false, recebidoEmVigor: true })
+    expect(e).toMatchObject({ maiorCadeia: 2, notaEmVigor: false, recebidoEmVigor: true, pagoSemNota: true })
     expect(e.itens[0]).toMatchObject({
       id: 's1',
       temEtapaViva: true,
@@ -1536,6 +1564,8 @@ describe('estruturaDoBanco (o que estrutura_do_job_para_mudanca devolve, parte B
   it('formato diferente é erro: um fato que falta nunca vira "falso"', () => {
     expect(() => estruturaDoBanco(null)).toThrow(MSG_ESTRUTURA_INVALIDA)
     expect(() => estruturaDoBanco({ ...doBanco, nota_em_vigor: 't' })).toThrow(MSG_ESTRUTURA_INVALIDA)
+    const { pago_sem_nota: _p, ...semBaixa } = doBanco
+    expect(() => estruturaDoBanco(semBaixa)).toThrow(MSG_ESTRUTURA_INVALIDA)
     const semParcial = {
       ...doBanco,
       itens: [{ ...doBanco.itens[0], arquivos: [{ id: 'a1', ...fatos, unico_da_parte: false }] }],
@@ -1572,6 +1602,7 @@ describe('as frases do banco (partes B1 e B3) são as do domínio', () => {
   it.each([
     ['tirar do job e as recusas novas de guardar (B4)', '20261214210000_retirar_do_job.sql'],
     ['tirar do job, correções da revisão B4', '20261214250000_retirar_do_job_correcoes.sql'],
+    ['"Cliente aprovou" e a recusa do valor (B5)', '20261215010000_aprovar_mudanca_do_job.sql'],
   ])('%s (%s)', (_, arquivo) => {
     const sql = migracao(arquivo)
     for (const t of [
@@ -1582,6 +1613,20 @@ describe('as frases do banco (partes B1 e B3) são as do domínio', () => {
       MSG_JOB_DESFEITO_NO_CANCELAMENTO,
       MSG_JOB_JA_CANCELADO,
       MSG_JOB_JA_LIBERADO,
+    ]) {
+      expect(sql).toContain(literal(t))
+    }
+  })
+
+  it('o "Cliente aprovou" (B5, 20261215010000): pago sem nota, parcelas, cotação e avisos', () => {
+    const sql = migracao('20261215010000_aprovar_mudanca_do_job.sql')
+    for (const t of [
+      MSG_VALOR_PAGO_SEM_NOTA,
+      MSG_PARCELAS_PASSAM,
+      MSG_FALTA_COTACAO,
+      TEXTO_DO_AVISO_VALOR_MUDOU,
+      TEXTO_DO_AVISO_VALOR_MUDOU_COM_ETAPAS,
+      TEXTO_DO_AVISO_ETAPAS_NOVAS,
     ]) {
       expect(sql).toContain(literal(t))
     }

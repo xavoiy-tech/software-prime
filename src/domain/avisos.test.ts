@@ -11,6 +11,7 @@ import {
   podeAbrirJobDoAviso,
   rotuloContador,
 } from './avisos'
+import { formatarDinheiro } from './formato'
 
 describe('"Abrir job" no aviso (T-124 R3)', () => {
   it('o executor nunca abre o job inteiro; os outros perfis abrem', () => {
@@ -177,6 +178,37 @@ describe('frases', () => {
     expect(f.corpo).toBe('Serviço retirado do job.')
     expect(f.apoio).toBe('Leo')
     expect(f.tom).toBe('normal')
+  })
+  it('valor do job mudou: o texto do banco e o valor novo; nunca o valor para o executor (T-162 B5)', () => {
+    const a = aviso({
+      tipo: 'job_valor_mudou',
+      texto: 'O cliente aprovou a mudança no pedido: o valor do job mudou.',
+      valor: 1100.5,
+      moeda: 'BRL',
+      criadoPorNome: 'Leo',
+    })
+    const f = frasePorAviso(a)
+    expect(f.corpo).toBe(
+      `O cliente aprovou a mudança no pedido: o valor do job mudou. · Valor novo: ${formatarDinheiro(110_050, 'BRL')}`,
+    )
+    expect(f.apoio).toBe('Leo')
+    expect(frasePorAviso(a, { ocultarValor: true }).corpo).toBe(
+      'O cliente aprovou a mudança no pedido: o valor do job mudou.',
+    )
+    // Só etapas novas (o valor não mudou): sem valor.
+    const etapas = frasePorAviso(
+      aviso({
+        tipo: 'job_valor_mudou',
+        texto: 'Arquivo a mais no job: etapas novas a alocar.',
+        valor: null,
+        moeda: null,
+      }),
+    )
+    expect(etapas.corpo).toBe('Arquivo a mais no job: etapas novas a alocar.')
+    // Job que passa a R$ 0,00 mostra o zero.
+    expect(frasePorAviso(aviso({ tipo: 'job_valor_mudou', texto: 'x', valor: 0, moeda: 'BRL' })).corpo).toBe(
+      `x · Valor novo: ${formatarDinheiro(0, 'BRL')}`,
+    )
   })
   it('pedido de prazo', () => {
     expect(frasePorAviso(aviso({ tipo: 'prazo_pedido', texto: 'novo prazo 10/12', criadoPorNome: 'Caio' })).apoio).toBe(

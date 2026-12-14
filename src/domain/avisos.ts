@@ -3,8 +3,8 @@
 // Sem banco e sem tela. Quem entra aqui já veio de `meus_avisos`, que devolve só os avisos da própria pessoa
 // e sem valor para quem tem perfil de executor.
 //
-// Valor em dinheiro: só o tipo "aprovado" tem, e só chega a quem não é executor. Por segurança a frase também
-// ignora o valor quando `ocultarValor` é verdadeiro (executor).
+// Valor em dinheiro: só os tipos "aprovado" e "job_valor_mudou" (T-162 B5) têm, e só chegam a quem não é executor.
+// Por segurança a frase também ignora o valor quando `ocultarValor` é verdadeiro (executor).
 
 import type { Perfil } from './equipe'
 import { formatarDinheiro, type Moeda } from './formato'
@@ -22,6 +22,7 @@ export type TipoAviso =
   | 'nota'
   | 'job_cancelado'
   | 'servico_retirado'
+  | 'job_valor_mudou'
 
 export interface AvisoLista {
   id: string
@@ -203,6 +204,18 @@ export function frasePorAviso(
     case 'job_cancelado':
     case 'servico_retirado':
       return { ...base, titulo, corpo: texto(a.texto), apoio: por }
+    case 'job_valor_mudou': {
+      // T-162 B5: o valor novo vem no campo `valor` (nunca para o executor, que nem recebe este aviso). Sem valor =
+      // o valor não mudou (só etapas novas a alocar).
+      const valor =
+        !opcoes.ocultarValor && a.valor != null && a.moeda ? formatarDinheiro(Math.round(a.valor * 100), a.moeda) : ''
+      return {
+        ...base,
+        titulo,
+        corpo: [texto(a.texto), valor ? `Valor novo: ${valor}` : ''].filter(Boolean).join(' · '),
+        apoio: por,
+      }
+    }
     case 'concluido': {
       const parte = texto(dados.parte)
       const cod = [a.etapaCod ?? '', parte ? `(${parte})` : ''].filter(Boolean).join(' ')

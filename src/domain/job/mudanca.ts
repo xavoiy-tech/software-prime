@@ -328,6 +328,8 @@ export interface EstruturaDoJob {
   maiorCadeia: number
   notaEmVigor: boolean
   recebidoEmVigor: boolean
+  /** Baixa sem nota em vigor (T-168; desde a T-162 B5): mudar o valor tem a frase própria. */
+  pagoSemNota: boolean
   /** Só os serviços que estão no job (os das outras opções do pedido ficam de fora). */
   itens: EstruturaDoItem[]
 }
@@ -368,6 +370,8 @@ export interface EntradaDaEstrutura {
   destinosComCusto: readonly string[]
   notaEmVigor: boolean
   recebidoEmVigor: boolean
+  /** Baixa sem nota em vigor (T-168). Ausente = não. */
+  pagoSemNota?: boolean
   /** Job marcado "Realizado" (`jobs.pronto_em`, T-84): tudo conta como concluído (revisão B4, item 2). */
   realizado: boolean
   /** Serviços com evento já acontecido (data até hoje): contam como concluídos, mesmo sem etapa. */
@@ -419,6 +423,7 @@ export function estruturaDoJob(e: EntradaDaEstrutura): EstruturaDoJob {
     maiorCadeia: e.etapas.reduce((m, x) => Math.max(m, x.cadeia), 0),
     notaEmVigor: e.notaEmVigor,
     recebidoEmVigor: e.recebidoEmVigor,
+    pagoSemNota: e.pagoSemNota ?? false,
     itens: itens.map((item): EstruturaDoItem => {
       const doItem = vivas.filter((x) => x.itemId === item.id)
       const doBloco = new Set(itensQueUsamOsArquivos(e.pedido.itens, item.id))
@@ -508,6 +513,7 @@ export function estruturaDoBanco(bruto: unknown): EstruturaDoJob {
     maiorCadeia: inteiro(r.maior_cadeia),
     notaEmVigor: sim(r, 'nota_em_vigor'),
     recebidoEmVigor: sim(r, 'recebido_em_vigor'),
+    pagoSemNota: sim(r, 'pago_sem_nota'),
     itens: lista(r.itens).map((x): EstruturaDoItem => {
       const i = objeto(x)
       return {
@@ -1057,6 +1063,8 @@ export interface DinheiroDoJobNaRetirada {
   semCobranca: boolean
   notaEmVigor: boolean
   recebidoEmVigor: boolean
+  /** Baixa sem nota em vigor (T-168). */
+  pagoSemNota?: boolean
 }
 
 /**
@@ -1111,6 +1119,7 @@ export function retiradaDoPedido({
     valorPara,
     notaEmVigor: dinheiro.notaEmVigor,
     recebidoEmVigor: dinheiro.recebidoEmVigor,
+    pagoSemNota: dinheiro.pagoSemNota,
   })
   if (!permitida.ok) return permitida
   return { ok: true, pedido: novo, total, totaisPorOpcao: total.blocos.map((b) => b.calculado), valorPara, sai }
@@ -1145,15 +1154,27 @@ export function valorNovoDoJob({
 export const MSG_VALOR_COM_NOTA_OU_PAGAMENTO =
   'Este job já tem nota emitida ou pagamento registrado. Por enquanto, a mudança de valor desse job não é feita pelo sistema: fale com o financeiro.'
 
-/** Nota e recebimento que valem (o estornado não conta). */
+/**
+ * Provisório (decisão do gerente de 14/12, T-162 B5; T-168): job "Pago sem nota" (baixa sem nota em vigor) não muda de
+ * valor. A baixa quitou o valor de antes; com outro valor, o job ficaria pago sem nota com saldo ou a mais.
+ */
+export const MSG_VALOR_PAGO_SEM_NOTA = 'Este job foi pago sem nota: desfaça a baixa sem nota antes de mudar o valor.'
+
+/** Nota, recebimento e baixa sem nota que valem (o estornado não conta). */
 export function fatosFinanceirosDoJob({
   notas,
   recebimentos,
+  baixasSemNota = [],
 }: {
   notas: readonly Estornavel[]
   recebimentos: readonly Estornavel[]
-}): { notaEmVigor: boolean; recebidoEmVigor: boolean } {
-  return { notaEmVigor: notas.some(emVigor), recebidoEmVigor: recebimentos.some(emVigor) }
+  baixasSemNota?: readonly Estornavel[]
+}): { notaEmVigor: boolean; recebidoEmVigor: boolean; pagoSemNota: boolean } {
+  return {
+    notaEmVigor: notas.some(emVigor),
+    recebidoEmVigor: recebimentos.some(emVigor),
+    pagoSemNota: baixasSemNota.some(emVigor),
+  }
 }
 
 function exigirValor(v: Centavos, nome: string): void {
@@ -1162,22 +1183,27 @@ function exigirValor(v: Centavos, nome: string): void {
 
 /**
  * Provisório M13 (pergunta 1, ponto único para trocar quando a Fernanda responder): o "Cliente aprovou" que muda o
- * valor é recusado em job com nota ou recebimento em vigor. Sem mudar o valor, sempre passa.
+ * valor é recusado em job com nota ou recebimento em vigor. Sem mudar o valor, sempre passa. O job pago sem nota
+ * (T-168) recebe a frase própria, antes (o banco segue a mesma ordem: `mudanca_recusa_do_valor`, T-162 B5).
  */
 export function mudancaDeValorPermitida({
   valorDe,
   valorPara,
   notaEmVigor,
   recebidoEmVigor,
+  pagoSemNota = false,
 }: {
   valorDe: Centavos
   valorPara: Centavos
   notaEmVigor: boolean
   recebidoEmVigor: boolean
+  /** Baixa sem nota em vigor (T-168). */
+  pagoSemNota?: boolean
 }): { ok: true } | { ok: false; mensagem: string } {
   exigirValor(valorDe, 'Valor de antes')
   exigirValor(valorPara, 'Valor novo')
   if (valorDe === valorPara) return { ok: true }
+  if (pagoSemNota) return { ok: false, mensagem: MSG_VALOR_PAGO_SEM_NOTA }
   return notaEmVigor || recebidoEmVigor ? { ok: false, mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO } : { ok: true }
 }
 
