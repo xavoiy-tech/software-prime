@@ -5,7 +5,6 @@ import {
   ehTipoChavePix,
   ehTipoChavePixConsultor,
   formatarCnpj,
-  lerImposto,
   lerImpostoPadrao,
   MSG_IMPOSTO,
   PERFIS_DO_IMPOSTO_PADRAO,
@@ -26,7 +25,6 @@ const base: DadosConfiguracao = {
   tipoChavePix: null,
   precoApostila: null,
   precoReconhecimentoFirma: null,
-  impostoPct: null,
 }
 
 describe('validarCnpj', () => {
@@ -75,38 +73,21 @@ describe('imposto', () => {
     expect(validarImposto(10001)).toBe(false)
     expect(validarImposto(1.5)).toBe(false)
   })
-  it('lê vírgula decimal e porcentagem', () => {
-    expect(lerImposto('5,5')).toEqual({ ok: true, pct: 550 })
-    expect(lerImposto('0')).toEqual({ ok: true, pct: 0 })
-    expect(lerImposto('100')).toEqual({ ok: true, pct: 10000 })
-    expect(lerImposto('13,5 %')).toEqual({ ok: true, pct: 1350 })
-  })
-  it('vazio é permitido e dá null', () => {
-    expect(lerImposto('')).toEqual({ ok: true, pct: null })
-    expect(lerImposto('  ')).toEqual({ ok: true, pct: null })
-  })
-  it('recusa fora da faixa, negativo, casas demais e texto, em português', () => {
-    expect(lerImposto('100,01')).toEqual({ ok: false, mensagem: 'O imposto vai de 0 a 100' })
-    expect(lerImposto('-1')).toEqual({ ok: false, mensagem: 'O imposto não pode ser negativo' })
-    expect(lerImposto('5,555')).toEqual({ ok: false, mensagem: 'Use no máximo 2 casas decimais' })
-    expect(lerImposto('abc')).toEqual({ ok: false, mensagem: 'Imposto inválido' })
-  })
 })
 
 describe('validarConfiguracao', () => {
   it('tudo vazio é válido (campos opcionais até preencher)', () => {
     expect(validarConfiguracao(base)).toEqual([])
   })
-  it('aceita valores zero e imposto nas pontas', () => {
-    expect(validarConfiguracao({ ...base, precoApostila: 0, precoReconhecimentoFirma: 0, impostoPct: 0 })).toEqual([])
-    expect(validarConfiguracao({ ...base, impostoPct: 10000 })).toEqual([])
+  it('aceita valores zero', () => {
+    expect(validarConfiguracao({ ...base, precoApostila: 0, precoReconhecimentoFirma: 0 })).toEqual([])
   })
   it('recusa CNPJ errado', () => {
     expect(validarConfiguracao({ ...base, cnpj: '123' })).toEqual([{ campo: 'cnpj', mensagem: 'CNPJ inválido' }])
   })
-  it('recusa preço negativo e imposto fora da faixa', () => {
-    const erros = validarConfiguracao({ ...base, precoApostila: -1, precoReconhecimentoFirma: -100, impostoPct: 10001 })
-    expect(erros.map((e) => e.campo)).toEqual(['precoApostila', 'precoReconhecimentoFirma', 'impostoPct'])
+  it('recusa preço negativo', () => {
+    const erros = validarConfiguracao({ ...base, precoApostila: -1, precoReconhecimentoFirma: -100 })
+    expect(erros.map((e) => e.campo)).toEqual(['precoApostila', 'precoReconhecimentoFirma'])
   })
   it('chave Pix e tipo andam juntos', () => {
     expect(validarConfiguracao({ ...base, chavePix: 'abc' })).toEqual([

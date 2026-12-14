@@ -569,7 +569,7 @@ export type Database = {
           folga_prazo_cliente_du: number
           hora_padrao_fatal: string
           id: boolean
-          imposto_padrao_pct: number | null
+          imposto_padrao_pct: number
           laudas_por_dia: number
           minutos_por_dia: number
           moeda_precos: string
@@ -594,7 +594,7 @@ export type Database = {
           folga_prazo_cliente_du?: number
           hora_padrao_fatal?: string
           id?: boolean
-          imposto_padrao_pct?: number | null
+          imposto_padrao_pct?: number
           laudas_por_dia?: number
           minutos_por_dia?: number
           moeda_precos?: string
@@ -618,7 +618,7 @@ export type Database = {
           folga_prazo_cliente_du?: number
           hora_padrao_fatal?: string
           id?: boolean
-          imposto_padrao_pct?: number | null
+          imposto_padrao_pct?: number
           laudas_por_dia?: number
           minutos_por_dia?: number
           moeda_precos?: string
@@ -5328,12 +5328,15 @@ export type Database = {
           p_atualizado_em_esperado?: string
           p_comprovante_path: string
           p_faturamento_mensal: boolean
-          p_imposto_pct: number
           p_job_id: string
           p_obs_faturamento: string
           p_pedido_compra: string
           p_previsao_recebimento: string
         }
+        Returns: Json
+      }
+      salvar_imposto_padrao: {
+        Args: { p_pct: number; p_pct_anterior: number }
         Returns: Json
       }
       salvar_orcamento: {

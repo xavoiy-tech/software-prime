@@ -129,7 +129,8 @@ export interface LinhaDoJobDoAno {
   aprovado_em: string
   aprovacao_desfeita_em: string | null
   cancelado_em: string | null
-  imposto_pct: string | number | null
+  /** `orcamento_aprovado->orcamento->>documento_fiscal` (invoice não tem imposto; T-168). */
+  documento_fiscal: string | null
   opcao_id: string | null
   valor: string | null
   moeda: string | null
@@ -141,8 +142,9 @@ export interface LinhaDoJobDoAno {
 }
 
 const SELECAO_DO_JOB_DO_ANO =
-  'id, aprovado_em, aprovacao_desfeita_em, cancelado_em, imposto_pct, opcao_id, ' +
+  'id, aprovado_em, aprovacao_desfeita_em, cancelado_em, opcao_id, ' +
   'valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
+  'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
   'orcamentos!jobs_orcamento_id_fkey(moeda, total_manual, orcamento_opcoes(id, total_sistema))'
 
 /**
@@ -164,7 +166,7 @@ export function jobDoAnoDe(l: LinhaDoJobDoAno): JobDoAnoParaResumo {
     id: l.id,
     moeda,
     valor: valorDoJob(l),
-    impostoPct: deNumericBanco(l.imposto_pct, 2),
+    documentoFiscal: l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
     aprovadoEm: l.aprovado_em,
     aprovacaoDesfeita: l.aprovacao_desfeita_em !== null,
     cancelado: l.cancelado_em !== null,

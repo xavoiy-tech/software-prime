@@ -66,23 +66,6 @@ export function validarImposto(pctEscala2: number): boolean {
   return Number.isSafeInteger(pctEscala2) && pctEscala2 >= 0 && pctEscala2 <= IMPOSTO_MAXIMO
 }
 
-export type LeituraImposto = { ok: true; pct: number | null } | { ok: false; mensagem: string }
-
-/** Lê o imposto digitado ("5,5" → 550). Vazio é válido (campo opcional) e dá null. */
-export function lerImposto(texto: string): LeituraImposto {
-  let pct: number | null
-  try {
-    pct = lerDecimalBR(texto.replace('%', ''), 2)
-  } catch (e) {
-    if (!(e instanceof ValorInvalido)) throw e
-    if (e.motivo === 'casas') return { ok: false, mensagem: 'Use no máximo 2 casas decimais' }
-    if (e.motivo === 'negativo') return { ok: false, mensagem: 'O imposto não pode ser negativo' }
-    return { ok: false, mensagem: 'Imposto inválido' }
-  }
-  if (pct !== null && !validarImposto(pct)) return { ok: false, mensagem: 'O imposto vai de 0 a 100' }
-  return { ok: true, pct }
-}
-
 // ---------------------------------------------------------------------------
 // Imposto padrão (T-168): o único imposto do sistema, sempre preenchido
 
@@ -93,7 +76,7 @@ export function podeAlterarImpostoPadrao(perfil: Perfil | null | undefined): boo
   return !!perfil && PERFIS_DO_IMPOSTO_PADRAO.includes(perfil)
 }
 
-/** Frases de `lerImpostoPadrao`; a função do banco `salvar_imposto_padrao` (parte 2) usa as mesmas. */
+/** Frases de `lerImpostoPadrao`; a função do banco `salvar_imposto_padrao` usa as mesmas. */
 export const MSG_IMPOSTO = {
   informe: 'Informe o imposto.',
   faixa: 'O imposto vai de 0 a 100.',
@@ -103,8 +86,8 @@ export const MSG_IMPOSTO = {
 } as const
 
 /**
- * Lê o imposto padrão digitado ("18" → 1800, "6,25" → 625; o "%" é aceito). Diferente de `lerImposto`, vazio é recusado:
- * o padrão nunca fica sem valor (T-168). De 0 a 100%, com até 2 casas.
+ * Lê o imposto padrão digitado ("18" → 1800, "6,25" → 625; o "%" é aceito). Vazio é recusado: o padrão nunca fica sem
+ * valor (T-168). De 0 a 100%, com até 2 casas.
  */
 export function lerImpostoPadrao(texto: string): { ok: true; pct: number } | { ok: false; mensagem: string } {
   let pct: number | null
@@ -121,13 +104,7 @@ export function lerImpostoPadrao(texto: string): { ok: true; pct: number } | { o
   return { ok: true, pct }
 }
 
-export type CampoConfiguracao =
-  | 'cnpj'
-  | 'chavePix'
-  | 'tipoChavePix'
-  | 'precoApostila'
-  | 'precoReconhecimentoFirma'
-  | 'impostoPct'
+export type CampoConfiguracao = 'cnpj' | 'chavePix' | 'tipoChavePix' | 'precoApostila' | 'precoReconhecimentoFirma'
 
 export interface ErroConfiguracao {
   campo: CampoConfiguracao
@@ -140,13 +117,14 @@ export interface DadosConfiguracao {
   tipoChavePix: TipoChavePix | null
   precoApostila: Centavos | null
   precoReconhecimentoFirma: Centavos | null
-  /** Percentual na escala 2 (5,5% = 550). */
-  impostoPct: number | null
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/** Confere os dados antes de salvar. Tudo é opcional até a coordenação preencher; devolve a lista de erros. */
+/**
+ * Confere os dados antes de salvar. Tudo é opcional até a coordenação preencher; devolve a lista de erros. O imposto
+ * padrão não entra aqui: tem bloco e gravação próprios (`lerImpostoPadrao`, `salvar_imposto_padrao`; T-168).
+ */
 export function validarConfiguracao(d: DadosConfiguracao): ErroConfiguracao[] {
   const erros: ErroConfiguracao[] = []
 
@@ -166,9 +144,6 @@ export function validarConfiguracao(d: DadosConfiguracao): ErroConfiguracao[] {
     erros.push({ campo: 'precoApostila', mensagem: 'O preço não pode ser negativo' })
   if (d.precoReconhecimentoFirma !== null && d.precoReconhecimentoFirma < 0)
     erros.push({ campo: 'precoReconhecimentoFirma', mensagem: 'O preço não pode ser negativo' })
-
-  if (d.impostoPct !== null && !validarImposto(d.impostoPct))
-    erros.push({ campo: 'impostoPct', mensagem: 'O imposto vai de 0 a 100' })
 
   return erros
 }

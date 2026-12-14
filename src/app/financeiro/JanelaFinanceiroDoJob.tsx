@@ -16,8 +16,9 @@ import { type Calendario, type DataISO, dataDeInstante, hoje } from '@/domain/di
 import { type Centavos, formatarDecimalBR } from '@/domain/dinheiro'
 import { podeEstornar } from '@/domain/estorno'
 import {
-  impostoEfetivoPct,
+  impostoDoJob,
   type JobFinanceiro,
+  type MotivoSemImposto,
   previsaoRecebimento,
   saldoDoJob,
   semEmissaoDeNota,
@@ -37,7 +38,6 @@ import {
   faturamentoMensalEfetivo,
   faturamentoParaGravar,
   type LinhaDeParcelaDigitada,
-  lerImposto,
   linhasDaCobranca,
   linhasDigitadasDasParcelas,
   type ModoDaCondicao,
@@ -172,7 +172,8 @@ function ComCustos({ jobId, children }: { jobId: string; children: (custos: Cust
 interface FormularioProps {
   lido: FinanceiroDoJobLido
   condicoes: Condicoes
-  impostoPadrao: number | null
+  /** Imposto padrão de Configurações (escala 2): o de todo job, salvo invoice (T-168). */
+  impostoPadrao: number
   calendario: Calendario
   nomeDoConsultor: string | null
   nomeDaForma: string | null
@@ -186,6 +187,12 @@ const ROTULO_DA_SITUACAO: Record<SituacaoDaParcela, string> = {
   'a vencer': 'A vencer',
   vencida: 'Vencida',
   'sem vencimento': '—',
+}
+
+/** Por que o job não tem imposto (T-168), como a janela mostra. */
+const TEXTO_SEM_IMPOSTO: Record<MotivoSemImposto, string> = {
+  invoice: 'Não se aplica (invoice)',
+  'sem-nota': 'Não se aplica (pago sem nota)',
 }
 
 const MENSAGEM_ALTERADO = 'As informações para o financeiro foram alteradas por outra pessoa. Feche e abra de novo.'
@@ -268,7 +275,6 @@ function Formulario({
   )
 
   // --- Campos do financeiro ------------------------------------------------------------------------------------
-  const [impostoTexto, setImpostoTexto] = useState(job.impostoPct === null ? '' : formatarDecimalBR(job.impostoPct, 2))
   const [pedido, setPedido] = useState(job.pedidoCompra ?? '')
   const [previsao, setPrevisao] = useState<string>(job.previsaoManual ?? previsaoAutomatica ?? '')
   const [obs, setObs] = useState(job.obsFaturamento ?? '')
@@ -352,11 +358,11 @@ function Formulario({
   const dadosJaGravados = useRef<DadosParaGravar | null>(null)
   const cobrancaJaGravada = useRef<string | null>(null)
 
-  const imposto = lerImposto(impostoTexto)
-  const impostoQueValeNaTela = impostoEfetivoPct(imposto.ok ? imposto.pct : job.impostoPct, impostoPadrao)
+  // T-168: o imposto é o padrão de Configurações (invoice sem imposto); o job não tem imposto próprio.
+  const imposto = impostoDoJob({ padraoPct: impostoPadrao, documentoFiscal: job.documentoFiscal })
   const valores = valoresDoJob({
     total,
-    impostoPct: impostoQueValeNaTela,
+    impostoPct: imposto.pct,
     custos: custos?.estado === 'ok' ? custosDasLinhas(custos.linhas) : [],
   })
 
@@ -418,7 +424,6 @@ function Formulario({
           ? null
           : job.comprovantePath
       const leitura = dadosParaGravar({
-        impostoTexto,
         pedidoCompra: pedido,
         previsaoManual: previsao,
         previsaoAutomatica,
@@ -687,14 +692,6 @@ function Formulario({
       <section className="ficha-campos">
         <h3>Valores</h3>
         <div className="grade-form">
-          <CampoTexto
-            rotulo="Imposto do job (%)"
-            value={impostoTexto}
-            erro={imposto.ok ? null : imposto.mensagem}
-            disabled={!ativo}
-            inputMode="decimal"
-            onChange={(e) => setImpostoTexto(e.target.value)}
-          />
           <Campo rotulo="Valor do job">
             {job.valor === null ? (
               <span className="aloc-a-informar">a informar</span>
@@ -702,9 +699,13 @@ function Formulario({
               formatarDinheiro(valores.bruto, 'BRL')
             )}
           </Campo>
-          <Campo rotulo={`Imposto · ${formatarDecimalBR(impostoQueValeNaTela, 2)}%`}>
-            {formatarDinheiro(valores.imposto, 'BRL')}
-          </Campo>
+          {imposto.semImposto ? (
+            <Campo rotulo="Imposto">{TEXTO_SEM_IMPOSTO[imposto.semImposto]}</Campo>
+          ) : (
+            <Campo rotulo={`Imposto · ${formatarDecimalBR(imposto.pct, 2)}%`}>
+              {formatarDinheiro(valores.imposto, 'BRL')}
+            </Campo>
+          )}
           <Campo rotulo="Líquido">{formatarDinheiro(valores.liquido, 'BRL')}</Campo>
           {verCustos && (
             <>

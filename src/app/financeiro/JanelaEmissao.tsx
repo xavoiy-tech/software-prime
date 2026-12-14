@@ -4,6 +4,7 @@ import { Campo } from '@/app/jobs/ResumoDoJob'
 import { copiarTexto } from '@/app/orcamentos/formulario/useGravarOrcamento'
 import { Botao, CampoAreaTexto, CampoData, CampoSelecao, CampoTexto, Janela, useAviso } from '@/app/ui'
 import { type DataISO, hoje } from '@/domain/diasUteis'
+import { formatarDecimalBR } from '@/domain/dinheiro'
 import {
   conferirEmissaoDaJanela,
   dadosDaEmissao,
@@ -13,7 +14,7 @@ import {
   OPCOES_DE_PENDENCIA,
   parcelaInicialDaEmissao,
   tipoDaNota,
-  valoresDaEmissao,
+  totaisDaNota,
 } from '@/domain/emissaoDaNota'
 import {
   chaveDoPdfDaNota,
@@ -23,7 +24,6 @@ import {
   tituloDaEmissao,
   validarPdfDaNota,
 } from '@/domain/faturamento'
-import { impostoEfetivoPct } from '@/domain/financeiro'
 import { type TipoPendencia, textoPendencia } from '@/domain/financeiro-nota'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 import type { ModoDeEmissao } from '@/domain/parcelas'
@@ -103,7 +103,8 @@ interface FormularioProps {
   jobs: JobNaLista[]
   leitura: Map<string, JobParaEmitir>
   cliente: Cliente | null
-  impostoPadrao: number | null
+  /** Imposto padrão de Configurações (escala 2): o de toda nota, salvo invoice (T-168). */
+  impostoPadrao: number
   /** Chave Pix da empresa (Configurações); nunca de pessoa da equipe. */
   pix: PagamentoDaNota
   catalogo: NonNullable<ReturnType<typeof useCatalogoDeIdiomas>['data']>
@@ -191,12 +192,12 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, pix, catalogo, cale
   )
   const descricao = descricaoDigitada ?? sugerida
 
-  const valores = valoresDaEmissao(
-    dados.valores.map((v) => ({
-      valor: v.valor,
-      impostoPct: impostoEfetivoPct(leitura.get(v.jobId)?.impostoPct, impostoPadrao),
-    })),
-  )
+  // T-168: o imposto padrão sobre o total da nota, uma vez; invoice sem imposto.
+  const valores = totaisDaNota({
+    valores: dados.valores.map((v) => v.valor),
+    padraoPct: impostoPadrao,
+    documentoFiscal: jobs[0].documentoFiscal,
+  })
 
   const comPendencia = jobs.filter((j) => j.pendencia !== null)
   const informacoes = jobs.flatMap((j) => {
@@ -453,7 +454,13 @@ function Formulario({ jobs, leitura, cliente, impostoPadrao, pix, catalogo, cale
         <h3>Valores</h3>
         <div className="grade-form">
           <Campo rotulo="Valor bruto">{formatarDinheiro(valores.bruto.centavos, 'BRL')}</Campo>
-          <Campo rotulo="Impostos">{formatarDinheiro(valores.imposto.centavos, 'BRL')}</Campo>
+          {valores.semImposto === 'invoice' ? (
+            <Campo rotulo="Impostos">Não se aplica (invoice)</Campo>
+          ) : (
+            <Campo rotulo={`Impostos · ${formatarDecimalBR(valores.impostoPct, 2)}%`}>
+              {formatarDinheiro(valores.imposto.centavos, 'BRL')}
+            </Campo>
+          )}
           <Campo rotulo="Líquido">{formatarDinheiro(valores.liquido.centavos, 'BRL')}</Campo>
         </div>
       </section>

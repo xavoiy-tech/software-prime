@@ -60,7 +60,6 @@ describe('ordem dos dois salvamentos', () => {
 
 describe('o que mudou no financeiro do job', () => {
   const job = {
-    impostoPct: 600,
     previsaoManual: null,
     pedidoCompra: 'PC-1',
     faturamentoMensal: null,
@@ -68,7 +67,6 @@ describe('o que mudou no financeiro do job', () => {
     comprovantePath: null,
   }
   const entrada = {
-    impostoTexto: '6',
     pedidoCompra: 'PC-1',
     previsaoManual: '',
     previsaoAutomatica: '2026-12-30',
@@ -90,13 +88,16 @@ describe('o que mudou no financeiro do job', () => {
       expect(dadosIguais(lido.dados, dadosAtuaisDoJob({ ...job, pedidoCompra: null, obsFaturamento: '  ' }))).toBe(true)
   })
 
-  it('imposto mudado: diferentes', () => {
-    const lido = dadosParaGravar({ ...entrada, impostoTexto: '6,25' })
+  it('pedido de compra mudado: diferentes', () => {
+    const lido = dadosParaGravar({ ...entrada, pedidoCompra: 'PC-2' })
     expect(lido.ok).toBe(true)
-    if (lido.ok) {
-      expect(lido.dados.impostoPct).toBe(625)
-      expect(dadosIguais(lido.dados, dadosAtuaisDoJob(job))).toBe(false)
-    }
+    if (lido.ok) expect(dadosIguais(lido.dados, dadosAtuaisDoJob(job))).toBe(false)
+  })
+
+  it('não há imposto no que a janela grava (T-168: o imposto é o padrão de Configurações)', () => {
+    const lido = dadosParaGravar(entrada)
+    expect(lido.ok).toBe(true)
+    if (lido.ok) expect(Object.keys(lido.dados)).not.toContain('impostoPct')
   })
 })
 
