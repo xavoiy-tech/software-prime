@@ -20,6 +20,7 @@ import { BlocoPrazos } from './BlocoPrazos'
 import { RegistroDePrazo } from './BlocoStandBy'
 import { BotaoMudarPedido } from './BotaoMudarPedido'
 import { useFaixasDoJob } from './useFaixasDoJob'
+import { useMudancaNoJob } from './useMudancaNoJob'
 import { useSemCobranca } from './useSemCobranca'
 
 interface Props {
@@ -176,6 +177,16 @@ function Conteudo({
   const blocosDoTj = blocosDeTj(job.itensParaTj, idiomasDoTj)
   const semCobranca = useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado })
   const podeMudar = podeMudarOPedido({ perfil, desfeito: false, cancelado, liberado, emStandBy: false })
+  // Mudança no pedido (T-162 C2): coordenação e comercial agem; financeiro só lê.
+  const mudancaNoPedido = useMudancaNoJob({
+    jobId: job.job.id,
+    orcamentoId: orc.id,
+    perfil,
+    cancelado,
+    liberado,
+    emStandBy: situacao.emStandBy,
+    semCobranca: job.jobOriginalId !== null,
+  })
 
   return (
     <>
@@ -223,6 +234,8 @@ function Conteudo({
 
           {semCobranca.bloco}
 
+          {mudancaNoPedido.bloco}
+
           {revisto && (
             <span className="nota-celula">
               Valor revisto com o documento final em {formatarData(dataDeInstante(revisto.em))}: de{' '}
@@ -249,10 +262,11 @@ function Conteudo({
 
           <BotaoFinanceiroDoJob jobId={job.job.id} />
 
-          {(botaoCancelar || podeMudar) && (
+          {(botaoCancelar || podeMudar || mudancaNoPedido.botaoTirar) && (
             <div className="ficha-acoes">
               <span className="espaco" />
               {botaoCancelar}
+              {mudancaNoPedido.botaoTirar}
               {podeMudar && orc.id && <BotaoMudarPedido aoClicar={() => aoCriado(orc.id as string, true)} />}
             </div>
           )}
@@ -262,6 +276,7 @@ function Conteudo({
       {janelaConferir}
       {janelaCancelar}
       {semCobranca.janela}
+      {mudancaNoPedido.janela}
     </>
   )
 }
