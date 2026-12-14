@@ -1156,9 +1156,11 @@ export const MSG_VALOR_COM_NOTA_OU_PAGAMENTO =
 
 /**
  * Provisório (decisão do gerente de 14/12, T-162 B5; T-168): job "Pago sem nota" (baixa sem nota em vigor) não muda de
- * valor. A baixa quitou o valor de antes; com outro valor, o job ficaria pago sem nota com saldo ou a mais.
+ * valor. A baixa quitou o valor de antes; com outro valor, o job ficaria pago sem nota com saldo ou a mais. A frase não
+ * manda desfazer a baixa: a baixa tem sempre um recebimento em vigor, então desfazê-la não destrava (revisão B5, item 2).
  */
-export const MSG_VALOR_PAGO_SEM_NOTA = 'Este job foi pago sem nota: desfaça a baixa sem nota antes de mudar o valor.'
+export const MSG_VALOR_PAGO_SEM_NOTA =
+  'Este job foi pago sem nota. Por enquanto, a mudança de valor desse job não é feita pelo sistema: fale com o financeiro.'
 
 /** Nota, recebimento e baixa sem nota que valem (o estornado não conta). */
 export function fatosFinanceirosDoJob({
@@ -1207,6 +1209,41 @@ export function mudancaDeValorPermitida({
   return notaEmVigor || recebidoEmVigor ? { ok: false, mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO } : { ok: true }
 }
 
+// ---------------------------------------------------------------------------
+// Cabeçalho do pedido na mudança (revisão B5, item 1)
+
+export const MSG_SO_ARQUIVO_IDIOMA_SERVICO_PRECO = 'Na mudança do pedido só entram arquivo, idioma, serviço e preço.'
+
+/**
+ * Os únicos campos do cabeçalho do pedido que a mudança pode trocar: os que entram no valor (valor por arquivo,
+ * urgência, desconto, mínimo e total digitado). Condição de pagamento, documento fiscal, forma de pagamento, BV,
+ * solicitante, canal, prévia, prazos e o resto ficam como foram aprovados: a cobrança do job lê da cópia congelada.
+ * O banco usa a mesma lista (`mudanca_cabecalho_fora_do_preco`).
+ */
+export const CAMPOS_DE_PRECO_DO_PEDIDO = [
+  'valor_por_arquivo',
+  'urgente',
+  'urgencia_pct',
+  'desconto_tipo',
+  'desconto_pct',
+  'desconto_valor',
+  'valor_minimo',
+  'dispensa_minimo',
+  'total_manual',
+] as const
+
+/** Os campos do cabeçalho (fora os de preço e a versão) que mudam entre o pedido aprovado e a proposta. */
+export function cabecalhoForaDoPreco(
+  antes: Readonly<Record<string, unknown>>,
+  depois: Readonly<Record<string, unknown>>,
+): string[] {
+  const livres = new Set<string>([...CAMPOS_DE_PRECO_DO_PEDIDO, 'atualizado_em'])
+  const chaves = new Set([...Object.keys(antes), ...Object.keys(depois)])
+  return [...chaves]
+    .filter((k) => !livres.has(k) && JSON.stringify(antes[k] ?? null) !== JSON.stringify(depois[k] ?? null))
+    .sort()
+}
+
 export const MSG_PARCELAS_PASSAM =
   'As parcelas combinadas passam do valor novo: corrija as parcelas no Financeiro do job.'
 
@@ -1232,6 +1269,44 @@ export function parcelasDepoisDaMudanca({
   if (valor === ultima.valor) return { ok: true, parcelas: ordem, trocada: null }
   const trocada = { ...ultima, valor }
   return { ok: true, parcelas: [...anteriores, trocada], trocada }
+}
+
+// ---------------------------------------------------------------------------
+// Manter o valor (decisão provisória do gerente de 14/12 para a pergunta 1; revisão B5, item 4)
+
+/** Só a coordenação fecha a mudança mantendo o valor de antes. */
+export const PERFIS_QUE_MANTEM_O_VALOR: readonly Perfil[] = ['coordenacao']
+export const MSG_PERFIL_MANTER_VALOR = 'Só a coordenação mantém o valor do job.'
+export const MSG_MANTER_SEM_MOTIVO = 'Informe o motivo para manter o valor.'
+export const MSG_MANTER_COM_PROPOSTA =
+  'Esta mudança tem arquivo a mais aguardando o cliente: descarte o arquivo a mais antes de manter o valor.'
+export const MSG_MANTER_SEM_IMPEDIMENTO = "Nada impede o valor novo: marque 'Cliente aprovou'."
+export const TEXTO_DO_AVISO_VALOR_MANTIDO =
+  'A coordenação fechou a mudança no pedido mantendo o valor do job (havia pagamento ou nota).'
+
+/**
+ * Retirada aguardando o cliente e, depois, nota, pagamento ou baixa sem nota: o valor novo é recusado (M13) e o job
+ * ficaria sem saída (não libera com mudança aguardando). A coordenação fecha a mudança mantendo o valor de antes, com
+ * motivo; nada financeiro muda (parcelas, notas e recebimentos ficam). Só sem arquivo a mais aguardando e só quando o
+ * valor novo é mesmo recusado. O que fazer com a diferença continua a pergunta 1, resolvida por fora.
+ */
+export function manterValorPermitido({
+  temProposta,
+  motivo,
+  ...dinheiro
+}: {
+  temProposta: boolean
+  motivo: string | null
+  valorDe: Centavos
+  valorPara: Centavos
+  notaEmVigor: boolean
+  recebidoEmVigor: boolean
+  pagoSemNota?: boolean
+}): { ok: true } | { ok: false; mensagem: string } {
+  if (!motivo?.trim()) return { ok: false, mensagem: MSG_MANTER_SEM_MOTIVO }
+  if (temProposta) return { ok: false, mensagem: MSG_MANTER_COM_PROPOSTA }
+  if (mudancaDeValorPermitida(dinheiro).ok) return { ok: false, mensagem: MSG_MANTER_SEM_IMPEDIMENTO }
+  return { ok: true }
 }
 
 // ---------------------------------------------------------------------------

@@ -21,6 +21,8 @@ import { type ParametrosDoTotal, totalDoOrcamento } from '../orcamento/opcoes'
 import { MSG_JOB_DESFEITO_NO_CANCELAMENTO, MSG_JOB_JA_CANCELADO, MSG_JOB_JA_LIBERADO } from './cancelamento'
 import {
   type Alvo,
+  CAMPOS_DE_PRECO_DO_PEDIDO,
+  cabecalhoForaDoPreco,
   classificarRetirada,
   conferirMudanca,
   diferencaDoPedido,
@@ -37,21 +39,28 @@ import {
   MSG_ESTRUTURA_INVALIDA,
   MSG_FALTA_COTACAO,
   MSG_LIBERAR_COM_MUDANCA,
+  MSG_MANTER_COM_PROPOSTA,
+  MSG_MANTER_SEM_IMPEDIMENTO,
+  MSG_MANTER_SEM_MOTIVO,
   MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO,
   MSG_OPCOES_SERVICO_A_MAIS,
   MSG_PARCELAS_PASSAM,
   MSG_PERFIL_DA_MUDANCA,
+  MSG_PERFIL_MANTER_VALOR,
   MSG_PROPOSTA_SEM_MUDANCA,
   MSG_PROPOSTA_TIRA,
   MSG_RETIRADA,
+  MSG_SO_ARQUIVO_IDIOMA_SERVICO_PRECO,
   MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
   MSG_VALOR_PAGO_SEM_NOTA,
   type MudancaParaSituacao,
+  manterValorPermitido,
   mudancaDeValorPermitida,
   ondeEntraOArquivoNovo,
   type ParteParaMudanca,
   PERFIS_DA_MUDANCA,
   PERFIS_DA_RETIRADA_COMECADA,
+  PERFIS_QUE_MANTEM_O_VALOR,
   parcelasDepoisDaMudanca,
   podeMudarOPedido,
   podeRetirar,
@@ -63,6 +72,7 @@ import {
   situacaoDepoisDeDescartar,
   TEXTO_DO_AVISO_ETAPAS_NOVAS,
   TEXTO_DO_AVISO_SERVICO_RETIRADO,
+  TEXTO_DO_AVISO_VALOR_MANTIDO,
   TEXTO_DO_AVISO_VALOR_MUDOU,
   TEXTO_DO_AVISO_VALOR_MUDOU_COM_ETAPAS,
   textoDaSituacao,
@@ -1413,7 +1423,49 @@ describe('mudancaDeValorPermitida (provisório, pergunta 1)', () => {
       ok: false,
       mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
     })
-    expect(MSG_VALOR_PAGO_SEM_NOTA).toContain('desfaça a baixa sem nota antes de mudar o valor')
+    // Desfazer a baixa não destrava (o recebimento dela continua): a frase não manda desfazer (revisão B5, item 2).
+    expect(MSG_VALOR_PAGO_SEM_NOTA).not.toContain('desfaça')
+    expect(MSG_VALOR_PAGO_SEM_NOTA).toContain('fale com o financeiro')
+  })
+
+  it('cabeçalho na mudança (revisão B5, item 1): só os campos de preço mudam', () => {
+    const antes = { condicao_pagamento: 'd30', documento_fiscal: 'nf', desconto_pct: 0, obs: null, atualizado_em: 'a' }
+    expect(cabecalhoForaDoPreco(antes, { ...antes, desconto_pct: 10, total_manual: 500, atualizado_em: 'b' })).toEqual(
+      [],
+    )
+    expect(
+      cabecalhoForaDoPreco(antes, { ...antes, condicao_pagamento: 'd30_60_90', documento_fiscal: 'sem', obs: 'x' }),
+    ).toEqual(['condicao_pagamento', 'documento_fiscal', 'obs'])
+    // Campo que some ou aparece também conta (nulo e ausente são iguais).
+    expect(cabecalhoForaDoPreco({ canal: 'email' }, {})).toEqual(['canal'])
+    expect(cabecalhoForaDoPreco({ canal: null }, {})).toEqual([])
+  })
+
+  it('manter o valor (revisão B5, item 4): só com motivo, sem arquivo a mais e com o valor novo recusado', () => {
+    const recebido = { ...base, notaEmVigor: false, recebidoEmVigor: true }
+    expect(manterValorPermitido({ ...recebido, temProposta: false, motivo: 'cliente já pagou o sinal' })).toEqual({
+      ok: true,
+    })
+    expect(manterValorPermitido({ ...recebido, pagoSemNota: true, temProposta: false, motivo: 'pago' })).toEqual({
+      ok: true,
+    })
+    expect(manterValorPermitido({ ...recebido, temProposta: false, motivo: '  ' })).toEqual({
+      ok: false,
+      mensagem: MSG_MANTER_SEM_MOTIVO,
+    })
+    expect(manterValorPermitido({ ...recebido, temProposta: true, motivo: 'x' })).toEqual({
+      ok: false,
+      mensagem: MSG_MANTER_COM_PROPOSTA,
+    })
+    // Nada impede o valor novo (sem nota nem pagamento, ou o valor não muda): é "Cliente aprovou".
+    expect(
+      manterValorPermitido({ ...base, notaEmVigor: false, recebidoEmVigor: false, temProposta: false, motivo: 'x' }),
+    ).toEqual({ ok: false, mensagem: MSG_MANTER_SEM_IMPEDIMENTO })
+    expect(manterValorPermitido({ ...recebido, valorPara: base.valorDe, temProposta: false, motivo: 'x' })).toEqual({
+      ok: false,
+      mensagem: MSG_MANTER_SEM_IMPEDIMENTO,
+    })
+    expect(PERFIS_QUE_MANTEM_O_VALOR).toEqual(['coordenacao'])
   })
 
   it('valor negativo ou quebrado é erro de programação', () => {
@@ -1618,9 +1670,17 @@ describe('as frases do banco (partes B1 e B3) são as do domínio', () => {
     }
   })
 
-  it('o "Cliente aprovou" (B5, 20261215010000): pago sem nota, parcelas, cotação e avisos', () => {
-    const sql = migracao('20261215010000_aprovar_mudanca_do_job.sql')
+  it('o "Cliente aprovou" (B5, revisão 20261215020000): pago sem nota, parcelas, cotação, cabeçalho e avisos', () => {
+    const sql = migracao('20261215020000_cliente_aprovou_correcoes.sql')
     for (const t of [
+      ...CAMPOS_DE_PRECO_DO_PEDIDO,
+      MSG_SO_ARQUIVO_IDIOMA_SERVICO_PRECO,
+      MSG_PERFIL_MANTER_VALOR,
+      MSG_MANTER_SEM_MOTIVO,
+      MSG_MANTER_COM_PROPOSTA,
+      MSG_MANTER_SEM_IMPEDIMENTO,
+      TEXTO_DO_AVISO_VALOR_MANTIDO,
+      MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
       MSG_VALOR_PAGO_SEM_NOTA,
       MSG_PARCELAS_PASSAM,
       MSG_FALTA_COTACAO,
