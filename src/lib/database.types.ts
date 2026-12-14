@@ -630,9 +630,12 @@ export type Database = {
         Row: {
           acrescimo_cartorio_pct: number
           acrescimo_cotacao_pct: number
+          agencia: string | null
           atualizado_em: string
+          banco: string | null
           chave_pix: string | null
           cnpj: string | null
+          conta: string | null
           criado_em: string
           folga_fornecedor_du: number
           folga_prazo_cliente_du: number
@@ -655,9 +658,12 @@ export type Database = {
         Insert: {
           acrescimo_cartorio_pct?: number
           acrescimo_cotacao_pct?: number
+          agencia?: string | null
           atualizado_em?: string
+          banco?: string | null
           chave_pix?: string | null
           cnpj?: string | null
+          conta?: string | null
           criado_em?: string
           folga_fornecedor_du?: number
           folga_prazo_cliente_du?: number
@@ -679,9 +685,12 @@ export type Database = {
         Update: {
           acrescimo_cartorio_pct?: number
           acrescimo_cotacao_pct?: number
+          agencia?: string | null
           atualizado_em?: string
+          banco?: string | null
           chave_pix?: string | null
           cnpj?: string | null
+          conta?: string | null
           criado_em?: string
           folga_fornecedor_du?: number
           folga_prazo_cliente_du?: number
