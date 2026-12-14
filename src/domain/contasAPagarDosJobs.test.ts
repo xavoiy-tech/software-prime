@@ -6,7 +6,6 @@ import {
   linhasDoCustoPorJob,
   montarContasAPagar,
   pagamentosDosCustos,
-  QUANDO_PAGAR_PADRAO,
   servicosDoGrupo,
   textoDeProcessos,
   textoDoPctDoCusto,
@@ -15,6 +14,7 @@ import {
 import { criarCalendario } from './diasUteis'
 import type { EtapaDaFila, JobParaFila, ParteDaFila } from './fila'
 import type { ItemParaCusto, LinhaDeCusto } from './job/custosDoJob'
+import { QUANDO_PAGAR_PADRAO } from './pagamentoFornecedor'
 import type { RegraCobranca } from './regrasCobranca'
 
 const cal = criarCalendario()

@@ -36,6 +36,7 @@ Cada regra tem: `cod` (etapa, ou `*` para qualquer), `dir` (`trad` = estrangeiro
 ## Quando o fornecedor recebe (`pag.modo`)
 - `aprov`: mediante aprovação. `mes20`: dia 20 do mês seguinte (Vivian, Jeferson). `dias`: X dias após a entrega (ex.: 30). `antecipado`. `combinado`: caso a caso.
 - O vencimento é calculado a partir de `feitoEm` da etapa.
+- Sistema novo (T-169): fornecedor sem "quando pagar" no cadastro vence em 30 dias da entrega, igual em "A pagar", no financeiro do job e na previsão de caixa (provisório, a confirmar com a Fernanda).
 
 ## Aba Externos
 - Lista de externos com nº, nome, pares, como cobra e forma de pagamento.

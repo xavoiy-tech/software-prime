@@ -24,6 +24,12 @@ export interface PagamentoFornecedor {
 }
 
 /**
+ * Fornecedor externo sem "quando pagar" cadastrado: vence em 30 dias da conclusão, como o cadastro novo (T-169). É o
+ * único padrão: a lista "A pagar", o financeiro do job e a previsão de caixa usam este (provisório, rodada 5).
+ */
+export const QUANDO_PAGAR_PADRAO: Pick<PagamentoFornecedor, 'modo' | 'dias'> = { modo: 'dias', dias: DIAS_PADRAO }
+
+/**
  * Vencimento a partir da conclusão: dia 20 do mês seguinte, conclusão + N dias corridos, ou a própria data.
  * Em qualquer dos modos, data sem expediente passa ao próximo dia útil.
  */
