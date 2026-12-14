@@ -7,6 +7,7 @@
 // Sem login e todos os não listados em `executam` precisam ser recusados (42501).
 
 import { PERFIS_DA_AUSENCIA } from '../../../src/domain/ausencia'
+import { PERFIS_DO_IMPOSTO_PADRAO } from '../../../src/domain/configuracao'
 import { PERFIS_DO_A_PAGAR } from '../../../src/domain/contasAPagar'
 import { PERFIS_DO_CUSTO } from '../../../src/domain/custos'
 import { PERFIS_DO_ESTORNO } from '../../../src/domain/estorno'
@@ -690,16 +691,15 @@ export const FUNCOES = [
     executam: PERFIS_DA_COBRANCA,
     semSucesso: true,
   },
-  // T-88 B: imposto, previsão, pedido de compra, nota individual/mensal, informações para o financeiro e comprovante
-  // do cliente. Quem pode vem de PERFIS_DO_FINANCEIRO_DO_JOB (src/domain/financeiroDoJob.ts). Job zerado: quem pode
-  // recebe "Job não encontrado." (P0001) antes de gravar; os demais, 42501. Recusas e gravações ficam em
-  // scripts/testes-banco/financeiro-do-job.sql.
+  // T-88 B: previsão, pedido de compra, nota individual/mensal, informações para o financeiro e comprovante do cliente
+  // (sem imposto desde a T-168). Quem pode vem de PERFIS_DO_FINANCEIRO_DO_JOB (src/domain/financeiroDoJob.ts). Job
+  // zerado: quem pode recebe "Job não encontrado." (P0001) antes de gravar; os demais, 42501. Recusas e gravações ficam
+  // em scripts/testes-banco/financeiro-do-job.sql.
   {
     funcao: 'salvar_financeiro_job',
-    migracao: '20261210130000_financeiro_do_job.sql',
+    migracao: '20261214200000_imposto_padrao_fixo.sql',
     args: {
       p_job_id: ZERO,
-      p_imposto_pct: null,
       p_previsao_recebimento: null,
       p_pedido_compra: null,
       p_faturamento_mensal: null,
@@ -707,6 +707,16 @@ export const FUNCOES = [
       p_comprovante_path: null,
     },
     executam: PERFIS_DO_FINANCEIRO_DO_JOB,
+    semSucesso: true,
+  },
+  // T-168 parte 2: o imposto padrão (o de todo job). Quem pode vem de PERFIS_DO_IMPOSTO_PADRAO
+  // (src/domain/configuracao.ts). 101% recusa "O imposto vai de 0 a 100." (P0001) antes de ler a configuração; os demais
+  // perfis recebem 42501 antes. Recusas, versão e gravação ficam em scripts/testes-banco/imposto-padrao.sql.
+  {
+    funcao: 'salvar_imposto_padrao',
+    migracao: '20261214200000_imposto_padrao_fixo.sql',
+    args: { p_pct: 101, p_pct_anterior: 18 },
+    executam: PERFIS_DO_IMPOSTO_PADRAO,
     semSucesso: true,
   },
   // T-120 B: trabalho sem cobrança. Quem pode vem de PERFIS_QUE_CRIAM_SEM_COBRANCA (src/domain/job/semCobranca.ts).
