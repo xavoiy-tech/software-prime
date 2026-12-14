@@ -290,17 +290,18 @@ function converterResumida(
 }
 
 /** Lê os jobs com aprovação em vigor (em aberto, ou só os liberados) em páginas, na seleção pedida. */
-async function lerEmPaginas<T>(selecao: string, liberados: boolean, liberadosDesde?: string): Promise<T[]> {
+export async function lerEmPaginas<T>(selecao: string, liberados: boolean, liberadosDesde?: string): Promise<T[]> {
   const todos: T[] = []
   for (let de = 0; ; de += TAMANHO_PAGINA) {
     // Os liberados (o histórico, que só cresce) vêm separados: só se buscam quando a tela os pede.
-    const base = supabase.from('jobs').select(selecao).is('aprovacao_desfeita_em', null)
-    const dosLiberados = liberadosDesde
-      ? base.not('liberado_em', 'is', null).gte('liberado_em', liberadosDesde)
-      : base.not('liberado_em', 'is', null)
-    const { data, error } = await (liberados ? dosLiberados : base.is('liberado_em', null))
-      .order('id')
-      .range(de, de + TAMANHO_PAGINA - 1)
+    // A consulta do supabase-js é mutável: cada filtro altera o próprio objeto, então só se aplica o do ramo usado (T-172).
+    let consulta = supabase.from('jobs').select(selecao).is('aprovacao_desfeita_em', null)
+    if (!liberados) consulta = consulta.is('liberado_em', null)
+    else {
+      consulta = consulta.not('liberado_em', 'is', null)
+      if (liberadosDesde) consulta = consulta.gte('liberado_em', liberadosDesde)
+    }
+    const { data, error } = await consulta.order('id').range(de, de + TAMANHO_PAGINA - 1)
     if (error) throw error
     todos.push(...(data as unknown as T[]))
     if (data.length < TAMANHO_PAGINA) break
