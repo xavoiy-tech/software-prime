@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { catalogoDeTeste } from '@/testes/orcamento'
 import { itemComLinhas } from '@/testes/subtotal'
+import { palavrasEstimadas } from '../arquivos'
 import { baseDeContagem, criarCalendario, somarDiasUteis } from '../diasUteis'
 import type { Moeda } from '../dinheiro'
 import type { IdiomaParaEtapas, TipoEtapaParaGeracao } from '../etapas'
@@ -172,6 +173,8 @@ const estrutura = (
     destinosComCusto: [],
     notaEmVigor: false,
     recebidoEmVigor: false,
+    realizado: false,
+    itensComEventoRealizado: [],
     ...p,
   })
 /** As etapas de um serviço simples com um destino: TRD, REV e FIN, todas com uma parte. */
@@ -397,6 +400,8 @@ describe('estrutura do job', () => {
       destinosComCusto: [],
       notaEmVigor: false,
       recebidoEmVigor: false,
+      realizado: false,
+      itensComEventoRealizado: [],
     })
     expect(e.maiorCadeia).toBe(4)
     expect(e.itens.map((i) => i.id)).toEqual(['s1'])
@@ -534,6 +539,8 @@ describe('serviço novo do arquivo a mais', () => {
         destinosComCusto: [],
         notaEmVigor: false,
         recebidoEmVigor: false,
+        realizado: false,
+        itensComEventoRealizado: [],
       })
     expect(
       encaixarArquivosNovos({
@@ -566,6 +573,8 @@ describe('serviço novo do arquivo a mais', () => {
       destinosComCusto: [],
       notaEmVigor: false,
       recebidoEmVigor: false,
+      realizado: false,
+      itensComEventoRealizado: [],
     })
     const r = encaixarArquivosNovos({ pedidoAtual: atual, proposta, estrutura: e, novoId })
     expect(r).toEqual({ ok: false, mensagem: MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO })
@@ -858,6 +867,8 @@ describe('classificarRetirada e podeRetirar', () => {
       destinosComCusto: [],
       notaEmVigor: false,
       recebidoEmVigor: false,
+      realizado: false,
+      itensComEventoRealizado: [],
     })
     expect(classificarRetirada({ alvos: [{ alvo: 'item', id: 's2' }], pedido: orc, estrutura: e }).motivo).toBe(
       MSG_RETIRADA.foraDoJob,
@@ -915,6 +926,35 @@ describe('classificarRetirada e podeRetirar', () => {
   })
 })
 
+describe('realizado e evento já acontecido (revisão B4, item 2)', () => {
+  const interp = bloco('i', 'interpretacao', { destinos: [dest('i-pt', 'pt')], arquivos: [] })
+  const orc = pedido([simples('s1'), interp])
+  const tirar = (p: Partial<EntradaDaEstrutura>) =>
+    classificarRetirada({ alvos: [{ alvo: 'item', id: 'i' }], pedido: orc, estrutura: estrutura(orc, [], p) })
+
+  it('serviço sem etapa sai livre enquanto nada aconteceu', () => {
+    expect(tirar({}).classe).toBe('livre')
+  })
+
+  it('job marcado "Realizado": tudo conta como concluído, também o serviço sem etapa', () => {
+    expect(tirar({ realizado: true })).toMatchObject({ classe: 'bloqueada', motivo: MSG_RETIRADA.concluido })
+    const e = estrutura(orc, [], { realizado: true })
+    expect([e.itens[0].concluido, e.itens[1].destinos[0].concluido, e.itens[0].arquivos[0].concluido]).toEqual([
+      true,
+      true,
+      true,
+    ])
+  })
+
+  it('evento já acontecido: o serviço conta como concluído', () => {
+    expect(tirar({ itensComEventoRealizado: ['i'] })).toMatchObject({
+      classe: 'bloqueada',
+      motivo: MSG_RETIRADA.concluido,
+    })
+    expect(tirar({ itensComEventoRealizado: ['s1'] }).classe).toBe('livre')
+  })
+})
+
 describe('retiradaDoPedido', () => {
   const ids = (o: OrcamentoGravavel) => o.itens.map((i) => i.id)
 
@@ -932,6 +972,72 @@ describe('retiradaDoPedido', () => {
     expect(r.total.total).toBe(30_000)
     expect(r.totaisPorOpcao).toEqual([30_000])
     expect(orc.itens[0].arquivos).toHaveLength(2)
+  })
+
+  // Revisão B4, item 1: a quantidade cobra taxa por arquivo, apostila, reconhecimento e cobrança por documento.
+  const porQuantidade = (orc: OrcamentoGravavel) =>
+    totalDoOrcamento(
+      orc.itens.map((i) => itemComLinhas(i.servico, [['servico', (i.quantidadeArquivos ?? 0) * 10_000]], 'BRL')),
+      SEM_NADA,
+    )
+  const tirarDe = (orc: OrcamentoGravavel, alvos: Alvo[], calcularTotal = porQuantidade) =>
+    retiradaDoPedido({ pedido: orc, alvos, itensDoJob: ids(orc), calcularTotal, dinheiro: semNotaNemRecebimento })
+
+  it('a quantidade de arquivos passa a ser a dos que ficam, e o valor novo deixa de cobrar o que saiu', () => {
+    const jur = bloco('j', 'juramentada', {
+      destinos: [dest('j-pt', 'pt')],
+      arquivos: [arq('c1'), arq('c2'), arq('c3')],
+      quantidadeArquivos: 3,
+    })
+    const orc = pedido([jur, simples('s2', { quantidadeArquivos: 2 })])
+    const r = tirarDe(orc, [{ alvo: 'arquivo', id: 'c2' }])
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(r.pedido.itens[0].quantidadeArquivos).toBe(2)
+    expect(r.pedido.itens[1].quantidadeArquivos).toBe(2)
+    expect(r.valorPara).toBe(40_000)
+  })
+
+  it('vídeo: as palavras passam a ser a estimativa da duração que fica', () => {
+    const video = bloco('v', 'video', {
+      destinos: [dest('v-es', 'es')],
+      arquivos: [arq('v1', null, 'v1.mp4'), arq('v2', null, 'v2.mp4')],
+      videos: [{ duracaoSeg: 60 }, { duracaoSeg: 120 }],
+      quantidadeArquivos: 2,
+      palavras: palavrasEstimadas(180),
+    })
+    const orc = pedido([video, simples('s2')])
+    const r = tirarDe(orc, [{ alvo: 'arquivo', id: 'v2' }])
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(r.pedido.itens[0]).toMatchObject({ videos: [{ duracaoSeg: 60 }], quantidadeArquivos: 1, palavras: 160 })
+    // Vídeo sem duração: sem palavras.
+    const semDuracao = pedido([{ ...video, videos: [{ duracaoSeg: null }, { duracaoSeg: 120 }] }, simples('s2')])
+    const s = tirarDe(semDuracao, [{ alvo: 'arquivo', id: 'v2' }])
+    expect(s.ok && s.pedido.itens[0].palavras).toBeNull()
+  })
+
+  it('minutos a legendar e páginas da formatação acompanham os arquivos só quando vinham deles', () => {
+    const audio = (id: string, seg: number) => ({ ...arq(id, null, `${id}.mp3`), duracaoSegundos: seg })
+    const leg = simples('l', { arquivos: [audio('m1', 60), audio('m2', 120)], legenda: true, minutosLegenda: 3 })
+    const pag = (id: string, paginas: number) => ({ ...arq(id), paginas })
+    const diag = simples('d', { arquivos: [pag('p1', 4), pag('p2', 6)], formatacao: 'diagramacao', paginas: 10 })
+    const orc = pedido([leg, diag])
+    const r = tirarDe(orc, [
+      { alvo: 'arquivo', id: 'm2' },
+      { alvo: 'arquivo', id: 'p2' },
+    ])
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(r.pedido.itens[0].minutosLegenda).toBe(1)
+    expect(r.pedido.itens[1].paginas).toBe(4)
+    // Digitados à mão, ficam.
+    const mao = pedido([
+      { ...leg, minutosLegenda: 5 },
+      { ...diag, paginas: 12 },
+    ])
+    const m = tirarDe(mao, [
+      { alvo: 'arquivo', id: 'm2' },
+      { alvo: 'arquivo', id: 'p2' },
+    ])
+    expect(m.ok && [m.pedido.itens[0].minutosLegenda, m.pedido.itens[1].paginas]).toEqual([5, 12])
   })
 
   it('com valor por arquivo, as palavras do serviço caem junto; no vídeo, a duração também sai', () => {
@@ -1463,8 +1569,11 @@ describe('as frases do banco (partes B1 e B3) são as do domínio', () => {
     expect(migracao('20261214110000_mudanca_do_job_estrutura.sql')).toContain(literal(MSG_RETIRADA.parcial))
   })
 
-  it('tirar do job e as recusas novas de guardar (B4, 20261214210000)', () => {
-    const sql = migracao('20261214210000_retirar_do_job.sql')
+  it.each([
+    ['tirar do job e as recusas novas de guardar (B4)', '20261214210000_retirar_do_job.sql'],
+    ['tirar do job, correções da revisão B4', '20261214250000_retirar_do_job_correcoes.sql'],
+  ])('%s (%s)', (_, arquivo) => {
+    const sql = migracao(arquivo)
     for (const t of [
       ...Object.values(MSG_RETIRADA),
       MSG_PERFIL_DA_MUDANCA,
