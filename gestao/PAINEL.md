@@ -165,7 +165,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-154 | Feriados: Carnaval, Corpus Christi, aniversário de São Paulo e Revolução de 1932 contam como folga (rodada 4, pergunta 14) | feat | 3 | dificil | concluida | [spec](tarefas/T-154.md) | #181 | 2026-12-11 |
 | T-155 | Texto da nota: orçamento, idioma, solicitante, parcela vigente, pagamento e dados fiscais (rodada 4, pergunta 2) | feat | 5 | dificil | planejada | [spec](tarefas/T-155.md) | #185 | 2026-12-11 |
 | T-156 | Cliente atendido por: coordenação libera os jobs dos clientes dela e os do comercial ausente (rodada 4, pergunta 12) | feat | 5 | dificil | concluida | [spec](tarefas/T-156.md) | #187 | 2026-12-11 |
-| T-157 | Docs: registrar as decisões da 4ª rodada (feriados, imposto, parcelas, a devolver, mínimo de R$ 180) | doc | 0 | facil | backlog |  |  | 2026-12-11 |
+| T-157 | Docs: registrar as decisões da 4ª rodada (feriados, imposto, parcelas, a devolver, mínimo de R$ 180) | doc | 0 | facil | em-andamento |  |  | 2026-12-14 |
 | T-158 | Retirar colunas sem uso: folga do fornecedor e palavras por minuto (rodada 4, pergunta 20) | infra | 0 | facil | backlog |  |  | 2026-12-11 |
 | T-159 | Previsão de caixa: abrir por mês (rodada 4, pergunta 7) | feat | 5 | media | concluida |  | #182 | 2026-12-11 |
 | T-160 | Stand by: tirar o botão que adia só o prazo interno (rodada 4, pergunta 15) | feat | 3 | media | concluida |  | #183 | 2026-12-11 |
@@ -176,7 +176,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-165 | Calendário: Consciência Negra (20/11) é dia útil | fix | 3 | dificil | concluida | [spec](tarefas/T-165.md) | #196 | 2026-12-11 |
 | T-166 | Mínimo de R$ 180 sobre o orçamento inteiro (soma das laudas) | fix | 2 | dificil | concluida | [spec](tarefas/T-166.md) | #195 | 2026-12-11 |
 | T-167 | Italiano e alemão prontos na hora; pares de idiomas sem português | feat | 2 | dificil | concluida | [spec](tarefas/T-167.md) | #202 | 2026-12-14 |
-| T-168 | Financeiro: imposto fixo de 18%, baixa sem nota (Pago sem nota) e previsão com entradas e saídas | feat | 5 | muito-complexa | planejada | [spec](tarefas/T-168.md) | #199 | 2026-12-14 |
+| T-168 | Financeiro: imposto fixo de 18%, baixa sem nota (Pago sem nota) e previsão com entradas e saídas | feat | 5 | muito-complexa | em-andamento | [spec](tarefas/T-168.md) | #199 | 2026-12-14 |
 | T-169 | Vencimento do pagamento ao tradutor conforme o cadastro dele | feat | 5 | dificil | planejada | [spec](tarefas/T-169.md) | #201 | 2026-12-14 |
 | T-170 | Testes de PDF com limite de tempo interno que falha sob carga (1 s para textos de 4 MB, bomba de PDF) | infra | 0 | facil | concluida |  | #200 | 2026-12-14 |
 <!-- tabela:fim -->
