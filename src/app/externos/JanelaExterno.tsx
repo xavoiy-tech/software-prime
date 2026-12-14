@@ -394,18 +394,20 @@ function Formulario({
             )
           })}
         </div>
-        <div className="ficha-linha ficha-linha-fim">
-          <SeletorIdioma rotulo="De" valor={de} aoMudar={setDe} idiomas={idiomas} emUso={emUso} />
-          <SeletorIdioma rotulo="Para" valor={para} aoMudar={setPara} idiomas={idiomas} emUso={emUso} />
-          <CaixaMarcar
-            rotulo="Nos dois sentidos"
-            checked={doisSentidos}
-            onChange={(e) => setDoisSentidos(e.target.checked)}
-          />
-          <Botao tamanho="pequeno" onClick={incluirPar}>
-            Adicionar
-          </Botao>
-        </div>
+        {podeEditar && (
+          <div className="ficha-linha ficha-linha-fim">
+            <SeletorIdioma rotulo="De" valor={de} aoMudar={setDe} idiomas={idiomas} emUso={emUso} />
+            <SeletorIdioma rotulo="Para" valor={para} aoMudar={setPara} idiomas={idiomas} emUso={emUso} />
+            <CaixaMarcar
+              rotulo="Nos dois sentidos"
+              checked={doisSentidos}
+              onChange={(e) => setDoisSentidos(e.target.checked)}
+            />
+            <Botao tamanho="pequeno" onClick={incluirPar}>
+              Adicionar
+            </Botao>
+          </div>
+        )}
 
         <div className="ficha-linha">
           <CaixaMarcar
@@ -426,7 +428,13 @@ function Formulario({
         </div>
 
         <h3>Valores que cobra</h3>
-        <EditorRegras linhas={linhas} aoMudar={setLinhas} nomesEtapas={nomesEtapas} erros={errosValores} />
+        <EditorRegras
+          linhas={linhas}
+          aoMudar={setLinhas}
+          nomesEtapas={nomesEtapas}
+          erros={errosValores}
+          podeEditar={podeEditar}
+        />
 
         <h3>Pagamento</h3>
         <GradeFormulario>

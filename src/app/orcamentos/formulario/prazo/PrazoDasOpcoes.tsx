@@ -22,14 +22,17 @@ export function PrazoDasOpcoes({ ctx, situacao }: { ctx: ContextoDoPrazo; situac
             {...(o.indice === 0 ? registrarCampo({ nome: 'prazo' }) : {})}
           />
           <span className="orc-prazo-unidade">
-            dias úteis
-            {o.textoCliente && o.dias !== null && <> · cliente: {o.textoCliente}</>}
-            {o.textoSugestao && (
-              <>
-                {' · '}
-                <span title={o.decomposicao || undefined}>{o.textoSugestao}</span>
-              </>
-            )}
+            {/* Um texto corrido só: dentro da caixa flexível, pedaços soltos perderiam os espaços. */}
+            <span>
+              dias úteis
+              {o.textoCliente && o.dias !== null && <> · cliente: {o.textoCliente}</>}
+              {o.textoSugestao && (
+                <>
+                  {' · '}
+                  <span title={o.decomposicao || undefined}>{o.textoSugestao}</span>
+                </>
+              )}
+            </span>
           </span>
         </div>
       ))}

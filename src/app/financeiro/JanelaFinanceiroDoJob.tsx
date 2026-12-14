@@ -55,7 +55,6 @@ import {
 } from '@/domain/financeiroDoJob'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 import { identificacaoPedido } from '@/domain/numeracao'
-import { NOME_DO_SERVICO } from '@/domain/orcamento/item'
 import {
   type BaseVencimento,
   baseDoVencimento,
@@ -694,7 +693,7 @@ function Formulario({
           {!job.clientePessoaFisica && job.solicitanteNome && <Campo rotulo="Solicitante">{job.solicitanteNome}</Campo>}
           <Campo rotulo="Aprovado em">{formatarData(dataDeInstante(job.aprovadoEm))}</Campo>
           <Campo rotulo="Prazo de entrega">{formatarData(job.prazoDeEntrega)}</Campo>
-          <Campo rotulo="Serviço">{job.servicos.map((s) => NOME_DO_SERVICO[s]).join(', ') || '—'}</Campo>
+          <Campo rotulo="Serviço">{job.servicos.join(', ') || '—'}</Campo>
           {nomeDoConsultor && <Campo rotulo="Consultor">{nomeDoConsultor}</Campo>}
           {nomeDaCondicao && <Campo rotulo="Condição de pagamento">{nomeDaCondicao}</Campo>}
           {formaDoJob && <Campo rotulo="Forma de pagamento">{formaDoJob}</Campo>}

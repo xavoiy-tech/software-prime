@@ -5,6 +5,7 @@ import { type Centavos, deNumericBanco, type Moeda, moedaDoBanco, paraNumericBan
 import type { ServicoItem } from '@/domain/etapas'
 import type { DadosParaGravar } from '@/domain/financeiroDoJob'
 import type { CustoGravadoComPagamento, QuandoPagar } from '@/domain/job/trabalhosComCusto'
+import { rotuloBaseDoServico } from '@/domain/orcamento/item'
 import type { ModoPagamento } from '@/domain/pagamentoFornecedor'
 import { type BaseVencimento, type Parcela, versaoDaCobranca } from '@/domain/parcelas'
 import type { RegraCobranca } from '@/domain/regrasCobranca'
@@ -43,7 +44,8 @@ const SELECAO_DO_JOB =
   'forma_pagamento:orcamento_aprovado->orcamento->>forma_pagamento, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
   'orcamentos!jobs_orcamento_id_fkey(id, numero, numero_legado, obs_faturamento, cliente_id, consultor_id, solicitante_id, solicitante_nome, ' +
-  'clientes(vencimento_base), orcamento_opcoes(id, orcamento_itens(servico, ordem))), ' +
+  'clientes(vencimento_base), orcamento_opcoes(id, orcamento_itens(servico, ordem, idioma_origem, ' +
+  'orcamento_item_destinos(idioma:idioma_destino)))), ' +
   'baixas_sem_nota(id, recebimento_id, motivo, criado_por, criado_em, estornado_em, estornado_por, motivo_estorno)'
 
 /** Linha de `baixas_sem_nota` como a janela a lê (T-168). */
@@ -92,7 +94,17 @@ interface LinhaDoJob {
     solicitante_id: string | null
     solicitante_nome: string | null
     clientes: { vencimento_base: BaseVencimento } | null
-    orcamento_opcoes: { id: string; orcamento_itens: { servico: ServicoItem; ordem: number }[] }[] | null
+    orcamento_opcoes:
+      | {
+          id: string
+          orcamento_itens: {
+            servico: ServicoItem
+            ordem: number
+            idioma_origem: string | null
+            orcamento_item_destinos: { idioma: string | null }[] | null
+          }[]
+        }[]
+      | null
   }
   baixas_sem_nota: LinhaDaBaixa[]
 }
@@ -133,7 +145,8 @@ export interface JobParaOFinanceiro {
   solicitanteNome: string | null
   consultorId: string | null
   /** Serviços dos itens da opção aprovada, na ordem do orçamento, sem repetir. */
-  servicos: ServicoItem[]
+  /** Nomes como no resto do sistema ("Versão Juramentada"), sem repetir. */
+  servicos: string[]
   orcamentoId: string
   orcamentoNumero: number | null
   numeroLegado: string | null
@@ -191,9 +204,18 @@ function dataOuNula(texto: string | null): DataISO | null {
   return texto === null ? null : (texto as DataISO)
 }
 
-function servicosDaOpcao(opcoes: LinhaDoJob['orcamentos']['orcamento_opcoes'], opcaoId: string | null): ServicoItem[] {
+function servicosDaOpcao(opcoes: LinhaDoJob['orcamentos']['orcamento_opcoes'], opcaoId: string | null): string[] {
   const itens = (opcoes ?? []).find((o) => o.id === opcaoId)?.orcamento_itens ?? []
-  return [...new Set([...itens].sort((a, b) => a.ordem - b.ordem).map((i) => i.servico))]
+  const nomes = [...itens]
+    .sort((a, b) => a.ordem - b.ordem)
+    .map((i) =>
+      rotuloBaseDoServico({
+        servico: i.servico,
+        idiomaOrigem: i.idioma_origem,
+        destinos: (i.orcamento_item_destinos ?? []) as Parameters<typeof rotuloBaseDoServico>[0]['destinos'],
+      }),
+    )
+  return [...new Set(nomes)]
 }
 
 function jobDoBanco(l: LinhaDoJob, parcelas: ParcelaGravadaLida[]): JobParaOFinanceiro {

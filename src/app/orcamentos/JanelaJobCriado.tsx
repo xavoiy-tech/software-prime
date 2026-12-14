@@ -164,7 +164,7 @@ export function JanelaJobCriado({ job, dados, perfil, aoEncerrar, aoDesfazer, ao
                 Copiar nomes novos
               </Botao>
             </div>
-            <p className="nota">
+            <p className="nota-celula">
               {dados.nomesOrg.map((n) => (
                 <span key={n}>
                   {n}

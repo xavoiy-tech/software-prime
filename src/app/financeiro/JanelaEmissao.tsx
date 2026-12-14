@@ -396,7 +396,9 @@ function Formulario({
         <div className="grade-form">
           <Campo rotulo="Nome">{cliente?.nome ?? jobs[0].clienteNome}</Campo>
           <Campo rotulo="CNPJ/CPF">{cliente?.documento || <span className="aviso-texto">não cadastrado</span>}</Campo>
-          <Campo rotulo="E-mail">{cliente?.email || <span className="aviso-texto">não cadastrado</span>}</Campo>
+          <div className="w2">
+            <Campo rotulo="E-mail">{cliente?.email || <span className="aviso-texto">não cadastrado</span>}</Campo>
+          </div>
           <Campo rotulo="Pedido de compra">{pedidosDeCompra || '—'}</Campo>
           <Campo rotulo="Condição de pagamento">{jobs[0].condicaoNome || '—'}</Campo>
         </div>
