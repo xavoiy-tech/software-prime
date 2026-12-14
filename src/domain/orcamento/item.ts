@@ -467,6 +467,12 @@ function parCasoACaso(de: string, para: string, catalogo: CatalogoIdiomas): bool
   return [de, para].some((c) => catalogo.get(c)?.casoACasoSemPt === true)
 }
 
+/** T-167: o destino do alvo é um par sem português avaliado caso a caso. */
+export function ehParCasoACaso(item: ItemDeCotacao, alvo: number, catalogo: CatalogoIdiomas): boolean {
+  const [de, para] = idiomasDoAlvo(item, alvo)
+  return !!para && parCasoACaso(de, para, catalogo)
+}
+
 /**
  * R8 (`extK` l. 196): o alvo vai para cotação externa (sem preço automático).
  * Interpretação sempre; Apostilamento ou sem origem, nunca; origem não interna, sempre;

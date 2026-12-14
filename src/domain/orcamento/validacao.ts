@@ -20,6 +20,7 @@ import {
   cobrancaDaFormatacao,
   destinoDoAlvo,
   ehOrigemExtra,
+  ehParCasoACaso,
   type ItemOrcamento,
   idiomasDeDestino,
   legendaPossivel,
@@ -37,6 +38,7 @@ import {
   usaArquivosDoAnterior,
   usaSoOrigem,
   vaiParaCotacao,
+  valorDaEquipe,
 } from './item'
 
 // ---------------------------------------------------------------------------
@@ -266,6 +268,9 @@ function faltaDosExtras(it: ItemOrcamento, n: number, padroes: PadroesDoCartorio
 /**
  * Primeira falta nos valores do item `n` (R25, `valFalta` l. 298). Alvos que vão para cotação
  * não pedem preço (o valor vem do fornecedor). Preço tem de ser maior que zero.
+ *
+ * T-167: a legendagem é cobrada à parte, nunca dentro do valor final da equipe. Por isso continua pedida quando vale
+ * o valor da equipe e nos pares sem português caso a caso (que já a pediam), para não sair de graça.
  */
 export function faltaDeValores(itens: readonly ItemOrcamento[], n: number, ctx: ContextoDasRegras): Falta | null {
   const it = itens[n]
@@ -290,17 +295,21 @@ export function faltaDeValores(itens: readonly ItemOrcamento[], n: number, ctx: 
   const varios = alvos.length > 1
   const vid = it.servico === 'video'
   for (const { indice: k } of alvos) {
-    if (vaiParaCotacao(it, k, ctx.catalogo)) continue
     const d = destinoDoAlvo(it, k)
     const par = etiquetaDoPar(it, k, ctx.catalogo)
     const alvo = varios ? k : undefined
-    if (!vid && it.legenda && legendaPossivel(it) && !positivo(d.precoLegendaMinuto))
-      return falta(`Valores: informe o valor da legendagem${par}`, 'precoLegenda', alvo)
+    const cotado = vaiParaCotacao(it, k, ctx.catalogo)
+    const semLegenda = it.legenda && (vid || legendaPossivel(it)) && !positivo(d.precoLegendaMinuto)
+    if (cotado) {
+      const pedeLegenda = valorDaEquipe(it, k, ctx.catalogo) !== null || ehParCasoACaso(it, k, ctx.catalogo)
+      if (pedeLegenda && semLegenda) return falta(`Valores: informe o valor da legendagem${par}`, 'precoLegenda', alvo)
+      continue
+    }
+    if (!vid && semLegenda) return falta(`Valores: informe o valor da legendagem${par}`, 'precoLegenda', alvo)
     if (vid) {
       if (!positivo(d.precoVideo))
         return falta(`Valores: informe o valor da tradução do vídeo${par}`, 'precoVideo', alvo)
-      if (it.legenda && !positivo(d.precoLegendaMinuto))
-        return falta(`Valores: informe o valor da legendagem${par}`, 'precoLegenda', alvo)
+      if (semLegenda) return falta(`Valores: informe o valor da legendagem${par}`, 'precoLegenda', alvo)
     } else if (!positivo(d.preco)) {
       return falta(`Valores: informe o valor de ${rotuloDoServico(it)}${par}`, 'preco', alvo)
     }

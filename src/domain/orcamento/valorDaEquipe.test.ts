@@ -15,6 +15,7 @@ import {
   aplicarPrecosDoCliente,
   definirValorAoCliente,
   escolherFornecedor,
+  mudarPrecoDoDestino,
   mudarValorDoFornecedor,
   normalizarValores,
 } from './formularioValores'
@@ -371,6 +372,62 @@ describe('pares sem português (R3)', () => {
     const c = calc(digitar(e, 50000, 1))
     expect(c.status).toBe('Pronto para envio')
     expect(c.total?.total).toBe(30000 + 50000)
+  })
+})
+
+describe('a legendagem marcada não sai de graça', () => {
+  const PEDE_LEGENDA = 'Valores: informe o valor da legendagem'
+  const simplesComVideo = (de: string, para: string) => {
+    const base = bloco(de, [para])
+    const video = { ...base.arquivos[0], nome: 'entrevista.mp4', duracaoSegundos: 600 }
+    return { ...base, arquivos: [video], legenda: true, legendaTipo: 'srt' as const, minutosLegenda: 10 }
+  }
+  const video = (de: string, para: string) => ({
+    ...bloco(de, [para], {}, 'video'),
+    videos: [{ duracaoSeg: 600 }],
+    legenda: true,
+    legendaTipo: 'srt' as const,
+  })
+  const comLegenda = (e: EstadoDoFormulario) => mudarPrecoDoDestino(e, 0, 0, 'precoLegendaMinuto', 50000).estado
+
+  it.each([
+    ['simples inglês → francês', () => simplesComVideo('en', 'fr')],
+    ['simples espanhol → francês', () => simplesComVideo('es', 'fr')],
+    ['simples italiano → português', () => simplesComVideo('it', 'pt')],
+    ['vídeo inglês → francês', () => video('en', 'fr')],
+    ['vídeo português → alemão', () => video('pt', 'de')],
+  ])('%s: o valor final não inclui a legenda, que continua sendo pedida', (_, novo) => {
+    const so = calc(digitar(estado([novo()]), 50000))
+    expect(so.status).toBe('A completar')
+    expect(so.faltaAoSalvar?.mensagem).toContain(PEDE_LEGENDA)
+    expect(so.faltaAoSalvar?.campo).toMatchObject({ nome: 'precoLegenda', item: 0 })
+
+    const completo = calc(comLegenda(digitar(estado([novo()]), 50000)))
+    expect(completo.status).toBe('Pronto para envio')
+    // 50.000 da tradução + 10 minutos × R$ 5,00 de legenda.
+    expect(completo.total?.total).toBe(55000)
+  })
+
+  it('par sem português com fornecedor: a legenda continua pedida, como antes', () => {
+    const escolhido = escolherFornecedor(
+      estado([simplesComVideo('en', 'fr')]),
+      0,
+      0,
+      { id: 'f1' },
+      externos,
+      formulario(),
+    ).estado
+    const e = mudarValorDoFornecedor(escolhido, 0, 0, 30000, formulario()).estado
+    expect(calc(e).status).toBe('A completar')
+    expect(calc(e).faltaAoSalvar?.mensagem).toContain(PEDE_LEGENDA)
+    expect(calc(comLegenda(e)).status).toBe('Pronto para envio')
+  })
+
+  it('italiano ou japonês com fornecedor: o caminho de sempre não mudou', () => {
+    for (const de of ['it', 'ja']) {
+      const e = mudarValorDoFornecedor(estado([simplesComVideo(de, 'pt')]), 0, 0, 30000, formulario()).estado
+      expect(calc(e).faltaAoSalvar).toBeNull()
+    }
   })
 })
 
