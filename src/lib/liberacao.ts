@@ -98,7 +98,6 @@ export function useJobsDosAvisos(ids: readonly string[], ativo: boolean) {
             recebidoNoJobEm: j.documento_final_recebido_em,
             recebidoNoOrcamentoEm: j.orcamentos.documento_final_em,
           }),
-          consultorDoOrcamentoId: j.orcamentos.consultor_id,
           atendenteDoClienteId: j.orcamentos.clientes?.atendente_id ?? null,
           comercialDoJobAusente: comercialDoJobAusente({
             donos: [j.orcamentos.consultor_id, j.orcamentos.clientes?.atendente_id ?? null],
