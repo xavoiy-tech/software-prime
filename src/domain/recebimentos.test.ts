@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { criarCalendario } from './diasUteis'
 import type { Valor } from './dinheiro'
-import type { CondicaoCobranca, JobFinanceiro } from './financeiro'
+import { type CondicaoCobranca, type JobFinanceiro, semEmissaoDeNota } from './financeiro'
 import {
   avisoNoRecebimento,
   baixaIntegral,
@@ -840,5 +840,48 @@ describe('dataDoUltimoRecebimento', () => {
   it('sem recebimento em vigor, nulo', () => {
     expect(dataDoUltimoRecebimento([])).toBeNull()
     expect(dataDoUltimoRecebimento([{ data: '2026-12-01', estornado_em: '2026-12-02T00:00:00Z' }])).toBeNull()
+  })
+})
+
+describe('baixa sem nota nas listas (T-168)', () => {
+  const pagoSemNota = (resto: Partial<JobDoReceber> = {}) =>
+    job({
+      nota: null,
+      notaId: null,
+      pagamentos: [reais(100000)],
+      ultimoRecebimentoEm: '2026-12-10',
+      baixaSemNota: true,
+      ...resto,
+    })
+
+  it('PJ liberado pago sem nota: sai de "A faturar" e vai para "Pagos"', () => {
+    const semBaixa = pagoSemNota({ baixaSemNota: false })
+    expect(ids(filtrar([semBaixa], 'a-faturar'))).toEqual(['j1'])
+    expect(ids(filtrar([semBaixa], 'pagos'))).toEqual([])
+    const comBaixa = pagoSemNota()
+    expect(ids(filtrar([comBaixa], 'a-faturar'))).toEqual([])
+    expect(ids(filtrar([comBaixa], 'pagos'))).toEqual(['j1'])
+    expect(linhasAReceber(comBaixa, HOJE, cal)).toEqual([])
+  })
+
+  it('adiantado pago em parte esperando nota: a baixa quita o resto e ele sai de "Antecipados" e "A faturar"', () => {
+    const emParte = antecipado({ pagamentos: [reais(40000)] })
+    expect(ids(filtrar([emParte], 'antecipados'))).toEqual(['j1'])
+    expect(ids(filtrar([emParte], 'a-faturar'))).toEqual(['j1'])
+    // P-168-04: a baixa grava um recebimento com o saldo (R$ 600,00) e a marca.
+    const quitado = antecipado({ pagamentos: [reais(40000), reais(60000)], baixaSemNota: true })
+    for (const filtro of ['antecipados', 'a-faturar', 'a-receber', 'vencidos'] as const) {
+      expect(ids(filtrar([quitado], filtro))).toEqual([])
+    }
+    expect(ids(filtrar([quitado], 'pagos'))).toEqual(['j1'])
+  })
+
+  it('na leitura leve, o job com a baixa não tem nota a pedir', () => {
+    const semEmissao = semEmissaoDeNota(pagoSemNota())
+    expect(semEmissao).toBe(true)
+    expect(semNotaAPedirNaLeitura({ semEmissao, notasEmVigor: [] })).toBe(true)
+    expect(
+      semNotaAPedirNaLeitura({ semEmissao: semEmissaoDeNota(pagoSemNota({ baixaSemNota: false })), notasEmVigor: [] }),
+    ).toBe(false)
   })
 })
