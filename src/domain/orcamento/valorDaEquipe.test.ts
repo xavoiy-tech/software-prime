@@ -29,6 +29,7 @@ import {
 import { type DestinoItem, podeSerDaEquipe, type Servico, valorDaEquipe } from './item'
 import { linhaDaLista } from './lista'
 import { bloqueioDoOrcamento } from './validacao'
+import { frasesDeCobranca, textoDaCotacao } from './valoresDaTela'
 
 const cat = catalogoDeTeste()
 
@@ -339,3 +340,40 @@ describe('prazo (R7)', () => {
 function regras() {
   return { catalogo: cat, padroesCartorio: { apostila: 4500, reconhecimento: 1200 } }
 }
+
+describe('frases da tela', () => {
+  const cliente = { nome: 'Acme', moeda: 'BRL' as const, precos: [], valorMinimo: null }
+  const frases = (e: EstadoDoFormulario) => frasesDeCobranca(calc(e), cliente, cat)
+
+  it('italiano e alemão não saem como idioma que depende do fornecedor', () => {
+    expect(frases(estado([bloco('it', ['pt']), bloco('pt', ['de'])]))).toEqual([
+      'Sem preço automático em Italiano → Português e Português → Alemão: digite o valor final ou escolha o fornecedor para cotar fora.',
+    ])
+    expect(frases(estado([bloco('it', ['pt']), bloco('ja', ['pt'])]))[1]).toBe(
+      'Os outros idiomas dependem da consulta ao fornecedor.',
+    )
+  })
+
+  it('com o valor da equipe, o aviso de prazo do fornecedor não aparece', () => {
+    const e = digitar(estado([bloco('it', ['pt'])], { prazo: '2026-12-15' }), 50000)
+    const item0 = e.orc.itens[0]
+    const d = item0.destinos[0]
+    const comPrazo = {
+      ...d,
+      cotacao: d.cotacao ? { ...d.cotacao, fornecedorPrazoDu: 20 } : null,
+    }
+    const com = estado([{ ...item0, destinos: [comPrazo] }], { prazo: '2026-12-15' })
+    const texto = textoDaCotacao(
+      com,
+      calc(com),
+      0,
+      0,
+      { acrescimoCotacaoPct: 10000 },
+      {
+        hoje: '2026-12-14',
+        calendario: criarCalendario(),
+      },
+    )
+    expect(texto).toMatchObject({ valorAoCliente: 50000, avisoDoPrazo: null, nossoValor: null })
+  })
+})
