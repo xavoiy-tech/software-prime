@@ -178,6 +178,7 @@
 /* Rodapé: avisos, aparência, "Ver como", nome, Acessos e Sair */
 .barra-rodape {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
@@ -201,6 +202,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   min-height: 40px;
   padding: 4px 12px;
   color: var(--ink);

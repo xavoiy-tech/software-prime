@@ -361,7 +361,13 @@ function Formulario({
             onChange={(e) => mudarTipo(e.target.value as TipoCliente)}
           />
           <CampoTexto rotulo="CPF / CNPJ / Tax ID" value={documento} onChange={(e) => setDocumento(e.target.value)} />
-          <CampoTexto rotulo="E-mail" tipo="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <CampoTexto
+            rotulo="E-mail"
+            tipo="email"
+            largura="dupla"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
           <CampoTexto
             rotulo="Telefone / WhatsApp"
             tipo="tel"
@@ -390,7 +396,7 @@ function Formulario({
               </Botao>
             </div>
             {solicitantes.map((s, i) => (
-              <div className="ficha-linha ficha-linha-fim" key={s.chave}>
+              <div className="ficha-linha ficha-linha-fim ficha-solicitante" key={s.chave}>
                 <CampoTexto
                   rotulo={`Solicitante ${i + 1}`}
                   value={s.nome}

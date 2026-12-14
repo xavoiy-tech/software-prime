@@ -8,10 +8,8 @@ import {
   CampoTexto,
   CampoValor,
   Carregando,
-  type Coluna,
   FalhaAoCarregar,
   GradeFormulario,
-  Tabela,
   useAviso,
 } from '@/app/ui'
 import {
@@ -298,6 +296,7 @@ function Formulario({
           />
           <CampoTexto
             rotulo="CNPJ"
+            largura="dupla"
             value={cnpj}
             erro={erros.cnpj}
             inputMode="numeric"
@@ -396,91 +395,61 @@ function BlocoAssinaturas({
   mudarPix: (id: string, parte: AlteracaoPix) => void
   errosPix: string[]
 }) {
-  const colunas: Coluna<PessoaCadastro>[] = [
-    { id: 'pessoa', titulo: 'Pessoa', celula: (p) => <b>{p.nome}</b> },
-    { id: 'assinatura', titulo: 'Nome de assinatura', celula: (p) => p.nomeAssinatura ?? p.nome },
-    {
-      id: 'cargo',
-      titulo: 'Cargo',
-      celula: (p) => (
-        <input
-          type="text"
-          aria-label={`Cargo de ${p.nome}`}
-          value={cargoDe(p.id)}
-          onChange={(e) => mudar(p.id, { cargo: e.target.value })}
-        />
-      ),
-    },
-    {
-      id: 'modelo',
-      titulo: 'Modelo de Word',
-      celula: (p) => (
-        <select
-          aria-label={`Modelo de Word de ${p.nome}`}
-          value={modeloDe(p.id)}
-          onChange={(e) => mudar(p.id, { modelo: e.target.value as ModeloWord })}
-        >
-          {OPCOES_MODELO.map((o) => (
-            <option key={o.valor} value={o.valor}>
-              {o.rotulo}
-            </option>
-          ))}
-        </select>
-      ),
-    },
-    {
-      id: 'tipoPix',
-      titulo: 'Tipo da chave Pix',
-      celula: (p) => (
-        <select
-          aria-label={`Tipo da chave Pix de ${p.nome}`}
-          value={tipoPixDe(p.id)}
-          onChange={(e) => mudarPix(p.id, { tipo: e.target.value as TipoChavePixConsultor | '' })}
-        >
-          {OPCOES_TIPO_PIX_CONSULTOR.map((o) => (
-            <option key={o.valor} value={o.valor}>
-              {o.rotulo}
-            </option>
-          ))}
-        </select>
-      ),
-    },
-    {
-      id: 'chavePix',
-      titulo: 'Chave Pix',
-      celula: (p) => (
-        <input
-          type="text"
-          aria-label={`Chave Pix de ${p.nome}`}
-          value={chavePixDe(p.id)}
-          autoComplete="off"
-          onChange={(e) => mudarPix(p.id, { chave: e.target.value })}
-        />
-      ),
-    },
-    {
-      id: 'imagem',
-      titulo: 'Assinatura',
-      largura: '1%',
-      celula: (p) => <AcoesAssinatura pessoaId={p.id} nome={p.nome} temImagem={temImagem(p.id)} />,
-    },
-  ]
-
   return (
     <section className="card bloco">
       <h3>Assinaturas por consultor</h3>
-      <p className="nota">Em branco, vale a chave Pix da empresa.</p>
       {errosPix.map((mensagem) => (
         <p key={mensagem} className="erro" role="alert">
           {mensagem}
         </p>
       ))}
-      <Tabela
-        colunas={colunas}
-        linhas={consultores}
-        chave={(p) => p.id}
-        vazio="Nenhuma pessoa de coordenação ou comercial cadastrada."
-      />
+      {consultores.length === 0 && <p className="vazio">Nenhuma pessoa de coordenação ou comercial cadastrada.</p>}
+      {/* Um bloco por consultor (e não uma tabela): cargo, modelo, tipo e chave aparecem inteiros. */}
+      {consultores.map((p) => (
+        <section key={p.id} className="consultor-assinatura" aria-label={p.nome}>
+          <p>
+            <b>{p.nome}</b>
+            {p.nomeAssinatura && p.nomeAssinatura !== p.nome && (
+              <span className="nota-celula"> · assina como {p.nomeAssinatura}</span>
+            )}
+          </p>
+          <GradeFormulario>
+            <CampoTexto
+              rotulo="Cargo"
+              largura="dupla"
+              aria-label={`Cargo de ${p.nome}`}
+              value={cargoDe(p.id)}
+              onChange={(e) => mudar(p.id, { cargo: e.target.value })}
+            />
+            <CampoSelecao
+              rotulo="Modelo de Word"
+              aria-label={`Modelo de Word de ${p.nome}`}
+              opcoes={OPCOES_MODELO}
+              value={modeloDe(p.id)}
+              onChange={(e) => mudar(p.id, { modelo: e.target.value as ModeloWord })}
+            />
+            <CampoSelecao
+              rotulo="Tipo da chave Pix"
+              aria-label={`Tipo da chave Pix de ${p.nome}`}
+              opcoes={OPCOES_TIPO_PIX_CONSULTOR}
+              value={tipoPixDe(p.id)}
+              onChange={(e) => mudarPix(p.id, { tipo: e.target.value as TipoChavePixConsultor | '' })}
+            />
+            <CampoTexto
+              rotulo="Chave Pix (em branco: a da empresa)"
+              aria-label={`Chave Pix de ${p.nome}`}
+              largura="linha"
+              autoComplete="off"
+              value={chavePixDe(p.id)}
+              onChange={(e) => mudarPix(p.id, { chave: e.target.value })}
+            />
+          </GradeFormulario>
+          <span className="ficha-linha">
+            <span className="campo-rotulo">Assinatura</span>
+            <AcoesAssinatura pessoaId={p.id} nome={p.nome} temImagem={temImagem(p.id)} />
+          </span>
+        </section>
+      ))}
     </section>
   )
 }

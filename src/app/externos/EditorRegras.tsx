@@ -18,12 +18,14 @@ interface Props {
   nomesEtapas: Record<string, string>
   /** Mensagens de leitura das linhas (índice → mensagem), mostradas abaixo do campo com problema. */
   erros?: string[]
+  /** Quem só consulta não vê os botões de incluir e remover. */
+  podeEditar: boolean
 }
 
 const OPCOES_UNIDADE = UNIDADES_REGRA.map((u) => ({ valor: u, rotulo: ROTULO_UNIDADE[u] }))
 
 /** "Valores que cobra": uma linha por serviço. A conversão do que se digita é regra de domínio (linhaParaRegra). */
-export function EditorRegras({ linhas, aoMudar, nomesEtapas, erros = [] }: Props) {
+export function EditorRegras({ linhas, aoMudar, nomesEtapas, erros = [], podeEditar }: Props) {
   function alterar(i: number, mudanca: Partial<LinhaRegra>) {
     aoMudar(linhas.map((l, k) => (k === i ? { ...l, ...mudanca } : l)))
   }
@@ -94,13 +96,15 @@ export function EditorRegras({ linhas, aoMudar, nomesEtapas, erros = [] }: Props
                 />
               </>
             )}
-            <Botao
-              tamanho="pequeno"
-              aria-label="Remover valor"
-              onClick={() => aoMudar(linhas.filter((_, k) => k !== i))}
-            >
-              ×
-            </Botao>
+            {podeEditar && (
+              <Botao
+                tamanho="pequeno"
+                aria-label="Remover valor"
+                onClick={() => aoMudar(linhas.filter((_, k) => k !== i))}
+              >
+                ×
+              </Botao>
+            )}
           </div>
         )
       })}
@@ -109,11 +113,14 @@ export function EditorRegras({ linhas, aoMudar, nomesEtapas, erros = [] }: Props
           {m}
         </p>
       ))}
-      <div>
-        <Botao tamanho="pequeno" onClick={() => aoMudar([...linhas, novaLinhaRegra()])}>
-          + Valor
-        </Botao>
-      </div>
+      {podeEditar && (
+        <div>
+          <Botao tamanho="pequeno" onClick={() => aoMudar([...linhas, novaLinhaRegra()])}>
+            + Valor
+          </Botao>
+        </div>
+      )}
+      {!podeEditar && linhas.length === 0 && <span className="nota">Nenhum valor cadastrado.</span>}
     </div>
   )
 }

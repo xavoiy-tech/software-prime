@@ -333,6 +333,11 @@ textarea[aria-invalid="true"] {
 .grade-form .w {
   grid-column: 1 / -1;
 }
+/* Campo só de leitura (e-mail longo) quebra dentro da própria coluna. */
+.grade-form > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .grade-form .w2 {
   grid-column: span 2;
 }
@@ -659,6 +664,21 @@ select.ver-como {
   flex: 1;
 }
 
+/* Configurações: um consultor por bloco nas assinaturas (T-173). */
+.consultor-assinatura {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.consultor-assinatura p {
+  margin: 0;
+}
+.consultor-assinatura > .grade-form {
+  justify-self: stretch;
+}
+
 /* Executores externos */
 .ficha-campos {
   border: 0;
@@ -681,6 +701,10 @@ select.ver-como {
 .ficha-linha-fim {
   align-items: end;
 }
+/* Solicitantes do cliente: nome e e-mail dividem a largura da janela. */
+.ficha-solicitante > .campo {
+  flex: 1 1 14rem;
+}
 .par {
   display: inline-flex;
   align-items: center;
@@ -695,13 +719,21 @@ select.ver-como {
   gap: 10px;
 }
 .regra {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px 12px;
   align-items: end;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
+}
+/* "Serviço", "Como cobra" e "Faixas" têm texto longo: ocupam o que sobra; o valor fica curto. */
+.regra > .campo {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+.regra > .campo:has(> input.num) {
+  flex: 0 1 11rem;
 }
 .filtros {
   display: flex;
@@ -725,6 +757,12 @@ select.ver-como {
 }
 .linha-celula {
   display: block;
+}
+/* Nota embaixo de um número: quebra em vez de alargar a coluna. */
+.tabela td.num .linha-celula.nota-celula {
+  min-width: 6em;
+  margin-left: auto;
+  white-space: normal;
 }
 /* Resumo e projeção (T-90 C): diferença da meta, título de grupo de colunas e linha "Geral" */
 .valor-negativo {
@@ -776,6 +814,14 @@ select.ver-como {
   border-radius: 10px;
   background: color-mix(in srgb, var(--warn) 12%, var(--bg));
   font-size: 14px;
+}
+/* Nome comprido (pasta, arquivo) quebra dentro da caixa. */
+.orc-faixa > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.janela .nota-celula {
+  overflow-wrap: anywhere;
 }
 .orc-faixa .espaco,
 .orc-bloco-topo .espaco {
@@ -1328,6 +1374,26 @@ select.ver-como {
 .orc-prazo-linha input.num {
   width: 5.5em;
 }
+/* Prazo de cada opção: rótulo em cima; o texto fica colado no campo, por mais comprido que seja o rótulo. */
+.orc-prazo-opcoes .orc-prazo-linha {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 10px;
+}
+.orc-prazo-opcoes .orc-prazo-linha > .campo {
+  display: contents;
+}
+.orc-prazo-opcoes .campo-rotulo,
+.orc-prazo-opcoes .campo-erro {
+  grid-column: 1 / -1;
+}
+.orc-prazo-opcoes .campo input {
+  grid-column: 1;
+}
+.orc-prazo-opcoes .orc-prazo-unidade {
+  grid-column: 2;
+  grid-row: 2;
+}
 .orc-prazo-unidade {
   min-height: 38px;
   display: inline-flex;
@@ -1421,6 +1487,10 @@ select.ver-como {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+/* Largura para as etiquetas de etapa ficarem lado a lado, sem empilhar a linha. */
+.tabela td .processos {
+  min-width: 11rem;
 }
 .proc.atual .etiqueta {
   outline: 2px solid var(--ink);
@@ -1522,6 +1592,12 @@ select.ver-como {
 }
 .aloc-parte {
   padding-left: 18px;
+}
+/* Parte de etapa dividida: documento, palavras e situação cabem na mesma linha. */
+@media (min-width: 721px) {
+  .aloc-linha.aloc-parte {
+    grid-template-columns: 20px minmax(300px, 1.4fr) minmax(150px, 1.6fr) 9.5em 7em 6.5em;
+  }
 }
 .aloc-etapa {
   display: inline-flex;
@@ -1645,6 +1721,20 @@ select.ver-como {
   gap: 12px;
   margin-bottom: 18px;
 }
+/* Faixa de seis (Orçamentos): três por linha, ou os seis quando cabem; nunca um sozinho. */
+.indicadores:has(> :nth-child(6)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (min-width: 1500px) {
+  .indicadores:has(> :nth-child(6)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .indicadores:has(> :nth-child(6)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .indicador {
   display: flex;
   flex-direction: column;
@@ -1695,6 +1785,18 @@ a.indicador:hover {
 }
 .painel-blocos > * {
   min-width: 0;
+}
+/* Dois quadros lado a lado: "Próximos prazos" leva um pouco mais, para as etapas não empilharem. */
+@media (min-width: 1200px) {
+  .painel-blocos:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+}
+.painel-blocos .card {
+  padding-inline: 16px;
+}
+.painel-blocos .tabela td .processos {
+  min-width: 10rem;
 }
 
 /* Meus serviços e histórico do executor (T-79) */
@@ -1861,6 +1963,7 @@ a.indicador:hover {
 }
 .cal-job {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
   width: 100%;
@@ -1884,11 +1987,14 @@ a.indicador:hover {
   text-decoration: underline;
 }
 .cal-job-texto {
+  display: -webkit-box;
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 .cal-job .ft {
   margin: 0 4px 0 0;
@@ -1962,5 +2068,22 @@ a.indicador:hover {
   }
   .cal-semana .btn {
     margin-top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .tabela td .processos,
+  .painel-blocos .tabela td .processos {
+    min-width: 0;
+  }
+}
+
+/* No tema Noite o azul do logo some no fundo escuro: clareia a imagem (escolha "Noite" ou sistema no escuro). */
+html[data-tema="noite"] img[src="/logo.png"] {
+  filter: brightness(1.9);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-tema="dia"]) img[src="/logo.png"] {
+    filter: brightness(1.9);
   }
 }
