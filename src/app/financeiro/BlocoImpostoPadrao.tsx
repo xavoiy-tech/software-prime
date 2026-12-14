@@ -15,9 +15,18 @@ export function BlocoImpostoPadrao({ atual }: { /** Imposto gravado, escala 2 (1
   const { avisar } = useAviso()
   const [texto, setTexto] = useState(() => formatarDecimalBR(atual, 2))
   const [erro, setErro] = useState<string | null>(null)
-  // O valor lido ao abrir: se outra pessoa mudar depois, o banco recusa ("Feche e abra de novo").
-  const lido = useRef(atual)
+  // O valor que a tela mostra como gravado; o banco recusa se outra pessoa gravou outro depois.
+  const [lido, setLido] = useState(atual)
   const ocupado = useRef(false)
+
+  // A configuração foi relida com outro valor (outra pessoa mudou o imposto, ou a própria gravação voltou): o campo
+  // passa a mostrar o atual e o próximo "Salvar" parte dele. A mensagem de erro, se houver, continua.
+  const [visto, setVisto] = useState(atual)
+  if (atual !== visto) {
+    setVisto(atual)
+    setLido(atual)
+    setTexto(formatarDecimalBR(atual, 2))
+  }
 
   async function gravar() {
     if (ocupado.current) return
@@ -28,14 +37,18 @@ export function BlocoImpostoPadrao({ atual }: { /** Imposto gravado, escala 2 (1
     }
     setErro(null)
     setTexto(formatarDecimalBR(leitura.pct, 2))
-    if (leitura.pct === lido.current) return
+    if (leitura.pct === lido) return
     ocupado.current = true
     try {
-      await salvar.mutateAsync({ pct: leitura.pct, anterior: lido.current })
-      lido.current = leitura.pct
+      await salvar.mutateAsync({ pct: leitura.pct, anterior: lido })
+      setLido(leitura.pct)
       avisar('Imposto salvo')
     } catch (e) {
-      setErro(mensagemDeErroDoImposto(e))
+      setErro(
+        (e as { code?: string } | null)?.code === 'PT409'
+          ? 'O imposto foi alterado por outra pessoa. O campo mostra o valor atual: confira e salve de novo.'
+          : mensagemDeErroDoImposto(e),
+      )
     } finally {
       ocupado.current = false
     }
