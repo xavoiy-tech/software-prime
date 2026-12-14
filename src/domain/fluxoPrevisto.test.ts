@@ -250,6 +250,15 @@ describe('entradasPrevistas: liberado e ainda sem nota ("A faturar")', () => {
     expect(fluxo.total.entradas).toBe(0)
   })
 
+  it('"30 dias fora o mês" marcado "nota": conta da entrega, a entrada tem data (T-171)', () => {
+    const [e] = entradasPrevistas(
+      [job({ condicao: { modo: 'nota', dias: 30, foraOMes: true }, liberadoEm: '2026-12-01', baseVencimento: 'nota' })],
+      HOJE,
+      cal,
+    )
+    expect(e.data).toBe('2027-02-01') // 31/12 + 30 = 30/01/2027 (sábado)
+  })
+
   it('base "nota" com nota da 1ª parcela: a 1ª conta da emissão, a 2ª fica sem data', () => {
     const ls = entradasPrevistas(
       [

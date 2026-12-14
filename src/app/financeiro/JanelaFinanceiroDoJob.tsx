@@ -60,12 +60,14 @@ import {
   type BaseVencimento,
   baseDoVencimento,
   type CondicaoDasParcelas,
+  contaSempreDaEntrega,
   MAX_PARCELAS,
   type Parcela,
   parcelasEfetivas,
   parcelasPadrao,
   podeAjustarCobranca,
   podeTerParcelas,
+  regraDaCobranca,
   type SituacaoDaParcela,
 } from '@/domain/parcelas'
 import { condicaoDoJob } from '@/domain/recebimentos'
@@ -330,11 +332,7 @@ function Formulario({
     cobranca.ok && mostrarParcelas
       ? linhasDaCobranca({
           parcelas: parcelasEfetivas(cobranca.parcelas, total, condicaoDasParcelas),
-          regra: {
-            modo: condicao.modo,
-            foraOMes: condicao.foraOMes,
-            base: baseDoVencimento(baseEscolhida, job.baseDoCliente),
-          },
+          regra: regraDaCobranca(condicao, baseDoVencimento(baseEscolhida, job.baseDoCliente)),
           liberadoEm: job.liberadoEm,
           semEmissao,
           notas: financeiro.notas.map((n) => ({
@@ -749,7 +747,9 @@ function Formulario({
         <section className="ficha-campos">
           <h3>Cobrança</h3>
           {mostrarBase &&
-            (editaCobranca ? (
+            (contaSempreDaEntrega(condicao) ? (
+              <Campo rotulo="Vencimento conta da">Entrega do serviço (30 dias fora o mês)</Campo>
+            ) : editaCobranca ? (
               <div className="grade-form">
                 <CampoSelecao
                   rotulo="Vencimento conta da"

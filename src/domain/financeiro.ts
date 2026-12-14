@@ -20,6 +20,7 @@ import {
   parcelasEfetivas,
   parcelasSemNota,
   type RegraDoVencimento,
+  regraDaCobranca,
   resumoDasParcelas,
   vencimentoSugeridoDaParcela,
 } from './parcelas'
@@ -152,13 +153,12 @@ export function notasEmVigorDoJob(job: JobFinanceiro): readonly (NotaParaVencime
   return job.nota ? [{ id: null, parcelaNumero: null, emissao: null, vencimento: job.nota.vencimento }] : []
 }
 
-/** Condição do job e base que vale (`baseDoVencimento`; ausente no job = padrão P-01). */
+/**
+ * Condição do job e base que vale (`baseDoVencimento`; ausente no job = padrão P-01). Em "30 dias fora o mês" a base é
+ * sempre a entrega (`regraDaCobranca`).
+ */
 export function regraDoVencimento(job: Pick<JobFinanceiro, 'condicao' | 'baseVencimento'>): RegraDoVencimento {
-  return {
-    modo: job.condicao.modo,
-    foraOMes: job.condicao.foraOMes,
-    base: baseDoVencimento(job.baseVencimento ?? null, null),
-  }
+  return regraDaCobranca(job.condicao, baseDoVencimento(job.baseVencimento ?? null, null))
 }
 
 /**

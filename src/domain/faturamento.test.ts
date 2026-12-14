@@ -234,6 +234,33 @@ describe('vencimento sugerido (R5; T-83 B3)', () => {
     // 31/12 + 30 = 30/01/2027 (sábado) → 01/02/2027
     expect(sugerido(j, '2026-12-15')).toBe('2027-02-01')
   })
+  describe('"30 dias fora o mês" com cliente "conta da nota" (T-171): conta do fim do mês da entrega', () => {
+    const dfm30 = (liberadoEm: string | null, dias: number | null = 30) =>
+      job('j', { baseVencimento: 'nota', liberadoEm, condicao: { modo: 'nota', dias, foraOMes: true } })
+    it('entregue em 07/12/2026: 31/12 + 30 = 30/01/2027 (sábado) → 01/02, qualquer que seja a emissão antes disso', () => {
+      expect(sugerido(dfm30('2026-12-07'), '2026-12-07')).toBe('2027-02-01')
+      expect(sugerido(dfm30('2026-12-07'), '2027-01-05')).toBe('2027-02-01')
+    })
+    it('entregue em 10/11 e nota em 10/12: vence 30/12', () => {
+      expect(sugerido(dfm30('2026-11-10'), '2026-12-10')).toBe('2026-12-30')
+    })
+    it('cai em feriado (30/05/2024, Corpus Christi): 31/05', () => {
+      expect(sugerido(dfm30('2024-04-10'), '2024-05-02')).toBe('2024-05-31')
+    })
+    it('0 ou nenhum dia vale 30', () => {
+      expect(sugerido(dfm30('2026-11-10', 0), '2026-12-10')).toBe('2026-12-30')
+      expect(sugerido(dfm30('2026-11-10', null), '2026-12-10')).toBe('2026-12-30')
+    })
+    it('nota emitida depois do calculado: sugere a própria emissão (P-44)', () => {
+      expect(sugerido(dfm30('2026-12-07'), '2027-03-10')).toBe('2027-03-10')
+    })
+    it('job não entregue fica sem sugestão', () => {
+      expect(sugerido(dfm30(null), '2026-12-10')).toBeNull()
+    })
+    it('a frase diz "Conta da entrega"', () => {
+      expect(fraseDaBaseDoVencimento(dfm30('2026-12-07'))).toBe('Conta da entrega')
+    })
+  })
   it('antecipado continua contando da emissão', () => {
     expect(sugerido(job('j', { condicao: antecipado, liberadoEm: null }), '2026-12-10')).toBe('2026-12-10')
   })

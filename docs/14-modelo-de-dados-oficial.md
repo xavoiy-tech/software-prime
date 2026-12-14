@@ -717,7 +717,7 @@ Desenho da T-18:
 | `condicao_dias` | `integer` | nulo | `>= 0`; dias efetivos sempre gravados |
 | `condicao_texto` | `text` | nulo | só "Outro prazo" |
 | `documento_fiscal` | `documento_fiscal` | `not null default 'nf'` | `nf`, `invoice`, `sem` |
-| `vencimento_base` | `base_vencimento` | `not null default 'entrega'` | T-83 B2: de onde conta o vencimento (entrega = liberação do job; nota = emissão); o job pode ajustar (`jobs.vencimento_base`) |
+| `vencimento_base` | `base_vencimento` | `not null default 'entrega'` | T-83 B2: de onde conta o vencimento (entrega = liberação do job; nota = emissão); o job pode ajustar (`jobs.vencimento_base`). "30 dias fora o mês" ignora a base: conta sempre da entrega (T-171) |
 | `forma_pagamento` | `text` | nulo | `references formas_pagamento(codigo)` |
 | `particularidades_trabalho` | `text` | nulo | campo `regras` do protótipo |
 | `particularidades_financeiro` | `text` | nulo | `regrasFin` |
