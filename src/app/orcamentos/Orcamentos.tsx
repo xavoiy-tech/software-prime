@@ -181,7 +181,8 @@ export function Orcamentos() {
         id: l.id,
         numero: l.numeroOrdem,
         moeda: l.moeda,
-        total: totalDaLinha(l.valores),
+        // O orçado é a conta do pedido, como na Visão Geral e no Resumo do ano; a linha mostra o valor do job.
+        total: totalDaLinha(l.valoresDoPedido),
         status: l.status,
         // Fora da janela de leitura o orçamento não é de hoje: um instante antigo qualquer.
         criadoEm: criadoEmPorOrcamento.get(l.id) ?? '2000-01-01T12:00:00Z',

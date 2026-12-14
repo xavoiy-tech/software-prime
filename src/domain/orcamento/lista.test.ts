@@ -230,6 +230,8 @@ describe('valores', () => {
     // O pedido já caiu para R$ 60,00 (arquivo tirado); o job continua R$ 100,00 até o "Cliente aprovou".
     const l = linhaDaLista(entrada(o, { totaisPorOpcao: [6000], job: { ...jobAberto, valor: 10000 } }), ctx)
     expect(l?.valores).toEqual([{ opcao: null, valor: 10000 }])
+    // O indicador "Valor orçado" soma a conta do pedido, como a Visão Geral e o Resumo do ano (revisão C2, item 1).
+    expect(l?.valoresDoPedido).toEqual([{ opcao: null, valor: 6000 }])
     const leituraAntiga = linhaDaLista(entrada(o, { totaisPorOpcao: [6000], job: jobAberto }), ctx)
     expect(leituraAntiga?.valores).toEqual([{ opcao: null, valor: 6000 }])
   })

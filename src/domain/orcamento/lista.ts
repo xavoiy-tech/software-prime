@@ -109,7 +109,13 @@ export interface LinhaDaLista {
   recebidoEm: DataISO | null
   entrega: EntradaDaLista['entrega']
   moeda: Moeda
+  /** O que a linha mostra: no aprovado com job, o valor do job (T-162). */
   valores: ValorDaLista[]
+  /**
+   * Os valores pela conta do pedido, sem olhar o job: é o que o indicador "Valor orçado" soma, igual à Visão Geral e
+   * ao Resumo do ano (decisão provisória do gerente, revisão C2 da T-162, 14/12/2026).
+   */
+  valoresDoPedido: ValorDaLista[]
   status: StatusCalculado
   /**
    * Texto da etiqueta: o orçamento aprovado mostra o que o consultor vê do job (D-11, T-84 R4): "Em andamento",
@@ -303,6 +309,7 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
     entrega: e.entrega,
     moeda: e.moeda,
     valores: valoresComJob(valores, job),
+    valoresDoPedido: valores,
     status,
     statusNaLista: aprovado ? statusDoJobNaLista(job) : status,
     aba: liberado ? 'liberados' : aba,
