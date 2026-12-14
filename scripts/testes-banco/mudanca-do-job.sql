@@ -7,7 +7,8 @@
 -- privilégios e RLS de job_mudancas e job_retiradas; os checks e a imutabilidade das duas; uma mudança aguardando por
 -- job; liberar recusado com mudança aguardando; cancelar e desfazer a aprovação descartam a mudança (M16); os gatilhos
 -- relaxados (etapa removida perde item e destino só quando a linha do pedido saiu; etapa viva nunca; arquivo único de
--- parte dividida e parcial em uso não saem); e a cópia congelada com versão vigente (M15). As funções que gravam (B2 a
+-- parte dividida e parcial em uso não saem); e a cópia congelada com versão vigente (M15). B2 (seção 8): a gravação
+-- interna do pedido por modo (orcamento_gravar) e salvar_orcamento depois de aprovado. As funções que gravam (B3 a
 -- B5) acrescentam os seus casos neste arquivo. Se algo estiver errado, o script para com "FALHOU: ..."; se tudo
 -- passar, devolve "tudo certo".
 
@@ -108,8 +109,42 @@ begin
   return v_e;
 end $$;
 
+-- Parte B2: o envio de salvar_orcamento com o pedido como está gravado (cabeçalho mínimo, opções, itens, destinos e
+-- arquivos), e variações dele no primeiro serviço da primeira opção.
+create function public._t_envio(p_orc uuid) returns jsonb language sql as $$
+  select jsonb_build_object('id', o.id, 'cliente_id', o.cliente_id, 'moeda', o.moeda, 'consultor_id', o.consultor_id,
+    'opcoes', (select jsonb_agg(jsonb_build_object('id', op.id, 'numero', op.numero,
+      'itens', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'ordem', i.ordem, 'servico', i.servico,
+        'destinos', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'ordem', d.ordem,
+                       'preco_unitario', d.preco_unitario) order by d.ordem), '[]')
+                     from public.orcamento_item_destinos d where d.item_id = i.id),
+        'arquivos', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'ordem', a.ordem, 'nome', a.nome)
+                       order by a.ordem), '[]')
+                     from public.orcamento_item_arquivos a where a.item_id = i.id)) order by i.ordem), '[]')
+                from public.orcamento_itens i where i.opcao_id = op.id)) order by op.numero)
+      from public.orcamento_opcoes op where op.orcamento_id = o.id))
+  from public.orcamentos o where o.id = p_orc
+$$;
+create function public._t_com_arquivo(p_env jsonb, p_id uuid) returns jsonb language sql as $$
+  select jsonb_set(p_env, '{opcoes,0,itens,0,arquivos}', (p_env #> '{opcoes,0,itens,0,arquivos}')
+    || jsonb_build_array(jsonb_build_object('id', p_id,
+         'ordem', jsonb_array_length(p_env #> '{opcoes,0,itens,0,arquivos}'), 'nome', 'novo.pdf')))
+$$;
+create function public._t_sem_arquivo(p_env jsonb, p_ordem integer) returns jsonb language sql as $$
+  select jsonb_set(p_env, '{opcoes,0,itens,0,arquivos}', coalesce((
+    select jsonb_agg(a order by (a ->> 'ordem')::integer)
+    from jsonb_array_elements(p_env #> '{opcoes,0,itens,0,arquivos}') a
+    where (a ->> 'ordem')::integer <> p_ordem), '[]'))
+$$;
+create function public._t_arquivo_id(p_env jsonb, p_ordem integer) returns uuid language sql as $$
+  select (a ->> 'id')::uuid from jsonb_array_elements(p_env #> '{opcoes,0,itens,0,arquivos}') a
+  where (a ->> 'ordem')::integer = p_ordem
+$$;
+grant execute on function public._t_com_arquivo(jsonb, uuid), public._t_sem_arquivo(jsonb, integer) to public;
+
 do $teste$
 declare
+  v_h uuid;  v_orc uuid;  v_env jsonb;  v_res jsonb;
   v_coord uuid;  v_com uuid;  v_exec uuid;  v_fin uuid;
   v_cli uuid := gen_random_uuid();
   v_n integer := 998300;
@@ -412,6 +447,138 @@ begin
     (select string_agg(distinct tabela, ',' order by tabela) from public.auditoria
      where tabela in ('job_mudancas', 'job_retiradas') and registro_id in (v_m::text, v_r::text, v_mg::text)),
     'job_mudancas,job_retiradas');
+
+  -- 8. Parte B2: orcamento_gravar (interna, por modo) e salvar_orcamento (casca) ------------------------------------------
+  -- Comparações em 'sim'/'nao' (case), independentes de como o rodador mostra o booleano.
+  perform public._t_igual('orcamento_gravar: ninguém de fora executa',
+    concat_ws(' ',
+      case when has_function_privilege('authenticated', 'public.orcamento_gravar(jsonb, timestamptz, text)', 'execute') then 'sim' else 'nao' end,
+      case when has_function_privilege('anon', 'public.orcamento_gravar(jsonb, timestamptz, text)', 'execute') then 'sim' else 'nao' end,
+      case when has_function_privilege('service_role', 'public.orcamento_gravar(jsonb, timestamptz, text)', 'execute') then 'sim' else 'nao' end),
+    'nao nao nao');
+  perform public._t_igual('salvar_orcamento: authenticated executa, anon não',
+    concat_ws(' ',
+      case when has_function_privilege('authenticated', 'public.salvar_orcamento(jsonb, timestamptz)', 'execute') then 'sim' else 'nao' end,
+      case when has_function_privilege('anon', 'public.salvar_orcamento(jsonb, timestamptz)', 'execute') then 'sim' else 'nao' end),
+    'sim nao');
+
+  -- Job H: um serviço, dois idiomas, dois arquivos; o envio é o pedido como está gravado.
+  v_h := public._t_job(v_n + 9, v_cli, v_com, 2);
+  select orcamento_id into v_orc from public.jobs where id = v_h;
+  v_env := public._t_envio(v_orc);
+  v_it := public._t_item(v_h);
+
+  perform public._t_como('coordenacao');
+  -- orcamento_gravar não é chamável por quem está logado.
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''normal'')', v_env), '42501');
+  -- O envio igual ao gravado passa (a coordenação grava o aprovado, como antes).
+  perform public.salvar_orcamento(v_env, null);
+  -- Arquivo, idioma, serviço, extra ou opção a mais: recusa (vai por "Mudar o pedido").
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)', public._t_com_arquivo(v_env, gen_random_uuid())),
+    'aguarda o cliente: use ''Mudar o pedido''');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)',
+    jsonb_set(v_env, '{opcoes,0,itens,0,destinos}', (v_env #> '{opcoes,0,itens,0,destinos}')
+      || jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'ordem', 2, 'preco_unitario', 0.1)))),
+    'aguarda o cliente');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)',
+    jsonb_set(v_env, '{opcoes,0,itens}', (v_env #> '{opcoes,0,itens}')
+      || jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'ordem', 1, 'servico', 'simples')))),
+    'aguarda o cliente');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)',
+    jsonb_set(v_env, '{opcoes,0,itens,0,extras}', '[{"tipo": "etiqueta"}]'::jsonb)),
+    'aguarda o cliente');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)',
+    jsonb_set(v_env, '{opcoes}', (v_env -> 'opcoes')
+      || jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'numero', 2, 'itens', '[]'::jsonb)))),
+    'aguarda o cliente');
+  -- Tirar um arquivo: recusa com a orientação do "Tirar do job".
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)', public._t_sem_arquivo(v_env, 1)),
+    'use ''Tirar do job'' na janela do job');
+  reset role;
+  perform public._t_igual('nada gravado nas recusas',
+    (select count(*)::text from public.orcamento_item_arquivos where item_id = v_it)
+      || ' ' || (select count(*)::text from public.orcamento_item_destinos where item_id = v_it)
+      || ' ' || (select count(*)::text from public.orcamento_itens i join public.orcamento_opcoes o on o.id = i.opcao_id
+                 where o.orcamento_id = v_orc), '2 2 1');
+
+  -- Comercial com job: "só a coordenação", na ordem de antes (sem cliente e versão velha respondem primeiro).
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)', v_env), 'só a coordenação');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb, %L::timestamptz)',
+    v_env, (select atualizado_em from public.orcamentos where id = v_orc)), 'só a coordenação');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb, %L::timestamptz)', v_env, now() - interval '1 day'),
+    'PT409');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)', v_env - 'cliente_id'), 'Escolha um cliente.');
+  reset role;
+  -- Financeiro e executor: 42501 antes de qualquer leitura.
+  perform public._t_como('financeiro');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)', v_env), '42501');
+  reset role;
+  perform public._t_como('executor');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb)', v_env), '42501');
+  reset role;
+
+  -- Coordenação com versão velha: PT409, como antes.
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.salvar_orcamento(%L::jsonb, %L::timestamptz)', v_env, now() - interval '1 day'),
+    'PT409');
+  reset role;
+
+  -- Modo inválido.
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''outro'')', v_env), 'modo de gravação');
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, null)', v_env), 'modo de gravação');
+
+  -- Modo mudança (com job): acrescenta; não tira.
+  v_a1 := gen_random_uuid();
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''mudanca'')', public._t_sem_arquivo(v_env, 1)),
+    'use ''Tirar do job''');
+  perform public.orcamento_gravar(public._t_com_arquivo(v_env, v_a1), null, 'mudanca');
+  perform public._t_igual('mudança: arquivo novo gravado',
+    (select string_agg(nome, ',' order by ordem) from public.orcamento_item_arquivos where item_id = v_it),
+    'arquivo-0.pdf,arquivo-1.pdf,novo.pdf');
+
+  -- Modo retirada (com job): tira; não acrescenta.
+  v_env := public._t_envio(v_orc);
+  perform public._t_erra(format('select public.orcamento_gravar(%L::jsonb, null, ''retirada'')',
+    public._t_com_arquivo(v_env, gen_random_uuid())), 'aguarda o cliente');
+  v_res := public.orcamento_gravar(public._t_sem_arquivo(v_env, 1), null, 'retirada');
+  perform public._t_igual('retirada: o arquivo saiu, o resto ficou',
+    (select string_agg(nome, ',' order by ordem) from public.orcamento_item_arquivos where item_id = v_it),
+    'arquivo-0.pdf,novo.pdf');
+  perform public._t_igual('retirada devolve id e versão',
+    concat_ws(' ', case when (v_res ->> 'id')::uuid = v_orc then 'sim' else 'nao' end,
+      case when (v_res ->> 'atualizado_em')::timestamptz = (select atualizado_em from public.orcamentos where id = v_orc)
+           then 'sim' else 'nao' end), 'sim sim');
+  perform public._t_igual('auditoria guardou o arquivo apagado',
+    (select count(*)::text from public.auditoria where tabela = 'orcamento_item_arquivos' and acao = 'delete'
+       and registro_id = public._t_arquivo_id(v_env, 1)::text), '1');
+
+  -- Sem job: o comercial grava, acrescenta e tira, como sempre (os três modos iguais).
+  perform public._t_como('comercial');
+  v_a2 := gen_random_uuid();
+  v_res := public.salvar_orcamento(jsonb_build_object('cliente_id', v_cli, 'opcoes', jsonb_build_array(
+    jsonb_build_object('id', gen_random_uuid(), 'numero', 1, 'itens', jsonb_build_array(
+      jsonb_build_object('id', v_a2, 'ordem', 0, 'servico', 'simples',
+        'arquivos', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'ordem', 0, 'nome', 'a.pdf'))))))));
+  v_orc := (v_res ->> 'id')::uuid;
+  reset role;
+  v_env := public._t_envio(v_orc);
+  perform public._t_como('comercial');
+  v_res := public.salvar_orcamento(public._t_com_arquivo(v_env, gen_random_uuid()), (v_res ->> 'atualizado_em')::timestamptz);
+  reset role;
+  perform public._t_igual('sem job: acrescenta',
+    (select count(*)::text from public.orcamento_item_arquivos where item_id = v_a2), '2');
+  perform public._t_como('comercial');
+  v_res := public.salvar_orcamento(v_env, (v_res ->> 'atualizado_em')::timestamptz);
+  reset role;
+  perform public._t_igual('sem job: tira',
+    (select string_agg(nome, ',') from public.orcamento_item_arquivos where item_id = v_a2), 'a.pdf');
+  perform public.orcamento_gravar(public._t_com_arquivo(v_env, gen_random_uuid()), null, 'retirada');
+  perform public._t_igual('sem job: retirada acrescenta',
+    (select count(*)::text from public.orcamento_item_arquivos where item_id = v_a2), '2');
+  perform public.orcamento_gravar(v_env, null, 'mudanca');
+  perform public._t_igual('sem job: retirada acrescenta e mudança tira',
+    (select string_agg(nome, ',') from public.orcamento_item_arquivos where item_id = v_a2), 'a.pdf');
 
   set constraints all immediate;
 end $teste$;
