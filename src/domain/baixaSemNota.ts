@@ -19,6 +19,7 @@ import type { DataISO } from './diasUteis'
 import { dataEhValida } from './diasUteis'
 import type { Centavos } from './dinheiro'
 import type { Perfil } from './equipe'
+import { podeEstornar } from './estorno'
 import { type JobFinanceiro, notasEmVigorDoJob, type SituacaoFinanceira } from './financeiro'
 import {
   DATA_MAIS_ANTIGA_DO_PAGAMENTO,
@@ -43,6 +44,15 @@ export function podeDarBaixaSemNota(perfil: Perfil | null | undefined): boolean 
 
 export function podeEstornarBaixa(perfil: Perfil | null | undefined): boolean {
   return !!perfil && PERFIS_DO_ESTORNO_DA_BAIXA.includes(perfil)
+}
+
+/**
+ * Estornar um pagamento do job: quem estorna recebimentos, e só sem baixa sem nota em vigor. Com a baixa, o banco recusa
+ * o estorno de qualquer pagamento do job (regra provisória de 14/12, gatilho `recebimentos_da_baixa`): a tela não mostra
+ * o botão; estorna-se a baixa antes.
+ */
+export function podeEstornarPagamento(perfil: Perfil | null | undefined, baixaSemNota: boolean | undefined): boolean {
+  return podeEstornar(perfil ?? null) && baixaSemNota !== true
 }
 
 // ---------------------------------------------------------------------------

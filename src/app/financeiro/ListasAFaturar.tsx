@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Botao, type Coluna, Etiqueta, Tabela } from '@/app/ui'
 import { tituloMes } from '@/domain/calendario'
 import {
@@ -23,6 +23,8 @@ interface Props {
   dados: AFaturar
   /** Clique no job abre o resumo dele (o resumo mora fora desta lista). */
   aoAbrirJob?: (jobId: string) => void
+  /** Outra ação por job, ao lado da emissão (a "Baixa sem nota" da aba Financeiro); nulo = o job não a tem. */
+  acaoDoJob?: (jobId: string) => ReactNode
 }
 
 /**
@@ -30,7 +32,7 @@ interface Props {
  * cada uma com o botão que abre a janela de emissão. A lista não decide nada: vem pronta de `useAFaturar`.
  * O mesmo componente serve a aba Orçamentos e, depois, Financeiro › Clientes › A faturar (T-87 C).
  */
-export function ListasAFaturar({ dados, aoAbrirJob }: Props) {
+export function ListasAFaturar({ dados, aoAbrirJob, acaoDoJob }: Props) {
   const { pessoa } = useAuth()
   const emite = podeEmitir(pessoa?.perfil ?? null)
   // Os jobs como estavam ao abrir: depois de a nota ser registrada eles saem da lista, e a janela precisa continuar
@@ -95,7 +97,16 @@ export function ListasAFaturar({ dados, aoAbrirJob }: Props) {
       numerica: true,
       celula: (j) => formatarDinheiro(j.saldo.centavos, j.saldo.moeda),
     },
-    { id: 'emitir', titulo: 'Emissão', celula: (j) => botao([j], false) },
+    {
+      id: 'emitir',
+      titulo: 'Emissão',
+      celula: (j) => (
+        <span className="acoes-linha">
+          {botao([j], false)}
+          {acaoDoJob?.(j.id)}
+        </span>
+      ),
+    },
   ]
 
   const colunasMensais: Coluna<GrupoMensalAFaturar<JobNaLista>>[] = [
@@ -106,9 +117,17 @@ export function ListasAFaturar({ dados, aoAbrirJob }: Props) {
       titulo: 'Jobs',
       celula: (g) => {
         const documento = documentoQueDistingueOGrupo(g, dados.mensais)
+        const acoes = g.jobs.map((j) => ({ job: j, acao: acaoDoJob?.(j.id) }))
         return (
           <>
-            {g.jobs.map((j) => j.rotulo).join(', ')}
+            {/* Com ação por job, um job por linha; sem ela, todos na mesma. */}
+            {acoes.some((a) => a.acao)
+              ? acoes.map(({ job, acao }) => (
+                  <span key={job.id} className="linha-celula">
+                    {job.rotulo} {acao}
+                  </span>
+                ))
+              : g.jobs.map((j) => j.rotulo).join(', ')}
             {documento && (
               <span className="nota-celula">
                 <span className="linha-celula">{documento}</span>

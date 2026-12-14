@@ -291,7 +291,10 @@ describe('financeiro do job no Arquivo (T-87 R9)', () => {
   it('baixa sem nota (T-168): o PJ pago sem nota sai de "A faturar" e entra como "Pago"', () => {
     const pago = { recebimentos: [reais(10000)] }
     expect(jobConcluidoDaLista(entradaJob(pago), ctx)).toBeNull()
-    expect(jobConcluidoDaLista(entradaJob({ ...pago, baixaSemNota: true }), ctx)?.situacao).toBe('Pago')
+    expect(jobConcluidoDaLista(entradaJob({ ...pago, baixaSemNota: true }), ctx)).toMatchObject({
+      situacao: 'Pago',
+      baixaSemNota: true,
+    })
     expect(jobFinanceiroDoArquivo(entradaJob({ baixaSemNota: true }), ctx.condicoes)?.baixaSemNota).toBe(true)
     expect(jobFinanceiroDoArquivo(entradaJob(), ctx.condicoes)?.baixaSemNota).toBeUndefined()
   })
