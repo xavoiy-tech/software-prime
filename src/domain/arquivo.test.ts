@@ -288,6 +288,13 @@ describe('financeiro do job no Arquivo (T-87 R9)', () => {
     expect(f?.pagamentos).toEqual([reais(4000)])
     expect(f?.nota).toEqual({ vencimento: '2026-12-31' })
   })
+  it('baixa sem nota (T-168): o PJ pago sem nota sai de "A faturar" e entra como "Pago"', () => {
+    const pago = { recebimentos: [reais(10000)] }
+    expect(jobConcluidoDaLista(entradaJob(pago), ctx)).toBeNull()
+    expect(jobConcluidoDaLista(entradaJob({ ...pago, baixaSemNota: true }), ctx)?.situacao).toBe('Pago')
+    expect(jobFinanceiroDoArquivo(entradaJob({ baixaSemNota: true }), ctx.condicoes)?.baixaSemNota).toBe(true)
+    expect(jobFinanceiroDoArquivo(entradaJob(), ctx.condicoes)?.baixaSemNota).toBeUndefined()
+  })
   it('"30/60" com a nota só da 1ª parcela fica fora (A faturar); com as duas notas, entra (T-83 B3)', () => {
     const condicoes = new Map([
       ...ctx.condicoes,

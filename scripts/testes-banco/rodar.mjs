@@ -40,6 +40,7 @@ const ARQUIVOS = [
   'scripts/testes-banco/consultores-pix.sql',
   'scripts/testes-banco/financeiro-do-job.sql',
   'scripts/testes-banco/imposto-padrao.sql',
+  'scripts/testes-banco/baixa-sem-nota.sql',
   'scripts/testes-banco/sem_cobranca.sql',
   'scripts/testes-banco/orcamento-parcelas.sql',
   'scripts/testes-banco/partes-dos-custos.sql',

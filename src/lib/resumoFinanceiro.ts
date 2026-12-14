@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { baixaEmVigor, type LinhaBaixaSemNota } from '@/domain/baixaSemNota'
 import type { MesISO } from '@/domain/calendario'
 import { type Centavos, deNumericBanco, type Moeda, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
 import type { LinhaOrcamento } from '@/domain/orcamento/gravacao'
@@ -131,6 +132,8 @@ export interface LinhaDoJobDoAno {
   cancelado_em: string | null
   /** `orcamento_aprovado->orcamento->>documento_fiscal` (invoice não tem imposto; T-168). */
   documento_fiscal: string | null
+  /** `baixas_sem_nota` do job (T-168): com a em vigor, o job não tem imposto. */
+  baixas_sem_nota: LinhaBaixaSemNota[]
   opcao_id: string | null
   valor: string | null
   moeda: string | null
@@ -144,7 +147,7 @@ export interface LinhaDoJobDoAno {
 const SELECAO_DO_JOB_DO_ANO =
   'id, aprovado_em, aprovacao_desfeita_em, cancelado_em, opcao_id, ' +
   'valor:orcamento_aprovado->>valor, moeda:orcamento_aprovado->>moeda, ' +
-  'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
+  'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, baixas_sem_nota(estornado_em), ' +
   'orcamentos!jobs_orcamento_id_fkey(moeda, total_manual, orcamento_opcoes(id, total_sistema))'
 
 /**
@@ -167,6 +170,7 @@ export function jobDoAnoDe(l: LinhaDoJobDoAno): JobDoAnoParaResumo {
     moeda,
     valor: valorDoJob(l),
     documentoFiscal: l.documento_fiscal === 'sem' || l.documento_fiscal === 'invoice' ? l.documento_fiscal : 'nf',
+    baixaSemNota: baixaEmVigor(l.baixas_sem_nota),
     aprovadoEm: l.aprovado_em,
     aprovacaoDesfeita: l.aprovacao_desfeita_em !== null,
     cancelado: l.cancelado_em !== null,

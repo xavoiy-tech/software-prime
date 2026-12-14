@@ -7,6 +7,7 @@
 // Sem login e todos os não listados em `executam` precisam ser recusados (42501).
 
 import { PERFIS_DA_AUSENCIA } from '../../../src/domain/ausencia'
+import { PERFIS_DA_BAIXA_SEM_NOTA, PERFIS_DO_ESTORNO_DA_BAIXA } from '../../../src/domain/baixaSemNota'
 import { PERFIS_DO_IMPOSTO_PADRAO } from '../../../src/domain/configuracao'
 import { PERFIS_DO_A_PAGAR } from '../../../src/domain/contasAPagar'
 import { PERFIS_DO_CUSTO } from '../../../src/domain/custos'
@@ -758,6 +759,24 @@ export const FUNCOES = [
     migracao: '20261214200000_imposto_padrao_fixo.sql',
     args: { p_pct: 101, p_pct_anterior: 18 },
     executam: PERFIS_DO_IMPOSTO_PADRAO,
+    semSucesso: true,
+  },
+  // T-168 parte 3: baixa sem nota (só o financeiro) e o estorno dela (coordenação e financeiro). Quem pode vem de
+  // src/domain/baixaSemNota.ts. Job ou baixa zerados: quem pode passa da autorização e recebe "Job não encontrado." ou
+  // "Baixa sem nota não encontrada." (P0001) antes de gravar; os demais, 42501 antes de qualquer leitura. Recusas,
+  // gravação e estorno ficam em scripts/testes-banco/baixa-sem-nota.sql.
+  {
+    funcao: 'dar_baixa_sem_nota',
+    migracao: '20261214230000_baixa_sem_nota.sql',
+    args: { p_job_id: ZERO, p_data: '2000-01-03', p_forma: 'boleto', p_motivo: 'teste de permissão' },
+    executam: PERFIS_DA_BAIXA_SEM_NOTA,
+    semSucesso: true,
+  },
+  {
+    funcao: 'estornar_baixa_sem_nota',
+    migracao: '20261214230000_baixa_sem_nota.sql',
+    args: { p_id: ZERO, p_motivo: 'teste de permissão' },
+    executam: PERFIS_DO_ESTORNO_DA_BAIXA,
     semSucesso: true,
   },
   // T-120 B: trabalho sem cobrança. Quem pode vem de PERFIS_QUE_CRIAM_SEM_COBRANCA (src/domain/job/semCobranca.ts).

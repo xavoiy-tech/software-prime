@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { baixaEmVigor } from '@/domain/baixaSemNota'
 import { type DataISO, dataDeInstante } from '@/domain/diasUteis'
 import { type Centavos, deNumericBanco, type Moeda, moedaDoBanco, paraNumericBanco } from '@/domain/dinheiro'
 import type { ServicoItem } from '@/domain/etapas'
@@ -42,7 +43,20 @@ const SELECAO_DO_JOB =
   'forma_pagamento:orcamento_aprovado->orcamento->>forma_pagamento, ' +
   'documento_fiscal:orcamento_aprovado->orcamento->>documento_fiscal, ' +
   'orcamentos!jobs_orcamento_id_fkey(id, numero, numero_legado, obs_faturamento, cliente_id, consultor_id, solicitante_id, solicitante_nome, ' +
-  'clientes(vencimento_base), orcamento_opcoes(id, orcamento_itens(servico, ordem)))'
+  'clientes(vencimento_base), orcamento_opcoes(id, orcamento_itens(servico, ordem))), ' +
+  'baixas_sem_nota(id, recebimento_id, motivo, criado_por, criado_em, estornado_em, estornado_por, motivo_estorno)'
+
+/** Linha de `baixas_sem_nota` como a janela a lê (T-168). */
+interface LinhaDaBaixa {
+  id: string
+  recebimento_id: string | null
+  motivo: string | null
+  criado_por: string
+  criado_em: string
+  estornado_em: string | null
+  estornado_por: string | null
+  motivo_estorno: string | null
+}
 
 interface LinhaDoJob {
   id: string
@@ -80,6 +94,7 @@ interface LinhaDoJob {
     clientes: { vencimento_base: BaseVencimento } | null
     orcamento_opcoes: { id: string; orcamento_itens: { servico: ServicoItem; ordem: number }[] }[] | null
   }
+  baixas_sem_nota: LinhaDaBaixa[]
 }
 
 /** Parcela gravada vigente do job (as da condição, sem gravação, não aparecem aqui). */
@@ -141,6 +156,25 @@ export interface JobParaOFinanceiro {
   parcelasGravadas: ParcelaGravadaLida[]
   /** O que `salvar_cobranca_job` espera em `p_versao_esperada`: a cobrança como a janela a leu (parcelas.ts). */
   versaoDaCobranca: string
+  /** Baixa sem nota em vigor (T-168): o job está "Pago sem nota". */
+  baixaSemNota: boolean
+}
+
+/**
+ * Baixa sem nota do job (T-168), em vigor ou estornada, com quem e quando. `criadoPor`/`estornadoPor` são ids de
+ * `pessoas` (a tela mostra o nome).
+ */
+export interface BaixaSemNotaLida {
+  id: string
+  /** O recebimento que a baixa gravou com o saldo; nulo = o job já estava pago e só recebeu a marca. */
+  recebimentoId: string | null
+  /** Observação de quem deu a baixa; nula = sem. */
+  motivo: string | null
+  criadoPor: string
+  criadoEm: string
+  estornadoEm: string | null
+  estornadoPor: string | null
+  motivoEstorno: string | null
 }
 
 export interface FinanceiroDoJobLido {
@@ -149,6 +183,8 @@ export interface FinanceiroDoJobLido {
   financeiro: FinanceiroDoJob
   /** Arquivo PDF de cada nota em vigor. */
   arquivosDasNotas: ArquivoDaNota[]
+  /** Baixas sem nota do job (T-168), da mais recente para a mais antiga; no máximo uma em vigor. */
+  baixas: BaixaSemNotaLida[]
 }
 
 function dataOuNula(texto: string | null): DataISO | null {
@@ -196,7 +232,23 @@ function jobDoBanco(l: LinhaDoJob, parcelas: ParcelaGravadaLida[]): JobParaOFina
     baseDoCliente: o.clientes?.vencimento_base ?? null,
     parcelasGravadas: parcelas,
     versaoDaCobranca: versaoDaCobranca(l.vencimento_base, parcelas),
+    baixaSemNota: baixaEmVigor(l.baixas_sem_nota),
   }
+}
+
+function baixasDoBanco(linhas: readonly LinhaDaBaixa[] | null | undefined): BaixaSemNotaLida[] {
+  return [...(linhas ?? [])]
+    .sort((a, b) => b.criado_em.localeCompare(a.criado_em))
+    .map((b) => ({
+      id: b.id,
+      recebimentoId: b.recebimento_id,
+      motivo: b.motivo,
+      criadoPor: b.criado_por,
+      criadoEm: b.criado_em,
+      estornadoEm: b.estornado_em,
+      estornadoPor: b.estornado_por,
+      motivoEstorno: b.motivo_estorno,
+    }))
 }
 
 /** Parcelas gravadas vigentes do job, na ordem do número (as substituídas são só histórico). */
@@ -239,7 +291,12 @@ export async function lerFinanceiroDoJob(jobId: string): Promise<FinanceiroDoJob
   const [parcelas, financeiros] = await Promise.all([lerParcelasGravadas(jobId), lerFinanceiroDosJobs([jobId])])
   const financeiro = financeiros.get(jobId) as FinanceiroDoJob
   const arquivosDasNotas = await lerArquivosDasNotas(financeiro.notas.map((n) => n.id))
-  return { job: jobDoBanco(linha, parcelas), financeiro, arquivosDasNotas }
+  return {
+    job: jobDoBanco(linha, parcelas),
+    financeiro,
+    arquivosDasNotas,
+    baixas: baixasDoBanco(linha.baixas_sem_nota),
+  }
 }
 
 /** Lê o financeiro do job ao abrir a janela. Sempre relido agora (a versão da cobrança tem de ser a do banco). */

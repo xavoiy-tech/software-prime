@@ -217,6 +217,75 @@ export type Database = {
           },
         ]
       }
+      baixas_sem_nota: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          criado_por: string
+          estornado_em: string | null
+          estornado_por: string | null
+          id: string
+          job_id: string
+          motivo: string | null
+          motivo_estorno: string | null
+          recebimento_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string
+          estornado_em?: string | null
+          estornado_por?: string | null
+          id?: string
+          job_id: string
+          motivo?: string | null
+          motivo_estorno?: string | null
+          recebimento_id?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string
+          estornado_em?: string | null
+          estornado_por?: string | null
+          id?: string
+          job_id?: string
+          motivo?: string | null
+          motivo_estorno?: string | null
+          recebimento_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "baixas_sem_nota_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "baixas_sem_nota_estornado_por_fkey"
+            columns: ["estornado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "baixas_sem_nota_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "baixas_sem_nota_recebimento_id_fkey"
+            columns: ["recebimento_id"]
+            isOneToOne: true
+            referencedRelation: "recebimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ci_fila: {
         Row: {
           entrou_em: string
@@ -4308,6 +4377,15 @@ export type Database = {
         }
         Returns: Json
       }
+      dar_baixa_sem_nota: {
+        Args: {
+          p_data?: string
+          p_forma?: string
+          p_job_id: string
+          p_motivo?: string
+        }
+        Returns: Json
+      }
       descartar_orcamento: {
         Args: { p_atualizado_em_esperado?: string; p_orcamento_id: string }
         Returns: string
@@ -4361,6 +4439,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      estornar_baixa_sem_nota: {
+        Args: { p_id: string; p_motivo: string }
+        Returns: Json
       }
       estornar_nota: {
         Args: { p_motivo: string; p_nota_id: string }

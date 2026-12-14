@@ -12,6 +12,7 @@ function linha(dados: Partial<LinhaDoJobDoAno> = {}): LinhaDoJobDoAno {
     aprovacao_desfeita_em: null,
     cancelado_em: null,
     documento_fiscal: 'nf',
+    baixas_sem_nota: [],
     opcao_id: 'o2',
     valor: '1500.50',
     moeda: 'BRL',
@@ -66,6 +67,12 @@ describe('jobDoAnoDe', () => {
     expect(jobDoAnoDe(linha({ documento_fiscal: 'sem' })).documentoFiscal).toBe('sem')
     expect(jobDoAnoDe(linha({ documento_fiscal: null })).documentoFiscal).toBe('nf')
     expect(jobDoAnoDe(linha())).not.toHaveProperty('impostoPct')
+  })
+
+  it('baixa sem nota em vigor (T-168): só a não estornada conta', () => {
+    expect(jobDoAnoDe(linha()).baixaSemNota).toBe(false)
+    expect(jobDoAnoDe(linha({ baixas_sem_nota: [{ estornado_em: null }] })).baixaSemNota).toBe(true)
+    expect(jobDoAnoDe(linha({ baixas_sem_nota: [{ estornado_em: '2026-12-10T12:00:00Z' }] })).baixaSemNota).toBe(false)
   })
 
   it('moeda fora do real é erro, nunca R$ em silêncio', () => {
