@@ -45,3 +45,4 @@ Estas preferências foram dadas repetidamente durante o protótipo. **Respeite-a
 ## Vocabulário
 - "Arquivado" (não "recusado"). "Criado em" (não "Recebido em"). "Disponível para liberar". "Liberado". "Stand by".
 - Não mostrar cargos na tela da equipe.
+- "Pago sem nota", "A devolver" e "Cancelado" (4ª rodada, 11/12/2026). "Pago sem nota" é uma marca de texto, não clicável, com filtro próprio (`docs/07`).

@@ -33,7 +33,7 @@ Ordem padrão: TRN → PR JUR → DGR → PR SIM → MM → REV ORG → TRD → 
 | PRONTO | Todas as etapas concluídas: "Disponível para liberar". |
 | LIB | Liberado (entregue ao cliente). |
 | ARQUIVADO | Orçamento arquivado (recusado ou sem resposta). |
-| CANCELADO | Job cancelado. |
+| CANCELADO | Job cancelado (só o comercial cancela; ver `docs/05`). |
 
 Para o **consultor/comercial**, só interessam quatro status: **Em andamento**, **Disponível para liberar**, **Stand by** e **Liberado**. A fase interna (TRD, REV etc.) aparece apenas para a coordenação, na aba Jobs.
 
@@ -41,7 +41,7 @@ Para o **consultor/comercial**, só interessam quatro status: **Em andamento**, 
 | Status | Quando |
 |---|---|
 | A completar | Rascunho salvo sem dados obrigatórios. |
-| Aguardando informação do fornecedor | Há item de idioma raro sem cotação do tradutor. |
+| Aguardando informação do fornecedor | Há item sem cotação do tradutor (idioma raro) ou, no italiano, no alemão e nos pares avaliados caso a caso, sem valor digitado nem fornecedor (`docs/04`). |
 | Pronto para envio | Orçamento completo (cliente, consultor, prazo, valores). |
 | Aguardando aprovação | Marcado como enviado ao cliente. Depois de 30 dias sem resposta, mostra "sem resposta há X dias". |
 | Aprovado | Vira job (recebe número de job). |
@@ -53,7 +53,11 @@ Para o **consultor/comercial**, só interessam quatro status: **Em andamento**, 
 - **Orçamento prévio**: feito com documento ainda não definitivo; o valor é confirmado quando o documento final chega.
 - **Prazo ideal**: referência interna. **Prazo para o cliente** = ideal + 1 dia útil. Passar do ideal não é atraso para o cliente.
 - **Prazo fatal**: a entrega não pode passar daquele dia de jeito nenhum.
-- **Idioma raro**: qualquer idioma fora de português, inglês, espanhol, francês e italiano. Exige cotação de tradutor externo.
+- **Idioma raro**: qualquer idioma fora de português, inglês, espanhol, francês e italiano. Exige cotação de tradutor externo. Exceção no orçamento: italiano e alemão feitos pela equipe levam só o valor final digitado pelo consultor (4ª rodada, 11/12/2026; `docs/04`).
+- **Dia útil** (4ª rodada, 11/12/2026): segunda a sexta, menos as folgas. São folga: os feriados nacionais (01/01, Sexta-feira Santa, 21/04, 01/05, 07/09, 12/10, 02/11, 15/11, 25/12), Carnaval (segunda e terça), Corpus Christi, aniversário da cidade de São Paulo (25/01), Revolução de 1932 (09/07) e os dias avulsos cadastrados pela coordenação. **São dias úteis**: a Quarta-feira de Cinzas e a Consciência Negra (20/11). Prazo já gravado não muda quando o calendário muda.
+- **A devolver**: dinheiro recebido de um job que foi cancelado depois de pago (`docs/07`).
+- **Pago sem nota**: job quitado por baixa do financeiro porque o cliente pagou e não precisa de nota (`docs/07`).
+- **Ausência**: período (de/até) em que um funcionário está fora, como as férias (`docs/03`).
 - **Idiomas com contagem de palavras**: origem em português, inglês, espanhol, francês, italiano ou alemão. Em chinês, japonês, coreano e outros com caracteres, quem cota é o tradutor.
 - **TJ**: número do termo da juramentada no livro (ex.: `0609 Liv B-2026`). Exigido para juramentadas de inglês, espanhol e francês.
 - **PF / PJ**: pessoa física / jurídica. PF paga antecipado e não tem nota fiscal.
