@@ -402,6 +402,16 @@ export const TABELAS = [
     permiteInserir: NINGUEM,
     permiteAlterar: NINGUEM,
   }),
+  // T-168 parte 3: baixa sem nota. Só se grava por dar_baixa_sem_nota e estornar_baixa_sem_nota: sem grant de
+  // insert/update para ninguém (42501). Financeiro do cliente: coordenação, comercial (vê "Pago sem nota" para não emitir
+  // nota) e financeiro leem; o executor não. A linha-testemunha vem do bloco "financeiro" dos dados de teste.
+  base('20261214230000_baixa_sem_nota.sql', {
+    tabela: 'baixas_sem_nota',
+    colunaNula: 'job_id',
+    leitura: CCF,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
+  }),
   // T-162 B1: mudança no pedido depois de aprovado e o histórico do que saiu do job. Coordenação, comercial e financeiro
   // leem (como jobs; a proposta e a cópia anterior têm valores); o executor não. Ninguém insere nem altera direto: só as
   // funções das partes B3 a B5 (sem grant de insert/update, 42501). A linha-testemunha vem do job-07 (cancelado, com uma
