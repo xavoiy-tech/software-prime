@@ -60,6 +60,11 @@ function job(chave, numero, orcamento, p = {}) {
     tjs: [],
     /** Job de teste dos prazos (T-74): ao semear de novo, o pedido de mudança que ficou pendente é encerrado. */
     encerrarPedidos: false,
+    /**
+     * Mudanças no pedido depois de aprovado (T-162), com o que saiu do job em `retiradas`. Valores em texto decimal.
+     * Linhas imutáveis no banco: semear de novo não as reescreve.
+     */
+    mudancas: [],
     ...p,
   }
 }
@@ -294,11 +299,34 @@ export const JOBS = [
     ],
   }),
 
-  // 7. Cancelado.
+  // 7. Cancelado. Antes de cancelar, um arquivo que ninguém tinha começado saiu do job (T-162) e a mudança de valor,
+  //    que aguardava o cliente, foi descartada pelo cancelamento.
   job('job-07', 107, 'orc-j07', {
     cancelado_em: '2026-12-04T14:00:00Z',
     motivo_cancelamento: 'Cliente desistiu (exemplo)',
     etapas: [etapa('e1', 1, 'TRD', { partes: [parte({ executor: 'pessoa:eq-07', prazo: '2026-12-09' })] })],
+    mudancas: [
+      {
+        chave: 'm1',
+        valor_de: '250.00',
+        valor_para: '200.00',
+        criada_por: COORD,
+        criada_em: '2026-12-03T15:00:00Z',
+        descartada_por: COORD,
+        descartada_em: '2026-12-04T14:00:00Z',
+        motivo_descarte: 'Job cancelado.',
+        retiradas: [
+          {
+            chave: 'r1',
+            alvo: 'arquivo',
+            descricao: 'Doc. 02 · anexo-exemplo.pdf · Tradução simples',
+            classe: 'livre',
+            feita_por: COORD,
+            feita_em: '2026-12-03T15:00:00Z',
+          },
+        ],
+      },
+    ],
   }),
 
   // 8. Aprovação desfeita (número nulo, etapa desfeita) e, depois, outro job ativo no mesmo orçamento, com o
