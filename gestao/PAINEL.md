@@ -176,7 +176,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-165 | Calendário: Consciência Negra (20/11) é dia útil | fix | 3 | dificil | concluida | [spec](tarefas/T-165.md) | #196 | 2026-12-11 |
 | T-166 | Mínimo de R$ 180 sobre o orçamento inteiro (soma das laudas) | fix | 2 | dificil | concluida | [spec](tarefas/T-166.md) | #195 | 2026-12-11 |
 | T-167 | Italiano e alemão prontos na hora; pares de idiomas sem português | feat | 2 | dificil | concluida | [spec](tarefas/T-167.md) | #202 | 2026-12-14 |
-| T-168 | Financeiro: imposto fixo de 18%, baixa sem nota (Pago sem nota) e previsão com entradas e saídas | feat | 5 | muito-complexa | em-andamento | [spec](tarefas/T-168.md) | #199 | 2026-12-14 |
+| T-168 | Financeiro: imposto fixo de 18%, baixa sem nota (Pago sem nota) e previsão com entradas e saídas | feat | 5 | muito-complexa | em-revisao | [spec](tarefas/T-168.md) | #207 | 2026-12-14 |
 | T-169 | Vencimento do pagamento ao tradutor conforme o cadastro dele | feat | 5 | dificil | planejada | [spec](tarefas/T-169.md) | #201 | 2026-12-14 |
 | T-170 | Testes de PDF com limite de tempo interno que falha sob carga (1 s para textos de 4 MB, bomba de PDF) | infra | 0 | facil | concluida |  | #200 | 2026-12-14 |
 | T-171 | Vencimento '30 dias fora o mês' conta sempre da entrega (cliente com base na nota ainda conta da emissão) | fix | 5 | dificil | backlog | [spec](tarefas/T-171.md) |  | 2026-12-14 |
