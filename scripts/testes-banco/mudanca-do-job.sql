@@ -2477,6 +2477,49 @@ begin
   set constraints all immediate;
 end $b5r$;
 
+-- 14. Revisão B5 (2), item 1 (20261215030000): a mudança aplicada só leva para o job o que ela mudou. O pedido aprovado
+-- regravado pelo banco com outra condição de pagamento e "sem nota", e o cliente que virou pessoa física, não entram na
+-- cópia congelada do job quando uma retirada de mesmo valor (aprovada na hora) troca a cópia.
+do $c1$
+declare
+  v_com uuid;
+  v_cli uuid := gen_random_uuid();
+  v_orc uuid;  v_job uuid;  v_s1 uuid;  v_res jsonb;  v_cond text;  v_doc text;  v_cond2 text;
+begin
+  set constraints all deferred;
+  select id into v_com from public.pessoas where id_legado = 'rls:comercial';
+  insert into public.clientes (id, nome, tipo) values (v_cli, 'T162 C1 Cliente', 'pj');
+  v_job := public._t_job_b4(998801, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  select coalesce(orcamento_aprovado -> 'orcamento' ->> 'condicao_pagamento', '-'),
+         orcamento_aprovado -> 'orcamento' ->> 'documento_fiscal'
+    into v_cond, v_doc from public.jobs where id = v_job;
+  v_cond2 := case when v_cond = 'd306090' then 'd30' else 'd306090' end;
+  update public.orcamentos
+    set condicao_pagamento = v_cond2, documento_fiscal = case when v_doc = 'sem' then 'nf' else 'sem' end::public.documento_fiscal
+    where id = v_orc;
+  update public.clientes set tipo = 'pf' where id = v_cli;
+
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 1)]), 300, null, public._t_ver(v_orc));
+  reset role;
+  perform public._t_igual('C1: retirada de mesmo valor aprovada na hora',
+    (select situacao::text from public.job_mudancas where id = (v_res ->> 'mudanca_id')::uuid), 'aprovada');
+  perform public._t_igual('C1: a cópia troca (arquivo sai), mas condição, documento fiscal e cliente ficam os de antes',
+    (select concat_ws('|',
+       public._t_s(orcamento_aprovado ->> 'mudanca_id' = v_res ->> 'mudanca_id'),
+       (select jsonb_array_length(i -> 'arquivos') from jsonb_array_elements(orcamento_aprovado #> '{opcoes,0,itens}') i
+        where i ->> 'id' = v_s1::text),
+       coalesce(orcamento_aprovado -> 'orcamento' ->> 'condicao_pagamento', '-'),
+       orcamento_aprovado -> 'orcamento' ->> 'documento_fiscal',
+       orcamento_aprovado -> 'cliente' ->> 'tipo')
+     from public.jobs where id = v_job),
+    concat_ws('|', 'sim', '1', v_cond, v_doc, 'pj'));
+
+  set constraints all immediate;
+end $c1$;
+
 select 'tudo certo' as resultado;
 
 rollback;
