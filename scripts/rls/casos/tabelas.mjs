@@ -402,6 +402,22 @@ export const TABELAS = [
     permiteInserir: NINGUEM,
     permiteAlterar: NINGUEM,
   }),
+  // T-162 B1: mudança no pedido depois de aprovado e o histórico do que saiu do job. Coordenação, comercial e financeiro
+  // leem (como jobs; a proposta e a cópia anterior têm valores); o executor não. Ninguém insere nem altera direto: só as
+  // funções das partes B3 a B5 (sem grant de insert/update, 42501). A linha-testemunha vem do job-07 (cancelado, com uma
+  // mudança descartada e uma retirada) do bloco "jobs" dos dados de teste.
+  ...[
+    ['job_mudancas', 'valor_de'],
+    ['job_retiradas', 'descricao'],
+  ].map(([tabela, colunaNula]) =>
+    base('20261214110000_mudanca_do_job_estrutura.sql', {
+      tabela,
+      colunaNula,
+      leitura: CCF,
+      permiteInserir: NINGUEM,
+      permiteAlterar: NINGUEM,
+    }),
+  ),
   // T-123: tabela padrão de preços. Coordenação, comercial e financeiro leem (o formulário do orçamento sugere o
   // preço); só a coordenação grava; executor e sem login não leem. A carga da migração garante a linha-alvo.
   base('20261209200000_precos_padrao.sql', {
