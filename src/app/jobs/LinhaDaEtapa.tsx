@@ -212,7 +212,9 @@ export function LinhaDaEtapa({
               <span />
             )}
             {cabeca}
-            {linha.textoDaDivisao && <span className="nota-celula aloc-resto">{linha.textoDaDivisao}</span>}
+            {linha.textoDaDivisao && linha.partes.length > 1 && (
+              <span className="nota-celula aloc-resto">{linha.textoDaDivisao}</span>
+            )}
           </div>
           {linha.partes.map((p) => (
             <Fragment key={p.id}>

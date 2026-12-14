@@ -7,6 +7,7 @@ import {
   LIMITE_DO_MOTIVO_DO_PRAZO,
   lerDiasDaProrrogacao,
   MSG_FERIADOS_DOS_PRAZOS,
+  MSG_JOB_LIBERADO,
   MSG_PEDIDO_CANCELADO,
   MSG_PEDIDO_ENVIADO,
   MSG_PEDIDO_RECUSADO,
@@ -310,7 +311,10 @@ export function BlocoPrazos({ job }: Props) {
         </div>
       )}
 
-      {permissoes.motivoDoBloqueio && <p className="nota-celula">{permissoes.motivoDoBloqueio}</p>}
+      {/* Job liberado: a faixa "Liberado ao cliente em …", logo acima, já diz. */}
+      {permissoes.motivoDoBloqueio && permissoes.motivoDoBloqueio !== MSG_JOB_LIBERADO && (
+        <p className="nota-celula">{permissoes.motivoDoBloqueio}</p>
+      )}
 
       {aberto === null && temAcao && (
         <div className="prazos-acoes">

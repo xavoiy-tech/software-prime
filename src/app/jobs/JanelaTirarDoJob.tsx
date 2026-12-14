@@ -198,6 +198,11 @@ function Conteudo({
   return (
     <Janela aberta aoFechar={aoFechar} titulo="Tirar do job" alterado={marcados.length > 0}>
       <fieldset disabled={gravando} className="ficha-campos">
+        {servicos.length === 0 && (
+          <p className="aviso-texto">
+            Este job não tem a lista dos serviços aprovados, por isso não há o que tirar por aqui.
+          </p>
+        )}
         {servicos.map((s) => (
           <section key={s.alvo.id} className="card">
             <div className="ficha-campos">

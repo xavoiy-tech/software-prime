@@ -111,8 +111,10 @@ export function useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado }: Pr
   }
 
   const temAlgo = rotulo !== null || textoLigados !== null || podeCriar
+  // Só o botão, sem nada a avisar: sem a faixa colorida, que pareceria um alerta sem texto.
+  const soBotao = rotulo === null && textoLigados === null
   const bloco = temAlgo ? (
-    <div className="orc-faixa">
+    <div className={soBotao ? 'ficha-acoes' : 'orc-faixa'}>
       {rotulo && <Etiqueta tom="mudo">{rotulo}</Etiqueta>}
       {rotulo && job.jobOriginalId && (
         <Botao tamanho="pequeno" onClick={() => aoAbrirJob(job.jobOriginalId as string)}>
@@ -125,7 +127,7 @@ export function useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado }: Pr
           {rotuloDoLigado(i + 1, filhos.length)}
         </Botao>
       ))}
-      <span className="espaco" />
+      {!soBotao && <span className="espaco" />}
       {podeCriar && (
         <Botao tamanho="pequeno" onClick={() => setAberta(true)}>
           {ROTULO_CRIAR_SEM_COBRANCA}

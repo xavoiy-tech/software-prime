@@ -294,7 +294,10 @@ export function Orcamentos() {
           {l.valores.map((v) => (
             <span key={v.opcao ?? 0} className="linha-celula">
               {v.opcao !== null && <span className="nota">Opção {v.opcao}: </span>}
-              {v.valor === null ? '—' : formatarDinheiro(v.valor, l.moeda)}
+              {/* Orçamento ainda sem valor não é "R$ 0,00"; no trabalho sem cobrança o zero é o valor mesmo. */}
+              {v.valor === null || (v.valor === 0 && !l.jobId && !semCobranca.has(l.id))
+                ? '—'
+                : formatarDinheiro(v.valor, l.moeda)}
             </span>
           ))}
         </>
