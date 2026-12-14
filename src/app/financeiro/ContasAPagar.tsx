@@ -10,14 +10,13 @@ import {
   type FiltroDoPagar,
   type LinhaDoCustoPorJob,
   MSG_JOB_ILEGIVEL,
-  QUANDO_PAGAR_PADRAO,
   textoDoPctDoCusto,
   VAZIO_DO_PAGAR,
 } from '@/domain/contasAPagarDosJobs'
 import { podeInformarCusto } from '@/domain/custos'
 import { podeEstornar } from '@/domain/estorno'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
-import { textoPagamento } from '@/domain/pagamentoFornecedor'
+import { QUANDO_PAGAR_PADRAO, textoPagamento } from '@/domain/pagamentoFornecedor'
 import { useAuth } from '@/lib/auth'
 import { chaveDasContasAPagar } from '@/lib/contasAPagar'
 import { informarCusto, voltarAoCalculado } from '@/lib/custos'

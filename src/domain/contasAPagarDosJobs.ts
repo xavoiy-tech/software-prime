@@ -4,7 +4,7 @@
  * parte); aqui só se monta a lista de trabalhos de todos os jobs e se separa o que cada filtro mostra.
  *
  * Tudo em reais (T-140). Regras provisórias, cada uma num ponto só (mudar a decisão = mudar aqui e no teste):
- * - `QUANDO_PAGAR_PADRAO`: fornecedor externo sem "quando pagar" cadastrado vence em 30 dias (como o cadastro novo).
+ * - `QUANDO_PAGAR_PADRAO` (em `pagamentoFornecedor.ts`): fornecedor externo sem "quando pagar" cadastrado vence em 30 dias.
  * - P-33: o "Custo por job" soma também o custo previsto das partes ainda abertas (como o protótipo).
  * - P-37: com custo "a informar" no job, a coluna "% custo" mostra "—" e o aviso (nunca 0%).
  * - Pagamento a um fornecedor: só a data (P-36); o valor de cada serviço é o que o domínio calculou ou o informado.
@@ -28,7 +28,7 @@ import type { Custo } from './custos'
 import { type Calendario, type DataISO, dataDeInstante, somarDias } from './diasUteis'
 import { type Centavos, somarValores, type Valor } from './dinheiro'
 import { type CustoNaTela, custosDoJob, type EntradaDosCustos, type OrigemDaGravacao } from './job/custosDoJob'
-import { DIAS_PADRAO, type PagamentoFornecedor } from './pagamentoFornecedor'
+import { type PagamentoFornecedor, QUANDO_PAGAR_PADRAO } from './pagamentoFornecedor'
 import { textoDoPercentual } from './resumoFinanceiro'
 
 /**
@@ -44,9 +44,6 @@ export function inicioDosLiberadosNoPagar(hoje: DataISO): DataISO {
 }
 
 export const MSG_JOB_ILEGIVEL = 'Não foi possível ler este job. Avise a coordenação.'
-
-/** Provisório: fornecedor externo sem "quando pagar" cadastrado vence em 30 dias da conclusão. */
-export const QUANDO_PAGAR_PADRAO: Pick<PagamentoFornecedor, 'modo' | 'dias'> = { modo: 'dias', dias: DIAS_PADRAO }
 
 /** Um job lido, com o que o custo dos fornecedores precisa (a leitura monta `entrada`, `custosDoJob` a usa). */
 export interface JobParaAPagar {

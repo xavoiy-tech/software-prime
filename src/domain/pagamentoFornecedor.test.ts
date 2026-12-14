@@ -4,6 +4,7 @@ import {
   opcaoQuandoPagar,
   opcoesQuandoPagar,
   pagamentoDaOpcao,
+  QUANDO_PAGAR_PADRAO,
   textoPagamento,
   validarPagamento,
   vencimentoFornecedor,
@@ -59,6 +60,44 @@ describe('vencimentoFornecedor', () => {
   it('data inválida é erro', () => {
     expect(() => vencimentoFornecedor('2027-02-30', 'mes20', null, cal)).toThrow(RangeError)
   })
+
+  it('o feriado vem só do calendário recebido: com e sem ele, datas diferentes', () => {
+    const comRecesso = criarCalendario([{ data: '2027-04-20', nome: 'Recesso' }])
+    expect(vencimentoFornecedor('2027-03-15', 'mes20', null, cal)).toBe('2027-04-20')
+    expect(vencimentoFornecedor('2027-03-15', 'mes20', null, comRecesso)).toBe('2027-04-22')
+  })
+
+  it('feriado na sexta e na segunda em sequência: vence na terça', () => {
+    const emenda = criarCalendario([
+      { data: '2027-03-12', nome: 'Recesso' },
+      { data: '2027-03-15', nome: 'Recesso' },
+    ])
+    expect(vencimentoFornecedor('2027-03-12', 'aprovacao', null, emenda)).toBe('2027-03-16')
+  })
+
+  it('mes20: conclusão no dia 1, no dia 20 e no dia 31 cai no dia 20 do mês seguinte', () => {
+    for (const dia of ['2027-03-01', '2027-03-20', '2027-03-31'])
+      expect(vencimentoFornecedor(dia, 'mes20', null, cal)).toBe('2027-04-20')
+  })
+
+  it('mes20 de janeiro: dia 20 de fevereiro (sábado) passa para a segunda', () => {
+    expect(vencimentoFornecedor('2027-01-04', 'mes20', null, cal)).toBe('2027-02-22')
+  })
+
+  it('dias: 1 dia, 30 dias na virada de ano e conclusão num sábado', () => {
+    expect(vencimentoFornecedor('2027-05-13', 'dias', 1, cal)).toBe('2027-05-14')
+    expect(vencimentoFornecedor('2027-12-15', 'dias', 30, cal)).toBe('2028-01-14')
+    expect(vencimentoFornecedor('2027-05-15', 'dias', 30, cal)).toBe('2027-06-14')
+  })
+
+  it('conclusão num feriado nos modos sem contagem: próximo dia útil', () => {
+    for (const modo of ['aprovacao', 'outro', 'antecipado', 'combinado'] as const)
+      expect(vencimentoFornecedor('2027-04-21', modo, null, cal)).toBe('2027-04-22')
+  })
+
+  it('o padrão de quem não tem regra no cadastro é 30 dias', () => {
+    expect(QUANDO_PAGAR_PADRAO).toEqual({ modo: 'dias', dias: 30 })
+  })
 })
 
 describe('textoPagamento', () => {
@@ -78,6 +117,7 @@ describe('validarPagamento', () => {
   it('dias exige número maior que zero', () => {
     expect(validarPagamento({ modo: 'dias', dias: null, texto: null })).toEqual(['Informe quantos dias após a entrega'])
     expect(validarPagamento({ modo: 'dias', dias: 0, texto: null })).toHaveLength(1)
+    expect(validarPagamento({ modo: 'dias', dias: -1, texto: null })).toHaveLength(1)
     expect(validarPagamento({ modo: 'dias', dias: 45, texto: null })).toEqual([])
   })
   it('outro exige texto', () => {

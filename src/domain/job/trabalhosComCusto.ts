@@ -9,7 +9,7 @@
 
 import { type DataISO, dataDeInstante } from '../diasUteis'
 import type { TrabalhoComCusto } from '../financeiroDoJob'
-import type { PagamentoFornecedor } from '../pagamentoFornecedor'
+import { type PagamentoFornecedor, QUANDO_PAGAR_PADRAO } from '../pagamentoFornecedor'
 import { custosDoJob, type EntradaDosCustos, type LinhaDeCusto } from './custosDoJob'
 
 /** Linha de `custos` com o dia do pagamento em vigor (nulo = não pago, ou pagamento estornado). */
@@ -21,16 +21,13 @@ export type QuandoPagar = Pick<PagamentoFornecedor, 'modo' | 'dias'>
 
 export interface EntradaDosTrabalhos extends Omit<EntradaDosCustos, 'gravados' | 'incluirEmProducao'> {
   gravados: readonly CustoGravadoComPagamento[]
-  /** "Quando pagar" de cada fornecedor (cadastro). Sem cadastro, vale "mediante aprovação" (P-35). */
+  /** "Quando pagar" de cada fornecedor (cadastro). Sem cadastro, vale `QUANDO_PAGAR_PADRAO`. */
   quandoPagar: ReadonlyMap<string, QuandoPagar>
   /** Quando o job foi marcado "Realizado" (serviços sem etapa); nulo = ainda não. */
   prontoEm: DataISO | null
   /** Nome do idioma pelo código. */
   idioma: (codigo: string) => string
 }
-
-/** P-35: fornecedor sem cadastro de pagamento vence no dia da conclusão. */
-const QUANDO_PAGAR_PADRAO: QuandoPagar = { modo: 'aprovacao', dias: null }
 
 /** Um trabalho por parte de etapa (concluída ou não) e por serviço sem etapa, com o custo que vale agora. */
 export function trabalhosDoJob(e: EntradaDosTrabalhos): TrabalhoComCusto[] {
