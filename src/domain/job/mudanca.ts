@@ -20,6 +20,7 @@
  * - M18. Dinheiro em centavos inteiros, só reais (T-140).
  */
 
+import { paginasConsideradas, palavrasEstimadas } from '../arquivos'
 import type { Calendario, DataISO } from '../diasUteis'
 import { type Centavos, type Moeda, moedaDoBanco } from '../dinheiro'
 import type { Perfil } from '../equipe'
@@ -37,8 +38,15 @@ import {
 import { formatarDinheiro } from '../formato'
 import { palavrasDoBlocoPorArquivo, somaDasPalavrasPorArquivo } from '../orcamento/arquivosDoItem'
 import { type ArquivoGravavel, type ItemGravavel, itemDoDominio, type OrcamentoGravavel } from '../orcamento/gravacao'
-import { alvosDoItem, type CatalogoIdiomas, opcoesAtivas, precisaDeFornecedor } from '../orcamento/item'
+import {
+  alvosDoItem,
+  type CatalogoIdiomas,
+  cobrancaDaFormatacao,
+  opcoesAtivas,
+  precisaDeFornecedor,
+} from '../orcamento/item'
 import type { TotalDoOrcamento } from '../orcamento/opcoes'
+import { minutosDaDuracao, segundosDeAudioVideo } from '../orcamento/preenchimentoDosArquivos'
 import { aguardaFornecedor } from '../orcamento/status'
 import type { Parcela } from '../parcelas'
 import { itemParaEtapas, preencherPelaCotacao, valorAprovado } from './aprovacao'
@@ -360,6 +368,10 @@ export interface EntradaDaEstrutura {
   destinosComCusto: readonly string[]
   notaEmVigor: boolean
   recebidoEmVigor: boolean
+  /** Job marcado "Realizado" (`jobs.pronto_em`, T-84): tudo conta como concluído (revisão B4, item 2). */
+  realizado: boolean
+  /** Serviços com evento já acontecido (data até hoje): contam como concluídos, mesmo sem etapa. */
+  itensComEventoRealizado: readonly string[]
 }
 
 const viva = (e: EtapaParaMudanca) => !e.removida && !e.desfeita
@@ -400,6 +412,8 @@ export function estruturaDoJob(e: EntradaDaEstrutura): EstruturaDoJob {
   const doJob = new Set(e.itensDoJob)
   const itens = e.pedido.itens.filter((i) => doJob.has(i.id))
   const tjDoItem = (ids: readonly string[]) => e.tjsAtivos.some((t) => ids.includes(t.itemId))
+  // Interpretação e apostilamento não têm etapa: a conta a pagar nasce do "Realizado" (ou o evento já aconteceu).
+  const feito = (itemId: string) => e.realizado || e.itensComEventoRealizado.includes(itemId)
 
   return {
     maiorCadeia: e.etapas.reduce((m, x) => Math.max(m, x.cadeia), 0),
@@ -410,12 +424,16 @@ export function estruturaDoJob(e: EntradaDaEstrutura): EstruturaDoJob {
       const doBloco = new Set(itensQueUsamOsArquivos(e.pedido.itens, item.id))
       const etapasDoBloco = vivas.filter((x) => x.itemId !== null && doBloco.has(x.itemId))
       const cadeia = (doItem.find(contaComoTrabalho) ?? doItem[0])?.cadeia ?? null
+      const concluido = (fatos: ReturnType<typeof fatosDasEtapas>) => ({
+        ...fatos,
+        concluido: fatos.concluido || feito(item.id),
+      })
       return {
         id: item.id,
         temEtapaViva: doItem.length > 0,
         cadeia,
         divididoPorArquivo: doItem.some((x) => x.partes.some((p) => p.arquivoIds.length > 0)),
-        ...fatosDasEtapas(doItem, () => true),
+        ...concluido(fatosDasEtapas(doItem, () => true)),
         temCustoRegistrado: item.destinos.some((d) => custo.has(d.id)),
         temTjAtivo: tjDoItem([item.id]),
         destinos: item.destinos.map((d): EstruturaDoDestino => {
@@ -423,7 +441,7 @@ export function estruturaDoJob(e: EntradaDaEstrutura): EstruturaDoJob {
           return {
             id: d.id,
             temEtapaViva: doDestino.length > 0,
-            ...fatosDasEtapas(doDestino, () => true),
+            ...concluido(fatosDasEtapas(doDestino, () => true)),
             temCustoRegistrado: custo.has(d.id),
             temTjAtivo: e.tjsAtivos.some((t) => t.itemId === item.id && t.destinoId === d.id),
           }
@@ -431,7 +449,7 @@ export function estruturaDoJob(e: EntradaDaEstrutura): EstruturaDoJob {
         arquivos: item.arquivos.map(
           (a): EstruturaDoArquivo => ({
             id: a.id,
-            ...fatosDasEtapas(etapasDoBloco, (p) => cobre(p, a.id)),
+            ...concluido(fatosDasEtapas(etapasDoBloco, (p) => cobre(p, a.id))),
             temCustoRegistrado: false,
             // Tirar um arquivo mudaria a posição dos TJs seguintes: qualquer TJ ativo no serviço bloqueia.
             temTjAtivo: tjDoItem([...doBloco]),
@@ -612,24 +630,62 @@ export function servicoNovoDoArquivo(
   })
 }
 
-/** Tira os arquivos de um serviço (com a duração do vídeo e a soma das palavras por arquivo), como o "×" do formulário. */
+/**
+ * Tira os arquivos de um serviço e refaz o que depende deles com a mesma conta do formulário ("×" e `normalizar`;
+ * revisão B4, item 1), para o valor novo deixar de cobrar o que saiu:
+ * - quantidade de arquivos = os que ficam (taxa por arquivo, apostila, reconhecimento, cobrança por documento);
+ * - vídeo: a duração de cada um que fica, na ordem, e as palavras = a estimativa da duração que fica (vazio sem
+ *   duração); os demais: com valor por arquivo, palavras = a soma das palavras dos arquivos que ficam;
+ * - minutos a legendar (Simples): quando eram os da duração dos arquivos de áudio e vídeo, acompanham a duração que fica
+ *   (vazio sem nenhuma); digitados à mão, ficam;
+ * - páginas da formatação por página: quando eram as consideradas dos arquivos, passam às dos que ficam; digitadas à
+ *   mão, ficam. Nunca aumentam (o banco confere: a retirada só tira).
+ */
 function semArquivos(orc: OrcamentoGravavel, itemId: string, saem: ReadonlySet<string>): OrcamentoGravavel {
   const itens = orc.itens.map((it): ItemGravavel => {
     if (it.id !== itemId) return it
     const ficam = it.arquivos.map((a, k) => ({ a, k })).filter(({ a }) => !saem.has(a.id))
     const arquivos = ficam.map(({ a }) => a)
-    return {
-      ...it,
-      arquivos,
-      videos: it.servico === 'video' ? ficam.flatMap(({ k }) => (it.videos[k] ? [it.videos[k]] : [])) : it.videos,
-      quantidadeArquivos: arquivos.length ? it.quantidadeArquivos : null,
+    let novo: ItemGravavel = { ...it, arquivos, quantidadeArquivos: arquivos.length ? arquivos.length : null }
+    if (it.servico === 'video') {
+      const videos = ficam.map(({ k }) => it.videos[k] ?? { duracaoSeg: null })
+      const segundos = videos.reduce((s, v) => s + (v.duracaoSeg ?? 0), 0)
+      novo = { ...novo, videos, palavras: segundos > 0 ? palavrasEstimadas(segundos) : null }
     }
+    return { ...novo, minutosLegenda: minutosQueFicam(it, novo), paginas: paginasQueFicam(it, novo) }
   })
   const depois = { ...orc, itens }
   const n = itens.findIndex((i) => i.id === itemId)
-  if (n < 0 || !palavrasDoBlocoPorArquivo(depois, n)) return depois
+  if (n < 0 || itens[n].servico === 'video' || !palavrasDoBlocoPorArquivo(depois, n)) return depois
   const soma = somaDasPalavrasPorArquivo(itens[n].arquivos)
   return { ...depois, itens: itens.map((it, k) => (k === n ? { ...it, palavras: soma } : it)) }
+}
+
+/** Minutos a legendar depois de tirar arquivos: só acompanham a duração quando eram os da duração (`completarMinutos`). */
+function minutosQueFicam(antes: ItemGravavel, depois: ItemGravavel): number | null {
+  const segundosAntes = segundosDeAudioVideo(antes)
+  const eraDaDuracao =
+    antes.servico === 'simples' &&
+    antes.minutosLegenda !== null &&
+    segundosAntes > 0 &&
+    antes.minutosLegenda === minutosDaDuracao(segundosAntes)
+  if (!eraDaDuracao) return antes.minutosLegenda
+  const segundos = segundosDeAudioVideo(depois)
+  if (segundos <= 0) return null
+  return antes.legenda ? minutosDaDuracao(segundos) : antes.minutosLegenda
+}
+
+/** Páginas da formatação depois de tirar arquivos: só acompanham os arquivos quando eram as consideradas deles. */
+function paginasQueFicam(antes: ItemGravavel, depois: ItemGravavel): number | null {
+  const consideradas = (it: ItemGravavel) =>
+    paginasConsideradas(
+      it.arquivos,
+      it.arquivos.map((a) => a.nome),
+    )
+  if (antes.origemExtraDe || cobrancaDaFormatacao(antes) !== 'pagina') return antes.paginas
+  if (antes.paginas === null || antes.paginas <= 0 || antes.paginas !== consideradas(antes)) return antes.paginas
+  const total = consideradas(depois)
+  return total > 0 && total < antes.paginas ? total : antes.paginas
 }
 
 /**
