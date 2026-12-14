@@ -1,14 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useAviso } from '@/app/ui'
-import { hoje } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
 import { formatarDinheiro } from '@/domain/formato'
 import {
-  conferirMudanca,
   type EstruturaDoJob,
-  etapasDaMudanca,
-  mudancaDeValorPermitida,
+  MSG_DESCARTAR_SO_RETIRADA,
+  MSG_PERFIL_MANTER_VALOR,
+  manterValorPermitido,
+  PERFIS_QUE_MANTEM_O_VALOR,
   podeMudarOPedido,
   situacaoDaMudanca,
   textoDaSituacao,
@@ -35,15 +35,16 @@ import type { OrcamentoGravavel } from '@/domain/orcamento/gravacao'
 import type { CampoDaFalta } from '@/domain/orcamento/validacao'
 import { useDadosParaEtapas } from '@/lib/aprovacao'
 import {
-  aprovarMudanca,
   CHAVE_MUDANCA_DO_PEDIDO,
   descartarMudanca,
   guardarMudanca,
   lerEstruturaDoJob,
+  manterValorDaMudanca,
   useMudancaDoPedido as useLeituraDaMudanca,
 } from '@/lib/mudancaDoJob'
 import { criarExternoPendente, ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
 import type { CadastrosDoFormulario } from './formulario/ProvedorDoFormulario'
+import { aprovarMudancaGuardada, contaDoPedido, diferencaMantida, textoDoClienteAprovou } from './mudancaGuardada'
 
 /** Quem lê a mudança do job (as mesmas políticas de `job_mudancas`). */
 const PERFIS_QUE_LEEM: readonly Perfil[] = ['coordenacao', 'comercial', 'financeiro']
@@ -125,6 +126,16 @@ export function useMudancaDoPedido(p: Parametros) {
     }
   }
 
+  /** A diferença mantida por "Manter o valor", que vai junto na mudança (revisão B5 (2), detalhe 2). */
+  function comDiferencaMantida(j: JobNaMudanca): JobNaMudanca {
+    if (!leitura.data || !pedido) return j
+    const conta = contaDoPedido(p.cad, p.contextoDoCalculo)
+    return {
+      ...j,
+      valorMantido: diferencaMantida({ leitura: leitura.data, pedido, semCobranca: p.semCobranca, conta }),
+    }
+  }
+
   async function executar(acao: () => Promise<void>) {
     if (ocupado.current) return
     ocupado.current = true
@@ -189,12 +200,13 @@ export function useMudancaDoPedido(p: Parametros) {
       }
       let atual: EstadoDoFormulario = { ...preparo.estado, orc: comCabecalhoDoPedido(pedido, preparo.estado.orc) }
       const calculo = calcularOrcamento(atual, p.contextoDoCalculo(atual))
+      const jobComDiferenca = comDiferencaMantida(jobNaMudanca)
       const conferida = conferirParaGuardar({
         pedidoAtual: pedido,
         proposta: atual.orc,
         total: calculo.total,
         catalogo: p.cad.catalogo,
-        job: jobNaMudanca,
+        job: jobComDiferenca,
         estrutura,
       })
       if (!conferida.ok) {
@@ -209,7 +221,7 @@ export function useMudancaDoPedido(p: Parametros) {
           pedidoAtual: pedido,
           proposta: atual.orc,
           valorPara: conferida.valorPara,
-          job: jobNaMudanca,
+          job: jobComDiferenca,
         })
       ) {
         valorAvisado.current = assinatura
@@ -243,13 +255,18 @@ export function useMudancaDoPedido(p: Parametros) {
 
   function descartar() {
     if (!mudanca || !pedido || !jobNaMudanca) return
+    // A retirada não se descarta (revisão B3, item 5): o botão nem aparece; a frase cobre o clique que chegar.
+    if (mudanca.proposta === null) {
+      setErro(MSG_DESCARTAR_SO_RETIRADA)
+      return
+    }
     void executar(async () => {
       const e = estadoInicial(pedido, p.cad)
       const total = calcularOrcamento(e, p.contextoDoCalculo(e)).total
       await descartarMudanca({
         mudancaId: mudanca.id,
         atualizadoEm: mudanca.atualizadoEm,
-        valorDoPedido: valorDoPedidoAtual({ pedidoAtual: pedido, total, job: jobNaMudanca }),
+        valorDoPedido: valorDoPedidoAtual({ pedidoAtual: pedido, total, job: comDiferencaMantida(jobNaMudanca) }),
       })
       depoisDeGravar()
       avisar('Mudança descartada')
@@ -257,51 +274,43 @@ export function useMudancaDoPedido(p: Parametros) {
   }
 
   function clienteAprovou() {
-    if (!mudanca || !pedido || !job) return
+    if (!mudanca || !pedido || !leitura.data) return
+    const lido = leitura.data
     void executar(async () => {
-      if (!dados.data) throw new Error('Ainda carregando. Tente de novo em instantes.')
+      const r = await aprovarMudancaGuardada({ pedido, leitura: lido, cad: p.cad, dados: dados.data })
+      depoisDeGravar()
+      void qc.invalidateQueries({ queryKey: ['orcamentos'] })
+      void qc.invalidateQueries({ queryKey: ['avisos'] })
+      void qc.invalidateQueries({ queryKey: ['meus-servicos'] })
+      avisar(textoDoClienteAprovou(r))
+      p.aoRecarregar()
+    })
+  }
+
+  /**
+   * "Manter o valor" (pergunta 1, provisório): a coordenação fecha a mudança só de retirada com o valor de antes, com
+   * motivo, quando nota, pagamento ou baixa sem nota impedem o valor novo. Nada financeiro muda.
+   */
+  function manterValor(motivo: string) {
+    if (!mudanca || !job) return
+    void executar(async () => {
+      if (p.perfil === null || !PERFIS_QUE_MANTEM_O_VALOR.includes(p.perfil)) throw new Error(MSG_PERFIL_MANTER_VALOR)
       const estrutura = await lerEstruturaDoJob(job.id)
-      const permitida = mudancaDeValorPermitida({
+      const permitido = manterValorPermitido({
+        temProposta: mudanca.proposta !== null,
+        motivo,
         valorDe: job.valor,
         valorPara: mudanca.valorPara,
         notaEmVigor: estrutura.notaEmVigor,
         recebidoEmVigor: estrutura.recebidoEmVigor,
         pagoSemNota: estrutura.pagoSemNota,
       })
-      if (!permitida.ok) throw new Error(permitida.mensagem)
-      let etapas: ReturnType<typeof etapasDaMudanca> = []
-      if (mudanca.proposta !== null) {
-        const proposta = pedidoComProposta(pedido, mudanca.proposta)
-        const conferida = conferirMudanca({ pedidoAtual: pedido, proposta, catalogo: p.cad.catalogo })
-        if (!conferida.ok) throw new Error(conferida.mensagem)
-        etapas = etapasDaMudanca({
-          pedidoAtual: pedido,
-          pedidoNovo: proposta,
-          estrutura,
-          idiomas: dados.data.idiomas,
-          tiposEtapa: dados.data.tiposEtapa,
-          catalogo: p.cad.catalogo,
-          fornecedoresAtivos: new Set(p.cad.pessoas.filter((x) => x.ativo).map((x) => x.id)),
-          dataAprovacao: hoje(),
-          cal: p.cad.calendario,
-        })
-      }
-      const r = await aprovarMudanca({
-        mudancaId: mudanca.id,
-        etapas,
-        valorNovo: mudanca.valorPara,
-        mudancaVersao: mudanca.atualizadoEm,
-      })
+      if (!permitido.ok) throw new Error(permitido.mensagem)
+      await manterValorDaMudanca({ mudancaId: mudanca.id, motivo: motivo.trim(), mudancaVersao: mudanca.atualizadoEm })
       depoisDeGravar()
       void qc.invalidateQueries({ queryKey: ['orcamentos'] })
       void qc.invalidateQueries({ queryKey: ['avisos'] })
-      void qc.invalidateQueries({ queryKey: ['meus-servicos'] })
-      const valor = `valor do job ${formatarDinheiro(r.valor, 'BRL')}`
-      avisar(
-        r.etapasCriadas > 0
-          ? `Cliente aprovou: ${valor} · ${r.etapasCriadas === 1 ? '1 etapa nova' : `${r.etapasCriadas} etapas novas`} a alocar`
-          : `Cliente aprovou: ${valor}`,
-      )
+      avisar(`Valor mantido: ${formatarDinheiro(job.valor, 'BRL')}`)
       p.aoRecarregar()
     })
   }
@@ -322,5 +331,8 @@ export function useMudancaDoPedido(p: Parametros) {
     guardar,
     descartar,
     clienteAprovou,
+    manterValor,
+    /** O job e a mudança lidos (nulos enquanto não chegam). */
+    leitura: leitura.data ?? null,
   }
 }

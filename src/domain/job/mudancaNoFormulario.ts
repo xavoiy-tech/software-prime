@@ -11,6 +11,7 @@ import type { CatalogoIdiomas } from '../orcamento/item'
 import type { TotalDoOrcamento } from '../orcamento/opcoes'
 import { type ContextoDasRegras, type Falta, faltaAoSalvar, type OrcamentoParaValidar } from '../orcamento/validacao'
 import {
+  comValorMantido,
   conferirMudanca,
   type EstruturaDoJob,
   encaixarArquivosNovos,
@@ -150,6 +151,8 @@ export interface JobNaMudanca {
   /** Serviços do job (`itens_aprovados` da cópia). */
   itensDoJob: readonly string[]
   semCobranca: boolean
+  /** Diferença mantida por "Manter o valor" (`valorMantidoNoJob`); ausente = zero. */
+  valorMantido?: Centavos
 }
 
 /**
@@ -176,10 +179,14 @@ export function conferirParaGuardar({
   const c = conferirMudanca({ pedidoAtual, proposta, catalogo })
   if (!c.ok) return c
   if (!total && !job.semCobranca) return { ok: false, mensagem: MSG_SEM_CALCULO }
+  // Depois de um "Manter o valor", a diferença mantida vai junto (revisão B5 (2), detalhe 2).
   const valorPara =
     job.semCobranca || !total
       ? 0
-      : valorNovoDoJob({ pedido: proposta, total, itensDoJob: job.itensDoJob, semCobranca: false })
+      : comValorMantido(
+          valorNovoDoJob({ pedido: proposta, total, itensDoJob: job.itensDoJob, semCobranca: false }),
+          job.valorMantido ?? 0,
+        )
   const permitida = mudancaDeValorPermitida({
     valorDe: job.valor,
     valorPara,
@@ -234,7 +241,10 @@ export function valorDoPedidoAtual({
   const noPedido = new Set(pedidoAtual.itens.map((i) => i.id))
   const itensDoJob = job.itensDoJob.filter((id) => noPedido.has(id))
   if (!itensDoJob.length) return null
-  return valorNovoDoJob({ pedido: pedidoAtual, total, itensDoJob, semCobranca: false })
+  return comValorMantido(
+    valorNovoDoJob({ pedido: pedidoAtual, total, itensDoJob, semCobranca: false }),
+    job.valorMantido ?? 0,
+  )
 }
 
 /**

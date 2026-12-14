@@ -53,6 +53,8 @@ export interface JobDoOrcamentoNaLista {
   valor?: Centavos | null
   /** Número da opção do job (`orcamento_aprovado ->> 'opcao_numero'`) quando o pedido tinha opções. */
   opcaoNumero?: number | null
+  /** Há mudança no pedido aguardando o cliente (`job_mudancas` aguardando, T-162 C2). Ausente = não. */
+  mudancaAguardando?: boolean
 }
 
 /** Um orçamento como a lista precisa dele (a tela monta a partir das consultas). */
@@ -107,7 +109,13 @@ export interface LinhaDaLista {
   recebidoEm: DataISO | null
   entrega: EntradaDaLista['entrega']
   moeda: Moeda
+  /** O que a linha mostra: no aprovado com job, o valor do job (T-162). */
   valores: ValorDaLista[]
+  /**
+   * Os valores pela conta do pedido, sem olhar o job: é o que o indicador "Valor orçado" soma, igual à Visão Geral e
+   * ao Resumo do ano (decisão provisória do gerente, revisão C2 da T-162, 14/12/2026).
+   */
+  valoresDoPedido: ValorDaLista[]
   status: StatusCalculado
   /**
    * Texto da etiqueta: o orçamento aprovado mostra o que o consultor vê do job (D-11, T-84 R4): "Em andamento",
@@ -138,6 +146,8 @@ export interface LinhaDaLista {
   valorRevisto: boolean
   aguardandoDocumentoFinal: boolean
   valorEstimado: boolean
+  /** Job ativo com mudança no pedido aguardando o cliente: marca discreta "aguardando cliente" (T-162 C2). */
+  aguardandoCliente: boolean
   /** "sem resposta há X dias"; 0 = não aparece. */
   semRespostaDias: number
 }
@@ -299,6 +309,7 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
     entrega: e.entrega,
     moeda: e.moeda,
     valores: valoresComJob(valores, job),
+    valoresDoPedido: valores,
     status,
     statusNaLista: aprovado ? statusDoJobNaLista(job) : status,
     aba: liberado ? 'liberados' : aba,
@@ -313,6 +324,7 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
     valorRevisto: e.valorRevisto && status !== 'Aprovado',
     aguardandoDocumentoFinal: aguardandoDoc,
     valorEstimado: temCotacaoEstimada(orc.itens),
+    aguardandoCliente: job !== null && !liberado && !job.cancelado && job.mudancaAguardando === true,
     semRespostaDias: diasSemResposta(status, enviadoEm, ctx.hoje, ctx.semRespostaDias),
   }
 }

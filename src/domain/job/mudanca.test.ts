@@ -39,6 +39,7 @@ import {
   MSG_ESTRUTURA_INVALIDA,
   MSG_FALTA_COTACAO,
   MSG_LIBERAR_COM_MUDANCA,
+  MSG_LIBERAR_COM_RETIRADA_PARADA,
   MSG_MANTER_COM_PROPOSTA,
   MSG_MANTER_SEM_IMPEDIMENTO,
   MSG_MANTER_SEM_MOTIVO,
@@ -239,8 +240,18 @@ describe('quem pode e em que estado', () => {
   })
 
   it('liberar com mudança aguardando o cliente é recusado', () => {
-    expect(recusaDaLiberacaoPorMudanca(true)).toBe(MSG_LIBERAR_COM_MUDANCA)
-    expect(recusaDaLiberacaoPorMudanca(false)).toBeNull()
+    expect(recusaDaLiberacaoPorMudanca({ temProposta: true, valorRecusado: false })).toBe(MSG_LIBERAR_COM_MUDANCA)
+    expect(recusaDaLiberacaoPorMudanca({ temProposta: false, valorRecusado: false })).toBe(MSG_LIBERAR_COM_MUDANCA)
+    // Arquivo a mais com o valor recusado: ainda se descarta.
+    expect(recusaDaLiberacaoPorMudanca({ temProposta: true, valorRecusado: true })).toBe(MSG_LIBERAR_COM_MUDANCA)
+    expect(recusaDaLiberacaoPorMudanca(null)).toBeNull()
+  })
+
+  it('retirada parada por pagamento ou nota: liberar manda pedir à coordenação para manter o valor', () => {
+    expect(recusaDaLiberacaoPorMudanca({ temProposta: false, valorRecusado: true })).toBe(
+      MSG_LIBERAR_COM_RETIRADA_PARADA,
+    )
+    expect(MSG_LIBERAR_COM_RETIRADA_PARADA).toContain('peça à coordenação para manter o valor')
   })
 })
 

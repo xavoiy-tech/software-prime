@@ -6,6 +6,7 @@ import {
   contarPorAba,
   type EntradaDaLista,
   entregaDoOrcamento,
+  type JobDoOrcamentoNaLista,
   type LinhaDaLista,
   linhaDaLista,
   ordenarPorNumero,
@@ -229,8 +230,22 @@ describe('valores', () => {
     // O pedido já caiu para R$ 60,00 (arquivo tirado); o job continua R$ 100,00 até o "Cliente aprovou".
     const l = linhaDaLista(entrada(o, { totaisPorOpcao: [6000], job: { ...jobAberto, valor: 10000 } }), ctx)
     expect(l?.valores).toEqual([{ opcao: null, valor: 10000 }])
+    // O indicador "Valor orçado" soma a conta do pedido, como a Visão Geral e o Resumo do ano (revisão C2, item 1).
+    expect(l?.valoresDoPedido).toEqual([{ opcao: null, valor: 6000 }])
     const leituraAntiga = linhaDaLista(entrada(o, { totaisPorOpcao: [6000], job: jobAberto }), ctx)
     expect(leituraAntiga?.valores).toEqual([{ opcao: null, valor: 6000 }])
+  })
+
+  it('marca "aguardando cliente" só no job ativo com mudança aguardando (T-162 C2)', () => {
+    const o = { ...pronto(), temJob: true, enviadoEm: '2026-12-01' }
+    const com = (job: Partial<JobDoOrcamentoNaLista>) =>
+      linhaDaLista(entrada(o, { job: { ...jobAberto, ...job } }), ctx)?.aguardandoCliente
+    expect(com({ mudancaAguardando: true })).toBe(true)
+    expect(com({})).toBe(false)
+    expect(com({ mudancaAguardando: true, cancelado: true })).toBe(false)
+    expect(com({ mudancaAguardando: true, liberadoEm: '2026-12-09T15:00:00Z' })).toBe(false)
+    // Orçamento sem job: nunca.
+    expect(linhaDaLista(entrada(o, { job: null }), ctx)?.aguardandoCliente).toBe(false)
   })
 
   it('aprovado com opções: só o valor do job, com o número da opção dele', () => {

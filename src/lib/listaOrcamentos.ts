@@ -64,6 +64,20 @@ export interface JobDoOrcamento {
   /** Início do stand by aberto; nulo = o job não está parado. */
   standByDesde: string | null
   motivoStandBy: string | null
+  /** Valor do job (a cópia congelada, T-162 M8), em centavos; nulo quando a cópia não o tem. */
+  valor: Centavos | null
+  /** Número da opção do job na cópia, quando o pedido tinha opções. */
+  opcaoNumero: number | null
+}
+
+/** O valor da cópia congelada em centavos; formato estranho = nulo (a lista mostra o total gravado do pedido). */
+function valorDaCopia(v: unknown): Centavos | null {
+  if (typeof v !== 'string' && typeof v !== 'number') return null
+  try {
+    return deNumericBanco(v, 2)
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -79,7 +93,7 @@ export function useJobsDosOrcamentos() {
         const { data, error } = await supabase
           .from('jobs')
           .select(
-            `id, orcamento_id, numero, aprovado_em, documento_final_recebido_em, pronto_em, liberado_em, cancelado_em, ${SELECAO_STANDBY}`,
+            `id, orcamento_id, numero, aprovado_em, documento_final_recebido_em, pronto_em, liberado_em, cancelado_em, valor:orcamento_aprovado->>valor, opcao_numero:orcamento_aprovado->>opcao_numero, ${SELECAO_STANDBY}`,
           )
           .is('aprovacao_desfeita_em', null)
           .order('id')
@@ -97,6 +111,9 @@ export function useJobsDosOrcamentos() {
             canceladoEm: j.cancelado_em,
             standByDesde: standBy.desde,
             motivoStandBy: standBy.motivoStandBy,
+            valor: valorDaCopia(j.valor),
+            opcaoNumero:
+              j.opcao_numero !== null && /^\d+$/.test(String(j.opcao_numero)) ? Number(j.opcao_numero) : null,
           })
         }
         if (data.length < TAMANHO_PAGINA) break

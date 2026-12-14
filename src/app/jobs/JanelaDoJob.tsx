@@ -140,6 +140,7 @@ import { PainelDeParciais, type PedidoDeParciais } from './PainelDeParciais'
 import { Bloco, Campo } from './ResumoDoJob'
 import { useCustosDaJanela } from './useCustosDaJanela'
 import { useFaixasDoJob } from './useFaixasDoJob'
+import { useMudancaNoJob } from './useMudancaNoJob'
 import { useSemCobranca } from './useSemCobranca'
 import { useTjDaJanela } from './useTjDaJanela'
 
@@ -551,6 +552,24 @@ function Conteudo({
     emStandBy: base.emStandBy,
   })
 
+  // Mudança no pedido (T-162 C2): grava na hora, fora do "Salvar"; com alteração não salva os botões ficam desligados.
+  const mudancaNoPedido = useMudancaNoJob({
+    jobId: job.job.id,
+    orcamentoId: job.orcamento.id ?? null,
+    perfil,
+    cancelado: base.cancelado,
+    liberado: base.liberado,
+    emStandBy: base.emStandBy,
+    semCobranca: job.jobOriginalId !== null,
+    desligado: alterado || gravando,
+    aoMudar: () => {
+      // As etapas do que saiu (ou as novas do "Cliente aprovou") vêm do banco.
+      void reler()
+        .then(() => atualizarTelas())
+        .catch(() => setErro(MSG_RELEITURA))
+    },
+  })
+
   // Os botões de correção valem sobre o que está gravado; com alteração não salva ficam desligados.
   const correcoes = botoesDeCorrecao(base.etapas, dados.pessoas, {
     perfil,
@@ -923,6 +942,8 @@ function Conteudo({
 
           {semCobranca.bloco}
 
+          {mudancaNoPedido.bloco}
+
           {blocos.map((b) => (
             <Bloco key={b.id} bloco={b} />
           ))}
@@ -1096,6 +1117,7 @@ function Conteudo({
               {podeMudarPedido && job.orcamento.id && (
                 <BotaoMudarPedido aoClicar={() => aoCriado(job.orcamento.id as string, true)} />
               )}
+              {mudancaNoPedido.botaoTirar}
               <span className="espaco" />
               {(editavel || tj.temCampos) && (
                 <Botao variante="primario" disabled={gravando} onClick={() => void salvar()}>
@@ -1110,6 +1132,7 @@ function Conteudo({
       {janelaConferir}
       {janelaCancelar}
       {semCobranca.janela}
+      {mudancaNoPedido.janela}
     </>
   )
 }

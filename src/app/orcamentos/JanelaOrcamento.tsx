@@ -1,7 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Botao, CampoAreaTexto, Etiqueta, EtiquetaStatus, Janela, useAviso } from '@/app/ui'
 import { hoje } from '@/domain/diasUteis'
-import type { PessoaEquipe } from '@/domain/equipe'
 import type { DadosDoJobCriado } from '@/domain/job/jobCriado'
 import type { EstruturaDoJob } from '@/domain/job/mudanca'
 import { AVISO_ARQUIVO_EM_SERVICO_A_PARTE, aplicarNaMudanca, linhasDoPedido } from '@/domain/job/mudancaNoFormulario'
@@ -34,13 +33,9 @@ import type { CampoDaFalta } from '@/domain/orcamento/validacao'
 import { contextoDoFormulario } from '@/domain/orcamento/wordDoFormulario'
 import type { JobCriado } from '@/lib/aprovacao'
 import { useAuth } from '@/lib/auth'
-import { useClientes, useCondicoesPagamento, useConsultores, useFormasPagamento } from '@/lib/clientes'
 import { useConfiguracaoEmpresa } from '@/lib/configuracao'
-import { usePessoas } from '@/lib/equipe'
-import { useCalendario } from '@/lib/feriados'
-import { useCatalogoDeIdiomas, useNumeracao } from '@/lib/listaOrcamentos'
-import { useIdiomasDoFormulario, useOrcamento, useParametrosDoOrcamento, useTemJob } from '@/lib/orcamentos'
-import { usePrecosPadrao } from '@/lib/precosPadrao'
+import { useNumeracao } from '@/lib/listaOrcamentos'
+import { useOrcamento, useTemJob } from '@/lib/orcamentos'
 import { AcoesDoOrcamento } from './AcoesDoOrcamento'
 import { BotaoAprovar } from './BotaoAprovar'
 import { BotaoPdf, BotaoWord } from './BotaoWord'
@@ -56,6 +51,7 @@ import { SecaoValores } from './formulario/SecaoValores'
 import { copiarTexto, useGravarOrcamento } from './formulario/useGravarOrcamento'
 import { useRascunho } from './formulario/useRascunho'
 import { JanelaJobCriado } from './JanelaJobCriado'
+import { useCadastrosDoOrcamento } from './useCadastrosDoOrcamento'
 import { useMudancaDoPedido } from './useMudancaDoPedido'
 
 export interface JanelaOrcamentoProps {
@@ -115,31 +111,16 @@ function Carregador({
 
   const orcamento = useOrcamento(id)
   const temJob = useTemJob(id)
-  const clientes = useClientes()
-  const pessoas = usePessoas()
-  const consultores = useConsultores()
-  const catalogo = useCatalogoDeIdiomas()
-  const idiomas = useIdiomasDoFormulario()
-  const parametros = useParametrosDoOrcamento()
-  const calendario = useCalendario()
-  const condicoes = useCondicoesPagamento()
-  const formas = useFormasPagamento()
-  const precosPadrao = usePrecosPadrao()
+  const cadastros = useCadastrosDoOrcamento()
   const numeracao = useNumeracao(podeEditarPerfil && id === null)
 
-  const consultas = [clientes, pessoas, catalogo, idiomas, parametros, condicoes, formas, consultores, precosPadrao]
   // O orçamento (e se já virou job) só abre lido agora; os cadastros podem vir da cópia guardada (T-115).
   const orcamentoLido = lidaNestaAbertura(orcamento)
   const temJobLido = lidaNestaAbertura(temJob)
   // Recarga em segundo plano que falha mantém os dados: só é falha enquanto nada foi lido (R29).
-  const falhou =
-    falhouAoCarregar(consultas) ||
-    (!!calendario.erro && !calendario.calendario) ||
-    (id !== null && falhouAoCarregar([orcamentoLido, temJobLido]))
+  const falhou = cadastros.falhou || (id !== null && falhouAoCarregar([orcamentoLido, temJobLido]))
   const pronto =
-    consultas.every((c) => c.data !== undefined) &&
-    calendario.pronto &&
-    (id === null || (orcamentoLido.data !== undefined && temJobLido.data !== undefined))
+    cadastros.pronto && (id === null || (orcamentoLido.data !== undefined && temJobLido.data !== undefined))
 
   const { refetch } = orcamento
   const recarregar = useCallback(
@@ -156,48 +137,7 @@ function Carregador({
   )
 
   // Montado uma vez por leitura dos cadastros: o cálculo e as ações do formulário dependem dele.
-  const pessoaId = pessoa?.id ?? null
-  const cad = useMemo<Omit<CadastrosDoFormulario, 'cliente'> | null>(() => {
-    if (
-      !clientes.data ||
-      !catalogo.data ||
-      !idiomas.data ||
-      !parametros.data ||
-      !calendario.calendario ||
-      !condicoes.data ||
-      !formas.data ||
-      !consultores.data ||
-      !pessoas.data ||
-      !precosPadrao.data
-    )
-      return null
-    return {
-      precosPadrao: precosPadrao.data,
-      clientes: clientes.data,
-      catalogo: catalogo.data,
-      idiomas: idiomas.data,
-      parametros: parametros.data,
-      calendario: calendario.calendario,
-      condicoes: condicoes.data,
-      formas: formas.data,
-      consultores: consultores.data,
-      pessoas: pessoas.data as PessoaEquipe[],
-      eu: pessoaId,
-      hoje: hoje(),
-    }
-  }, [
-    clientes.data,
-    catalogo.data,
-    idiomas.data,
-    parametros.data,
-    calendario.calendario,
-    condicoes.data,
-    formas.data,
-    consultores.data,
-    pessoas.data,
-    precosPadrao.data,
-    pessoaId,
-  ])
+  const cad = cadastros.cad
 
   const situacao = situacaoDaJanela({
     jaAbriu,
