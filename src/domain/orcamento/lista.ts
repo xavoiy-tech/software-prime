@@ -53,6 +53,8 @@ export interface JobDoOrcamentoNaLista {
   valor?: Centavos | null
   /** Número da opção do job (`orcamento_aprovado ->> 'opcao_numero'`) quando o pedido tinha opções. */
   opcaoNumero?: number | null
+  /** Há mudança no pedido aguardando o cliente (`job_mudancas` aguardando, T-162 C2). Ausente = não. */
+  mudancaAguardando?: boolean
 }
 
 /** Um orçamento como a lista precisa dele (a tela monta a partir das consultas). */
@@ -138,6 +140,8 @@ export interface LinhaDaLista {
   valorRevisto: boolean
   aguardandoDocumentoFinal: boolean
   valorEstimado: boolean
+  /** Job ativo com mudança no pedido aguardando o cliente: marca discreta "aguardando cliente" (T-162 C2). */
+  aguardandoCliente: boolean
   /** "sem resposta há X dias"; 0 = não aparece. */
   semRespostaDias: number
 }
@@ -313,6 +317,7 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
     valorRevisto: e.valorRevisto && status !== 'Aprovado',
     aguardandoDocumentoFinal: aguardandoDoc,
     valorEstimado: temCotacaoEstimada(orc.itens),
+    aguardandoCliente: job !== null && !liberado && !job.cancelado && job.mudancaAguardando === true,
     semRespostaDias: diasSemResposta(status, enviadoEm, ctx.hoje, ctx.semRespostaDias),
   }
 }

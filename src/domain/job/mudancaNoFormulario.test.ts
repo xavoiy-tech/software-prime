@@ -337,6 +337,30 @@ describe('conferirParaGuardar', () => {
       conferirParaGuardar({ pedidoAtual: atual, proposta: comA3, total: null, catalogo, job, estrutura: livre }),
     ).toEqual({ ok: false, mensagem: MSG_SEM_CALCULO })
   })
+
+  // Revisão B5 (2), detalhe 2: depois de "Manter o valor" o job vale R$ 20,00 a mais que a conta do pedido.
+  it('valor mantido: a diferença vai junto no valor novo e não se perde', () => {
+    const r = conferirParaGuardar({
+      pedidoAtual: atual,
+      proposta: comA3,
+      total: total(comA3),
+      catalogo,
+      job: { ...job, valor: 22_000, valorMantido: 2_000 },
+      estrutura: livre,
+    })
+    expect(r).toEqual({ ok: true, valorPara: 32_000 })
+    // Sem cobrança: sempre zero, com ou sem diferença.
+    expect(
+      conferirParaGuardar({
+        pedidoAtual: atual,
+        proposta: comA3,
+        total: total(comA3),
+        catalogo,
+        job: { ...job, valor: 0, semCobranca: true, valorMantido: 2_000 },
+        estrutura: livre,
+      }),
+    ).toEqual({ ok: true, valorPara: 0 })
+  })
 })
 
 describe('valorDoPedidoAtual (Descartar mudança)', () => {
@@ -347,6 +371,12 @@ describe('valorDoPedidoAtual (Descartar mudança)', () => {
     expect(valorDoPedidoAtual({ pedidoAtual: atual, total: total(atual), job })).toBe(40_000)
     expect(valorDoPedidoAtual({ pedidoAtual: atual, total: null, job: { ...job, semCobranca: true } })).toBe(0)
     expect(valorDoPedidoAtual({ pedidoAtual: atual, total: null, job })).toBeNull()
+  })
+
+  it('valor mantido: o descarte devolve a conta do pedido mais a diferença mantida', () => {
+    expect(valorDoPedidoAtual({ pedidoAtual: atual, total: total(atual), job: { ...job, valorMantido: 2_000 } })).toBe(
+      42_000,
+    )
   })
 
   it('serviço que já saiu do pedido não conta (a cópia do job ainda o lista)', () => {

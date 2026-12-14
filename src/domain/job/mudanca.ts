@@ -1065,6 +1065,8 @@ export interface DinheiroDoJobNaRetirada {
   recebidoEmVigor: boolean
   /** Baixa sem nota em vigor (T-168). */
   pagoSemNota?: boolean
+  /** O que o job vale a mais que a conta do pedido, por "Manter o valor" (`valorMantidoNoJob`). Ausente = zero. */
+  valorMantido?: Centavos
 }
 
 /**
@@ -1113,7 +1115,10 @@ export function retiradaDoPedido({
   const total = calcularTotal(novo)
   moedaDoBanco(total.moeda)
   const ficamNoJob = itensDoJob.filter((id) => !itensQueSaem.has(id))
-  const valorPara = valorNovoDoJob({ pedido: novo, total, itensDoJob: ficamNoJob, semCobranca: dinheiro.semCobranca })
+  const valorPara = comValorMantido(
+    valorNovoDoJob({ pedido: novo, total, itensDoJob: ficamNoJob, semCobranca: dinheiro.semCobranca }),
+    dinheiro.semCobranca ? 0 : (dinheiro.valorMantido ?? 0),
+  )
   const permitida = mudancaDeValorPermitida({
     valorDe: dinheiro.valorDoJob,
     valorPara,
@@ -1312,6 +1317,60 @@ export function manterValorPermitido({
   if (mudancaDeValorPermitida(dinheiro).ok) return { ok: false, mensagem: MSG_MANTER_SEM_IMPEDIMENTO }
   return { ok: true }
 }
+
+/**
+ * O que o job vale a mais (ou a menos) que a conta do pedido por causa de um "Manter o valor" (revisão B5 (2), detalhe
+ * 2): depois dele, o job fica com o valor de antes e o pedido soma menos. A mudança seguinte parte da conta do pedido e
+ * soma essa diferença (`comValorMantido`), senão a diferença mantida some sem ninguém notar.
+ *
+ * A diferença é a do último valor combinado com o cliente contra a conta do pedido que o produziu: com mudança
+ * aguardando, o valor que ela guardou (já com a diferença) contra a conta da proposta (ou do pedido, quando a mudança só
+ * tem retirada); sem mudança aguardando, o valor do job contra a conta do pedido gravado. Sem nenhum "Manter o valor" no
+ * job, é sempre zero (o valor sai da conta, como na aprovação). Trabalho sem cobrança: zero. Nulo = a conta que falta
+ * não pôde ser feita (a tela não guarda nada sem ela).
+ */
+export function valorMantidoNoJob({
+  temValorMantido,
+  semCobranca,
+  valorDoJob,
+  mudanca,
+  peloPedidoAtual,
+  pelaProposta,
+}: {
+  /** Alguma mudança do job foi fechada com "Manter o valor" (`job_mudancas.valor_mantido_motivo`). */
+  temValorMantido: boolean
+  semCobranca: boolean
+  /** O valor em vigor do job (a cópia congelada). */
+  valorDoJob: Centavos
+  /** A mudança que aguarda o cliente; nula sem ela. */
+  mudanca: { valorPara: Centavos; temProposta: boolean } | null
+  /** `valorNovoDoJob` do pedido gravado. */
+  peloPedidoAtual: Centavos | null
+  /** `valorNovoDoJob` da proposta guardada; nulo sem proposta. */
+  pelaProposta: Centavos | null
+}): Centavos | null {
+  if (!temValorMantido || semCobranca) return 0
+  const base = mudanca ? mudanca.valorPara : valorDoJob
+  const conta = mudanca?.temProposta ? pelaProposta : peloPedidoAtual
+  if (conta === null) return null
+  exigirValor(base, 'Valor do job')
+  exigirValor(conta, 'Valor do pedido')
+  return base - conta
+}
+
+/** A conta do pedido mais a diferença mantida (`valorMantidoNoJob`); nunca abaixo de zero. */
+export function comValorMantido(valor: Centavos, mantido: Centavos): Centavos {
+  exigirValor(valor, 'Valor')
+  if (!Number.isSafeInteger(mantido)) throw new RangeError(`Valor mantido inválido: ${mantido}`)
+  return Math.max(0, valor + mantido)
+}
+
+/**
+ * Revisão B3, item 5: a mudança que só tem o que foi tirado do job não se descarta (o que saiu já saiu; falta só o
+ * cliente aprovar o valor). A tela não oferece "Descartar mudança" nesse caso; se chegar a pedir, esta é a frase.
+ */
+export const MSG_DESCARTAR_SO_RETIRADA =
+  "Esta mudança só tem o que foi tirado do job: não há arquivo a mais para descartar. Marque 'Cliente aprovou' quando o cliente aprovar o novo valor."
 
 // ---------------------------------------------------------------------------
 // Situação da mudança (o que a janela do job e o orçamento mostram)
