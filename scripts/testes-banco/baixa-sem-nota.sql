@@ -97,6 +97,7 @@ declare
   v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
   v_a uuid;  v_b uuid;  v_inv uuid;  v_men uuid;
   v_pago uuid;  v_parte uuid;  v_acima uuid;  v_antsem uuid;
+  v_canc uuid;  v_rec2 uuid;
   v_pf uuid;  v_sem uuid;  v_zero uuid;  v_cancel uuid;  v_desf uuid;  v_nota uuid;  v_parc uuid;  v_naolib uuid;
   v_r jsonb;
   v_baixa uuid;  v_rec uuid;  v_baixa2 uuid;
@@ -220,11 +221,11 @@ begin
   perform public._t_como('coordenacao');
   perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''T168-9003'', current_date)', v_a),
     'Este job foi pago sem nota: estorne a baixa antes de emitir.');
-  -- O pagamento da baixa não se estorna sozinho.
-  perform public._t_erra(format('select public.estornar_recebimento(%L, ''motivo'')', v_rec), 'Este pagamento é da baixa sem nota: estorne a baixa.');
+  -- Com a baixa em vigor, nenhum pagamento do job se estorna (regra provisória de 14/12, migração 20261214240000).
+  perform public._t_erra(format('select public.estornar_recebimento(%L, ''motivo'')', v_rec), 'Desfaça a baixa sem nota antes de estornar o pagamento.');
   reset role;
   perform public._t_erra(format('update public.recebimentos set estornado_em = now(), estornado_por = %L, motivo_estorno = ''x'' where id = %L',
-    v_coord, v_rec), 'Este pagamento é da baixa sem nota: estorne a baixa.');
+    v_coord, v_rec), 'Desfaça a baixa sem nota antes de estornar o pagamento.');
   perform public._t_igual('o pagamento da baixa continua em vigor', public._t_receb(v_a), '1/1 1000.00');
 
   -- 4. Cliente que paga antes, ainda não liberado: já pago (só a marca), pago em parte, acima do valor, sem pagamento ------
@@ -249,6 +250,17 @@ begin
     where id = (v_r ->> 'baixa_id')::uuid), 'true');
   perform public._t_igual('já pago: aviso "faturar" lido', split_part(public._t_faturar(v_pago), '/', 1), '0');
   v_baixa2 := (v_r ->> 'baixa_id')::uuid;
+  -- Só a marca: os pagamentos de antes também não se estornam enquanto a baixa vale (provisório de 14/12).
+  v_rec2 := (select id from public.recebimentos where job_id = v_pago and estornado_em is null);
+  perform public._t_como('financeiro');
+  perform public._t_erra(format('select public.estornar_recebimento(%L, ''motivo'')', v_rec2),
+    'Desfaça a baixa sem nota antes de estornar o pagamento.');
+  reset role;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.estornar_recebimento(%L, ''motivo'')', v_rec2),
+    'Desfaça a baixa sem nota antes de estornar o pagamento.');
+  reset role;
+  perform public._t_igual('só a marca: o pagamento de antes continua em vigor', public._t_receb(v_pago), '1/1 500.00');
   perform public._t_como('financeiro');
   v_r := public.dar_baixa_sem_nota(v_parte, v_hoje, 'boleto', null);
   reset role;
@@ -358,6 +370,30 @@ begin
   perform public._t_igual('só a marca: nenhum pagamento estornado', v_r ->> 'recebimento_estornado', 'false');
   perform public._t_igual('só a marca: pagamentos iguais', public._t_receb(v_pago), '1/1 500.00');
   perform public._t_igual('só a marca: baixa estornada', public._t_baixas(v_pago), '0/1');
+  -- Desfeita a baixa, o pagamento de antes volta a se estornar.
+  perform public._t_como('financeiro');
+  perform public.estornar_recebimento(v_rec2, 'valor errado');
+  reset role;
+  perform public._t_igual('sem baixa em vigor, o pagamento se estorna', public._t_receb(v_pago), '0/1 0');
+
+  -- Estorno da baixa em job cancelado depois dela (é por onde a devolução começa): vale, e estorna o pagamento junto.
+  v_canc := public._t_job(v_n + 41, v_cli, v_com);
+  perform public._t_como('financeiro');
+  v_r := public.dar_baixa_sem_nota(v_canc, v_hoje, 'transferencia_pix', null);
+  reset role;
+  update public.jobs set cancelado_em = now() where id = v_canc;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.estornar_recebimento(%L, ''devolução'')', (v_r ->> 'recebimento_id')::uuid),
+    'Desfaça a baixa sem nota antes de estornar o pagamento.');
+  v_r := public.estornar_baixa_sem_nota((v_r ->> 'baixa_id')::uuid, 'Job cancelado: devolver ao cliente');
+  reset role;
+  perform public._t_igual('cancelado: o pagamento da baixa foi estornado', v_r ->> 'recebimento_estornado', 'true');
+  perform public._t_igual('cancelado: baixa estornada', public._t_baixas(v_canc), '0/1');
+  perform public._t_igual('cancelado: nenhum pagamento em vigor', public._t_receb(v_canc), '0/1 0');
+  perform public._t_igual('cancelado: o job continua cancelado', (select (cancelado_em is not null)::text from public.jobs where id = v_canc), 'true');
+  perform public._t_como('financeiro');
+  perform public._t_erra(public._t_dar(v_canc), 'Este job não está mais ativo.');
+  reset role;
 
   -- 8. Auditoria ---------------------------------------------------------------------------------------------------------------
   perform public._t_igual('baixa auditada', (select (count(*) > 0)::text from public.auditoria
