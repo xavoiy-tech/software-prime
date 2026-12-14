@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { catalogoDeTeste } from '@/testes/orcamento'
 import { itemComLinhas } from '@/testes/subtotal'
@@ -26,10 +28,12 @@ import {
   type EstruturaDoJob,
   type EtapaParaMudanca,
   encaixarArquivosNovos,
+  estruturaDoBanco,
   estruturaDoJob,
   etapasDaMudanca,
   fatosFinanceirosDoJob,
   itensQueUsamOsArquivos,
+  MSG_ESTRUTURA_INVALIDA,
   MSG_FALTA_COTACAO,
   MSG_LIBERAR_COM_MUDANCA,
   MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO,
@@ -832,6 +836,19 @@ describe('classificarRetirada e podeRetirar', () => {
     expect(classificar([{ alvo: 'item', id: 'sumiu' }], []).motivo).toBe(MSG_RETIRADA.servicoJaSaiu)
   })
 
+  it('arquivo com entrega parcial numa etapa viva: bloqueado, com a frase do banco (revisão B1)', () => {
+    const tres = simples('s1', { arquivos: [arq('a1'), arq('a2'), arq('a3')] })
+    const o = pedido([tres, s2])
+    // A TRD viva: parte 1 cobre todos, parte 2 é a parcial do a2 (que também a torna "começada").
+    const trd = etapa('s1', 's1-es', {}, [parte(), parte({ comRegistro: true, parcialArquivoId: 'a2' })])
+    const tirar = (id: string, etapas = [trd]) => classificar([{ alvo: 'arquivo', id }], etapas, {}, o)
+    expect(tirar('a2')).toMatchObject({ classe: 'bloqueada', motivo: MSG_RETIRADA.parcial })
+    expect(tirar('a1').classe).toBe('comecada')
+    // A mesma parcial numa etapa removida não segura o arquivo.
+    expect(tirar('a2', [{ ...trd, removida: true }]).classe).toBe('livre')
+    expect(estrutura(o, [trd]).itens[0].arquivos.map((a) => a.temParcialViva)).toEqual([false, true, false])
+  })
+
   it('serviço de outra opção (fora do job) não sai por aqui', () => {
     const e = estruturaDoJob({
       pedido: orc,
@@ -1331,5 +1348,118 @@ describe('avisos', () => {
     ]) {
       expect(t).not.toMatch(/R\$|\d/)
     }
+  })
+})
+
+describe('estruturaDoBanco (o que estrutura_do_job_para_mudanca devolve, parte B3)', () => {
+  const fatos = {
+    comecado: false,
+    concluido: false,
+    tem_custo_pago: false,
+    tem_custo_registrado: false,
+    tem_tj_ativo: false,
+  }
+  const doBanco = {
+    maior_cadeia: 2,
+    nota_em_vigor: false,
+    recebido_em_vigor: true,
+    itens: [
+      {
+        id: 's1',
+        tem_etapa_viva: true,
+        cadeia: 1,
+        dividido_por_arquivo: true,
+        ...fatos,
+        comecado: true,
+        destinos: [{ id: 's1-es', tem_etapa_viva: true, ...fatos, comecado: true }],
+        arquivos: [
+          { id: 'a1', ...fatos, comecado: true, unico_da_parte: true, tem_parcial_viva: false },
+          { id: 'a2', ...fatos, unico_da_parte: false, tem_parcial_viva: true },
+        ],
+      },
+      {
+        id: 's2',
+        tem_etapa_viva: false,
+        cadeia: null,
+        dividido_por_arquivo: false,
+        ...fatos,
+        destinos: [],
+        arquivos: [],
+      },
+    ],
+  }
+
+  it('lê cada fato para a forma do domínio', () => {
+    const e = estruturaDoBanco(doBanco)
+    expect(e).toMatchObject({ maiorCadeia: 2, notaEmVigor: false, recebidoEmVigor: true })
+    expect(e.itens[0]).toMatchObject({
+      id: 's1',
+      temEtapaViva: true,
+      cadeia: 1,
+      divididoPorArquivo: true,
+      comecado: true,
+    })
+    expect(e.itens[0].destinos).toEqual([
+      {
+        id: 's1-es',
+        temEtapaViva: true,
+        comecado: true,
+        concluido: false,
+        temCustoPago: false,
+        temCustoRegistrado: false,
+        temTjAtivo: false,
+      },
+    ])
+    expect(e.itens[0].arquivos.map((a) => [a.id, a.comecado, a.unicoDaParte, a.temParcialViva])).toEqual([
+      ['a1', true, true, false],
+      ['a2', false, false, true],
+    ])
+    expect(e.itens[1].cadeia).toBeNull()
+  })
+
+  it('a estrutura lida classifica como a montada pelo domínio (arquivo com parcial em uso: bloqueado)', () => {
+    const o = pedido([simples('s1', { arquivos: [arq('a1'), arq('a2')] }), simples('s2')])
+    const c = classificarRetirada({
+      alvos: [{ alvo: 'arquivo', id: 'a2' }],
+      pedido: o,
+      estrutura: estruturaDoBanco(doBanco),
+    })
+    expect(c).toMatchObject({ classe: 'bloqueada', motivo: MSG_RETIRADA.parcial })
+  })
+
+  it('formato diferente é erro: um fato que falta nunca vira "falso"', () => {
+    expect(() => estruturaDoBanco(null)).toThrow(MSG_ESTRUTURA_INVALIDA)
+    expect(() => estruturaDoBanco({ ...doBanco, nota_em_vigor: 't' })).toThrow(MSG_ESTRUTURA_INVALIDA)
+    const semParcial = {
+      ...doBanco,
+      itens: [{ ...doBanco.itens[0], arquivos: [{ id: 'a1', ...fatos, unico_da_parte: false }] }],
+    }
+    expect(() => estruturaDoBanco(semParcial)).toThrow(MSG_ESTRUTURA_INVALIDA)
+    expect(() => estruturaDoBanco({ ...doBanco, maior_cadeia: -1 })).toThrow(MSG_ESTRUTURA_INVALIDA)
+  })
+})
+
+describe('as frases do banco (partes B1 e B3) são as do domínio', () => {
+  const migracao = (nome: string) => readFileSync(resolve(__dirname, `../../../supabase/migrations/${nome}`), 'utf-8')
+  const literal = (t: string) => `'${t.replaceAll("'", "''")}'`
+
+  it('guardar, descartar e a estrutura do job (20261214140000)', () => {
+    const sql = migracao('20261214140000_mudanca_do_job_guardar.sql')
+    for (const t of [
+      MSG_PERFIL_DA_MUDANCA,
+      MSG_PROPOSTA_TIRA,
+      MSG_PROPOSTA_SEM_MUDANCA,
+      MSG_FALTA_COTACAO,
+      MSG_OPCOES_SERVICO_A_MAIS,
+      MSG_JOB_DESFEITO_NO_CANCELAMENTO,
+      MSG_JOB_JA_CANCELADO,
+      MSG_JOB_JA_LIBERADO,
+    ]) {
+      expect(sql).toContain(literal(t))
+    }
+  })
+
+  it('a parcial em uso (gatilho da B1, 20261214110000)', () => {
+    expect(migracao('20261214110000_mudanca_do_job_estrutura.sql')).toContain(literal(MSG_RETIRADA.parcial))
   })
 })
