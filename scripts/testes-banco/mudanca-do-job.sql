@@ -9,9 +9,10 @@
 -- relaxados (etapa removida perde item e destino só quando a linha do pedido saiu; etapa viva nunca; arquivo único de
 -- parte dividida e parcial em uso não saem); e a cópia congelada com versão vigente (M15). B2 (seção 8): a gravação
 -- interna do pedido por modo (orcamento_gravar) e salvar_orcamento depois de aprovado. B3 (seção 9): a estrutura do
--- job para a mudança (fatos sem nomes nem valores), guardar a mudança (sem tocar o pedido nem o job) e descartá-la. As
--- funções que gravam (B4 e B5) acrescentam os seus casos neste arquivo. Se algo estiver errado, o script para com "FALHOU: ..."; se tudo
--- passar, devolve "tudo certo".
+-- job para a mudança (fatos sem nomes nem valores), guardar a mudança (sem tocar o pedido nem o job) e descartá-la. B4
+-- (seção 10): tirar do job (retirar_do_job) com cada fato que bloqueia ou deixa tirar, por perfil; o descarte que aprova
+-- com o valor igual; e as recusas novas de guardar. A B5 acrescenta os seus casos neste arquivo. Se algo estiver errado,
+-- o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo".
 
 begin;
 
@@ -943,6 +944,721 @@ begin
 
   set constraints all immediate;
 end $teste$;
+
+-- 10. Parte B4: retirar_do_job ("Tirar do job"), descartar com retirada e guardar com as recusas novas ---------------------
+-- Orçamento com serviços à vontade (idioma de origem EN) e o job da opção 1 (todos os serviços dela aprovados), com a
+-- cópia mínima que o financeiro lê; o envio completo do pedido (as linhas como estão gravadas) e o envio sem algumas.
+create function public._t_orc(p_cli uuid, p_consultor uuid, p_numero integer default null) returns uuid
+language plpgsql as $$
+declare v_orc uuid := gen_random_uuid();
+begin
+  insert into public.orcamentos (id, numero, numero_legado, cliente_id, moeda, consultor_id)
+    values (v_orc, p_numero, case when p_numero is null then 'T162B4-' || v_orc end, p_cli, 'BRL', p_consultor);
+  insert into public.orcamento_opcoes (orcamento_id, moeda, numero) values (v_orc, 'BRL', 1);
+  return v_orc;
+end $$;
+create function public._t_serv(p_orc uuid, p_ordem integer, p_servico text, p_destinos text[], p_arquivos integer)
+returns uuid language plpgsql as $$
+declare v_it uuid := gen_random_uuid();
+begin
+  insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico, idioma_origem)
+    select v_it, o.id, 'BRL', p_ordem, p_servico::public.servico, 'en'
+    from public.orcamento_opcoes o where o.orcamento_id = p_orc and o.numero = 1;
+  insert into public.orcamento_item_destinos (item_id, moeda, ordem, idioma_destino, preco_unitario)
+    select v_it, 'BRL', t.n - 1, t.d, 0.1 from unnest(p_destinos) with ordinality as t(d, n);
+  insert into public.orcamento_item_arquivos (item_id, ordem, nome)
+    select v_it, n, 'doc-' || n || '.pdf' from generate_series(0, p_arquivos - 1) as n;
+  return v_it;
+end $$;
+create function public._t_job_de(p_numero integer, p_orc uuid, p_valor numeric default 300) returns uuid
+language plpgsql as $$
+declare v_job uuid := gen_random_uuid(); v_op uuid;
+begin
+  select id into v_op from public.orcamento_opcoes where orcamento_id = p_orc and numero = 1;
+  insert into public.jobs (id, orcamento_id, opcao_id, numero, orcamento_aprovado) values (
+    v_job, p_orc, v_op, p_numero,
+    jsonb_build_object('moeda', 'BRL', 'valor', round(p_valor, 2)::text, 'opcao_id', v_op, 'opcao_numero', 1,
+      'itens_aprovados', (select jsonb_agg(i.id order by i.ordem) from public.orcamento_itens i where i.opcao_id = v_op),
+      'aprovado_em', now() - interval '2 days', 'valor_minimo_antes', null,
+      'orcamento', jsonb_build_object('condicao_pagamento', 'd30', 'documento_fiscal', 'nf'),
+      'cliente', jsonb_build_object('tipo', 'pj')));
+  return v_job;
+end $$;
+create function public._t_dest(p_item uuid, p_ordem integer) returns uuid language sql as $$
+  select id from public.orcamento_item_destinos where item_id = p_item and ordem = p_ordem
+$$;
+create function public._t_arq(p_item uuid, p_ordem integer) returns uuid language sql as $$
+  select id from public.orcamento_item_arquivos where item_id = p_item and ordem = p_ordem
+$$;
+-- Etapa (cadeia 1) com uma parte, do serviço e idioma pedidos; devolve o id da etapa.
+create function public._t_et(p_job uuid, p_item uuid, p_destino uuid, p_ordem integer, p_cod text,
+  p_exec uuid default null) returns uuid language plpgsql as $$
+declare v_e uuid := gen_random_uuid();
+begin
+  insert into public.job_etapas (id, job_id, item_id, destino_id, cadeia, ordem, etapa_cod)
+    values (v_e, p_job, p_item, p_destino, 1, p_ordem, p_cod);
+  insert into public.job_etapa_partes (etapa_id, numero, executor_id) values (v_e, 1, p_exec);
+  return v_e;
+end $$;
+create function public._t_parte(p_etapa uuid) returns uuid language sql as $$
+  select id from public.job_etapa_partes where etapa_id = p_etapa order by numero limit 1
+$$;
+create function public._t_pedido(p_orc uuid) returns jsonb language sql as $$
+  select (to_jsonb(o) - array['criado_em', 'atualizado_em']) || jsonb_build_object('opcoes', (
+    select jsonb_agg((to_jsonb(op) - array['orcamento_id', 'criado_em', 'atualizado_em']) || jsonb_build_object('itens', (
+      select coalesce(jsonb_agg((to_jsonb(i) - array['opcao_id', 'criado_em', 'atualizado_em']) || jsonb_build_object(
+        'destinos', (select coalesce(jsonb_agg(to_jsonb(d) - array['item_id', 'criado_em', 'atualizado_em']
+                                               order by d.ordem), '[]')
+                     from public.orcamento_item_destinos d where d.item_id = i.id),
+        'arquivos', (select coalesce(jsonb_agg(to_jsonb(a) - array['item_id', 'criado_em', 'atualizado_em']
+                                               order by a.ordem), '[]')
+                     from public.orcamento_item_arquivos a where a.item_id = i.id)) order by i.ordem), '[]')
+      from public.orcamento_itens i where i.opcao_id = op.id)) order by op.numero)
+    from public.orcamento_opcoes op where op.orcamento_id = o.id))
+  from public.orcamentos o where o.id = p_orc
+$$;
+-- O pedido sem os serviços, idiomas e arquivos de p_ids.
+create function public._t_pedido_sem(p_orc uuid, p_ids uuid[]) returns jsonb language sql as $$
+  select jsonb_set(e.v, '{opcoes}', (
+    select coalesce(jsonb_agg(op.v || jsonb_build_object('itens', (
+      select coalesce(jsonb_agg(it.v || jsonb_build_object(
+        'destinos', (select coalesce(jsonb_agg(d.v order by d.n), '[]')
+                     from jsonb_array_elements(it.v -> 'destinos') with ordinality as d(v, n)
+                     where not ((d.v ->> 'id')::uuid = any (p_ids))),
+        'arquivos', (select coalesce(jsonb_agg(a.v order by a.n), '[]')
+                     from jsonb_array_elements(it.v -> 'arquivos') with ordinality as a(v, n)
+                     where not ((a.v ->> 'id')::uuid = any (p_ids)))) order by it.n), '[]')
+      from jsonb_array_elements(op.v -> 'itens') with ordinality as it(v, n)
+      where not ((it.v ->> 'id')::uuid = any (p_ids)))) order by op.n), '[]')
+    from jsonb_array_elements(e.v -> 'opcoes') with ordinality as op(v, n)))
+  from (select public._t_pedido(p_orc) as v) e
+$$;
+create function public._t_ver(p_orc uuid) returns timestamptz language sql as $$
+  select atualizado_em from public.orcamentos where id = p_orc
+$$;
+create function public._t_alvo(p_alvo text, p_id uuid) returns jsonb language sql immutable as $$
+  select jsonb_build_array(jsonb_build_object('alvo', p_alvo, 'id', p_id))
+$$;
+create function public._t_tira(p_job uuid, p_alvos jsonb, p_pedido jsonb, p_valor numeric, p_motivo text,
+  p_versao timestamptz) returns text language sql immutable as $$
+  select format('select public.retirar_do_job(%L, %L::jsonb, %L::jsonb, %s, %L, %L::timestamptz)',
+    p_job, p_alvos, p_pedido, p_valor, p_motivo, p_versao)
+$$;
+-- Job padrão da B4: S1 (simples EN>ES, FR; 2 arquivos) e S2 (simples EN>PT; 1 arquivo), com TRD do ES (ordem 1), TRD
+-- do FR (2) e TRD de S2 (3). Valor R$ 300,00.
+create function public._t_job_b4(p_numero integer, p_cli uuid, p_consultor uuid) returns uuid language plpgsql as $$
+declare v_orc uuid; v_s1 uuid; v_s2 uuid; v_job uuid;
+begin
+  v_orc := public._t_orc(p_cli, p_consultor);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es', 'fr'], 2);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 1);
+  v_job := public._t_job_de(p_numero, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 1), 2, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 3, 'TRD');
+  return v_job;
+end $$;
+create function public._t_s1(p_job uuid) returns uuid language sql as $$
+  select i.id from public.jobs j join public.orcamento_opcoes o on o.orcamento_id = j.orcamento_id
+  join public.orcamento_itens i on i.opcao_id = o.id where j.id = p_job and i.ordem = 0
+$$;
+create function public._t_orc_do(p_job uuid) returns uuid language sql as $$
+  select orcamento_id from public.jobs where id = p_job
+$$;
+create function public._t_trd(p_job uuid, p_ordem integer) returns uuid language sql as $$
+  select id from public.job_etapas where job_id = p_job and ordem = p_ordem
+$$;
+grant execute on function public._t_alvo(text, uuid), public._t_tira(uuid, jsonb, jsonb, numeric, text, timestamptz)
+  to public;
+
+do $b4$
+declare
+  v_coord uuid;  v_com uuid;  v_exec uuid;  v_fin uuid;  v_ext uuid;
+  v_cli uuid := gen_random_uuid();  v_cli2 uuid := gen_random_uuid();
+  v_n integer := 998400;
+  v_orc uuid;  v_job uuid;  v_s1 uuid;  v_s2 uuid;  v_s3 uuid;  v_s1b uuid;
+  v_d0 uuid;  v_d1 uuid;  v_a0 uuid;  v_a1 uuid;  v_a2 uuid;
+  v_e1 uuid;  v_e2 uuid;  v_e3 uuid;  v_e4 uuid;  v_e5 uuid;
+  v_p uuid;  v_p2 uuid;  v_ped jsonb;  v_ped2 jsonb;  v_ped3 jsonb;  v_ver timestamptz;  v_res jsonb;  v_m uuid;
+  v_txt text;  v_copia jsonb;  v_pag uuid;  v_nota uuid;  v_tj uuid;  v_pc uuid;  v_rec uuid;  v_orig uuid;
+  v_orc2 uuid;  v_op2 uuid;  v_novo uuid;  v_mver timestamptz;  v_grupo uuid := gen_random_uuid();
+begin
+  -- A seção anterior termina conferindo as restrições na hora: aqui a etapa e a parte entram em comandos separados.
+  set constraints all deferred;
+  select id into v_coord from public.pessoas where id_legado = 'rls:coordenacao';
+  select id into v_com from public.pessoas where id_legado = 'rls:comercial';
+  select id into v_exec from public.pessoas where id_legado = 'rls:executor';
+  select id into v_fin from public.pessoas where id_legado = 'rls:financeiro';
+  insert into public.pessoas (nome, tipo, funcao) values ('T162 B4 Fornecedor', 'EXT', 'Tradutor externo')
+    returning id into v_ext;
+  insert into public.clientes (id, nome, tipo) values (v_cli, 'T162 B4 Cliente', 'pj'), (v_cli2, 'T162 B4 Outro', 'pj');
+
+  -- 10.0 Quem executa: authenticated chama retirar_do_job; anon não; as internas, ninguém de fora.
+  perform public._t_igual('B4: authenticated executa; anon não; internas de ninguém',
+    concat_ws(' ',
+      public._t_s(has_function_privilege('authenticated',
+        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz)', 'execute')),
+      public._t_s(has_function_privilege('anon',
+        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz)', 'execute')),
+      public._t_s(has_function_privilege('authenticated', 'public.job_aplicar_mudanca(uuid, uuid[], integer)', 'execute')),
+      public._t_s(has_function_privilege('service_role', 'public.job_aplicar_mudanca(uuid, uuid[], integer)', 'execute')),
+      public._t_s(has_function_privilege('authenticated', 'public.retirada_itens_junto(uuid, uuid[], uuid[])', 'execute')),
+      public._t_s(has_function_privilege('authenticated',
+        'public.retirada_descricao(public.alvo_retirada, uuid)', 'execute'))),
+    'sim nao nao nao nao nao');
+
+  -- 10.1 Job L: S1 (EN>ES, FR; 3 arquivos) e S2 (EN>PT; 1 arquivo). TRD e REV do ES, TRD do FR; TRD de S2 com o
+  -- executor interno e REV de S2 com o fornecedor externo. Valor R$ 300,00.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es', 'fr'], 3);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 1);
+  v_job := public._t_job_de(v_n + 1, v_orc, 300);
+  v_d0 := public._t_dest(v_s1, 0);  v_d1 := public._t_dest(v_s1, 1);
+  v_a0 := public._t_arq(v_s1, 0);  v_a1 := public._t_arq(v_s1, 1);  v_a2 := public._t_arq(v_s1, 2);
+  v_e1 := public._t_et(v_job, v_s1, v_d0, 1, 'TRD');
+  v_e2 := public._t_et(v_job, v_s1, v_d0, 2, 'REV');
+  v_e3 := public._t_et(v_job, v_s1, v_d1, 3, 'TRD');
+  v_e4 := public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 4, 'TRD', v_exec);
+  v_e5 := public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 5, 'REV', v_ext);
+
+  -- Financeiro, executor e login desativado: 42501 antes de qualquer leitura.
+  v_ped := public._t_pedido_sem(v_orc, array[v_a2]);
+  v_ver := public._t_ver(v_orc);
+  foreach v_txt in array array['financeiro', 'executor', 'inativo'] loop
+    if v_txt = 'financeiro' and v_fin is null then
+      continue;
+    end if;
+    perform public._t_como(v_txt);
+    perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a2), v_ped, 280, null, v_ver), '[42501]');
+    reset role;
+  end loop;
+
+  -- Recusas que não gravam nada.
+  v_ped2 := public._t_pedido_sem(v_orc, array[v_a1, v_a2]);
+  v_ped3 := public._t_pedido(v_orc);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(gen_random_uuid(), public._t_alvo('arquivo', v_a2), v_ped, 280, null, v_ver),
+    'Job não encontrado.');
+  perform public._t_erra(public._t_tira(v_job, '[]', v_ped, 280, null, v_ver), 'Escolha o que tirar do job.');
+  perform public._t_erra(public._t_tira(v_job, '[{"alvo": "outro", "id": "x"}]', v_ped, 280, null, v_ver),
+    'Dados inválidos (o que sai).');
+  perform public._t_erra(public._t_tira(v_job, '[{"id": "00000000-0000-0000-0000-000000000000"}]', v_ped, 280, null, v_ver),
+    'Dados inválidos (o que sai).');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', gen_random_uuid()), v_ped, 280, null, v_ver),
+    'Este arquivo já saiu do pedido.');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('destino', gen_random_uuid()), v_ped, 280, null, v_ver),
+    'Este idioma já saiu do pedido.');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a2), v_ped, 280, null,
+    now() - interval '1 day'), 'O pedido mudou depois que você abriu');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a2), v_ped, 280.001, null, v_ver), 'valor novo');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a2), v_ped, -1, null, v_ver), 'valor novo');
+  -- O pedido enviado tira exatamente o que sai (nem a mais, nem a menos) e nada mais muda junto.
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a2), v_ped2, 280, null, v_ver),
+    'não confere com o que sai do job');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a2), v_ped3, 280, null, v_ver),
+    'não confere com o que sai do job');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a2),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,destinos,0,preco_unitario}', '0.99'), 280, null, v_ver), 'A retirada só tira');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a2),
+    jsonb_set(v_ped, '{id}', to_jsonb(gen_random_uuid())), 280, null, v_ver), 'o pedido não é deste job');
+  reset role;
+  perform public._t_igual('recusas não gravam',
+    concat_ws('|', (select count(*) from public.orcamento_item_arquivos where item_id = v_s1),
+      (select count(*) from public.job_mudancas where job_id = v_job),
+      (select count(*) from public.job_etapas where job_id = v_job and removida_em is not null),
+      public._t_s(public._t_ver(v_orc) = v_ver)),
+    '3|0|0|sim');
+
+  -- Arquivo livre, pelo comercial: sai na hora, nenhuma etapa sai; o valor espera o cliente (M8).
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', v_a2), v_ped, 280, null, v_ver);
+  -- Clique repetido: o arquivo já saiu (antes do aviso de versão).
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a2), v_ped, 280, null, v_ver),
+    'Este arquivo já saiu do pedido.');
+  reset role;
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  perform public._t_igual('tirar arquivo livre: aguardando, sem etapa removida, valor do job igual',
+    concat_ws('|', v_res ->> 'situacao', v_res ->> 'valor_para', jsonb_array_length(v_res -> 'etapas_removidas'),
+      (select concat_ws('|', situacao, valor_de, valor_para, public._t_s(proposta is null)) from public.job_mudancas
+       where id = v_m),
+      (select count(*) from public.orcamento_item_arquivos where item_id = v_s1),
+      (select orcamento_aprovado ->> 'valor' from public.jobs where id = v_job),
+      (select count(*) from public.job_etapas where job_id = v_job and removida_em is not null)),
+    'aguardando|280.00|0|aguardando|300.00|280.00|sim|2|300.00|0');
+  perform public._t_igual('histórico do arquivo tirado',
+    (select concat_ws('|', alvo, classe, coalesce(motivo, '-'), descricao, cardinality(etapas_removidas),
+       public._t_s(feita_por = v_com))
+     from public.job_retiradas where mudanca_id = v_m and alvo_id = v_a2),
+    'arquivo|livre|-|Doc. 03 · doc-2.pdf · Serviço 1 · Tradução simples EN>ES, FR|0|sim');
+  perform public._t_igual('a auditoria guardou o arquivo apagado',
+    (select count(*)::text from public.auditoria
+     where tabela = 'orcamento_item_arquivos' and acao = 'delete' and registro_id = v_a2::text), '1');
+
+  -- Idioma livre, pelo comercial: as etapas do FR saem da fila (ficam, sem o idioma); a mesma mudança, valor novo.
+  v_ped := public._t_pedido_sem(v_orc, array[v_d1]);
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('destino', v_d1), v_ped, 260, null, v_ver);
+  reset role;
+  perform public._t_igual('tirar idioma: a etapa do FR removida, sem o idioma; a mesma mudança',
+    concat_ws('|', public._t_s((v_res ->> 'mudanca_id')::uuid = v_m), v_res ->> 'valor_para',
+      public._t_s((v_res -> 'etapas_removidas') = jsonb_build_array(v_e3)),
+      (select concat_ws(' ', public._t_s(removida_em is not null), public._t_s(destino_id is null),
+         public._t_s(item_id = v_s1)) from public.job_etapas where id = v_e3),
+      (select count(*) from public.job_etapas where job_id = v_job and removida_em is null)),
+    'sim|260.00|sim|sim sim sim|4');
+  perform public._t_igual('histórico do idioma tirado',
+    (select concat_ws('|', descricao, public._t_s(etapas_removidas = array[v_e3]))
+     from public.job_retiradas where alvo_id = v_d1),
+    'Idioma FR · Serviço 1 · Tradução simples EN>ES, FR|sim');
+
+  -- Antes de tirar S2: a parte do fornecedor externo entra no custo e o executor interno tem o job na fila.
+  perform public._t_como('coordenacao');
+  perform public._t_igual('antes: uma parte externa viva', (select count(*)::text from public.partes_externas_dos_jobs(array[v_job])), '1');
+  reset role;
+  perform public._t_como('executor');
+  perform public._t_igual('antes: o job na fila do executor',
+    public._t_s(position(v_job::text in public.fila_do_executor()::text) > 0), 'sim');
+  reset role;
+
+  -- Serviço inteiro, pela coordenação, com o valor igual ao do job: a mudança aguardando fica aprovada e a cópia nova
+  -- vale (M8, M15), com as chaves da aprovação original.
+  select orcamento_aprovado into v_copia from public.jobs where id = v_job;
+  v_ped := public._t_pedido_sem(v_orc, array[v_s2]);
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('coordenacao');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('item', v_s2), v_ped, 300, null, v_ver);
+  reset role;
+  perform public._t_igual('serviço com o valor igual: aprovada; a cópia nova vale',
+    concat_ws('|', v_res ->> 'situacao', jsonb_array_length(v_res -> 'etapas_removidas'),
+      (select concat_ws('|', situacao, valor_para, public._t_s(copia_anterior = v_copia), public._t_s(aprovada_por = v_coord))
+       from public.job_mudancas where id = v_m),
+      (select concat_ws('|', orcamento_aprovado ->> 'valor', public._t_s(orcamento_aprovado ->> 'mudanca_id' = v_m::text),
+         jsonb_array_length(orcamento_aprovado -> 'itens_aprovados'),
+         public._t_s(orcamento_aprovado -> 'aprovado_em' = v_copia -> 'aprovado_em'),
+         public._t_s(orcamento_aprovado -> 'valor_minimo_antes' = v_copia -> 'valor_minimo_antes'),
+         public._t_s(orcamento_aprovado -> 'opcao_id' = v_copia -> 'opcao_id'))
+       from public.jobs where id = v_job)),
+    'aprovada|2|aprovada|300.00|sim|sim|300.00|sim|1|sim|sim|sim');
+  perform public._t_igual('serviço tirado: as etapas ficam, sem o item nem o idioma; as partes continuam',
+    (select string_agg(concat_ws(' ', public._t_s(e.removida_em is not null), public._t_s(e.item_id is null),
+       public._t_s(e.destino_id is null), (select count(*) from public.job_etapa_partes p where p.etapa_id = e.id)), ','
+       order by e.ordem) from public.job_etapas e where e.id in (v_e4, v_e5)),
+    'sim sim sim 1,sim sim sim 1');
+  perform public._t_igual('avisos: o executor da parte aberta e o comercial; não quem tirou; sem valor',
+    concat_ws('|',
+      (select count(*) from public.avisos where job_id = v_job and tipo = 'servico_retirado' and pessoa_id = v_exec),
+      (select count(*) from public.avisos where job_id = v_job and tipo = 'servico_retirado' and pessoa_id = v_coord),
+      (select count(*) from public.avisos where job_id = v_job and tipo = 'servico_retirado' and pessoa_id = v_com),
+      (select count(*) from public.avisos where job_id = v_job and tipo = 'servico_retirado' and valor is not null),
+      (select string_agg(distinct texto, ',') from public.avisos where job_id = v_job and tipo = 'servico_retirado')),
+    '1|2|1|0|Serviço retirado do job.');
+  perform public._t_como('executor');
+  perform public._t_igual('depois: o job sai da fila do executor',
+    public._t_s(position(v_job::text in public.fila_do_executor()::text) > 0), 'nao');
+  perform public._t_erra(format('select public.job_do_executor(%L)', v_job), '[42501]');
+  reset role;
+  perform public._t_como('coordenacao');
+  perform public._t_igual('depois: a parte externa removida sai do custo',
+    (select count(*)::text from public.partes_externas_dos_jobs(array[v_job])), '0');
+  reset role;
+
+  -- Último serviço: tirar S1, o último idioma dele ou todos os arquivos dele de uma vez: "cancele o job".
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_s1]);
+  v_ped2 := public._t_pedido_sem(v_orc, array[v_a0, v_a1]);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('item', v_s1), v_ped, 0, null, v_ver),
+    'Para tirar tudo, cancele o job.');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('destino', v_d0), v_ped, 0, null, v_ver),
+    'Para tirar tudo, cancele o job.');
+  perform public._t_erra(public._t_tira(v_job, jsonb_build_array(jsonb_build_object('alvo', 'arquivo', 'id', v_a0),
+    jsonb_build_object('alvo', 'arquivo', 'id', v_a1)), v_ped2, 0, null, v_ver), 'Para tirar tudo, cancele o job.');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('item', v_s2), v_ped, 0, null, v_ver),
+    'Este serviço já saiu do pedido.');
+  reset role;
+
+  -- 10.2 Fatos que bloqueiam (M12): concluído, custo pago (o estornado não conta), custo registrado, TJ (o removido não
+  -- conta), único da parte e parcial em uso. Cada caso num job padrão (S1 com 2 arquivos; S2).
+  -- Concluído.
+  v_job := public._t_job_b4(v_n + 2, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  update public.job_etapa_partes set iniciada_em = now(), concluida_em = now()
+  where id = public._t_parte(public._t_trd(v_job, 1));
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('item', v_s1), public._t_pedido_sem(v_orc, array[v_s1]),
+    100, 'motivo', v_ver), 'Este trabalho já foi concluído: por enquanto, não sai pelo sistema.');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]), 250, 'motivo', v_ver), 'já foi concluído');
+  reset role;
+
+  -- Custo pago; depois de estornado o pagamento, sai (o custo e o pagamento ficam como estão).
+  v_job := public._t_job_b4(v_n + 3, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  v_p := public._t_parte(public._t_trd(v_job, 1));
+  update public.job_etapa_partes set executor_id = v_ext where id = v_p;
+  insert into public.pagamentos_fornecedores (fornecedor_id, valor, moeda, data) values (v_ext, 60, 'BRL', current_date)
+    returning id into v_pag;
+  insert into public.custos (job_id, parte_id, fornecedor_id, valor_calculado, valor_final, moeda, pagamento_id)
+    values (v_job, v_p, v_ext, 60, 60, 'BRL', v_pag);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)), v_ped, 250, 'motivo', v_ver),
+    'Este trabalho já foi pago ao fornecedor: não sai pelo sistema.');
+  reset role;
+  update public.pagamentos_fornecedores set estornado_em = now(), estornado_por = v_coord, motivo_estorno = 'teste'
+  where id = v_pag;
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)), v_ped, 250, null, v_ver);
+  reset role;
+  perform public._t_igual('pagamento estornado não segura; custo e pagamento intactos',
+    concat_ws('|', v_res ->> 'situacao',
+      (select concat_ws(' ', valor_final, public._t_s(pagamento_id = v_pag)) from public.custos where parte_id = v_p),
+      (select concat_ws(' ', valor, public._t_s(estornado_em is not null)) from public.pagamentos_fornecedores
+       where id = v_pag)),
+    'aguardando|60.00 sim|60.00 sim');
+
+  -- Custo registrado do idioma (o custo do destino segura a linha: on delete restrict).
+  v_job := public._t_job_b4(v_n + 4, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  update public.orcamento_item_destinos set fornecedor_id = v_ext, fornecedor_moeda = 'BRL', fornecedor_valor = 50
+  where id = public._t_dest(v_s1, 1);
+  insert into public.custos (job_id, destino_id, fornecedor_id, valor_calculado, valor_final, moeda)
+    values (v_job, public._t_dest(v_s1, 1), v_ext, 50, 50, 'BRL');
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('destino', public._t_dest(v_s1, 1)),
+    public._t_pedido_sem(v_orc, array[public._t_dest(v_s1, 1)]), 250, 'motivo', v_ver),
+    'Este serviço já tem custo registrado: não sai pelo sistema.');
+  reset role;
+
+  -- TJ ativo no serviço (a posição do TJ é a do arquivo); removido, não segura.
+  v_job := public._t_job_b4(v_n + 5, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  insert into public.tjs (orcamento_id, item_id, destino_id, ordem, numero)
+    values (v_orc, v_s1, public._t_dest(v_s1, 0), 1, 1) returning id into v_tj;
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 1)]);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)), v_ped, 250, 'motivo', v_ver),
+    'Este serviço já tem TJ preenchido: não sai pelo sistema.');
+  reset role;
+  update public.tjs set removido_em = now(), removido_por = v_coord where id = v_tj;
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)), v_ped, 250, null, v_ver);
+  reset role;
+  perform public._t_igual('TJ removido não segura', v_res ->> 'situacao', 'aguardando');
+
+  -- Único arquivo de uma parte dividida por arquivo; e arquivo com entrega parcial numa etapa viva.
+  v_job := public._t_job_b4(v_n + 6, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  v_p := public._t_parte(public._t_trd(v_job, 1));
+  insert into public.job_etapa_partes (etapa_id, numero) values (public._t_trd(v_job, 1), 2) returning id into v_p2;
+  insert into public.parte_arquivos (parte_id, arquivo_id) values (v_p, public._t_arq(v_s1, 0)), (v_p2, public._t_arq(v_s1, 1));
+  insert into public.job_parciais (job_id, item_id, arquivo_id, numero, pagina_de, pagina_ate)
+    values (v_job, v_s1, public._t_arq(v_s1, 1), 1, 1, 3) returning id into v_pc;
+  update public.job_etapa_partes set parcial_id = v_pc where id = public._t_parte(public._t_trd(v_job, 2));
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]), 250, 'motivo', v_ver),
+    'Este arquivo é o único de uma parte da divisão por arquivo: mude a divisão antes de tirá-lo.');
+  reset role;
+  delete from public.parte_arquivos where parte_id = v_p2;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 1)]), 250, 'motivo', v_ver),
+    'Este arquivo tem entrega parcial numa etapa em andamento: não pode sair do pedido.');
+  reset role;
+
+  -- 10.3 Começado (M5): o comercial é recusado; a coordenação precisa do motivo; com motivo, sai (classe comecada).
+  -- A parte dividida com dois arquivos perde um: a ligação dele fica nula, as palavras por arquivo ficam guardadas.
+  v_job := public._t_job_b4(v_n + 7, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  v_a0 := public._t_arq(v_s1, 0);  v_a1 := public._t_arq(v_s1, 1);
+  v_p := public._t_parte(public._t_trd(v_job, 1));
+  insert into public.parte_arquivos (parte_id, arquivo_id) values (v_p, v_a0), (v_p, v_a1);
+  insert into public.parte_arquivo_palavras (parte_id, arquivo_id, palavras) values (v_p, v_a1, 120);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_a1]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a1), v_ped, 250, 'motivo', v_ver),
+    'Este trabalho já foi começado: peça à coordenação.');
+  reset role;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_a1), v_ped, 250, '   ', v_ver),
+    'Informe o motivo: este trabalho já foi começado.');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', v_a1), v_ped, 250, '  cliente desistiu  ', v_ver);
+  reset role;
+  perform public._t_igual('começado, pela coordenação, com motivo; a parte segue com o outro arquivo',
+    concat_ws('|', v_res ->> 'situacao',
+      (select concat_ws(' ', classe, motivo) from public.job_retiradas where alvo_id = v_a1),
+      (select concat_ws(' ', count(*) filter (where arquivo_id = v_a0), count(*) filter (where arquivo_id is null))
+       from public.parte_arquivos where parte_id = v_p),
+      (select concat_ws(' ', count(*), max(palavras)) from public.parte_arquivo_palavras
+       where parte_id = v_p and arquivo_id is null)),
+    'aguardando|comecada cliente desistiu|1 1|1 120');
+
+  -- Correção e rodada seguinte não contam como trabalho do arquivo: o comercial tira.
+  v_job := public._t_job_b4(v_n + 8, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  insert into public.job_etapas (job_id, item_id, destino_id, cadeia, ordem, etapa_cod, origem, correcao_de_id)
+    values (v_job, v_s1, public._t_dest(v_s1, 0), 1, 4, 'TRD', 'correcao', public._t_trd(v_job, 1))
+    returning id into v_e1;
+  insert into public.job_etapa_partes (etapa_id, numero, iniciada_em) values (v_e1, 1, now());
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]), 250, null, v_ver);
+  reset role;
+  perform public._t_igual('correção iniciada não conta como começado',
+    (select classe::text from public.job_retiradas where mudanca_id = (v_res ->> 'mudanca_id')::uuid), 'livre');
+
+  -- 10.4 Versão dupla: tirar uma etapa leva a outra junto (as etapas das duas saem).
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 1);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 0);
+  v_s3 := public._t_serv(v_orc, 2, 'simples', array['es'], 1);
+  update public.orcamento_itens set dupla_grupo = v_grupo, dupla_etapa = 1 where id = v_s1;
+  update public.orcamento_itens set dupla_grupo = v_grupo, dupla_etapa = 2, mesmo_arquivo_anterior = true where id = v_s2;
+  v_job := public._t_job_de(v_n + 9, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  perform public._t_et(v_job, v_s3, public._t_dest(v_s3, 0), 3, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('item', v_s1), public._t_pedido_sem(v_orc, array[v_s1, v_s2]),
+    150, null, v_ver);
+  -- Mandar só a etapa 1 fora do pedido não confere (a 2 sai junto).
+  reset role;
+  perform public._t_igual('versão dupla: as duas saem, com as etapas delas',
+    concat_ws('|', jsonb_array_length(v_res -> 'etapas_removidas'),
+      (select count(*) from public.orcamento_itens i join public.orcamento_opcoes o on o.id = i.opcao_id
+       where o.orcamento_id = v_orc),
+      (select count(*) from public.job_retiradas where job_id = v_job),
+      (select cardinality(etapas_removidas) from public.job_retiradas where job_id = v_job)),
+    '2|1|1|2');
+
+  -- "+ idioma" de origem: o idioma tirado do principal sai também do "+ idioma".
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es', 'fr'], 1);
+  v_s1b := public._t_serv(v_orc, 1, 'simples', array['es', 'fr'], 0);
+  update public.orcamento_itens set item_origem_de_id = v_s1, idioma_origem = 'de' where id = v_s1b;
+  v_job := public._t_job_de(v_n + 10, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 1), 2, 'TRD');
+  perform public._t_et(v_job, v_s1b, public._t_dest(v_s1b, 0), 3, 'TRD');
+  perform public._t_et(v_job, v_s1b, public._t_dest(v_s1b, 1), 4, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('destino', public._t_dest(v_s1, 0)),
+    public._t_pedido_sem(v_orc, array[public._t_dest(v_s1, 0)]), 200, null, v_ver), 'não confere com o que sai do job');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('destino', public._t_dest(v_s1, 0)),
+    public._t_pedido_sem(v_orc, array[public._t_dest(v_s1, 0), public._t_dest(v_s1b, 0)]), 200, null, v_ver);
+  reset role;
+  perform public._t_igual('+ idioma: o ES sai dos dois; o FR fica nos dois',
+    concat_ws('|', jsonb_array_length(v_res -> 'etapas_removidas'),
+      (select string_agg(d.idioma_destino, ',' order by i.ordem, d.ordem) from public.orcamento_item_destinos d
+       join public.orcamento_itens i on i.id = d.item_id where d.item_id in (v_s1, v_s1b)),
+      (select cardinality(etapas_removidas) from public.job_retiradas where job_id = v_job)),
+    '2|fr,fr|2');
+
+  -- 10.5 Nota ou recebimento em vigor (M13): mudar o valor é recusado antes de tirar; com o valor igual, sai (e já fica
+  -- aprovada). O recebimento estornado não conta.
+  v_job := public._t_job_b4(v_n + 11, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  insert into public.documentos_fiscais (cliente_id, tipo, numero, emissao, valor, moeda)
+    values (v_cli, 'nf', 'T162-B4-1', current_date, 300, 'BRL') returning id into v_nota;
+  insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda) values (v_nota, v_job, 300, 'BRL');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)), v_ped, 250, null, v_ver),
+    'Este job já tem nota emitida ou pagamento registrado. Por enquanto, a mudança de valor desse job não é feita pelo sistema: fale com o financeiro.');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)), v_ped, 300, null, v_ver);
+  reset role;
+  perform public._t_igual('nota: com o valor igual sai, aprovada; nota intacta',
+    concat_ws('|', v_res ->> 'situacao',
+      (select concat_ws(' ', valor, public._t_s(estornado_em is null)) from public.documentos_fiscais where id = v_nota)),
+    'aprovada|300.00 sim');
+
+  v_job := public._t_job_b4(v_n + 12, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento)
+    values (v_job, 100, 'BRL', current_date, 'boleto') returning id into v_rec;
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)), v_ped, 250, null, v_ver),
+    'Este job já tem nota emitida ou pagamento registrado.');
+  reset role;
+  update public.recebimentos set estornado_em = now(), estornado_por = v_coord, motivo_estorno = 'teste' where id = v_rec;
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)), v_ped, 250, null, v_ver);
+  reset role;
+  perform public._t_igual('recebimento estornado não conta', v_res ->> 'situacao', 'aguardando');
+
+  -- 10.6 Stand by não impede; job liberado ou cancelado recusa.
+  v_job := public._t_job_b4(v_n + 13, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  insert into public.standby_periodos (job_id, inicio, motivo) values (v_job, current_date, 'cliente pediu para parar');
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]), 250, null, v_ver);
+  reset role;
+  perform public._t_igual('stand by: tira', v_res ->> 'situacao', 'aguardando');
+
+  v_job := public._t_job_b4(v_n + 14, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  update public.jobs set liberado_em = now() where id = v_job;
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]), 250, null, v_ver), 'Este job já foi liberado ao cliente.');
+  reset role;
+  update public.jobs set liberado_em = null, cancelado_em = now(), motivo_cancelamento = 'teste' where id = v_job;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]), 250, null, v_ver), 'Este job foi cancelado.');
+  reset role;
+
+  -- 10.7 Trabalho sem cobrança: o valor fica sempre R$ 0,00 (e com o valor igual, a mudança já fica aprovada).
+  -- O original precisa de número de orçamento (o interno repete o número).
+  v_orc := public._t_orc(v_cli, v_com, v_n + 15);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 1);
+  v_orig := public._t_job_de(v_n + 15, v_orc);
+  perform public._t_et(v_orig, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  v_orc := gen_random_uuid();
+  insert into public.orcamentos (id, numero, cliente_id, moeda, consultor_id, job_original_id)
+    values (v_orc, v_n + 15, v_cli, 'BRL', v_com, v_orig);
+  insert into public.orcamento_opcoes (orcamento_id, moeda, numero) values (v_orc, 'BRL', 1);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 2);
+  v_job := gen_random_uuid();
+  insert into public.jobs (id, orcamento_id, opcao_id, numero, job_original_id, orcamento_aprovado)
+    select v_job, v_orc, o.id, v_n + 15, v_orig,
+      jsonb_build_object('moeda', 'BRL', 'valor', '0.00', 'opcao_id', o.id, 'opcao_numero', 1,
+        'itens_aprovados', jsonb_build_array(v_s1), 'aprovado_em', now() - interval '1 day', 'valor_minimo_antes', null,
+        'orcamento', jsonb_build_object('condicao_pagamento', 'd30', 'documento_fiscal', 'nf'),
+        'cliente', jsonb_build_object('tipo', 'pj'))
+    from public.orcamento_opcoes o where o.orcamento_id = v_orc;
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)), v_ped, 10, null, v_ver),
+    'Trabalho sem cobrança: o valor do job fica sempre R$ 0,00.');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)), v_ped, 0, null, v_ver);
+  reset role;
+  perform public._t_igual('sem cobrança: valor 0, aprovada; a cópia segue em 0',
+    concat_ws('|', v_res ->> 'situacao', (select orcamento_aprovado ->> 'valor' from public.jobs where id = v_job)),
+    'aprovada|0.00');
+
+  -- 10.8 Proposta guardada aguardando o cliente: tirar recusa até aprovar ou descartar. Descartar a proposta de uma
+  -- mudança com retirada, com o valor do pedido atual igual ao do job: a mudança fica aprovada (M8; revisão B3, item 4).
+  v_job := public._t_job_b4(v_n + 16, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 1)]), 280, null, v_ver);
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  v_ver := public._t_ver(v_orc);
+  v_novo := gen_random_uuid();
+  v_res := public.guardar_mudanca_do_job(v_job, public._t_com_arquivo(public._t_envio(v_orc), v_novo), 320, v_ver,
+    (select atualizado_em from public.job_mudancas where id = v_m));
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 0)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 0)]), 250, null, v_ver),
+    'Há arquivos a mais aguardando o cliente: marque ''Cliente aprovou'' ou descarte a mudança antes de tirar.');
+  select orcamento_aprovado into v_copia from public.jobs where id = v_job;
+  v_res := public.descartar_mudanca_do_job(v_m, (v_res ->> 'atualizado_em')::timestamptz, 300);
+  reset role;
+  perform public._t_igual('descartar com retirada e o valor igual: aprovada; a cópia nova vale',
+    concat_ws('|', v_res ->> 'situacao',
+      (select concat_ws(' ', situacao, valor_para, public._t_s(proposta is null), public._t_s(copia_anterior = v_copia))
+       from public.job_mudancas where id = v_m),
+      (select concat_ws(' ', orcamento_aprovado ->> 'valor', public._t_s(orcamento_aprovado ->> 'mudanca_id' = v_m::text))
+       from public.jobs where id = v_job)),
+    'aprovada|aprovada 300.00 sim sim|300.00 sim');
+  -- Aprovada, a próxima retirada (o idioma FR) cria outra mudança, que parte do valor da cópia nova.
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('destino', public._t_dest(v_s1, 1)),
+    public._t_pedido_sem(v_orc, array[public._t_dest(v_s1, 1)]), 260, null, v_ver);
+  reset role;
+  perform public._t_igual('depois de aprovada, outra mudança',
+    concat_ws('|', public._t_s((v_res ->> 'mudanca_id')::uuid <> v_m),
+      (select concat_ws(' ', valor_de, valor_para) from public.job_mudancas where id = (v_res ->> 'mudanca_id')::uuid)),
+    'sim|300.00 260.00');
+
+  -- 10.9 Serviço que perdeu arquivo: as palavras só podem ser as de antes ou a soma das que ficaram; a duração dos
+  -- vídeos só perde a do arquivo que saiu (revisão B2 (2), item 1).
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 3);
+  v_s2 := public._t_serv(v_orc, 1, 'video', array['pt'], 2);
+  update public.orcamento_itens set palavras = 600 where id = v_s1;
+  update public.orcamento_item_arquivos set palavras = 100 * (ordem + 1) where item_id = v_s1;
+  update public.orcamento_itens set videos_duracao_seg = array[60, 120] where id = v_s2;
+  v_job := public._t_job_de(v_n + 17, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 2)]);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '5000'), 250, null, v_ver), 'seguem a conta do sistema');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,quantidade_arquivos}', '7'), 250, null, v_ver), 'seguem a conta do sistema');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '300'), 250, null, v_ver);
+  reset role;
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s2, 1)]);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s2, 1)), v_ped, 200, null, v_ver),
+    'seguem a conta do sistema');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s2, 1)),
+    jsonb_set(v_ped, '{opcoes,0,itens,1,videos_duracao_seg}', '[60]'), 200, null, v_ver);
+  reset role;
+  perform public._t_igual('palavras pela soma; vídeo sem a duração do que saiu',
+    concat_ws('|', (select palavras from public.orcamento_itens where id = v_s1),
+      (select videos_duracao_seg::text from public.orcamento_itens where id = v_s2)),
+    '300|{60}');
+
+  -- 10.10 Guardar (revisão B3, itens 1 e 2): a proposta não troca cliente, consultor nem opções, nem mexe fora dos
+  -- serviços do job; com nota ou recebimento em vigor, mudar o valor é recusado já ao guardar.
+  v_job := public._t_job_b4(v_n + 18, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);
+  v_op2 := gen_random_uuid();
+  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op2, v_orc, 'BRL', 2);
+  v_s3 := gen_random_uuid();
+  insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico) values (v_s3, v_op2, 'BRL', 0, 'simples');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_com_arquivo(public._t_envio(v_orc), gen_random_uuid());
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.guardar_mudanca_do_job(%L, %L::jsonb, 320, %L::timestamptz)', v_job,
+    v_ped || jsonb_build_object('cliente_id', v_cli2), v_ver), 'Na mudança do pedido só entram arquivo, idioma, serviço e preço.');
+  perform public._t_erra(format('select public.guardar_mudanca_do_job(%L, %L::jsonb, 320, %L::timestamptz)', v_job,
+    v_ped || jsonb_build_object('consultor_id', v_coord), v_ver), 'só entram arquivo, idioma, serviço e preço');
+  perform public._t_erra(format('select public.guardar_mudanca_do_job(%L, %L::jsonb, 320, %L::timestamptz)', v_job,
+    v_ped || '{"com_opcoes": true}'::jsonb, v_ver), 'só entram arquivo, idioma, serviço e preço');
+  perform public._t_erra(format('select public.guardar_mudanca_do_job(%L, %L::jsonb, 320, %L::timestamptz)', v_job,
+    jsonb_set(v_ped, '{opcoes,1,itens,0,servico}', '"juramentada"'), v_ver), 'só entram arquivo, idioma, serviço e preço');
+  reset role;
+  insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento)
+    values (v_job, 100, 'BRL', current_date, 'boleto');
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.guardar_mudanca_do_job(%L, %L::jsonb, 320, %L::timestamptz)', v_job,
+    v_ped, v_ver), 'Este job já tem nota emitida ou pagamento registrado.');
+  v_res := public.guardar_mudanca_do_job(v_job, v_ped, 300, v_ver);
+  reset role;
+  perform public._t_igual('guardar com recebimento e o valor igual: aguardando',
+    (select situacao::text from public.job_mudancas where id = (v_res ->> 'mudanca_id')::uuid), 'aguardando');
+
+  set constraints all immediate;
+end $b4$;
 
 select 'tudo certo' as resultado;
 

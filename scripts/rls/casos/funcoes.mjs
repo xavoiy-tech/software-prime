@@ -614,6 +614,21 @@ export const FUNCOES = [
     executam: PERFIS_DA_MUDANCA,
     semSucesso: true,
   },
+  // T-162 B4: tirar do job. Alvo e job zerados: quem pode recebe "Job não encontrado." (P0001) antes de gravar.
+  {
+    funcao: 'retirar_do_job',
+    migracao: '20261214210000_retirar_do_job.sql',
+    args: {
+      p_job_id: ZERO,
+      p_alvos: [{ alvo: 'item', id: ZERO }],
+      p_pedido: {},
+      p_valor_para: 0,
+      p_motivo: null,
+      p_orcamento_versao: '2099-01-01T00:00:00Z',
+    },
+    executam: PERFIS_DA_MUDANCA,
+    semSucesso: true,
+  },
   // T-85: custo informado à mão. Quem pode vem de PERFIS_DO_CUSTO (src/domain/custos.ts). Parte zerada: quem pode passa
   // da autorização e recebe "Parte não encontrada." (P0001) antes de gravar; os demais recebem 42501 antes de qualquer
   // leitura. Recusas e gravações ficam em scripts/testes-banco/custos.sql.
