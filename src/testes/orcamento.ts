@@ -15,15 +15,18 @@ const linha = (nome: string, orcaInterno: boolean, contaPalavras: boolean): Idio
   contaPalavras,
 })
 
-/** Valores provisórios de docs/14 §4.8: PT/EN/ES/FR internos; IT e DE contam palavras; JA e ZH nada. */
+/**
+ * Valores provisórios de docs/14 §4.8: PT/EN/ES/FR internos; IT e DE contam palavras; JA e ZH nada. IT e DE são de
+ * valor fechado e o francês é caso a caso nos pares sem português (T-167).
+ */
 export function catalogoDeTeste(ajustes: Record<string, Partial<IdiomaInfo>> = {}): CatalogoIdiomas {
   const base: Record<string, IdiomaInfo> = {
     pt: linha('Português', true, true),
     en: linha('Inglês', true, true),
     es: linha('Espanhol', true, true),
-    fr: linha('Francês', true, true),
-    it: linha('Italiano', false, true),
-    de: linha('Alemão', false, true),
+    fr: { ...linha('Francês', true, true), casoACasoSemPt: true },
+    it: { ...linha('Italiano', false, true), valorFechado: true },
+    de: { ...linha('Alemão', false, true), valorFechado: true },
     ja: linha('Japonês', false, false),
     zh: linha('Chinês', false, false),
   }

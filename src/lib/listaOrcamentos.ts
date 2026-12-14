@@ -106,16 +106,27 @@ export function useJobsDosOrcamentos() {
   })
 }
 
-/** Idiomas como as regras do orçamento os leem (interno e conta palavras). */
+/** Idiomas como as regras do orçamento os leem (interno, conta palavras e as marcas da T-167). */
 export function useCatalogoDeIdiomas() {
   return useQuery({
     queryKey: ['idiomas', 'catalogo'],
     staleTime: 60 * 60 * 1000,
     queryFn: async (): Promise<CatalogoIdiomas> => {
-      const { data, error } = await supabase.from('idiomas').select('codigo, nome, orca_interno, conta_palavras')
+      const { data, error } = await supabase
+        .from('idiomas')
+        .select('codigo, nome, orca_interno, conta_palavras, valor_fechado, caso_a_caso_sem_pt')
       if (error) throw error
       return new Map(
-        data.map((i) => [i.codigo, { nome: i.nome, orcaInterno: i.orca_interno, contaPalavras: i.conta_palavras }]),
+        data.map((i) => [
+          i.codigo,
+          {
+            nome: i.nome,
+            orcaInterno: i.orca_interno,
+            contaPalavras: i.conta_palavras,
+            valorFechado: i.valor_fechado,
+            casoACasoSemPt: i.caso_a_caso_sem_pt,
+          },
+        ]),
       )
     },
   })

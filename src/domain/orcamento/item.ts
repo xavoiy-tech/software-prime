@@ -97,6 +97,10 @@ export interface IdiomaInfo {
   orcaInterno: boolean
   /** `idiomas.conta_palavras`: a contagem de palavras na origem é obrigatória. */
   contaPalavras: boolean
+  /** `idiomas.valor_fechado`: a equipe faz com o valor final digitado (T-167). Ausente = falso. */
+  valorFechado?: boolean
+  /** `idiomas.caso_a_caso_sem_pt`: par sem português com ele é avaliado caso a caso (T-167). Ausente = falso. */
+  casoACasoSemPt?: boolean
 }
 
 /** Catálogo de idiomas por código. Código desconhecido = não interno, não conta palavras. */
