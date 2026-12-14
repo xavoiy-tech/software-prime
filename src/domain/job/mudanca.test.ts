@@ -1462,4 +1462,19 @@ describe('as frases do banco (partes B1 e B3) são as do domínio', () => {
   it('a parcial em uso (gatilho da B1, 20261214110000)', () => {
     expect(migracao('20261214110000_mudanca_do_job_estrutura.sql')).toContain(literal(MSG_RETIRADA.parcial))
   })
+
+  it('tirar do job e as recusas novas de guardar (B4, 20261214210000)', () => {
+    const sql = migracao('20261214210000_retirar_do_job.sql')
+    for (const t of [
+      ...Object.values(MSG_RETIRADA),
+      MSG_PERFIL_DA_MUDANCA,
+      MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
+      TEXTO_DO_AVISO_SERVICO_RETIRADO,
+      MSG_JOB_DESFEITO_NO_CANCELAMENTO,
+      MSG_JOB_JA_CANCELADO,
+      MSG_JOB_JA_LIBERADO,
+    ]) {
+      expect(sql).toContain(literal(t))
+    }
+  })
 })

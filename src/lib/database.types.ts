@@ -5260,6 +5260,18 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      retirar_do_job: {
+        Args: {
+          p_alvos: Json
+          p_job_id: string
+          p_job_versao?: string
+          p_motivo: string
+          p_orcamento_versao: string
+          p_pedido: Json
+          p_valor_para: number
+        }
+        Returns: Json
+      }
       retomar_parte: {
         Args: { p_atualizado_em?: string; p_parte_id: string }
         Returns: {
@@ -5571,6 +5583,7 @@ export type Database = {
         | "concluido"
         | "nota"
         | "job_cancelado"
+        | "servico_retirado"
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_contador: "orcamento" | "job"
       tipo_documento_gerado: "docx" | "pdf"
@@ -5793,6 +5806,7 @@ export const Constants = {
         "concluido",
         "nota",
         "job_cancelado",
+        "servico_retirado",
       ],
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
       tipo_contador: ["orcamento", "job"],

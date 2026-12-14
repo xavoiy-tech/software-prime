@@ -21,6 +21,7 @@ export type TipoAviso =
   | 'concluido'
   | 'nota'
   | 'job_cancelado'
+  | 'servico_retirado'
 
 export interface AvisoLista {
   id: string
@@ -200,6 +201,7 @@ export function frasePorAviso(
     case 'faturar':
     case 'nota':
     case 'job_cancelado':
+    case 'servico_retirado':
       return { ...base, titulo, corpo: texto(a.texto), apoio: por }
     case 'concluido': {
       const parte = texto(dados.parte)
