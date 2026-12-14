@@ -13,8 +13,8 @@
 -- (seção 10): tirar do job (retirar_do_job) com cada fato que bloqueia ou deixa tirar, por perfil; o descarte que aprova
 -- com o valor igual; e as recusas novas de guardar. B5 (seção 12): o "Cliente aprovou" (aprovar_mudanca_do_job), a
 -- recusa do valor com baixa sem nota e as páginas da formatação na retirada; seção 13, as correções da revisão B5 e o
--- "manter o valor". Se algo estiver errado, o script para com
--- "FALHOU: ..."; se tudo passar, devolve "tudo certo".
+-- "manter o valor"; seções 14 e 15, as da C1 (a cópia mantém o cabeçalho; serviço a mais em pedido "Sim"). Se algo
+-- estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo".
 
 begin;
 
@@ -2476,6 +2476,134 @@ begin
 
   set constraints all immediate;
 end $b5r$;
+
+-- 14. Revisão B5 (2), item 1 (20261215030000): a mudança aplicada só leva para o job o que ela mudou. O pedido aprovado
+-- regravado pelo banco com outra condição de pagamento e "sem nota", e o cliente que virou pessoa física, não entram na
+-- cópia congelada do job quando uma retirada de mesmo valor (aprovada na hora) troca a cópia.
+do $c1$
+declare
+  v_com uuid;
+  v_cli uuid := gen_random_uuid();
+  v_orc uuid;  v_job uuid;  v_s1 uuid;  v_res jsonb;  v_cond text;  v_doc text;  v_cond2 text;
+begin
+  set constraints all deferred;
+  select id into v_com from public.pessoas where id_legado = 'rls:comercial';
+  insert into public.clientes (id, nome, tipo) values (v_cli, 'T162 C1 Cliente', 'pj');
+  v_job := public._t_job_b4(998801, v_cli, v_com);
+  v_orc := public._t_orc_do(v_job);  v_s1 := public._t_s1(v_job);
+  select coalesce(orcamento_aprovado -> 'orcamento' ->> 'condicao_pagamento', '-'),
+         orcamento_aprovado -> 'orcamento' ->> 'documento_fiscal'
+    into v_cond, v_doc from public.jobs where id = v_job;
+  v_cond2 := case when v_cond = 'd306090' then 'd30' else 'd306090' end;
+  update public.orcamentos
+    set condicao_pagamento = v_cond2, documento_fiscal = case when v_doc = 'sem' then 'nf' else 'sem' end::public.documento_fiscal
+    where id = v_orc;
+  update public.clientes set tipo = 'pf' where id = v_cli;
+
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 1)),
+    public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 1)]), 300, null, public._t_ver(v_orc));
+  reset role;
+  perform public._t_igual('C1: retirada de mesmo valor aprovada na hora',
+    (select situacao::text from public.job_mudancas where id = (v_res ->> 'mudanca_id')::uuid), 'aprovada');
+  perform public._t_igual('C1: a cópia troca (arquivo sai), mas condição, documento fiscal e cliente ficam os de antes',
+    (select concat_ws('|',
+       public._t_s(orcamento_aprovado ->> 'mudanca_id' = v_res ->> 'mudanca_id'),
+       (select jsonb_array_length(i -> 'arquivos') from jsonb_array_elements(orcamento_aprovado #> '{opcoes,0,itens}') i
+        where i ->> 'id' = v_s1::text),
+       coalesce(orcamento_aprovado -> 'orcamento' ->> 'condicao_pagamento', '-'),
+       orcamento_aprovado -> 'orcamento' ->> 'documento_fiscal',
+       orcamento_aprovado -> 'cliente' ->> 'tipo')
+     from public.jobs where id = v_job),
+    concat_ws('|', 'sim', '1', v_cond, v_doc, 'pj'));
+
+  set constraints all immediate;
+end $c1$;
+
+-- 15. Revisão C1, item 1 (20261215040000): serviço a mais em pedido de um serviço respondido com "Sim" ("Todos os
+-- arquivos terão o mesmo serviço e o mesmo par de idiomas?"). A mudança passa a resposta para "Não" e acrescenta o
+-- serviço; a volta (de "Não" para "Sim") e o "Sim" que vira vazio continuam recusados.
+do $c1b$
+declare
+  v_com uuid;  v_coord uuid;
+  v_cli uuid := gen_random_uuid();
+  v_orc uuid;  v_job uuid;  v_s1 uuid;  v_s2 uuid := gen_random_uuid();  v_d2 uuid := gen_random_uuid();
+  v_a2 uuid := gen_random_uuid();  v_ped jsonb;  v_res jsonb;  v_m uuid;  v_antes jsonb;
+  v_orc2 uuid;  v_job2 uuid;
+begin
+  set constraints all deferred;
+  select id into v_com from public.pessoas where id_legado = 'rls:comercial';
+  select id into v_coord from public.pessoas where id_legado = 'rls:coordenacao';
+  insert into public.clientes (id, nome, tipo) values (v_cli, 'T162 C1b Cliente', 'pj');
+  -- Pedido de um serviço (EN>ES, um arquivo), respondido "Sim"; job com a TRD; R$ 300,00.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 1);
+  update public.orcamentos set mesmo_servico_e_par = true where id = v_orc;
+  v_job := public._t_job_de(998811, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  select jsonb_build_object('item', to_jsonb(i), 'destinos', (select jsonb_agg(to_jsonb(d)) from public.orcamento_item_destinos d where d.item_id = i.id))
+    into v_antes from public.orcamento_itens i where i.id = v_s1;
+  -- O serviço novo: cópia do serviço 1 com outros ids (EN>ES, outro arquivo).
+  v_ped := public._t_pedido(v_orc);
+  v_ped := jsonb_set(v_ped, '{opcoes,0,itens}', (v_ped #> '{opcoes,0,itens}') || jsonb_build_array(
+    (v_ped #> '{opcoes,0,itens,0}') || jsonb_build_object('id', v_s2, 'ordem', 1,
+      'destinos', jsonb_build_array((v_ped #> '{opcoes,0,itens,0,destinos,0}') || jsonb_build_object('id', v_d2)),
+      'arquivos', jsonb_build_array((v_ped #> '{opcoes,0,itens,0,arquivos,0}')
+        || jsonb_build_object('id', v_a2, 'nome', 'c1b.pdf')))));
+
+  perform public._t_como('comercial');
+  -- Com o "Sim" mantido ou apagado, o serviço a mais continua recusado (o "Sim" não vira vazio).
+  perform public._t_erra(format('select public.guardar_mudanca_do_job(%L, %L::jsonb, 400, %L::timestamptz)', v_job,
+    v_ped || '{"mesmo_servico_e_par": null}'::jsonb, public._t_ver(v_orc)), 'Na mudança do pedido só entram');
+  -- "Sim" para "Não": guarda.
+  v_ped := v_ped || '{"mesmo_servico_e_par": false}'::jsonb;
+  v_res := public.guardar_mudanca_do_job(v_job, v_ped, 400, public._t_ver(v_orc));
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  reset role;
+  perform public._t_igual('C1b: guardar não toca o pedido (continua "Sim", um serviço)',
+    concat_ws('|', public._t_s((select mesmo_servico_e_par from public.orcamentos where id = v_orc)),
+      (select count(*)::text from public.orcamento_itens i join public.orcamento_opcoes o on o.id = i.opcao_id
+       where o.orcamento_id = v_orc)),
+    'sim|1');
+
+  perform public._t_como('coordenacao');
+  v_res := public.aprovar_mudanca_do_job(v_m, jsonb_build_array(
+    public._t_etp(v_s2, v_d2, 'TRD', 2), public._t_etp(v_s2, v_d2, 'REV', 2)), 400, public._t_mver(v_m));
+  reset role;
+  perform public._t_igual('C1b: "Cliente aprovou" põe o "Não" e o serviço novo no pedido e na cópia do job',
+    concat_ws('|',
+      (select situacao::text from public.job_mudancas where id = v_m),
+      public._t_s((select mesmo_servico_e_par from public.orcamentos where id = v_orc)),
+      (select count(*)::text from public.orcamento_itens i join public.orcamento_opcoes o on o.id = i.opcao_id
+       where o.orcamento_id = v_orc),
+      (select concat_ws(' ', orcamento_aprovado ->> 'valor',
+         public._t_jb(orcamento_aprovado -> 'orcamento' -> 'mesmo_servico_e_par'),
+         jsonb_array_length(orcamento_aprovado -> 'itens_aprovados'),
+         orcamento_aprovado -> 'orcamento' ->> 'condicao_pagamento')
+       from public.jobs where id = v_job),
+      public._t_etapas(v_job)),
+    'aprovada|nao|2|400.00 nao 2 d30|1 TRD es 1 | 2 TRD es 2 | 3 REV es 2');
+  perform public._t_igual('C1b: o serviço aprovado e o preço dele ficam intactos',
+    public._t_s((select jsonb_build_object('item', to_jsonb(i) - 'atualizado_em',
+       'destinos', (select jsonb_agg(to_jsonb(d) - 'atualizado_em') from public.orcamento_item_destinos d where d.item_id = i.id))
+     from public.orcamento_itens i where i.id = v_s1)
+     = jsonb_build_object('item', (v_antes -> 'item') - 'atualizado_em',
+         'destinos', (select jsonb_agg(d - 'atualizado_em') from jsonb_array_elements(v_antes -> 'destinos') d))),
+    'sim');
+
+  -- De "Não" para "Sim": recusado (só a passagem para "Não" entra).
+  v_orc2 := public._t_orc(v_cli, v_com);
+  perform public._t_serv(v_orc2, 0, 'simples', array['es'], 1);
+  update public.orcamentos set mesmo_servico_e_par = false where id = v_orc2;
+  v_job2 := public._t_job_de(998812, v_orc2);
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.guardar_mudanca_do_job(%L, %L::jsonb, 300, %L::timestamptz)', v_job2,
+    public._t_com_arquivo(public._t_pedido(v_orc2), gen_random_uuid()) || '{"mesmo_servico_e_par": true}'::jsonb,
+    public._t_ver(v_orc2)), 'Na mudança do pedido só entram');
+  reset role;
+
+  set constraints all immediate;
+end $c1b$;
 
 select 'tudo certo' as resultado;
 

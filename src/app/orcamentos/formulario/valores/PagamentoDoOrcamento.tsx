@@ -14,7 +14,7 @@ import { ParcelasDoOrcamento } from './ParcelasDoOrcamento'
 
 /** Condição de pagamento (V23) e forma de pagamento (V24; escondida para pessoa física). */
 export function PagamentoDoOrcamento() {
-  const { estado, alterar, cadastros, somenteLeitura, registrarCampo } = useFormularioOrcamento()
+  const { estado, alterar, cadastros, somenteLeitura, registrarCampo, naMudanca } = useFormularioOrcamento()
   const { orc } = estado
   const { condicoes, formas, cliente, clientes } = cadastros
   const [textoOutro, setTextoOutro] = useState(orc.condicaoTexto ?? '')
@@ -27,9 +27,9 @@ export function PagamentoDoOrcamento() {
   // V24: sem forma no orçamento, entra a forma do cliente (só em edição).
   const formaDoCliente = cliente?.formaPagamento ?? null
   useEffect(() => {
-    if (somenteLeitura || orc.formaPagamento || !formaDoCliente) return
+    if (somenteLeitura || naMudanca || orc.formaPagamento || !formaDoCliente) return
     alterar((e) => preencherFormaDoCliente(e, formaDoCliente))
-  }, [somenteLeitura, orc.formaPagamento, formaDoCliente, alterar])
+  }, [somenteLeitura, naMudanca, orc.formaPagamento, formaDoCliente, alterar])
 
   const lista = condicoesDaLista(condicoes, orc.condicaoPagamento)
   const opcoesDaCondicao = [
@@ -43,8 +43,9 @@ export function PagamentoDoOrcamento() {
     ...formasDaLista(formas, orc.formaPagamento).map((f) => ({ valor: f.codigo, rotulo: f.nome })),
   ]
 
+  // Na mudança do pedido, o pagamento fica o aprovado (T-162, revisão C1, item 3).
   return (
-    <>
+    <fieldset className="orc-sem-moldura orc-pagamento" disabled={!!naMudanca}>
       <div className="orc-linha">
         <CampoSelecao
           rotulo="Condição de pagamento *"
@@ -91,6 +92,6 @@ export function PagamentoDoOrcamento() {
         )}
       </div>
       <ParcelasDoOrcamento />
-    </>
+    </fieldset>
   )
 }

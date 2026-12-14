@@ -3,6 +3,7 @@ import { Botao, CaixaMarcar, CampoSelecao, CampoTexto } from '@/app/ui'
 import { type Largura, Rotulado } from '@/app/ui/Campos'
 import { lerInteiro } from '@/domain/clientes'
 import { formatarDecimalBR } from '@/domain/dinheiro'
+import { MSG_TIRAR_PELO_JOB } from '@/domain/job/mudancaNoFormulario'
 import { palavrasDoBlocoPorArquivo } from '@/domain/orcamento/arquivosDoItem'
 import {
   adicionarDestino,
@@ -146,7 +147,7 @@ function SelecaoDeIdioma({
 // Idiomas (R16, R17)
 
 export function CamposDeIdiomas({ n }: { n: number }) {
-  const { estado, alterar, cadastros, registrarCampo } = useFormularioOrcamento()
+  const { estado, alterar, cadastros, registrarCampo, travadas } = useFormularioOrcamento()
   const { orc } = estado
   const it = orc.itens[n]
   const idDe = useId()
@@ -196,7 +197,13 @@ export function CamposDeIdiomas({ n }: { n: number }) {
                 aoMudar={(c) => alterar((e) => mudarOrigem(e, k, c))}
                 {...registrarCampo({ nome: 'origem', item: k })}
               />
-              <Botao tamanho="linha" aria-label="Remover idioma" onClick={() => alterar((e) => removerBloco(e, k))}>
+              <Botao
+                tamanho="linha"
+                aria-label="Remover idioma"
+                disabled={travadas?.has(orc.itens[k].id)}
+                title={travadas?.has(orc.itens[k].id) ? MSG_TIRAR_PELO_JOB : undefined}
+                onClick={() => alterar((e) => removerBloco(e, k))}
+              >
                 ×
               </Botao>
             </span>
@@ -218,7 +225,7 @@ export function CamposDeIdiomas({ n }: { n: number }) {
 }
 
 function Destinos({ n, filhos, destinosDoPrincipal }: { n: number; filhos: number[]; destinosDoPrincipal?: string }) {
-  const { estado, alterar, cadastros, registrarCampo } = useFormularioOrcamento()
+  const { estado, alterar, cadastros, registrarCampo, travadas } = useFormularioOrcamento()
   const it = estado.orc.itens[n]
   return (
     <fieldset className="orc-linha-idiomas">
@@ -238,6 +245,8 @@ function Destinos({ n, filhos, destinosDoPrincipal }: { n: number; filhos: numbe
               <Botao
                 tamanho="linha"
                 aria-label="Remover idioma"
+                disabled={travadas?.has(d.id)}
+                title={travadas?.has(d.id) ? MSG_TIRAR_PELO_JOB : undefined}
                 onClick={() => alterar((e) => removerDestino(e, n, k))}
               >
                 ×

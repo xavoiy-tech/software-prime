@@ -3,6 +3,8 @@ import { Botao, CampoAreaTexto, Etiqueta, EtiquetaStatus, Janela, useAviso } fro
 import { hoje } from '@/domain/diasUteis'
 import type { PessoaEquipe } from '@/domain/equipe'
 import type { DadosDoJobCriado } from '@/domain/job/jobCriado'
+import type { EstruturaDoJob } from '@/domain/job/mudanca'
+import { AVISO_ARQUIVO_EM_SERVICO_A_PARTE, aplicarNaMudanca, linhasDoPedido } from '@/domain/job/mudancaNoFormulario'
 import { ETIQUETA_SEM_COBRANCA, orcamentoTemSaidasEEdicao } from '@/domain/job/semCobranca'
 import { proximoNumeroPrevisto } from '@/domain/numeracao'
 import { saidasDoOrcamento } from '@/domain/orcamento/botaoWord'
@@ -43,6 +45,7 @@ import { AcoesDoOrcamento } from './AcoesDoOrcamento'
 import { BotaoAprovar } from './BotaoAprovar'
 import { BotaoPdf, BotaoWord } from './BotaoWord'
 import { EmailDoOrcamento } from './EmailDoOrcamento'
+import { FaixaDaMudanca } from './FaixaDaMudanca'
 import { BlocoDoItem } from './formulario/BlocoDoItem'
 import { Cabecalho } from './formulario/Cabecalho'
 import { falhouAoCarregar, lidaNestaAbertura, situacaoDaJanela } from './formulario/carregamento'
@@ -53,6 +56,7 @@ import { SecaoValores } from './formulario/SecaoValores'
 import { copiarTexto, useGravarOrcamento } from './formulario/useGravarOrcamento'
 import { useRascunho } from './formulario/useRascunho'
 import { JanelaJobCriado } from './JanelaJobCriado'
+import { useMudancaDoPedido } from './useMudancaDoPedido'
 
 export interface JanelaOrcamentoProps {
   /** `null` = orçamento novo. */
@@ -61,6 +65,8 @@ export interface JanelaOrcamentoProps {
   aoFechar: () => void
   /** "Alocar agora" da janela "Job criado" (T-116): quem chamou fecha o orçamento e abre a janela do job. */
   aoAlocarAgora: (jobId: string) => void
+  /** "Mudar o pedido" da janela ou do resumo do job (T-162 C1): o orçamento aprovado abre já na mudança. */
+  mudarPedido?: boolean
 }
 
 const novoId = () => crypto.randomUUID()
@@ -70,19 +76,28 @@ const novoId = () => crypto.randomUUID()
  * (salvo, com "Editar orçamento"), e monta as seções pelo `useFormularioOrcamento`. Arquivos, valores e prazo
  * completos são das T-55, T-56 e T-57.
  */
-export function JanelaOrcamento({ orcamentoId, aberta, aoFechar, aoAlocarAgora }: JanelaOrcamentoProps) {
+export function JanelaOrcamento({ orcamentoId, aberta, aoFechar, aoAlocarAgora, mudarPedido }: JanelaOrcamentoProps) {
   if (!aberta) return null
-  return <Carregador orcamentoIdInicial={orcamentoId} aoFechar={aoFechar} aoAlocarAgora={aoAlocarAgora} />
+  return (
+    <Carregador
+      orcamentoIdInicial={orcamentoId}
+      aoFechar={aoFechar}
+      aoAlocarAgora={aoAlocarAgora}
+      mudarPedido={mudarPedido ?? false}
+    />
+  )
 }
 
 function Carregador({
   orcamentoIdInicial,
   aoFechar,
   aoAlocarAgora,
+  mudarPedido,
 }: {
   orcamentoIdInicial: string | null
   aoFechar: () => void
   aoAlocarAgora: (jobId: string) => void
+  mudarPedido: boolean
 }) {
   const { pessoa } = useAuth()
   const { avisarErro } = useAviso()
@@ -93,6 +108,8 @@ function Carregador({
   const [jaAbriu, setJaAbriu] = useState(false)
   // A janela "Job criado" (T-65) fica aqui, fora do formulário: o formulário é recriado ao recarregar.
   const [jobCriado, setJobCriado] = useState<{ job: JobCriado; dados: DadosDoJobCriado } | null>(null)
+  // "Mudar o pedido" pedido de fora vale só na primeira abertura (o formulário é recriado ao recarregar).
+  const pedidoDeMudanca = useRef(mudarPedido)
   // Quem salva orçamento é quem reserva número (coordenação e comercial; o banco garante, T-51/T-52).
   const podeEditarPerfil = perfilPode('reservar_numero_orcamento', pessoa?.perfil ?? null)
 
@@ -214,6 +231,7 @@ function Carregador({
           aoRecarregar={recarregar}
           aoReservar={setId}
           aoAprovado={(job, dados) => setJobCriado({ job, dados })}
+          pedidoDeMudanca={pedidoDeMudanca}
         />
         {jobCriado && (
           <JanelaJobCriado
@@ -248,6 +266,8 @@ interface FormularioProps {
   aoRecarregar: (id: string) => Promise<void>
   aoReservar: (id: string) => void
   aoAprovado: (job: JobCriado, dados: DadosDoJobCriado) => void
+  /** Abrir já em "Mudar o pedido" (só uma vez: quem consome põe `false`). */
+  pedidoDeMudanca: { current: boolean }
 }
 
 function Formulario({
@@ -260,8 +280,9 @@ function Formulario({
   aoRecarregar,
   aoReservar,
   aoAprovado,
+  pedidoDeMudanca,
 }: FormularioProps) {
-  const { avisar } = useAviso()
+  const { avisar, avisarErro } = useAviso()
   const raiz = useRef<HTMLDivElement>(null)
   const [estado, setEstado] = useState<EstadoDoFormulario>(() => estadoInicial(orcamento, cad))
   const atual = useRef(estado)
@@ -277,7 +298,8 @@ function Formulario({
   // O orçamento interno do trabalho sem cobrança (T-120) só se aprova ou se descarta: sem edição, Word, PDF nem e-mail.
   const semCobranca = !orcamentoTemSaidasEEdicao(orcamento ?? {})
   const podeEditar = podeEditarPerfil && !temJob && !semCobranca
-  const somenteLeitura = !podeEditar || !emEdicao
+  /** Em "Mudar o pedido" (T-162 C1): os fatos do job para onde entra o arquivo a mais; nulo fora da mudança. */
+  const estruturaDaMudanca = useRef<EstruturaDoJob | null>(null)
 
   const definirEstado = useCallback((e: EstadoDoFormulario) => {
     atual.current = e
@@ -297,50 +319,6 @@ function Formulario({
     [cad, temJob],
   )
   const calculo = useMemo(() => calcularOrcamento(estado, contextoDoCalculo(estado)), [estado, contextoDoCalculo])
-
-  const sugestaoManual = useMemo(
-    () =>
-      prazoManualPorFornecedor(
-        { itens: estado.orc.itens },
-        {
-          catalogo: cad.catalogo,
-          parametros: cad.parametros.prazo,
-          hoje: cad.hoje,
-          calendario: cad.calendario,
-        },
-      ),
-    [estado.orc.itens, cad],
-  )
-
-  const mostrarTudo = somenteLeitura && estado.orc.id !== null
-  const etapas = etapasVisiveis(estado, calculo.itens, cad.catalogo, { sugestaoManual, mostrarTudo })
-
-  const alterar = useCallback(
-    (acao: Acao) => {
-      const ctx = { catalogo: cad.catalogo, novoId }
-      const antes = atual.current
-      const r = acao(antes, ctx)
-      if (r.estado === antes) {
-        if (r.aviso) avisar(r.aviso)
-        return
-      }
-      const n = normalizar(r.estado, ctx, antes)
-      definirEstado(n.estado)
-      const aviso = n.aviso ?? r.aviso
-      if (aviso) avisar(aviso)
-    },
-    [cad.catalogo, avisar, definirEstado],
-  )
-  const alterarItem = useCallback(
-    (n: number, mudanca: Partial<ItemGravavel>) =>
-      alterar((e) => ({
-        estado: { ...e, orc: { ...e.orc, itens: e.orc.itens.map((it, i) => (i === n ? { ...it, ...mudanca } : it)) } },
-        aviso: null,
-      })),
-    [alterar],
-  )
-
-  const registrarCampo = useCallback((campo: CampoDaFalta) => ({ 'data-campo': chaveDoCampo(campo) }), [])
 
   const [falta, setFalta] = useState<FaltaMostrada | null>(null)
   /** Leva a tela (e o foco, se o campo está editável) ao campo da falta. */
@@ -370,7 +348,96 @@ function Formulario({
     [levarAoCampo],
   )
 
-  const rascunho = useRascunho(cad.eu, estado, !somenteLeitura)
+  const mud = useMudancaDoPedido({
+    pedido: orcamento,
+    temJob,
+    semCobranca,
+    perfil: pessoa?.perfil ?? null,
+    cad,
+    contextoDoCalculo,
+    novoId,
+    definirEstado,
+    levarAoCampo,
+    aoConflito: setConflitoDaAcao,
+    aoRecarregar: () => {
+      if (orcamento?.id) void aoRecarregar(orcamento.id)
+    },
+  })
+  estruturaDaMudanca.current = mud.emMudanca
+  const abrirMudanca = mud.abrir
+  useEffect(() => {
+    if (!pedidoDeMudanca.current || !mud.podeMudar) return
+    pedidoDeMudanca.current = false
+    abrirMudanca()
+  }, [mud.podeMudar, abrirMudanca, pedidoDeMudanca])
+  const somenteLeitura = (!podeEditar || !emEdicao) && !mud.emMudanca
+  const travadas = useMemo(
+    () => (mud.emMudanca && orcamento ? linhasDoPedido(orcamento) : null),
+    [mud.emMudanca, orcamento],
+  )
+  const naMudanca = useMemo(
+    () => (mud.emMudanca && orcamento ? { mesmoServicoEPar: orcamento.mesmoServicoEPar } : null),
+    [mud.emMudanca, orcamento],
+  )
+
+  const sugestaoManual = useMemo(
+    () =>
+      prazoManualPorFornecedor(
+        { itens: estado.orc.itens },
+        {
+          catalogo: cad.catalogo,
+          parametros: cad.parametros.prazo,
+          hoje: cad.hoje,
+          calendario: cad.calendario,
+        },
+      ),
+    [estado.orc.itens, cad],
+  )
+
+  const mostrarTudo = somenteLeitura && estado.orc.id !== null
+  const etapas = etapasVisiveis(estado, calculo.itens, cad.catalogo, { sugestaoManual, mostrarTudo })
+
+  const alterar = useCallback(
+    (acao: Acao) => {
+      const ctx = { catalogo: cad.catalogo, novoId }
+      const antes = atual.current
+      const r = acao(antes, ctx)
+      if (r.estado === antes) {
+        if (r.aviso) avisar(r.aviso)
+        return
+      }
+      const n = normalizar(r.estado, ctx, antes)
+      let final = n.estado
+      let aviso = n.aviso ?? r.aviso
+      // "Mudar o pedido": nada do pedido aprovado sai por aqui, o cabeçalho fica o do pedido e o arquivo a mais de
+      // serviço já começado vai para um serviço à parte (T-162 M10).
+      const estrutura = estruturaDaMudanca.current
+      if (estrutura && orcamento) {
+        const m = aplicarNaMudanca({ pedidoAtual: orcamento, orc: final.orc, estrutura, novoId })
+        if (!m.ok) {
+          avisarErro(m.mensagem)
+          return
+        }
+        final = m.servicoAParte ? normalizar({ ...final, orc: m.orc }, ctx, final).estado : { ...final, orc: m.orc }
+        if (m.servicoAParte) aviso = AVISO_ARQUIVO_EM_SERVICO_A_PARTE
+      }
+      definirEstado(final)
+      if (aviso) avisar(aviso)
+    },
+    [cad.catalogo, avisar, avisarErro, definirEstado, orcamento],
+  )
+  const alterarItem = useCallback(
+    (n: number, mudanca: Partial<ItemGravavel>) =>
+      alterar((e) => ({
+        estado: { ...e, orc: { ...e.orc, itens: e.orc.itens.map((it, i) => (i === n ? { ...it, ...mudanca } : it)) } },
+        aviso: null,
+      })),
+    [alterar],
+  )
+
+  const registrarCampo = useCallback((campo: CampoDaFalta) => ({ 'data-campo': chaveDoCampo(campo) }), [])
+
+  const rascunho = useRascunho(cad.eu, estado, !somenteLeitura && !mud.emMudanca)
 
   const gravar = useGravarOrcamento({
     lerEstado: () => atual.current,
@@ -429,6 +496,8 @@ function Formulario({
     somenteLeitura,
     novoId,
     registrarCampo,
+    travadas,
+    naMudanca,
   }
 
   // T-59 R6: o botão só em leitura, para o valor de antes ser o do orçamento gravado.
@@ -452,7 +521,7 @@ function Formulario({
       faltaParaReservar: orc.id === null ? faltaParaReservar(estado, cad.clientes) : null,
       faltaDasParcelas: faltaDasParcelas(comParcelasParaSalvar(estado, cad).orc.parcelas),
     })
-  const erro = (faltaVale ? falta?.mensagem : null) ?? gravar.erro
+  const erro = (faltaVale ? falta?.mensagem : null) ?? mud.erro ?? gravar.erro
 
   // T-136: as saídas aparecem já no orçamento novo ou em edição, assim que não falta nada para enviar. O clique salva
   // antes (sem fechar a janela) quando o orçamento é novo ou tem alteração não gravada.
@@ -463,7 +532,8 @@ function Formulario({
     return gravar.salvar({ manterAberta: true })
   }
   // Com "Recebi o documento final" em andamento, gerar arquivo não deve gravar os marcos do orçamento prévio.
-  const saidasLiberadas = podeEditarPerfil && !estado.documentoFinal && !semCobranca
+  // Na mudança do pedido, Word, PDF e e-mail não mudam (o aviso ao cliente é por fora, T-162 M2).
+  const saidasLiberadas = podeEditarPerfil && !estado.documentoFinal && !semCobranca && !mud.emMudanca
   const emailVisivel =
     saidasLiberadas &&
     saidasDoOrcamento({
@@ -589,6 +659,25 @@ function Formulario({
             </div>
           )}
 
+          {mud.texto && !mud.emMudanca && (
+            <FaixaDaMudanca
+              texto={mud.texto}
+              podeAgir={mud.podeMudar}
+              temProposta={mud.temProposta}
+              ocupado={mud.gravando}
+              aoDescartar={mud.descartar}
+              aoClienteAprovou={mud.clienteAprovou}
+            />
+          )}
+
+          {mud.emMudanca && (
+            <div className="orc-faixa" role="status">
+              <span>
+                <b>Mudança no pedido</b> · para tirar arquivo, idioma ou serviço, use "Tirar do job" na janela do job
+              </span>
+            </div>
+          )}
+
           {mostrarRecebiDocumento && (
             <div className="orc-faixa">
               <span>Orçamento prévio · aguardando o documento final do cliente</span>
@@ -617,8 +706,15 @@ function Formulario({
 
           {/* Enquanto grava, o formulário não aceita digitação: o que fosse digitado agora seria apagado pelo retorno
               da gravação. */}
-          <fieldset className="ficha-campos" disabled={somenteLeitura || gravar.gravando}>
-            <Cabecalho antesDaAprovacao={!temJob} />
+          <fieldset className="ficha-campos" disabled={somenteLeitura || gravar.gravando || mud.gravando}>
+            {mud.emMudanca ? (
+              // Na mudança, o cabeçalho fica o do pedido aprovado (só arquivo, idioma, serviço e preço mudam).
+              <fieldset disabled className="orc-sem-moldura">
+                <Cabecalho antesDaAprovacao={false} />
+              </fieldset>
+            ) : (
+              <Cabecalho antesDaAprovacao={!temJob} />
+            )}
             {etapas.servicos && <SecaoServicos />}
             {etapas.blocos && blocos.map((n) => <BlocoDoItem key={orc.itens[n].id} n={n} />)}
             {/* Com idioma de tradutor externo, os valores vêm antes do tipo de prazo (T-135). As duas seções ficam
@@ -627,7 +723,10 @@ function Formulario({
             {etapas.prazo && (
               <div className="orc-secoes">
                 <div style={{ order: ordemDoPrazo(etapas.prazoDepoisDosValores) }}>
-                  <SecaoPrazo />
+                  {/* Na mudança do pedido, o prazo fica o aprovado (revisão C1, item 3). */}
+                  <fieldset className="orc-sem-moldura" disabled={!!mud.emMudanca}>
+                    <SecaoPrazo />
+                  </fieldset>
                 </div>
                 <div style={{ order: ORDEM_DOS_VALORES }}>{etapas.valores && <SecaoValores />}</div>
               </div>
@@ -642,6 +741,7 @@ function Formulario({
             <CampoAreaTexto
               rotulo="Observações para a execução"
               rows={3}
+              disabled={!!mud.emMudanca}
               value={orc.obs ?? ''}
               onChange={(e) => {
                 const obs = e.target.value
@@ -651,6 +751,7 @@ function Formulario({
             <CampoAreaTexto
               rotulo="Informações para o financeiro"
               rows={2}
+              disabled={!!mud.emMudanca}
               value={orc.obsFaturamento ?? ''}
               onChange={(e) => {
                 const obsFaturamento = e.target.value
@@ -732,6 +833,28 @@ function Formulario({
             )}
             <span className="espaco" />
             <Botao onClick={aoFechar}>Fechar</Botao>
+            {mud.podeMudar && somenteLeitura && (
+              <Botao variante="primario" disabled={mud.gravando} onClick={mud.abrir}>
+                Mudar o pedido
+              </Botao>
+            )}
+            {mud.emMudanca && (
+              <Botao disabled={mud.gravando} onClick={mud.fechar}>
+                Cancelar
+              </Botao>
+            )}
+            {mud.emMudanca && (
+              <Botao
+                variante="primario"
+                disabled={mud.gravando}
+                onClick={() => {
+                  setFalta(null)
+                  mud.guardar(atual.current)
+                }}
+              >
+                Guardar mudança
+              </Botao>
+            )}
             {podeEditar && somenteLeitura && (
               <Botao variante="primario" onClick={() => setEmEdicao(true)}>
                 Editar orçamento

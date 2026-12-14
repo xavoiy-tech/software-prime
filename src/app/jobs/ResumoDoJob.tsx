@@ -5,6 +5,7 @@ import { Etiqueta, EtiquetaStatus, Janela, Prazo } from '@/app/ui'
 import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 import { type JobDaListaSimples, jobDaListaSimples } from '@/domain/job/listaSimples'
+import { podeMudarOPedido } from '@/domain/job/mudanca'
 import { pedidoPendente, perfilMexeNosPrazos, prazoClienteVisivel } from '@/domain/job/prazos'
 import { type BlocoDoResumo, blocosDoResumo } from '@/domain/job/resumo'
 import { blocosDeTj, type CatalogoDoTj, textoDoTjNoResumo } from '@/domain/job/tj'
@@ -17,6 +18,7 @@ import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
 import { useCatalogoDoTj } from '@/lib/tj'
 import { BlocoPrazos } from './BlocoPrazos'
 import { RegistroDePrazo } from './BlocoStandBy'
+import { BotaoMudarPedido } from './BotaoMudarPedido'
 import { useFaixasDoJob } from './useFaixasDoJob'
 import { useSemCobranca } from './useSemCobranca'
 
@@ -35,16 +37,28 @@ export function ResumoDoJob({ jobId, aoFechar }: Props) {
   const [daProp, setDaProp] = useState(jobId)
   const [atual, setAtual] = useState(jobId)
   const [orcamentoInterno, setOrcamentoInterno] = useState<string | null>(null)
+  // "Mudar o pedido" (T-162 C1): o orçamento do job abre já na mudança.
+  const [mudarPedido, setMudarPedido] = useState(false)
   if (daProp !== jobId) {
     setDaProp(jobId)
     setAtual(jobId)
   }
   return (
     <>
-      <ResumoLido key={atual} jobId={atual} aoFechar={aoFechar} aoAbrirJob={setAtual} aoCriado={setOrcamentoInterno} />
+      <ResumoLido
+        key={atual}
+        jobId={atual}
+        aoFechar={aoFechar}
+        aoAbrirJob={setAtual}
+        aoCriado={(id, mudar) => {
+          setOrcamentoInterno(id)
+          setMudarPedido(mudar === true)
+        }}
+      />
       {orcamentoInterno && (
         <JanelaOrcamento
           orcamentoId={orcamentoInterno}
+          mudarPedido={mudarPedido}
           aberta
           aoFechar={() => setOrcamentoInterno(null)}
           aoAlocarAgora={(novo) => {
@@ -59,7 +73,8 @@ export function ResumoDoJob({ jobId, aoFechar }: Props) {
 
 interface PropsLido extends Props {
   aoAbrirJob: (jobId: string) => void
-  aoCriado: (orcamentoId: string) => void
+  /** Abre o orçamento: o interno criado (trabalho sem cobrança) ou, com `mudarPedido`, o do job em "Mudar o pedido". */
+  aoCriado: (orcamentoId: string, mudarPedido?: boolean) => void
 }
 
 function ResumoLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
@@ -132,7 +147,7 @@ function Conteudo({
   idiomasDoTj: CatalogoDoTj
   aoFechar: () => void
   aoAbrirJob: (jobId: string) => void
-  aoCriado: (orcamentoId: string) => void
+  aoCriado: (orcamentoId: string, mudarPedido?: boolean) => void
 }) {
   const { pessoa } = useAuth()
   const perfil = pessoa?.perfil ?? null
@@ -160,6 +175,7 @@ function Conteudo({
   // R11: o texto do TJ de cada serviço, sem campos (comercial e financeiro não mudam o TJ).
   const blocosDoTj = blocosDeTj(job.itensParaTj, idiomasDoTj)
   const semCobranca = useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado })
+  const podeMudar = podeMudarOPedido({ perfil, desfeito: false, cancelado, liberado, emStandBy: false })
 
   return (
     <>
@@ -233,10 +249,11 @@ function Conteudo({
 
           <BotaoFinanceiroDoJob jobId={job.job.id} />
 
-          {botaoCancelar && (
+          {(botaoCancelar || podeMudar) && (
             <div className="ficha-acoes">
               <span className="espaco" />
               {botaoCancelar}
+              {podeMudar && orc.id && <BotaoMudarPedido aoClicar={() => aoCriado(orc.id as string, true)} />}
             </div>
           )}
         </div>

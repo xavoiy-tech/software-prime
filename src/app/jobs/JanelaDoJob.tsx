@@ -80,6 +80,7 @@ import { jobParaFila } from '@/domain/job/leitura'
 import type { JobParaLiberacao } from '@/domain/job/liberacao'
 import { liberacaoDoJob } from '@/domain/job/lista'
 import type { PalavrasDigitadas } from '@/domain/job/meusServicos'
+import { podeMudarOPedido } from '@/domain/job/mudanca'
 import { pedidoPendente, perfilMexeNosPrazos, prazoClienteVisivel } from '@/domain/job/prazos'
 import { blocosDoResumo } from '@/domain/job/resumo'
 import {
@@ -133,6 +134,7 @@ import { ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
 import { salvarTj, useCatalogoDoTj, useTjsUsados } from '@/lib/tj'
 import { BlocoPrazos } from './BlocoPrazos'
 import { BlocoStandBy } from './BlocoStandBy'
+import { BotaoMudarPedido } from './BotaoMudarPedido'
 import { LinhaDaEtapa } from './LinhaDaEtapa'
 import { PainelDeParciais, type PedidoDeParciais } from './PainelDeParciais'
 import { Bloco, Campo } from './ResumoDoJob'
@@ -159,6 +161,8 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
   const [daProp, setDaProp] = useState(jobId)
   const [atual, setAtual] = useState(jobId)
   const [orcamentoInterno, setOrcamentoInterno] = useState<string | null>(null)
+  // "Mudar o pedido" (T-162 C1): o orçamento do job abre já na mudança.
+  const [mudarPedido, setMudarPedido] = useState(false)
   if (daProp !== jobId) {
     setDaProp(jobId)
     setAtual(jobId)
@@ -170,11 +174,15 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
         jobId={atual}
         aoFechar={aoFechar}
         aoAbrirJob={setAtual}
-        aoCriado={setOrcamentoInterno}
+        aoCriado={(id, mudar) => {
+          setOrcamentoInterno(id)
+          setMudarPedido(mudar === true)
+        }}
       />
       {orcamentoInterno && (
         <JanelaOrcamento
           orcamentoId={orcamentoInterno}
+          mudarPedido={mudarPedido}
           aberta
           aoFechar={() => setOrcamentoInterno(null)}
           aoAlocarAgora={(novo) => {
@@ -189,7 +197,7 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
 
 interface PropsLido extends Props {
   aoAbrirJob: (jobId: string) => void
-  aoCriado: (orcamentoId: string) => void
+  aoCriado: (orcamentoId: string, mudarPedido?: boolean) => void
 }
 
 function JanelaDoJobLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
@@ -343,7 +351,7 @@ interface ConteudoProps {
   usadosDoTj: readonly TjUsado[]
   aoFechar: () => void
   aoAbrirJob: (jobId: string) => void
-  aoCriado: (orcamentoId: string) => void
+  aoCriado: (orcamentoId: string, mudarPedido?: boolean) => void
 }
 
 /** O que a janela leu do job. Só muda quando a própria janela grava e relê. */
@@ -533,6 +541,14 @@ function Conteudo({
       if (alterado) avisar('Salve ou descarte as alterações antes de abrir outro job.')
       else aoAbrirJob(id)
     },
+  })
+
+  const podeMudarPedido = podeMudarOPedido({
+    perfil,
+    desfeito: false,
+    cancelado: base.cancelado,
+    liberado: base.liberado,
+    emStandBy: base.emStandBy,
   })
 
   // Os botões de correção valem sobre o que está gravado; com alteração não salva ficam desligados.
@@ -1073,10 +1089,13 @@ function Conteudo({
             </p>
           )}
 
-          {(editavel || tj.temCampos || botaoPronto || botaoCancelar) && (
+          {(editavel || tj.temCampos || botaoPronto || botaoCancelar || podeMudarPedido) && (
             <div className="ficha-acoes">
               {botaoPronto}
               {botaoCancelar}
+              {podeMudarPedido && job.orcamento.id && (
+                <BotaoMudarPedido aoClicar={() => aoCriado(job.orcamento.id as string, true)} />
+              )}
               <span className="espaco" />
               {(editavel || tj.temCampos) && (
                 <Botao variante="primario" disabled={gravando} onClick={() => void salvar()}>

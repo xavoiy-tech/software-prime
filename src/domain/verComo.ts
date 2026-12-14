@@ -8,6 +8,7 @@ import type { Perfil, TipoPessoa } from './equipe'
 /** Funções do banco que só leem: passam no modo. */
 export const FUNCOES_DE_LEITURA = [
   'destinos_com_etapas_dos_jobs',
+  'estrutura_do_job_para_mudanca',
   'fila_do_executor',
   'historico_do_executor',
   'job_do_executor',
@@ -23,6 +24,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'alterar_prazo_cliente',
   'alterar_prazo_entrega',
   'anexar_pdf_nota',
+  'aprovar_mudanca_do_job',
   'aprovar_orcamento',
   'arquivar_orcamento',
   'cancelar_job',
@@ -34,6 +36,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'criar_orcamento_sem_cobranca',
   'dar_baixa_sem_nota',
   'definir_ausencia',
+  'descartar_mudanca_do_job',
   'descartar_orcamento',
   'desfazer_aprovacao',
   'desfazer_correcao',
@@ -43,6 +46,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'estornar_nota',
   'estornar_pagamento_fornecedor',
   'estornar_recebimento',
+  'guardar_mudanca_do_job',
   'informar_custo',
   'iniciar_parte',
   'liberar_job',
