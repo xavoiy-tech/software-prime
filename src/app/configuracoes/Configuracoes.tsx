@@ -147,6 +147,9 @@ function Formulario({
   const [tipoPix, setTipoPix] = useState<TipoChavePix | ''>(inicial.tipoChavePix ?? '')
   const [chavePix, setChavePix] = useState(inicial.chavePix ?? '')
   const [titularPix, setTitularPix] = useState(inicial.titularPix ?? '')
+  const [banco, setBanco] = useState(inicial.banco ?? '')
+  const [agencia, setAgencia] = useState(inicial.agencia ?? '')
+  const [conta, setConta] = useState(inicial.conta ?? '')
   const [apostila, setApostila] = useState(inicial.precoApostila)
   const [apostilaValida, setApostilaValida] = useState(true)
   const [firma, setFirma] = useState(inicial.precoReconhecimentoFirma)
@@ -225,6 +228,9 @@ function Formulario({
         cnpj: soDigitos(cnpj),
         razaoSocial,
         titularPix,
+        banco,
+        agencia,
+        conta,
       })
       const pendentes = consultores.filter(
         (p) => cargoDe(p.id) !== salvoDe(p.id).cargo || modeloDe(p.id) !== salvoDe(p.id).modelo,
@@ -282,7 +288,7 @@ function Formulario({
       )}
 
       <section className="card bloco">
-        <h3>Empresa e Pix</h3>
+        <h3>Empresa, banco e Pix</h3>
         <GradeFormulario>
           <CampoTexto
             rotulo="Razão social"
@@ -298,6 +304,9 @@ function Formulario({
             onChange={(e) => setCnpj(e.target.value)}
             onBlur={() => setCnpj((atual) => formatarCnpj(atual))}
           />
+          <CampoTexto rotulo="Banco" largura="dupla" value={banco} onChange={(e) => setBanco(e.target.value)} />
+          <CampoTexto rotulo="Agência" value={agencia} onChange={(e) => setAgencia(e.target.value)} />
+          <CampoTexto rotulo="Conta" value={conta} onChange={(e) => setConta(e.target.value)} />
           <CampoSelecao
             rotulo="Tipo da chave Pix"
             value={tipoPix}

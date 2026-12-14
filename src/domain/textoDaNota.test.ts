@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { formatarDinheiro } from './formato'
 import {
+  linhaDaChavePix,
+  linhaDoBanco,
   linhaDoOrcamentoEDoSolicitante,
-  linhaDoPagamento,
-  linhaDosDadosFiscais,
-  linhaDoValorEDaParcela,
+  linhaDoVencimento,
+  linhasDosValores,
   montarTextoDaNota,
-  rotuloDoDocumentoDoCliente,
+  type PagamentoDaNota,
 } from './textoDaNota'
 
 const r = (centavos: number) => formatarDinheiro(centavos, 'BRL')
+
+// Dados inventados para o teste: o código não guarda banco nem chave nenhuma.
+const semPagamento: PagamentoDaNota = {
+  banco: null,
+  agencia: null,
+  conta: null,
+  chave: null,
+  tipo: null,
+  titular: null,
+}
+const pagamento = (p: Partial<PagamentoDaNota>): PagamentoDaNota => ({ ...semPagamento, ...p })
 
 describe('linhaDoOrcamentoEDoSolicitante', () => {
   it('orçamento com solicitante', () => {
@@ -39,127 +51,136 @@ describe('linhaDoOrcamentoEDoSolicitante', () => {
   })
 })
 
-describe('linhaDoValorEDaParcela', () => {
+describe('linhaDoVencimento', () => {
   const parcelas = [
     { numero: 1, dias: 30, valor: 100000 },
     { numero: 2, dias: 60, valor: 50000 },
     { numero: 3, dias: 90, valor: 150000 },
   ]
-  it('nota única sem parcelas: só o valor', () => {
-    expect(linhaDoValorEDaParcela({ total: 300000 })).toBe(`Valor: ${r(300000)}`)
-    expect(linhaDoValorEDaParcela({ total: 300000, parcelas: null })).toBe(`Valor: ${r(300000)}`)
+  it('sem parcelas: o vencimento da janela', () => {
+    expect(linhaDoVencimento({ vencimento: '2027-03-07' })).toBe('Vencimento: 07/03/2027')
   })
-  it('nota única com 3 parcelas: total e cada parcela com vencimento', () => {
+  it('sem data: sem linha', () => {
+    expect(linhaDoVencimento({ vencimento: null, parcelas: null })).toBeNull()
+  })
+  it('nota única com 3 parcelas: cada parcela com o valor e o vencimento', () => {
     expect(
-      linhaDoValorEDaParcela({
-        total: 300000,
+      linhaDoVencimento({
+        vencimento: '2027-03-08',
         parcelas: { parcelas, vencimentos: ['2027-01-07', '2027-02-08', '2027-03-08'] },
       }),
     ).toBe(
-      `Valor: ${r(300000)} – Parcelas: 1ª ${r(100000)}, vence 07/01/2027; 2ª ${r(50000)}, vence 08/02/2027; 3ª ${r(150000)}, vence 08/03/2027`,
+      `Parcelas: 1ª ${r(100000)}, vence 07/01/2027; 2ª ${r(50000)}, vence 08/02/2027; 3ª ${r(150000)}, vence 08/03/2027`,
     )
   })
-  it('só uma parcela: "Parcela 2 de 3" com o valor e o vencimento daquela parcela', () => {
-    expect(
-      linhaDoValorEDaParcela({ total: 50000, parcelaVigente: { numero: 2, de: 3, vencimento: '2027-03-07' } }),
-    ).toBe(`Parcela 2 de 3 – Valor: ${r(50000)} – vence 07/03/2027`)
-  })
-  it('primeira e última parcela', () => {
-    expect(
-      linhaDoValorEDaParcela({ total: 100000, parcelaVigente: { numero: 1, de: 3, vencimento: '2027-01-07' } }),
-    ).toBe(`Parcela 1 de 3 – Valor: ${r(100000)} – vence 07/01/2027`)
-    expect(
-      linhaDoValorEDaParcela({ total: 150000, parcelaVigente: { numero: 3, de: 3, vencimento: '2027-03-08' } }),
-    ).toBe(`Parcela 3 de 3 – Valor: ${r(150000)} – vence 08/03/2027`)
+  it('só uma parcela: "Parcela 2 de 3" com o vencimento dela, primeira e última', () => {
+    expect(linhaDoVencimento({ vencimento: '2027-02-08', parcelaVigente: { numero: 2, de: 3 } })).toBe(
+      'Parcela 2 de 3 – vence 08/02/2027',
+    )
+    expect(linhaDoVencimento({ vencimento: '2027-01-07', parcelaVigente: { numero: 1, de: 3 } })).toBe(
+      'Parcela 1 de 3 – vence 07/01/2027',
+    )
+    expect(linhaDoVencimento({ vencimento: '2027-03-08', parcelaVigente: { numero: 3, de: 3 } })).toBe(
+      'Parcela 3 de 3 – vence 08/03/2027',
+    )
   })
   it('parcela sem vencimento', () => {
-    expect(linhaDoValorEDaParcela({ total: 50000, parcelaVigente: { numero: 2, de: 3, vencimento: null } })).toBe(
-      `Parcela 2 de 3 – Valor: ${r(50000)} – sem vencimento`,
+    expect(linhaDoVencimento({ vencimento: null, parcelaVigente: { numero: 2, de: 3 } })).toBe(
+      'Parcela 2 de 3 – sem vencimento',
     )
-  })
-  it('valor zero e centavos', () => {
-    expect(linhaDoValorEDaParcela({ total: 0 })).toBe(`Valor: ${r(0)}`)
-    expect(linhaDoValorEDaParcela({ total: 100001 })).toContain('1.000,01')
   })
 })
 
-describe('linhaDoPagamento', () => {
-  // Chave inventada para o teste: o código não guarda chave nenhuma.
+describe('linhaDoBanco', () => {
+  it('banco, agência e conta da empresa', () => {
+    expect(linhaDoBanco(pagamento({ banco: 'Banco Teste', agencia: '0001', conta: '12345-6' }))).toBe(
+      'Banco: Banco Teste · Agência: 0001 · Conta: 12345-6',
+    )
+  })
+  it('só o que está preenchido; nada preenchido, sem linha', () => {
+    expect(linhaDoBanco(pagamento({ banco: ' Banco Teste ', conta: '  ' }))).toBe('Banco: Banco Teste')
+    expect(linhaDoBanco(semPagamento)).toBeNull()
+  })
+})
+
+describe('linhaDaChavePix', () => {
   it('chave CNPJ formatada, com titular', () => {
-    expect(linhaDoPagamento({ chave: '12345678000195', tipo: 'cnpj', titular: 'Empresa Teste Ltda' })).toBe(
-      'Pagamento: Chave pix (CNPJ): 12.345.678/0001-95 – Titular: Empresa Teste Ltda',
+    expect(linhaDaChavePix(pagamento({ chave: '12345678000195', tipo: 'cnpj', titular: 'Empresa Teste Ltda' }))).toBe(
+      'Chave pix (CNPJ): 12.345.678/0001-95 – Titular: Empresa Teste Ltda',
     )
   })
   it('e-mail, telefone e aleatória, sem titular', () => {
-    expect(linhaDoPagamento({ chave: 'caixa@exemplo.invalid', tipo: 'email', titular: null })).toBe(
-      'Pagamento: Chave pix: caixa@exemplo.invalid',
+    expect(linhaDaChavePix(pagamento({ chave: 'caixa@exemplo.invalid', tipo: 'email' }))).toBe(
+      'Chave pix: caixa@exemplo.invalid',
     )
-    expect(linhaDoPagamento({ chave: '+5511900000000', tipo: 'telefone', titular: ' ' })).toBe(
-      'Pagamento: Chave pix: +5511900000000',
+    expect(linhaDaChavePix(pagamento({ chave: '+5511900000000', tipo: 'telefone', titular: ' ' }))).toBe(
+      'Chave pix: +5511900000000',
     )
-    expect(linhaDoPagamento({ chave: '00000000-aaaa-bbbb-cccc-111111111111', tipo: 'aleatoria', titular: null })).toBe(
-      'Pagamento: Chave pix: 00000000-aaaa-bbbb-cccc-111111111111',
+    expect(linhaDaChavePix(pagamento({ chave: '00000000-aaaa-bbbb-cccc-111111111111', tipo: 'aleatoria' }))).toBe(
+      'Chave pix: 00000000-aaaa-bbbb-cccc-111111111111',
     )
   })
   it('sem chave: sem linha', () => {
-    expect(linhaDoPagamento({ chave: null, tipo: null, titular: 'Empresa' })).toBeNull()
-    expect(linhaDoPagamento({ chave: '  ', tipo: 'email', titular: null })).toBeNull()
+    expect(linhaDaChavePix(pagamento({ titular: 'Empresa' }))).toBeNull()
+    expect(linhaDaChavePix(pagamento({ chave: '  ', tipo: 'email' }))).toBeNull()
   })
 })
 
-describe('dados fiscais do cliente', () => {
-  it('empresa: CNPJ formatado', () => {
-    expect(linhaDosDadosFiscais({ tipoCliente: 'pj', documentoDoCliente: '11222333000181' })).toBe(
-      'Dados fiscais: CNPJ do cliente 11.222.333/0001-81',
-    )
+describe('linhasDosValores', () => {
+  it('líquido, bruto e impostos detalhados, nesta ordem', () => {
+    expect(linhasDosValores({ liquido: 246000, bruto: 300000, imposto: 54000, impostoPct: 1800 })).toEqual([
+      `Valor líquido a pagar: ${r(246000)}`,
+      `Valor total bruto: ${r(300000)}`,
+      `Impostos (18%): ${r(54000)}`,
+    ])
   })
-  it('pessoa física: rótulo CPF', () => {
-    expect(linhaDosDadosFiscais({ tipoCliente: 'pf', documentoDoCliente: '12345678909' })).toBe(
-      'Dados fiscais: CPF do cliente 123.456.789-09',
-    )
+  it('invoice (sem imposto): não há linha de impostos', () => {
+    expect(linhasDosValores({ liquido: 300000, bruto: 300000, imposto: 0, impostoPct: 0 })).toEqual([
+      `Valor líquido a pagar: ${r(300000)}`,
+      `Valor total bruto: ${r(300000)}`,
+    ])
   })
-  it('cliente de fora: Tax ID sem formatar', () => {
-    expect(linhaDosDadosFiscais({ tipoCliente: 'estrangeira', documentoDoCliente: '12-3456789' })).toBe(
-      'Dados fiscais: Tax ID do cliente 12-3456789',
-    )
+  it('percentual quebrado e centavos', () => {
+    const linhas = linhasDosValores({ liquido: 83501, bruto: 100001, imposto: 16500, impostoPct: 1650 })
+    expect(linhas[1]).toContain('1.000,01')
+    expect(linhas[2]).toBe(`Impostos (16,5%): ${r(16500)}`)
   })
-  it('número fora do padrão: "Documento"', () => {
-    expect(rotuloDoDocumentoDoCliente('pj', '123')).toBe('Documento')
-    expect(rotuloDoDocumentoDoCliente(null, '12345678909')).toBe('CPF')
-  })
-  it('sem documento: sem linha e sem "undefined"', () => {
-    expect(linhaDosDadosFiscais({ tipoCliente: 'pj', documentoDoCliente: null })).toBeNull()
-    expect(linhaDosDadosFiscais({ tipoCliente: 'pj', documentoDoCliente: '' })).toBeNull()
+  it('valor zero', () => {
+    expect(linhasDosValores({ liquido: 0, bruto: 0, imposto: 0, impostoPct: 1800 })).toHaveLength(3)
   })
 })
 
 describe('montarTextoDaNota', () => {
-  it('orçamento de empresa: as quatro linhas', () => {
+  it('as linhas na ordem da resposta da Fernanda, sem o documento do cliente', () => {
     const texto = montarTextoDaNota({
       orcamentos: [{ numero: '34395', solicitante: 'Maria Souza' }],
-      valor: { total: 300000 },
-      pagamento: { chave: '12345678000195', tipo: 'cnpj', titular: null },
-      fiscal: { tipoCliente: 'pj', documentoDoCliente: '11222333000181' },
+      vencimento: { vencimento: '2027-03-07' },
+      pagamento: pagamento({
+        banco: 'Banco Teste',
+        agencia: '0001',
+        conta: '12345-6',
+        chave: '12345678000195',
+        tipo: 'cnpj',
+      }),
+      valores: { liquido: 246000, bruto: 300000, imposto: 54000, impostoPct: 1800 },
     })
     expect(texto.split('\n')).toEqual([
       'Orçamento 34395 · Solicitante: Maria Souza',
-      `Valor: ${r(300000)}`,
-      'Pagamento: Chave pix (CNPJ): 12.345.678/0001-95',
-      'Dados fiscais: CNPJ do cliente 11.222.333/0001-81',
+      'Vencimento: 07/03/2027',
+      'Banco: Banco Teste · Agência: 0001 · Conta: 12345-6',
+      'Chave pix (CNPJ): 12.345.678/0001-95',
+      `Valor líquido a pagar: ${r(246000)}`,
+      `Valor total bruto: ${r(300000)}`,
+      `Impostos (18%): ${r(54000)}`,
     ])
   })
-  it('pessoa física sem chave Pix cadastrada: linha de pagamento some', () => {
+  it('sem nada cadastrado, só os valores, sem "undefined" nem "null"', () => {
     const texto = montarTextoDaNota({
-      orcamentos: [{ numero: 'U9', solicitante: null }],
-      valor: { total: 10000, parcelaVigente: { numero: 1, de: 2, vencimento: '2027-01-07' } },
-      pagamento: { chave: null, tipo: null, titular: null },
-      fiscal: { tipoCliente: 'pf', documentoDoCliente: '12345678909' },
+      orcamentos: [],
+      vencimento: { vencimento: null },
+      pagamento: semPagamento,
+      valores: { liquido: 0, bruto: 0, imposto: 0, impostoPct: 0 },
     })
-    expect(texto).not.toMatch(/Pagamento|undefined|null/)
-    expect(texto.split('\n')).toHaveLength(3)
-    expect(texto).toContain('CPF do cliente')
-  })
-  it('sem pagamento nem fiscal, só orçamento e valor', () => {
-    expect(montarTextoDaNota({ orcamentos: [], valor: { total: 0 } })).toBe(`Valor: ${r(0)}`)
+    expect(texto).toBe(`Valor líquido a pagar: ${r(0)}\nValor total bruto: ${r(0)}`)
   })
 })
