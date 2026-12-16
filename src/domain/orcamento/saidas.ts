@@ -125,10 +125,14 @@ export type TipoDeExtra = (typeof TIPOS_DE_EXTRA)[number]
 
 /** Um extra do serviço (cartório, taxa de serviço ou envio), já somado em centavos e na moeda do orçamento. */
 export interface ExtraDaLinha {
-  tipo: TipoDeExtra
+  /**
+   * `legenda` e `ajuste` fecham a conta quando os arquivos não cobrem todo o valor do serviço (legendagem, ou rateio
+   * com diferença de R$ 1,00 ou mais, `valorPorArquivo.ts`); os demais são os extras do cadastro.
+   */
+  tipo: TipoDeExtra | 'legenda' | 'ajuste'
   /** "CDT", "Apostilamento", "Reconhecimento de firma", "Taxa de serviço", "Envio por Correios" ou "Envio por Motoboy". */
   rotulo: string
-  /** Sempre maior que zero: extra sem valor não vira linha. */
+  /** Maior que zero (extra sem valor não vira linha); só o `ajuste` pode ser negativo. */
   valor: Centavos
 }
 
@@ -294,6 +298,25 @@ function extrasDoGrupo(
   })
 }
 
+/**
+ * Linha que fecha a conta de um serviço com valor por arquivo (T-175): o que sobra do valor do serviço depois da soma
+ * dos arquivos. Legendagem (ou vídeo) que explica toda a sobra sai como "Legendagem"; qualquer outra diferença,
+ * como "Ajuste". Sem sobra, nada.
+ */
+function linhaQueFecha(
+  grupo: readonly number[],
+  linhasDosItens: NonNullable<EntradaDoModelo['linhasDosItens']>,
+  sobra: Centavos,
+): ExtraDaLinha | null {
+  if (sobra === 0) return null
+  const legendagem = grupo
+    .flatMap((k) => linhasDosItens[k] ?? [])
+    .filter((l) => l.tipo === 'legenda' || l.tipo === 'video')
+    .reduce((soma, l) => soma + l.centavos, 0)
+  if (legendagem > 0 && legendagem === sobra) return { tipo: 'legenda', rotulo: 'Legendagem', valor: sobra }
+  return { tipo: 'ajuste', rotulo: 'Ajuste', valor: sobra }
+}
+
 /** "Taxa de urgência (20%)", ou só "Taxa de urgência" sem percentual (T-175, R1). */
 export function rotuloDaUrgencia(pct: number | null): string {
   return pct ? `Taxa de urgência (${formatarDecimalBR(pct, 2, { minimoCasas: 0 })}%)` : 'Taxa de urgência'
@@ -431,6 +454,12 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
     const comValor = entrada.valorPorArquivo && !etapa2 && !tabelaParcial ? (entrada.arquivosComValor[n] ?? []) : []
     const extras = entrada.valorPorArquivo ? extrasDoGrupo(grupo, itens, entrada.linhasDosItens ?? []) : []
     const arquivosComValor = comValor.length > 0
+    const valorSemExtras = valor - extras.reduce((soma, x) => soma + x.valor, 0)
+    if (arquivosComValor) {
+      const somaDosArquivos = comValor.reduce((soma, f) => soma + f.valor, 0)
+      const fecha = linhaQueFecha(grupo, entrada.linhasDosItens ?? [], valorSemExtras - somaDosArquivos)
+      if (fecha) extras.push(fecha)
+    }
     const arquivos: ArquivoDaLinha[] = arquivosComValor
       ? comValor.map((f) => ({ nome: f.nome, valor: f.valor }))
       : item.nomesArquivos
@@ -448,7 +477,7 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
       arquivosComValor,
       tabelaParcial,
       extras,
-      valorSemExtras: valor - extras.reduce((soma, x) => soma + x.valor, 0),
+      valorSemExtras,
       entrega: textoDaEntrega(item),
       mesmoArquivo,
       indiceDoItem: n,

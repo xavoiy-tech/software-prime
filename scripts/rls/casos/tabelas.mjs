@@ -15,6 +15,7 @@
 //   leitura, permiteInserir, permiteAlterar: perfis com permissão (coordenacao, comercial, financeiro, executor)
 //   colunasProtegidas  { coluna: valor } que ninguém grava direto (só função); insercaoProtegida: colunas obrigatórias da inserção
 //   soDono        perfil dono da linha-alvo: só ele a lê; os outros logins (e o visitante) veem 0 (T-61, avisos)
+//   podeFicarVazia  tabela aposentada que pode estar vazia na homologação: sem linha-testemunha, só confere o que dá (T-175)
 //   provisorio    perfis cuja célula depende de T-20 #10 (docs/14 §3.1): se a Fernanda mudar a resposta, muda a matriz
 //
 // Nada aqui é gravado: as escritas sempre falham numa restrição da tabela (ver resultado.mjs).
@@ -95,10 +96,12 @@ export const TABELAS = [
   // T-175: a chave Pix por consultor (T-121) foi aposentada. A tabela fica com o que já tinha: só a coordenação lê e
   // ninguém grava (sem privilégio de inserir e alterar: permission denied). A linha-testemunha vem das chaves
   // inventadas que o bloco "assinaturas" dos dados de teste já semeou antes da aposentadoria (nada é apagado).
+  // Numa homologação refeita a tabela nasce vazia: `podeFicarVazia` faz o teste seguir sem a testemunha.
   base('20261216110000_consultores_pix_aposentada.sql', {
     tabela: 'consultores_pix',
     chave: 'pessoa_id',
     colunaNula: 'criado_em',
+    podeFicarVazia: true,
     leitura: C,
     permiteInserir: NINGUEM,
     permiteAlterar: NINGUEM,
