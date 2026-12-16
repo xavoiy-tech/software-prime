@@ -81,7 +81,6 @@ const item = (id, ordem, servico, p = {}) => ({
   quantidade_manual: null,
   preco_sugerido: null,
   minimo_padrao: null,
-  minimo_padrao_preco: null,
   unidade_video: 'lauda',
   videos_duracao_seg: [],
   formatacao: null,
@@ -113,6 +112,7 @@ const destino = (id, ordem, idioma, p = {}) => ({
   preco_unitario: null,
   preco_video: null,
   preco_legenda_minuto: null,
+  sujeito_ao_minimo: false,
   cotacao: null,
   ...p,
 })

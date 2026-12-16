@@ -109,6 +109,7 @@ export function envioDoLido(l) {
           preco_unitario: d.preco_unitario,
           preco_video: d.preco_video,
           preco_legenda_minuto: d.preco_legenda_minuto,
+          sujeito_ao_minimo: d.sujeito_ao_minimo,
           cotacao: d.fornecedor_moeda
             ? {
                 fornecedor_id: d.fornecedor_id,

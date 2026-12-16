@@ -188,7 +188,7 @@ describe('vídeo e legendagem (R7)', () => {
     item('video', 'en', ['pt'], {
       palavras: 1000,
       videos: [{ duracaoSeg: 90 }],
-      destinos: [dest('pt', { precoVideo: 850, precoLegendaMinuto: 20_000, ...preco })],
+      destinos: [dest('pt', { precoVideo: 850, precoLegendaMinuto: 20_000, sujeitoAoMinimo: false, ...preco })],
       ...resto,
     })
 
@@ -231,7 +231,7 @@ describe('legendagem na Tradução Simples (R8)', () => {
     item('simples', 'en', ['pt'], {
       temArquivoDeMidia: true,
       legenda: true,
-      destinos: [dest('pt', { precoLegendaMinuto: 20_000 })],
+      destinos: [dest('pt', { precoLegendaMinuto: 20_000, sujeitoAoMinimo: false })],
       ...resto,
     })
 

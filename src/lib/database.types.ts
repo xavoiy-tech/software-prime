@@ -2311,6 +2311,7 @@ export type Database = {
           preco_legenda_minuto: number | null
           preco_unitario: number | null
           preco_video: number | null
+          sujeito_ao_minimo: boolean
           valor_cliente_manual: number | null
         }
         ComputedFields: never
@@ -2331,6 +2332,7 @@ export type Database = {
           preco_legenda_minuto?: number | null
           preco_unitario?: number | null
           preco_video?: number | null
+          sujeito_ao_minimo?: boolean
           valor_cliente_manual?: number | null
         }
         Update: {
@@ -2350,6 +2352,7 @@ export type Database = {
           preco_legenda_minuto?: number | null
           preco_unitario?: number | null
           preco_video?: number | null
+          sujeito_ao_minimo?: boolean
           valor_cliente_manual?: number | null
         }
         Relationships: [
@@ -2533,7 +2536,6 @@ export type Database = {
           legendagem: Database["public"]["Enums"]["legendagem"] | null
           mesmo_arquivo_anterior: boolean
           minimo_padrao: number | null
-          minimo_padrao_preco: number | null
           minutos_legenda: number | null
           moeda: Database["public"]["Enums"]["moeda"]
           opcao_id: string
@@ -2572,7 +2574,6 @@ export type Database = {
           legendagem?: Database["public"]["Enums"]["legendagem"] | null
           mesmo_arquivo_anterior?: boolean
           minimo_padrao?: number | null
-          minimo_padrao_preco?: number | null
           minutos_legenda?: number | null
           moeda: Database["public"]["Enums"]["moeda"]
           opcao_id: string
@@ -2610,7 +2611,6 @@ export type Database = {
           legendagem?: Database["public"]["Enums"]["legendagem"] | null
           mesmo_arquivo_anterior?: boolean
           minimo_padrao?: number | null
-          minimo_padrao_preco?: number | null
           minutos_legenda?: number | null
           moeda?: Database["public"]["Enums"]["moeda"]
           opcao_id?: string

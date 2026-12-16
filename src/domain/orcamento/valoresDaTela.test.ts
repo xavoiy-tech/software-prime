@@ -292,7 +292,17 @@ describe('linhas do item', () => {
       legenda: true,
       legendaTipo: 'srt',
       unidadeVideo: 'lauda',
-      destinos: [{ id: 'dv', idioma: 'pt', preco: null, precoVideo: 40000, precoLegendaMinuto: 2000, cotacao: null }],
+      destinos: [
+        {
+          id: 'dv',
+          idioma: 'pt',
+          preco: null,
+          precoVideo: 40000,
+          precoLegendaMinuto: 2000,
+          sujeitoAoMinimo: false,
+          cotacao: null,
+        },
+      ],
     })
     const c = calc(estado([v]))
     const ls = linhasDoItem(estado([v]), c, 0, catalogo, taxas).linhas
@@ -523,7 +533,6 @@ describe('ajustes e total', () => {
           solicitantes: [],
         },
       }),
-      c,
     )
 
   it('mínimo aplicado: a frase, a caixa e o dispensado', () => {
@@ -539,29 +548,32 @@ describe('ajustes e total', () => {
     expect(ajustes(um(), cliente(500)).minimo).toBeNull()
   })
 
-  it('mínimo da tabela padrão: a frase diz de onde ele vem (T-123)', () => {
-    const doPadrao = (extra: Partial<OrcamentoGravavel> = {}) =>
-      estado(
-        [
-          {
-            ...comPreco(bloco('juramentada', 'fr', 'pt', { unidade: 'palavra' }), 800),
-            minimoPadrao: 18_000,
-            minimoPadraoPreco: 800,
-          },
-        ],
-        extra,
-      )
-    // 1.000 palavras × R$ 0,08 = R$ 80,00; mínimo da tabela padrão R$ 180,00
-    const a = ajustes(doPadrao())
+  it('mínimo da tabela padrão (T-174): a frase fala só do serviço que sobe e diz que o resto soma por fora', () => {
+    const frances = () => {
+      const it = comPreco(bloco('juramentada', 'fr', 'pt', { unidade: 'palavra' }), 800)
+      return { ...it, minimoPadrao: 18_000, destinos: it.destinos.map((d) => ({ ...d, sujeitoAoMinimo: true })) }
+    }
+    const doPadrao = (extra: Partial<OrcamentoGravavel> = {}) => estado([frances()], extra)
     // O formatador usa espaço sem quebra entre o R$ e o número.
     const semNbsp = (s: string | undefined) => s?.replace(/\s/g, ' ')
+    // 1.000 palavras × R$ 0,08 = R$ 80,00; mínimo da tabela padrão R$ 180,00
+    const a = ajustes(doPadrao())
     expect(semNbsp(a.minimo?.frase)).toBe(
-      'Valor mínimo deste serviço (tabela de preços padrão): R$ 180,00 · os serviços somam R$ 80,00, então o orçamento sai pelo mínimo.',
+      'Valor mínimo deste serviço (tabela de preços padrão): R$ 180,00 · este serviço soma R$ 80,00, então ele sai pelo mínimo; o resto do orçamento soma por fora.',
     )
     expect(a.minimo).toMatchObject({ mostrarCaixa: true, dispensado: false })
     expect(ajustes(doPadrao({ dispensaMinimo: true })).minimo?.dispensado).toBe(true)
-    // O mínimo do cliente maior que o da tabela vale e a frase continua sendo a do cliente.
-    expect(semNbsp(ajustes(doPadrao(), cliente(1_500_000)).minimo?.frase)).toContain('deste cliente: R$ 15.000,00')
+    // Francês R$ 80,00 + simples R$ 10.000,00: o francês sobe a R$ 180,00 e a frase continua sendo a do francês.
+    const comSimples = estado([frances(), comPreco(bloco('simples', 'en', 'pt', { unidade: 'palavra' }), 100_000)])
+    expect(semNbsp(ajustes(comSimples).minimo?.frase)).toContain('este serviço soma R$ 80,00')
+    // Dois mínimos ao mesmo tempo: uma frase para cada, cada um com a sua origem.
+    const dois = semNbsp(ajustes(doPadrao(), cliente(1_500_000)).minimo?.frase)
+    expect(dois).toContain('Valor mínimo deste serviço (tabela de preços padrão): R$ 180,00')
+    expect(dois).toContain(
+      'Valor mínimo de cobrança deste cliente: R$ 15.000,00 · os serviços somam R$ 180,00, então o orçamento sai pelo mínimo.',
+    )
+    // Sem nome de idioma fixo no texto.
+    expect(a.minimo?.frase).not.toMatch(/franc/i)
   })
 
   it('desconto: equivalente em R$ (percentual) e em % (valor); escondido só com Apostilamento', () => {

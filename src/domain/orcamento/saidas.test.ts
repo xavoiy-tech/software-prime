@@ -221,6 +221,7 @@ describe('valores e totais (R1)', () => {
         preco: null,
         precoVideo: null,
         precoLegendaMinuto: null,
+        sujeitoAoMinimo: false,
         cotacao: { fornecedorValor: 1000, estimada: e },
       })),
     })
@@ -246,6 +247,7 @@ describe('valores e totais (R1)', () => {
           preco: null,
           precoVideo: null,
           precoLegendaMinuto: null,
+          sujeitoAoMinimo: false,
           cotacao: { fornecedorValor: 1, estimada: true },
         },
       ],

@@ -103,12 +103,21 @@ const simples = (): OrcamentoGravavel =>
     itens: [
       item('i-simples', 'simples', {
         idiomaOrigem: 'pt',
-        destinos: [{ id: 'd-en', idioma: 'en', preco: 850, precoVideo: null, precoLegendaMinuto: null, cotacao: null }],
+        destinos: [
+          {
+            id: 'd-en',
+            idioma: 'en',
+            preco: 850,
+            precoVideo: null,
+            precoLegendaMinuto: null,
+            sujeitoAoMinimo: true,
+            cotacao: null,
+          },
+        ],
         palavras: 1234,
         quantidadeArquivos: 1,
         precoSugerido: 850,
         minimoPadrao: 18000,
-        minimoPadraoPreco: 850,
         arquivos: [
           {
             id: 'a-1',
@@ -132,7 +141,15 @@ const juramentadaFisica = (): OrcamentoGravavel =>
       item('i-jur', 'juramentada', {
         idiomaOrigem: 'en',
         destinos: [
-          { id: 'd-pt', idioma: 'pt', preco: 351000, precoVideo: null, precoLegendaMinuto: null, cotacao: null },
+          {
+            id: 'd-pt',
+            idioma: 'pt',
+            preco: 351000,
+            precoVideo: null,
+            precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
+            cotacao: null,
+          },
         ],
         entrega: 'fisico',
         semTaxaArquivo: true,
@@ -161,6 +178,7 @@ const versaoDupla = (): OrcamentoGravavel =>
             preco: null,
             precoVideo: null,
             precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
             cotacao: cotacao({ fornecedorValor: 80000, fornecedorPrazoDu: 5 }),
           },
         ],
@@ -175,6 +193,7 @@ const versaoDupla = (): OrcamentoGravavel =>
             preco: 351000,
             precoVideo: null,
             precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
             cotacao: cotacao({ fornecedorId: null, estimada: true }),
           },
         ],
@@ -195,6 +214,7 @@ const comCotacaoEmReais = (): OrcamentoGravavel =>
             preco: null,
             precoVideo: null,
             precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
             cotacao: cotacao({ fornecedorValor: 150000 }),
           },
         ],
@@ -214,6 +234,7 @@ const interpretacao = (): OrcamentoGravavel =>
             preco: null,
             precoVideo: null,
             precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
             cotacao: cotacao({
               fornecedorId: null,
               acrescimoPct: 5000,
@@ -248,7 +269,15 @@ const tresOpcoes = (): OrcamentoGravavel =>
       item(`i-op-${k}`, 'simples', {
         idiomaOrigem: 'pt',
         destinos: [
-          { id: `d-op-${k}`, idioma: 'en', preco: 850 + n, precoVideo: null, precoLegendaMinuto: null, cotacao: null },
+          {
+            id: `d-op-${k}`,
+            idioma: 'en',
+            preco: 850 + n,
+            precoVideo: null,
+            precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
+            cotacao: null,
+          },
         ],
         palavras: 1000,
         prazoDaOpcao: { dias: 3 + n, data: `2026-12-1${n}`, clienteDias: 4 + n, manual: n === 2 },
@@ -263,7 +292,15 @@ const previa = (): OrcamentoGravavel =>
       item('i-prev', 'simples', {
         idiomaOrigem: 'en',
         destinos: [
-          { id: 'd-prev', idioma: 'pt', preco: 900, precoVideo: null, precoLegendaMinuto: null, cotacao: null },
+          {
+            id: 'd-prev',
+            idioma: 'pt',
+            preco: 900,
+            precoVideo: null,
+            precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
+            cotacao: null,
+          },
         ],
         palavras: 500,
         paginasPrevistas: [
@@ -281,13 +318,22 @@ const valorZero = (): OrcamentoGravavel =>
       item('i-zero', 'simples', {
         idiomaOrigem: 'pt',
         destinos: [
-          { id: 'd-zero', idioma: 'en', preco: 0, precoVideo: null, precoLegendaMinuto: null, cotacao: null },
+          {
+            id: 'd-zero',
+            idioma: 'en',
+            preco: 0,
+            precoVideo: null,
+            precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
+            cotacao: null,
+          },
           {
             id: 'd-zero-cot',
             idioma: 'ja',
             preco: null,
             precoVideo: null,
             precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
             cotacao: cotacao({ fornecedorValor: 0, acrescimoPct: 0 }),
           },
         ],
@@ -301,7 +347,15 @@ const video = (): OrcamentoGravavel =>
       item('i-vid', 'video', {
         idiomaOrigem: 'en',
         destinos: [
-          { id: 'd-vid', idioma: 'pt', preco: null, precoVideo: 351000, precoLegendaMinuto: 120000, cotacao: null },
+          {
+            id: 'd-vid',
+            idioma: 'pt',
+            preco: null,
+            precoVideo: 351000,
+            precoLegendaMinuto: 120000,
+            sujeitoAoMinimo: false,
+            cotacao: null,
+          },
         ],
         unidade: 'minuto',
         unidadeVideo: 'palavra',
@@ -319,7 +373,15 @@ const maisIdioma = (): OrcamentoGravavel =>
       item('i-princ', 'juramentada', {
         idiomaOrigem: 'en',
         destinos: [
-          { id: 'd-princ', idioma: 'pt', preco: 351000, precoVideo: null, precoLegendaMinuto: null, cotacao: null },
+          {
+            id: 'd-princ',
+            idioma: 'pt',
+            preco: 351000,
+            precoVideo: null,
+            precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
+            cotacao: null,
+          },
         ],
         entrega: 'digital',
       }),
@@ -327,7 +389,15 @@ const maisIdioma = (): OrcamentoGravavel =>
         idiomaOrigem: 'es',
         origemExtraDe: 'i-princ',
         destinos: [
-          { id: 'd-filho', idioma: 'pt', preco: 351000, precoVideo: null, precoLegendaMinuto: null, cotacao: null },
+          {
+            id: 'd-filho',
+            idioma: 'pt',
+            preco: 351000,
+            precoVideo: null,
+            precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
+            cotacao: null,
+          },
         ],
         entrega: 'digital',
       }),
@@ -394,10 +464,11 @@ describe('dinheiro exato no envio', () => {
     expect(deLinhas(linhasDoEnvio(dados, GRAVADO)).itens[0].destinos[0].preco).toBe(850)
   })
 
-  it('mínimo da tabela padrão 180,00 → "180.00" → 18000 centavos; nulo continua nulo (T-123)', () => {
+  it('mínimo da tabela padrão 180,00 → "180.00" → 18000 centavos e o destino marcado; nulo continua nulo (T-123, T-174)', () => {
     const dados = paraEnvio(simples(), [], gerador())
     expect(dados.opcoes[0].itens[0].minimo_padrao).toBe('180.00')
-    expect(dados.opcoes[0].itens[0].minimo_padrao_preco).toBe('0.0850')
+    expect(dados.opcoes[0].itens[0].destinos[0].sujeito_ao_minimo).toBe(true)
+    expect(deLinhas(linhasDoEnvio(dados, GRAVADO)).itens[0].destinos[0].sujeitoAoMinimo).toBe(true)
     expect(deLinhas(linhasDoEnvio(dados, GRAVADO)).itens[0].minimoPadrao).toBe(18000)
     expect(deLinhas(linhasDoEnvio(paraEnvio(valorZero(), [], gerador()), GRAVADO)).itens[0].minimoPadrao).toBeNull()
   })

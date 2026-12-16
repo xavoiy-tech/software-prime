@@ -22,13 +22,13 @@ const tiposDe = (moeda: Moeda) => [
 
 /** Mínimo do cliente, urgência, desconto, B.V., valor final e moeda do orçamento (V17–V22). */
 export function AjustesDoTotal() {
-  const { estado, alterar, calculo, cadastros, somenteLeitura, registrarCampo, naMudanca } = useFormularioOrcamento()
+  const { estado, alterar, calculo, somenteLeitura, registrarCampo, naMudanca } = useFormularioOrcamento()
   const [descontoLigado, setDescontoLigado] = useState(false)
   const [bvLigado, setBvLigado] = useState(false)
   const [totalLigado, setTotalLigado] = useState(false)
   const orc = estado.orc
   const moeda = orc.moeda
-  const a = ajustesDoTotal(estado, calculo, cadastros.cliente)
+  const a = ajustesDoTotal(estado, calculo)
 
   const temDesconto = (orc.descontoPct ?? 0) > 0 || (orc.descontoValor ?? 0) > 0
   const comDesconto = descontoLigado || temDesconto

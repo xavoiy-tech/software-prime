@@ -39,7 +39,7 @@ import {
   temExtraDeCartorio,
   vaiParaCotacao,
 } from './item'
-import { minimoDoPadraoSugerido, type PrecoPadrao, precoSugeridoComPadrao } from './precoPadrao'
+import { minimoDoPadraoDoAlvo, type PrecoPadrao, precoSugeridoComPadrao } from './precoPadrao'
 import { aplicarSugestao, type PrecoDoCliente, precoSugeridoFormatacao, type Unidade } from './precoSugerido'
 import { arredondarParaCima5, podeDigitarTotal } from './total'
 import { chaveDeNome } from './transicoes'
@@ -688,28 +688,28 @@ export function aplicarPrecosDoCliente(
     const campo: CampoDePreco = it.servico === 'video' ? 'precoVideo' : 'preco'
     const guardada = it.precoSugerido
     let sugestaoDoItem = guardada
-    // O maior mínimo da tabela padrão entre os destinos cujo preço é o sugerido por ela, com o preço desse destino.
-    const minimoDoItem: { minimo: Centavos | null; preco: Dezmilesimos | null } = { minimo: null, preco: null }
+    // T-174: o mínimo da tabela padrão não depende do preço: cada destino cujo par a tabela marca com mínimo (serviço,
+    // idiomas e tipo do cliente, em reais) fica marcado, e o item guarda o maior mínimo entre eles. Reabrir o orçamento
+    // salvo (sem `anterior`) mantém o que foi gravado: mudar a tabela depois não altera orçamento salvo.
+    const guardado = !anterior && it.minimoPadrao !== null
+    let minimoDoItem: Centavos | null = guardado ? it.minimoPadrao : null
     let unidade: 'palavra' | 'lauda' | null = null
     let primeira = true
     const destinos = it.destinos.map((d, k) => {
-      if (!alvosDoItem(dominio).some((a) => a.indice === k) || vaiParaCotacao(dominio, k, catalogo)) return d
+      const alvoDoPreco = alvosDoItem(dominio).some((a) => a.indice === k) && !vaiParaCotacao(dominio, k, catalogo)
+      let sujeito = d.sujeitoAoMinimo
+      if (!guardado) {
+        const minimo = alvoDoPreco ? minimoDoPadraoDoAlvo(dominio, contextoPadrao, k) : null
+        sujeito = minimo !== null
+        if (minimo !== null && (minimoDoItem === null || minimo > minimoDoItem)) minimoDoItem = minimo
+      }
+      if (!alvoDoPreco) return sujeito === d.sujeitoAoMinimo ? d : { ...d, sujeitoAoMinimo: sujeito }
       const s = precoSugeridoComPadrao(dominio, tabela, contextoPadrao, k)
       const antes = anterior ? sugestaoAnteriorDoDestino(anterior, it.id, d.id, catalogo) : guardada
       let preco: Dezmilesimos | null
       if (s) {
         const r = aplicarSugestao(d[campo], antes, s.valor)
         preco = r.preco
-        // O mínimo da tabela padrão acompanha o preço sugerido de cada destino (o maior vale para o item). Ao abrir o
-        // orçamento salvo (sem `anterior`) o mínimo guardado vale: mudar a tabela depois não altera o orçamento.
-        if (r.preco === s.valor) {
-          const guardadoServe = !anterior && it.minimoPadrao !== null && it.minimoPadraoPreco === s.valor
-          const minimo = guardadoServe ? it.minimoPadrao : minimoDoPadraoSugerido(dominio, tabela, contextoPadrao, k)
-          if (minimo !== null && (minimoDoItem.minimo === null || minimo > minimoDoItem.minimo)) {
-            minimoDoItem.minimo = minimo
-            minimoDoItem.preco = s.valor
-          }
-        }
         if (primeira) {
           primeira = false
           sugestaoDoItem = r.sugestao
@@ -719,15 +719,14 @@ export function aplicarPrecosDoCliente(
         // Sem sugestão nova: a sugestão antiga que sobrou sai; o que foi digitado fica.
         preco = anterior && antes !== null && d[campo] === antes ? null : d[campo]
       }
-      return preco === d[campo] ? d : { ...d, [campo]: preco }
+      return preco === d[campo] && sujeito === d.sujeitoAoMinimo
+        ? d
+        : { ...d, [campo]: preco, sujeitoAoMinimo: sujeito }
     })
     let novo: ItemGravavel = it
     if (destinos.some((d, k) => d !== it.destinos[k])) novo = { ...novo, destinos }
     if (sugestaoDoItem !== it.precoSugerido) novo = { ...novo, precoSugerido: sugestaoDoItem }
-    const minimoNovo = minimoDoItem.minimo
-    const minimoPrecoNovo = minimoDoItem.preco
-    if (minimoNovo !== it.minimoPadrao || minimoPrecoNovo !== it.minimoPadraoPreco)
-      novo = { ...novo, minimoPadrao: minimoNovo, minimoPadraoPreco: minimoPrecoNovo }
+    if (minimoDoItem !== it.minimoPadrao) novo = { ...novo, minimoPadrao: minimoDoItem }
     if (unidade) {
       if (it.servico === 'video' && it.unidadeVideo !== unidade) novo = { ...novo, unidadeVideo: unidade }
       else if (it.servico !== 'video' && it.unidade !== unidade) novo = { ...novo, unidade }
