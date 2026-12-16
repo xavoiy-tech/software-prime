@@ -117,4 +117,30 @@ describe('entradaDasSaidas', () => {
     expect(entrada(estado([simples(1000)], { ...antigo, prazoDias: 4 }))?.prazo.diasLegado).toBeNull()
     expect(entrada(estado([simples(1000)], { ...antigo, prazoTipo: 'data' }))?.prazo.diasLegado).toBeNull()
   })
+
+  it('com valor por arquivo (T-175): as linhas de valor de cada item e a urgência de cada opção', () => {
+    const juramentada = (): ItemGravavel => {
+      const base = simples(1000)
+      return {
+        ...base,
+        servico: 'juramentada',
+        entrega: 'fisico',
+        extras: { ...base.extras, envio: { meio: 'correios', valor: 3000, diasUteis: null } },
+        arquivos: base.arquivos.map((a) => ({ ...a, palavras: 1000 })),
+      }
+    }
+    const r = entrada(estado([juramentada()], { valorPorArquivo: true, urgente: true, urgenciaPct: 2000 }))
+    const linhas = r?.linhasDosItens?.[0] ?? []
+    expect(linhas.find((l) => l.tipo === 'envio')?.centavos).toBe(3000)
+    // A conta fecha: arquivos + envio + urgência = valor antes do desconto (a urgência não incide sobre o envio).
+    const arquivos = (r?.arquivosComValor[0] ?? []).reduce((a, f) => a + f.valor, 0)
+    expect(arquivos).toBeGreaterThan(0)
+    expect(r?.urgenciaValor).toBeGreaterThan(0)
+    expect(arquivos + 3000 + (r?.urgenciaValor ?? 0)).toBe(r?.bruto)
+
+    const comOpcoes = entrada(
+      estado([juramentada(), simples(2000)], { comOpcoes: true, urgente: true, urgenciaPct: 2000 }),
+    )
+    expect(comOpcoes?.opcoes.map((o) => (o.urgencia ?? 0) > 0)).toEqual([true, true])
+  })
 })

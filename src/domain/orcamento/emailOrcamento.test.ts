@@ -329,7 +329,13 @@ describe('e-mail com opções (R2b)', () => {
     )
   })
 
-  it('sem linha de valor total e sem aviso de estimados (igual ao protótipo)', () => {
+  it('sem linha de valor total; sem estimado, sem aviso de estimados', () => {
+    const { texto } = email({ itens: dois, comOpcoes: true, opcoes })
+    expect(texto).not.toContain('Valor total')
+    expect(texto).not.toContain('estimado')
+  })
+
+  it('com valor estimado (T-175, R4): a frase de estimados e "(estimado)" só na opção certa', () => {
     const estimado = simples({
       destinos: [
         {
@@ -343,7 +349,17 @@ describe('e-mail com opções (R2b)', () => {
     })
     const { texto } = email({ itens: [estimado, dois[1]], comOpcoes: true, opcoes })
     expect(texto).not.toContain('Valor total')
-    expect(texto).not.toContain('estimados')
+    expect(texto).toContain(`   Valor: ${rs('100,00')} (estimado)\n`)
+    expect(texto).toContain(`   Valor: ${rs('200,00')}\n`)
+    expect(texto).toContain(`\n${FRASE_DE_ESTIMADOS}\n\n${APROVACAO_OPCAO}`)
+    // Com desconto, o aviso vai depois do valor final.
+    const comDesconto = email({
+      itens: [estimado, dois[1]],
+      comOpcoes: true,
+      descontoAtivo: true,
+      opcoes: [{ bruto: 10000, total: 9000, prazo: prazoA }, opcoes[1]],
+    }).texto
+    expect(comDesconto).toContain(`   Valor: ${rs('100,00')}\n   Valor com desconto: ${rs('90,00')} (estimado)\n`)
   })
 
   it('urgência por opção, sem percentual', () => {
@@ -555,5 +571,150 @@ describe('cliente do exterior, em reais (R6)', () => {
     })
     expect(texto).toContain(`   Valor: ${us('1.234,56')}\n`)
     expect(texto).toContain(`   Valor: ${us('500,00')}\n`)
+  })
+})
+
+describe('extras em linha própria, com valor por arquivo (T-175, R1 e R2)', () => {
+  const dois = [
+    simples({ nomesArquivos: ['a.docx', 'b.docx'], quantidadeArquivos: 2 }),
+    item('juramentada', 'pt', ['en'], { quantidadeArquivos: 1, nomesArquivos: ['certidao.pdf'], entrega: 'digital' }),
+  ]
+  const arquivos = [
+    [
+      { nome: 'a.docx', valor: 6000 },
+      { nome: 'b.docx', valor: 4000 },
+    ],
+  ]
+  const linhasDe = (...x: [string, number][]) => [
+    x.map(([tipo, centavos]) => ({ tipo: tipo as 'servico', destino: null, centavos })),
+  ]
+  const comEnvio = (resto = {}) => ({
+    itens: [
+      item('juramentada', 'en', ['pt'], {
+        quantidadeArquivos: 2,
+        nomesArquivos: ['a.docx', 'b.docx'],
+        entrega: 'fisico',
+        extras: { ...item('juramentada').extras, envio: { meio: 'correios' as const, valor: 3000 } },
+      }),
+    ],
+    subtotais: [13000],
+    valorPorArquivo: true,
+    arquivosComValor: arquivos,
+    linhasDosItens: linhasDe(['servico', 10000], ['envio', 3000]),
+    bruto: 13000,
+    total: 13000,
+    ...resto,
+  })
+
+  it('o envio sai em linha própria, depois dos arquivos, e a conta fecha com o total', () => {
+    const { texto } = email(comEnvio())
+    expect(texto).toContain(
+      `   • a.docx: ${rs('60,00')}\n   • b.docx: ${rs('40,00')}\n   Envio por Correios: ${rs('30,00')}\n`,
+    )
+    expect(texto).toContain(`Valor total: ${rs('130,00')}\n`)
+  })
+
+  it('CDT, apostilamento, reconhecimento e taxa de serviço, cada um em uma linha; zero não sai', () => {
+    const { texto } = email(
+      comEnvio({
+        subtotais: [16700],
+        bruto: 16700,
+        total: 16700,
+        linhasDosItens: linhasDe(
+          ['servico', 10000],
+          ['cdt', 2500],
+          ['apostila', 1800],
+          ['reconhecimento', 0],
+          ['taxa_servico', 900],
+          ['envio', 1500],
+        ),
+      }),
+    )
+    expect(texto).toContain(
+      [
+        `   CDT: ${rs('25,00')}`,
+        `   Apostilamento: ${rs('18,00')}`,
+        `   Taxa de serviço: ${rs('9,00')}`,
+        `   Envio por Correios: ${rs('15,00')}`,
+      ].join('\n'),
+    )
+    expect(texto).not.toContain('Reconhecimento de firma')
+  })
+
+  it('a urgência sai em linha própria antes do total, sem repetir "inclui taxa de urgência"', () => {
+    const { texto } = email(
+      comEnvio({ urgente: true, urgenciaPct: 2000, urgenciaValor: 2000, bruto: 15000, total: 15000 }),
+    )
+    expect(texto).toContain(`\nTaxa de urgência (20%): ${rs('20,00')}\nValor total: ${rs('150,00')}\n`)
+    expect(texto).not.toContain('inclui')
+  })
+
+  it('com desconto: a urgência vem antes das duas linhas de total', () => {
+    const { texto } = email(
+      comEnvio({ urgente: true, urgenciaPct: 2000, urgenciaValor: 2000, bruto: 15000, total: 13500, desconto: 1500 }),
+    )
+    expect(texto).toContain(
+      `Taxa de urgência (20%): ${rs('20,00')}\nValor total: ${rs('150,00')}\nValor total com desconto: ${rs('135,00')}`,
+    )
+  })
+
+  it('sem valor por arquivo: o texto é o de sempre, com a urgência no total e sem linhas de extras', () => {
+    const { texto } = email(
+      comEnvio({
+        valorPorArquivo: false,
+        arquivosComValor: [],
+        urgente: true,
+        urgenciaPct: 2000,
+        urgenciaValor: 2000,
+        bruto: 15000,
+        total: 15000,
+      }),
+    )
+    expect(texto).toContain(`Valor total: ${rs('150,00')} (inclui taxa de urgência de 20%)`)
+    expect(texto).not.toContain('Envio por Correios')
+    expect(texto).not.toContain('Taxa de urgência (')
+  })
+
+  it('dois idiomas de destino: só os nomes e o "Valor:" do serviço, nunca o valor de cada arquivo', () => {
+    const { texto } = email({
+      itens: [item('simples', 'en', ['pt', 'es'], { nomesArquivos: ['a.docx', 'b.docx'], quantidadeArquivos: 2 })],
+      subtotais: [17000],
+      valorPorArquivo: true,
+      arquivosComValor: arquivos,
+    })
+    expect(texto).toContain(`   • a.docx\n   • b.docx\n   Valor: ${rs('170,00')}\n`)
+    expect(texto).not.toContain('a.docx:')
+  })
+
+  it('com opções: cada opção traz arquivos, extras, urgência e o valor da opção, sem "Valor:" repetido', () => {
+    const { texto } = email({
+      itens: [comEnvio().itens[0], dois[1]],
+      comOpcoes: true,
+      valorPorArquivo: true,
+      arquivosComValor: arquivos,
+      linhasDosItens: [linhasDe(['servico', 10000], ['envio', 3000])[0], linhasDe(['servico', 20000])[0]],
+      urgente: true,
+      urgenciaPct: 2000,
+      subtotais: [13000, 20000],
+      opcoes: [
+        {
+          bruto: 15000,
+          total: 15000,
+          urgencia: 2000,
+          prazo: { tipo: 'fatal', prazoDias: 3, prazo: null, prazoHora: null, soInterpretacao: false },
+        },
+        {
+          bruto: 24000,
+          total: 24000,
+          urgencia: 4000,
+          prazo: { tipo: 'ideal', prazoDias: 4, prazo: null, prazoHora: null, soInterpretacao: false },
+        },
+      ],
+    })
+    expect(texto).toContain(
+      `   • b.docx: ${rs('40,00')}\n   Envio por Correios: ${rs('30,00')}\n   Prazo de entrega: 3 dias úteis após a aprovação\n   Taxa de urgência (20%): ${rs('20,00')}\n   Valor: ${rs('150,00')}\n`,
+    )
+    expect(texto).toContain(`   Taxa de urgência (20%): ${rs('40,00')}\n   Valor: ${rs('240,00')}\n`)
+    expect(texto.match(/Valor:/g)).toHaveLength(2)
   })
 })

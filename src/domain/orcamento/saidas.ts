@@ -9,7 +9,7 @@
  * orçamento: moedas nunca são somadas aqui (docs/12 §5, bug 2).
  */
 
-import type { Centavos, Moeda } from '../dinheiro'
+import { type Centavos, formatarDecimalBR, type Moeda } from '../dinheiro'
 import { formatarData } from '../formato'
 import { type EntradaTextoPrazoCliente, type ParametrosPrazo, textoPrazoCliente } from '../prazo-orcamento'
 import {
@@ -30,6 +30,7 @@ import {
   usaSoOrigem,
 } from './item'
 import type { TotalDoOrcamento } from './opcoes'
+import type { LinhaDeValor, TipoDeLinha } from './subtotais'
 import type { TotalDoBloco } from './total'
 import { soInterpretacao } from './validacao'
 import type { ResultadoPorArquivo } from './valorPorArquivo'
@@ -47,6 +48,8 @@ export interface ArquivoComValor {
 export interface OpcaoDaEntrada {
   bruto: Centavos
   total: Centavos
+  /** Taxa de urgência desta opção (`TotalDoBloco.urgencia`); ausente ou zero = sem. */
+  urgencia?: Centavos
   prazo: EntradaTextoPrazoCliente
 }
 
@@ -63,6 +66,11 @@ export interface EntradaDoModelo {
   subtotais: readonly Centavos[]
   /** Por item, os arquivos com o valor rateado (T-44). Só é lido com `valorPorArquivo`. */
   arquivosComValor: ReadonlyArray<readonly ArquivoComValor[] | undefined>
+  /**
+   * Por item, as linhas de valor do subtotal (T-43), na mesma posição de `itens`. Só os extras (cartório, taxa de
+   * serviço e envio) são lidos, e só com `valorPorArquivo` (T-175, R1). Ausente = sem extras.
+   */
+  linhasDosItens?: ReadonlyArray<readonly LinhaDeValor[]>
   urgente: boolean
   /** Percentual da taxa de urgência, escala 2 (2000 = 20%); nulo = não informado. */
   urgenciaPct: number | null
@@ -105,6 +113,25 @@ export interface ArquivoDaLinha {
   valor: Centavos | null
 }
 
+/** Extras que saem em linha própria quando o valor aparece arquivo por arquivo (T-175, R1). */
+export const TIPOS_DE_EXTRA = [
+  'cdt',
+  'apostila',
+  'reconhecimento',
+  'taxa_servico',
+  'envio',
+] as const satisfies readonly TipoDeLinha[]
+export type TipoDeExtra = (typeof TIPOS_DE_EXTRA)[number]
+
+/** Um extra do serviço (cartório, taxa de serviço ou envio), já somado em centavos e na moeda do orçamento. */
+export interface ExtraDaLinha {
+  tipo: TipoDeExtra
+  /** "CDT", "Apostilamento", "Reconhecimento de firma", "Taxa de serviço", "Envio por Correios" ou "Envio por Motoboy". */
+  rotulo: string
+  /** Sempre maior que zero: extra sem valor não vira linha. */
+  valor: Centavos
+}
+
 export interface LinhaDasSaidas {
   titulo: string
   /** "Inglês → Português"; vazio no Apostilamento. */
@@ -118,10 +145,18 @@ export interface LinhaDasSaidas {
   /** Os `arquivos` trazem o valor de cada um. */
   arquivosComValor: boolean
   /**
-   * 2 ou mais idiomas de destino, ou "+ idioma" de origem: o valor por arquivo só cobre o primeiro idioma e o Word
-   * não o mostra (T-121, R3).
+   * 2 ou mais idiomas de destino, ou "+ idioma" de origem: o valor por arquivo só cobre o primeiro idioma e nenhuma
+   * saída o mostra (T-121, R3; T-175, R2). Sai só o nome dos arquivos e o valor do serviço (`valorSemExtras`).
    */
   tabelaParcial: boolean
+  /**
+   * Com "valor por arquivo": os extras do serviço, um por tipo, na ordem CDT, apostilamento, reconhecimento, taxa de
+   * serviço e envio, sem os de valor zero (T-175, R1). Sem "valor por arquivo", sempre vazio: os extras ficam
+   * somados no valor.
+   */
+  extras: ExtraDaLinha[]
+  /** `valor` menos os `extras`: o que cobre os arquivos (o valor do serviço). Sem "valor por arquivo", igual a `valor`. */
+  valorSemExtras: Centavos
   /** Forma de entrega da juramentada, sem prefixo; nulo se não é juramentada ou nada foi marcado. */
   entrega: string | null
   /** A linha usa os mesmos arquivos da anterior (os detalhes vão para o fim do grupo). */
@@ -144,6 +179,8 @@ export interface LinhaDasSaidas {
 export interface OpcaoDasSaidas {
   bruto: Centavos
   total: Centavos
+  /** Taxa de urgência da opção (zero se não é urgente ou não há). */
+  urgencia: Centavos
   /** Desconto da opção (zero se não há ou não vale). */
   desconto: Centavos
   prazoTexto: string | null
@@ -201,7 +238,7 @@ export function opcoesDaEntradaPelosBlocos(
   t: TotalDoOrcamento,
   prazos: readonly EntradaTextoPrazoCliente[],
 ): OpcaoDaEntrada[] {
-  return t.blocos.map((b, n) => ({ bruto: b.bruto, total: b.calculado, prazo: prazos[n] }))
+  return t.blocos.map((b, n) => ({ bruto: b.bruto, total: b.calculado, urgencia: b.urgencia, prazo: prazos[n] }))
 }
 
 /** Arquivos com valor (T-44) para a entrada; recusa moeda diferente da do orçamento. */
@@ -222,6 +259,44 @@ export function arquivosComValorDoResultado(
 /** 1234 → "1.234" (sem depender do idioma do navegador). */
 export function numeroComMilhar(n: number): string {
   return String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+}
+
+const ROTULO_DO_EXTRA: Record<Exclude<TipoDeExtra, 'envio'>, string> = {
+  cdt: 'CDT',
+  apostila: 'Apostilamento',
+  reconhecimento: 'Reconhecimento de firma',
+  taxa_servico: 'Taxa de serviço',
+}
+
+const ROTULO_DO_ENVIO = { correios: 'Envio por Correios', motoboy: 'Envio por Motoboy' } as const
+
+const ehExtra = (tipo: TipoDeLinha): tipo is TipoDeExtra => (TIPOS_DE_EXTRA as readonly TipoDeLinha[]).includes(tipo)
+
+/**
+ * Extras de um serviço (T-175, R1): soma, por tipo, das linhas de valor dos itens do grupo (principal, "+ idioma" e
+ * etapa 2). Zero fica de fora. O envio leva o meio do item (Correios ou Motoboy); sem meio, "Envio".
+ */
+function extrasDoGrupo(
+  grupo: readonly number[],
+  itens: readonly ItemOrcamento[],
+  linhasDosItens: NonNullable<EntradaDoModelo['linhasDosItens']>,
+): ExtraDaLinha[] {
+  const somas = new Map<TipoDeExtra, Centavos>()
+  for (const k of grupo)
+    for (const l of linhasDosItens[k] ?? [])
+      if (ehExtra(l.tipo)) somas.set(l.tipo, (somas.get(l.tipo) ?? 0) + l.centavos)
+  const meio = grupo.map((k) => itens[k].extras.envio?.meio).find((m) => !!m)
+  const rotuloDoEnvio = meio ? ROTULO_DO_ENVIO[meio] : 'Envio'
+  return TIPOS_DE_EXTRA.flatMap((tipo) => {
+    const valor = somas.get(tipo) ?? 0
+    if (valor <= 0) return []
+    return [{ tipo, rotulo: tipo === 'envio' ? rotuloDoEnvio : ROTULO_DO_EXTRA[tipo], valor }]
+  })
+}
+
+/** "Taxa de urgência (20%)", ou só "Taxa de urgência" sem percentual (T-175, R1). */
+export function rotuloDaUrgencia(pct: number | null): string {
+  return pct ? `Taxa de urgência (${formatarDecimalBR(pct, 2, { minimoCasas: 0 })}%)` : 'Taxa de urgência'
 }
 
 /** Nomes dos idiomas sem repetir, unidos por " e " (`deJoin`). */
@@ -351,7 +426,10 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
     const valor = grupo.reduce((soma, k) => soma + subtotal(k), 0)
     const estimado = grupo.some((k) => itens[k].destinos.some((d) => d.cotacao?.estimada === true))
 
-    const comValor = entrada.valorPorArquivo && !etapa2 ? (entrada.arquivosComValor[n] ?? []) : []
+    const tabelaParcial = familia.length > 1 || numeroDeAlvos(item) > 1
+    // T-175, R2: com mais de um idioma o valor por arquivo só cobre o primeiro; não sai nenhum.
+    const comValor = entrada.valorPorArquivo && !etapa2 && !tabelaParcial ? (entrada.arquivosComValor[n] ?? []) : []
+    const extras = entrada.valorPorArquivo ? extrasDoGrupo(grupo, itens, entrada.linhasDosItens ?? []) : []
     const arquivosComValor = comValor.length > 0
     const arquivos: ArquivoDaLinha[] = arquivosComValor
       ? comValor.map((f) => ({ nome: f.nome, valor: f.valor }))
@@ -368,7 +446,9 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
       estimado,
       arquivos,
       arquivosComValor,
-      tabelaParcial: familia.length > 1 || numeroDeAlvos(item) > 1,
+      tabelaParcial,
+      extras,
+      valorSemExtras: valor - extras.reduce((soma, x) => soma + x.valor, 0),
       entrega: textoDaEntrega(item),
       mesmoArquivo,
       indiceDoItem: n,
@@ -402,6 +482,7 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
     opcoes: entrada.opcoes.map((o) => ({
       bruto: o.bruto,
       total: o.total,
+      urgencia: entrada.urgente && (o.urgencia ?? 0) > 0 ? (o.urgencia ?? 0) : 0,
       desconto: entrada.descontoAtivo && o.bruto - o.total > 0 ? o.bruto - o.total : 0,
       prazoTexto: textoDoPrazo(o.prazo),
     })),

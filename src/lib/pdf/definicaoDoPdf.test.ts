@@ -328,6 +328,51 @@ describe('PDF = Word: mesmas linhas de informação, na mesma ordem (R2)', () =>
           ]),
         )
       })
+
+      it('extras em linha própria e urgência antes do total, iguais às do Word (T-175)', () => {
+        const juramentada = item('juramentada', 'en', ['pt'], {
+          quantidadeArquivos: 2,
+          nomesArquivos: ['contrato.pdf', 'certidão.pdf'],
+          entrega: 'fisico',
+          extras: { apostila: true, envio: { meio: 'correios' } } as never,
+        })
+        const { texto } = conferir(
+          conteudoDoWord(
+            {
+              itens: [juramentada],
+              valorPorArquivo: true,
+              arquivosComValor: [
+                [
+                  { nome: 'contrato.pdf', valor: 12000 },
+                  { nome: 'certidão.pdf', valor: 18000 },
+                ],
+              ],
+              linhasDosItens: [
+                [
+                  { tipo: 'servico', destino: null, centavos: 30000 },
+                  { tipo: 'apostila', destino: null, centavos: 2000 },
+                  { tipo: 'envio', destino: null, centavos: 3000 },
+                ],
+              ],
+              subtotais: [35000],
+              urgente: true,
+              urgenciaPct: 2000,
+              urgenciaValor: 6000,
+              bruto: 41000,
+              total: 41000,
+            },
+            ctx,
+          ),
+        )
+        expect(texto).toEqual(
+          expect.arrayContaining([
+            `Apostilamento: ${din('R$ 20,00')}`,
+            `Envio por Correios: ${din('R$ 30,00')}`,
+            'Taxa de urgência (20%):',
+            din('R$ 60,00'),
+          ]),
+        )
+      })
     })
   }
 

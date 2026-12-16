@@ -12,7 +12,7 @@ import type { ModoCobranca } from '../clientes'
 import { formatarCnpj, type TipoChavePix } from '../configuracao'
 import { formatarDecimalBR } from '../dinheiro'
 import { formatarDinheiro } from '../formato'
-import type { LinhaDasSaidas, ModeloDasSaidas } from './saidas'
+import { type LinhaDasSaidas, type ModeloDasSaidas, rotuloDaUrgencia } from './saidas'
 
 export type AvisoDoEmail =
   /** Pessoa física e nenhuma chave Pix configurada: o e-mail sai sem a linha do Pix. */
@@ -95,8 +95,14 @@ function tituloDaLinha(linha: LinhaDasSaidas): string {
   return `${linha.titulo}${linha.par ? ` – ${linha.par}` : ''}`
 }
 
+/** Um extra do serviço em linha própria ("   Envio por Correios: R$ 30,00"); só com "valor por arquivo" (T-175, R1). */
+function linhasDosExtras(modelo: ModeloDasSaidas, linha: LinhaDasSaidas): string[] {
+  return linha.extras.map((x) => `   ${x.rotulo}: ${dinheiro(modelo, x.valor)}`)
+}
+
 function textoDaUrgencia(modelo: ModeloDasSaidas): string {
-  if (!modelo.urgenciaValor) return ''
+  // Com "valor por arquivo" a urgência sai em linha própria, antes do total (T-175, R1).
+  if (!modelo.urgenciaValor || modelo.valorPorArquivo) return ''
   const pct = modelo.urgenciaPct ? ` de ${formatarDecimalBR(modelo.urgenciaPct, 2, { minimoCasas: 0 })}%` : ''
   return ` (inclui taxa de urgência${pct})`
 }
@@ -128,15 +134,18 @@ function emailSemOpcoes(modelo: ModeloDasSaidas, ctx: ContextoDoEmail, pix: stri
     for (const p of pendentes) {
       if (p.detalhe) L.push(`   ${p.detalhe}`)
       L.push(...linhasDosArquivos(modelo, p))
-      // Sem o valor de cada arquivo, "valor por arquivo" mostra o valor do serviço.
+      // Sem o valor de cada arquivo (ou com mais de um idioma), "valor por arquivo" mostra o valor do serviço.
       if (modelo.valorPorArquivo && !p.arquivosComValor)
-        L.push(`   Valor: ${dinheiro(modelo, p.valor)}${p.estimado ? ' (estimado)' : ''}`)
+        L.push(`   Valor: ${dinheiro(modelo, p.valorSemExtras)}${p.estimado ? ' (estimado)' : ''}`)
+      L.push(...linhasDosExtras(modelo, p))
     }
     pendentes = []
   })
 
   L.push('')
   const urgencia = textoDaUrgencia(modelo)
+  if (modelo.valorPorArquivo && modelo.urgenciaValor)
+    L.push(`${rotuloDaUrgencia(modelo.urgenciaPct)}: ${dinheiro(modelo, modelo.urgenciaValor)}`)
   if (modelo.descontoValor) {
     L.push(`Valor total: ${dinheiro(modelo, modelo.total + modelo.descontoValor)}${urgencia}`)
     L.push(`Valor total com desconto: ${dinheiro(modelo, modelo.total)}`)
@@ -162,19 +171,25 @@ function emailComOpcoes(modelo: ModeloDasSaidas, ctx: ContextoDoEmail, pix: stri
     L.push(`Opção ${i + 1} – ${tituloDaLinha(linha)}`)
     if (linha.detalhe) L.push(`   ${linha.detalhe}`)
     L.push(...linhasDosArquivos(modelo, linha))
+    L.push(...linhasDosExtras(modelo, linha))
     if (opcao) {
+      const estimado = linha.estimado ? ' (estimado)' : ''
       if (opcao.prazoTexto) L.push(`   Prazo de entrega: ${opcao.prazoTexto}`)
+      if (modelo.valorPorArquivo && opcao.urgencia > 0)
+        L.push(`   ${rotuloDaUrgencia(modelo.urgenciaPct)}: ${dinheiro(modelo, opcao.urgencia)}`)
       if (opcao.desconto > 0) {
         L.push(`   Valor: ${dinheiro(modelo, opcao.bruto)}`)
-        L.push(`   Valor com desconto: ${dinheiro(modelo, opcao.total)}`)
+        L.push(`   Valor com desconto: ${dinheiro(modelo, opcao.total)}${estimado}`)
       } else {
-        L.push(`   Valor: ${dinheiro(modelo, opcao.total)}${modelo.urgente ? ' (inclui taxa de urgência)' : ''}`)
+        const urgencia = modelo.urgente && !modelo.valorPorArquivo ? ' (inclui taxa de urgência)' : ''
+        L.push(`   Valor: ${dinheiro(modelo, opcao.total)}${urgencia}${estimado}`)
       }
     }
     L.push('')
   })
 
   if (pix) L.push(pix)
+  if (modelo.estimado) L.push('', FRASE_DE_ESTIMADOS)
   if (ctx.previa) L.push('', ctx.previa)
   L.push('', fechamentoDeAprovacao(ctx.clientePessoaFisica, ctx.aVista, true), '', 'Atenciosamente,')
   return juntar(L)

@@ -114,6 +114,7 @@ export function entradaDasSaidas(e: OrigemDasSaidas): EntradaDoModelo | null {
     valorPorArquivo: orc.valorPorArquivo,
     subtotais: calculo.subtotais.map((s) => s.total),
     arquivosComValor: arquivosComValorDosItens(estado, calculo, catalogo),
+    linhasDosItens: calculo.subtotais.map((s) => s.linhas),
     urgente: orc.urgente,
     urgenciaPct: orc.urgenciaPct,
     opcoes,
