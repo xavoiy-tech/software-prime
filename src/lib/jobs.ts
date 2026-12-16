@@ -56,8 +56,9 @@ export const SELECAO_STANDBY = 'standby_periodos(id, inicio, fim, motivo, dias_u
 
 /**
  * Registro dos prazos do job (T-74): o que mudou, o pedido e a resposta, com o nome de quem pediu e de quem respondeu.
- * `pessoas` é legível por todo perfil logado (nomes são necessários em todas as telas), então a leitura não depende de
- * política nova. Duas ligações com `pessoas`: sempre pelo nome da chave.
+ * `pessoas` é legível pela coordenação, pelo comercial e pelo financeiro (o executor só lê a própria linha, T-152), e
+ * só eles abrem o job, então a leitura não depende de política nova. Duas ligações com `pessoas`: sempre pelo nome da
+ * chave.
  */
 const SELECAO_HISTORICO_DE_PRAZO =
   'prazo_historico(id, campo, origem, situacao, de_data, de_hora, para_data, para_hora, motivo, solicitado_em, ' +

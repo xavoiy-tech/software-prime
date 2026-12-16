@@ -98,7 +98,7 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 
 | Entidade | Fase / tarefa | Finalidade | PK | FKs | Acesso | Aud. | Exclusão |
 |---|---|---|---|---|---|---|---|
-| `pessoas` | 0 (existe) + T-16, T-19 | Cadastro único (internos e externos) | `id` | `user_id`→auth.users, `funcao`→funcoes, `criado_por` | L todos; G C (login só pela Edge Function, T-19) | S | `ativo` + `desativado_em` |
+| `pessoas` | 0 (existe) + T-16, T-19 | Cadastro único (internos e externos) | `id` | `user_id`→auth.users, `funcao`→funcoes, `criado_por` | L C, Co, F; executor só a própria linha (T-152); G C (login só pela Edge Function, T-19) | S | `ativo` + `desativado_em` |
 | `funcoes` | 1 / T-16 | Funções da equipe, com marcas `administrativa` e `consultor` | `nome` | — | L todos; G C | S | `ativo` |
 | `pessoa_capacidades` | 1 / T-16 | Etapas que cada interno faz, prioridade na lista e "mais comuns" de externos | `id` | pessoas, tipos_etapa | L C; G C | S | `ativo` |
 | `externos` | 1 / T-17 | Dados de fornecedor externo (categorias, como recebe) | `pessoa_id` | pessoas, formas_pagamento | L C, Co, F; G C | S | segue `pessoas.ativo` |
@@ -218,7 +218,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 
 | Grupo | Coordenação | Comercial | Financeiro | Executor |
 |---|---|---|---|---|
-| `pessoas` | L G | L | L | L |
+| `pessoas` | L G | L | L | só a própria linha (T-152) |
 | `pessoa_capacidades` | L G | — | — | — |
 | `externos`, `pessoa_pares` | L G | L | L (#10) | — |
 | `regras_cobranca` | L G | — | L (#10: gravar?) | — |
@@ -385,9 +385,9 @@ Acréscimos da **T-16** (D8, D9):
 | `origem` | `origem_registro` | `not null default 'sistema'` | |
 | `pendente` | `boolean` | `not null default false` | externo criado a partir de nome digitado numa cotação, a completar (`docs/06`, `docs/12` §2 Financeiro) |
 | `nome_assinatura` | `text` | nulo | "Nome completo (assinatura)" do formulário da equipe (`assin`); usado no Word do orçamento (`assinDe`) |
-| `obs` | `text` | nulo | observações gerais (legível por todos os logados: pergunta pendente, §17.2, "Fase 1") |
+| `obs` | `text` | nulo | observações gerais (leem coordenação, comercial e financeiro; o executor só a da própria linha. T-152, rodada 5, resposta 35) |
 | `desativado_em` | `timestamptz` | nulo | gravado e limpo pelo gatilho `pessoas_marca_desativacao` |
-| `ausente_de` | `date` | nulo | **T-164** (substitui `ausente` da T-156): primeiro dia da ausência (férias, viagem) de funcionário interno ativo; marcado pela coordenação por `definir_ausencia` (§3.2). Junto com `ausente_ate`. Leitura por todo perfil logado, alteração só da coordenação (políticas e grants de `pessoas` não mudam) |
+| `ausente_de` | `date` | nulo | **T-164** (substitui `ausente` da T-156): primeiro dia da ausência (férias, viagem) de funcionário interno ativo; marcado pela coordenação por `definir_ausencia` (§3.2). Junto com `ausente_ate`. Leitura por coordenação, comercial e financeiro (o executor só a própria linha, T-152), alteração só da coordenação. A marca "Ausente" e a liberação da coordenação só aparecem em telas desses três perfis |
 | `ausente_ate` | `date` | nulo, `>= ausente_de` | **T-164**: último dia da ausência, inclusive. Só vale entre os dois no dia de São Paulo; limpa ao desativar a pessoa. Do comercial ausente, a coordenação libera os jobs (`job_e_da_coordenadora`) |
 | `criado_por` | `uuid` | `default pessoa_atual_id()` | `references pessoas(id)` |
 
@@ -1266,7 +1266,7 @@ Implementada na T-42 (N-10), migrações `20261206180000_numeracao.sql`, `202612
 | CPF/CNPJ/Tax ID de clientes | `cliente_dados_fiscais` | coordenação, comercial, financeiro | D16 aprovada (§1.10 B) |
 | CNPJ e chave Pix da empresa | `configuracao_empresa` | coordenação, comercial, financeiro | dado da empresa, não pessoal; não fica no código |
 | Chave Pix própria do consultor (T-121) | `consultores_pix` | coordenação, comercial, financeiro (grava: coordenação) | **exceção à regra 6**: é chave pessoal, mas sai impressa no Word do orçamento que o comercial gera; a auditoria não copia o valor; não fica no código nem em seed |
-| Contato (e-mail, telefone) e observações de pessoas | `pessoas` | todos os logados | não é dado sensível pela regra 6; exposição de `obs` e contato de externos a executores é pergunta pendente (§17.2) |
+| Contato (e-mail, telefone) e observações de pessoas | `pessoas` | coordenação, comercial, financeiro; executor só a própria linha | não é dado sensível pela regra 6; T-152, Fernanda, rodada 5, resposta 35 |
 | Contato de clientes | `clientes`, `cliente_solicitantes` | coordenação, comercial, financeiro | executor não lê |
 
 **Storage (buckets privados, políticas por perfil em `storage.objects`)**
@@ -1673,7 +1673,7 @@ Resolvidas em 07/12/2026: #3, #6, #8, #9, #10, #11, #13 e #15 (decisões em `doc
 - **30/60**: duas parcelas com valores variáveis; "30/60/90" = três. Banco na T-83 B2 (`job_parcelas`, `condicoes_pagamento.parcelas_dias`, nota única ou por parcela); a base do vencimento ("entrega" ou "nota") fica no cliente e pode ser ajustada no job (`vencimento_base`). Regras provisórias P-01 a P-46 na spec da T-83 (§15), cada uma marcada no código ("Provisório P-xx"): P-44 (o vencimento sugerido nunca fica antes da emissão da nota; `parcelas.ts`), P-45 (base "nota" com uma nota por parcela: cada parcela conta da emissão da sua nota; `parcelas.ts`) e P-46 (o antecipado continua sugerindo o vencimento a partir da emissão; `faturamento.ts`). O domínio liga na B3: situação, "A faturar", vencimento sugerido, "A receber"/"Vencidos" por parcela cobrada (só o saldo das parcelas vencidas conta como vencido) e baixa pelo saldo da linha. Quem registra os valores (T-83 B5, P-47 a P-53): o consultor, no orçamento (`orcamento_parcelas`, todas menos a última, que fica com o que sobrar); a aprovação copia para `job_parcelas`.
 
 Outras em aberto:
-- **Fase 1** (rodada pós-migração; provisório indicado): `pessoas.obs`, e-mail e telefone de externos são legíveis por todos os logados, inclusive executores (pergunta 10 da T-16; provisório: mantém a política atual de `pessoas`; alternativa sem mudar outras tabelas: mover contato e observação de externos para `externos`, que o executor não lê). "Vivian e Jeferson só assinam" (`docs/06`) não tem dado próprio: a elegibilidade de externo vem de categorias e pares (T-17); decidir na Fase 3 se vira capacidade do externo.
+- **Fase 1**: ~~`pessoas.obs`, e-mail e telefone de externos legíveis por todos os logados~~ **resolvido** (Fernanda, rodada 5, resposta 35; T-152): contato e observações da equipe e dos externos são lidos por coordenação, comercial e financeiro; o executor lê só a própria linha de `pessoas` (política `pessoas_leitura`). "Vivian e Jeferson só assinam" (`docs/06`) não tem dado próprio: a elegibilidade de externo vem de categorias e pares (T-17); decidir na Fase 3 se vira capacidade do externo.
 - **Fase 2**: reaproveitar números livres de orçamento (orçamento nunca se apaga); canal do orçamento como lista; formatações e entregas do histórico (Editoração com/sem minuta, Bicolunado, Caso especial). Resolvidos ou provisórios na T-51: moeda da cotação quando o orçamento é USD (a cotação tem moeda própria e o valor ao cliente digitado fica na moeda do orçamento, `valor_cliente_manual`); taxa por arquivo removida **por item** (`sem_taxa_arquivo`, como no protótipo); apagar filhos de orçamento não aprovado (§1.10 C, provisório); "+ idioma" de origem e versão dupla conferidos no **mesmo orçamento**, não na mesma opção (com "o cliente vai escolher" cada item é uma opção, então o filho e o principal podem cair em opções diferentes; a tela decide como exibir); #14 (`aguarda_cliente`) não criado.
 - **Fase 3**: colunas `tipos_etapa.recebe_palavras` e `preparacao` criadas na T-60 (com `conta_como_tarefa` e `mostra_imagens`); `idiomas.tj_so_na_assinatura` criada na T-75. "Cancelar aprovação" **resolvido** (decisão do gerente na T-60): o job fica com `aprovacao_desfeita_em/_por` e libera o número; as etapas não se apagam, ficam com `desfeita_em/_por` e o orçamento deixa de considerá-las (§6); a T-63 aplica. `orcamento_item_arquivos.nome_org` não foi criado (T-60 D6).
 - **Fase 5**: conversão de moeda na margem e parcelamento "30/60 dias": decididos em 07/12/2026 (abaixo da tabela de §17.2); os detalhes estão na 2ª rodada. O comercial não vê metas (provisório 6 da T-83).
