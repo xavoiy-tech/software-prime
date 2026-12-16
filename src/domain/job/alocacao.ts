@@ -238,6 +238,25 @@ export const MSG_ALOCACAO_SALVA = 'Alocação salva.'
 export const MSG_ALOCACAO_ALTERADA = 'A alocação deste job foi alterada por outra pessoa. Feche e abra de novo.'
 export const MSG_PALAVRAS_INVALIDAS = 'Palavras inválidas: use um número inteiro, 0 ou mais.'
 export const MSG_ARQUIVO_INEXISTENTE = 'Esta parte aponta para um arquivo que não existe neste serviço.'
+/** T-176 R3: o tradutor de um serviço que já começou ou terminou não se troca (o banco recusa com as mesmas frases). */
+export const MSG_EXECUTOR_JA_COMECOU = 'Este serviço já foi começado: o tradutor não pode ser trocado.'
+export const MSG_EXECUTOR_JA_CONCLUIDO = 'Este serviço já foi concluído: o tradutor não pode ser trocado.'
+
+/**
+ * T-176 R3 (P-176-01): o executor desta parte (como foi lido do banco) não se troca, nem para outra pessoa nem para
+ * "sem executor", quando ela tem executor e já foi iniciada ou concluída (mesmo reaberta depois). Preencher parte sem
+ * executor continua valendo. Um ponto só para a regra; o banco tem o mesmo gatilho.
+ */
+export function executorTravadoPeloAndamento(
+  parte: Pick<ParteDaAlocacao, 'executorId' | 'iniciada' | 'concluida'>,
+): boolean {
+  return parte.executorId !== null && (parte.iniciada || parte.concluida)
+}
+
+/** A frase de `executorTravadoPeloAndamento`: "concluído" quando já foi concluída, senão "começado". */
+export function motivoDoExecutorTravado(parte: Pick<ParteDaAlocacao, 'concluida'>): string {
+  return parte.concluida ? MSG_EXECUTOR_JA_CONCLUIDO : MSG_EXECUTOR_JA_COMECOU
+}
 
 // ---------------------------------------------------------------------------
 // Quem edita (R1, D7)
@@ -561,6 +580,10 @@ export interface LinhaDaParte {
   paginasTexto: string | null
   /** Palavras previstas da parte. */
   palavras: number | null
+  /** T-176 R3: parte com executor que já começou ou terminou; o campo "Executor" fica desligado. */
+  executorTravado: boolean
+  /** Por que o executor não troca (`executorTravado`); nulo quando troca. */
+  tituloDoExecutorTravado: string | null
   /** Campo "Palavras": o número, ou o texto digitado que não foi lido. */
   palavrasDoCampo: string
   erroPalavras: string | null
@@ -676,6 +699,26 @@ function contagemDaPreparacao(etapa: EtapaDaAlocacao, concluida: boolean): strin
   return `${milhar(palavras)} palavras${arquivos > 1 ? ` · ${arquivos} arq.` : ''}`
 }
 
+/** A parte como foi lida do banco (nada da edição), ou nada quando é parte nova. */
+function parteLida(estado: EstadoDaAlocacao, parteId: string): ParteDaAlocacao | undefined {
+  for (const e of estado.base.etapas) {
+    const p = e.partes.find((x) => x.id === parteId)
+    if (p) return p
+  }
+  return undefined
+}
+
+/** T-176 R3: confere o executor lido, não o da tela (que ninguém troca enquanto a parte estiver travada). */
+function travadaPeloAndamento(estado: EstadoDaAlocacao, parteId: string): boolean {
+  const lida = parteLida(estado, parteId)
+  return lida !== undefined && executorTravadoPeloAndamento(lida)
+}
+
+function tituloDoExecutorTravado(estado: EstadoDaAlocacao, parteId: string): string | null {
+  const lida = parteLida(estado, parteId)
+  return lida !== undefined && executorTravadoPeloAndamento(lida) ? motivoDoExecutorTravado(lida) : null
+}
+
 /** Uma linha por etapa viva, na ordem atual, com o que a tela mostra e o que pode ser mexido. */
 export function linhasDaAlocacao(estado: EstadoDaAlocacao): LinhaDaAlocacao[] {
   const vista = etapasDoEstado(estado)
@@ -731,6 +774,8 @@ export function linhasDaAlocacao(estado: EstadoDaAlocacao): LinhaDaAlocacao[] {
           parcialNumero: p.parcialNumero,
           paginasTexto: paginasDoTexto(p.parcial),
           palavras: p.palavras,
+          executorTravado: travadaPeloAndamento(estado, p.id),
+          tituloDoExecutorTravado: tituloDoExecutorTravado(estado, p.id),
           palavrasDoCampo: pe?.palavrasInvalidas?.texto ?? (p.palavras === null ? '' : String(p.palavras)),
           erroPalavras: pe?.palavrasInvalidas?.erro ?? null,
           podeSubir: !concluida && k > 0,
@@ -795,6 +840,8 @@ export function aplicarRevisorFinaliza(estado: EstadoDaAlocacao): EstadoDaAlocac
   const vista = etapasDoEstado(estado)
   const novos = new Map<string, string>()
   for (const [finId, rev] of finsDoRevisor(vista)) {
+    // T-176 R3: FIN que já começou com executor não troca de pessoa (o banco recusaria).
+    if (vista.find((e) => e.id === finId)?.partes.some((p) => travadaPeloAndamento(estado, p.id))) continue
     const executor = executorPrincipal(rev.partes)
     if (executor !== null) novos.set(finId, executor)
   }
@@ -879,6 +926,8 @@ export function definirExecutor(
   const travadas = finsDoRevisor(etapasDoEstado(estado))
   const etapa = estado.etapas.find((e) => e.partes.some((p) => p.id === parteId))
   if (etapa && travadas.has(etapa.id)) return estado
+  // T-176 R3: parte com executor que já começou ou terminou não troca de pessoa (nem fica sem executor).
+  if (travadaPeloAndamento(estado, parteId)) return estado
   const novo = mudarParte(estado, parteId, (p) => ({ ...p, executorId: vazioParaNulo(executorId) }))
   if (!opcoes.dividir || !etapa || vazioParaNulo(executorId) === null) return novo
   const vista = etapasDoEstado(novo).find((e) => e.id === etapa.id)
@@ -1286,8 +1335,8 @@ export interface ErroDaAlocacao {
 }
 
 /**
- * Antes de salvar: hora sem prazo, arquivos ou palavras digitados que não foram lidos e arquivo que não existe no
- * serviço. Vazio = pode salvar (o banco confere de novo). Arquivo repetido ou sem parte só avisa (R4).
+ * Antes de salvar: hora sem prazo, arquivos ou palavras digitados que não foram lidos, arquivo que não existe no
+ * serviço e executor trocado em parte que já começou (T-176). Vazio = pode salvar (o banco confere de novo). Arquivo repetido ou sem parte só avisa (R4).
  */
 export function validarAlocacao(estado: EstadoDaAlocacao): ErroDaAlocacao[] {
   const erros: ErroDaAlocacao[] = []
@@ -1299,6 +1348,10 @@ export function validarAlocacao(estado: EstadoDaAlocacao): ErroDaAlocacao[] {
       if (p.arquivosInvalidos) erro(p.arquivosInvalidos.erro)
       else if (p.arquivoIds.some((id) => !ids.has(id))) erro(MSG_ARQUIVO_INEXISTENTE)
       if (p.palavrasInvalidas) erro(p.palavrasInvalidas.erro)
+      // T-176 R3: defesa; a tela já não deixa trocar, e o banco recusa.
+      const lida = p.nova ? undefined : parteLida(estado, p.id)
+      if (lida && executorTravadoPeloAndamento(lida) && lida.executorId !== p.executorId)
+        erro(motivoDoExecutorTravado(lida))
     }
   }
   return erros

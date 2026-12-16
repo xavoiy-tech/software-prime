@@ -187,6 +187,13 @@ export function LinhaDaEtapa({
     />
   )
 
+  const executorTravadoDe = (p: LinhaDaParte) =>
+    editavel && p.tituloDoExecutorTravado ? (
+      <div className="aloc-extra">
+        <span className="nota-celula">{p.tituloDoExecutorTravado}</span>
+      </div>
+    ) : null
+
   const custoDe = (p: LinhaDaParte) => {
     const custo = custos?.daParte.get(p.id)
     if (!custos || !custo) return null
@@ -232,6 +239,7 @@ export function LinhaDaEtapa({
                 />
                 <OrdemDaParte parte={p} sigla={sigla} editavel={editavel && !linha.concluida} acoes={acoes} />
               </div>
+              {executorTravadoDe(p)}
               {palavrasDe(p)}
               {custoDe(p)}
             </Fragment>
@@ -254,6 +262,7 @@ export function LinhaDaEtapa({
               />
               {ordem}
             </div>
+            {executorTravadoDe(p)}
             {palavrasDe(p)}
             {custoDe(p)}
           </Fragment>
@@ -555,7 +564,8 @@ function CamposDaParte({
         className="aloc-campo"
         aria-label={`Executor de ${nome}`}
         value={parte.executorId ?? ''}
-        disabled={!editavel || travado}
+        disabled={!editavel || travado || parte.executorTravado}
+        title={parte.tituloDoExecutorTravado ?? undefined}
         onChange={(e) => acoes.aoExecutor(parte.id, e.target.value || null)}
       >
         <option value="">— sem executor —</option>

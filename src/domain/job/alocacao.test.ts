@@ -21,11 +21,14 @@ import {
   estadoParaAndamento,
   etapaNaAba,
   etiquetasDeStatus,
+  executorTravadoPeloAndamento,
   type ItemDaAlocacao,
   type JobDaAlocacao,
   lerPalavras,
   linhasDaAlocacao,
   MSG_ARQUIVO_INEXISTENTE,
+  MSG_EXECUTOR_JA_COMECOU,
+  MSG_EXECUTOR_JA_CONCLUIDO,
   MSG_HORA_SEM_PRAZO,
   MSG_PALAVRAS_INVALIDAS,
   marcarRevisaoParalela,
@@ -986,12 +989,14 @@ describe('andamento não se perde (R9)', () => {
 
   it('muda executor, prazo, hora e ordem das partes', () => {
     let e = estadoInicial(comecada())
+    // T-176 R3: o executor da parte iniciada (t1) não troca; a parada (t2) troca e a concluída sem executor (t3) preenche.
     e = definirExecutor(e, 't1', 'bia', { dividir: true })
+    e = definirExecutor(e, 't2', 'bia')
     e = definirPrazo(e, 't1', '2026-12-20')
     e = moverParteDaEtapa(e, 't1', 1)
     expect(partesDa(e, 'trd').map((p) => [p.id, p.executorId, p.prazo])).toEqual([
-      ['t2', 'ana', null],
-      ['t1', 'bia', '2026-12-20'],
+      ['t2', 'bia', null],
+      ['t1', 'ana', '2026-12-20'],
       ['t3', null, null],
     ])
   })
@@ -1520,5 +1525,101 @@ describe('parte com histórico (revisão do PR #79: concluída e depois desmarca
     expect(fora.puladas.find((p) => p.etapaId === 'rev')?.motivo).toBe('com_historico')
     expect(fora.avisoDeFora).toBe('As parciais não foram usadas em REV: essa etapa tem partes já trabalhadas.')
     expect(partesDa(fora.estado, 'rev').map((p) => p.id)).toEqual(['r1', 'r2', 'r3'])
+  })
+})
+
+describe('tradutor não troca depois de começar (T-176 R3)', () => {
+  const com = (o: Partial<ParteDaAlocacao>) =>
+    job([etapa('trd', 'TRD', 1, { partes: [parte('t', { executorId: 'ana', ...o })] })])
+  const travada = (o: Partial<ParteDaAlocacao>) => linha(estadoInicial(com(o)), 'trd').partes[0].executorTravado
+
+  it('parte com executor, iniciada, pausada, concluída ou reaberta fica travada', () => {
+    expect(travada({ iniciada: true })).toBe(true)
+    expect(travada({ iniciada: true, pausada: true })).toBe(true)
+    expect(travada({ iniciada: true, concluida: true })).toBe(true)
+    expect(travada({ concluida: true })).toBe(true)
+    expect(travada({ iniciada: true, concluida: false })).toBe(true)
+  })
+
+  it('parte não começada, ou sem executor, não trava (preencher vale)', () => {
+    expect(travada({})).toBe(false)
+    expect(travada({ executorId: null, iniciada: true })).toBe(false)
+    expect(travada({ executorId: null, concluida: true })).toBe(false)
+    expect(executorTravadoPeloAndamento(parte('x', { executorId: null, iniciada: true }))).toBe(false)
+  })
+
+  it('a frase diz "concluído" quando a parte foi concluída e "começado" nos demais casos', () => {
+    const l = (o: Partial<ParteDaAlocacao>) => linha(estadoInicial(com(o)), 'trd').partes[0].tituloDoExecutorTravado
+    expect(l({ iniciada: true })).toBe(MSG_EXECUTOR_JA_COMECOU)
+    expect(l({ iniciada: true, pausada: true })).toBe(MSG_EXECUTOR_JA_COMECOU)
+    expect(l({ iniciada: true, concluida: true })).toBe(MSG_EXECUTOR_JA_CONCLUIDO)
+    expect(l({})).toBeNull()
+  })
+
+  it('definirExecutor não troca nem esvazia a parte travada', () => {
+    const e = estadoInicial(com({ iniciada: true }))
+    expect(definirExecutor(e, 't', 'bia')).toBe(e)
+    expect(definirExecutor(e, 't', null)).toBe(e)
+    expect(definirExecutor(e, 't', 'bia', { dividir: true })).toBe(e)
+  })
+
+  it('parte não começada troca normalmente', () => {
+    const e = definirExecutor(estadoInicial(com({})), 't', 'bia')
+    expect(executorDa(e, 'trd')).toBe('bia')
+  })
+
+  it('parte iniciada sem executor aceita o preenchimento', () => {
+    const e = definirExecutor(estadoInicial(com({ executorId: null, iniciada: true })), 't', 'bia')
+    expect(executorDa(e, 'trd')).toBe('bia')
+    expect(mudancasDaAlocacao(estadoInicial(com({ executorId: null, iniciada: true })), e).partes).toHaveLength(1)
+  })
+
+  it('etapa dividida: só a parte começada trava, a parada troca', () => {
+    const dividida = job([
+      etapa('trd', 'TRD', 1, {
+        partes: [
+          parte('t1', { numero: 1, arquivoIds: ['a1'], executorId: 'ana', iniciada: true }),
+          parte('t2', { numero: 2, arquivoIds: ['a2'], executorId: 'ana' }),
+          parte('t3', { numero: 3, arquivoIds: ['a3'], executorId: null }),
+        ],
+      }),
+    ])
+    const ini = estadoInicial(dividida)
+    expect(linha(ini, 'trd').partes.map((p) => p.executorTravado)).toEqual([true, false, false])
+    expect(definirExecutor(ini, 't1', 'bia')).toBe(ini)
+    const depois = definirExecutor(definirExecutor(ini, 't2', 'bia'), 't3', 'cida')
+    const m = mudancasDaAlocacao(ini, depois)
+    expect(m.partes.map((p) => [p.id, p.executor_id])).toEqual([
+      ['t2', 'bia'],
+      ['t3', 'cida'],
+    ])
+  })
+
+  it('a FIN do revisor que já começou não troca de executor quando a REV muda', () => {
+    const j = job([
+      etapa('rev', 'REV', 1, { revisorFinaliza: true, partes: [parte('r', { executorId: 'rv' })] }),
+      etapa('fin', 'FIN', 2, { partes: [parte('f', { executorId: 'rv', iniciada: true })] }),
+    ])
+    const e = definirExecutor(estadoInicial(j), 'r', 'outro')
+    expect(executorDa(e, 'fin')).toBe('rv')
+    expect(mudancasDaAlocacao(estadoInicial(j), e).partes.map((p) => p.id)).toEqual(['r'])
+  })
+
+  it('o envio nunca leva executor trocado de parte travada, e validarAlocacao acusa o desvio', () => {
+    const ini = estadoInicial(com({ iniciada: true }))
+    const tentativa = definirExecutor(ini, 't', 'bia')
+    expect(semMudancas(mudancasDaAlocacao(ini, tentativa))).toBe(true)
+    const desviado: EstadoDaAlocacao = {
+      ...ini,
+      etapas: ini.etapas.map((e) => ({ ...e, partes: e.partes.map((p) => ({ ...p, executorId: 'bia' })) })),
+    }
+    expect(validarAlocacao(desviado).map((x) => x.mensagem)).toEqual([MSG_EXECUTOR_JA_COMECOU])
+    expect(validarAlocacao(ini)).toEqual([])
+    const concluido = estadoInicial(com({ concluida: true }))
+    const trocado: EstadoDaAlocacao = {
+      ...concluido,
+      etapas: concluido.etapas.map((e) => ({ ...e, partes: e.partes.map((p) => ({ ...p, executorId: null })) })),
+    }
+    expect(validarAlocacao(trocado).map((x) => x.mensagem)).toEqual([MSG_EXECUTOR_JA_CONCLUIDO])
   })
 })
