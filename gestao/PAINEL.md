@@ -160,7 +160,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-149 | Configurações: o Salvar do topo salva tudo, inclusive a tabela de preços | fix | 0 | media | concluida | [spec](tarefas/T-149.md) | #169 | 2026-12-10 |
 | T-150 | Orçamentos: escolher o cliente da lista, confirmar o Enviado e buscar/ordenar a lista | fix | 0 | dificil | concluida | [spec](tarefas/T-150.md) | #170 | 2026-12-10 |
 | T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | concluida | [spec](tarefas/T-151.md) | #176 | 2026-12-10 |
-| T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | em-revisao | [spec](tarefas/T-152.md) | #220 | 2026-12-16 |
+| T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | planejada | [spec](tarefas/T-152.md) | #220 | 2026-12-16 |
 | T-153 | Executor vê a quantidade de imagens a formatar do serviço dele | fix | 4 | dificil | concluida | [spec](tarefas/T-153.md) | #180 | 2026-12-11 |
 | T-154 | Feriados: Carnaval, Corpus Christi, aniversário de São Paulo e Revolução de 1932 contam como folga (rodada 4, pergunta 14) | feat | 3 | dificil | concluida | [spec](tarefas/T-154.md) | #181 | 2026-12-11 |
 | T-155 | Texto da nota: orçamento, idioma, solicitante, parcela vigente, pagamento e dados fiscais (rodada 4, pergunta 2) | feat | 5 | dificil | concluida | [spec](tarefas/T-155.md) | #211 | 2026-12-14 |
@@ -187,4 +187,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-176 | Jobs: palavras ao tirar arquivo, nao trocar tradutor depois de comecar e correcao com varios documentos (rodada 5: 24, 27, 34) | feat | 3 | dificil | planejada | [spec](tarefas/T-176.md) |  | 2026-12-16 |
 | T-177 | Financeiro: pago a mais aparece como aviso e cancelado sem valor do tradutor aparece em A pagar (rodada 5: 5, 32) | feat | 5 | media | aguardando-fernanda | [spec](tarefas/T-177.md) | #218 | 2026-12-16 |
 | T-178 | Acrescentar servico em orcamento aprovado que tinha opcoes (cliente quer uma nota so) - rodada 5: 18 | feat | 3 | dificil | backlog | [spec](tarefas/T-178.md) |  | 2026-12-16 |
+| T-179 | Corrigir dois testes de banco que falham na main: precos-padrao.sql (linha 90) e erros.sql (conta erros antigos da homologacao) | fix | 0 | facil | backlog |  |  | 2026-12-16 |
 <!-- tabela:fim -->
