@@ -9,6 +9,7 @@ import {
   conferirExclusao,
   conferirIsolamento,
   conferirRecusaDoStorage,
+  conferirSoAPropria,
   funcaoNaoEncontrada,
   NEGADO,
   PERMITIDO,
@@ -159,6 +160,8 @@ export async function rodarTabela(caso, clientes, estado) {
       }
       continue
     }
+    // Quem lê só a própria linha é conferido à parte (rodarPropriaLinha): a leitura genérica (1 linha) não distingue.
+    if (operacao === 'select' && perfil === caso.propriaLinha) continue
     const r = classificar({ operacao, error, linhas })
     if (r.gravou) estado.gravou = true
     const lista = { select: caso.leitura, insert: caso.permiteInserir, update: caso.permiteAlterar }[operacao]
@@ -183,6 +186,58 @@ export async function rodarTabela(caso, clientes, estado) {
   }
   if (caso.colunasProtegidas) problemas.push(...(await rodarColunasProtegidas(caso, clientes, estado)))
   if (caso.soDono) problemas.push(...(await rodarSoDono(caso, clientes, alvo)))
+  if (caso.propriaLinha) problemas.push(...(await rodarPropriaLinha(caso, clientes, alvo)))
+  return problemas
+}
+
+/**
+ * Só a própria linha (T-152, caso.propriaLinha = perfil cuja linha é a linha-alvo, achada por `alvoFiltro`):
+ *   - esse perfil lê a tabela inteira e recebe só a linha-alvo; e não vê a `outraLinha` (de outra pessoa);
+ *   - os perfis de `leitura` veem a linha-alvo e a outra linha;
+ *   - os demais (desativado, visitante) não veem nenhuma das duas.
+ * Só leitura de identificadores, nada é gravado.
+ */
+async function rodarPropriaLinha(caso, clientes, alvo) {
+  const outra = await clientes.coordenacao.from(caso.tabela).select(caso.chave).match(caso.outraLinha).limit(1)
+  const idOutra = outra.data?.[0]?.[caso.chave]
+  if (outra.error || !idOutra) {
+    return [
+      `${caso.tabela}: a coordenação de teste não achou a "outra linha" do caso (${JSON.stringify(caso.outraLinha)}). Rode "npm run rls:preparar".`,
+    ]
+  }
+  const ler = async (cliente, id) => {
+    const r = await cliente.from(caso.tabela).select(caso.chave).eq(caso.chave, id)
+    return { error: r.error, linhas: Array.isArray(r.data) ? r.data.length : 0 }
+  }
+  const resultados = await Promise.all(
+    PERFIS.map(async (perfil) => {
+      const [daAlvo, daOutra, tudo] = await Promise.all([
+        ler(clientes[perfil], alvo[caso.chave]),
+        ler(clientes[perfil], idOutra),
+        perfil === caso.propriaLinha ? clientes[perfil].from(caso.tabela).select(caso.chave) : null,
+      ])
+      return { perfil, daAlvo, daOutra, tudo }
+    }),
+  )
+  const problemas = []
+  const dono = NOME_PERFIL[caso.propriaLinha]
+  for (const { perfil, daAlvo, daOutra, tudo } of resultados) {
+    const leTudo = caso.leitura.includes(perfil)
+    const verificacoes = [
+      [`ler a linha de ${dono}`, conferirIsolamento({ ehDono: leTudo || perfil === caso.propriaLinha, ...daAlvo })],
+      ['ler a linha de outra pessoa', conferirIsolamento({ ehDono: leTudo, ...daOutra })],
+    ]
+    if (tudo) {
+      const ids = Array.isArray(tudo.data) ? tudo.data.map((l) => l[caso.chave]) : []
+      verificacoes.push([
+        'ler a tabela inteira',
+        conferirSoAPropria({ error: tudo.error, ids, idProprio: alvo[caso.chave] }),
+      ])
+    }
+    for (const [oque, c] of verificacoes) {
+      if (!c.ok) problemas.push(`${caso.tabela} | ${NOME_PERFIL[perfil]} | ${oque} | obtido: ${c.detalhe}`)
+    }
+  }
   return problemas
 }
 

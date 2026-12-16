@@ -117,3 +117,18 @@ export function conferirIsolamento({ ehDono, error, linhas = 0 }) {
     ? { ok: true, detalhe: '0 linhas (a RLS filtrou)' }
     : { ok: false, detalhe: `VÊ ${linhas} linha(s) de outra pessoa` }
 }
+
+/**
+ * Só a própria linha (T-152, tabelas com `propriaLinha`): o perfil lê a tabela inteira, sem filtro, e precisa receber
+ * exatamente uma linha, a dele. Recebe só os identificadores (nunca conteúdo).
+ * @param {{ error?: object|null, ids?: unknown[], idProprio: unknown }} p
+ * @returns {{ ok: boolean, detalhe: string }}
+ */
+export function conferirSoAPropria({ error, ids = [], idProprio }) {
+  if (error) return { ok: false, detalhe: `não conseguiu ler (${error.code ?? 'sem código'})` }
+  if (ids.length === 0) return { ok: false, detalhe: 'não vê nem a própria linha' }
+  if (ids.length > 1) return { ok: false, detalhe: `VÊ ${ids.length} linhas, esperava só a própria` }
+  return ids[0] === idProprio
+    ? { ok: true, detalhe: 'vê só a própria linha' }
+    : { ok: false, detalhe: 'VÊ 1 linha que não é a dele' }
+}

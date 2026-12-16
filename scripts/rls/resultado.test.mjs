@@ -5,6 +5,7 @@ import {
   conferirExclusao,
   conferirIsolamento,
   conferirRecusaDoStorage,
+  conferirSoAPropria,
   INCONCLUSIVO,
   NEGADO,
   PERMITIDO,
@@ -122,5 +123,23 @@ describe('conferirIsolamento (T-61: só o dono lê)', () => {
   it('o visitante barrado por permissão (42501) está certo; outro erro não prova nada', () => {
     expect(conferirIsolamento({ ehDono: false, error: erro('42501') }).ok).toBe(true)
     expect(conferirIsolamento({ ehDono: false, error: erro('PGRST205') }).ok).toBe(false)
+  })
+})
+
+describe('conferirSoAPropria (T-152: o executor lê só a própria linha)', () => {
+  it('exatamente a própria linha está certo', () => {
+    expect(conferirSoAPropria({ ids: ['a'], idProprio: 'a' })).toEqual({ ok: true, detalhe: 'vê só a própria linha' })
+  })
+
+  it('nenhuma linha, mais de uma ou a linha de outra pessoa falham', () => {
+    expect(conferirSoAPropria({ ids: [], idProprio: 'a' }).ok).toBe(false)
+    const varias = conferirSoAPropria({ ids: ['a', 'b'], idProprio: 'a' })
+    expect(varias.ok).toBe(false)
+    expect(varias.detalhe).toMatch(/VÊ 2 linhas/)
+    expect(conferirSoAPropria({ ids: ['b'], idProprio: 'a' }).detalhe).toMatch(/não é a dele/)
+  })
+
+  it('erro na leitura falha (o login precisa ler o próprio cadastro)', () => {
+    expect(conferirSoAPropria({ error: erro('42501'), idProprio: 'a' }).ok).toBe(false)
   })
 })
