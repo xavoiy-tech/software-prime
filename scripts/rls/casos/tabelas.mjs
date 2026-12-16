@@ -15,6 +15,9 @@
 //   leitura, permiteInserir, permiteAlterar: perfis com permissão (coordenacao, comercial, financeiro, executor)
 //   colunasProtegidas  { coluna: valor } que ninguém grava direto (só função); insercaoProtegida: colunas obrigatórias da inserção
 //   soDono        perfil dono da linha-alvo: só ele a lê; os outros logins (e o visitante) veem 0 (T-61, avisos)
+//   propriaLinha  perfil fora de `leitura` que lê só a própria linha (a linha-alvo de `alvoFiltro` precisa ser a dele):
+//                 lendo a tabela inteira recebe só ela; não vê `outraLinha` (filtro de outra pessoa); os perfis de
+//                 `leitura` veem as duas (T-152, pessoas)
 //   provisorio    perfis cuja célula depende de T-20 #10 (docs/14 §3.1): se a Fernanda mudar a resposta, muda a matriz
 //
 // Nada aqui é gravado: as escritas sempre falham numa restrição da tabela (ver resultado.mjs).
@@ -29,10 +32,14 @@ const NINGUEM = []
 const base = (migracao, extra) => ({ migracao, chave: 'id', colunaNula: 'nome', ...extra })
 
 export const TABELAS = [
+  // T-152 (Fernanda, rodada 5, resposta 35): coordenação, comercial e financeiro leem todas as pessoas; o executor
+  // lê só a própria linha (a linha-alvo é a do login executor) e não vê a do comercial de teste.
   base('20261205000000_fundacao.sql', {
     tabela: 'pessoas',
     alvoFiltro: { id_legado: 'rls:executor' },
-    leitura: TODOS,
+    leitura: CCF,
+    propriaLinha: 'executor',
+    outraLinha: { id_legado: 'rls:comercial' },
     permiteInserir: C,
     permiteAlterar: C,
   }),
