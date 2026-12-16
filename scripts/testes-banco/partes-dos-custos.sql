@@ -389,6 +389,28 @@ begin
   perform public._t_igual('pagamento estornado: a parte do interno sai',
     (select count(*)::text from public.partes_externas_dos_jobs(array[v_job3]) x where x.parte_id = (v_j3 ->> 'p1')::uuid), '0');
   reset role;
+  -- 12. T-177: parte iniciada de job cancelado vem como "concluída" no dia do cancelamento e pode ser paga ----------------
+  -- Job novo: p3 (fornecedor B) está iniciada e não concluída. Antes do cancelamento a leitura a entrega sem conclusão e o
+  -- pagamento é recusado; depois do cancelamento ela vem com a data do cancelamento e o pagamento é aceito.
+  v_j5 := public._t_job(v_n + 6, v_cli, v_a, v_b, v_exec);
+  v_job5 := (v_j5 ->> 'job')::uuid;
+  perform public._t_como('financeiro');
+  perform public._t_igual('job ativo: parte iniciada sem conclusão',
+    (select (x.concluida_em is null)::text from public.partes_externas_dos_jobs(array[v_job5]) x
+      where x.parte_id = (v_j5 ->> 'p3')::uuid), 'true');
+  perform public._t_erra(format('select public.registrar_pagamento_fornecedor(%L, %L, %L::jsonb)', v_b, v_hoje,
+    jsonb_build_array(jsonb_build_object('parte_id', v_j5 ->> 'p3', 'valor', 80))::text), 'ainda não foi concluída');
+  reset role;
+  update public.jobs set cancelado_em = now() where id = v_job5;
+  perform public._t_como('financeiro');
+  perform public._t_igual('job cancelado: parte iniciada vem concluída no dia do cancelamento',
+    (select (x.concluida_em is not null)::text from public.partes_externas_dos_jobs(array[v_job5]) x
+      where x.parte_id = (v_j5 ->> 'p3')::uuid), 'true');
+  perform public.informar_custo(p_parte_id => (v_j5 ->> 'p3')::uuid, p_valor => 80, p_moeda => 'BRL');
+  v_r := public.registrar_pagamento_fornecedor(v_b, v_hoje,
+    jsonb_build_array(jsonb_build_object('parte_id', v_j5 ->> 'p3', 'valor', 80)));
+  perform public._t_igual('job cancelado: o pagamento da parte iniciada é aceito', v_r ->> 'valor', '80.00');
+  reset role;
 end $teste$;
 
 select 'tudo certo' as resultado;
