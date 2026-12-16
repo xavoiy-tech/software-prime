@@ -552,11 +552,14 @@ begin
   perform public._t_igual('repetida devolve a mesma parte', (v_linha.id = v_doc2)::text, 'true');
   -- Repetida depois que a coordenação passou o documento para outra pessoa: não devolve a parte alheia.
   reset role;
+  -- T-176: o gatilho não deixa trocar o executor de parte iniciada; o teste força o caso (defesa de iniciar_parte).
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_coord where id = v_doc2;
   perform public._t_como('executor');
   perform public._t_erra(format('select public.iniciar_parte(%L, null, %L, %L)', v_pc2t, v_b2, v_json), 'já foi dividida');
   reset role;
   update public.job_etapa_partes set executor_id = v_exec where id = v_doc2;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   perform public._t_igual('3 partes na ordem do item, herdando executor, prazo, hora e prioridade',
     (select string_agg(format('%s:%s:%s:%s:%s:%s:%s', p.numero, a.nome, p.palavras, p.executor_id = v_exec, p.prazo,
                               p.prazo_hora, p.priorizada_em = '2026-12-01 09:00:00-03'), ' ' order by p.numero)

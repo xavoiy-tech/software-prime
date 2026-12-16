@@ -13,6 +13,9 @@
 
 begin;
 
+-- T-176: este teste simula a troca de executor de parte já feita para exercitar as regras de custo; o gatilho que
+-- recusa essa troca (executor-travado.sql) fica desligado aqui, só dentro desta transação (desfeita no fim).
+alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
 create function public._t_uid(p text) returns uuid language sql security definer set search_path = public as $$
   select user_id from public.pessoas where id_legado = 'rls:' || p
 $$;

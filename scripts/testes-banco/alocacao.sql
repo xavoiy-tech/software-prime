@@ -751,18 +751,20 @@ begin
      join public.job_parciais pc on pc.id = p.parcial_id where e.id in (v_k2, v_k3)),
     'REV1=1-3,REV2=4-10,FIN1=6-10,FIN2=1-5');
 
-  -- 9.8 Etapa com parte iniciada (R9): muda executor, prazo e ordem e tira a parte não começada; a iniciada continua
+  -- 9.8 Etapa com parte iniciada (R9): muda prazo e ordem, preenche o executor da parte parada e tira a parte não começada;
+  -- a iniciada continua com o executor dela (T-176: o executor de parte iniciada não troca)
   perform public._t_como('coordenacao');
   v_json := public.salvar_alocacao(v_jobk, '[]', '[]', public._t_d1(v_k6, jsonb_build_array(
-    public._t_pt(v_kp6c, null, null, null, null, array[v_ka3]),
-    public._t_pt(v_kp6a, v_int2, '2026-12-22', null, 50, array[v_ka1]),
+    public._t_pt(v_kp6c, v_int2, null, null, null, array[v_ka3]),
+    public._t_pt(v_kp6a, v_int1, '2026-12-22', null, 50, array[v_ka1]),
     public._t_pt(v_kp6d, null, null, null, null, '{}'))));
   reset role;
   perform public._t_igual('andamento: ordem, executor e a parte limpa fora',
     (select string_agg(case p.id when v_kp6a then 'a' when v_kp6b then 'b' when v_kp6c then 'c' when v_kp6d then 'd' end,
                        ',' order by p.numero) from public.job_etapa_partes p where p.etapa_id = v_k6), 'c,a,d');
+  perform public._t_igual('andamento: a parte parada ganhou o executor', (select executor_id::text from public.job_etapa_partes where id = v_kp6c), v_int2::text);
   perform public._t_igual('andamento: a iniciada continua iniciada, com o arquivo',
-    (select (p.iniciada_em is not null and p.executor_id = v_int2 and p.prazo = '2026-12-22'
+    (select (p.iniciada_em is not null and p.executor_id = v_int1 and p.prazo = '2026-12-22'
              and exists (select 1 from public.parte_arquivos pa where pa.parte_id = p.id and pa.arquivo_id = v_ka1))::text
      from public.job_etapa_partes p where p.id = v_kp6a), 'true');
 

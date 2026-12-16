@@ -279,6 +279,9 @@ try {
       const ids = jobs.map((j) => `'${uuid(j)}'`).join(', ')
       sqlDono(
         `begin;\n` +
+          // T-176: o gatilho que recusa a troca de executor de parte começada fica desligado só aqui, dentro desta
+          // transação (o desligamento trava a tabela até o commit, ninguém escreve nela no meio).
+          `alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;\n` +
           `update public.job_etapa_partes p set executor_id = (select id from public.pessoas where usuario = 'rls.coordenacao') ` +
           `from public.job_etapas e where e.id = p.etapa_id and e.job_id in (${ids}) ` +
           `and p.executor_id = (select id from public.pessoas where usuario = 'rls.executor');\n` +
@@ -287,6 +290,7 @@ try {
           `dias_uteis_parados = 0 where job_id in (${ids}) and fim is null;\n` +
           `update public.jobs set cancelado_em = now(), motivo_cancelamento = '[TESTE] limpeza' ` +
           `where id in (${ids}) and cancelado_em is null;\n` +
+          `alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;\n` +
           `commit;\n`,
       )
     }

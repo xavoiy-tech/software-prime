@@ -46,6 +46,7 @@ const ARQUIVOS = [
   'scripts/testes-banco/partes-dos-custos.sql',
   'scripts/testes-banco/job-do-executor.sql',
   'scripts/testes-banco/mudanca-do-job.sql',
+  'scripts/testes-banco/executor-travado.sql',
   'scripts/testes-banco/pessoas-leitura.sql',
 ]
 

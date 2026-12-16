@@ -90,6 +90,7 @@ Colunas: Job · Cliente · Serviço · Idiomas · palavras · TJ · Processos (s
 - Cabeçalho com o nome da pasta e o status. Dados: serviço, idiomas, palavras, formatação, entrega, laudas, arquivos.
 - Status (chips só informativos) e a caixa de stand by.
 - **Alocação**: abas por item/destino; para cada etapa, executor (lista filtrada por capacidade, ver `docs/06`), prazo, hora, dividir em partes, revisão em paralelo, revisor finaliza.
+- **Tradutor não troca depois de começar (T-176, resposta 34 da Fernanda: "isso nunca aconteceu, não troca")**: a parte que já tem executor e foi iniciada ou concluída (mesmo reaberta depois) fica com o campo Executor desligado, com a explicação "Este serviço já foi começado: o tradutor não pode ser trocado." (ou "concluído"); o banco recusa a troca por qualquer caminho. Vale por parte: na etapa dividida por documento, o documento que ninguém começou ainda troca. Só a **troca** é bloqueada (para outra pessoa ou para "sem executor"); **preencher** parte sem executor continua valendo (a coordenação conclui parte sem executor).
 - Prazos (T-74): prazo de entrega e prazo ao cliente atuais; o comercial altera o prazo ao cliente (ou autoriza o pedido da coordenação), a coordenação pede essa mudança, e os dois prorrogam N dias úteis (os dois prazos juntos); tudo no histórico de prazo. Ver `docs/03`.
 - No fim: o botão **Disponível para liberar** e, depois, os botões **Fechar** e **Salvar**.
 - Só a coordenação edita (ver também "Mudanças depois de aprovado"). Os outros perfis veem um resumo.
