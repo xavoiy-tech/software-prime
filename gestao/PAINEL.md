@@ -131,7 +131,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | concluida | [spec](tarefas/T-120.md) | #153 | 2026-12-10 |
 | T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | planejada | [spec](tarefas/T-121.md) | #148 | 2026-12-16 |
 | T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-09 |
-| T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | concluida | [spec](tarefas/T-123.md) | #184 | 2026-12-11 |
+| T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | concluida | [spec](tarefas/T-123.md) | #184 | 2026-12-16 |
 | T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | planejada | [spec](tarefas/T-124.md) | #177 | 2026-12-11 |
 | T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | planejada | [spec](tarefas/T-125.md) | #172 | 2026-12-10 |
 | T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | backlog | [spec](tarefas/T-126.md) |  | 2026-12-09 |
@@ -160,7 +160,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-149 | Configurações: o Salvar do topo salva tudo, inclusive a tabela de preços | fix | 0 | media | concluida | [spec](tarefas/T-149.md) | #169 | 2026-12-10 |
 | T-150 | Orçamentos: escolher o cliente da lista, confirmar o Enviado e buscar/ordenar a lista | fix | 0 | dificil | concluida | [spec](tarefas/T-150.md) | #170 | 2026-12-10 |
 | T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | concluida | [spec](tarefas/T-151.md) | #176 | 2026-12-10 |
-| T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | planejada | [spec](tarefas/T-152.md) |  | 2026-12-16 |
+| T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | em-andamento | [spec](tarefas/T-152.md) |  | 2026-12-16 |
 | T-153 | Executor vê a quantidade de imagens a formatar do serviço dele | fix | 4 | dificil | concluida | [spec](tarefas/T-153.md) | #180 | 2026-12-11 |
 | T-154 | Feriados: Carnaval, Corpus Christi, aniversário de São Paulo e Revolução de 1932 contam como folga (rodada 4, pergunta 14) | feat | 3 | dificil | concluida | [spec](tarefas/T-154.md) | #181 | 2026-12-11 |
 | T-155 | Texto da nota: orçamento, idioma, solicitante, parcela vigente, pagamento e dados fiscais (rodada 4, pergunta 2) | feat | 5 | dificil | concluida | [spec](tarefas/T-155.md) | #211 | 2026-12-14 |
@@ -174,17 +174,17 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-163 | Estabilizar os testes que estouram 5 s sob carga (bomba de PDF, gerador de PDF, guarda-gestao) | infra | 0 | facil | concluida |  | #194 | 2026-12-11 |
 | T-164 | Liberação e cancelamento conforme a Fernanda: só clientes dela, ausência por período para qualquer funcionário, só o comercial cancela | feat | 3 | dificil | concluida | [spec](tarefas/T-164.md) | #198 | 2026-12-14 |
 | T-165 | Calendário: Consciência Negra (20/11) é dia útil | fix | 3 | dificil | concluida | [spec](tarefas/T-165.md) | #196 | 2026-12-11 |
-| T-166 | Mínimo de R$ 180 sobre o orçamento inteiro (soma das laudas) | fix | 2 | dificil | concluida | [spec](tarefas/T-166.md) | #195 | 2026-12-11 |
+| T-166 | Mínimo de R$ 180 sobre o orçamento inteiro (soma das laudas) | fix | 2 | dificil | concluida | [spec](tarefas/T-166.md) | #195 | 2026-12-16 |
 | T-167 | Italiano e alemão prontos na hora; pares de idiomas sem português | feat | 2 | dificil | concluida | [spec](tarefas/T-167.md) | #202 | 2026-12-14 |
 | T-168 | Financeiro: imposto fixo de 18%, baixa sem nota (Pago sem nota) e previsão com entradas e saídas | feat | 5 | muito-complexa | concluida | [spec](tarefas/T-168.md) | #210 | 2026-12-14 |
-| T-169 | Vencimento do pagamento ao tradutor conforme o cadastro dele | feat | 5 | dificil | planejada | [spec](tarefas/T-169.md) | #201 | 2026-12-14 |
+| T-169 | Vencimento do pagamento ao tradutor conforme o cadastro dele | feat | 5 | dificil | planejada | [spec](tarefas/T-169.md) | #201 | 2026-12-16 |
 | T-170 | Testes de PDF com limite de tempo interno que falha sob carga (1 s para textos de 4 MB, bomba de PDF) | infra | 0 | facil | concluida |  | #200 | 2026-12-14 |
 | T-171 | Vencimento '30 dias fora o mês' conta sempre da entrega (cliente com base na nota ainda conta da emissão) | fix | 5 | dificil | concluida | [spec](tarefas/T-171.md) | #212 | 2026-12-16 |
 | T-172 | Jobs em aberto somem das listas de coordenacao, comercial e financeiro (leitura dos jobs) | fix | 3 | media | concluida |  | #216 | 2026-12-14 |
 | T-173 | Acertos das telas vistas na auditoria: texto cortado, sobreposicoes e acabamento (T-146, E-02 a E-21) | fix | 0 | media | concluida |  | #217 | 2026-12-14 |
-| T-174 | Preco: minimo de R$ 180 so na juramentada de frances, vale com preco mudado, e legenda obrigatoria (rodada 5: 10, 11, 13) | fix | 2 | dificil | planejada | [spec](tarefas/T-174.md) |  | 2026-12-16 |
-| T-175 | Documentos do orcamento: linha para cada extra, dois idiomas sem valor por arquivo, Pix sempre da Prime e aviso de valor estimado (rodada 5: 16, 17, 19, 21) | feat | 2 | dificil | planejada | [spec](tarefas/T-175.md) |  | 2026-12-16 |
+| T-174 | Preco: minimo de R$ 180 so na juramentada de frances, vale com preco mudado, e legenda obrigatoria (rodada 5: 10, 11, 13) | fix | 2 | dificil | em-andamento | [spec](tarefas/T-174.md) |  | 2026-12-16 |
+| T-175 | Documentos do orcamento: linha para cada extra, dois idiomas sem valor por arquivo, Pix sempre da Prime e aviso de valor estimado (rodada 5: 16, 17, 19, 21) | feat | 2 | dificil | em-andamento | [spec](tarefas/T-175.md) |  | 2026-12-16 |
 | T-176 | Jobs: palavras ao tirar arquivo, nao trocar tradutor depois de comecar e correcao com varios documentos (rodada 5: 24, 27, 34) | feat | 3 | dificil | planejada | [spec](tarefas/T-176.md) |  | 2026-12-16 |
-| T-177 | Financeiro: pago a mais aparece como aviso e cancelado sem valor do tradutor aparece em A pagar (rodada 5: 5, 32) | feat | 5 | media | planejada |  |  | 2026-12-16 |
+| T-177 | Financeiro: pago a mais aparece como aviso e cancelado sem valor do tradutor aparece em A pagar (rodada 5: 5, 32) | feat | 5 | media | em-andamento | [spec](tarefas/T-177.md) |  | 2026-12-16 |
 | T-178 | Acrescentar servico em orcamento aprovado que tinha opcoes (cliente quer uma nota so) - rodada 5: 18 | feat | 3 | dificil | backlog | [spec](tarefas/T-178.md) |  | 2026-12-16 |
 <!-- tabela:fim -->
