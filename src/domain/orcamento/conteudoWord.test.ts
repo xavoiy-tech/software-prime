@@ -645,6 +645,31 @@ describe('extras em linha própria e urgência (T-175, R1)', () => {
     }
   })
 
+  it('T-180: complemento do valor mínimo em linha própria, antes da urgência, nos dois modelos', () => {
+    for (const layout of ['padrao', 'coordenacao'] as const) {
+      const c = conteudoDoWord(
+        {
+          itens: [juramentada()],
+          ...base,
+          minimoValor: 10000,
+          urgente: true,
+          urgenciaPct: 2000,
+          urgenciaValor: 6000,
+          bruto: 49000,
+          total: 49000,
+        },
+        { layout },
+      )
+      expect(c.ajustes).toEqual([
+        { rotulo: 'Complemento do valor mínimo:', valor: 'R$\u00a0100,00', riscado: false },
+        { rotulo: 'Taxa de urgência (20%):', valor: 'R$\u00a060,00', riscado: false },
+      ])
+    }
+    expect(
+      conteudoDoWord({ itens: [juramentada()], ...base, valorPorArquivo: false, minimoValor: 10000 }).ajustes,
+    ).toEqual([])
+  })
+
   it('sem valor por arquivo: nada de extras nem ajustes; o conteúdo é o de hoje', () => {
     const c = conteudoDoWord({
       itens: [juramentada()],

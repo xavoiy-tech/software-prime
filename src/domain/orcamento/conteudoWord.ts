@@ -19,6 +19,7 @@ import {
   type LinhaDasSaidas,
   type ModeloDasSaidas,
   numeroComMilhar,
+  ROTULO_DO_MINIMO,
   rotuloDaUrgencia,
 } from './saidas'
 import type { TipoCliente } from './validacao'
@@ -284,10 +285,14 @@ export function montarConteudoDoWord(
     const opcao = modelo.comOpcoes ? modelo.opcoes[i] : null
     // T-175, R4: a opção com cotação estimada leva o aviso depois do valor final.
     const estimadoDaOpcao = linha.estimado ? ESTIMADO : ''
-    const urgenciaDaOpcao: LinhaDeValor[] =
-      opcao && modelo.valorPorArquivo && opcao.urgencia > 0
+    const urgenciaDaOpcao: LinhaDeValor[] = [
+      ...(opcao && modelo.valorPorArquivo && opcao.minimo > 0
+        ? [{ rotulo: `${ROTULO_DO_MINIMO}:`, valor: dinheiro(opcao.minimo), riscado: false }]
+        : []),
+      ...(opcao && modelo.valorPorArquivo && opcao.urgencia > 0
         ? [{ rotulo: `${rotuloDaUrgencia(modelo.urgenciaPct)}:`, valor: dinheiro(opcao.urgencia), riscado: false }]
-        : []
+        : []),
+    ]
     return {
       titulo: `${modelo.comOpcoes ? `Opção ${i + 1} – ` : ''}${linha.titulo}`,
       origem: linha.origem,
@@ -328,9 +333,23 @@ export function montarConteudoDoWord(
         : [{ rotulo: rotulos.valor, valor: `${dinheiro(modelo.total)}${estimado}`, riscado: false }]
 
   // T-175, R1: com "valor por arquivo" a urgência sai em linha própria, antes do "Valor total" (e as opções a trazem).
+  // T-180: o complemento do valor mínimo sai antes dela, para a soma fechar com o total.
   const ajustes: LinhaDeValor[] =
-    modelo.valorPorArquivo && !modelo.comOpcoes && modelo.urgenciaValor > 0
-      ? [{ rotulo: `${rotuloDaUrgencia(modelo.urgenciaPct)}:`, valor: dinheiro(modelo.urgenciaValor), riscado: false }]
+    modelo.valorPorArquivo && !modelo.comOpcoes
+      ? [
+          ...(modelo.minimoValor > 0
+            ? [{ rotulo: `${ROTULO_DO_MINIMO}:`, valor: dinheiro(modelo.minimoValor), riscado: false }]
+            : []),
+          ...(modelo.urgenciaValor > 0
+            ? [
+                {
+                  rotulo: `${rotuloDaUrgencia(modelo.urgenciaPct)}:`,
+                  valor: dinheiro(modelo.urgenciaValor),
+                  riscado: false,
+                },
+              ]
+            : []),
+        ]
       : []
 
   const cliente = clienteDoWord(ctx.cliente)

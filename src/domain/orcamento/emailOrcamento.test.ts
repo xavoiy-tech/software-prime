@@ -652,6 +652,28 @@ describe('extras em linha própria, com valor por arquivo (T-175, R1 e R2)', () 
     expect(texto).not.toContain('inclui')
   })
 
+  it('T-180: o complemento do valor mínimo sai antes do total e a conta fecha (arquivos + extra + complemento)', () => {
+    const { texto } = email(
+      comEnvio({
+        subtotais: [11000],
+        linhasDosItens: linhasDe(['servico', 8000], ['envio', 3000]),
+        arquivosComValor: [[{ nome: 'a.docx', valor: 8000 }]],
+        minimoValor: 10000,
+        bruto: 21000,
+        total: 21000,
+      }),
+    )
+    expect(texto).toContain(
+      `   • a.docx: ${rs('80,00')}\n   Envio por Correios: ${rs('30,00')}\n\nComplemento do valor mínimo: ${rs('100,00')}\nValor total: ${rs('210,00')}\n`,
+    )
+  })
+
+  it('T-180: sem o mínimo ou sem valor por arquivo, a linha não sai', () => {
+    expect(email(comEnvio()).texto).not.toContain('Complemento')
+    const { texto } = email(comEnvio({ valorPorArquivo: false, arquivosComValor: [], minimoValor: 10000 }))
+    expect(texto).not.toContain('Complemento')
+  })
+
   it('com desconto: a urgência vem antes das duas linhas de total', () => {
     const { texto } = email(
       comEnvio({ urgente: true, urgenciaPct: 2000, urgenciaValor: 2000, bruto: 15000, total: 13500, desconto: 1500 }),
