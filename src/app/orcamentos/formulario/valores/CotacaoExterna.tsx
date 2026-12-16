@@ -180,6 +180,9 @@ export function CotacaoExterna({ n, k, linha }: { n: number; k: number; linha: L
           {it.legenda && ' O valor final não inclui a legendagem: informe o valor dela na linha própria.'}
         </p>
       )}
+      {!daEquipe && !interpretacao && !somenteLeitura && it.legenda && (
+        <p className="nota">A legendagem é cobrada à parte: informe o valor dela na linha própria.</p>
+      )}
       {aviso && !interpretacao && <p className="nota">{aviso}</p>}
       {texto.totalDosInterpretes && <p className="nota">{texto.totalDosInterpretes}</p>}
       {texto.avisoDoPrazo && <p className="aviso-texto">{texto.avisoDoPrazo}</p>}

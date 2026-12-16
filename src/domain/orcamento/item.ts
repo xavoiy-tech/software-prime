@@ -184,6 +184,11 @@ export interface DestinoItem {
   precoVideo: Dezmilesimos | null
   /** Preço por minuto da legendagem. */
   precoLegendaMinuto: Dezmilesimos | null
+  /**
+   * T-174: a tabela de preços padrão marcou este destino com valor mínimo quando o preço foi sugerido (juramentada de
+   * francês). Gravado: o mínimo vale mesmo que o preço mude depois ou o cliente tenha preço próprio.
+   */
+  sujeitoAoMinimo: boolean
   cotacao: Cotacao | null
 }
 
@@ -192,6 +197,7 @@ export const DESTINO_VAZIO: DestinoItem = {
   preco: null,
   precoVideo: null,
   precoLegendaMinuto: null,
+  sujeitoAoMinimo: false,
   cotacao: null,
 }
 

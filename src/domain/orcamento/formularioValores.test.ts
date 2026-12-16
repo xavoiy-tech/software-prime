@@ -477,7 +477,17 @@ describe('moeda, urgência, desconto e B.V.', () => {
   it('urgência: ligar com percentual e desligar limpa o valor; escondida só com Interpretação e Apostilamento', () => {
     const e = estado([
       bloco('simples', 'pt', 'en', {
-        destinos: [{ id: 'x', idioma: 'en', preco: 10000, precoVideo: null, precoLegendaMinuto: null, cotacao: null }],
+        destinos: [
+          {
+            id: 'x',
+            idioma: 'en',
+            preco: 10000,
+            precoVideo: null,
+            precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
+            cotacao: null,
+          },
+        ],
       }),
     ])
     const ligada = mudarUrgencia(e, { ativa: true, pct: 2000 }).estado
@@ -497,7 +507,15 @@ describe('moeda, urgência, desconto e B.V.', () => {
       [
         bloco('simples', 'pt', 'en', {
           destinos: [
-            { id: 'x', idioma: 'en', preco: 10000, precoVideo: null, precoLegendaMinuto: null, cotacao: null },
+            {
+              id: 'x',
+              idioma: 'en',
+              preco: 10000,
+              precoVideo: null,
+              precoLegendaMinuto: null,
+              sujeitoAoMinimo: false,
+              cotacao: null,
+            },
           ],
         }),
       ],
@@ -520,7 +538,17 @@ describe('moeda, urgência, desconto e B.V.', () => {
   it('B.V. em % e em valor, com líquido negativo possível; desligar limpa', () => {
     const base = estado([
       bloco('simples', 'pt', 'en', {
-        destinos: [{ id: 'x', idioma: 'en', preco: 10000, precoVideo: null, precoLegendaMinuto: null, cotacao: null }],
+        destinos: [
+          {
+            id: 'x',
+            idioma: 'en',
+            preco: 10000,
+            precoVideo: null,
+            precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
+            cotacao: null,
+          },
+        ],
       }),
     ])
     const pct = mudarBV(base, { ativo: true, tipo: 'pct', valor: 1000 }).estado
@@ -537,7 +565,17 @@ describe('valor final, mínimo, condição e forma de pagamento', () => {
     estado([
       bloco('simples', 'pt', 'en', {
         palavras: 100,
-        destinos: [{ id: 'x', idioma: 'en', preco: 1234, precoVideo: null, precoLegendaMinuto: null, cotacao: null }],
+        destinos: [
+          {
+            id: 'x',
+            idioma: 'en',
+            preco: 1234,
+            precoVideo: null,
+            precoLegendaMinuto: null,
+            sujeitoAoMinimo: false,
+            cotacao: null,
+          },
+        ],
       }),
     ])
 
@@ -946,9 +984,11 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
     const e = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, 'pj')
     expect(preco(e)).toBe(400000)
     expect(e.orc.itens[0].minimoPadrao).toBe(18000)
-    expect(e.orc.itens[0].minimoPadraoPreco).toBe(400000)
+    expect(e.orc.itens[0].destinos[0].sujeitoAoMinimo).toBe(true)
     // Sem mínimo na linha (juramentada de inglês): nada guardado.
-    expect(aplicar(estado([bloco('juramentada', 'en', 'pt')]), semTabela, 'pj').orc.itens[0].minimoPadrao).toBeNull()
+    const ingles = aplicar(estado([bloco('juramentada', 'en', 'pt')]), semTabela, 'pj')
+    expect(ingles.orc.itens[0].minimoPadrao).toBeNull()
+    expect(ingles.orc.itens[0].destinos[0].sujeitoAoMinimo).toBe(false)
   })
 
   it('juramentada com dois destinos, francês em segundo: o item guarda o mínimo do francês', () => {
@@ -973,8 +1013,8 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
     }).estado
     expect([preco(r, 0, 0), preco(r, 0, 1)]).toEqual([340000, 400000])
     expect(r.orc.itens[0].minimoPadrao).toBe(18000)
-    expect(r.orc.itens[0].minimoPadraoPreco).toBe(400000)
-    // O consultor digita outro preço no francês: o mínimo sai na próxima conferência.
+    expect(r.orc.itens[0].destinos.map((d) => d.sujeitoAoMinimo)).toEqual([false, true])
+    // T-174: o consultor digita outro preço no francês e o mínimo continua (só some pela caixa "Não aplicar o mínimo").
     const digitado = mudarPrecoDoDestino(r, 0, 1, 'preco', 450000).estado
     const depois = aplicarPrecosDoCliente(digitado, {
       cliente: semTabela,
@@ -983,11 +1023,12 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
       tipoCliente: 'pj',
       anterior: { estado: r, cliente: semTabela, padrao: completa, tipoCliente: 'pj' },
     }).estado
-    expect(depois.orc.itens[0].minimoPadrao).toBeNull()
+    expect(depois.orc.itens[0].minimoPadrao).toBe(18000)
+    expect(depois.orc.itens[0].destinos.map((d) => d.sujeitoAoMinimo)).toEqual([false, true])
     expect(preco(depois, 0, 1)).toBe(450000)
   })
 
-  it('o mínimo some quando o preço vem do cliente e quando o cliente troca (preço intocado)', () => {
+  it('cliente com preço próprio da juramentada: o preço é o dele e o mínimo continua (T-174)', () => {
     const base = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, 'pj')
     const comPrecoProprio = {
       moeda: 'BRL' as const,
@@ -1009,7 +1050,41 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
       tipoCliente: 'pj',
     })
     expect(preco(trocado)).toBe(450000)
-    expect(trocado.orc.itens[0].minimoPadrao).toBeNull()
+    expect(trocado.orc.itens[0].minimoPadrao).toBe(18000)
+    expect(trocado.orc.itens[0].destinos[0].sujeitoAoMinimo).toBe(true)
+  })
+
+  it('trocar o idioma para um par sem mínimo tira o mínimo e a marca do destino (T-174)', () => {
+    const base = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, 'pj')
+    expect(base.orc.itens[0].destinos[0].sujeitoAoMinimo).toBe(true)
+    const ingles = { ...base, orc: { ...base.orc, itens: [{ ...base.orc.itens[0], idiomaOrigem: 'en' }] } }
+    const depois = aplicar(ingles, semTabela, 'pj', {
+      estado: base,
+      cliente: semTabela,
+      padrao: tabelaPadrao,
+      tipoCliente: 'pj',
+    })
+    expect(depois.orc.itens[0].minimoPadrao).toBeNull()
+    expect(depois.orc.itens[0].destinos[0].sujeitoAoMinimo).toBe(false)
+  })
+
+  it('sem tipo de cliente: sem mínimo (T-174)', () => {
+    const novo = estado([bloco('juramentada', 'fr', 'pt')], { clienteId: null })
+    expect(aplicar(novo, null, null)).toBe(novo)
+  })
+
+  it('orçamento em outra moeda: sem mínimo e sem marca no destino (T-174)', () => {
+    const emOutraMoeda = estado([bloco('juramentada', 'fr', 'pt')], { moeda: 'USD' as never })
+    const r = aplicar(emOutraMoeda, semTabela, 'pj')
+    expect(r.orc.itens[0].minimoPadrao).toBeNull()
+    expect(r.orc.itens[0].destinos[0].sujeitoAoMinimo).toBe(false)
+  })
+
+  it('pessoa física e pessoa jurídica: o mínimo vale para os dois tipos (T-174)', () => {
+    for (const tipo of ['pj', 'pf'] as const) {
+      const r = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, tipo)
+      expect(r.orc.itens[0].destinos[0].sujeitoAoMinimo).toBe(true)
+    }
   })
 
   it('mudar o tipo do cliente novo atualiza a sugestão e mantém o mínimo da linha', () => {
@@ -1035,6 +1110,7 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
       tipoCliente: 'pj',
     }).estado
     expect(aberto.orc.itens[0].minimoPadrao).toBe(18000)
+    expect(aberto.orc.itens[0].destinos[0].sujeitoAoMinimo).toBe(true)
   })
 
   it('chave da sugestão muda com o tipo do cliente novo, não com o do cliente cadastrado', () => {

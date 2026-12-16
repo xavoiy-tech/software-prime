@@ -166,12 +166,10 @@ export interface ItemGravavel
   /** Última sugestão de preço, para saber se o consultor alterou. */
   precoSugerido: Dezmilesimos | null
   /**
-   * Mínimo do orçamento copiado da tabela padrão quando o preço foi sugerido por ela (T-123); nulo = sem mínimo. Só
-   * vale enquanto o preço de algum destino continua igual a `minimoPadraoPreco`.
+   * Mínimo copiado da tabela padrão quando o preço foi sugerido por ela (T-123); nulo = sem mínimo. T-174: vale sobre os
+   * destinos marcados com `sujeitoAoMinimo`, mesmo que o preço mude depois.
    */
   minimoPadrao: Centavos | null
-  /** Preço sugerido pela tabela do destino que trouxe o mínimo (o maior entre os destinos do item); nulo com `minimoPadrao`. */
-  minimoPadraoPreco: Dezmilesimos | null
   unidadeVideo: 'lauda' | 'palavra'
   /** "Só parte das páginas": vale a seleção de páginas de cada arquivo. */
   paginasParciais: boolean
@@ -322,7 +320,15 @@ export function novoItemGravavel(id: string, servico: Servico, idDoDestino: stri
     idiomaOrigem: null,
     origemExtraDe: null,
     destinos: [
-      { id: idDoDestino, idioma: null, preco: null, precoVideo: null, precoLegendaMinuto: null, cotacao: null },
+      {
+        id: idDoDestino,
+        idioma: null,
+        preco: null,
+        precoVideo: null,
+        precoLegendaMinuto: null,
+        sujeitoAoMinimo: false,
+        cotacao: null,
+      },
     ],
     dupla: null,
     duplaDireta: false,
@@ -350,7 +356,6 @@ export function novoItemGravavel(id: string, servico: Servico, idDoDestino: stri
     quantidadeManual: null,
     precoSugerido: null,
     minimoPadrao: null,
-    minimoPadraoPreco: null,
     unidadeVideo: 'lauda',
     paginasParciais: false,
     semTaxaArquivo: false,
@@ -390,6 +395,7 @@ export interface DestinoEnvio {
   preco_unitario: NumericTexto | null
   preco_video: NumericTexto | null
   preco_legenda_minuto: NumericTexto | null
+  sujeito_ao_minimo: boolean
   cotacao: CotacaoEnvio | null
 }
 
@@ -447,7 +453,6 @@ export interface ItemEnvio {
   quantidade_manual: NumericTexto | null
   preco_sugerido: NumericTexto | null
   minimo_padrao: NumericTexto | null
-  minimo_padrao_preco: NumericTexto | null
   unidade_video: 'lauda' | 'palavra'
   videos_duracao_seg: (number | null)[]
   formatacao: Formatacao | null
@@ -549,6 +554,7 @@ export interface LinhaDestino {
   acrescimo_pct: NumericLido
   valor_cliente_manual: NumericLido
   estimada: boolean
+  sujeito_ao_minimo: boolean
   orcamento_destino_profissionais: LinhaInterprete[]
 }
 
@@ -606,7 +612,6 @@ export interface LinhaItem {
   quantidade_manual: NumericLido
   preco_sugerido: NumericLido
   minimo_padrao: NumericLido
-  minimo_padrao_preco: NumericLido
   unidade_video: string
   videos_duracao_seg: (number | null)[] | null
   formatacao: Formatacao | null
@@ -801,7 +806,6 @@ function itemParaEnvio(it: ItemGravavel, ordem: number): ItemEnvio {
     quantidade_manual: n2(it.quantidadeManual),
     preco_sugerido: n4(it.precoSugerido),
     minimo_padrao: n2(it.minimoPadrao),
-    minimo_padrao_preco: n4(it.minimoPadraoPreco),
     unidade_video: it.unidadeVideo,
     videos_duracao_seg: it.videos.map((v) => v.duracaoSeg),
     formatacao: it.formatacao,
@@ -825,6 +829,7 @@ function itemParaEnvio(it: ItemGravavel, ordem: number): ItemEnvio {
       preco_unitario: n4(d.preco),
       preco_video: n4(d.precoVideo),
       preco_legenda_minuto: n4(d.precoLegendaMinuto),
+      sujeito_ao_minimo: d.sujeitoAoMinimo,
       cotacao: d.cotacao ? cotacaoParaEnvio(d.cotacao, it.servico) : null,
     })),
     arquivos: it.arquivos.map((a, k) => ({
@@ -972,6 +977,7 @@ function destinoLido(d: LinhaDestino): DestinoGravavel {
     preco: de4(d.preco_unitario),
     precoVideo: de4(d.preco_video),
     precoLegendaMinuto: de4(d.preco_legenda_minuto),
+    sujeitoAoMinimo: d.sujeito_ao_minimo,
     cotacao: temCotacao
       ? {
           fornecedorId: d.fornecedor_id,
@@ -1046,7 +1052,6 @@ function itemLido(l: LinhaItem, prazoDaOpcao: PrazoDaOpcao): ItemGravavel {
     quantidadeManual: de2(l.quantidade_manual),
     precoSugerido: de4(l.preco_sugerido),
     minimoPadrao: de2(l.minimo_padrao),
-    minimoPadraoPreco: de4(l.minimo_padrao_preco),
     unidadeVideo: l.unidade_video === 'palavra' ? 'palavra' : 'lauda',
     paginasParciais: l.paginas_parciais,
     semTaxaArquivo: l.sem_taxa_arquivo,
@@ -1163,6 +1168,7 @@ export function itemDoDominio(it: ItemGravavel): ItemOrcamento {
       preco: d.preco,
       precoVideo: d.precoVideo,
       precoLegendaMinuto: d.precoLegendaMinuto,
+      sujeitoAoMinimo: d.sujeitoAoMinimo,
       cotacao: d.cotacao
         ? {
             fornecedorValor:

@@ -8,10 +8,12 @@ import {
   montarModeloDasSaidas,
   numeroComMilhar,
   opcoesDaEntradaPelosBlocos,
+  rotuloDaUrgencia,
   valoresDaEntradaPeloTotal,
 } from './saidas'
+import type { TipoDeLinha } from './subtotais'
 import type { ItemComSubtotal } from './total'
-import type { ResultadoPorArquivo } from './valorPorArquivo'
+import { type ResultadoPorArquivo, valorPorArquivo } from './valorPorArquivo'
 
 const modelo = (resto: Parameters<typeof entradaDoModelo>[0]) => montarModeloDasSaidas(entradaDoModelo(resto))
 
@@ -221,6 +223,7 @@ describe('valores e totais (R1)', () => {
         preco: null,
         precoVideo: null,
         precoLegendaMinuto: null,
+        sujeitoAoMinimo: false,
         cotacao: { fornecedorValor: 1000, estimada: e },
       })),
     })
@@ -246,6 +249,7 @@ describe('valores e totais (R1)', () => {
           preco: null,
           precoVideo: null,
           precoLegendaMinuto: null,
+          sujeitoAoMinimo: false,
           cotacao: { fornecedorValor: 1, estimada: true },
         },
       ],
@@ -346,8 +350,8 @@ describe('opções (R1)', () => {
       ],
     })
     expect(m.opcoes).toEqual([
-      { bruto: 10000, total: 9000, desconto: 1000, prazoTexto: '3 dias úteis após a aprovação' },
-      { bruto: 20000, total: 20000, desconto: 0, prazoTexto: '3 dias úteis após a aprovação' },
+      { bruto: 10000, total: 9000, urgencia: 0, desconto: 1000, prazoTexto: '3 dias úteis após a aprovação' },
+      { bruto: 20000, total: 20000, urgencia: 0, desconto: 0, prazoTexto: '3 dias úteis após a aprovação' },
     ])
   })
 
@@ -434,5 +438,412 @@ describe('alinhamento com os resultados da T-44', () => {
     expect(arquivosComValorDoResultado(r, 'BRL')).toEqual([{ nome: 'a.pdf', valor: 1_000 }])
     expect(() => arquivosComValorDoResultado(r, 'USD' as never)).toThrow()
     expect(arquivosComValorDoResultado(null, 'BRL')).toBeUndefined()
+  })
+})
+
+const somaDosArquivos = (l: { arquivos: { valor: number | null }[] }) =>
+  l.arquivos.reduce((a, f) => a + (f.valor ?? 0), 0)
+
+describe('extras em linha própria, com valor por arquivo (T-175, R1)', () => {
+  const juramentada = (meio: 'correios' | 'motoboy' = 'correios') =>
+    item('juramentada', 'en', ['pt'], {
+      quantidadeArquivos: 2,
+      nomesArquivos: ['a.docx', 'b.docx'],
+      entrega: 'fisico',
+      extras: { ...item('juramentada').extras, envio: { meio, valor: 3000 } },
+    })
+  const arquivos = [
+    [
+      { nome: 'a.docx', valor: 6000 },
+      { nome: 'b.docx', valor: 4000 },
+    ],
+  ]
+  const linhas = (...x: [TipoDeLinha, number][]) => [x.map(([tipo, centavos]) => ({ tipo, destino: null, centavos }))]
+  // Serviço 10.000 + CDT 2.500 + apostilamento 1.800 + firma 1.200 + taxa 900 + envio 3.000 = 19.400
+  const completo = linhas(
+    ['servico', 10000],
+    ['cdt', 2500],
+    ['apostila', 1800],
+    ['reconhecimento', 1200],
+    ['taxa_servico', 900],
+    ['envio', 3000],
+  )
+
+  it('cada extra vira uma linha, na ordem fixa, e o valor do serviço fica sem eles', () => {
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [19400],
+      valorPorArquivo: true,
+      arquivosComValor: arquivos,
+      linhasDosItens: completo,
+    })
+    expect(m.linhas[0].extras).toEqual([
+      { tipo: 'cdt', rotulo: 'CDT', valor: 2500 },
+      { tipo: 'apostila', rotulo: 'Apostilamento', valor: 1800 },
+      { tipo: 'reconhecimento', rotulo: 'Reconhecimento de firma', valor: 1200 },
+      { tipo: 'taxa_servico', rotulo: 'Taxa de serviço', valor: 900 },
+      { tipo: 'envio', rotulo: 'Envio por Correios', valor: 3000 },
+    ])
+    expect(m.linhas[0].valorSemExtras).toBe(10000)
+    expect(m.linhas[0].valor).toBe(19400)
+  })
+
+  it('a conta fecha: arquivos + extras = valor da linha', () => {
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [19400],
+      valorPorArquivo: true,
+      arquivosComValor: arquivos,
+      linhasDosItens: completo,
+    })
+    const l = m.linhas[0]
+    const soArquivos = l.arquivos.reduce((a, f) => a + (f.valor ?? 0), 0)
+    expect(soArquivos + l.extras.reduce((a, x) => a + x.valor, 0)).toBe(l.valor)
+  })
+
+  it('o envio leva o meio do item: Correios ou Motoboy', () => {
+    const e = (meio: 'correios' | 'motoboy') =>
+      modelo({
+        itens: [juramentada(meio)],
+        subtotais: [13000],
+        valorPorArquivo: true,
+        arquivosComValor: arquivos,
+        linhasDosItens: linhas(['servico', 10000], ['envio', 3000]),
+      }).linhas[0].extras
+    expect(e('correios')).toEqual([{ tipo: 'envio', rotulo: 'Envio por Correios', valor: 3000 }])
+    expect(e('motoboy')).toEqual([{ tipo: 'envio', rotulo: 'Envio por Motoboy', valor: 3000 }])
+  })
+
+  it('extra de valor zero não vira linha; sem extra algum, a lista é vazia', () => {
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [10000],
+      valorPorArquivo: true,
+      arquivosComValor: arquivos,
+      linhasDosItens: linhas(['servico', 10000], ['envio', 0], ['cdt', 0]),
+    })
+    expect(m.linhas[0].extras).toEqual([])
+    expect(m.linhas[0].valorSemExtras).toBe(10000)
+  })
+
+  it('taxa por arquivo e formatação já estão no valor de cada arquivo: não são extras', () => {
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [13000],
+      valorPorArquivo: true,
+      arquivosComValor: [
+        [
+          { nome: 'a.docx', valor: 6000 },
+          { nome: 'b.docx', valor: 7000 },
+        ],
+      ],
+      linhasDosItens: linhas(['servico', 10000], ['taxa_arquivo', 1000], ['formatacao', 2000]),
+    })
+    expect(m.linhas[0].extras).toEqual([])
+    expect(m.linhas[0].valorSemExtras).toBe(13000)
+  })
+
+  it('legendagem fora dos arquivos: linha "Legendagem" que fecha a conta', () => {
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [16000],
+      valorPorArquivo: true,
+      arquivosComValor: arquivos,
+      linhasDosItens: linhas(['servico', 10000], ['legenda', 3000], ['envio', 3000]),
+    })
+    const l = m.linhas[0]
+    expect(l.extras).toEqual([
+      { tipo: 'envio', rotulo: 'Envio por Correios', valor: 3000 },
+      { tipo: 'legenda', rotulo: 'Legendagem', valor: 3000 },
+    ])
+    expect(somaDosArquivos(l) + l.extras.reduce((a, x) => a + x.valor, 0)).toBe(l.valor)
+  })
+
+  it('arquivos que não somam o serviço (rateio com diferença de R$ 1,00 ou mais): linha "Ajuste" que fecha, mesmo negativa', () => {
+    const faltando = modelo({
+      itens: [juramentada()],
+      subtotais: [10000],
+      valorPorArquivo: true,
+      arquivosComValor: [
+        [
+          { nome: 'a.docx', valor: 6000 },
+          { nome: 'b.docx', valor: 3000 },
+        ],
+      ],
+      linhasDosItens: linhas(['servico', 10000]),
+    })
+    expect(faltando.linhas[0].extras).toEqual([{ tipo: 'ajuste', rotulo: 'Ajuste', valor: 1000 }])
+    const sobrando = modelo({
+      itens: [juramentada()],
+      subtotais: [10000],
+      valorPorArquivo: true,
+      arquivosComValor: [
+        [
+          { nome: 'a.docx', valor: 6000 },
+          { nome: 'b.docx', valor: 5000 },
+        ],
+      ],
+      linhasDosItens: linhas(['servico', 10000]),
+    })
+    expect(sobrando.linhas[0].extras).toEqual([{ tipo: 'ajuste', rotulo: 'Ajuste', valor: -1000 }])
+    for (const m of [faltando, sobrando]) {
+      const l = m.linhas[0]
+      expect(somaDosArquivos(l) + l.extras.reduce((a, x) => a + x.valor, 0)).toBe(l.valor)
+    }
+  })
+
+  it('o rateio real: diferença menor que R$ 1,00 vai para o último arquivo e a conta fecha sem ajuste', () => {
+    const r = valorPorArquivo({
+      moeda: 'BRL',
+      arquivos: [
+        { nome: 'a.docx', palavras: 333 },
+        { nome: 'b.docx', palavras: 333 },
+      ],
+      unidade: 'palavra',
+      preco: 1234,
+      taxaPorArquivo: 0,
+      valorDoServico: 8222,
+      valorDaFormatacao: 0,
+      externo: false,
+    })
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [8222],
+      valorPorArquivo: true,
+      arquivosComValor: [arquivosComValorDoResultado(r, 'BRL') ?? []],
+      linhasDosItens: linhas(['servico', 8222]),
+    })
+    expect(r?.ajustado).toBe(true)
+    expect(m.linhas[0].extras).toEqual([])
+  })
+
+  it('o rateio real: diferença de R$ 1,00 ou mais não é ajustada pelo rateio; a linha "Ajuste" fecha', () => {
+    const r = valorPorArquivo({
+      moeda: 'BRL',
+      arquivos: [
+        { nome: 'a.docx', palavras: 1000 },
+        { nome: 'b.docx', palavras: 1000 },
+      ],
+      unidade: 'palavra',
+      preco: 1000,
+      taxaPorArquivo: 0,
+      valorDoServico: 20500,
+      valorDaFormatacao: 0,
+      externo: false,
+    })
+    expect(r?.ajustado).toBe(false)
+    expect(r?.diferencaDoServico).toBe(500)
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [20500],
+      valorPorArquivo: true,
+      arquivosComValor: [arquivosComValorDoResultado(r, 'BRL') ?? []],
+      linhasDosItens: linhas(['servico', 20500]),
+    })
+    const l = m.linhas[0]
+    expect(l.extras).toEqual([{ tipo: 'ajuste', rotulo: 'Ajuste', valor: r?.diferencaDoServico ?? 0 }])
+    expect(somaDosArquivos(l) + l.extras.reduce((a, x) => a + x.valor, 0)).toBe(l.valor)
+  })
+
+  it('cotação (valor estimado) e vídeo: sem tabela por arquivo, o "Valor:" do serviço e os extras bastam', () => {
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [13000],
+      valorPorArquivo: true,
+      arquivosComValor: [],
+      linhasDosItens: linhas(['cotacao', 10000], ['envio', 3000]),
+    })
+    const l = m.linhas[0]
+    expect(l.arquivosComValor).toBe(false)
+    expect(l.valorSemExtras + l.extras.reduce((a, x) => a + x.valor, 0)).toBe(l.valor)
+    expect(l.extras.map((x) => x.tipo)).toEqual(['envio'])
+  })
+
+  it('sem valor por arquivo os extras não saem em linha: ficam somados no valor', () => {
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [19400],
+      valorPorArquivo: false,
+      linhasDosItens: completo,
+    })
+    expect(m.linhas[0].extras).toEqual([])
+    expect(m.linhas[0].valorSemExtras).toBe(19400)
+  })
+
+  it('serviço sem tabela por arquivo (Apostilamento, Interpretação): nada muda', () => {
+    const apostilamento = item('apostilamento', null, [], {
+      apostilamento: { quantidade: 2, valorCartorio: null, taxaServico: null },
+    })
+    const m = modelo({
+      itens: [apostilamento],
+      subtotais: [5000],
+      valorPorArquivo: true,
+      linhasDosItens: linhas(['apostilamento', 5000]),
+    })
+    expect(m.linhas[0].extras).toEqual([])
+    expect(m.linhas[0].valorSemExtras).toBe(5000)
+  })
+
+  it('versão dupla e "+ idioma": os extras de todos os itens do grupo entram na mesma linha', () => {
+    const p = item('juramentada', 'en', ['pt'], {
+      extras: { ...item('juramentada').extras, envio: { meio: 'motoboy', valor: 2000 } },
+    })
+    const extra = item('juramentada', 'fr', ['pt'], { origemExtraDe: p.id })
+    const m = modelo({
+      itens: [p, extra],
+      subtotais: [8000, 5000],
+      valorPorArquivo: true,
+      linhasDosItens: [
+        [
+          { tipo: 'servico', destino: null, centavos: 6000 },
+          { tipo: 'envio', destino: null, centavos: 2000 },
+        ],
+        [
+          { tipo: 'servico', destino: null, centavos: 4000 },
+          { tipo: 'cdt', destino: null, centavos: 1000 },
+        ],
+      ],
+    })
+    expect(m.linhas).toHaveLength(1)
+    expect(m.linhas[0].extras.map((x) => [x.tipo, x.valor])).toEqual([
+      ['cdt', 1000],
+      ['envio', 2000],
+    ])
+    expect(m.linhas[0].valorSemExtras).toBe(10000)
+  })
+
+  it('o rótulo da urgência leva o percentual, sem zeros sobrando', () => {
+    expect(rotuloDaUrgencia(2000)).toBe('Taxa de urgência (20%)')
+    expect(rotuloDaUrgencia(1550)).toBe('Taxa de urgência (15,5%)')
+    expect(rotuloDaUrgencia(null)).toBe('Taxa de urgência')
+  })
+
+  it('a conta fecha com a urgência: arquivos + extras + urgência = bruto', () => {
+    const t = totalDoOrcamento(
+      [
+        {
+          servico: 'juramentada',
+          subtotal: {
+            moeda: 'BRL',
+            total: 13000,
+            linhas: [
+              { tipo: 'servico', destino: null, centavos: 10000 },
+              { tipo: 'envio', destino: null, centavos: 3000 },
+            ],
+          },
+        },
+      ],
+      {
+        moeda: 'BRL',
+        urgencia: { ativa: true, pct: 2000 },
+        minimo: null,
+        dispensarMinimo: false,
+        desconto: null,
+        bv: null,
+        totalManual: null,
+        comOpcoes: false,
+        valorPorArquivo: true,
+      },
+    )
+    // A urgência vale só sobre o serviço (10.000 x 20%), nunca sobre o envio.
+    const campos = valoresDaEntradaPeloTotal(t)
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [13000],
+      valorPorArquivo: true,
+      arquivosComValor: arquivos,
+      linhasDosItens: linhas(['servico', 10000], ['envio', 3000]),
+      urgente: true,
+      urgenciaPct: 2000,
+      ...campos,
+    })
+    const l = m.linhas[0]
+    const arquivosSoma = l.arquivos.reduce((a, f) => a + (f.valor ?? 0), 0)
+    expect(m.urgenciaValor).toBe(2000)
+    expect(arquivosSoma + l.extras.reduce((a, x) => a + x.valor, 0) + m.urgenciaValor).toBe(campos.bruto)
+    expect(m.total).toBe(campos.bruto)
+  })
+
+  it('desconto: a conta fecha antes dele, e o desconto sai do total', () => {
+    const m = modelo({
+      itens: [juramentada()],
+      subtotais: [13000],
+      valorPorArquivo: true,
+      arquivosComValor: arquivos,
+      linhasDosItens: linhas(['servico', 10000], ['envio', 3000]),
+      bruto: 13000,
+      total: 11700,
+      desconto: 1300,
+    })
+    expect(m.descontoValor + m.total).toBe(13000)
+  })
+})
+
+describe('mais de um idioma: nunca valor por arquivo (T-175, R2)', () => {
+  const arquivos = [
+    [
+      { nome: 'a.docx', valor: 6000 },
+      { nome: 'b.docx', valor: 4000 },
+    ],
+  ]
+
+  it('dois idiomas de destino: só os nomes e o valor do serviço (a soma dos idiomas)', () => {
+    const m = modelo({
+      itens: [item('simples', 'en', ['pt', 'es'], { nomesArquivos: ['a.docx', 'b.docx'] })],
+      subtotais: [17000],
+      valorPorArquivo: true,
+      arquivosComValor: arquivos,
+    })
+    const l = m.linhas[0]
+    expect(l.tabelaParcial).toBe(true)
+    expect(l.arquivosComValor).toBe(false)
+    expect(l.arquivos).toEqual([
+      { nome: 'a.docx', valor: null },
+      { nome: 'b.docx', valor: null },
+    ])
+    expect(l.valorSemExtras).toBe(17000)
+  })
+
+  it('"+ idioma" de origem: o mesmo', () => {
+    const p = item('simples', 'en', ['pt'], { nomesArquivos: ['a.docx', 'b.docx'] })
+    const extra = item('simples', 'fr', ['pt'], { origemExtraDe: p.id })
+    const m = modelo({
+      itens: [p, extra],
+      subtotais: [10000, 7000],
+      valorPorArquivo: true,
+      arquivosComValor: [arquivos[0], undefined],
+    })
+    expect(m.linhas[0].tabelaParcial).toBe(true)
+    expect(m.linhas[0].arquivosComValor).toBe(false)
+    expect(m.linhas[0].valorSemExtras).toBe(17000)
+  })
+
+  it('um idioma só: o valor por arquivo continua', () => {
+    const m = modelo({
+      itens: [item('simples', 'en', ['pt'], { nomesArquivos: ['a.docx', 'b.docx'] })],
+      subtotais: [10000],
+      valorPorArquivo: true,
+      arquivosComValor: arquivos,
+    })
+    expect(m.linhas[0].tabelaParcial).toBe(false)
+    expect(m.linhas[0].arquivosComValor).toBe(true)
+  })
+})
+
+describe('urgência por opção (T-175)', () => {
+  const dois = [item('simples', 'en', ['pt']), item('juramentada', 'en', ['pt'])]
+  const prazo = { tipo: 'fatal' as const, prazoDias: 3, prazo: null, prazoHora: null, soInterpretacao: false }
+
+  it('a opção carrega a taxa de urgência do seu bloco, só se o orçamento é urgente', () => {
+    const opcoes = [
+      { bruto: 12000, total: 12000, urgencia: 2000, prazo },
+      { bruto: 20000, total: 20000, urgencia: 0, prazo },
+    ]
+    expect(modelo({ itens: dois, comOpcoes: true, urgente: true, opcoes }).opcoes.map((o) => o.urgencia)).toEqual([
+      2000, 0,
+    ])
+    expect(modelo({ itens: dois, comOpcoes: true, urgente: false, opcoes }).opcoes.map((o) => o.urgencia)).toEqual([
+      0, 0,
+    ])
   })
 })

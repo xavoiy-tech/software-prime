@@ -448,6 +448,113 @@ describe('forma de entrega e valor por arquivo (T-121)', () => {
   }
 })
 
+describe('extras em linha própria e urgência (T-175)', () => {
+  const nomesArquivos = ['contrato.pdf', 'certidão.pdf']
+  const juramentada = (resto = {}) =>
+    item('juramentada', 'en', ['pt'], {
+      quantidadeArquivos: 2,
+      nomesArquivos,
+      entrega: 'fisico',
+      extras: { apostila: true, envio: { meio: 'correios' } } as never,
+      ...resto,
+    })
+  const linhasDeValor = [
+    [
+      { tipo: 'servico' as const, destino: null, centavos: 30000 },
+      { tipo: 'apostila' as const, destino: null, centavos: 2000 },
+      { tipo: 'envio' as const, destino: null, centavos: 3000 },
+    ],
+  ]
+  const comExtras = {
+    valorPorArquivo: true,
+    arquivosComValor: [
+      [
+        { nome: 'contrato.pdf', valor: 12000 },
+        { nome: 'certidão.pdf', valor: 18000 },
+      ],
+    ],
+    subtotais: [35000],
+    linhasDosItens: linhasDeValor,
+    bruto: 35000,
+    total: 35000,
+  }
+  const urgente = { urgente: true, urgenciaPct: 2000, urgenciaValor: 6000, bruto: 41000, total: 41000 }
+  const ENTREGA = 'Forma de entrega: Via física + apostilamento · envio por Correios'
+
+  for (const layout of ['padrao', 'coordenacao'] as const) {
+    it(`${layout}: cada extra em uma linha, depois da entrega, e o total fecha`, () => {
+      const c = conteudoDoWord({ itens: [juramentada()], ...comExtras }, { layout })
+      const r = gerar(c)
+      conferirTudo(r, c)
+      const i = r.paragrafos.indexOf('• contrato.pdf: R$\u00a0120,00')
+      expect(r.paragrafos.slice(i, i + 5)).toEqual([
+        '• contrato.pdf: R$\u00a0120,00',
+        '• certidão.pdf: R$\u00a0180,00',
+        ENTREGA,
+        'Apostilamento: R$\u00a020,00',
+        'Envio por Correios: R$\u00a030,00',
+      ])
+      expect(r.texto).toContain('R$\u00a0350,00')
+      expect(r.texto).not.toContain('Taxa de urgência')
+    })
+
+    it(`${layout}: a urgência numa linha antes do total, não riscada`, () => {
+      const c = conteudoDoWord({ itens: [juramentada()], ...comExtras, ...urgente }, { layout })
+      const r = gerar(c)
+      const doc = conferirTudo(r, c)
+      const total = layout === 'padrao' ? 'Valor total:' : 'Valor:'
+      const linhas = todos(doc, 'tr').map((tr) => textoDe(tr))
+      const i = linhas.findIndex((l) => l.startsWith('Taxa de urgência (20%):'))
+      expect(i).toBeGreaterThan(-1)
+      expect(linhas[i]).toBe('Taxa de urgência (20%):R$\u00a060,00')
+      expect(linhas[i + 1]).toBe(`${total}R$\u00a0410,00`)
+      const trUrgencia = todos(doc, 'tr')[i]
+      expect(todos(trUrgencia, 'strike').length).toBe(0)
+    })
+
+    it(`${layout}: com desconto, a urgência vem antes do valor riscado`, () => {
+      const c = conteudoDoWord(
+        { itens: [juramentada()], ...comExtras, ...urgente, total: 36900, desconto: 4100 },
+        { layout },
+      )
+      const r = gerar(c)
+      conferirTudo(r, c)
+      const linhas = r.linhas
+      const i = linhas.findIndex((l) => l.startsWith('Taxa de urgência (20%):'))
+      expect(linhas.slice(i, i + 3)).toEqual([
+        'Taxa de urgência (20%):R$\u00a060,00',
+        layout === 'padrao' ? 'Valor total:R$\u00a0410,00' : 'Valor:R$\u00a0410,00',
+        layout === 'padrao' ? 'Valor total com desconto:R$\u00a0369,00' : 'Valor com desconto:R$\u00a0369,00',
+      ])
+    })
+
+    it(`${layout}: com opções, a urgência e o aviso de estimado ficam na própria opção`, () => {
+      const prazo = { tipo: 'ideal' as const, prazoDias: 2, prazo: null, prazoHora: null, soInterpretacao: false }
+      const c = conteudoDoWord(
+        {
+          itens: [juramentada(), item('revisao', 'es', [], { quantidadeArquivos: 1 })],
+          ...comExtras,
+          linhasDosItens: [linhasDeValor[0], [{ tipo: 'servico' as const, destino: null, centavos: 20000 }]],
+          subtotais: [35000, 20000],
+          urgente: true,
+          urgenciaPct: 2000,
+          comOpcoes: true,
+          opcoes: [
+            { bruto: 41000, total: 41000, urgencia: 6000, prazo },
+            { bruto: 24000, total: 24000, urgencia: 4000, prazo },
+          ],
+        },
+        { layout },
+      )
+      const r = gerar(c)
+      conferirTudo(r, c)
+      expect(r.linhas).toContain('Taxa de urgência (20%):R$\u00a060,00')
+      expect(r.linhas).toContain('Taxa de urgência (20%):R$\u00a040,00')
+      expect(r.paragrafos).toContain('Envio por Correios: R$\u00a030,00')
+    })
+  }
+})
+
 describe('instantâneos do texto', () => {
   it('empresa com um serviço no padrão', () => {
     const c = conteudoDoWord({ itens: [simples({ formatacao: 'diagramacao' })], numero: '34398' })

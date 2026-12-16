@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { itemComLinhas } from '@/testes/subtotal'
 import type { Moeda } from '../dinheiro'
+import type { TipoDeLinha } from './subtotais'
 import {
   ajusteManual,
   arredondarParaCima5,
@@ -166,60 +167,149 @@ describe('valor mínimo do cliente (R3)', () => {
     expect(r.calculado).toBe(10_000)
   })
 
-  describe('mínimo da tabela padrão (T-123): nunca menos que R$ 180,00 na juramentada de francês', () => {
-    const doPadrao = (centavos: number, minimo: number | null = 18_000): ItemComSubtotal => ({
-      ...trad(centavos),
-      minimoDoPadrao: minimo,
+  describe('mínimo da tabela padrão (T-174): só sobre o serviço dos destinos marcados (juramentada de francês)', () => {
+    // Item de francês (destino 0 marcado, mínimo R$ 180,00) e, quando pedido, extras do mesmo item.
+    const frances = (
+      centavos: number,
+      extras: readonly (readonly [TipoDeLinha, number, number?])[] = [],
+      minimo: number | null = 18_000,
+      destinos: readonly number[] = [0],
+    ): ItemComSubtotal => ({
+      ...itemComLinhas('juramentada', [['servico', centavos, 0], ...extras]),
+      minimoDoPadrao: minimo === null ? null : { valor: minimo, destinos },
     })
-    it('2 laudas a R$ 40,00 = R$ 80,00 sobe para R$ 180,00', () => {
-      const r = totalDoBloco([doPadrao(8_000)], SEM_NADA)
-      expect(r.minimo).toBe(18_000)
-      expect(r.minimoDoPadrao).toBe(true)
+    const simples = (centavos: number) => itemComLinhas('simples', [['servico', centavos, 0]])
+
+    it('francês sozinho: 2 laudas a R$ 40,00 = R$ 80,00 sobe para R$ 180,00', () => {
+      const r = totalDoBloco([frances(8_000)], SEM_NADA)
+      expect(r.minimoDoPadrao).toBe(18_000)
+      expect(r.baseDoMinimoDoPadrao).toBe(8_000)
+      expect(r.elevacaoDoPadrao).toBe(10_000)
       expect(r.minimoAplicavel).toBe(true)
       expect(r.calculado).toBe(18_000)
     })
-    it('4 laudas de pessoa jurídica (R$ 160,00) = R$ 180,00; 5 laudas (R$ 200,00) = R$ 200,00', () => {
-      expect(totalDoBloco([doPadrao(16_000)], SEM_NADA).calculado).toBe(18_000)
-      const cinco = totalDoBloco([doPadrao(20_000)], SEM_NADA)
-      expect(cinco.minimoAplicavel).toBe(false)
-      expect(cinco.calculado).toBe(20_000)
+    it('francês R$ 200,00 passa do mínimo: nada muda', () => {
+      const r = totalDoBloco([frances(20_000)], SEM_NADA)
+      expect(r.minimoAplicavel).toBe(false)
+      expect(r.elevacaoDoPadrao).toBe(0)
+      expect(r.calculado).toBe(20_000)
     })
-    it('pelo orçamento inteiro: outro item no orçamento soma antes de comparar com o mínimo', () => {
-      const r = totalDoBloco([doPadrao(8_000), trad(7_000)], SEM_NADA)
-      expect(r.brutoSemMinimo).toBe(15_000)
+    it('só o francês sobe: francês R$ 80,00 + simples R$ 100,00 = R$ 280,00 (não R$ 180,00)', () => {
+      const r = totalDoBloco([frances(8_000), simples(10_000)], SEM_NADA)
+      expect(r.brutoSemMinimo).toBe(18_000)
+      expect(r.elevacaoDoPadrao).toBe(10_000)
+      expect(r.calculado).toBe(28_000)
+    })
+    it('francês R$ 200,00 + simples R$ 100,00 = R$ 300,00, sem mínimo', () => {
+      const r = totalDoBloco([frances(20_000), simples(10_000)], SEM_NADA)
+      expect(r.minimoAplicavel).toBe(false)
+      expect(r.calculado).toBe(30_000)
+    })
+    it('francês ainda sem preço (zero) + simples R$ 100,00 = R$ 280,00', () => {
+      expect(totalDoBloco([frances(0), simples(10_000)], SEM_NADA).calculado).toBe(28_000)
+    })
+    it('dois documentos de francês de R$ 40,00 somam R$ 80,00 e o mínimo vale uma vez: R$ 180,00', () => {
+      const r = totalDoBloco([frances(4_000), frances(4_000)], SEM_NADA)
+      expect(r.baseDoMinimoDoPadrao).toBe(8_000)
       expect(r.calculado).toBe(18_000)
-      expect(totalDoBloco([doPadrao(8_000), trad(12_000)], SEM_NADA).calculado).toBe(20_000)
     })
-    it('o consultor dispensa o mínimo: vale o bruto', () => {
-      const r = totalDoBloco([doPadrao(8_000)], com({ dispensarMinimo: true }))
+    it('no mesmo item, inglês e francês: só o destino marcado sobe, o outro soma por fora', () => {
+      const item: ItemComSubtotal = {
+        ...itemComLinhas('juramentada', [
+          ['servico', 10_000, 0],
+          ['servico', 8_000, 1],
+        ]),
+        minimoDoPadrao: { valor: 18_000, destinos: [1] },
+      }
+      const r = totalDoBloco([item], SEM_NADA)
+      expect(r.baseDoMinimoDoPadrao).toBe(8_000)
+      expect(r.calculado).toBe(28_000)
+    })
+    it('apostila, envio e outros extras do mesmo item somam por fora, depois do mínimo', () => {
+      const r = totalDoBloco(
+        [
+          frances(8_000, [
+            ['apostila', 5_000],
+            ['envio', 3_000],
+            ['taxa_arquivo', 1_000, 0],
+            ['formatacao', 2_000],
+          ]),
+        ],
+        SEM_NADA,
+      )
+      expect(r.baseDoMinimoDoPadrao).toBe(8_000)
+      expect(r.calculado).toBe(18_000 + 5_000 + 3_000 + 1_000 + 2_000)
+    })
+    it('a legendagem soma por fora', () => {
+      const item: ItemComSubtotal = {
+        ...itemComLinhas('simples', [
+          ['servico', 8_000, 0],
+          ['legenda', 4_000, 0],
+        ]),
+        minimoDoPadrao: { valor: 18_000, destinos: [0] },
+      }
+      expect(totalDoBloco([item], SEM_NADA).calculado).toBe(22_000)
+    })
+    it('urgência de 50% sobre o francês: R$ 80,00 vira R$ 120,00 e sobe a R$ 180,00; o simples soma por fora', () => {
+      const urg = com({ urgencia: { ativa: true, pct: 5000 } })
+      const r = totalDoBloco([frances(8_000), simples(10_000)], urg)
+      expect(r.urgencia).toBe(9_000)
+      expect(r.baseDoMinimoDoPadrao).toBe(12_000)
+      expect(r.elevacaoDoPadrao).toBe(6_000)
+      // 180 (francês) + 100 + 50% sobre o simples = 330
+      expect(r.calculado).toBe(33_000)
+    })
+    it('urgência leva o francês a R$ 180,00 sozinha: o mínimo não precisa subir nada', () => {
+      const r = totalDoBloco([frances(12_000)], com({ urgencia: { ativa: true, pct: 5000 } }))
+      expect(r.elevacaoDoPadrao).toBe(0)
+      expect(r.minimoAplicavel).toBe(false)
+      expect(r.calculado).toBe(18_000)
+    })
+    it('em centavos inteiros: a urgência da base é arredondada uma só vez', () => {
+      const r = totalDoBloco([frances(10_010)], com({ urgencia: { ativa: true, pct: 500 } }))
+      expect(r.baseDoMinimoDoPadrao).toBe(10_511)
+      expect(r.calculado).toBe(18_000)
+    })
+    it('desconto vem depois do mínimo e pode deixar o total abaixo de R$ 180,00', () => {
+      const dez = totalDoBloco([frances(8_000)], com({ desconto: { tipo: 'pct', pct: 1000 } }))
+      expect(dez.bruto).toBe(18_000)
+      expect(dez.calculado).toBe(16_200)
+      const fixo = totalDoBloco([frances(8_000), simples(10_000)], com({ desconto: { tipo: 'valor', valor: 10_000 } }))
+      expect(fixo.calculado).toBe(18_000)
+      const enorme = totalDoBloco([frances(8_000)], com({ desconto: { tipo: 'valor', valor: 99_999 } }))
+      expect(enorme.calculado).toBe(0)
+    })
+    it('o consultor dispensa o mínimo: vale o bruto (aplicável e não aplicado)', () => {
+      const r = totalDoBloco([frances(8_000), simples(10_000)], com({ dispensarMinimo: true }))
       expect(r.minimoAplicavel).toBe(true)
       expect(r.minimoAplicado).toBe(false)
-      expect(r.calculado).toBe(8_000)
-    })
-    it('o mínimo é comparado depois da urgência e antes do desconto', () => {
-      const r = totalDoBloco(
-        [doPadrao(8_000)],
-        com({ urgencia: { ativa: true, pct: 1000 }, desconto: { tipo: 'pct', pct: 1000 } }),
-      )
-      expect(r.brutoSemMinimo).toBe(8_800)
       expect(r.bruto).toBe(18_000)
-      expect(r.calculado).toBe(16_200)
+      expect(r.calculado).toBe(18_000)
     })
-    it('item sem mínimo (ou nulo) não muda nada', () => {
-      expect(totalDoBloco([trad(8_000)], SEM_NADA).minimo).toBe(0)
-      expect(totalDoBloco([doPadrao(8_000, null)], SEM_NADA).calculado).toBe(8_000)
+    it('item sem mínimo, com mínimo nulo ou sem destino marcado não muda nada', () => {
+      expect(totalDoBloco([simples(8_000)], SEM_NADA).minimoDoPadrao).toBe(0)
+      expect(totalDoBloco([frances(8_000, [], null)], SEM_NADA).calculado).toBe(8_000)
+      expect(totalDoBloco([frances(8_000, [], 18_000, [])], SEM_NADA).calculado).toBe(8_000)
     })
-    it('com o mínimo do cliente: vale o maior dos dois, e a frase diz de quem é', () => {
-      const cliente = com({ minimo: R(25_000) })
-      const maiorDoCliente = totalDoBloco([doPadrao(8_000)], cliente)
-      expect(maiorDoCliente.calculado).toBe(25_000)
-      expect(maiorDoCliente.minimoDoPadrao).toBe(false)
-      const maiorDoPadrao = totalDoBloco([doPadrao(8_000)], com({ minimo: R(10_000) }))
-      expect(maiorDoPadrao.calculado).toBe(18_000)
-      expect(maiorDoPadrao.minimoDoPadrao).toBe(true)
+    it('mínimo do cliente: vale sobre o orçamento inteiro (cliente R$ 500,00, total R$ 280,00 sobe a R$ 500,00)', () => {
+      const r = totalDoBloco([frances(8_000), simples(10_000)], com({ minimo: R(50_000) }))
+      expect(r.minimoDoCliente).toBe(50_000)
+      expect(r.elevacaoDoPadrao).toBe(10_000)
+      expect(r.calculado).toBe(50_000)
+    })
+    it('os dois mínimos são independentes: o do francês primeiro, depois o do cliente', () => {
+      const itens = [frances(8_000), simples(10_000)]
+      expect(totalDoBloco(itens, com({ minimo: R(30_000) })).calculado).toBe(30_000)
+      expect(totalDoBloco(itens, com({ minimo: R(10_000) })).calculado).toBe(28_000)
+      expect(totalDoBloco(itens, com({ minimo: R(10_000), dispensarMinimo: true })).calculado).toBe(18_000)
+    })
+    it('mínimo do cliente sozinho continua valendo sobre o total', () => {
+      const r = totalDoBloco([simples(8_000)], com({ minimo: R(10_000) }))
+      expect(r.minimoDoPadrao).toBe(0)
+      expect(r.calculado).toBe(10_000)
     })
     it('mínimo em centavos inválido é recusado', () => {
-      expect(() => totalDoBloco([doPadrao(8_000, 180.5)], SEM_NADA)).toThrow()
+      expect(() => totalDoBloco([frances(8_000, [], 180.5)], SEM_NADA)).toThrow()
     })
   })
 

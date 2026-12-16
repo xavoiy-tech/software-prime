@@ -21,11 +21,11 @@ export interface ItemComSubtotal {
   servico: Servico
   subtotal: SubtotalDoItem
   /**
-   * Mínimo do orçamento que vem da tabela padrão para este item (T-123: juramentada de francês), já conferido como
-   * vigente (preço ainda igual ao sugerido, orçamento em reais). Nulo ou ausente = sem mínimo. Vale para o bloco
-   * inteiro: o bloco nunca custa menos que o maior mínimo entre o do cliente e o dos itens.
+   * Mínimo que vem da tabela padrão para este item (T-123; T-174: juramentada de francês), com as posições dos
+   * destinos que a tabela marcou (`sujeitoAoMinimo`). Nulo ou ausente = sem mínimo. Vale só sobre o serviço desses
+   * destinos (mais a urgência sobre ele), somados em todos os itens do bloco, e não sobre o total.
    */
-  minimoDoPadrao?: Centavos | null
+  minimoDoPadrao?: { valor: Centavos; destinos: readonly number[] } | null
 }
 
 /** Serviços sem urgência (`SEMURG` l. 468). */
@@ -62,11 +62,15 @@ export interface TotalDoBloco {
   urgencia: Centavos
   /** R2: sujeito + urgência + fora, antes do mínimo. */
   brutoSemMinimo: Centavos
-  /** O maior mínimo do bloco (o do cliente ou o da tabela padrão), em centavos; zero = sem mínimo. */
-  minimo: Centavos
-  /** O mínimo em vigor é o da tabela padrão (e não o do cliente): a tela diz de onde ele vem. */
-  minimoDoPadrao: boolean
-  /** O mínimo é maior que o bruto: a tela mostra a frase e a caixa (`minApl`). */
+  /** Mínimo do cliente (sobre o orçamento inteiro), em centavos; zero = sem mínimo. */
+  minimoDoCliente: Centavos
+  /** Maior mínimo da tabela padrão entre os itens (sobre o serviço dos destinos marcados), em centavos; zero = sem. */
+  minimoDoPadrao: Centavos
+  /** Soma do serviço dos destinos marcados com a urgência sobre ele: o que o mínimo da tabela padrão compara. */
+  baseDoMinimoDoPadrao: Centavos
+  /** Quanto falta para a base chegar ao mínimo da tabela padrão (zero se já chegou). Já está em `bruto` se aplicado. */
+  elevacaoDoPadrao: Centavos
+  /** Algum dos dois mínimos mudaria o total: a tela mostra a frase e a caixa (`minApl`). */
   minimoAplicavel: boolean
   /** O mínimo entrou de fato (aplicável e não dispensado). */
   minimoAplicado: boolean
@@ -173,29 +177,44 @@ export function totalDoBloco(itens: readonly ItemComSubtotal[], p: ParametrosDoB
   // R1: urgência só sobre a parte sujeita, arredondada em centavos (pergunta 1)
   const temUrgencia = urgenciaAplicavel(servicos)
   let urgencia = 0
-  if (p.urgencia.ativa && temUrgencia && p.urgencia.pct !== null) {
+  const urgenciaVale = p.urgencia.ativa && temUrgencia && p.urgencia.pct !== null
+  if (urgenciaVale && p.urgencia.pct !== null) {
     exigirPercentual(p.urgencia.pct)
     urgencia = aplicarPercentual(sujeito, p.urgencia.pct)
   }
   const brutoSemMinimo = somar(somar(sujeito, urgencia), fora)
 
-  // R3: mínimo depois da urgência e antes do desconto
+  // R3: mínimos depois da urgência e antes do desconto
   let minimoDoCliente = 0
   if (p.minimo) {
     exigirCentavos(p.minimo.valor, 'valor mínimo do cliente')
     minimoDoCliente = p.minimo.valor
   }
-  // T-123: o mínimo da tabela padrão (nunca menos que o valor) vale junto com o do cliente pelo maior dos dois.
+  // T-174: o mínimo da tabela padrão vale só sobre o serviço dos destinos que a tabela marcou, somados no bloco, mais a
+  // urgência sobre essa base (um só arredondamento). Os extras e a legendagem somam por fora, depois do mínimo.
   let minimoDoPadrao = 0
+  let baseDoPadrao = 0
+  let baseSujeitaAUrgencia = 0
   for (const i of itens) {
-    if (i.minimoDoPadrao == null) continue
-    exigirCentavos(i.minimoDoPadrao, 'valor mínimo da tabela padrão')
-    minimoDoPadrao = Math.max(minimoDoPadrao, i.minimoDoPadrao)
+    const m = i.minimoDoPadrao
+    if (m == null || m.destinos.length === 0) continue
+    exigirCentavos(m.valor, 'valor mínimo da tabela padrão')
+    minimoDoPadrao = Math.max(minimoDoPadrao, m.valor)
+    for (const l of i.subtotal.linhas) {
+      if (l.tipo !== 'servico' || !m.destinos.includes(l.destino ?? 0)) continue
+      baseDoPadrao = somar(baseDoPadrao, l.centavos)
+      if (!SEM_URGENCIA.includes(i.servico)) baseSujeitaAUrgencia = somar(baseSujeitaAUrgencia, l.centavos)
+    }
   }
-  const minimo = Math.max(minimoDoCliente, minimoDoPadrao)
-  const minimoAplicavel = minimo > brutoSemMinimo
+  const urgenciaDaBase =
+    urgenciaVale && p.urgencia.pct !== null ? aplicarPercentual(baseSujeitaAUrgencia, p.urgencia.pct) : 0
+  const baseDoMinimoDoPadrao = somar(baseDoPadrao, urgenciaDaBase)
+  const elevacaoDoPadrao = Math.max(0, minimoDoPadrao - baseDoMinimoDoPadrao)
+  const aposPadrao = somar(brutoSemMinimo, elevacaoDoPadrao)
+  const comMinimoDoCliente = Math.max(aposPadrao, minimoDoCliente)
+  const minimoAplicavel = comMinimoDoCliente > brutoSemMinimo
   const minimoAplicado = minimoAplicavel && !p.dispensarMinimo
-  const bruto = minimoAplicado ? minimo : brutoSemMinimo
+  const bruto = minimoAplicado ? comMinimoDoCliente : brutoSemMinimo
 
   // R4: desconto (zero só com Apostilamento)
   const permitido = descontoPermitido(servicos)
@@ -220,8 +239,10 @@ export function totalDoBloco(itens: readonly ItemComSubtotal[], p: ParametrosDoB
     foraDaUrgencia: fora,
     urgencia,
     brutoSemMinimo,
-    minimo,
-    minimoDoPadrao: minimoDoPadrao > minimoDoCliente,
+    minimoDoCliente,
+    minimoDoPadrao,
+    baseDoMinimoDoPadrao,
+    elevacaoDoPadrao,
     minimoAplicavel,
     minimoAplicado,
     bruto,

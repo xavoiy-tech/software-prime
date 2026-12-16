@@ -151,7 +151,7 @@ function trocarItem(estado: EstadoDoFormulario, n: number, f: (it: ItemGravavel)
 }
 
 function destinoVazio(id: string, idioma: string | null = null): DestinoGravavel {
-  return { id, idioma, preco: null, precoVideo: null, precoLegendaMinuto: null, cotacao: null }
+  return { id, idioma, preco: null, precoVideo: null, precoLegendaMinuto: null, sujeitoAoMinimo: false, cotacao: null }
 }
 
 function arquivoNovo(id: string, nome: string): ArquivoGravavel {
@@ -297,7 +297,15 @@ export function trocarTipoDoVideo(
       const primeiro = it.destinos[0]
       const destinos = [
         primeiro
-          ? { ...primeiro, idioma: null, preco: null, precoVideo: null, precoLegendaMinuto: null, cotacao: null }
+          ? {
+              ...primeiro,
+              idioma: null,
+              preco: null,
+              precoVideo: null,
+              precoLegendaMinuto: null,
+              sujeitoAoMinimo: false,
+              cotacao: null,
+            }
           : destinoVazio(ctx.novoId()),
       ]
       return {

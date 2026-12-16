@@ -24,7 +24,6 @@ import {
   valorDaEquipe,
 } from './item'
 import { type TotalDoOrcamento, totalDoOrcamento } from './opcoes'
-import { minimoDoPadraoVigente } from './precoPadrao'
 import { type StatusCalculado, statusDoOrcamento } from './status'
 import { type ComplementoDeValor, type SubtotalDoItem, subtotaisDosItens } from './subtotais'
 import { type DescontoOuBV, minimoVigente, type SituacaoParaMinimo } from './total'
@@ -87,17 +86,17 @@ function descontoDo(tipo: 'pct' | 'valor', pct: number | null, valor: Centavos |
 }
 
 /**
- * Mínimo da tabela padrão que vale para o item (T-123): o mínimo guardado no item, enquanto algum destino ainda tem o
- * preço que a tabela sugeriu (o preço digitado tira o mínimo; a caixa "Não aplicar o mínimo" é tratada no total).
+ * Mínimo da tabela padrão do item (T-123; T-174): o mínimo guardado no item e as posições dos destinos que a tabela
+ * marcou. Vale mesmo que o preço mude (a caixa "Não aplicar o mínimo" é tratada no total). Só em reais: o valor
+ * da tabela é em reais, então orçamento em outra moeda fica sem esse mínimo.
  */
-function minimoDoPadraoDoItem(it: ItemGravavel | undefined): Centavos | null {
-  if (!it) return null
-  const campo = it.servico === 'video' ? 'precoVideo' : 'preco'
-  return minimoDoPadraoVigente(
-    it.minimoPadrao,
-    it.minimoPadraoPreco,
-    it.destinos.map((d) => d[campo]),
-  )
+function minimoDoPadraoDoItem(
+  it: ItemGravavel | undefined,
+  moeda: string,
+): { valor: Centavos; destinos: number[] } | null {
+  if (!it || it.minimoPadrao === null || moeda !== 'BRL') return null
+  const destinos = it.destinos.flatMap((d, k) => (d.sujeitoAoMinimo ? [k] : []))
+  return destinos.length > 0 ? { valor: it.minimoPadrao, destinos } : null
 }
 
 function valoresZerados(): ValoresCalculados {
@@ -155,7 +154,7 @@ export function calcularOrcamento(estado: EstadoDoFormulario, ctx: ContextoDoCal
       itens.map((it, n) => ({
         servico: it.servico,
         subtotal: subtotais[n],
-        minimoDoPadrao: minimoDoPadraoDoItem(orc.itens[n]),
+        minimoDoPadrao: minimoDoPadraoDoItem(orc.itens[n], orc.moeda),
       })),
       {
         moeda: orc.moeda,

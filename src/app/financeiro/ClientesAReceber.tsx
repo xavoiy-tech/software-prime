@@ -2,7 +2,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { Botao, CaixaMarcar, Carregando, type Coluna, Etiqueta, FalhaAoCarregar, Prazo, Tabela } from '@/app/ui'
 import { baixaSemNotaCabe, podeDarBaixaSemNota, ROTULO_PAGO_SEM_NOTA, soPagosSemNota } from '@/domain/baixaSemNota'
 import { TOM_FINANCEIRO } from '@/domain/cores'
-import { saldoDoJob } from '@/domain/financeiro'
+import { avisoPagoAMais, saldoDoJob } from '@/domain/financeiro'
 import { type GrupoAReceber, rotuloDocumento } from '@/domain/financeiro-nota'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 import {
@@ -145,7 +145,20 @@ export function ClientesAReceber() {
         ),
     },
     { id: 'pago', titulo: 'Pago em', celula: (j) => formatarData(j.ultimoRecebimentoEm) },
-    { id: 'valor', titulo: 'Valor', numerica: true, celula: (j) => formatarDinheiro(j.total.centavos, 'BRL') },
+    {
+      id: 'valor',
+      titulo: 'Valor',
+      numerica: true,
+      celula: (j) => {
+        const aviso = j.ativo ? avisoPagoAMais(j) : null
+        return (
+          <>
+            {formatarDinheiro(j.total.centavos, 'BRL')}
+            {aviso && <span className="nota-celula linha-celula">{aviso}</span>}
+          </>
+        )
+      },
+    },
   ]
 
   const colunasDosGrupos = (f: FiltroAReceber): Coluna<GrupoDaLista>[] => [

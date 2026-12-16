@@ -39,7 +39,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-28 | Planejar Fase 4 (Executores: Meus serviços, avisos, filas): quebrar em tarefas | doc | 4 | muito-complexa | concluida | [spec](tarefas/T-28.md) |  | 2026-12-05 |
 | T-29 | Planejar Fase 5 (Liberação e financeiro): quebrar em tarefas | doc | 5 | muito-complexa | concluida | [spec](tarefas/T-29.md) |  | 2026-12-05 |
 | T-30 | Planejar Fase 6 (Painel, calendário, arquivo e histórico): quebrar em tarefas | doc | 6 | muito-complexa | concluida | [spec](tarefas/T-30.md) |  | 2026-12-05 |
-| T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada | [spec](tarefas/T-31.md) |  | 2026-12-14 |
+| T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada | [spec](tarefas/T-31.md) |  | 2026-12-16 |
 | T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-32.md) |  | 2026-12-05 |
 | T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | concluida |  | #18 | 2026-12-06 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
@@ -182,10 +182,11 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-171 | Vencimento '30 dias fora o mês' conta sempre da entrega (cliente com base na nota ainda conta da emissão) | fix | 5 | dificil | concluida | [spec](tarefas/T-171.md) | #212 | 2026-12-16 |
 | T-172 | Jobs em aberto somem das listas de coordenacao, comercial e financeiro (leitura dos jobs) | fix | 3 | media | concluida |  | #216 | 2026-12-14 |
 | T-173 | Acertos das telas vistas na auditoria: texto cortado, sobreposicoes e acabamento (T-146, E-02 a E-21) | fix | 0 | media | concluida |  | #217 | 2026-12-14 |
-| T-174 | Preco: minimo de R$ 180 so na juramentada de frances, vale com preco mudado, e legenda obrigatoria (rodada 5: 10, 11, 13) | fix | 2 | dificil | aguardando-fernanda | [spec](tarefas/T-174.md) | #219 | 2026-12-16 |
-| T-175 | Documentos do orcamento: linha para cada extra, dois idiomas sem valor por arquivo, Pix sempre da Prime e aviso de valor estimado (rodada 5: 16, 17, 19, 21) | feat | 2 | dificil | em-andamento | [spec](tarefas/T-175.md) |  | 2026-12-16 |
-| T-176 | Jobs: palavras ao tirar arquivo, nao trocar tradutor depois de comecar e correcao com varios documentos (rodada 5: 24, 27, 34) | feat | 3 | dificil | planejada | [spec](tarefas/T-176.md) |  | 2026-12-16 |
-| T-177 | Financeiro: pago a mais aparece como aviso e cancelado sem valor do tradutor aparece em A pagar (rodada 5: 5, 32) | feat | 5 | media | aguardando-fernanda | [spec](tarefas/T-177.md) | #218 | 2026-12-16 |
+| T-174 | Preco: minimo de R$ 180 so na juramentada de frances, vale com preco mudado, e legenda obrigatoria (rodada 5: 10, 11, 13) | fix | 2 | dificil | concluida | [spec](tarefas/T-174.md) | #219 | 2026-12-16 |
+| T-175 | Documentos do orcamento: linha para cada extra, dois idiomas sem valor por arquivo, Pix sempre da Prime e aviso de valor estimado (rodada 5: 16, 17, 19, 21) | feat | 2 | dificil | concluida | [spec](tarefas/T-175.md) | #221 | 2026-12-16 |
+| T-176 | Jobs: palavras ao tirar arquivo, nao trocar tradutor depois de comecar e correcao com varios documentos (rodada 5: 24, 27, 34) | feat | 3 | dificil | em-revisao | [spec](tarefas/T-176.md) | #222 | 2026-12-16 |
+| T-177 | Financeiro: pago a mais aparece como aviso e cancelado sem valor do tradutor aparece em A pagar (rodada 5: 5, 32) | feat | 5 | media | concluida | [spec](tarefas/T-177.md) | #218 | 2026-12-16 |
 | T-178 | Acrescentar servico em orcamento aprovado que tinha opcoes (cliente quer uma nota so) - rodada 5: 18 | feat | 3 | dificil | backlog | [spec](tarefas/T-178.md) |  | 2026-12-16 |
 | T-179 | Corrigir dois testes de banco que falham na main: precos-padrao.sql (linha 90) e erros.sql (conta erros antigos da homologacao) | fix | 0 | facil | backlog |  |  | 2026-12-16 |
+| T-180 | Documentos: linha do complemento do valor minimo para a conta fechar (continuacao da T-175) | fix | 2 | media | planejada | [spec](tarefas/T-180.md) |  | 2026-12-16 |
 <!-- tabela:fim -->

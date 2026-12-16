@@ -5,8 +5,7 @@ import {
   alteracoesDosPrecos,
   type ContextoDoPadrao,
   chaveDoPar,
-  minimoDoPadraoSugerido,
-  minimoDoPadraoVigente,
+  minimoDoPadraoDoAlvo,
   type PrecoPadrao,
   precoPadraoSugerido,
   precoSugeridoComPadrao,
@@ -216,58 +215,41 @@ describe('revisão: metade da tradução simples do idioma (T-123, 4ª rodada)',
     expect(precoSugeridoComPadrao(item('revisao', 'it'), [], contexto({ padrao: tabelaRevisao }))).toBeNull()
   })
   it('a revisão não tem mínimo', () => {
-    expect(minimoDoPadraoSugerido(item('revisao', 'fr'), [], contexto({ padrao: tabelaRevisao }))).toBeNull()
+    expect(minimoDoPadraoDoAlvo(item('revisao', 'fr'), contexto({ padrao: tabelaRevisao }))).toBeNull()
   })
 })
 
-describe('mínimo da tabela padrão (T-123, 4ª rodada: nunca menos que R$ 180,00 na juramentada de francês)', () => {
+describe('mínimo da tabela padrão (T-123, T-174: só a juramentada de francês, não depende do preço)', () => {
   it('juramentada de francês, tradução e versão, pessoa jurídica e física: R$ 180,00', () => {
     for (const tipoCliente of ['pj', 'pf'] as const) {
       for (const [de, para] of [
         ['fr', 'pt'],
         ['pt', 'fr'],
       ]) {
-        expect(minimoDoPadraoSugerido(item('juramentada', de, [para]), [], contexto({ tipoCliente }))).toBe(18000)
+        expect(minimoDoPadraoDoAlvo(item('juramentada', de, [para]), contexto({ tipoCliente }))).toBe(18000)
       }
     }
   })
   it('só a juramentada de francês: simples de francês e juramentada de inglês ficam sem mínimo', () => {
-    expect(minimoDoPadraoSugerido(item('simples', 'fr', ['pt']), [], contexto())).toBeNull()
-    expect(minimoDoPadraoSugerido(item('juramentada', 'en', ['pt']), [], contexto())).toBeNull()
+    expect(minimoDoPadraoDoAlvo(item('simples', 'fr', ['pt']), contexto())).toBeNull()
+    expect(minimoDoPadraoDoAlvo(item('juramentada', 'en', ['pt']), contexto())).toBeNull()
   })
-  it('só quando o preço vem do padrão: cliente com preço próprio do serviço não recebe o mínimo', () => {
+  it('não olha o preço: vale com o cliente com preço próprio da juramentada e mesmo com a linha sem preço', () => {
+    // O preço (do cliente ou digitado) não entra: a função nem recebe a tabela do cliente.
     const ex = item('juramentada', 'fr', ['pt'])
-    expect(minimoDoPadraoSugerido(ex, [doCliente({ servico: 'juramentada' })], contexto())).toBeNull()
-    // Preço do cliente só de simples: o padrão da juramentada vale, com o mínimo.
-    expect(minimoDoPadraoSugerido(ex, [doCliente({ servico: 'simples' })], contexto())).toBe(18000)
+    expect(minimoDoPadraoDoAlvo(ex, contexto())).toBe(18000)
+    expect(minimoDoPadraoDoAlvo(ex, contexto({ padrao: tabela.map((l) => ({ ...l, valor: null })) }))).toBe(18000)
   })
   it('sem tipo de cliente, linha desativada ou sem mínimo na linha: nulo', () => {
     const ex = item('juramentada', 'fr', ['pt'])
-    expect(minimoDoPadraoSugerido(ex, [], contexto({ tipoCliente: null }))).toBeNull()
-    expect(minimoDoPadraoSugerido(ex, [], contexto({ padrao: tabela.map((l) => ({ ...l, ativo: false })) }))).toBeNull()
-    expect(
-      minimoDoPadraoSugerido(ex, [], contexto({ padrao: tabela.map((l) => ({ ...l, valorMinimo: null })) })),
-    ).toBeNull()
+    expect(minimoDoPadraoDoAlvo(ex, contexto({ tipoCliente: null }))).toBeNull()
+    expect(minimoDoPadraoDoAlvo(ex, contexto({ padrao: tabela.map((l) => ({ ...l, ativo: false })) }))).toBeNull()
+    expect(minimoDoPadraoDoAlvo(ex, contexto({ padrao: tabela.map((l) => ({ ...l, valorMinimo: null })) }))).toBeNull()
   })
   it('cada destino tem o seu: francês no segundo destino', () => {
     const dois = item('juramentada', 'pt', ['en', 'fr'])
-    expect(minimoDoPadraoSugerido(dois, [], contexto(), 0)).toBeNull()
-    expect(minimoDoPadraoSugerido(dois, [], contexto(), 1)).toBe(18000)
-  })
-
-  describe('vigente: some com preço digitado', () => {
-    it('vale com o preço ainda igual ao sugerido (em qualquer destino)', () => {
-      expect(minimoDoPadraoVigente(18000, 400000, [400000])).toBe(18000)
-      expect(minimoDoPadraoVigente(18000, 400000, [300000, 400000])).toBe(18000)
-    })
-    it('some quando o consultor digita outro preço', () => {
-      expect(minimoDoPadraoVigente(18000, 400000, [450000])).toBeNull()
-      expect(minimoDoPadraoVigente(18000, 400000, [null])).toBeNull()
-    })
-    it('sem mínimo guardado ou sem sugestão guardada: nulo', () => {
-      expect(minimoDoPadraoVigente(null, 400000, [400000])).toBeNull()
-      expect(minimoDoPadraoVigente(18000, null, [null])).toBeNull()
-    })
+    expect(minimoDoPadraoDoAlvo(dois, contexto(), 0)).toBeNull()
+    expect(minimoDoPadraoDoAlvo(dois, contexto(), 1)).toBe(18000)
   })
 })
 
