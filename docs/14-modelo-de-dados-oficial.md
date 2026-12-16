@@ -117,7 +117,7 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `formas_pagamento` | 1 / T-17 (estrutura da T-18) | Formas de pagamento (cliente e fornecedor) | `codigo` | — | L todos; G C | S | `ativo` |
 | `configuracao_empresa` | 1 / T-14 | Linha única: CNPJ, Pix, cartório, imposto, parâmetros | `id` (boolean) | — | L C, Co, F; G C (imposto: C, F só por `salvar_imposto_padrao`, T-168) | S | não apaga |
 | `assinaturas_consultores` | 1 / T-14 | Cargo e modelo de Word por consultor (nome de assinatura fica em `pessoas`) | `pessoa_id` | pessoas | L C, Co, F; G C | S | não apaga |
-| `consultores_pix` | 2 / T-121 | Chave Pix própria do consultor, impressa no Word do orçamento dele (vazia = vale a da empresa) | `pessoa_id` | pessoas | L C, Co, F; G C | S, sem valores | não apaga (remover = nulo) |
+| `consultores_pix` | 2 / T-121; aposentada na T-175 | **Sem uso** (o Pix de todo documento é o da empresa). Guarda a chave Pix própria que cada consultor chegou a ter | `pessoa_id` | pessoas | L C; ninguém grava | S, sem valores | não apaga |
 | `feriados_extras` | 1 / T-13 | Feriados além dos nacionais (locais, pontes) | `id` | — | L todos; G C | S | `ativo` |
 | `contadores` | 1 / T-42 | Último número de orçamento e de job | `tipo` | pessoas (`atualizado_por`) | L C, Co; G C, Co (só `ultimo`, ajuste) | S | não apaga |
 | `numeros_livres` | 1 / T-42 | Números liberados para reaproveitar | `id` (`unique (tipo, numero)`) | pessoas (`liberado_por`) | L C, Co; G só por função | S | `usado_em` (linha reaberta, nunca apagada) |
@@ -227,7 +227,8 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `cliente_dados_fiscais` | L G | L G | L G (#10) | — |
 | `precos_padrao` (T-123) | L G | L | L | — |
 | Referências (`funcoes`, `idiomas`, `taxas_arquivo`, `tipos_etapa`, `feriados_extras`, `condicoes_pagamento`, `formas_pagamento`) | L G | L | L | L |
-| `configuracao_empresa`, `assinaturas_consultores`, `consultores_pix` | L G | L | L | — |
+| `configuracao_empresa`, `assinaturas_consultores` | L G | L | L | — |
+| `consultores_pix` (aposentada na T-175) | L | — | — | — |
 | `contadores`, `numeros_livres` | L G (ajuste do último número; livres só por função) | L G (idem) | — | — |
 | `auditoria` | L | — | — | — |
 | Orçamentos (`orcamentos`, `orcamento_*`) | L G (filhas só por `salvar_orcamento`; `orcamento_parcelas` só por `salvar_orcamento_e_parcelas`) | L G (idem; depois de aprovado, não grava) | L | — (só via `fila_do_executor()`/`job_do_executor()`, o job cortado para ele; `minhas_tarefas()` segue no banco até a parte D da T-124) |
@@ -669,7 +670,7 @@ Nomes, colunas e tipos **da spec da T-14** (linha única com `id boolean primary
 
 O **nome de assinatura** fica em `pessoas.nome_assinatura` (T-16), não aqui: o protótipo o edita no formulário da equipe. A tela da T-14 lê o nome de `pessoas` e grava só cargo e modelo. (O corpo da spec da T-14 ainda põe `nome_assinatura` nesta tabela; ajuste para o gerente, §18.2.)
 
-**`consultores_pix`** (T-121, parte B; migração `20261210120000_consultores_pix.sql`)
+**`consultores_pix`** (T-121, parte B; migração `20261210120000_consultores_pix.sql`; **aposentada na T-175**, migração `20261216110000_consultores_pix_aposentada.sql`)
 
 | Coluna | Tipo | Nulo/padrão | Restrição/observação |
 |---|---|---|---|
@@ -678,11 +679,10 @@ O **nome de assinatura** fica em `pessoas.nome_assinatura` (T-16), não aqui: o 
 | `tipo_chave_pix` | `text` | nulo | `check in ('cnpj','cpf','email','telefone','aleatoria')` (a da empresa não tem `cpf`) |
 | `criado_em`, `atualizado_em` | `timestamptz` | | |
 
-- Tipo e chave andam juntos: `check ((chave_pix is null) = (tipo_chave_pix is null))`. Os dois nulos = vale a chave da empresa (`configuracao_empresa`); remover a chave é pôr os dois em nulo (ninguém apaga a linha).
-- Tabela própria, e não coluna de `assinaturas_consultores`, porque a auditoria daquela copia os valores (regra 6); esta usa `ativar_auditoria(..., true)` (só o nome do campo alterado, nunca a chave). Não reaproveita `pessoas_dados_sensiveis`: aquele é o dado para **pagar** a pessoa e o comercial não lê.
-- Acesso: leitura coordenação, comercial e financeiro; insere e altera só a coordenação (grant `select, insert, update` a `authenticated`; `select` a `service_role`; nada a `anon`; sem `delete`). A leitura do comercial é **exceção à regra 6**, registrada em §13: a chave sai impressa no orçamento que o comercial gera (T-121, pergunta 4, opção A provisória; se a Fernanda escolher "só coordenação e financeiro", a política e o grant mudam por migração nova).
-- Quem decide a chave impressa é o **consultor do orçamento** (não quem clica, nem o modelo): `pixDoDocumento` em `src/domain/orcamento/documento.ts`. A linha só aparece para cliente pessoa física, como a da empresa. O e-mail segue com a chave da empresa até a pergunta 8 da 2ª rodada.
-- Nenhuma chave real em migração, seed ou teste: os dados de teste usam uma chave inventada em um consultor (bloco `assinaturas`); a verdadeira a coordenação digita em Configurações, só na produção.
+- **Aposentada em 16/12/2026 (T-175, resposta 19 da Fernanda): o Pix impresso em Word, PDF, e-mail e nota é sempre o da empresa (`configuracao_empresa`).** A tabela **fica**, sem uso: nada foi apagado (regra 7; pode haver chave real em produção, que dá para recuperar). A migração só fechou o acesso: política única de leitura para a coordenação (`eh_coordenacao()`, para conferir o que foi cadastrado), sem política de escrita e sem os privilégios `insert` e `update` de `authenticated` (fica `select`; `service_role` só lê; nada a `anon`; sem `delete`). Comercial e financeiro deixaram de ler: a exceção à regra 6 de §13 acabou. Gatilhos, constraints e auditoria seguem como estavam. Remover a tabela por migração de limpeza só depois de a coordenação confirmar que não há chave a guardar.
+- Tipo e chave andam juntos: `check ((chave_pix is null) = (tipo_chave_pix is null))`. A auditoria usa `ativar_auditoria(..., true)` (só o nome do campo alterado, nunca a chave).
+- A tela **Assinaturas por consultor** não tem mais as colunas de Pix; a função `pixDoDocumento` e a validação da chave do consultor deixaram de existir. A linha do Pix só aparece para cliente pessoa física.
+- Nenhuma chave real em migração, seed ou teste: os dados de teste deixaram de semear chave de consultor.
 
 ### 4.14 `feriados_extras` (T-13)
 
@@ -1265,7 +1265,7 @@ Implementada na T-42 (N-10), migrações `20261206180000_numeracao.sql`, `202612
 | CPF/CNPJ e contas de fornecedores e da equipe | `pessoas_dados_sensiveis` | coordenação, financeiro (grava: coordenação) | AGENTS.md regra 6 |
 | CPF/CNPJ/Tax ID de clientes | `cliente_dados_fiscais` | coordenação, comercial, financeiro | D16 aprovada (§1.10 B) |
 | CNPJ e chave Pix da empresa | `configuracao_empresa` | coordenação, comercial, financeiro | dado da empresa, não pessoal; não fica no código |
-| Chave Pix própria do consultor (T-121) | `consultores_pix` | coordenação, comercial, financeiro (grava: coordenação) | **exceção à regra 6**: é chave pessoal, mas sai impressa no Word do orçamento que o comercial gera; a auditoria não copia o valor; não fica no código nem em seed |
+| Chave Pix própria do consultor (T-121; aposentada na T-175) | `consultores_pix` | só coordenação (ninguém grava) | a chave deixou de ser impressa (vale sempre a da empresa), então a exceção à regra 6 acabou; a linha fica guardada; a auditoria não copia o valor |
 | Contato (e-mail, telefone) e observações de pessoas | `pessoas` | todos os logados | não é dado sensível pela regra 6; exposição de `obs` e contato de externos a executores é pergunta pendente (§17.2) |
 | Contato de clientes | `clientes`, `cliente_solicitantes` | coordenação, comercial, financeiro | executor não lê |
 
@@ -1746,7 +1746,7 @@ Ordem decidida pelo gerente: **T-13, T-14 → T-15 → T-16 → T-17 → T-18**;
 | T-168 (parte 3) | tabela `baixas_sem_nota` (§8); gatilhos `baixas_sem_nota_protege`, `documento_fiscal_jobs_pago_sem_nota`, `recebimentos_da_baixa` (recriado na `20261214240000`: nenhum estorno de pagamento com baixa em vigor, provisório); `dar_baixa_sem_nota` (F) e `estornar_baixa_sem_nota` (C, F) (§3.2); leituras preenchem `baixaSemNota`; casos de permissão, `scripts/testes-banco/baixa-sem-nota.sql`, baixas no bloco `financeiro` dos dados de teste; migrações `20261214230000` e `20261214240000` | parte 4: botão e janela "Baixa sem nota" (só o financeiro), etiqueta e filtro "Pago sem nota", estorno no Financeiro do job |
 | T-125 (parte B) | nenhuma tabela, coluna, política ou grant de tabela; funções de leitura `partes_externas_dos_jobs` e `destinos_com_etapas_dos_jobs` (§3.2); caso de permissão, `scripts/testes-banco/partes-dos-custos.sql`; migrações `20261211100000`, `20261211100100` e `20261211100200` | partes C e D da T-125: Contas a pagar e a janela "Financeiro do job" passam a ler as partes por esta função; só depois o corte de `job_etapas`, `job_etapa_partes`, `parte_arquivos`, `parte_arquivo_palavras` e `prazo_historico` (parte D) |
 | T-124 (parte B) | nenhuma tabela, coluna, política ou grant de tabela; leituras cortadas `fila_do_executor`, `historico_do_executor`, `job_do_executor` e as internas `job_cortado_para_executor`, `fonte_dos_arquivos_do_job`, `complementos_do_executor` (§3.2, §3.3); casos de permissão, `scripts/testes-banco/job-do-executor.sql`; migrações `20261211120000` e `20261211130000` | a tela passou a ler pelas funções novas (parte C); depois da produção, o corte de `minhas_tarefas`/`meu_historico` e o `criado_por_nome` de `meus_avisos` (D7) |
-| T-121 (parte B) | tabela `consultores_pix` (§4.13) e a função interna `consultores_pix_valida`; caso de permissão, `scripts/testes-banco/consultores-pix.sql`, chave inventada no bloco `assinaturas` dos dados de teste; `pixDoDocumento`, `validarChavePixConsultor`, `src/lib/configuracao.ts`, colunas em Configurações; migração `20261210120000` | o Word do orçamento imprime a chave do consultor do orçamento (pessoa física); o e-mail continua com a da empresa, pendente da pergunta 8 da 2ª rodada |
+| T-121 (parte B) | tabela `consultores_pix` (§4.13) e a função interna `consultores_pix_valida`; caso de permissão, `scripts/testes-banco/consultores-pix.sql`; migração `20261210120000` | **aposentada na T-175** (migração `20261216110000`): a tabela fica sem uso, só a coordenação lê e ninguém grava; saíram `pixDoDocumento`, `validarChavePixConsultor`, as colunas em Configurações e a chave inventada dos dados de teste |
 | T-59 (N-27) | nenhuma tabela; `receber_documento_final()` (§3.2, §5); `src/domain/orcamento/previa.ts` e `formularioPrevia.ts` | usa `salvar_orcamento` por dentro; casos em `scripts/rls/casos/funcoes.mjs` e `scripts/testes-banco/documento-final.sql` |
 | T-23 (numeração passou para a T-42/N-10, T-32 D-02; a T-23 fica só com a importação dos cadastros) | usa `id_legado`/`origem`; confere e corrige `contadores.ultimo` pelo ajuste auditado e, se a pergunta 4 permitir, importa os livres por `liberar_numero` (chave de serviço); opcionalmente `importacoes` e `importacao_ocorrencias` | valores iniciais conferidos contra a exportação |
 
