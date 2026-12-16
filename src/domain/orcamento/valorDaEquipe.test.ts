@@ -423,11 +423,43 @@ describe('a legendagem marcada não sai de graça', () => {
     expect(calc(comLegenda(e)).status).toBe('Pronto para envio')
   })
 
-  it('italiano ou japonês com fornecedor: o caminho de sempre não mudou', () => {
+  // T-174 (resposta 13 da rodada 5): vale em qualquer caminho de cotação, também com fornecedor e em idioma raro.
+  it.each([
+    ['italiano', 'it', 'pt'],
+    ['alemão', 'pt', 'de'],
+    ['japonês só com fornecedor', 'ja', 'pt'],
+  ])('%s com fornecedor e legenda marcada: sem o valor da legendagem o orçamento fica "A completar"', (_, de, para) => {
+    const e = mudarValorDoFornecedor(estado([simplesComVideo(de, para)]), 0, 0, 30000, formulario()).estado
+    expect(calc(e).status).toBe('A completar')
+    expect(calc(e).faltaAoSalvar?.mensagem).toContain(PEDE_LEGENDA)
+    expect(calc(e).faltaAoSalvar?.campo).toMatchObject({ nome: 'precoLegenda', item: 0 })
+    expect(calc(comLegenda(e)).status).toBe('Pronto para envio')
+  })
+
+  it('vídeo em idioma de cotação com fornecedor: a legendagem também é pedida', () => {
+    for (const [de, para] of [
+      ['it', 'pt'],
+      ['pt', 'de'],
+      ['ja', 'pt'],
+    ]) {
+      const e = mudarValorDoFornecedor(estado([video(de, para)]), 0, 0, 30000, formulario()).estado
+      expect(calc(e).faltaAoSalvar?.mensagem).toContain('legendagem')
+    }
+  })
+
+  it('sem legendagem marcada nada muda: o valor do fornecedor basta', () => {
     for (const de of ['it', 'ja']) {
-      const e = mudarValorDoFornecedor(estado([simplesComVideo(de, 'pt')]), 0, 0, 30000, formulario()).estado
+      const sem = { ...simplesComVideo(de, 'pt'), legenda: false, legendaTipo: null, minutosLegenda: null }
+      const e = mudarValorDoFornecedor(estado([sem]), 0, 0, 30000, formulario()).estado
       expect(calc(e).faltaAoSalvar).toBeNull()
     }
+  })
+
+  it('o valor da legendagem zero é recusado (precisa ser maior que zero)', () => {
+    const e = mudarValorDoFornecedor(estado([simplesComVideo('it', 'pt')]), 0, 0, 30000, formulario()).estado
+    const zero = mudarPrecoDoDestino(e, 0, 0, 'precoLegendaMinuto', 0).estado
+    expect(calc(zero).status).toBe('A completar')
+    expect(calc(zero).faltaAoSalvar?.mensagem).toContain(PEDE_LEGENDA)
   })
 })
 

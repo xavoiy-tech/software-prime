@@ -95,6 +95,8 @@ Respostas completas em `gestao/tarefas/T-35.md`. A regra detalhada está no docu
 | Cancelamento | Só o comercial | Antes: coordenação e comercial (T-164) | `docs/05` |
 | Prazos | Coordenação pede o prazo interno ao comercial; "Prorrogar N dias úteis" vale na hora, com aviso; com o job parado ninguém mexe | (T-160, T-161) | `docs/03` |
 | Mínimo de R$ 180 | Juramentada de francês, tradução e versão, pessoa jurídica e física, orçamento inteiro | Antes: "até 3 laudas" (T-166) | `docs/04` |
+| Mínimo de R$ 180 (rodada 5) | Só sobre a juramentada de francês (o resto soma por fora), vale com preço mudado e com preço próprio do cliente, desconto depois do mínimo (T-174) | Antes: sobre o orçamento inteiro e só com o preço da tabela | `docs/04` |
+| Legendagem em idioma de cotação | Marcada sem valor impede "Pronto para envio" e o botão "Enviado" (T-174) | Antes: só pedia com valor da equipe | `docs/04` |
 | Revisão | Metade da tradução simples | Confirmado | `docs/04` |
 | Italiano e alemão pela equipe | Valor final digitado, pronto na hora | Antes: esperava o fornecedor (T-167) | `docs/04` |
 | Pares sem português | Inglês↔espanhol direto; com francês, caso a caso | Antes: diretos, com preço por lauda (T-167) | `docs/04` |
