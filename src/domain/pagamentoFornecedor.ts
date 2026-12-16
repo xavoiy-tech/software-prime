@@ -11,7 +11,7 @@ export const DIAS_PADRAO = 30
 const ROTULO_FIXO: Record<Exclude<ModoPagamento, 'dias' | 'outro'>, string> = {
   aprovacao: 'Mediante aprovação',
   mes20: 'Dia 20 do mês seguinte',
-  antecipado: 'Antecipado',
+  antecipado: 'Adiantado, antes do trabalho',
   combinado: 'Combinado caso a caso',
 }
 
@@ -76,25 +76,24 @@ export function validarPagamento(p: PagamentoFornecedor): string[] {
 export type OpcaoQuandoPagar = 'aprovacao' | 'd30' | 'dias' | 'mes20' | 'outro' | 'antecipado' | 'combinado'
 
 export const OPCOES_QUANDO_PAGAR: ReadonlyArray<{ valor: OpcaoQuandoPagar; rotulo: string }> = [
-  { valor: 'aprovacao', rotulo: 'Mediante aprovação' },
+  { valor: 'aprovacao', rotulo: ROTULO_FIXO.aprovacao },
   { valor: 'd30', rotulo: '30 dias após a entrega' },
   { valor: 'dias', rotulo: 'Outra quantidade de dias após a entrega' },
-  { valor: 'mes20', rotulo: 'Dia 20 do mês seguinte' },
+  { valor: 'mes20', rotulo: ROTULO_FIXO.mes20 },
+  { valor: 'antecipado', rotulo: ROTULO_FIXO.antecipado },
+  { valor: 'combinado', rotulo: ROTULO_FIXO.combinado },
   { valor: 'outro', rotulo: 'Outro (descrever)' },
 ]
 
-/** Opção que o formulário mostra para o que está gravado (legados aparecem só se já estiverem gravados). */
+/** Opção que o formulário mostra para o que está gravado. */
 export function opcaoQuandoPagar(modo: ModoPagamento, dias: number | null): OpcaoQuandoPagar {
   if (modo === 'dias') return (dias ?? DIAS_PADRAO) === DIAS_PADRAO ? 'd30' : 'dias'
   return modo
 }
 
-/** Opções oferecidas: as cinco do formulário e, se já gravado, o modo legado. */
-export function opcoesQuandoPagar(modoAtual: ModoPagamento | null): Array<{ valor: OpcaoQuandoPagar; rotulo: string }> {
-  const legado = modoAtual === 'antecipado' || modoAtual === 'combinado' ? modoAtual : null
-  return legado
-    ? [...OPCOES_QUANDO_PAGAR.map((o) => ({ ...o })), { valor: legado, rotulo: ROTULO_FIXO[legado] }]
-    : OPCOES_QUANDO_PAGAR.map((o) => ({ ...o }))
+/** Opções oferecidas: as seis formas da Fernanda (rodada 5, resposta 29) e "Outro", sempre, em qualquer cadastro. */
+export function opcoesQuandoPagar(): Array<{ valor: OpcaoQuandoPagar; rotulo: string }> {
+  return OPCOES_QUANDO_PAGAR.map((o) => ({ ...o }))
 }
 
 /** Opção escolhida + dias e texto digitados → o que se grava. Dias e texto só valem no modo que os usa. */

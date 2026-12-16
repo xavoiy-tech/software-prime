@@ -453,7 +453,7 @@ Desenho da T-16 (passo 7):
 | `juramentado` | `boolean` | `generated always as ('juramentada' = any(categorias)) stored` | o `jur` do protótipo, sem divergir das categorias |
 | `variante` | `text` | nulo | `check (variante is null or btrim(variante) <> '')` |
 | `forma_pagamento` | `text` | nulo | `references formas_pagamento(codigo)`; a tela oferece só `uso_fornecedor` |
-| `pagamento_modo` | `pagamento_fornecedor_modo` | `not null default 'dias'` | `aprovacao`, `dias`, `mes20`, `outro`; legados `antecipado`, `combinado` |
+| `pagamento_modo` | `pagamento_fornecedor_modo` | `not null default 'dias'` | `aprovacao`, `dias`, `mes20`, `outro`, `antecipado`, `combinado` (o formulário oferece as seis formas da Fernanda mais "Outro", T-169 B) |
 | `pagamento_dias` | `smallint` | `default 30` | modo `dias` ⇒ `> 0`; demais modos ⇒ nulo |
 | `pagamento_texto` | `text` | nulo | modo `outro` ⇒ não vazio |
 | `criado_por` | `uuid` | `default pessoa_atual_id()` | |
@@ -1186,7 +1186,7 @@ Acesso (§3.1): coordenação, comercial e financeiro leem o financeiro do clien
 | `tipo_contador` | `orcamento`, `job` (a ordem é a ordem de travamento, §12) | `docs/04`; D19 | T-42 |
 | `acao_auditoria` | `insert`, `update`, `delete` | D20 | T-15 |
 | `categoria_externo` | `simples`, `juramentada`, `interpretacao` | `docs/06`; protótipo `CATS` l. 374 (`simples`, `jur`, `int`) | T-17 |
-| `pagamento_fornecedor_modo` | `aprovacao`, `dias`, `mes20`, `outro`, `antecipado`, `combinado` | `docs/06`; `PAGMODOS` l. 372; formulário `pesForm` l. 1484 (`d30` = `dias` 30; `outro` com texto). `antecipado` e `combinado` são legados aceitos | T-17 |
+| `pagamento_fornecedor_modo` | `aprovacao`, `dias`, `mes20`, `outro`, `antecipado`, `combinado` | `docs/06`; `PAGMODOS` l. 372; formulário `pesForm` l. 1484 (`d30` = `dias` 30; `outro` com texto). `antecipado` ("Adiantado, antes do trabalho") e `combinado` ("caso a caso") aparecem sempre no formulário (T-169 B, resposta 29) | T-17 |
 | `direcao` | `traducao`, `versao` | `docs/06` (`dir`: `trad`/`ver`); `RSERV` l. 1457 | T-17 (a T-18 reaproveita) |
 | `unidade_regra` | `lauda`, `palavra`, `pagina`, `fixo`, `manual` | `docs/06`; `UNID` l. 371 | T-17 |
 | `tipo_cliente` | `pf`, `pj`, `agencia`, `estrangeira` | `docs/08`; `CLITIPOS` l. 377 | T-18 |
@@ -1386,7 +1386,7 @@ Fonte: `docs/08` (estrutura da exportação) e campos conferidos no protótipo (
 | `regras[].n` | `regras_cobranca.palavras_por_lauda` |
 | `regras[].f` | `regras_cobranca.faixas_digital` (texto convertido por `lerFaixas` em `{patamares, acrescimos}` de centavos); sem `f` em `pagina`, `v` vai para `valor` (páginas × valor) |
 | `regras[].ff` | `regras_cobranca.faixas_fisico` |
-| `pag.modo` (`aprov`, `d30`, `dias`, `mes20`, `outro`, `antecipado`, `combinado`) | `externos.pagamento_modo` (`aprov` → `aprovacao`; `d30` → `dias` 30; `outro` → `outro`; legados mantidos) |
+| `pag.modo` (`aprov`, `d30`, `dias`, `mes20`, `outro`, `antecipado`, `combinado`) | `externos.pagamento_modo` (`aprov` → `aprovacao`; `d30` → `dias` 30; `outro` → `outro`; `antecipado` e `combinado` mantidos) |
 | `pag.dias` | `externos.pagamento_dias` |
 | `pag.txt` | `externos.pagamento_texto` |
 | `formaPag` | `externos.forma_pagamento` |

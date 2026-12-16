@@ -264,7 +264,7 @@ export const EXTERNOS = [
     sensiveis: { documento: DOC_PF, titular: 'Paulo Exemplo', dados_pagamento: pagamento('07') },
   },
   {
-    // Tradutor do exterior, tudo em reais (T-140); um valor "a combinar" (manual). Pagamento antecipado (legado).
+    // Tradutor do exterior, tudo em reais (T-140); um valor "a combinar" (manual). Pagamento adiantado.
     chave: 'ext-08',
     pessoa: {
       num: '9108',
