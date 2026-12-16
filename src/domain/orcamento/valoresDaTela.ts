@@ -745,10 +745,13 @@ export function ajustesDoTotal(estado: EstadoDoFormulario, calculo: Pick<Calculo
     // T-174: dois mínimos independentes, cada um com a sua frase. O da tabela padrão vale só sobre o serviço dos
     // destinos que a tabela marcou (o resto soma por fora); o do cliente, sobre o orçamento inteiro.
     const frases: string[] = []
-    if (bloco.elevacaoDoPadrao > 0)
+    if (bloco.elevacaoDoPadrao > 0) {
+      // "O resto do orçamento" só aparece quando há mais alguma coisa além do serviço que sobe.
+      const resto = bloco.brutoSemMinimo > bloco.baseDoMinimoDoPadrao ? '; o resto do orçamento soma por fora' : ''
       frases.push(
-        `Valor mínimo deste serviço (tabela de preços padrão): ${dinheiro(bloco.minimoDoPadrao, moeda)} · este serviço soma ${dinheiro(bloco.baseDoMinimoDoPadrao, moeda)}, então ele sai pelo mínimo; o resto do orçamento soma por fora.`,
+        `Valor mínimo deste serviço (tabela de preços padrão): ${dinheiro(bloco.minimoDoPadrao, moeda)} · este serviço soma ${dinheiro(bloco.baseDoMinimoDoPadrao, moeda)}, então ele sai pelo mínimo${resto}.`,
       )
+    }
     const aposPadrao = bloco.brutoSemMinimo + bloco.elevacaoDoPadrao
     if (bloco.minimoDoCliente > aposPadrao)
       frases.push(

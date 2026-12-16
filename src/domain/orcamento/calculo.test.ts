@@ -155,6 +155,12 @@ describe('cálculo do orçamento na tela', () => {
       expect(total(calcularOrcamento(estado([frances(800, { minimoPadrao: null })]), contexto()))).toBe(8_000)
       expect(total(calcularOrcamento(estado([frances(800, {}, false)]), contexto()))).toBe(8_000)
     })
+    it('orçamento em outra moeda não recebe o mínimo (o valor da tabela é em reais)', () => {
+      const emOutraMoeda = { moeda: 'USD' } as unknown as Partial<OrcamentoGravavel>
+      const c = calcularOrcamento(estado([frances(800)], emOutraMoeda), contexto())
+      expect(c.total?.blocos[0]?.minimoDoPadrao ?? 0).toBe(0)
+      expect(total(c)).toBe(8_000)
+    })
     it('só o francês sobe: R$ 80,00 de francês + R$ 50,00 de simples = R$ 230,00 (não R$ 180,00)', () => {
       expect(total(calcularOrcamento(estado([frances(800), simples(500)]), contexto()))).toBe(23_000)
     })

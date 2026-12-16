@@ -87,10 +87,14 @@ function descontoDo(tipo: 'pct' | 'valor', pct: number | null, valor: Centavos |
 
 /**
  * Mínimo da tabela padrão do item (T-123; T-174): o mínimo guardado no item e as posições dos destinos que a tabela
- * marcou. Vale mesmo que o preço mude (a caixa "Não aplicar o mínimo" é tratada no total).
+ * marcou. Vale mesmo que o preço mude (a caixa "Não aplicar o mínimo" é tratada no total). Só em reais: o valor
+ * da tabela é em reais, então orçamento em outra moeda fica sem esse mínimo.
  */
-function minimoDoPadraoDoItem(it: ItemGravavel | undefined): { valor: Centavos; destinos: number[] } | null {
-  if (!it || it.minimoPadrao === null) return null
+function minimoDoPadraoDoItem(
+  it: ItemGravavel | undefined,
+  moeda: string,
+): { valor: Centavos; destinos: number[] } | null {
+  if (!it || it.minimoPadrao === null || moeda !== 'BRL') return null
   const destinos = it.destinos.flatMap((d, k) => (d.sujeitoAoMinimo ? [k] : []))
   return destinos.length > 0 ? { valor: it.minimoPadrao, destinos } : null
 }
@@ -150,7 +154,7 @@ export function calcularOrcamento(estado: EstadoDoFormulario, ctx: ContextoDoCal
       itens.map((it, n) => ({
         servico: it.servico,
         subtotal: subtotais[n],
-        minimoDoPadrao: minimoDoPadraoDoItem(orc.itens[n]),
+        minimoDoPadrao: minimoDoPadraoDoItem(orc.itens[n], orc.moeda),
       })),
       {
         moeda: orc.moeda,

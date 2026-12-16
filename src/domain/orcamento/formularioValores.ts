@@ -699,7 +699,11 @@ export function aplicarPrecosDoCliente(
       const alvoDoPreco = alvosDoItem(dominio).some((a) => a.indice === k) && !vaiParaCotacao(dominio, k, catalogo)
       let sujeito = d.sujeitoAoMinimo
       if (!guardado) {
-        const minimo = alvoDoPreco ? minimoDoPadraoDoAlvo(dominio, contextoPadrao, k) : null
+        // Só em reais: o mínimo da tabela é em reais.
+        const minimo =
+          alvoDoPreco && (estado.orc.moeda as string) === 'BRL'
+            ? minimoDoPadraoDoAlvo(dominio, contextoPadrao, k)
+            : null
         sujeito = minimo !== null
         if (minimo !== null && (minimoDoItem === null || minimo > minimoDoItem)) minimoDoItem = minimo
       }

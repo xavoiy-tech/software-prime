@@ -559,13 +559,15 @@ describe('ajustes e total', () => {
     // 1.000 palavras × R$ 0,08 = R$ 80,00; mínimo da tabela padrão R$ 180,00
     const a = ajustes(doPadrao())
     expect(semNbsp(a.minimo?.frase)).toBe(
-      'Valor mínimo deste serviço (tabela de preços padrão): R$ 180,00 · este serviço soma R$ 80,00, então ele sai pelo mínimo; o resto do orçamento soma por fora.',
+      'Valor mínimo deste serviço (tabela de preços padrão): R$ 180,00 · este serviço soma R$ 80,00, então ele sai pelo mínimo.',
     )
     expect(a.minimo).toMatchObject({ mostrarCaixa: true, dispensado: false })
     expect(ajustes(doPadrao({ dispensaMinimo: true })).minimo?.dispensado).toBe(true)
     // Francês R$ 80,00 + simples R$ 10.000,00: o francês sobe a R$ 180,00 e a frase continua sendo a do francês.
     const comSimples = estado([frances(), comPreco(bloco('simples', 'en', 'pt', { unidade: 'palavra' }), 100_000)])
-    expect(semNbsp(ajustes(comSimples).minimo?.frase)).toContain('este serviço soma R$ 80,00')
+    expect(semNbsp(ajustes(comSimples).minimo?.frase)).toContain(
+      'este serviço soma R$ 80,00, então ele sai pelo mínimo; o resto do orçamento soma por fora.',
+    )
     // Dois mínimos ao mesmo tempo: uma frase para cada, cada um com a sua origem.
     const dois = semNbsp(ajustes(doPadrao(), cliente(1_500_000)).minimo?.frase)
     expect(dois).toContain('Valor mínimo deste serviço (tabela de preços padrão): R$ 180,00')

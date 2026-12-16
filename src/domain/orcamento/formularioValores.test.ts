@@ -1073,6 +1073,13 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
     expect(aplicar(novo, null, null)).toBe(novo)
   })
 
+  it('orçamento em outra moeda: sem mínimo e sem marca no destino (T-174)', () => {
+    const emOutraMoeda = estado([bloco('juramentada', 'fr', 'pt')], { moeda: 'USD' as never })
+    const r = aplicar(emOutraMoeda, semTabela, 'pj')
+    expect(r.orc.itens[0].minimoPadrao).toBeNull()
+    expect(r.orc.itens[0].destinos[0].sujeitoAoMinimo).toBe(false)
+  })
+
   it('pessoa física e pessoa jurídica: o mínimo vale para os dois tipos (T-174)', () => {
     for (const tipo of ['pj', 'pf'] as const) {
       const r = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, tipo)
