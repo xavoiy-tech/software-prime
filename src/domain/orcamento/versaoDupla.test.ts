@@ -14,7 +14,16 @@ describe('dividir (R12, R15)', () => {
   it('JA → EN vira etapa 1 (JA → PT) e etapa 2 (PT → EN), mesmo grupo, cotações limpas', () => {
     const original = item('simples', 'ja', ['en'], {
       nomesArquivos: ['a.docx'],
-      destinos: [{ idioma: 'en', preco: 50, precoVideo: null, precoLegendaMinuto: null, cotacao: cot(900) }],
+      destinos: [
+        {
+          idioma: 'en',
+          preco: 50,
+          precoVideo: null,
+          precoLegendaMinuto: null,
+          sujeitoAoMinimo: false,
+          cotacao: cot(900),
+        },
+      ],
     })
     const { itens, mudou } = dividirVersaoDupla([original], cat, ids())
     expect(mudou).toBe(true)
@@ -24,7 +33,7 @@ describe('dividir (R12, R15)', () => {
     expect(b.id).toBe('id-2')
     expect(a.idiomaOrigem).toBe('ja')
     expect(a.destinos).toEqual([
-      { idioma: 'pt', preco: null, precoVideo: null, precoLegendaMinuto: null, cotacao: null },
+      { idioma: 'pt', preco: null, precoVideo: null, precoLegendaMinuto: null, sujeitoAoMinimo: false, cotacao: null },
     ])
     expect(b.idiomaOrigem).toBe('pt')
     expect(b.destinos.map((d) => d.idioma)).toEqual(['en'])

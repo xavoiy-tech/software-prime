@@ -127,6 +127,7 @@ const dest = (id: string, idioma: string | null, cotacao: CotacaoGravavel | null
   preco: 1000,
   precoVideo: null,
   precoLegendaMinuto: null,
+  sujeitoAoMinimo: false,
   cotacao,
 })
 const bloco = (id: string, servico: ItemGravavel['servico'], p: Partial<ItemGravavel> = {}): ItemGravavel => ({

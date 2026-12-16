@@ -330,6 +330,7 @@ describe('aprovação a R$ 0,00 (R4)', () => {
     preco: null,
     precoVideo: null,
     precoLegendaMinuto: null,
+    sujeitoAoMinimo: false,
     cotacao: cot(),
   })
   const simples = (id: string): ItemGravavel => ({

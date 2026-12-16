@@ -723,11 +723,7 @@ function descontoDe(orc: EstadoDoFormulario['orc']): DescontoOuBV | null {
 }
 
 /** V17–V21: as frases e o que aparece nos ajustes do total. Sem total calculado (erro de conta), nada aparece. */
-export function ajustesDoTotal(
-  estado: EstadoDoFormulario,
-  calculo: Pick<CalculoDoOrcamento, 'total'>,
-  cliente: Pick<ClienteCadastro, 'valorMinimo' | 'moeda'> | null,
-): AjustesDaTela {
+export function ajustesDoTotal(estado: EstadoDoFormulario, calculo: Pick<CalculoDoOrcamento, 'total'>): AjustesDaTela {
   const total = calculo.total
   const orc = estado.orc
   const moeda = orc.moeda
@@ -744,18 +740,24 @@ export function ajustesDoTotal(
     }
   // O mínimo: o primeiro bloco em que vale (com opções cada uma é calculada à parte).
   const bloco = total.blocos.find((b) => b.minimoAplicavel) ?? total.blocos[0]
-  const minimoValor = orc.marcos.valorMinimo ?? cliente?.valorMinimo ?? null
   let minimo: AjustesDaTela['minimo'] = null
-  // O mínimo da tabela padrão (T-123) vale quando é maior que o do cliente; a frase diz de onde ele vem.
-  const doPadrao = bloco?.minimoDoPadrao === true
-  const valorDoMinimo = doPadrao ? (bloco?.minimo ?? null) : minimoValor
-  if (bloco?.minimoAplicavel && valorDoMinimo !== null) {
-    const origem = doPadrao ? 'deste serviço (tabela de preços padrão)' : 'de cobrança deste cliente'
-    minimo = {
-      frase: `Valor mínimo ${origem}: ${dinheiro(valorDoMinimo, moeda)} · os serviços somam ${dinheiro(bloco.brutoSemMinimo, moeda)}, então o orçamento sai pelo mínimo.`,
-      mostrarCaixa: true,
-      dispensado: orc.dispensaMinimo,
+  if (bloco?.minimoAplicavel) {
+    // T-174: dois mínimos independentes, cada um com a sua frase. O da tabela padrão vale só sobre o serviço dos
+    // destinos que a tabela marcou (o resto soma por fora); o do cliente, sobre o orçamento inteiro.
+    const frases: string[] = []
+    if (bloco.elevacaoDoPadrao > 0) {
+      // "O resto do orçamento" só aparece quando há mais alguma coisa além do serviço que sobe.
+      const resto = bloco.brutoSemMinimo > bloco.baseDoMinimoDoPadrao ? '; o resto do orçamento soma por fora' : ''
+      frases.push(
+        `Valor mínimo deste serviço (tabela de preços padrão): ${dinheiro(bloco.minimoDoPadrao, moeda)} · este serviço soma ${dinheiro(bloco.baseDoMinimoDoPadrao, moeda)}, então ele sai pelo mínimo${resto}.`,
+      )
     }
+    const aposPadrao = bloco.brutoSemMinimo + bloco.elevacaoDoPadrao
+    if (bloco.minimoDoCliente > aposPadrao)
+      frases.push(
+        `Valor mínimo de cobrança deste cliente: ${dinheiro(bloco.minimoDoCliente, moeda)} · os serviços somam ${dinheiro(aposPadrao, moeda)}, então o orçamento sai pelo mínimo.`,
+      )
+    minimo = { frase: frases.join(' '), mostrarCaixa: true, dispensado: orc.dispensaMinimo }
   }
   const primeiro = total.blocos[0]
   const permitido = primeiro?.descontoPermitido ?? true

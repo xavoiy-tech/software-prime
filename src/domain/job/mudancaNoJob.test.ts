@@ -56,6 +56,7 @@ const dest = (id: string, idioma: string): DestinoGravavel => ({
   preco: 1000,
   precoVideo: null,
   precoLegendaMinuto: null,
+  sujeitoAoMinimo: false,
   cotacao: null,
 })
 /** Simples inglês → espanhol. */

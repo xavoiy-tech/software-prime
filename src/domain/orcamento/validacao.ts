@@ -20,7 +20,6 @@ import {
   cobrancaDaFormatacao,
   destinoDoAlvo,
   ehOrigemExtra,
-  ehParCasoACaso,
   type ItemOrcamento,
   idiomasDeDestino,
   legendaPossivel,
@@ -38,7 +37,6 @@ import {
   usaArquivosDoAnterior,
   usaSoOrigem,
   vaiParaCotacao,
-  valorDaEquipe,
 } from './item'
 
 // ---------------------------------------------------------------------------
@@ -269,8 +267,9 @@ function faltaDosExtras(it: ItemOrcamento, n: number, padroes: PadroesDoCartorio
  * Primeira falta nos valores do item `n` (R25, `valFalta` l. 298). Alvos que vão para cotação
  * não pedem preço (o valor vem do fornecedor). Preço tem de ser maior que zero.
  *
- * T-167: a legendagem é cobrada à parte, nunca dentro do valor final da equipe. Por isso continua pedida quando vale
- * o valor da equipe e nos pares sem português caso a caso (que já a pediam), para não sair de graça.
+ * T-167: a legendagem é cobrada à parte, nunca dentro do valor final da equipe. T-174: em destino em cotação (italiano,
+ * alemão, idioma raro, par sem português) "Com legendagem" marcada pede sempre o valor da legendagem, qualquer que seja o
+ * caminho (valor da equipe, fornecedor escolhido ou idioma raro só com fornecedor): sem ele a legenda sairia de graça.
  */
 export function faltaDeValores(itens: readonly ItemOrcamento[], n: number, ctx: ContextoDasRegras): Falta | null {
   const it = itens[n]
@@ -301,8 +300,7 @@ export function faltaDeValores(itens: readonly ItemOrcamento[], n: number, ctx: 
     const cotado = vaiParaCotacao(it, k, ctx.catalogo)
     const semLegenda = it.legenda && (vid || legendaPossivel(it)) && !positivo(d.precoLegendaMinuto)
     if (cotado) {
-      const pedeLegenda = valorDaEquipe(it, k, ctx.catalogo) !== null || ehParCasoACaso(it, k, ctx.catalogo)
-      if (pedeLegenda && semLegenda) return falta(`Valores: informe o valor da legendagem${par}`, 'precoLegenda', alvo)
+      if (semLegenda) return falta(`Valores: informe o valor da legendagem${par}`, 'precoLegenda', alvo)
       continue
     }
     if (!vid && semLegenda) return falta(`Valores: informe o valor da legendagem${par}`, 'precoLegenda', alvo)

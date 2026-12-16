@@ -36,8 +36,8 @@ export interface PrecoPadrao {
   moeda: Moeda
   ativo: boolean
   /**
-   * Mínimo do orçamento inteiro, em centavos, quando o preço vem desta linha (juramentada de francês: R$ 180,00). Nulo =
-   * sem mínimo. Vem do banco; nada fixo no código.
+   * Mínimo do serviço desta linha, em centavos (juramentada de francês: R$ 180,00), somado por orçamento e aplicado uma
+   * vez (T-174). Nulo = sem mínimo. Vem do banco; nada fixo no código.
    */
   valorMinimo: Centavos | null
 }
@@ -68,12 +68,13 @@ export function precoPadraoSugerido(
   return linha?.valor == null ? null : { valor: linha.valor, unidade: linha.unidade }
 }
 
-/** A linha ativa e com valor da tabela padrão que serve ao alvo do item, ou nulo. */
+/** A linha ativa da tabela padrão que serve ao alvo do item (com valor, salvo `exigirValor: false`), ou nulo. */
 function linhaDoPadrao(
   item: ItemOrcamento,
   tabela: readonly PrecoPadrao[],
   tipoCliente: TipoDoPadrao | null,
   alvo: number,
+  exigirValor = true,
 ): PrecoPadrao | null {
   const servico = servicoDoPreco(item.servico)
   if (!servico || tipoCliente === null || !item.idiomaOrigem) return null
@@ -86,7 +87,7 @@ function linhaDoPadrao(
         l.servico === 'revisao' &&
         l.tipoCliente === tipoCliente &&
         l.idiomaOrigem === origem &&
-        l.valor !== null,
+        (!exigirValor || l.valor !== null),
     )
   } else if (servico === 'simples' || servico === 'juramentada') {
     const destino = alvosDoItem(item)[alvo]?.idioma ?? null
@@ -100,7 +101,7 @@ function linhaDoPadrao(
         l.direcao === direcao &&
         l.idiomaOrigem === origem &&
         l.idiomaDestino === destino &&
-        l.valor !== null,
+        (!exigirValor || l.valor !== null),
     )
   }
   return linha ?? null
@@ -137,33 +138,13 @@ export function precoSugeridoComPadrao(
 }
 
 /**
- * Mínimo do orçamento que vem da tabela padrão para este alvo do item (T-123, 4ª rodada: o trabalho nunca custa menos
- * que o mínimo da linha, pelo orçamento inteiro). Só existe quando o preço sugerido vem da tabela padrão (o cliente
- * não tem preço do serviço) e a linha tem mínimo; é guardado no item junto com a sugestão.
+ * Mínimo que a tabela padrão marca para este alvo do item (T-123; T-174: juramentada de francês). Depende só de o par
+ * (serviço, idiomas e tipo do cliente) ter linha com mínimo na tabela: não olha o preço digitado nem se o cliente tem
+ * preço próprio do serviço. Sem tipo de cliente ou sem linha com mínimo: nulo. O valor vem do banco.
  */
-export function minimoDoPadraoSugerido(
-  item: ItemOrcamento,
-  precosDoCliente: readonly PrecoDoCliente[],
-  contexto: ContextoDoPadrao,
-  alvo = 0,
-): Centavos | null {
-  if (clienteTemPrecoDoServico(item, precosDoCliente)) return null
-  const linha = linhaDoPadrao(item, contexto.padrao, tipoParaPadrao(contexto.tipoCliente), alvo)
+export function minimoDoPadraoDoAlvo(item: ItemOrcamento, contexto: ContextoDoPadrao, alvo = 0): Centavos | null {
+  const linha = linhaDoPadrao(item, contexto.padrao, tipoParaPadrao(contexto.tipoCliente), alvo, false)
   return linha?.valorMinimo ?? null
-}
-
-/**
- * O mínimo do padrão vale para o item? Só enquanto o item tem o mínimo guardado e algum destino ainda está com o preço
- * que a tabela sugeriu para o destino que trouxe o mínimo (`precoDoMinimo`); quem digita outro preço tira o mínimo.
- * Devolve o mínimo em centavos ou nulo.
- */
-export function minimoDoPadraoVigente(
-  minimoGuardado: Centavos | null,
-  precoDoMinimo: Dezmilesimos | null,
-  precosDosDestinos: readonly (Dezmilesimos | null)[],
-): Centavos | null {
-  if (minimoGuardado === null || precoDoMinimo === null) return null
-  return precosDosDestinos.some((p) => p === precoDoMinimo) ? minimoGuardado : null
 }
 
 // ---------------------------------------------------------------------------

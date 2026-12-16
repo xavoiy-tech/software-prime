@@ -121,6 +121,30 @@ describe('valores do item (R25)', () => {
     expect(valores1(it)?.campo).toEqual({ nome: 'preco', item: 0, alvo: 1 })
     expect(valores1(it)?.mensagem).toBe('Valores: informe o valor de Tradução Simples (Inglês → Espanhol)')
   })
+  it('legendagem marcada em destino de cotação (italiano, alemão, japonês) pede o valor da legendagem (T-174)', () => {
+    for (const [de, para] of [
+      ['it', 'pt'],
+      ['pt', 'de'],
+      ['ja', 'pt'],
+    ] as const) {
+      const it = itemCompleto('simples', de, [para], { legenda: true, temArquivoDeMidia: true })
+      it.destinos[0].preco = null
+      // Com valor do fornecedor ou da equipe, mas sem o valor da legendagem: falta.
+      it.destinos[0].cotacao = { fornecedorValor: 500, estimada: false, comFornecedor: true }
+      expect(valores1(it)?.mensagem).toContain('Valores: informe o valor da legendagem')
+      expect(valores1(it)?.campo).toEqual({ nome: 'precoLegenda', item: 0 })
+      it.destinos[0].precoLegendaMinuto = 0
+      expect(valores1(it)?.campo.nome).toBe('precoLegenda')
+      it.destinos[0].precoLegendaMinuto = 500
+      expect(valores1(it)).toBeNull()
+    }
+  })
+  it('sem legendagem marcada, destino de cotação com valor do fornecedor não pede nada (T-174)', () => {
+    const it = itemCompleto('simples', 'ja', ['pt'])
+    it.destinos[0].preco = null
+    it.destinos[0].cotacao = { fornecedorValor: 500, estimada: false, comFornecedor: true }
+    expect(valores1(it)).toBeNull()
+  })
   it('destino de cotação não pede preço', () => {
     const it = itemCompleto('simples', 'en', ['es', 'ja'])
     it.destinos[1].preco = null
