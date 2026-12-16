@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { criarCalendario } from './diasUteis'
 import {
+  avisoPagoAMais,
   calcularValoresDoJob,
   IMPOSTO_PADRAO_INICIAL,
   impostoDoJob,
@@ -8,6 +9,7 @@ import {
   jobEstaEmLiberados,
   jobEstaNoArquivo,
   type NotaEmVigor,
+  pagoAMais,
   parcelasComVencimento,
   parcelasDoJob,
   previsaoParaGravar,
@@ -55,6 +57,28 @@ describe('saldoDoJob (R1)', () => {
   it('job não ativo tem saldo 0', () => expect(saldoDoJob(job({ ativo: false }))).toBe(0))
   it('pagamento fora do real lança erro', () => {
     expect(() => saldoDoJob(job({ pagamentos: [usd(1000)] }))).toThrow()
+  })
+})
+
+describe('pagoAMais (T-177)', () => {
+  it('sem pagamento, zero', () => expect(pagoAMais(job())).toBe(0))
+  it('pagamento igual ao valor, zero', () => expect(pagoAMais(job({ pagamentos: [brl(10000)] }))).toBe(0))
+  it('pagamento menor, zero', () => expect(pagoAMais(job({ pagamentos: [brl(3000)] }))).toBe(0))
+  it('pagamento acima do valor mostra a sobra', () => expect(pagoAMais(job({ pagamentos: [brl(12000)] }))).toBe(2000))
+  it('vários pagamentos somam antes de comparar', () => {
+    expect(pagoAMais(job({ pagamentos: [brl(6000), brl(5050)] }))).toBe(1050)
+  })
+  it('o estorno sai da lista de pagamentos e a sobra some', () => {
+    // A leitura só entrega os pagamentos em vigor: sem o de R$ 50,00 estornado, ficam R$ 60,00.
+    expect(pagoAMais(job({ pagamentos: [brl(6000)] }))).toBe(0)
+  })
+  it('o saldo continua zero, nunca negativo', () => expect(saldoDoJob(job({ pagamentos: [brl(12000)] }))).toBe(0))
+  it('o aviso escreve o valor em reais, e só existe com sobra', () => {
+    expect(avisoPagoAMais(job({ pagamentos: [brl(12000)] }))).toMatch(/^Pago a mais: R\$\s20,00$/)
+    expect(avisoPagoAMais(job({ pagamentos: [brl(10000)] }))).toBeNull()
+  })
+  it('pagamento fora do real lança erro', () => {
+    expect(() => pagoAMais(job({ pagamentos: [usd(1000)] }))).toThrow()
   })
 })
 

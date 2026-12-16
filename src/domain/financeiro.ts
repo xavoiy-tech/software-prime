@@ -7,6 +7,7 @@
 import { mesDe, ultimoDiaDoMes } from './calendario'
 import { type Calendario, type DataISO, ehDiaUtil, proximoDiaUtil, somarDias, validarData } from './diasUteis'
 import { aplicarPercentual, type Centavos, somarValores, type Valor } from './dinheiro'
+import { formatarDinheiro } from './formato'
 // Ciclo de importação intencional: parcelas.ts usa `vencimentoCliente` daqui. Os dois lados só usam o outro dentro de
 // funções (nada no carregamento do módulo), então a ordem de carga não importa.
 import {
@@ -88,6 +89,22 @@ export function saldoDoJob(job: Pick<JobFinanceiro, 'ativo' | 'total' | 'pagamen
   if (!job.ativo) return 0
   const pago = somarValores(job.pagamentos, job.total.moeda).centavos
   return Math.max(0, job.total.centavos - pago)
+}
+
+/**
+ * T-177 (resposta 5 da Fernanda, rodada 5). Pago a mais = o que o cliente pagou (pagamentos não estornados) acima do valor do
+ * job, em centavos; zero quando pagou até o valor. O sistema só avisa: guardar como crédito ou devolver é decisão do
+ * financeiro. Não mexe no saldo (que nunca fica negativo).  A tela só mostra o aviso em job ativo (o cancelado tem a lista "A devolver").
+ */
+export function pagoAMais(job: Pick<JobFinanceiro, 'total' | 'pagamentos'>): Centavos {
+  const pago = somarValores(job.pagamentos, job.total.moeda).centavos
+  return Math.max(0, pago - job.total.centavos)
+}
+
+/** "Pago a mais: R$ 20,00"; nulo quando não pagou a mais. */
+export function avisoPagoAMais(job: Pick<JobFinanceiro, 'total' | 'pagamentos'>): string | null {
+  const sobra = pagoAMais(job)
+  return sobra > 0 ? `Pago a mais: ${formatarDinheiro(sobra, job.total.moeda)}` : null
 }
 
 /** Vencimento em sábado, domingo ou feriado passa ao próximo dia útil (T-86 R5; docs/07 "Decisões"). */

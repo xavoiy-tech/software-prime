@@ -20,6 +20,7 @@ import {
   impostoDoJob,
   type JobFinanceiro,
   type MotivoSemImposto,
+  pagoAMais,
   previsaoRecebimento,
   saldoDoJob,
   semEmissaoDeNota,
@@ -898,6 +899,9 @@ function Formulario({
           <div className="grade-form">
             <Campo rotulo="Recebido">{formatarDinheiro(recebido, 'BRL')}</Campo>
             <Campo rotulo="Saldo">{formatarDinheiro(saldoDoJob(jobFinanceiro), 'BRL')}</Campo>
+            {ativo && pagoAMais(jobFinanceiro) > 0 && (
+              <Campo rotulo="Pago a mais">{formatarDinheiro(pagoAMais(jobFinanceiro), 'BRL')}</Campo>
+            )}
           </div>
           {baixa && (
             <div className="ficha-acoes">
