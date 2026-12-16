@@ -177,7 +177,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-166 | Mínimo de R$ 180 sobre o orçamento inteiro (soma das laudas) | fix | 2 | dificil | concluida | [spec](tarefas/T-166.md) | #195 | 2026-12-16 |
 | T-167 | Italiano e alemão prontos na hora; pares de idiomas sem português | feat | 2 | dificil | concluida | [spec](tarefas/T-167.md) | #202 | 2026-12-14 |
 | T-168 | Financeiro: imposto fixo de 18%, baixa sem nota (Pago sem nota) e previsão com entradas e saídas | feat | 5 | muito-complexa | concluida | [spec](tarefas/T-168.md) | #210 | 2026-12-14 |
-| T-169 | Vencimento do pagamento ao tradutor conforme o cadastro dele | feat | 5 | dificil | planejada | [spec](tarefas/T-169.md) | #201 | 2026-12-16 |
+| T-169 | Vencimento do pagamento ao tradutor conforme o cadastro dele | feat | 5 | dificil | em-revisao | [spec](tarefas/T-169.md) | #225 | 2026-12-16 |
 | T-170 | Testes de PDF com limite de tempo interno que falha sob carga (1 s para textos de 4 MB, bomba de PDF) | infra | 0 | facil | concluida |  | #200 | 2026-12-14 |
 | T-171 | Vencimento '30 dias fora o mês' conta sempre da entrega (cliente com base na nota ainda conta da emissão) | fix | 5 | dificil | concluida | [spec](tarefas/T-171.md) | #212 | 2026-12-16 |
 | T-172 | Jobs em aberto somem das listas de coordenacao, comercial e financeiro (leitura dos jobs) | fix | 3 | media | concluida |  | #216 | 2026-12-14 |
