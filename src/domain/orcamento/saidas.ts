@@ -511,7 +511,7 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
   const soma = itens.reduce((acc, _, n) => acc + subtotal(n), 0)
   // Urgência e desconto aparecem a partir de 1 centavo (o protótipo usa "> 0,004" sobre valor já
   // arredondado a 2 casas, que é o mesmo que 1 centavo em inteiros).
-  const diferenca = entrada.urgenciaValor ?? entrada.bruto - soma
+  const diferenca = entrada.urgenciaValor ?? entrada.bruto - soma - (entrada.minimoValor ?? 0)
   const urgenciaValor = entrada.urgente && diferenca > 0 ? diferenca : 0
   const minimoValor = !entrada.totalManual && (entrada.minimoValor ?? 0) > 0 ? (entrada.minimoValor ?? 0) : 0
   const descontoValor = !entrada.totalManual && entrada.desconto > 0 ? entrada.desconto : 0

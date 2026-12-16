@@ -715,6 +715,32 @@ describe('extras em linha própria e urgência (T-175, R1)', () => {
   })
 })
 
+describe('T-180: complemento do mínimo dentro da opção', () => {
+  const prazo = { tipo: 'ideal' as const, prazoDias: 2, prazo: null, prazoHora: null, soInterpretacao: false }
+  it('sai antes da urgência e do valor, só no modo por arquivo', () => {
+    const entrada = {
+      itens: [item('juramentada', 'fr', ['pt']), item('juramentada', 'en', ['pt'])],
+      comOpcoes: true,
+      valorPorArquivo: true,
+      urgente: true,
+      urgenciaPct: 2000,
+      opcoes: [
+        { bruto: 21600, total: 21600, urgencia: 1600, minimo: 10000, prazo },
+        { bruto: 20000, total: 20000, prazo },
+      ],
+    }
+    const c = conteudoDoWord(entrada)
+    expect(c.servicos[0].opcao?.valores).toEqual([
+      { rotulo: 'Complemento do valor mínimo:', valor: 'R$\u00a0100,00', riscado: false },
+      { rotulo: 'Taxa de urgência (20%):', valor: 'R$\u00a016,00', riscado: false },
+      { rotulo: 'Valor:', valor: 'R$\u00a0216,00', riscado: false },
+    ])
+    expect(c.servicos[1].opcao?.valores.map((v) => v.rotulo)).toEqual(['Valor:'])
+    const sem = conteudoDoWord({ ...entrada, valorPorArquivo: false })
+    expect(sem.servicos[0].opcao?.valores.map((v) => v.rotulo)).toEqual(['Valor:'])
+  })
+})
+
 describe('opção com valor estimado (T-175, R4)', () => {
   const estimado = item('simples', 'en', ['pt'], {
     quantidadeArquivos: 1,

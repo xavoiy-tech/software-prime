@@ -377,6 +377,24 @@ describe('e-mail com opções (R2b)', () => {
     expect(texto).not.toContain('urgência de')
   })
 
+  it('T-180: com valor por arquivo, o complemento do mínimo sai dentro da opção, antes do valor', () => {
+    const { texto } = email({
+      itens: dois,
+      comOpcoes: true,
+      valorPorArquivo: true,
+      arquivosComValor: [[{ nome: 'a.docx', valor: 8000 }], []],
+      opcoes: [{ bruto: 18000, total: 18000, minimo: 10000, prazo: prazoA }, opcoes[1]],
+    })
+    expect(texto).toContain(`   Complemento do valor mínimo: ${rs('100,00')}\n   Valor: ${rs('180,00')}\n`)
+    expect(texto.match(/Complemento do valor mínimo/g)).toHaveLength(1)
+    const semArquivo = email({
+      itens: dois,
+      comOpcoes: true,
+      opcoes: [{ bruto: 18000, total: 18000, minimo: 10000, prazo: prazoA }, opcoes[1]],
+    }).texto
+    expect(semArquivo).not.toContain('Complemento')
+  })
+
   it('desconto na opção: valor e valor com desconto, sem texto de urgência', () => {
     const { texto } = email({
       itens: dois,
