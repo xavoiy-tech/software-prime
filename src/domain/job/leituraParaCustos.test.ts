@@ -201,7 +201,7 @@ interface Cenario {
   regras?: Map<string, readonly RegraCobranca[]>
   gravados?: CustoGravadoComPagamento[]
   emStandBy?: boolean
-  quandoPagar?: Map<string, { modo: 'dias' | 'aprovacao'; dias: number | null }>
+  quandoPagar?: Map<string, { modo: 'dias' | 'aprovacao' | 'combinado'; dias: number | null }>
   /** Resultado conhecido, para o teste não passar só porque os dois lados estão errados do mesmo jeito. */
   espera?: (r: ReturnType<typeof resultados>) => void
 }
@@ -438,7 +438,7 @@ const CENARIOS: Cenario[] = [
     ]),
     quandoPagar: new Map([
       ['ext1', { modo: 'dias', dias: 3 }],
-      ['ext2', { modo: 'aprovacao', dias: null }],
+      ['ext2', { modo: 'combinado', dias: null }],
     ]),
     espera: (r) => expect(r.contas.grupos.map((g) => g.vencimento)).toEqual(['2026-11-03', '2026-12-15']),
   },

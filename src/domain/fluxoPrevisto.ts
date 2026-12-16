@@ -34,7 +34,7 @@
  */
 
 import { mesDe, nomeDoMes, segundaDaSemana, somarMeses, ultimoDiaDoMes } from './calendario'
-import { type ItemAPagar, itensAPagar, type OrigemAPagar, semValorCalculado } from './contasAPagar'
+import { aguardandoAprovacao, type ItemAPagar, itensAPagar, type OrigemAPagar, semValorCalculado } from './contasAPagar'
 import {
   baseDeContagem,
   type Calendario,
@@ -387,7 +387,8 @@ function saidaDe(o: OrigemParaOFluxo, data: DataISO | null, valor: Centavos, con
 /**
  * R4. O que falta pagar aos fornecedores externos.
  * - Concluído, ainda não pago e com valor (`itensAPagar`): vence na data do fornecedor, já em dia útil. O pago e o custo
- *   zero ficam fora; o pagamento estornado volta a ser previsto (o custo deixa de ser "pago").
+ *   zero ficam fora; o pagamento estornado volta a ser previsto (o custo deixa de ser "pago"). O de tradutor "mediante
+ *   aprovação" ainda sem a marcação do consultor (T-169 C) entra com o valor e sem data (`aguardandoAprovacao`).
  * - Parte ainda aberta de job em produção, com valor calculado (a mesma conta de `previstosEmProducao`, "Previsto (em
  *   produção)"): prazo da parte, senão o do job, mais o "quando pagar" do fornecedor (`vencimentoFornecedor`); sem
  *   nenhum prazo, sem data (P-92-05). Marcada como previsão.
@@ -434,8 +435,12 @@ export function lerSaidas(
       const doTrabalho = itensAPagar([o], cal).map((i: ItemAPagar<OrigemParaOFluxo>) =>
         saidaDe(i, i.vencimento, somaEmReais([i.valor]), true),
       )
+      // T-169 C: "mediante aprovação" concluído e sem a marcação do consultor: o valor entra sem data (não se inventa).
+      const semData = aguardandoAprovacao([o]).flatMap((a) =>
+        a.custo.tipo === 'valor' ? [saidaDe(a, null, somaEmReais([a.custo.valor]), true)] : [],
+      )
       const previstas = saidaAberta(o, hoje, cal)
-      concluidas.push(...doTrabalho)
+      concluidas.push(...doTrabalho, ...semData)
       abertas.push(...previstas)
     } catch {
       comProblema.push({ jobId: o.jobId, chave: o.chave })

@@ -11,6 +11,7 @@ import { type BaseVencimento, type Parcela, versaoDaCobranca } from '@/domain/pa
 import type { RegraCobranca } from '@/domain/regrasCobranca'
 import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { MENSAGEM_VER_COMO } from '@/domain/verComo'
+import { lerAprovacoesDoPagamento } from './contasAPagar'
 import { lerRegras } from './custos'
 import { jaRegistrado, registrarErro } from './erros'
 import { type FinanceiroDoJob, lerFinanceiroDosJobs } from './financeiro'
@@ -355,6 +356,8 @@ export interface CustosParaOFinanceiro {
   regras: Map<string, RegraCobranca[]>
   /** "Quando pagar" do cadastro de cada fornecedor lido. */
   quandoPagar: Map<string, QuandoPagar>
+  /** Quando o consultor marcou que o cliente aprovou, por parte (id da parte → instante; T-169 C). */
+  aprovacoes: Map<string, string>
 }
 
 interface LinhaDoCustoComPagamento {
@@ -425,8 +428,17 @@ export function useCustosParaOFinanceiro(jobId: string, fornecedores: readonly s
     queryFn: async (): Promise<CustosParaOFinanceiro> => {
       const gravados = await lerCustosComPagamento(jobId)
       const todos = [...new Set([...ids, ...gravados.map((g) => g.fornecedorId)])]
-      const [regras, quandoPagar] = await Promise.all([lerRegras(ids), lerQuandoPagar(todos)])
-      return { gravados, regras, quandoPagar }
+      const [regras, quandoPagar, aprovacoes] = await Promise.all([
+        lerRegras(ids),
+        lerQuandoPagar(todos),
+        lerAprovacoesDoPagamento(),
+      ])
+      return {
+        gravados,
+        regras,
+        quandoPagar,
+        aprovacoes: new Map([...aprovacoes].map(([parteId, a]) => [parteId, a.aprovadaEm])),
+      }
     },
   })
 }

@@ -13,7 +13,7 @@ import { type Centavos, dividirArredondando, somarValores, type Valor } from './
 import type { Perfil } from './equipe'
 import { type Estornavel, somenteEmVigor } from './estorno'
 import { somaEmReais } from './financeiro'
-import { type PagamentoFornecedor, vencimentoFornecedor } from './pagamentoFornecedor'
+import { dataBaseDoPagamento, type PagamentoFornecedor, vencimentoDoPagamento } from './pagamentoFornecedor'
 
 export const PERFIS_DO_A_PAGAR: readonly Perfil[] = ['coordenacao', 'financeiro']
 
@@ -32,6 +32,11 @@ export interface OrigemAPagar {
   quandoPagar: Pick<PagamentoFornecedor, 'modo' | 'dias'>
   /** Dia (de São Paulo) da conclusão da parte ou do "Realizado"; nulo = ainda não. */
   concluidaEm: DataISO | null
+  /**
+   * Dia (de São Paulo) em que o consultor marcou que o cliente aprovou o trabalho; nulo ou ausente = não marcou. Só conta
+   * para fornecedor "mediante aprovação" (T-169 C); nos demais modos o vencimento conta da conclusão.
+   */
+  aprovadoEm?: DataISO | null
   /** Job aprovado e ainda não liberado: só ele entra no "Previsto". */
   jobEmProducao: boolean
   /** `custoDaParte` ou `custoDoRealizado`. */
@@ -58,13 +63,38 @@ function estaConcluidaEm<O extends OrigemAPagar>(
   return situacaoDoCusto({ concluida: true, pago: foiPago(custo), custo }) === situacao
 }
 
-/** R1. Concluídos, sem pagamento em vigor e com valor diferente de zero, com o vencimento de cada um (R4). */
+/**
+ * R1. Concluídos, sem pagamento em vigor e com valor diferente de zero, com o vencimento de cada um (R4). O tradutor
+ * "mediante aprovação" só entra depois que o consultor marca a aprovação do cliente (T-169 C); antes disso fica em
+ * `aguardandoAprovacao`, sem vencimento.
+ */
 export function itensAPagar<O extends OrigemAPagar>(origens: readonly O[], cal: Calendario): ItemAPagar<O>[] {
   return origens.flatMap((origem): ItemAPagar<O>[] => {
     if (!estaConcluidaEm(origem, 'a pagar') || origem.custo.tipo !== 'valor') return []
     const { modo, dias } = origem.quandoPagar
-    const vencimento = vencimentoFornecedor(origem.concluidaEm, modo, dias, cal)
-    return [{ ...origem, valor: origem.custo.valor, vencimento }]
+    const vencimento = vencimentoDoPagamento(
+      { modo, dias, concluidaEm: origem.concluidaEm, aprovadoEm: origem.aprovadoEm },
+      cal,
+    )
+    return vencimento === null ? [] : [{ ...origem, valor: origem.custo.valor, vencimento }]
+  })
+}
+
+/**
+ * T-169 C. Concluídos de tradutor "mediante aprovação", com valor, ainda não pagos e sem a marcação do consultor: o
+ * pagamento só vence depois dela. Ficam fora de "A pagar" e "Vencido" e não têm vencimento. Valor zero, pago e
+ * sem valor calculado ficam de fora, como em `itensAPagar` (o sem valor segue em `semValorCalculado`).
+ */
+export function aguardandoAprovacao<O extends OrigemAPagar>(origens: readonly O[]): Concluida<O>[] {
+  return origens.filter((origem): origem is Concluida<O> => {
+    if (!estaConcluidaEm(origem, 'a pagar') || origem.custo.tipo !== 'valor') return false
+    return (
+      dataBaseDoPagamento({
+        modo: origem.quandoPagar.modo,
+        concluidaEm: origem.concluidaEm,
+        aprovadoEm: origem.aprovadoEm,
+      }) === null
+    )
   })
 }
 

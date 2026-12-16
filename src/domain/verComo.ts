@@ -52,6 +52,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'liberar_job',
   'limpar_custo_manual',
   'manter_valor_da_mudanca',
+  'marcar_aprovacao_pagamento',
   'marcar_avisos_lidos',
   'marcar_disponivel_para_liberar',
   'marcar_documento_final_recebido',

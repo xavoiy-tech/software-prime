@@ -113,6 +113,19 @@ export const TABELAS = [
     permiteInserir: NINGUEM,
     permiteAlterar: NINGUEM,
   }),
+  // T-169 C: marcação do consultor de que o cliente aprovou o trabalho do tradutor "mediante aprovação". Leem
+  // coordenação, comercial e financeiro; executor e visitante não. Ninguém grava direto (só a função
+  // `marcar_aprovacao_pagamento`, que fica em scripts/testes-banco/aprovacao-do-pagamento.sql). A tabela nasce vazia e só
+  // ganha linha quando alguém marca: sem testemunha, conferem-se as escritas e quem não pode ler (`podeFicarVazia`).
+  base('20261216150000_aprovacao_do_pagamento.sql', {
+    tabela: 'parte_aprovacoes_pagamento',
+    chave: 'parte_id',
+    colunaNula: 'criado_em',
+    podeFicarVazia: true,
+    leitura: CCF,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
+  }),
   base('20261206150000_idiomas_formas_pagamento.sql', {
     tabela: 'idiomas',
     chave: 'codigo',

@@ -589,6 +589,33 @@ describe('saidasPrevistas', () => {
     expect(textoDosSemValor(0)).toBeNull()
   })
 
+  it('"mediante aprovação" sem a marcação do consultor entra com o valor e sem data; marcado, com a data (T-169 C)', () => {
+    const aprovacao = { modo: 'aprovacao' as const, dias: null }
+    const [sem, ...resto] = saidasPrevistas([origem({ concluidaEm: '2026-11-30', quandoPagar: aprovacao })], HOJE, cal)
+    expect(resto).toEqual([])
+    expect(sem).toMatchObject({ sentido: 'saida', data: null, valor: 50000, confirmado: true })
+    const [com] = saidasPrevistas(
+      [origem({ concluidaEm: '2026-11-30', quandoPagar: aprovacao, aprovadoEm: '2026-12-09' })],
+      HOJE,
+      cal,
+    )
+    expect(com).toMatchObject({ data: '2026-12-09', valor: 50000, confirmado: true })
+  })
+
+  it('"mediante aprovação" sem a marcação aparece como "sem data" no fluxo e não atrasa nada', () => {
+    const fluxo = montarFluxoPrevisto({
+      jobs: [],
+      origens: [origem({ concluidaEm: '2026-11-30', quandoPagar: { modo: 'aprovacao', dias: null } })],
+      hoje: HOJE,
+      calendario: cal,
+      visao: 'semana',
+      horizonte: 4,
+      incluirPrevisoes: true,
+    })
+    expect(fluxo.semData.saidas).toBe(50000)
+    expect(fluxo.semData.quantidade).toBe(1)
+  })
+
   it('custo zero, equipe interna e o que já foi pago ficam fora', () => {
     const origens = [
       origem({ concluidaEm: '2026-11-30', custo: { tipo: 'valor', valor: reais(0), origem: 'regra' } }),

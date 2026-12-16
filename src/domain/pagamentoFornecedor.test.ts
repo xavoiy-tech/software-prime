@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { criarCalendario } from './diasUteis'
 import {
+  aprovadoEmDaParte,
+  dataBaseDoPagamento,
   opcaoQuandoPagar,
   opcoesQuandoPagar,
   pagamentoDaOpcao,
   QUANDO_PAGAR_PADRAO,
   textoPagamento,
   validarPagamento,
+  vencimentoDoPagamento,
   vencimentoFornecedor,
 } from './pagamentoFornecedor'
 
@@ -149,5 +152,83 @@ describe('opções do formulário', () => {
     expect(pagamentoDaOpcao('outro', 45, ' x ')).toEqual({ modo: 'outro', dias: null, texto: 'x' })
     expect(pagamentoDaOpcao('mes20', 45, 'x')).toEqual({ modo: 'mes20', dias: null, texto: null })
     expect(pagamentoDaOpcao('combinado', null, '')).toEqual({ modo: 'combinado', dias: null, texto: null })
+  })
+})
+
+describe('dataBaseDoPagamento e vencimentoDoPagamento (T-169 C)', () => {
+  const aprov = { modo: 'aprovacao' as const, dias: null }
+
+  it('"mediante aprovação" sem marcação não tem data nem vencimento', () => {
+    expect(dataBaseDoPagamento({ modo: 'aprovacao', concluidaEm: '2027-03-01' })).toBeNull()
+    expect(dataBaseDoPagamento({ modo: 'aprovacao', concluidaEm: '2027-03-01', aprovadoEm: null })).toBeNull()
+    expect(vencimentoDoPagamento({ ...aprov, concluidaEm: '2027-03-01', aprovadoEm: null }, cal)).toBeNull()
+  })
+
+  it('com marcação vence no dia da marcação, não no da conclusão', () => {
+    // Concluída na segunda 01/03; marcada três dias depois, na quinta 04/03.
+    expect(vencimentoDoPagamento({ ...aprov, concluidaEm: '2027-03-01', aprovadoEm: '2027-03-04' }, cal)).toBe(
+      '2027-03-04',
+    )
+    expect(vencimentoDoPagamento({ ...aprov, concluidaEm: '2027-03-01', aprovadoEm: '2027-03-01' }, cal)).toBe(
+      '2027-03-01',
+    )
+  })
+
+  it('marcação em sábado, domingo ou feriado passa ao próximo dia útil pelo calendário recebido', () => {
+    const v = (aprovadoEm: string, c = cal) =>
+      vencimentoDoPagamento({ ...aprov, concluidaEm: '2027-03-01', aprovadoEm }, c)
+    expect(v('2027-03-06')).toBe('2027-03-08') // sábado
+    expect(v('2027-03-07')).toBe('2027-03-08') // domingo
+    const comFeriado = criarCalendario([{ data: '2027-03-04', nome: 'Feriado local' }])
+    expect(v('2027-03-04')).toBe('2027-03-04') // sem o feriado, é quinta normal
+    expect(v('2027-03-04', comFeriado)).toBe('2027-03-05')
+  })
+
+  it('marcação anterior à conclusão (conclusão desfeita e refeita) é ignorada', () => {
+    expect(dataBaseDoPagamento({ modo: 'aprovacao', concluidaEm: '2027-03-05', aprovadoEm: '2027-03-01' })).toBeNull()
+  })
+
+  it('forma trocada no cadastro: a marcação é ignorada e conta da conclusão', () => {
+    expect(
+      vencimentoDoPagamento({ modo: 'dias', dias: 30, concluidaEm: '2027-03-01', aprovadoEm: '2027-03-09' }, cal),
+    ).toBe('2027-03-31')
+    expect(dataBaseDoPagamento({ modo: 'mes20', concluidaEm: '2027-03-01', aprovadoEm: '2027-03-09' })).toBe(
+      '2027-03-01',
+    )
+  })
+
+  it('os outros modos contam da conclusão e nunca ficam sem vencimento', () => {
+    for (const modo of ['dias', 'mes20', 'outro', 'antecipado', 'combinado'] as const)
+      expect(
+        vencimentoDoPagamento({ modo, dias: modo === 'dias' ? 10 : null, concluidaEm: '2027-03-01' }, cal),
+      ).not.toBeNull()
+  })
+
+  it('virada de ano: marcada em 30/12 e 02/01', () => {
+    const v = (aprovadoEm: string) => vencimentoDoPagamento({ ...aprov, concluidaEm: '2026-12-28', aprovadoEm }, cal)
+    expect(v('2026-12-30')).toBe('2026-12-30')
+    // 02/01/2027 é sábado: passa para a segunda 04/01.
+    expect(v('2027-01-02')).toBe('2027-01-04')
+  })
+})
+
+describe('aprovadoEmDaParte', () => {
+  const c = '2026-12-04T15:00:00Z'
+  it('sem conclusão não há data', () => {
+    expect(aprovadoEmDaParte({ marcadaEm: '2026-12-08T13:00:00Z', concluidaEm: null, jobCancelado: false })).toBeNull()
+  })
+  it('sem marcação não há data', () => {
+    expect(aprovadoEmDaParte({ marcadaEm: null, concluidaEm: c, jobCancelado: false })).toBeNull()
+  })
+  it('a marcação vira o dia de São Paulo (23h de 08/12 em SP já é 09/12 em UTC)', () => {
+    expect(aprovadoEmDaParte({ marcadaEm: '2026-12-09T02:30:00Z', concluidaEm: c, jobCancelado: false })).toBe(
+      '2026-12-08',
+    )
+  })
+  it('marcação anterior à conclusão, mesmo no mesmo dia, não vale', () => {
+    expect(aprovadoEmDaParte({ marcadaEm: '2026-12-04T10:00:00Z', concluidaEm: c, jobCancelado: false })).toBeNull()
+  })
+  it('job cancelado conta da data que a leitura entrega', () => {
+    expect(aprovadoEmDaParte({ marcadaEm: null, concluidaEm: c, jobCancelado: true })).toBe('2026-12-04')
   })
 })

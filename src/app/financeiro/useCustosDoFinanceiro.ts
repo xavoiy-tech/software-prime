@@ -62,6 +62,7 @@ export function useCustosDoFinanceiro(jobId: string): CustosDaJanela {
       externos,
       nomes,
       quandoPagar: lidos.data.quandoPagar,
+      aprovacoes: lidos.data.aprovacoes,
       prontoEm: job.data.job.pronto_em ? dataDeInstante(job.data.job.pronto_em) : null,
       idioma: (codigo) => nomeDoIdioma(catalogo, codigo),
     })

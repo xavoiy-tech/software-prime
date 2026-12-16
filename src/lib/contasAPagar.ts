@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { CustoPago } from '@/domain/contasAPagar'
 import type { CustoGravado } from '@/domain/custos'
 import { deNumericBanco, moedaDoBanco, type Valor } from '@/domain/dinheiro'
+import type { ModoPagamento } from '@/domain/pagamentoFornecedor'
 import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
 
@@ -161,6 +162,80 @@ export async function lerCustosGravados(jobIds: readonly string[]): Promise<Map<
     }
   }
   return porOrigem
+}
+
+// ---------------------------------------------------------------------------
+// Aprovação do cliente (tradutor "mediante aprovação", T-169 C)
+
+/** O que o consultor marcou: quando e por quem (nulo = a pessoa não pôde ser lida). */
+export interface AprovacaoDoPagamentoLida {
+  parteId: string
+  /** Instante da marcação (o dia de São Paulo é calculado pelo domínio). */
+  aprovadaEm: string
+  aprovadaPor: string | null
+}
+
+/** As marcações em vigor (as desfeitas ficam de fora): poucas, lidas de uma vez. Coordenação, comercial e financeiro. */
+export async function lerAprovacoesDoPagamento(): Promise<Map<string, AprovacaoDoPagamentoLida>> {
+  const linhas = await todasAsLinhas<{ parte_id: string; aprovada_em: string; aprovada_por: string | null }>(
+    (de, ate) =>
+      supabase
+        .from('parte_aprovacoes_pagamento')
+        .select('parte_id, aprovada_em, aprovada_por')
+        .not('aprovada_em', 'is', null)
+        .order('parte_id')
+        .range(de, ate) as unknown as Pagina<{ parte_id: string; aprovada_em: string; aprovada_por: string | null }>,
+  )
+  return new Map(
+    linhas.map((l) => [l.parte_id, { parteId: l.parte_id, aprovadaEm: l.aprovada_em, aprovadaPor: l.aprovada_por }]),
+  )
+}
+
+/** As marcações do consultor, sempre lidas agora (o vencimento do "mediante aprovação" depende delas). */
+export function useAprovacoesDoPagamento(habilitado = true) {
+  return useQuery({
+    enabled: habilitado,
+    queryKey: [...chaveDasContasAPagar, 'aprovacoes'],
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: lerAprovacoesDoPagamento,
+  })
+}
+
+/** A forma de pagar do cadastro de cada fornecedor dado (coordenação, comercial e financeiro leem `externos`). */
+export async function lerModosDePagamento(fornecedorIds: readonly string[]): Promise<Map<string, ModoPagamento>> {
+  const modos = new Map<string, ModoPagamento>()
+  for (const lote of emLotes([...new Set(fornecedorIds)])) {
+    const { data, error } = await supabase.from('externos').select('pessoa_id, pagamento_modo').in('pessoa_id', lote)
+    if (error) throw error
+    for (const e of data) modos.set(e.pessoa_id, e.pagamento_modo as ModoPagamento)
+  }
+  return modos
+}
+
+/** As formas de pagar dos fornecedores do job, sempre lidas agora (mudar a forma no cadastro muda quem aguarda). */
+export function useModosDePagamento(fornecedorIds: readonly string[], habilitado = true) {
+  const ids = [...new Set(fornecedorIds)].sort()
+  return useQuery({
+    enabled: habilitado && ids.length > 0,
+    queryKey: [...chaveDasContasAPagar, 'modos-de-pagamento', ids.join(',')],
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: () => lerModosDePagamento(ids),
+  })
+}
+
+/**
+ * Marca (ou desfaz) que o cliente aprovou o trabalho das partes. Só coordenação e comercial; tudo ou nada. Devolve quantas
+ * partes mudaram. A mensagem de erro do banco já é para a tela.
+ */
+export async function marcarAprovacaoDoPagamento(parteIds: readonly string[], aprovada: boolean): Promise<number> {
+  const { data, error } = await supabase.rpc('marcar_aprovacao_pagamento', {
+    p_parte_ids: [...parteIds],
+    p_aprovada: aprovada,
+  })
+  if (error) throw erroDaFuncao(error)
+  return Number(data)
 }
 
 // ---------------------------------------------------------------------------

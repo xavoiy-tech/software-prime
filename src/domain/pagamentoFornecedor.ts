@@ -2,7 +2,16 @@
 // A contagem é em dias CORRIDOS, como o protótipo (`venc`); o vencimento que cai em sábado, domingo ou feriado
 // passa ao próximo dia útil (docs/07 "Decisões da 1ª rodada"; T-89 R4).
 
-import { type Calendario, type DataISO, ehDiaUtil, proximoDiaUtil, somarDias, validarData } from './diasUteis'
+import {
+  type Calendario,
+  type DataISO,
+  dataDeInstante,
+  ehDiaUtil,
+  proximoDiaUtil,
+  somarDias,
+  validarData,
+} from './diasUteis'
+import type { Perfil } from './equipe'
 
 export type ModoPagamento = 'aprovacao' | 'dias' | 'mes20' | 'outro' | 'antecipado' | 'combinado'
 
@@ -42,6 +51,64 @@ export function vencimentoFornecedor(
   validarData(concluidaEm)
   const data = vencimentoNoCalendario(concluidaEm, modo, dias)
   return ehDiaUtil(data, cal) ? data : proximoDiaUtil(data, cal)
+}
+
+/** Quem marca que o cliente aprovou o trabalho do tradutor (T-169 C): o consultor, da coordenação ou do comercial. */
+export const PERFIS_DA_APROVACAO_DO_PAGAMENTO: readonly Perfil[] = ['coordenacao', 'comercial']
+
+export function podeMarcarAprovacaoDoPagamento(perfil: Perfil | null): boolean {
+  return perfil !== null && PERFIS_DA_APROVACAO_DO_PAGAMENTO.includes(perfil)
+}
+
+/**
+ * A data de onde o vencimento passa a contar (T-169 C, resposta 30 da Fernanda). No modo "mediante aprovação" é o dia em
+ * que o consultor marcou que o cliente aprovou; sem marcação, nulo: ainda não vence. Marcação anterior à conclusão
+ * (conclusão desfeita e refeita depois) não vale. Nos demais modos conta da conclusão e `aprovadoEm` é ignorado, então
+ * trocar a forma de pagar no cadastro vale para o que ainda não foi pago.
+ */
+export function dataBaseDoPagamento({
+  modo,
+  concluidaEm,
+  aprovadoEm,
+}: {
+  modo: ModoPagamento
+  concluidaEm: DataISO
+  aprovadoEm?: DataISO | null
+}): DataISO | null {
+  validarData(concluidaEm)
+  if (modo !== 'aprovacao') return concluidaEm
+  if (aprovadoEm === null || aprovadoEm === undefined) return null
+  validarData(aprovadoEm)
+  return aprovadoEm < concluidaEm ? null : aprovadoEm
+}
+
+/** Vencimento do pagamento ao fornecedor; nulo = ainda aguarda a aprovação do cliente (sem data, fora do "A pagar"). */
+export function vencimentoDoPagamento(
+  trabalho: { modo: ModoPagamento; dias: number | null; concluidaEm: DataISO; aprovadoEm?: DataISO | null },
+  cal: Calendario,
+): DataISO | null {
+  const base = dataBaseDoPagamento(trabalho)
+  return base === null ? null : vencimentoFornecedor(base, trabalho.modo, trabalho.dias, cal)
+}
+
+/**
+ * O dia (de São Paulo) de onde conta o vencimento do tradutor "mediante aprovação" (T-169 C). Marcação anterior à
+ * conclusão (conclusão desfeita e refeita depois) não vale. Job cancelado não tem aprovação do cliente a esperar: a parte
+ * já iniciada conta da data que a leitura entrega (a do cancelamento, T-177). Quem não é "mediante aprovação" ignora o valor.
+ */
+export function aprovadoEmDaParte({
+  marcadaEm,
+  concluidaEm,
+  jobCancelado,
+}: {
+  marcadaEm: string | null
+  concluidaEm: string | null
+  jobCancelado: boolean
+}): DataISO | null {
+  if (concluidaEm === null) return null
+  if (jobCancelado) return dataDeInstante(concluidaEm)
+  if (marcadaEm === null) return null
+  return Date.parse(marcadaEm) >= Date.parse(concluidaEm) ? dataDeInstante(marcadaEm) : null
 }
 
 /** A data contada, antes de olhar se há expediente. */

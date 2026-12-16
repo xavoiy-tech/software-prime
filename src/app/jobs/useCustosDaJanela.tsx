@@ -92,7 +92,12 @@ export function useCustosDaJanela({ job, fila, pessoas, perfil, executoresNaTela
     ) : null
 
   const falhou = leituraDosCustosFalhou({ habilitado: podeEditar, erro: lidos.isError })
-  return { naLinha, dosServicos, falhou }
+  // Partes com pagamento em vigor (só quem lê os custos sabe; sem eles fica vazio e o banco recusa desfazer o pago).
+  const pagas = useMemo(
+    () => new Set((lidos.data?.gravados ?? []).flatMap((g) => (g.pago && g.parteId ? [g.parteId] : []))),
+    [lidos.data],
+  )
+  return { naLinha, dosServicos, falhou, pagas }
 }
 
 function executorDaParte(fila: JobParaFila, parteId: string): string | null | undefined {

@@ -10,6 +10,7 @@ import {
   type FiltroDoPagar,
   type LinhaDoCustoPorJob,
   MSG_JOB_ILEGIVEL,
+  TEXTO_AGUARDANDO_APROVACAO,
   textoDoPctDoCusto,
   VAZIO_DO_PAGAR,
 } from '@/domain/contasAPagarDosJobs'
@@ -25,6 +26,7 @@ import { type GrupoParaPagar, JanelaPagamentoAFornecedor } from './JanelaPagamen
 import { type DadosDasContas, type ServicoPago, useContasAPagar } from './useContasAPagar'
 
 type OrigemSemValor = DadosDasContas['contas']['semValor'][number]
+type OrigemAguardando = DadosDasContas['contas']['aguardando'][number]
 
 function Indicador({
   titulo,
@@ -120,6 +122,28 @@ export function ContasAPagar() {
           }}
         />
       ),
+    },
+  ]
+
+  const colunasAguardando: Coluna<OrigemAguardando>[] = [
+    { id: 'fornecedor', titulo: 'Fornecedor', celula: (o) => dados.nomeDoFornecedor(o.fornecedorId) },
+    {
+      id: 'job',
+      titulo: 'Job',
+      celula: (o) => (
+        <>
+          {abreJob(o.jobId, o.jobRotulo)}
+          <span className="nota-celula"> · {dados.clienteDoJob(o.jobId)}</span>
+        </>
+      ),
+    },
+    { id: 'processo', titulo: 'Processo', celula: (o) => o.processo },
+    { id: 'concluido', titulo: 'Concluído em', celula: (o) => formatarData(o.concluidaEm) },
+    {
+      id: 'valor',
+      titulo: 'Valor',
+      numerica: true,
+      celula: (o) => (o.custo.tipo === 'valor' ? formatarDinheiro(o.custo.valor.centavos, 'BRL') : '—'),
     },
   ]
 
@@ -291,6 +315,16 @@ export function ContasAPagar() {
                 Informe o custo no job, ou cadastre os valores do fornecedor em Executores Externos.
               </p>
               <Tabela colunas={colunasSemValor} linhas={contas.semValor} chave={(o) => o.chave} vazio="" />
+            </section>
+          )}
+          {contas.aguardando.length > 0 && (
+            <section className="card bloco">
+              <h3>
+                Aguardando aprovação do cliente ({contas.aguardando.length}) ·{' '}
+                {formatarDinheiro(contas.totalAguardando, 'BRL')}
+              </h3>
+              <p className="nota">{TEXTO_AGUARDANDO_APROVACAO}</p>
+              <Tabela colunas={colunasAguardando} linhas={contas.aguardando} chave={(o) => o.chave} vazio="" />
             </section>
           )}
           <section className="card bloco">

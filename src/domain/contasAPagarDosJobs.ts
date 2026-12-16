@@ -12,6 +12,7 @@
 
 import {
   agruparAPagar,
+  aguardandoAprovacao,
   type CustoPago,
   custoPorJob,
   type GrupoAPagar,
@@ -27,8 +28,9 @@ import {
 import type { Custo } from './custos'
 import { type Calendario, type DataISO, dataDeInstante, somarDias } from './diasUteis'
 import { type Centavos, somarValores, type Valor } from './dinheiro'
+import { somaEmReais } from './financeiro'
 import { type CustoNaTela, custosDoJob, type EntradaDosCustos, type OrigemDaGravacao } from './job/custosDoJob'
-import { type PagamentoFornecedor, QUANDO_PAGAR_PADRAO } from './pagamentoFornecedor'
+import { aprovadoEmDaParte, type PagamentoFornecedor, QUANDO_PAGAR_PADRAO } from './pagamentoFornecedor'
 import { textoDoPercentual } from './resumoFinanceiro'
 
 /**
@@ -42,6 +44,9 @@ export const DIAS_DOS_LIBERADOS_NO_PAGAR = 365
 export function inicioDosLiberadosNoPagar(hoje: DataISO): DataISO {
   return somarDias(hoje, -DIAS_DOS_LIBERADOS_NO_PAGAR)
 }
+
+/** O que o bloco "Aguardando aprovação do cliente" diz ao financeiro (T-169 C). */
+export const TEXTO_AGUARDANDO_APROVACAO = 'O consultor marca no job quando o cliente aprovar.'
 
 export const MSG_JOB_ILEGIVEL = 'Não foi possível ler este job. Avise a coordenação.'
 
@@ -58,6 +63,11 @@ export interface JobParaAPagar {
   total: Valor | null
   /** Instante em que o job foi marcado como "Realizado"; nulo = ainda não. */
   prontoEm: string | null
+  /**
+   * Quando o consultor marcou que o cliente aprovou, por parte (id da parte → instante). Só vale para tradutor "mediante
+   * aprovação" (T-169 C); ausente = ninguém marcou.
+   */
+  aprovacoes?: ReadonlyMap<string, string>
   entrada: Omit<EntradaDosCustos, 'incluirEmProducao'>
 }
 
@@ -111,12 +121,18 @@ export function trabalhosDoJob(
     for (const p of etapa.partes) {
       const naTela = custos.partes.get(p.id)
       if (!naTela) continue
+      const concluidaEm = p.concluidaEm ? dataDeInstante(p.concluidaEm) : null
       origens.push({
         ...comum,
         chave: chaveDe(naTela.origem),
         fornecedorId: p.executorId,
         quandoPagar: quandoPagar(p.executorId),
-        concluidaEm: p.concluidaEm ? dataDeInstante(p.concluidaEm) : null,
+        concluidaEm,
+        aprovadoEm: aprovadoEmDaParte({
+          marcadaEm: job.aprovacoes?.get(p.id) ?? null,
+          concluidaEm: p.concluidaEm ?? null,
+          jobCancelado: fila.cancelado,
+        }),
         custo: naTela.custo,
         etapaCod: etapa.etapaCod,
         processo: etapa.etapaCod,
@@ -133,6 +149,8 @@ export function trabalhosDoJob(
       fornecedorId: s.fornecedorId,
       quandoPagar: quandoPagar(s.fornecedorId),
       concluidaEm: realizadoEm,
+      // Intérprete e apostilamento não têm parte para o consultor marcar: vencem do dia do "Realizado" (T-169, P-5).
+      aprovadoEm: realizadoEm,
       custo: s.custo,
       etapaCod: null,
       processo: s.processo,
@@ -227,6 +245,10 @@ export interface ContasAPagar {
   grupos: GrupoAPagar<ItemAPagar<OrigemDoJob>>[]
   /** Concluídos sem valor calculado (R2). */
   semValor: ReturnType<typeof semValorCalculado<OrigemDoJob>>
+  /** Concluídos de tradutor "mediante aprovação" à espera de o consultor marcar que o cliente aprovou (T-169 C). */
+  aguardando: ReturnType<typeof aguardandoAprovacao<OrigemDoJob>>
+  /** Soma dos valores de `aguardando`, em reais. */
+  totalAguardando: Centavos
   indicadores: IndicadoresAPagar
   custoPorJob: LinhaDoCustoPorJob[]
   /** Jobs cujo custo não pôde ser calculado (dado estranho): ficam fora das listas e dos totais. */
@@ -259,10 +281,15 @@ export function montarContasAPagar({
   const semValor = semValorCalculado(origens).sort(
     (a, b) => a.concluidaEm.localeCompare(b.concluidaEm) || a.jobNumero - b.jobNumero,
   )
+  const aguardando = aguardandoAprovacao(origens).sort(
+    (a, b) => a.concluidaEm.localeCompare(b.concluidaEm) || a.jobNumero - b.jobNumero,
+  )
   return {
     origens,
     grupos: agruparAPagar(itens),
     semValor,
+    aguardando,
+    totalAguardando: somaEmReais(aguardando.flatMap((a) => (a.custo.tipo === 'valor' ? [a.custo.valor] : []))),
     indicadores: indicadoresAPagar(itens, previstosEmProducao(origens), hoje),
     custoPorJob: linhasDoCustoPorJob(doJob.map((d) => ({ ...d.job, custos: d.custos }))),
     comProblema,

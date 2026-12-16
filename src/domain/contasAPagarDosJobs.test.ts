@@ -210,9 +210,67 @@ describe('montarContasAPagar', () => {
     expect(grupos[0].itens[0].jobRotulo).toBe('100_10')
   })
 
-  it('"mediante aprovação" vence no dia em que concluiu (P-35)', () => {
-    const { grupos } = montar([job()], () => ({ modo: 'aprovacao', dias: null }))
+  it('"mediante aprovação" sem a marcação do consultor não vence: fica em "aguardando", fora de "A pagar" (T-169 C)', () => {
+    const r = montar([job()], () => ({ modo: 'aprovacao', dias: null }))
+    expect(r.grupos).toEqual([])
+    expect(r.indicadores).toMatchObject({ aPagar: 0, vencido: 0, temVencido: false })
+    expect(r.aguardando.map((o) => o.chave)).toEqual(['parte:p1'])
+    expect(r.totalAguardando).toBe(30000)
+  })
+
+  it('"mediante aprovação" vence no dia da marcação, não no da conclusão (T-169 C)', () => {
+    // Concluída na sexta 04/12; o consultor marcou na terça 08/12.
+    const { grupos, aguardando, totalAguardando } = montar(
+      [job({ aprovacoes: new Map([['p1', '2026-12-08T13:00:00Z']]) })],
+      () => ({ modo: 'aprovacao', dias: null }),
+    )
+    expect(grupos[0]).toMatchObject({ vencimento: '2026-12-08', total: { centavos: 30000 } })
+    expect(aguardando).toEqual([])
+    expect(totalAguardando).toBe(0)
+  })
+
+  it('marcação anterior à conclusão (conclusão desfeita e refeita) não vale', () => {
+    const { grupos, aguardando } = montar([job({ aprovacoes: new Map([['p1', '2026-12-03T13:00:00Z']]) })], () => ({
+      modo: 'aprovacao',
+      dias: null,
+    }))
+    expect(grupos).toEqual([])
+    expect(aguardando).toHaveLength(1)
+  })
+
+  it('tradutor que deixou de ser "mediante aprovação" ignora a marcação e conta da conclusão', () => {
+    const marcada = new Map([['p1', '2026-12-08T13:00:00Z']])
+    const { grupos } = montar([job({ aprovacoes: marcada })], () => ({ modo: 'dias', dias: 3 }))
+    expect(grupos[0].vencimento).toBe('2026-12-07')
+  })
+
+  it('job cancelado: a parte iniciada conta da data que a leitura entrega, sem esperar aprovação (T-177)', () => {
+    const cancelado = job({ ativo: false }, { fila: fila([etapa([parte()])], { cancelado: true }) })
+    const { grupos, aguardando } = montar([cancelado], () => ({ modo: 'aprovacao', dias: null }))
+    expect(aguardando).toEqual([])
     expect(grupos[0].vencimento).toBe('2026-12-04')
+  })
+
+  it('duas partes do mesmo tradutor com marcações em dias diferentes viram dois grupos', () => {
+    const duas = job(
+      {
+        aprovacoes: new Map([
+          ['p1', '2026-12-08T13:00:00Z'],
+          ['p2', '2026-12-09T13:00:00Z'],
+        ]),
+      },
+      { fila: fila([etapa([parte(), parte({ id: 'p2', numero: 2 })])]) },
+    )
+    const { grupos } = montar([duas], () => ({ modo: 'aprovacao', dias: null }))
+    expect(grupos.map((g) => g.vencimento)).toEqual(['2026-12-08', '2026-12-09'])
+  })
+
+  it('o mesmo custo dá o mesmo vencimento em "A pagar" e em trabalhosDoJob, com e sem marcação', () => {
+    const marcada = job({ aprovacoes: new Map([['p1', '2026-12-08T13:00:00Z']]) })
+    const aprovacao = () => ({ modo: 'aprovacao' as const, dias: null })
+    const origens = trabalhosDoJob(marcada, aprovacao).origens
+    expect(origens[0].aprovadoEm).toBe('2026-12-08')
+    expect(trabalhosDoJob(job(), aprovacao).origens[0].aprovadoEm).toBeNull()
   })
 
   it('sem regra nem valor: vai para "sem valor calculado", fora do total', () => {
@@ -280,9 +338,12 @@ describe('montarContasAPagar: casos de borda', () => {
   const montar = (jobs: JobParaAPagar[]) =>
     montarContasAPagar({ jobs, quandoPagarDe: () => ({ modo: 'aprovacao', dias: null }), hoje: HOJE, calendario: cal })
 
-  it('concluído num feriado nacional e "mediante aprovação": vence no dia útil seguinte', () => {
+  it('marcado num feriado nacional e "mediante aprovação": vence no dia útil seguinte', () => {
     // 02/11/2026 (segunda) é Finados, feriado nacional.
-    const noFeriado = job({}, { fila: fila([etapa([parte({ concluidaEm: '2026-11-02T15:00:00Z' })])]) })
+    const noFeriado = job(
+      { aprovacoes: new Map([['p1', '2026-11-02T15:00:00Z']]) },
+      { fila: fila([etapa([parte({ concluidaEm: '2026-10-30T15:00:00Z' })])]) },
+    )
     expect(montar([noFeriado]).grupos[0].vencimento).toBe('2026-11-03')
   })
 
@@ -309,7 +370,7 @@ describe('montarContasAPagar: casos de borda', () => {
       { id: 'ruim', rotulo: '9_9' },
       { fila: undefined as unknown as JobParaAPagar['entrada']['fila'] },
     )
-    const r = montar([quebrado, job()])
+    const r = montar([quebrado, job({ aprovacoes: new Map([['p1', '2026-12-08T13:00:00Z']]) })])
     expect(r.comProblema).toEqual([{ id: 'ruim', rotulo: '9_9' }])
     expect(r.grupos).toHaveLength(1)
   })

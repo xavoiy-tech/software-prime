@@ -14,7 +14,13 @@ import type { PagamentoFornecedor } from '@/domain/pagamentoFornecedor'
 import type { RegraCobranca } from '@/domain/regrasCobranca'
 import { useHoje } from '@/lib/calendario'
 import { useClientes } from '@/lib/clientes'
-import { type CustoPagoLido, chaveDaOrigem, useCustosGravados, usePagosEmVigor } from '@/lib/contasAPagar'
+import {
+  type CustoPagoLido,
+  chaveDaOrigem,
+  useAprovacoesDoPagamento,
+  useCustosGravados,
+  usePagosEmVigor,
+} from '@/lib/contasAPagar'
 import { filaParaCustos, usePartesParaCustos } from '@/lib/custosDosJobs'
 import { usePessoas } from '@/lib/equipe'
 import { useExternos } from '@/lib/externos'
@@ -72,6 +78,7 @@ export function useContasAPagar() {
   const externos = useExternos(true)
   const custos = useCustosGravados()
   const pagosLidos = usePagosEmVigor()
+  const aprovacoes = useAprovacoesDoPagamento()
   const feriados = useCalendario()
 
   const calculados = useMemo((): DadosDasContas | undefined => {
@@ -85,6 +92,7 @@ export function useContasAPagar() {
       !externos.data ||
       !custos.data ||
       !pagosLidos.data ||
+      !aprovacoes.data ||
       !calendario
     )
       return undefined
@@ -116,6 +124,7 @@ export function useContasAPagar() {
       for (const p of lista) prazoDaParte.set(`parte:${p.parteId}`, dataDoBanco(p.prazo))
     const doJobParaOFluxo = new Map<string, { prazo: DataISO | null; emStandBy: boolean }>()
 
+    const marcadaEm = new Map([...aprovacoes.data].map(([parteId, a]) => [parteId, a.aprovadaEm]))
     const clientePorJob = new Map<string, string>()
     const comProblema: JobComProblema[] = []
     const jobs: JobParaAPagar[] = []
@@ -132,6 +141,7 @@ export function useContasAPagar() {
           liberado: j.job.liberado_em !== null,
           total: j.total,
           prontoEm: j.prontoEm,
+          aprovacoes: marcadaEm,
           entrada: {
             fila,
             itens: j.paraCusto,
@@ -189,6 +199,7 @@ export function useContasAPagar() {
     externos.data,
     custos.data,
     pagosLidos.data,
+    aprovacoes.data,
     feriados.calendario,
     diaDeHoje,
   ])
@@ -200,7 +211,7 @@ export function useContasAPagar() {
   if (calculados) anteriores.current = calculados
   const dados = calculados ?? anteriores.current
 
-  const consultas = [abertos, liberados, partes, pessoas, clientes, externos, custos, pagosLidos]
+  const consultas = [abertos, liberados, partes, pessoas, clientes, externos, custos, pagosLidos, aprovacoes]
   return {
     dados,
     // Só a primeira leitura mostra "Carregando"; as seguintes atualizam por baixo, mantendo a tela.
