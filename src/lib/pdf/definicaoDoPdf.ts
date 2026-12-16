@@ -261,6 +261,7 @@ function servico(m: Medidas, s: ServicoDoWord): Content[] {
     ...s.arquivos.map((a) => paragrafo([trecho(`• ${a}`)])),
     ...(s.formaDeEntrega === null ? [] : [rotuloETexto('Forma de entrega:', s.formaDeEntrega)]),
     ...(s.valorDoServico === null ? [] : [rotuloETexto('Valor:', s.valorDoServico)]),
+    ...s.extras.map((x) => rotuloETexto(`${x.rotulo}:`, x.valor)),
   ]
   const opcao: Content[] = s.opcao
     ? [
@@ -313,6 +314,7 @@ function formatacaoEVideo(m: Medidas, c: ConteudoDoWord): Content[] {
 function valoresECondicoes(m: Medidas, c: ConteudoDoWord): Content[] {
   const [valor, comDesconto] = c.valores
   const linhas: Content[] = [linhaCinza(m.largura, [0, 6, 0, 3])]
+  for (const ajuste of c.ajustes) linhas.push(linhaDoValor(m, ajuste, 12))
   if (valor) linhas.push(linhaDoValor(m, valor, 12))
   if (comDesconto) linhas.push(linhaDoValor(m, comDesconto, m.layout === 'padrao' ? 11 : 12))
   if (c.prazo !== null) linhas.push(linhaDoPrazo(m, 'Prazo de entrega:', c.prazo))

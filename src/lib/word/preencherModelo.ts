@@ -59,8 +59,9 @@ function poeNomes(paragrafo: Element, nomes: readonly string[]): Element {
 }
 
 /**
- * "Forma de entrega:" e "Valor:" do serviço (T-121), nesta ordem, logo depois de `depoisDe`. Cada um copia o
- * parágrafo da quantidade já preenchido: rótulo em negrito (o primeiro `w:t`) e texto (o último).
+ * "Forma de entrega:" e "Valor:" do serviço (T-121) e, depois deles, uma linha para cada extra (T-175), nesta ordem,
+ * logo depois de `depoisDe`. Cada um copia o parágrafo da quantidade já preenchido: rótulo em negrito (o primeiro
+ * `w:t`) e texto (o último).
  */
 function poeDetalhes(molde: Element | null, depoisDe: Element | null, s: ServicoDoWord): void {
   if (!molde || !depoisDe) return
@@ -68,6 +69,7 @@ function poeDetalhes(molde: Element | null, depoisDe: Element | null, s: Servico
   for (const [rotulo, texto] of [
     ['Forma de entrega:', s.formaDeEntrega],
     ['Valor:', s.valorDoServico],
+    ...s.extras.map((x) => [`${x.rotulo}:`, x.valor] as const),
   ] as const) {
     if (texto === null) continue
     const p = molde.cloneNode(true) as Element
@@ -142,6 +144,10 @@ function poePrevia(doc: Document, texto: string): void {
 
 // ---------------------------------------------------------------------------
 // Layout padrão (`orcDocXml`)
+
+/** Rótulo e valor das linhas "Valor total:" e "Valor total com desconto:" do modelo padrão. */
+const ROTULO_DO_VALOR_PADRAO = (t: string) => t === 'Valor total:' || t.startsWith('Valor total com desconto')
+const VALOR_PADRAO = (t: string) => t === '[informar valor'
 
 function preencherPadrao(doc: Document, c: ConteudoDoWord): void {
   const proximoId = contadorDeIds(doc)
@@ -236,6 +242,14 @@ function preencherPadrao(doc: Document, c: ConteudoDoWord): void {
 
   // Valores (R9)
   const [valor, comDesconto] = c.valores
+  // A linha vazia de cima do modelo (vem riscada, protótipo l. 1155), antes de entrar qualquer linha de ajuste.
+  const linhaDeCima = linhaValor.previousSibling
+  // Linhas antes do "Valor total" (a taxa de urgência, T-175): clonadas do modelo antes de ele ser preenchido.
+  for (const ajuste of c.ajustes)
+    linhaValor.parentNode?.insertBefore(
+      linhaDeValor(linhaDesconto, ROTULO_DO_VALOR_PADRAO, VALOR_PADRAO, ajuste, proximoId, [', se aplicável', ']']),
+      linhaValor,
+    )
   if (!valor) {
     tira(linhaValor)
     tira(linhaDesconto)
@@ -245,9 +259,7 @@ function preencherPadrao(doc: Document, c: ConteudoDoWord): void {
     if (valor.riscado) risca(linhaValor)
     else {
       tiraRisco(linhaValor)
-      // A linha vazia de cima também vem riscada no modelo (protótipo l. 1155).
-      const anterior = linhaValor.previousSibling
-      if (anterior?.nodeType === 1) tiraRisco(anterior as Element)
+      if (linhaDeCima?.nodeType === 1) tiraRisco(linhaDeCima as Element)
     }
     if (comDesconto) {
       const tRotulo = achaTexto(linhaDesconto, 'Valor total com desconto: ')
@@ -281,10 +293,11 @@ function linhasDaOpcaoPadrao(
   proximoId: () => string,
 ): Element[] {
   if (!s.opcao) return []
-  const rotulo = (t: string) => t === 'Valor total:' || t.startsWith('Valor total com desconto')
-  const valor = (t: string) => t === '[informar valor'
   const linhas = s.opcao.valores.map((v, k) =>
-    linhaDeValor(k === 0 ? linhaValor : linhaDesconto, rotulo, valor, v, proximoId, [', se aplicável', ']']),
+    linhaDeValor(k === 0 ? linhaValor : linhaDesconto, ROTULO_DO_VALOR_PADRAO, VALOR_PADRAO, v, proximoId, [
+      ', se aplicável',
+      ']',
+    ]),
   )
   if (s.opcao.prazo !== null)
     linhas.push(
@@ -364,6 +377,12 @@ function preencherCoordenacao(doc: Document, c: ConteudoDoWord): void {
 
   // Valores (R9): "Valor:" riscado e linha clonada "Valor com desconto:".
   const [valor, comDesconto] = c.valores
+  // Linhas antes do "Valor:" (a taxa de urgência, T-175): clonadas do modelo antes de ele ser preenchido.
+  for (const ajuste of c.ajustes)
+    linhaValor.parentNode?.insertBefore(
+      linhaDeValor(linhaValor, (t) => /Valor:\s*$/.test(t), valorDe, ajuste, proximoId),
+      linhaValor,
+    )
   if (!valor) tira(linhaValor)
   else {
     if (comDesconto) {

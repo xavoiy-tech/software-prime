@@ -123,7 +123,11 @@ export async function rodarTabela(caso, clientes, estado) {
       `${caso.tabela}: a coordenação de teste não conseguiu ler a tabela (${testemunha.error.code ?? 'sem código'}).`,
     ]
   }
-  const alvo = testemunha.data?.[0]
+  // Tabela aposentada (podeFicarVazia): sem linha-testemunha, as escritas rodam contra um identificador que não existe
+  // (ninguém tem permissão de gravar, então o esperado é o mesmo) e a leitura de quem pode ler não é conferida,
+  // porque "0 linhas" não distingue permissão de tabela vazia. Quem não pode ler segue conferido.
+  const semLinha = !testemunha.data?.[0] && caso.podeFicarVazia === true
+  const alvo = semLinha ? { [caso.chave]: ZERO_UUID } : testemunha.data?.[0]
   if (!alvo) {
     return [
       `${caso.tabela}: sem dados de teste na homologação (a coordenação não vê nenhuma linha). Rode "npm run dados-teste" ou acrescente o bloco que falta.`,
@@ -165,6 +169,7 @@ export async function rodarTabela(caso, clientes, estado) {
     const r = classificar({ operacao, error, linhas })
     if (r.gravou) estado.gravou = true
     const lista = { select: caso.leitura, insert: caso.permiteInserir, update: caso.permiteAlterar }[operacao]
+    if (semLinha && operacao === 'select' && lista.includes(perfil)) continue
     const esperado = lista.includes(perfil) ? PERMITIDO : NEGADO
     if (r.gravou) {
       problemas.push(

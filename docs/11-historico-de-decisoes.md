@@ -105,6 +105,14 @@ Respostas completas em `gestao/tarefas/T-35.md`. A regra detalhada está no docu
 
 Perguntas que seguem abertas (vale o provisório marcado em cada documento): imposto em pessoa física; quais impostos detalhar; o que fazer com ausências além de mostrá-las; quem avalia os pares caso a caso; dados de banco na nota; regras de pagamento de tradutor.
 
+## Decisões da 5ª rodada: documentos do orçamento (16/12/2026, T-175)
+| Assunto | Decisão | O que mudou em relação a antes | Onde |
+|---|---|---|---|
+| Extras com valor por arquivo | Cada extra (CDT, apostilamento, reconhecimento de firma, taxa de serviço, envio) e a urgência em linha própria; a conta fecha | Os extras ficavam só dentro do total (resposta 16) | `docs/04` |
+| Dois idiomas | Nunca valor por arquivo; só os nomes e o valor do serviço (a soma dos idiomas) | Word e e-mail divergiam (resposta 17) | `docs/04` |
+| Pix | Sempre o da Prime, em Word, PDF, e-mail e nota; some o Pix por consultor | Cada consultor podia ter o seu no Word (resposta 19; revoga a R4 da T-121) | `docs/04`, `docs/14` |
+| Valor estimado com opções | O e-mail traz a frase de estimados e "(estimado)" na opção; Word e PDF trazem o aviso na opção | Só o e-mail sem opções avisava (resposta 21) | `docs/04` |
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 

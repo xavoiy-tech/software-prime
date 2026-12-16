@@ -15,6 +15,7 @@
 //   leitura, permiteInserir, permiteAlterar: perfis com permissão (coordenacao, comercial, financeiro, executor)
 //   colunasProtegidas  { coluna: valor } que ninguém grava direto (só função); insercaoProtegida: colunas obrigatórias da inserção
 //   soDono        perfil dono da linha-alvo: só ele a lê; os outros logins (e o visitante) veem 0 (T-61, avisos)
+//   podeFicarVazia  tabela aposentada que pode estar vazia na homologação: sem linha-testemunha, só confere o que dá (T-175)
 //   propriaLinha  perfil fora de `leitura` que lê só a própria linha (a linha-alvo de `alvoFiltro` precisa ser a dele):
 //                 lendo a tabela inteira recebe só ela; não vê `outraLinha` (filtro de outra pessoa); os perfis de
 //                 `leitura` veem as duas (T-152, pessoas)
@@ -99,18 +100,18 @@ export const TABELAS = [
     permiteInserir: C,
     permiteAlterar: C,
   }),
-  // T-121: chave Pix própria do consultor. Coordenação, comercial e financeiro leem; só a coordenação insere e altera.
-  // Os dois campos aceitam nulo, então a alteração de teste usa um tipo fora da lista, que o check recusa (23514)
-  // depois da política. A linha-testemunha (uma chave inventada) vem do bloco "assinaturas" dos dados de teste.
-  base('20261210120000_consultores_pix.sql', {
+  // T-175: a chave Pix por consultor (T-121) foi aposentada. A tabela fica com o que já tinha: só a coordenação lê e
+  // ninguém grava (sem privilégio de inserir e alterar: permission denied). A linha-testemunha vem das chaves
+  // inventadas que o bloco "assinaturas" dos dados de teste já semeou antes da aposentadoria (nada é apagado).
+  // Numa homologação refeita a tabela nasce vazia: `podeFicarVazia` faz o teste seguir sem a testemunha.
+  base('20261216110000_consultores_pix_aposentada.sql', {
     tabela: 'consultores_pix',
     chave: 'pessoa_id',
-    alteracao: { tipo_chave_pix: 'teste-rls' },
-    alteracaoSegura: 'check consultores_pix_tipo (tipo fora da lista) barra o valor de teste; a chave nunca é gravada',
-    insercao: (alvo) => ({ pessoa_id: alvo.pessoa_id }), // repete a chave: a política passa e a chave repetida barra
-    leitura: CCF,
-    permiteInserir: C,
-    permiteAlterar: C,
+    colunaNula: 'criado_em',
+    podeFicarVazia: true,
+    leitura: C,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
   }),
   base('20261206150000_idiomas_formas_pagamento.sql', {
     tabela: 'idiomas',

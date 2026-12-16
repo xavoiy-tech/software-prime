@@ -14,7 +14,13 @@ import type { AssinaturaNoDocumento, AvisoDaAssinatura } from './documento'
 import { dataPorExtenso, duracaoEmHoras } from './documento'
 import { type ConfiguracaoDoPix, linhaDoPix } from './emailOrcamento'
 import { aplicarHeranca, type ItemOrcamento, NOME_DA_FORMATACAO, temFormatacao } from './item'
-import { type EntradaDoModelo, type LinhaDasSaidas, type ModeloDasSaidas, numeroComMilhar } from './saidas'
+import {
+  type EntradaDoModelo,
+  type LinhaDasSaidas,
+  type ModeloDasSaidas,
+  numeroComMilhar,
+  rotuloDaUrgencia,
+} from './saidas'
 import type { TipoCliente } from './validacao'
 
 // ---------------------------------------------------------------------------
@@ -52,8 +58,13 @@ export interface ServicoDoWord {
   quantidade: string
   /** Um texto por arquivo: o nome, ou "nome: R$ 120,00" com "valor por arquivo" (T-121, R3). */
   arquivos: string[]
-  /** "R$ 300,00" do parágrafo "Valor:", no "valor por arquivo" sem o valor de cada arquivo; nulo = sem parágrafo. */
+  /**
+   * "R$ 300,00" do parágrafo "Valor:", no "valor por arquivo" sem o valor de cada arquivo (ou com mais de um idioma, que
+   * nunca mostra o valor de cada arquivo); é o valor do serviço, sem os extras. Nulo = sem parágrafo.
+   */
   valorDoServico: string | null
+  /** "Envio por Correios: R$ 30,00" etc.: uma linha por extra, só com "valor por arquivo" (T-175, R1). */
+  extras: { rotulo: string; valor: string }[]
   /** Texto do parágrafo "Forma de entrega:" (T-121, R2); nulo = sem parágrafo. */
   formaDeEntrega: string | null
   /** Com opções: valores e prazo desta opção. */
@@ -84,6 +95,8 @@ export interface ConteudoDoWord {
   comOpcoes: boolean
   /** Valores gerais (vazio com opções): a primeira linha vai para "Valor total:", a segunda para a do desconto. */
   valores: LinhaDeValor[]
+  /** Linhas que vêm antes do "Valor total": a taxa de urgência em linha própria, só com "valor por arquivo" (T-175). */
+  ajustes: LinhaDeValor[]
   /** Nulo = a linha do prazo sai (só interpretação, com opções ou sem texto). */
   prazo: string | null
   condicao: string
@@ -220,25 +233,30 @@ function pagamentoDoWord(
 }
 
 /**
- * T-121, R3: textos dos arquivos e o "Valor:" do serviço, com os mesmos valores do e-mail. Linha com mais de um
- * idioma sai só com os nomes. Se algum arquivo da tabela não tem nome, não sai o valor de cada um (nada de
- * "• : R$"): vale o valor do serviço. Com opções, o valor do serviço já é o da opção.
+ * T-121, R3 e T-175, R1 e R2: textos dos arquivos, o "Valor:" do serviço e os extras, com os mesmos valores do
+ * e-mail. Linha com mais de um idioma (`tabelaParcial`) sai só com os nomes e o valor do serviço, nunca o valor de
+ * cada arquivo. Se algum arquivo da tabela não tem nome, também não sai o valor de cada um (nada de "• : R$"): vale
+ * o valor do serviço. O valor do serviço não leva os extras, que saem em linhas próprias. Com opções, o valor do
+ * serviço já é o da opção e não se repete.
  */
 function arquivosDoServico(
   modelo: ModeloDasSaidas,
   linha: LinhaDasSaidas,
-): Pick<ServicoDoWord, 'arquivos' | 'valorDoServico'> {
+): Pick<ServicoDoWord, 'arquivos' | 'valorDoServico' | 'extras'> {
   const nomes = linha.arquivos.map((a) => a.nome.trim()).filter(Boolean)
-  if (!modelo.valorPorArquivo || linha.tabelaParcial) return { arquivos: nomes, valorDoServico: null }
+  if (!modelo.valorPorArquivo) return { arquivos: nomes, valorDoServico: null, extras: [] }
+  const extras = linha.extras.map((x) => ({ rotulo: x.rotulo, valor: formatarDinheiro(x.valor, modelo.moeda) }))
   if (linha.arquivosComValor && nomes.length === linha.arquivos.length)
     return {
       arquivos: linha.arquivos.map((a, k) => `${nomes[k]}: ${formatarDinheiro(a.valor ?? 0, modelo.moeda)}`),
       valorDoServico: null,
+      extras,
     }
   const estimado = linha.estimado ? ' (estimado)' : ''
   return {
     arquivos: nomes,
-    valorDoServico: modelo.comOpcoes ? null : `${formatarDinheiro(linha.valor, modelo.moeda)}${estimado}`,
+    valorDoServico: modelo.comOpcoes ? null : `${formatarDinheiro(linha.valorSemExtras, modelo.moeda)}${estimado}`,
+    extras,
   }
 }
 
@@ -264,6 +282,12 @@ export function montarConteudoDoWord(
 
   const servicos: ServicoDoWord[] = modelo.linhas.map((linha, i) => {
     const opcao = modelo.comOpcoes ? modelo.opcoes[i] : null
+    // T-175, R4: a opção com cotação estimada leva o aviso depois do valor final.
+    const estimadoDaOpcao = linha.estimado ? ESTIMADO : ''
+    const urgenciaDaOpcao: LinhaDeValor[] =
+      opcao && modelo.valorPorArquivo && opcao.urgencia > 0
+        ? [{ rotulo: `${rotuloDaUrgencia(modelo.urgenciaPct)}:`, valor: dinheiro(opcao.urgencia), riscado: false }]
+        : []
     return {
       titulo: `${modelo.comOpcoes ? `Opção ${i + 1} – ` : ''}${linha.titulo}`,
       origem: linha.origem,
@@ -273,13 +297,19 @@ export function montarConteudoDoWord(
       formaDeEntrega: linha.entrega,
       opcao: opcao
         ? {
-            valores:
-              opcao.desconto > 0
+            valores: [
+              ...urgenciaDaOpcao,
+              ...(opcao.desconto > 0
                 ? [
                     { rotulo: 'Valor:', valor: dinheiro(opcao.bruto), riscado: true },
-                    { rotulo: 'Valor com desconto:', valor: dinheiro(opcao.total), riscado: false },
+                    {
+                      rotulo: 'Valor com desconto:',
+                      valor: `${dinheiro(opcao.total)}${estimadoDaOpcao}`,
+                      riscado: false,
+                    },
                   ]
-                : [{ rotulo: 'Valor:', valor: dinheiro(opcao.total), riscado: false }],
+                : [{ rotulo: 'Valor:', valor: `${dinheiro(opcao.total)}${estimadoDaOpcao}`, riscado: false }]),
+            ],
             prazo: opcao.prazoTexto,
           }
         : null,
@@ -297,6 +327,12 @@ export function montarConteudoDoWord(
           ]
         : [{ rotulo: rotulos.valor, valor: `${dinheiro(modelo.total)}${estimado}`, riscado: false }]
 
+  // T-175, R1: com "valor por arquivo" a urgência sai em linha própria, antes do "Valor total" (e as opções a trazem).
+  const ajustes: LinhaDeValor[] =
+    modelo.valorPorArquivo && !modelo.comOpcoes && modelo.urgenciaValor > 0
+      ? [{ rotulo: `${rotuloDaUrgencia(modelo.urgenciaPct)}:`, valor: dinheiro(modelo.urgenciaValor), riscado: false }]
+      : []
+
   const cliente = clienteDoWord(ctx.cliente)
   const { pagamento, aviso } = pagamentoDoWord(ctx, cliente.pessoaFisica)
   const avisos: AvisoDoWord[] = [...(aviso ? [aviso] : []), ...ctx.assinatura.avisos]
@@ -313,6 +349,7 @@ export function montarConteudoDoWord(
       video: ctx.layout === 'padrao' ? videoDoWord(itens) : null,
       comOpcoes: modelo.comOpcoes,
       valores,
+      ajustes,
       prazo: modelo.comOpcoes ? null : modelo.prazoTexto,
       condicao: ctx.condicao,
       pagamento,

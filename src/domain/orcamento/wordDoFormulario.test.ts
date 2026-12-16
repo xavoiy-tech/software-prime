@@ -86,21 +86,13 @@ const CADASTROS: CadastrosDoWord = {
     { pessoaId: 'p2', cargo: 'Coordenadora', modeloWord: 'coordenacao', imagemAssinaturaPath: 'assinaturas/p2/a.png' },
   ],
   pix: { chave: CNPJ_FICTICIO, tipo: 'cnpj' },
-  pixDosConsultores: [],
   hoje: '2026-12-07',
 }
 
-// Chaves inventadas (T-121): nunca a chave de verdade.
-const CPF_FICTICIO = '52998224725'
 const contextoPf: ContextoDoCalculo = {
   ...contexto,
   cliente: { nome: 'Empresa Fictícia / Filial', tipo: 'pf', moeda: 'BRL', valorMinimo: null, solicitantes: [] },
 }
-const comPixDosConsultores = (...pix: CadastrosDoWord['pixDosConsultores'][number][]): CadastrosDoWord => ({
-  ...CADASTROS,
-  pixDosConsultores: pix,
-})
-
 const gerar = (
   e: EstadoDoFormulario,
   cadastros = CADASTROS,
@@ -178,81 +170,33 @@ describe('Word a partir do formulário', () => {
     })
   })
 
-  describe('Pix por consultor (T-121, R4)', () => {
+  describe('Pix sempre da Prime (T-175, R3)', () => {
     const pagamentoDe = (consultorId: string, cadastros: CadastrosDoWord, ctx = contextoPf) => {
       const r = gerar(estado({ consultorId }), cadastros, 'docx', ctx)
       if (!r.ok) throw new Error(`Word não montado: ${r.motivo}`)
       return { pagamento: r.pedido.conteudo.pagamento, avisos: r.pedido.conteudo.avisos }
     }
+    const DA_EMPRESA = { rotulo: 'Chave pix (CNPJ):', valor: '11.222.333/0001-81' }
 
-    it('pessoa física: o consultor do orçamento com chave própria mostra a dele, nos dois modelos', () => {
-      const cadastros = comPixDosConsultores(
-        { pessoaId: 'p1', chave: CPF_FICTICIO, tipo: 'cpf' },
-        { pessoaId: 'p2', chave: 'ana@exemplo.invalid', tipo: 'email' },
-      )
-      expect(pagamentoDe('p1', cadastros).pagamento).toEqual({ rotulo: 'Chave pix:', valor: CPF_FICTICIO })
-      expect(pagamentoDe('p2', cadastros).pagamento).toEqual({ rotulo: 'Chave pix:', valor: 'ana@exemplo.invalid' })
+    it('pessoa física: qualquer consultor mostra a chave da empresa, nos dois modelos', () => {
+      expect(pagamentoDe('p1', CADASTROS).pagamento).toEqual(DA_EMPRESA)
+      expect(pagamentoDe('p2', CADASTROS).pagamento).toEqual(DA_EMPRESA)
     })
 
-    it('vale o consultor do orçamento, e não outro consultor que tenha chave', () => {
-      const cadastros = comPixDosConsultores({ pessoaId: 'p2', chave: 'ana@exemplo.invalid', tipo: 'email' })
-      // p1 (sem chave própria) usa a da empresa mesmo existindo a de p2.
-      expect(pagamentoDe('p1', cadastros).pagamento).toEqual({
-        rotulo: 'Chave pix (CNPJ):',
-        valor: '11.222.333/0001-81',
+    it('pessoa jurídica: sem linha de Pix; segue a forma de pagamento (padrão) ou nada (coordenação)', () => {
+      expect(pagamentoDe('p1', CADASTROS, contexto).pagamento).toEqual({
+        rotulo: 'Forma de pagamento:',
+        valor: 'Boleto bancário',
       })
+      expect(pagamentoDe('p2', CADASTROS, contexto).pagamento).toBeNull()
     })
 
-    it('chave própria em branco ou só espaços: vale a da empresa', () => {
-      for (const chave of [null, '', '   ']) {
-        const cadastros = comPixDosConsultores({ pessoaId: 'p1', chave, tipo: null })
-        expect(pagamentoDe('p1', cadastros).pagamento).toEqual({
-          rotulo: 'Chave pix (CNPJ):',
-          valor: '11.222.333/0001-81',
-        })
-      }
-    })
-
-    it('CNPJ próprio sai formatado, com o rótulo do CNPJ; celular e aleatória como digitados', () => {
-      const cnpj = comPixDosConsultores({ pessoaId: 'p1', chave: '45723174000110', tipo: 'cnpj' })
-      expect(pagamentoDe('p1', cnpj).pagamento).toEqual({ rotulo: 'Chave pix (CNPJ):', valor: '45.723.174/0001-10' })
-      const cel = comPixDosConsultores({ pessoaId: 'p1', chave: '(21) 99999-0000', tipo: 'telefone' })
-      expect(pagamentoDe('p1', cel).pagamento).toEqual({ rotulo: 'Chave pix:', valor: '(21) 99999-0000' })
-      const aleatoria = comPixDosConsultores({
-        pessoaId: 'p1',
-        chave: '00000000-0000-4000-8000-000000000321',
-        tipo: 'aleatoria',
-      })
-      expect(pagamentoDe('p1', aleatoria).pagamento).toEqual({
-        rotulo: 'Chave pix:',
-        valor: '00000000-0000-4000-8000-000000000321',
-      })
-    })
-
-    it('sem a chave do consultor e sem a da empresa: sem linha e com o aviso', () => {
+    it('sem a chave da empresa: sem linha e com o aviso', () => {
       const semEmpresa = { ...CADASTROS, pix: { chave: null, tipo: null } }
       expect(pagamentoDe('p1', semEmpresa)).toEqual({
         pagamento: null,
         avisos: ['pix_nao_configurado', 'cargo_nao_configurado'],
       })
-      // Com a chave só do consultor, sai a dele.
-      const soConsultor = {
-        ...semEmpresa,
-        pixDosConsultores: [{ pessoaId: 'p1', chave: CPF_FICTICIO, tipo: 'cpf' as const }],
-      }
-      expect(pagamentoDe('p1', soConsultor).pagamento).toEqual({ rotulo: 'Chave pix:', valor: CPF_FICTICIO })
-    })
-
-    it('pessoa jurídica: a chave do consultor não aparece (nos dois modelos); segue a forma de pagamento', () => {
-      const cadastros = comPixDosConsultores(
-        { pessoaId: 'p1', chave: CPF_FICTICIO, tipo: 'cpf' },
-        { pessoaId: 'p2', chave: 'ana@exemplo.invalid', tipo: 'email' },
-      )
-      expect(pagamentoDe('p1', cadastros, contexto).pagamento).toEqual({
-        rotulo: 'Forma de pagamento:',
-        valor: 'Boleto bancário',
-      })
-      expect(pagamentoDe('p2', cadastros, contexto).pagamento).toBeNull()
     })
   })
 

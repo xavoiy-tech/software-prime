@@ -72,6 +72,7 @@ describe('serviços (R5, R7)', () => {
         quantidade: '2',
         arquivos: ['contrato.pdf', 'certidão.pdf'],
         valorDoServico: null,
+        extras: [],
         formaDeEntrega: null,
         opcao: null,
       },
@@ -225,7 +226,7 @@ describe('valores (R9)', () => {
     expect(conteudoDoWord({ itens: [it] }).valores[0].valor).toBe('R$ 100,00 (valor estimado, a confirmar)')
   })
 
-  it('empresa estrangeira: R$ em todos os valores, texto em português, sem Pix', () => {
+  it('empresa estrangeira: R$ em todos os valores, texto em português, sem Pix', () => {
     const c = conteudoDoWord(
       { itens: [simples()], moeda: 'BRL' },
       {
@@ -454,13 +455,31 @@ describe('valor por arquivo (T-121, R3)', () => {
     expect(s).toMatchObject({ arquivos: nomesArquivos, valorDoServico: 'R$ 200,00' })
   })
 
-  it('2 idiomas de destino ou "+ idioma": só os nomes (aguarda resposta da Fernanda)', () => {
+  it('2 idiomas de destino ou "+ idioma" (T-175, R2): só os nomes e o "Valor:" do serviço, soma dos idiomas', () => {
     const dois = item('simples', 'pt', ['en', 'es'], { nomesArquivos })
-    expect(servico({ itens: [dois], ...comValor })).toMatchObject({ arquivos: nomesArquivos, valorDoServico: null })
+    expect(servico({ itens: [dois], ...comValor })).toMatchObject({
+      arquivos: nomesArquivos,
+      valorDoServico: 'R$ 300,00',
+    })
     const principal = simples({ nomesArquivos })
     const extra = item('simples', 'es', ['pt'], { origemExtraDe: principal.id })
     const s = servico({ itens: [principal, extra], ...comValor, subtotais: [30000, 100] })
-    expect(s).toMatchObject({ arquivos: nomesArquivos, valorDoServico: null })
+    expect(s).toMatchObject({ arquivos: nomesArquivos, valorDoServico: 'R$ 301,00' })
+  })
+
+  it('2 idiomas com opções: só os nomes, sem repetir o "Valor:" da opção', () => {
+    const c = conteudoDoWord({
+      itens: [item('simples', 'pt', ['en', 'es'], { nomesArquivos }), item('juramentada', 'en', ['pt'])],
+      ...comValor,
+      subtotais: [30000, 40000],
+      comOpcoes: true,
+      opcoes: [
+        { bruto: 30000, total: 30000, prazo },
+        { bruto: 40000, total: 40000, prazo },
+      ],
+    })
+    expect(c.servicos[0]).toMatchObject({ arquivos: nomesArquivos, valorDoServico: null })
+    expect(c.servicos[0].opcao?.valores).toEqual([{ rotulo: 'Valor:', valor: 'R$ 300,00', riscado: false }])
   })
 
   it('com opções: os arquivos com valor; o serviço sem tabela não repete o valor da opção', () => {
@@ -527,5 +546,184 @@ describe('prévia e assinatura (R13, R4)', () => {
     expect(textoDoAvisoDoWord('cabecalho_ilegivel', c, 'pdf')).toBe(
       'Cabeçalho do modelo de Word não pôde ser lido: o PDF saiu sem ele. Troque o modelo em Configurações.',
     )
+  })
+})
+
+describe('extras em linha própria e urgência (T-175, R1)', () => {
+  const tabela = [
+    { nome: 'contrato.pdf', valor: 12000 },
+    { nome: 'certidão.pdf', valor: 18000 },
+  ]
+  const nomesArquivos = ['contrato.pdf', 'certidão.pdf']
+  const juramentada = (meio: 'correios' | 'motoboy' = 'correios') =>
+    item('juramentada', 'en', ['pt'], {
+      quantidadeArquivos: 2,
+      nomesArquivos,
+      entrega: 'fisico',
+      extras: { ...item('juramentada').extras, envio: { meio, valor: 3000 } },
+    })
+  const linhas = (...x: [string, number][]) => [
+    x.map(([tipo, centavos]) => ({ tipo: tipo as 'servico', destino: null, centavos })),
+  ]
+  const base = {
+    valorPorArquivo: true,
+    arquivosComValor: [tabela],
+    subtotais: [33000],
+    linhasDosItens: linhas(['servico', 30000], ['envio', 3000]),
+    bruto: 33000,
+    total: 33000,
+  }
+  const prazo = { tipo: 'ideal' as const, prazoDias: 2, prazo: null, prazoHora: null, soInterpretacao: false }
+
+  it('o envio sai em linha própria depois dos arquivos; arquivos + envio fecham com o total', () => {
+    const c = conteudoDoWord({ itens: [juramentada()], ...base })
+    expect(c.servicos[0].arquivos).toEqual(['contrato.pdf: R$ 120,00', 'certidão.pdf: R$ 180,00'])
+    expect(c.servicos[0].extras).toEqual([{ rotulo: 'Envio por Correios', valor: 'R$ 30,00' }])
+    expect(c.valores).toEqual([{ rotulo: 'Valor total:', valor: 'R$ 330,00', riscado: false }])
+    expect(c.ajustes).toEqual([])
+  })
+
+  it('motoboy, CDT, apostilamento, reconhecimento e taxa de serviço: um por linha', () => {
+    const c = conteudoDoWord({
+      itens: [juramentada('motoboy')],
+      ...base,
+      subtotais: [40000],
+      bruto: 40000,
+      total: 40000,
+      linhasDosItens: linhas(
+        ['servico', 30000],
+        ['cdt', 1000],
+        ['apostila', 2000],
+        ['reconhecimento', 1500],
+        ['taxa_servico', 500],
+        ['envio', 5000],
+      ),
+    })
+    expect(c.servicos[0].extras.map((x) => `${x.rotulo}: ${x.valor}`)).toEqual([
+      'CDT: R$ 10,00',
+      'Apostilamento: R$ 20,00',
+      'Reconhecimento de firma: R$ 15,00',
+      'Taxa de serviço: R$ 5,00',
+      'Envio por Motoboy: R$ 50,00',
+    ])
+  })
+
+  it('extra com valor zero não sai', () => {
+    const c = conteudoDoWord({
+      itens: [juramentada()],
+      ...base,
+      subtotais: [30000],
+      bruto: 30000,
+      total: 30000,
+      linhasDosItens: linhas(['servico', 30000], ['envio', 0]),
+    })
+    expect(c.servicos[0].extras).toEqual([])
+  })
+
+  it('serviço sem tabela: "Valor:" do serviço sem os extras, e os extras em linhas', () => {
+    const c = conteudoDoWord({ itens: [juramentada()], ...base, arquivosComValor: [] })
+    expect(c.servicos[0]).toMatchObject({
+      arquivos: nomesArquivos,
+      valorDoServico: 'R$ 300,00',
+      extras: [{ rotulo: 'Envio por Correios', valor: 'R$ 30,00' }],
+    })
+  })
+
+  it('urgência: linha própria antes do total (padrão e coordenação), não sobre o envio', () => {
+    const urgente = {
+      ...base,
+      urgente: true,
+      urgenciaPct: 2000,
+      urgenciaValor: 6000,
+      bruto: 39000,
+      total: 39000,
+    }
+    for (const layout of ['padrao', 'coordenacao'] as const) {
+      const c = conteudoDoWord({ itens: [juramentada()], ...urgente }, { layout })
+      expect(c.ajustes).toEqual([{ rotulo: 'Taxa de urgência (20%):', valor: 'R$ 60,00', riscado: false }])
+      expect(c.valores[0].valor).toBe('R$ 390,00')
+    }
+  })
+
+  it('sem valor por arquivo: nada de extras nem ajustes; o conteúdo é o de hoje', () => {
+    const c = conteudoDoWord({
+      itens: [juramentada()],
+      ...base,
+      valorPorArquivo: false,
+      arquivosComValor: [],
+      urgente: true,
+      urgenciaPct: 2000,
+      urgenciaValor: 6000,
+      bruto: 39000,
+      total: 39000,
+    })
+    expect(c.servicos[0]).toMatchObject({ arquivos: nomesArquivos, valorDoServico: null, extras: [] })
+    expect(c.ajustes).toEqual([])
+    expect(c.valores).toEqual([{ rotulo: 'Valor total:', valor: 'R$ 390,00', riscado: false }])
+  })
+
+  it('com opções: extras do serviço e urgência na própria opção; só no modo por arquivo', () => {
+    const entrada = {
+      itens: [juramentada(), item('juramentada', 'en', ['pt'])],
+      ...base,
+      subtotais: [33000, 20000],
+      linhasDosItens: [linhas(['servico', 30000], ['envio', 3000])[0], linhas(['servico', 20000])[0]],
+      urgente: true,
+      urgenciaPct: 2000,
+      comOpcoes: true,
+      opcoes: [
+        { bruto: 39000, total: 39000, urgencia: 6000, prazo },
+        { bruto: 24000, total: 24000, urgencia: 4000, prazo },
+      ],
+    }
+    const c = conteudoDoWord(entrada)
+    expect(c.ajustes).toEqual([])
+    expect(c.servicos[0].extras).toEqual([{ rotulo: 'Envio por Correios', valor: 'R$ 30,00' }])
+    expect(c.servicos[0].opcao?.valores).toEqual([
+      { rotulo: 'Taxa de urgência (20%):', valor: 'R$ 60,00', riscado: false },
+      { rotulo: 'Valor:', valor: 'R$ 390,00', riscado: false },
+    ])
+    expect(c.servicos[1].opcao?.valores.map((v) => v.rotulo)).toEqual(['Taxa de urgência (20%):', 'Valor:'])
+    const semArquivo = conteudoDoWord({ ...entrada, valorPorArquivo: false })
+    expect(semArquivo.servicos[0].opcao?.valores).toEqual([{ rotulo: 'Valor:', valor: 'R$ 390,00', riscado: false }])
+    expect(semArquivo.servicos[0].extras).toEqual([])
+  })
+})
+
+describe('opção com valor estimado (T-175, R4)', () => {
+  const estimado = item('simples', 'en', ['pt'], {
+    quantidadeArquivos: 1,
+    destinos: [
+      {
+        idioma: 'pt',
+        preco: null,
+        unidade: null,
+        cotacao: { fornecedor: null, fornecedorValor: 5000, estimada: true },
+      } as never,
+    ],
+  })
+  const prazo = { tipo: 'ideal' as const, prazoDias: 2, prazo: null, prazoHora: null, soInterpretacao: false }
+  const opcoes = [
+    { bruto: 20000, total: 20000, prazo },
+    { bruto: 30000, total: 30000, prazo },
+  ]
+
+  it('só a opção estimada ganha "(valor estimado, a confirmar)", também com desconto', () => {
+    const itens = [estimado, item('juramentada', 'en', ['pt'], { quantidadeArquivos: 1 })]
+    const c = conteudoDoWord({ itens, comOpcoes: true, opcoes })
+    expect(c.servicos[0].opcao?.valores).toEqual([
+      { rotulo: 'Valor:', valor: 'R$ 200,00 (valor estimado, a confirmar)', riscado: false },
+    ])
+    expect(c.servicos[1].opcao?.valores).toEqual([{ rotulo: 'Valor:', valor: 'R$ 300,00', riscado: false }])
+    const comDesconto = conteudoDoWord({
+      itens,
+      comOpcoes: true,
+      descontoAtivo: true,
+      opcoes: [{ bruto: 20000, total: 18000, prazo }, opcoes[1]],
+    })
+    expect(comDesconto.servicos[0].opcao?.valores).toEqual([
+      { rotulo: 'Valor:', valor: 'R$ 200,00', riscado: true },
+      { rotulo: 'Valor com desconto:', valor: 'R$ 180,00 (valor estimado, a confirmar)', riscado: false },
+    ])
   })
 })
