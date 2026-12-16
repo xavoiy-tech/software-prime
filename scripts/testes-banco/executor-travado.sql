@@ -53,8 +53,25 @@ $$;
 create function public._t_sql(p_job uuid, p_partes jsonb) returns text language sql as $$
   select format('select public.salvar_alocacao(%L, ''[]'', %L::jsonb)', p_job, p_partes::text)
 $$;
+-- Divisão (p_divisoes): lidas de uma etapa, parte da divisão e a chamada em texto.
+create function public._t_lidas(p_etapa uuid) returns jsonb
+language sql security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'atualizado_em', atualizado_em) order by numero), '[]'::jsonb)
+  from public.job_etapa_partes where etapa_id = p_etapa
+$$;
+create function public._t_pt(p_id uuid, p_exec uuid, p_arq uuid) returns jsonb language sql as $$
+  select jsonb_build_object('id', p_id, 'executor_id', p_exec, 'prazo', null, 'prazo_hora', null, 'palavras', null,
+    'arquivo_ids', jsonb_build_array(p_arq), 'parcial_id', null, 'parcial_chave', null)
+$$;
+create function public._t_sqld(p_job uuid, p_etapa uuid, p_partes jsonb) returns text
+language sql security definer set search_path = public as $$
+  select format('select public.salvar_alocacao(%L, ''[]'', ''[]'', %L::jsonb)', p_job,
+    jsonb_build_object('parciais', '[]'::jsonb, 'etapas', jsonb_build_array(
+      jsonb_build_object('etapa_id', p_etapa, 'lidas', public._t_lidas(p_etapa), 'partes', p_partes)))::text)
+$$;
 grant execute on function public._t_uid(text), public._t_como(text), public._t_erra(text, text),
-  public._t_igual(text, text, text), public._t_exec(uuid), public._t_p(uuid, uuid), public._t_sql(uuid, jsonb) to public;
+  public._t_igual(text, text, text), public._t_exec(uuid), public._t_p(uuid, uuid), public._t_sql(uuid, jsonb),
+  public._t_lidas(uuid), public._t_pt(uuid, uuid, uuid), public._t_sqld(uuid, uuid, jsonb) to public;
 
 do $teste$
 declare
@@ -66,6 +83,7 @@ declare
   v_et uuid := gen_random_uuid();   -- TRD sem divisão
   v_ed uuid := gen_random_uuid();   -- TRD dividida em 2 documentos
   v_er uuid := gen_random_uuid();   -- REV (revisor finaliza)
+  v_ep uuid := gen_random_uuid();   -- TRD do fornecedor externo
   v_ef uuid := gen_random_uuid();   -- FIN
   v_p_livre uuid := gen_random_uuid();      -- ninguém começou
   v_p_ini uuid := gen_random_uuid();        -- iniciada
@@ -78,7 +96,11 @@ declare
   v_d2 uuid := gen_random_uuid();           -- documento 2 da etapa dividida: parada
   v_r uuid := gen_random_uuid();            -- REV
   v_f uuid := gen_random_uuid();            -- FIN sem executor
+  v_ext uuid := gen_random_uuid();   -- externo, para a parte paga
+  v_pago uuid := gen_random_uuid();  -- parte iniciada de externo, com custo pago
+  v_pag uuid;
   v_msg_c text := 'Este serviço já foi começado: o tradutor não pode ser trocado.';
+  v_msg_p text := 'Esta parte já foi paga ao fornecedor.';
   v_msg_x text := 'Este serviço já foi concluído: o tradutor não pode ser trocado.';
 begin
   select id into v_coord from public.pessoas where id_legado = 'rls:coordenacao';
@@ -93,6 +115,8 @@ begin
   -- 1. Dados (dono do banco) ---------------------------------------------------------------------------------------------
   insert into public.pessoas (id, nome, tipo, funcao) values
     (v_a, 'T176 Interno A', 'INT', 'Tradutor/Revisor'), (v_b, 'T176 Interno B', 'INT', 'Tradutor/Revisor');
+  insert into public.pessoas (id, nome, tipo) values (v_ext, 'T176 Externo', 'EXT');
+  insert into public.externos (pessoa_id, categorias) values (v_ext, '{simples}');
   insert into public.pessoa_capacidades (pessoa_id, etapa_cod) values
     (v_a, 'TRD'), (v_a, 'REV'), (v_b, 'TRD'), (v_b, 'REV');
   insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values (v_orc, 'T176-' || v_orc, v_cli, 'BRL');
@@ -101,7 +125,8 @@ begin
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario) values (v_d, v_i, 'BRL', 0, 0.1);
   insert into public.orcamento_item_arquivos (id, item_id, ordem, nome, paginas) values
     (v_ar1, v_i, 0, 'A1', 10), (v_ar2, v_i, 1, 'A2', 20);
-  insert into public.jobs (id, orcamento_id, opcao_id, numero) values (v_job, v_orc, v_op, 999796);
+  insert into public.jobs (id, orcamento_id, opcao_id, numero, orcamento_aprovado) values
+    (v_job, v_orc, v_op, 999796, jsonb_build_object('moeda', 'BRL', 'valor', '250.00'));
   insert into public.job_etapas (id, job_id, item_id, destino_id, cadeia, ordem, etapa_cod, revisor_finaliza) values
     (v_et, v_job, v_i, v_d, 1, 1, 'TRD', false),
     (v_ed, v_job, v_i, v_d, 1, 2, 'TRD', false),
@@ -121,8 +146,18 @@ begin
   insert into public.job_etapa_partes (id, etapa_id, numero, executor_id) values
     (v_d2, v_ed, 2, v_a),
     (v_f, v_ef, 1, null);
+  insert into public.parte_arquivos (parte_id, arquivo_id) values (v_d1, v_ar1), (v_d2, v_ar2);
   insert into public.job_etapa_partes (id, etapa_id, numero, executor_id, iniciada_em) values
     (v_r, v_er, 1, v_a, now());
+  -- Parte iniciada de fornecedor externo, com custo já pago (etapa própria, sem divisão).
+  insert into public.job_etapas (id, job_id, item_id, destino_id, cadeia, ordem, etapa_cod) values
+    (v_ep, v_job, v_i, v_d, 1, 5, 'TRD');
+  insert into public.job_etapa_partes (id, etapa_id, numero, executor_id, iniciada_em) values (v_pago, v_ep, 1, v_ext, now());
+  insert into public.custos (job_id, parte_id, fornecedor_id, valor_manual, valor_final, moeda)
+    values (v_job, v_pago, v_ext, 90, 90, 'BRL');
+  insert into public.pagamentos_fornecedores (fornecedor_id, valor, moeda, data) values (v_ext, 90, 'BRL', current_date)
+    returning id into v_pag;
+  update public.custos set pagamento_id = v_pag where parte_id = v_pago;
   set constraints all immediate;
   set constraints all deferred;
 
@@ -178,6 +213,30 @@ begin
   reset role;
   perform public._t_igual('documento parado troca', public._t_exec(v_d2), v_b::text);
   perform public._t_igual('documento iniciado fica', public._t_exec(v_d1), v_a::text);
+
+  -- 5b. Divisão (p_divisoes): a parte iniciada não troca de executor nem some do executor; a parada troca
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_sqld(v_job, v_ed, jsonb_build_array(
+    public._t_pt(v_d1, v_b, v_ar1), public._t_pt(v_d2, v_b, v_ar2))), v_msg_c);
+  perform public._t_erra(public._t_sqld(v_job, v_ed, jsonb_build_array(
+    public._t_pt(v_d1, null, v_ar1), public._t_pt(v_d2, v_a, v_ar2))), v_msg_c);
+  reset role;
+  perform public._t_igual('divisão recusada não gravou nada', public._t_exec(v_d2), v_b::text);
+  perform public._t_igual('divisão recusada: o iniciado fica', public._t_exec(v_d1), v_a::text);
+  perform public._t_como('coordenacao');
+  perform public.salvar_alocacao(v_job, '[]', '[]', jsonb_build_object('parciais', '[]'::jsonb, 'etapas', jsonb_build_array(
+    jsonb_build_object('etapa_id', v_ed, 'lidas', public._t_lidas(v_ed), 'partes', jsonb_build_array(
+      public._t_pt(v_d1, v_a, v_ar1), public._t_pt(v_d2, v_a, v_ar2))))));
+  reset role;
+  perform public._t_igual('divisão que só muda o documento parado grava', public._t_exec(v_d2), v_a::text);
+
+  -- 5c. Parte iniciada e paga ao fornecedor: vale a frase do custo (o gatilho do custo dispara antes)
+  perform public._t_erra(format('update public.job_etapa_partes set executor_id = %L where id = %L', v_a, v_pago), v_msg_p);
+  perform public._t_erra(format('update public.job_etapa_partes set executor_id = null where id = %L', v_pago), v_msg_p);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_sql(v_job, jsonb_build_array(public._t_p(v_pago, v_a))), v_msg_p);
+  reset role;
+  perform public._t_igual('parte paga intacta', public._t_exec(v_pago), v_ext::text);
 
   -- 6. A conclusão pela coordenação em parte sem executor (coalesce) continua funcionando --------------------------------
   -- A TRD v_et já tem partes; para a FIN seguir a REV, a REV (iniciada, v_a) precisa ser a última aberta da etapa.
