@@ -24,6 +24,7 @@ export type TipoAviso =
   | 'servico_retirado'
   | 'job_valor_mudou'
   | 'conclusao_desfeita'
+  | 'senha_redefinida'
 
 export interface AvisoLista {
   id: string
@@ -128,6 +129,16 @@ export function haQuantoTempo(iso: string, agora: Date): string {
   return `${data} ${hora}`
 }
 
+/** "16/12/2026 às 14:30", no fuso de São Paulo; vazio se a data não abrir. */
+function dataEHora(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const fuso = { timeZone: 'America/Sao_Paulo' } as const
+  const data = new Intl.DateTimeFormat('pt-BR', fuso).format(d)
+  const hora = new Intl.DateTimeFormat('pt-BR', { ...fuso, hour: '2-digit', minute: '2-digit' }).format(d)
+  return `${data} às ${hora}`
+}
+
 function texto(v: unknown): string {
   return typeof v === 'string' ? v.trim() : ''
 }
@@ -226,6 +237,18 @@ export function frasePorAviso(
         titulo: `${por || 'Alguém'} desfez a conclusão${cod ? ` de ${cod}` : ''}`,
         corpo: titulo ? `· ${titulo}` : '',
         apoio: dados.jobPronto === true ? 'O job deixou de estar disponível para liberar.' : '',
+        tom: 'atencao',
+      }
+    }
+    case 'senha_redefinida': {
+      // T-152 C1: a coordenação trocou a senha da pessoa. `dados` = `autor_nome` e `em` (nunca a senha).
+      const autor = texto(dados.autor_nome) || por
+      const quando = dataEHora(texto(dados.em) || a.criadoEm)
+      return {
+        ...base,
+        titulo: '',
+        corpo: `Sua senha foi trocada pela coordenação${autor ? ` (${autor})` : ''}${quando ? ` em ${quando}` : ''}.`,
+        apoio: 'Se não foi combinado, fale com a coordenação.',
         tom: 'atencao',
       }
     }

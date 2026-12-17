@@ -113,6 +113,16 @@ export function IconeAcessos() {
   )
 }
 
+/** Chave: "Trocar minha senha" (T-152 C4). */
+export function IconeSenha() {
+  return (
+    <Svg>
+      <circle cx="8" cy="15" r="4" />
+      <path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2" />
+    </Svg>
+  )
+}
+
 export function IconeSair() {
   return (
     <Svg>

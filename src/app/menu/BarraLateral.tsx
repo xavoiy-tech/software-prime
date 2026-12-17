@@ -1,12 +1,22 @@
 import { type ReactNode, type RefObject, useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
+import { TrocarMinhaSenha } from '@/app/acessos/TrocarMinhaSenha'
 import { Sino } from '@/app/avisos/Sino'
 import { SeletorTema } from '@/app/ui'
 import { SeletorVerComo } from '@/app/VerComo'
 import { type GrupoDeMenu, type ItemDeMenu, iniciaisDoNome, temFilhos, titulosDosGrupos } from '@/domain/menuLateral'
 import { podeUsarVerComo } from '@/domain/verComo'
 import { useAuth } from '@/lib/auth'
-import { IconeAcessos, IconeDoMenu, IconeFechar, IconeMenu, IconeRecolher, IconeSair, IconeSeta } from './IconesDoMenu'
+import {
+  IconeAcessos,
+  IconeDoMenu,
+  IconeFechar,
+  IconeMenu,
+  IconeRecolher,
+  IconeSair,
+  IconeSenha,
+  IconeSeta,
+} from './IconesDoMenu'
 import './menu.css'
 
 /** Sino da pessoa vista. Monta em um único lugar: na barra (computador) ou na faixa de cima (celular). */
@@ -117,9 +127,10 @@ export function BarraLateral({
   numeroDoItem,
   botaoFecharRef,
 }: BarraProps) {
-  const { pessoa, eu, sair } = useAuth()
+  const { pessoa, eu, verComo, sair } = useAuth()
   const soIcones = recolhida && !gaveta
   const rotulo = soIcones ? 'so-leitor' : 'barra-rotulo'
+  const [trocandoSenha, setTrocandoSenha] = useState(false)
 
   // No celular, ao abrir a barra o foco vai para dentro dela.
   useEffect(() => {
@@ -214,12 +225,26 @@ export function BarraLateral({
               <span className={rotulo}>Acessos</span>
             </NavLink>
           )}
+          {/* Só a própria senha, e nunca no "Ver como" (T-152 C4) */}
+          {eu && !verComo && (
+            <button
+              type="button"
+              className="barra-item"
+              // No celular a janela abre por cima da gaveta: fechar a gaveta desmontaria a janela junto.
+              onClick={() => setTrocandoSenha(true)}
+              title={soIcones ? 'Trocar minha senha' : undefined}
+            >
+              <IconeSenha />
+              <span className={rotulo}>Trocar minha senha</span>
+            </button>
+          )}
           <button type="button" className="barra-item" onClick={sair} title={soIcones ? 'Sair' : undefined}>
             <IconeSair />
             <span className={rotulo}>Sair</span>
           </button>
         </div>
       </aside>
+      {trocandoSenha && !verComo && <TrocarMinhaSenha aoFechar={() => setTrocandoSenha(false)} />}
     </>
   )
 }

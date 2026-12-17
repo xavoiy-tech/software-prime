@@ -72,6 +72,35 @@ export function validarSenha(senha: string): string | null {
   return null
 }
 
+export const MSG_SENHA_ATUAL_VAZIA = 'Informe a senha atual.'
+export const MSG_SENHA_IGUAL = 'A nova senha precisa ser diferente da atual.'
+
+/**
+ * "Trocar minha senha" (T-152 C4): null = pode enviar. Senão, a mensagem de cada campo (null no campo sem erro).
+ * A nova segue a mesma regra de qualquer senha (`validarSenha`) e não pode repetir a atual.
+ */
+export function validarTrocaDaPropriaSenha(
+  atual: string,
+  nova: string,
+): { atual: string | null; nova: string | null } | null {
+  const erroAtual = atual === '' ? MSG_SENHA_ATUAL_VAZIA : null
+  const erroNova = validarSenha(nova) ?? (atual !== '' && nova === atual ? MSG_SENHA_IGUAL : null)
+  return erroAtual || erroNova ? { atual: erroAtual, nova: erroNova } : null
+}
+
+/**
+ * Linha da tela Acessos com a última troca de senha (T-152 C2): "Senha trocada em 16/12/2026 por Fernanda".
+ * Data no fuso de São Paulo. Sem data (nunca trocada pelo sistema), vazio; sem nome, só a data.
+ */
+export function textoSenhaTrocada(em: string | null | undefined, porNome: string | null | undefined): string {
+  if (!em) return ''
+  const d = new Date(em)
+  if (Number.isNaN(d.getTime())) return ''
+  const data = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(d)
+  const nome = (porNome ?? '').trim()
+  return nome ? `Senha trocada em ${data} por ${nome}` : `Senha trocada em ${data}`
+}
+
 export function ehPerfilLogin(valor: unknown): valor is PerfilLogin {
   return typeof valor === 'string' && (PERFIS_LOGIN as readonly string[]).includes(valor)
 }

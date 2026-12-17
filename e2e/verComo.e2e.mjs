@@ -63,12 +63,16 @@ test('coordenação vê como o executor e o comercial, nada é gravado, e volta 
   await expect(seletor(page).locator('option', { hasText: NOME('Coordenação') })).toHaveCount(0)
   await expect(seletor(page).locator('option', { hasText: NOME('Coordenação desativada') })).toHaveCount(0)
 
+  await expect(page.getByRole('button', { name: 'Trocar minha senha' })).toBeVisible()
+
   // Executor: faixa, menu só "Meus serviços", abre nos serviços dele.
   await seletor(page).selectOption({ label: EXECUTOR })
   await expect(faixa(page)).toContainText(`Você está vendo o sistema como ${EXECUTOR}. Nada é salvo neste modo.`)
   await expect(page.locator('nav.abas a')).toHaveText(['Meus serviços'])
   await expect(page.getByRole('heading', { name: 'Meus serviços', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Acessos' })).toHaveCount(0)
+  // Trocar a senha é só da própria pessoa: no "Ver como" o item some (T-152 C4).
+  await expect(page.getByRole('button', { name: 'Trocar minha senha' })).toHaveCount(0)
 
   // Sino da pessoa vista: sem marcar como lido.
   await page.getByRole('button', { name: /^Avisos/ }).click()

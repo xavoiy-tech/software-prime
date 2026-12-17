@@ -3419,6 +3419,7 @@ export type Database = {
           pendente: boolean
           perfil: Database["public"]["Enums"]["perfil"] | null
           senha_redefinida_em: string | null
+          senha_redefinida_por: string | null
           telefone: string | null
           tipo: Database["public"]["Enums"]["tipo_pessoa"]
           user_id: string | null
@@ -3446,6 +3447,7 @@ export type Database = {
           pendente?: boolean
           perfil?: Database["public"]["Enums"]["perfil"] | null
           senha_redefinida_em?: string | null
+          senha_redefinida_por?: string | null
           telefone?: string | null
           tipo?: Database["public"]["Enums"]["tipo_pessoa"]
           user_id?: string | null
@@ -3472,6 +3474,7 @@ export type Database = {
           pendente?: boolean
           perfil?: Database["public"]["Enums"]["perfil"] | null
           senha_redefinida_em?: string | null
+          senha_redefinida_por?: string | null
           telefone?: string | null
           tipo?: Database["public"]["Enums"]["tipo_pessoa"]
           user_id?: string | null
@@ -3481,6 +3484,13 @@ export type Database = {
           {
             foreignKeyName: "pessoas_criado_por_fkey"
             columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pessoas_senha_redefinida_por_fkey"
+            columns: ["senha_redefinida_por"]
             isOneToOne: false
             referencedRelation: "pessoas"
             referencedColumns: ["id"]
@@ -4946,8 +4956,16 @@ export type Database = {
         }
       }
       login_autor_valido: { Args: { p_autor: string }; Returns: boolean }
+      login_avisar_senha_redefinida: {
+        Args: { p_autor: string; p_pessoa: string }
+        Returns: number
+      }
       login_definir_desativado: {
         Args: { p_autor: string; p_desativado: boolean; p_pessoa: string }
+        Returns: undefined
+      }
+      login_registrar_propria_senha: {
+        Args: { p_pessoa: string }
         Returns: undefined
       }
       login_registrar_senha: {
@@ -5823,6 +5841,7 @@ export type Database = {
         | "job_valor_mudou"
         | "servico_retirado"
         | "conclusao_desfeita"
+        | "senha_redefinida"
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_contador: "orcamento" | "job"
       tipo_documento_gerado: "docx" | "pdf"
@@ -6048,6 +6067,7 @@ export const Constants = {
         "job_valor_mudou",
         "servico_retirado",
         "conclusao_desfeita",
+        "senha_redefinida",
       ],
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
       tipo_contador: ["orcamento", "job"],
