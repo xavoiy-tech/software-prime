@@ -12,6 +12,8 @@
 
 begin;
 
+-- T-176: onde este teste simula a troca de executor de parte já começada ou feita, o gatilho que a recusa
+-- (executor-travado.sql) fica desligado só em volta do comando; as recusas esperadas continuam com ele ligado.
 create function public._t_uid(p text) returns uuid language sql security definer set search_path = public as $$
   select user_id from public.pessoas where id_legado = 'rls:' || p
 $$;
@@ -294,8 +296,12 @@ begin
   reset role;
 
   -- 6. Parte trocada de executor: vale o executor de agora ----------------------------------------------------------------
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_exec where id = v_p3;     -- p3 passa ao interno
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_b where id = v_p6;        -- p6 passa ao fornecedor B
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   perform public._t_como('coordenacao');
   perform public._t_igual('p3 saiu da lista (agora é interno)',
     (select count(*)::text from public.partes_externas_dos_jobs(array[v_job]) x where x.parte_id = v_p3), '0');
@@ -330,8 +336,10 @@ begin
   v_j5 := public._t_job(v_n + 5, v_cli, v_a, v_b, v_exec);
   v_job5 := (v_j5 ->> 'job')::uuid;
   -- Todas as partes passam a ser do executor interno: nada de externo, mas o destino continua com etapa viva.
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_exec
     where etapa_id in (select id from public.job_etapas where job_id = v_job5);
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   foreach v_txt in array array['coordenacao', 'financeiro'] loop
     perform public._t_como(v_txt);
     perform public._t_igual(v_txt || ': job só de interno: nenhuma parte externa',
@@ -371,7 +379,9 @@ begin
   perform public._t_erra(format('update public.job_etapa_partes set executor_id = %L where id = %L', v_exec, v_j3 ->> 'p1'),
     'já foi paga');
   alter table public.job_etapa_partes disable trigger job_etapa_partes_custo_executor;
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_exec where id = (v_j3 ->> 'p1')::uuid;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   alter table public.job_etapa_partes enable trigger job_etapa_partes_custo_executor;
   foreach v_txt in array array['coordenacao', 'financeiro'] loop
     perform public._t_como(v_txt);

@@ -13,6 +13,8 @@
 
 begin;
 
+-- T-176: onde este teste simula a troca de executor de parte já começada ou feita, o gatilho que a recusa
+-- (executor-travado.sql) fica desligado só em volta do comando; as recusas esperadas continuam com ele ligado.
 create function public._t_uid(p text) returns uuid language sql security definer set search_path = public as $$
   select user_id from public.pessoas where id_legado = 'rls:' || p
 $$;
@@ -386,12 +388,16 @@ begin
   perform public._t_como('coordenacao');
   perform public.estornar_pagamento_fornecedor(v_pag2, 'outro erro');
   reset role;
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_b where id = v_p2;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   perform public._t_igual('troca de executor tira a linha do pagamento estornado', public._t_custo('parte_id', v_p2), 'sem custo');
   perform public._t_igual('o vínculo ficou na auditoria',
     (select count(*)::text from public.auditoria where tabela = 'custos' and acao = 'delete'
        and antes ->> 'parte_id' = v_p2::text and antes ->> 'pagamento_id' = v_pag2::text), '1');
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_a where id = v_p2;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
 
   -- 8. Valor informado à mão (apostilamento): vale o informado, e só ele ----------------------------------------------------------
   perform public._t_como('coordenacao');

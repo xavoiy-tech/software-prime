@@ -439,11 +439,14 @@ begin
   perform public._t_erra(format('select public.devolver_para_edt(%L)', v_pconf), '[42501]');
   reset role;
   -- Outro executor: a mesma conferência passada para outra pessoa, já iniciada.
+  -- T-176: o gatilho não deixa trocar o executor de parte iniciada; aqui o caso é forçado (defesa de devolver_para_edt).
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_coord, iniciada_em = now() where id = v_pconf;
   perform public._t_como('executor');
   perform public._t_erra(format('select public.devolver_para_edt(%L)', v_pconf), 'Esta parte é de outra pessoa. [42501]');
   reset role;
   update public.job_etapa_partes set executor_id = v_exec, iniciada_em = null where id = v_pconf;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
 
   -- Recusas do executor dono
   perform public._t_como('executor');

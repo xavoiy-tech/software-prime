@@ -13,6 +13,8 @@
 
 begin;
 
+-- T-176: onde este teste simula a troca de executor de parte já começada ou feita, o gatilho que a recusa
+-- (executor-travado.sql) fica desligado só em volta do comando; as recusas esperadas continuam com ele ligado.
 create function public._t_uid(p text) returns uuid language sql security definer set search_path = public as $$
   select user_id from public.pessoas where id_legado = 'rls:' || p
 $$;
@@ -185,17 +187,23 @@ begin
   perform public._t_igual('recusas não gravam', public._t_custo('parte_id', v_parte), 'sem custo');
 
   -- Parte sem executor e parte de executor interno.
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = null where id = v_parte;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   perform public._t_como('coordenacao');
   perform public._t_erra(format('select public.informar_custo(p_parte_id => %L, p_valor => 1, p_moeda => ''BRL'')', v_parte),
     'Esta parte não tem executor.');
   reset role;
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_int where id = v_parte;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   perform public._t_como('coordenacao');
   perform public._t_erra(format('select public.informar_custo(p_parte_id => %L, p_valor => 1, p_moeda => ''BRL'')', v_parte),
     'O custo é só de fornecedor externo.');
   reset role;
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_ext where id = v_parte;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
 
   -- 3. Informar: coordenação e financeiro; zero vale; moeda e valor mudam ---------------------------------------------------
   perform public._t_como('coordenacao');
@@ -264,11 +272,13 @@ begin
   perform public.informar_custo(p_parte_id => v_parte, p_valor => 300, p_moeda => 'BRL');
   reset role;
   select p.atualizado_em into v_lida from public.job_etapa_partes p where p.id = v_parte;
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   perform public._t_como('coordenacao');
   perform public.salvar_alocacao(v_job, '[]'::jsonb,
     jsonb_build_array(jsonb_build_object('id', v_parte, 'atualizado_em', v_lida, 'executor_id', v_ext2, 'prazo', null,
                                           'prazo_hora', null)));
   reset role;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   perform public._t_igual('executor trocado', (select (executor_id = v_ext2)::text from public.job_etapa_partes where id = v_parte), 'true');
   perform public._t_igual('o custo do fornecedor anterior saiu', public._t_custo('parte_id', v_parte), 'sem custo');
   perform public._t_igual('a saída ficou na auditoria (linha inteira)',
@@ -280,7 +290,9 @@ begin
   perform public._t_igual('novo custo no nome do novo fornecedor', public._t_custo('parte_id', v_parte),
     '280.00 - 280.00 BRL T85 Fornecedor B - false');
   -- Troca por qualquer caminho (aqui, direto): o custo informado sai; voltar ao mesmo executor não ressuscita.
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_ext where id = v_parte;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   perform public._t_igual('troca direta também tira o custo', public._t_custo('parte_id', v_parte), 'sem custo');
 
   -- Troca de executor com a linha só calculada (voltou ao calculado) e com pagamento já estornado: as duas saem.
@@ -290,9 +302,13 @@ begin
   reset role;
   perform public._t_igual('linha só calculada', public._t_custo('parte_id', v_parte),
     '- 300.00 300.00 BRL T85 Fornecedor A 30.0000 false');
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_ext2 where id = v_parte;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   perform public._t_igual('troca tira a linha só calculada', public._t_custo('parte_id', v_parte), 'sem custo');
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_ext where id = v_parte;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   perform public._t_como('coordenacao');
   perform public.informar_custo(p_parte_id => v_parte, p_valor => 60, p_moeda => 'BRL');
   reset role;
@@ -303,11 +319,15 @@ begin
   where id = v_pag;
   perform public._t_igual('linha com pagamento estornado', public._t_custo('parte_id', v_parte),
     '60.00 - 60.00 BRL T85 Fornecedor A - true');
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_ext2 where id = v_parte;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
   perform public._t_igual('troca tira a linha de pagamento estornado', public._t_custo('parte_id', v_parte), 'sem custo');
   perform public._t_igual('o pagamento estornado continua registrado',
     (select (estornado_em is not null)::text from public.pagamentos_fornecedores where id = v_pag), 'true');
+  alter table public.job_etapa_partes disable trigger job_etapa_partes_executor_travado;
   update public.job_etapa_partes set executor_id = v_ext where id = v_parte;
+  alter table public.job_etapa_partes enable trigger job_etapa_partes_executor_travado;
 
   -- 6. Fornecedor da origem (custos_valida) -------------------------------------------------------------------------------------
   perform public._t_erra(format('insert into public.custos (job_id, parte_id, fornecedor_id, valor_manual, valor_final, '

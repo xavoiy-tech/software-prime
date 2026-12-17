@@ -187,6 +187,15 @@ export function LinhaDaEtapa({
     />
   )
 
+  // T-176 R3: uma nota só por etapa; o motivo de cada parte fica no title do campo "Executor".
+  const partesTravadas = linha.partes.filter((p) => p.tituloDoExecutorTravado)
+  const notaDoExecutorTravado =
+    editavel && partesTravadas.length > 0
+      ? linha.dividida
+        ? 'Os documentos já começados não trocam de tradutor.'
+        : partesTravadas[0].tituloDoExecutorTravado
+      : null
+
   const custoDe = (p: LinhaDaParte) => {
     const custo = custos?.daParte.get(p.id)
     if (!custos || !custo) return null
@@ -258,6 +267,12 @@ export function LinhaDaEtapa({
             {custoDe(p)}
           </Fragment>
         ))
+      )}
+
+      {notaDoExecutorTravado && (
+        <div className="aloc-extra">
+          <span className="nota-celula">{notaDoExecutorTravado}</span>
+        </div>
       )}
 
       {linha.avisos.length > 0 && (
@@ -555,7 +570,8 @@ function CamposDaParte({
         className="aloc-campo"
         aria-label={`Executor de ${nome}`}
         value={parte.executorId ?? ''}
-        disabled={!editavel || travado}
+        disabled={!editavel || travado || parte.executorTravado}
+        title={parte.tituloDoExecutorTravado ?? undefined}
         onChange={(e) => acoes.aoExecutor(parte.id, e.target.value || null)}
       >
         <option value="">— sem executor —</option>
