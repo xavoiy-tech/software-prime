@@ -18,6 +18,7 @@ const MENU_COORDENACAO = [
   'Financeiro',
   'Arquivo',
   CLIENTES,
+  'Exportar dados',
   'Configurações',
 ]
 const MENU_COMERCIAL = ['Visão Geral', 'Orçamentos', 'Jobs', 'Calendário', 'Arquivo', CLIENTES]
