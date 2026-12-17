@@ -216,11 +216,7 @@ function Formulario({
       .filter((f) => f.ativo || f.codigo === externo?.formaPagamento)
       .map((f) => ({ valor: f.codigo, rotulo: f.nome })),
   ]
-  const opcoesPagar = opcoesQuandoPagar(
-    externo && (externo.pagamento.modo === 'antecipado' || externo.pagamento.modo === 'combinado')
-      ? externo.pagamento.modo
-      : null,
-  )
+  const opcoesPagar = opcoesQuandoPagar()
 
   function alternarCategoria(c: CategoriaExterno, marcada: boolean) {
     setCategorias((atual) => (marcada ? [...atual, c] : atual.filter((x) => x !== c)))

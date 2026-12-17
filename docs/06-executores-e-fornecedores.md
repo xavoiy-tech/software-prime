@@ -35,7 +35,7 @@ Cada regra tem: `cod` (etapa, ou `*` para qualquer), `dir` (`trad` = estrangeiro
 
 ## Quando o fornecedor recebe (`pag.modo`)
 - **Depende do tradutor: cada um tem a sua regra no cadastro dele**, no campo "Quando pagar" (4ª rodada, esclarecimento 5, 11/12/2026; T-169).
-- `aprov`: mediante aprovação. `mes20`: dia 20 do mês seguinte (Vivian, Jeferson). `dias`: X dias após a entrega (ex.: 30). `antecipado`. `combinado`: caso a caso.
+- `aprov`: mediante aprovação. `mes20`: dia 20 do mês seguinte (Vivian, Jeferson). `dias`: X dias após a entrega (ex.: 30). `antecipado`: adiantado, antes do trabalho. `combinado`: caso a caso. O cadastro oferece sempre as seis formas que a Fernanda marcou (aprovação, 30 dias, N dias, dia 20, adiantado e caso a caso) mais "Outro (descrever)" (T-169 B).
 - O vencimento é calculado a partir de `feitoEm` da etapa; caindo em dia que não é útil, passa ao próximo dia útil.
 - Para registrar o pagamento ao tradutor basta a data, sem comprovante (4ª rodada, pergunta 9).
 - **Provisório** (rodada 5): se a lista de regras está completa; o que é "mediante aprovação" (hoje conta do dia em que ele concluiu); "X dias" são dias corridos; mudar a regra no cadastro muda o que ainda não foi pago.

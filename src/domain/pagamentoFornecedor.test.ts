@@ -108,7 +108,7 @@ describe('textoPagamento', () => {
     expect(textoPagamento('aprovacao', null, null)).toBe('Mediante aprovação')
     expect(textoPagamento('outro', null, 'Metade na entrega')).toBe('Metade na entrega')
     expect(textoPagamento('outro', null, ' ')).toBe('Outro')
-    expect(textoPagamento('antecipado', null, null)).toBe('Antecipado')
+    expect(textoPagamento('antecipado', null, null)).toBe('Adiantado, antes do trabalho')
     expect(textoPagamento('combinado', null, null)).toBe('Combinado caso a caso')
   })
 })
@@ -137,10 +137,33 @@ describe('opções do formulário', () => {
     expect(opcaoQuandoPagar('mes20', null)).toBe('mes20')
   })
 
-  it('modo legado só aparece se já estiver gravado', () => {
-    expect(opcoesQuandoPagar(null).map((o) => o.valor)).toEqual(['aprovacao', 'd30', 'dias', 'mes20', 'outro'])
-    expect(opcoesQuandoPagar('antecipado').map((o) => o.valor)).toContain('antecipado')
-    expect(opcoesQuandoPagar('mes20')).toHaveLength(5)
+  it('as seis formas da Fernanda e "Outro" aparecem sempre, na ordem dela', () => {
+    expect(opcoesQuandoPagar().map((o) => o.valor)).toEqual([
+      'aprovacao',
+      'd30',
+      'dias',
+      'mes20',
+      'antecipado',
+      'combinado',
+      'outro',
+    ])
+    expect(opcoesQuandoPagar().map((o) => o.rotulo)).toContain('Adiantado, antes do trabalho')
+    expect(opcoesQuandoPagar().map((o) => o.rotulo)).toContain('Combinado caso a caso')
+  })
+
+  it('adiantado e caso a caso são opções próprias, gravadas sem dias nem texto e aceitas pela validação', () => {
+    expect(opcaoQuandoPagar('antecipado', null)).toBe('antecipado')
+    expect(opcaoQuandoPagar('combinado', null)).toBe('combinado')
+    expect(pagamentoDaOpcao('antecipado', 45, 'x')).toEqual({ modo: 'antecipado', dias: null, texto: null })
+    expect(validarPagamento({ modo: 'antecipado', dias: null, texto: null })).toEqual([])
+    expect(validarPagamento({ modo: 'combinado', dias: null, texto: null })).toEqual([])
+  })
+
+  it('adiantado e caso a caso vencem no dia da conclusão (próximo dia útil se for folga)', () => {
+    expect(vencimentoFornecedor('2027-03-17', 'antecipado', null, cal)).toBe('2027-03-17')
+    expect(vencimentoFornecedor('2027-03-17', 'combinado', null, cal)).toBe('2027-03-17')
+    expect(vencimentoFornecedor('2027-03-20', 'antecipado', null, cal)).toBe('2027-03-22')
+    expect(vencimentoFornecedor('2027-03-20', 'combinado', null, cal)).toBe('2027-03-22')
   })
 
   it('a opção vira o que se grava, sem dias nem texto de outro modo', () => {
