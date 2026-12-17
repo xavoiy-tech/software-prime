@@ -216,6 +216,7 @@ describe('valor mantido (revisão B5 (2), detalhe 2)', () => {
       pedido: depois,
       alvos: [{ alvo: 'arquivo', id: 'a2' }],
       itensDoJob: ['s1', 's2'],
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro: {
         valorDoJob: 50_000,
@@ -243,6 +244,7 @@ describe('valor mantido (revisão B5 (2), detalhe 2)', () => {
       pedido: orc,
       alvos: [{ alvo: 'item', id: 's2' }],
       itensDoJob: ['s1', 's2'],
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro,
     })
@@ -252,6 +254,7 @@ describe('valor mantido (revisão B5 (2), detalhe 2)', () => {
       pedido: orc,
       alvos: [{ alvo: 'item', id: 's2' }],
       itensDoJob: ['s1', 's2'],
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro: { ...dinheiro, valorDoJob: 0, semCobranca: true, recebidoEmVigor: false },
     })

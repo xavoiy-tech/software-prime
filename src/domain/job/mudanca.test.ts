@@ -18,6 +18,7 @@ import {
   type OrcamentoGravavel,
 } from '../orcamento/gravacao'
 import { type ParametrosDoTotal, totalDoOrcamento } from '../orcamento/opcoes'
+import { centesimosDeLaudas, multiplicarQuantidade } from '../orcamento/quantidade'
 import { MSG_JOB_DESFEITO_NO_CANCELAMENTO, MSG_JOB_JA_CANCELADO, MSG_JOB_JA_LIBERADO } from './cancelamento'
 import {
   type Alvo,
@@ -25,6 +26,7 @@ import {
   cabecalhoForaDoPreco,
   classificarRetirada,
   conferirMudanca,
+  type DinheiroDoJobNaRetirada,
   diferencaDoPedido,
   type EntradaDaEstrutura,
   type EntradaDasEtapasDaMudanca,
@@ -35,7 +37,9 @@ import {
   estruturaDoJob,
   etapasDaMudanca,
   fatosFinanceirosDoJob,
+  itensQuePedemPalavras,
   itensQueUsamOsArquivos,
+  lerPalavrasQueFicam,
   MSG_ESTRUTURA_INVALIDA,
   MSG_FALTA_COTACAO,
   MSG_LIBERAR_COM_MUDANCA,
@@ -45,6 +49,10 @@ import {
   MSG_MANTER_SEM_MOTIVO,
   MSG_OPCOES_ARQUIVO_EM_SERVICO_NOVO,
   MSG_OPCOES_SERVICO_A_MAIS,
+  MSG_PALAVRAS_QUE_FICAM_INTEIRAS,
+  MSG_PALAVRAS_QUE_FICAM_PASSAM,
+  MSG_PALAVRAS_QUE_FICAM_SEM_MINIMO,
+  MSG_PALAVRAS_QUE_FICAM_VAZIAS,
   MSG_PARCELAS_PASSAM,
   MSG_PERFIL_DA_MUDANCA,
   MSG_PERFIL_MANTER_VALOR,
@@ -57,11 +65,13 @@ import {
   type MudancaParaSituacao,
   manterValorPermitido,
   mudancaDeValorPermitida,
+  type OQueSai,
   ondeEntraOArquivoNovo,
   type ParteParaMudanca,
   PERFIS_DA_MUDANCA,
   PERFIS_DA_RETIRADA_COMECADA,
   PERFIS_QUE_MANTEM_O_VALOR,
+  palavrasIguaisAsDeHoje,
   parcelasDepoisDaMudanca,
   podeMudarOPedido,
   podeRetirar,
@@ -987,6 +997,7 @@ describe('retiradaDoPedido', () => {
       pedido: orc,
       alvos: [{ alvo: 'arquivo', id: 's1-a2' }],
       itensDoJob: ids(orc),
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro: semNotaNemRecebimento,
     })
@@ -1004,7 +1015,14 @@ describe('retiradaDoPedido', () => {
       SEM_NADA,
     )
   const tirarDe = (orc: OrcamentoGravavel, alvos: Alvo[], calcularTotal = porQuantidade) =>
-    retiradaDoPedido({ pedido: orc, alvos, itensDoJob: ids(orc), calcularTotal, dinheiro: semNotaNemRecebimento })
+    retiradaDoPedido({
+      pedido: orc,
+      alvos,
+      itensDoJob: ids(orc),
+      catalogo,
+      calcularTotal,
+      dinheiro: semNotaNemRecebimento,
+    })
 
   it('a quantidade de arquivos passa a ser a dos que ficam, e o valor novo deixa de cobrar o que saiu', () => {
     const jur = bloco('j', 'juramentada', {
@@ -1078,6 +1096,7 @@ describe('retiradaDoPedido', () => {
         { alvo: 'arquivo', id: 'v1' },
       ],
       itensDoJob: ids(orc),
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro: semNotaNemRecebimento,
     })
@@ -1095,6 +1114,7 @@ describe('retiradaDoPedido', () => {
       pedido: orc,
       alvos: [{ alvo: 'item', id: 'd1' }],
       itensDoJob: ids(orc),
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro: semNotaNemRecebimento,
     })
@@ -1109,6 +1129,7 @@ describe('retiradaDoPedido', () => {
       pedido: orc,
       alvos: [{ alvo: 'destino', id: 'p-de' }],
       itensDoJob: ids(orc),
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro: semNotaNemRecebimento,
     })
@@ -1122,6 +1143,7 @@ describe('retiradaDoPedido', () => {
         pedido: orc,
         alvos: [alvo],
         itensDoJob: ids(orc),
+        catalogo,
         calcularTotal: cemReaisPorArquivo,
         dinheiro: semNotaNemRecebimento,
       })
@@ -1137,6 +1159,7 @@ describe('retiradaDoPedido', () => {
       pedido: comOutro,
       alvos: todos,
       itensDoJob: ids(comOutro),
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro: semNotaNemRecebimento,
     })
@@ -1147,6 +1170,7 @@ describe('retiradaDoPedido', () => {
       pedido: so,
       alvos: todos,
       itensDoJob: ids(so),
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro: semNotaNemRecebimento,
     })
@@ -1170,6 +1194,7 @@ describe('retiradaDoPedido', () => {
       pedido: so,
       alvos: todos,
       itensDoJob: ids(so),
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro: semNotaNemRecebimento,
     })
@@ -1183,6 +1208,7 @@ describe('retiradaDoPedido', () => {
         pedido: orc,
         alvos: [{ alvo: 'arquivo', id: 's1-a2' }],
         itensDoJob: ids(orc),
+        catalogo,
         calcularTotal: cemReaisPorArquivo,
         dinheiro,
       })
@@ -1211,6 +1237,7 @@ describe('retiradaDoPedido', () => {
         pedido: orc,
         alvos,
         itensDoJob: daCopia,
+        catalogo,
         calcularTotal: cemReaisPorArquivo,
         dinheiro: semNotaNemRecebimento,
       })
@@ -1238,12 +1265,263 @@ describe('retiradaDoPedido', () => {
       pedido: orc,
       alvos: [{ alvo: 'arquivo', id: 's2-a1' }],
       itensDoJob: ['s2'],
+      catalogo,
       calcularTotal: cemReaisPorArquivo,
       dinheiro: semNotaNemRecebimento,
     })
     if (!r.ok) throw new Error(r.mensagem)
     expect(r.pedido.idsDasOpcoes).toEqual(['op1', 'op2'])
     expect(r.totaisPorOpcao).toEqual([20_000, 10_000])
+  })
+})
+
+describe('palavras que ficam ao tirar arquivo (T-176, R1)', () => {
+  const ids = (o: OrcamentoGravavel) => o.itens.map((i) => i.id)
+  /** Conta de teste: palavras (ou laudas) × preço do primeiro idioma (R$ 0,10 por palavra), como a do formulário. */
+  const porPalavras = (orc: OrcamentoGravavel) =>
+    totalDoOrcamento(
+      orc.itens.map((i) => {
+        const p = i.palavras ?? 0
+        const quantidade = i.unidade === 'lauda' ? centesimosDeLaudas(p) : p * 100
+        return itemComLinhas(i.servico, [['servico', multiplicarQuantidade(quantidade, i.destinos[0]?.preco ?? 0)]])
+      }),
+      { ...SEM_NADA, comOpcoes: orc.comOpcoes },
+    )
+  const saiDoArquivo = (itemId: string, ...arquivos: string[]): OQueSai => ({
+    itens: [],
+    destinos: [],
+    arquivos: arquivos.map((id) => ({ itemId, id })),
+  })
+  const pedem = (orc: OrcamentoGravavel, sai: OQueSai) =>
+    itensQuePedemPalavras({ pedido: orc, sai, itensDoJob: ids(orc), catalogo })
+  const traducao = (id = 's1', p: Partial<ItemGravavel> = {}) =>
+    simples(id, { arquivos: [arq(`${id}-a1`), arq(`${id}-a2`), arq(`${id}-a3`)], palavras: 1000, ...p })
+
+  it('traduz por palavra ou por lauda, com palavras preenchidas: pede', () => {
+    const orc = pedido([traducao('s1'), traducao('s2', { unidade: 'lauda', palavras: 1500 })])
+    expect(pedem(orc, saiDoArquivo('s1', 's1-a1'))).toEqual([
+      { itemId: 's1', rotulo: '1. Versão dupla Simples · Inglês → Espanhol', palavrasHoje: 1000 },
+    ])
+    expect(pedem(orc, saiDoArquivo('s2', 's2-a3'))).toMatchObject([{ itemId: 's2', palavrasHoje: 1500 }])
+    // Dois serviços perdem arquivo: os dois pedem; só um perde: só ele.
+    const dois = {
+      itens: [],
+      destinos: [],
+      arquivos: [
+        { itemId: 's1', id: 's1-a1' },
+        { itemId: 's2', id: 's2-a1' },
+      ],
+    }
+    expect(pedem(orc, dois).map((i) => i.itemId)).toEqual(['s1', 's2'])
+  })
+
+  it('não pede: vídeo, valor por arquivo, documento, página, sem palavras, cotação, serviço inteiro', () => {
+    const video = bloco('v', 'video', {
+      destinos: [dest('v-es', 'es')],
+      arquivos: [arq('v1', null, 'v1.mp4'), arq('v2', null, 'v2.mp4')],
+      videos: [{ duracaoSeg: 60 }, { duracaoSeg: 60 }],
+      palavras: 320,
+    })
+    expect(pedem(pedido([video, traducao('s2')]), saiDoArquivo('v', 'v1'))).toEqual([])
+    // Valor por arquivo: as palavras são a soma das dos arquivos.
+    const porArquivo = pedido([traducao('s1', { arquivos: [arq('a1', 400), arq('a2', 600)], palavras: 1000 })], {
+      valorPorArquivo: true,
+    })
+    expect(pedem(porArquivo, saiDoArquivo('s1', 'a1'))).toEqual([])
+    // Cobrança por documento ou por página.
+    const doc = pedido([traducao('s1', { unidade: 'documento' }), traducao('s2', { unidade: 'pagina' })])
+    expect(
+      pedem(doc, {
+        ...saiDoArquivo('s1', 's1-a1'),
+        arquivos: [
+          { itemId: 's1', id: 's1-a1' },
+          { itemId: 's2', id: 's2-a1' },
+        ],
+      }),
+    ).toEqual([])
+    // Sem palavras preenchidas.
+    expect(pedem(pedido([traducao('s1', { palavras: null })]), saiDoArquivo('s1', 's1-a1'))).toEqual([])
+    // Todos os idiomas vão para cotação de fornecedor (alemão).
+    const cotado = traducao('s1', { destinos: [dest('s1-de', 'de', cot())] })
+    expect(pedem(pedido([cotado]), saiDoArquivo('s1', 's1-a1'))).toEqual([])
+    // Serviço que sai inteiro: nada a perguntar.
+    const orc = pedido([traducao('s1'), traducao('s2')])
+    expect(pedem(orc, { itens: ['s1'], destinos: [], arquivos: [] })).toEqual([])
+    // Nada saiu do serviço.
+    expect(pedem(orc, saiDoArquivo('s2', 's2-a1'))).toMatchObject([{ itemId: 's2' }])
+  })
+
+  it('com dois idiomas, o idioma que sai junto não conta; basta um que fique e não vá para cotação', () => {
+    const dois = traducao('s1', { destinos: [dest('s1-es', 'es'), dest('s1-de', 'de', cot())] })
+    const orc = pedido([dois, traducao('s2')])
+    // O espanhol fica: pede.
+    expect(pedem(orc, saiDoArquivo('s1', 's1-a1'))).toMatchObject([{ itemId: 's1' }])
+    // O espanhol sai junto e só sobra o alemão cotado: não pede.
+    const sai = { itens: [], destinos: [{ itemId: 's1', id: 's1-es' }], arquivos: [{ itemId: 's1', id: 's1-a1' }] }
+    expect(pedem(orc, sai)).toEqual([])
+  })
+
+  it('lerPalavrasQueFicam: de 1 até as de hoje, em número inteiro', () => {
+    const ler = (t: string) => lerPalavrasQueFicam(t, 1000)
+    expect(ler('')).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_VAZIAS })
+    expect(ler('  ')).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_VAZIAS })
+    expect(ler('abc')).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_INTEIRAS })
+    expect(ler('1,5')).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_INTEIRAS })
+    expect(ler('-3')).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_INTEIRAS })
+    expect(ler('0')).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_SEM_MINIMO })
+    expect(ler('1001')).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_PASSAM(1000) })
+    expect(ler('1000')).toEqual({ ok: true, valor: 1000 })
+    expect(ler('1')).toEqual({ ok: true, valor: 1 })
+    expect(ler(' 600 ')).toEqual({ ok: true, valor: 600 })
+    expect(lerPalavrasQueFicam('1.200', 5000)).toEqual({ ok: true, valor: 1200 })
+    expect(lerPalavrasQueFicam('1.2', 5000)).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_INTEIRAS })
+    expect(MSG_PALAVRAS_QUE_FICAM_PASSAM(1200)).toBe('As palavras que ficam não passam das de hoje (1.200).')
+  })
+
+  const tirar = (
+    orc: OrcamentoGravavel,
+    palavrasNovas?: Map<string, number>,
+    alvo = 's1-a3',
+    dinheiro: DinheiroDoJobNaRetirada = semNotaNemRecebimento,
+  ) =>
+    retiradaDoPedido({
+      pedido: orc,
+      alvos: [{ alvo: 'arquivo', id: alvo }],
+      itensDoJob: ids(orc),
+      catalogo,
+      palavrasNovas,
+      calcularTotal: porPalavras,
+      dinheiro,
+    })
+
+  it('1.000 palavras a R$ 0,10: ficando 600, o valor cai de R$ 100,00 para R$ 60,00', () => {
+    const orc = pedido([traducao('s1')])
+    // Sozinho, o serviço seria o último: coloca outro no job.
+    const com = pedido([traducao('s1'), simples('s2', { arquivos: [arq('s2-a1')], palavras: null })])
+    expect(porPalavras(com).total).toBe(10_000)
+    const r = tirar(com, new Map([['s1', 600]]))
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(r.pedido.itens[0].palavras).toBe(600)
+    expect(r.pedido.itens[0].arquivos.map((a) => a.id)).toEqual(['s1-a1', 's1-a2'])
+    expect(r.total.total).toBe(6_000)
+    expect(r.valorPara).toBe(6_000)
+    // O pedido original não muda.
+    expect(orc.itens[0].palavras).toBe(1000)
+    expect(com.itens[0].palavras).toBe(1000)
+  })
+
+  it('por lauda: o valor segue as laudas das palavras que ficam (arredondamento da regra única)', () => {
+    const com = pedido([traducao('s1', { unidade: 'lauda', palavras: 1234 }), simples('s2', { palavras: null })])
+    const r = tirar(com, new Map([['s1', 617]]))
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(r.pedido.itens[0].palavras).toBe(617)
+    expect(r.valorPara).toBe(multiplicarQuantidade(centesimosDeLaudas(617), 1000))
+    expect(r.valorPara).toBeLessThan(multiplicarQuantidade(centesimosDeLaudas(1234), 1000))
+  })
+
+  it('sem as palavras informadas, a retirada é recusada com a frase do serviço (nunca chuta)', () => {
+    const com = pedido([traducao('s1'), simples('s2', { palavras: null })])
+    expect(tirar(com)).toEqual({
+      ok: false,
+      mensagem: `${MSG_PALAVRAS_QUE_FICAM_VAZIAS} (1. Versão dupla Simples · Inglês → Espanhol)`,
+    })
+    expect(tirar(com, new Map())).toMatchObject({ ok: false })
+    expect(tirar(com, new Map([['s1', 0]]))).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_SEM_MINIMO })
+    expect(tirar(com, new Map([['s1', 1001]]))).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_PASSAM(1000) })
+    expect(tirar(com, new Map([['s1', 10.5]]))).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_INTEIRAS })
+  })
+
+  it('palavras iguais às de hoje confirmam, com o valor igual (o aviso fica a cargo da janela)', () => {
+    const com = pedido([traducao('s1'), simples('s2', { palavras: null })])
+    const r = tirar(com, new Map([['s1', 1000]]))
+    expect(r).toMatchObject({ ok: true, valorPara: 10_000 })
+    const pedemAgora = pedem(com, saiDoArquivo('s1', 's1-a3'))
+    expect(palavrasIguaisAsDeHoje(pedemAgora, new Map([['s1', 1000]]))).toBe(true)
+    expect(palavrasIguaisAsDeHoje(pedemAgora, new Map([['s1', 999]]))).toBe(false)
+  })
+
+  it('o que não pede palavras não muda com o mapa (serviço que não perdeu arquivo, ou que sai inteiro)', () => {
+    const com = pedido([traducao('s1'), traducao('s2')])
+    const r = tirar(
+      com,
+      new Map([
+        ['s1', 600],
+        ['s2', 5],
+      ]),
+    )
+    if (!r.ok) throw new Error(r.mensagem)
+    expect(r.pedido.itens.map((i) => i.palavras)).toEqual([600, 1000])
+    const inteiro = retiradaDoPedido({
+      pedido: com,
+      alvos: [{ alvo: 'item', id: 's2' }],
+      itensDoJob: ids(com),
+      catalogo,
+      calcularTotal: porPalavras,
+      dinheiro: semNotaNemRecebimento,
+    })
+    expect(inteiro).toMatchObject({ ok: true, valorPara: 10_000 })
+  })
+
+  it('nota ou pagamento em vigor continua recusando antes de tirar (M13); valor igual passa', () => {
+    const com = pedido([traducao('s1'), simples('s2', { palavras: null })])
+    const comNota = { valorDoJob: 10_000, semCobranca: false, notaEmVigor: true, recebidoEmVigor: false }
+    expect(tirar(com, new Map([['s1', 600]]), 's1-a3', comNota)).toEqual({
+      ok: false,
+      mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
+    })
+    expect(tirar(com, new Map([['s1', 1000]]), 's1-a3', comNota)).toMatchObject({ ok: true, valorPara: 10_000 })
+  })
+
+  it('trabalho sem cobrança fica em R$ 0,00; palavras que zeram o valor (preço zero) dão R$ 0,00', () => {
+    const com = pedido([traducao('s1'), simples('s2', { palavras: null })])
+    const semCobranca = { valorDoJob: 0, semCobranca: true, notaEmVigor: false, recebidoEmVigor: false }
+    expect(tirar(com, new Map([['s1', 600]]), 's1-a3', semCobranca)).toMatchObject({ ok: true, valorPara: 0 })
+    const gratis = pedido([
+      traducao('s1', { destinos: [{ ...dest('s1-es', 'es'), preco: 0 }] }),
+      simples('s2', { palavras: null }),
+    ])
+    expect(tirar(gratis, new Map([['s1', 1]]))).toMatchObject({ ok: true, valorPara: 0 })
+  })
+
+  it('valor mantido soma depois das palavras novas', () => {
+    const com = pedido([traducao('s1'), simples('s2', { palavras: null })])
+    const r = tirar(com, new Map([['s1', 600]]), 's1-a3', {
+      ...semNotaNemRecebimento,
+      valorDoJob: 12_000,
+      valorMantido: 2_000,
+    })
+    expect(r).toMatchObject({ ok: true, valorPara: 8_000 })
+  })
+
+  it('versão dupla e "+ idioma" saem juntos e não perguntam palavras de quem sai', () => {
+    const e1 = traducao('d1', { dupla: { grupo: 'g', etapa: 1 } })
+    const e2 = traducao('d2', { dupla: { grupo: 'g', etapa: 2 }, arquivos: [] })
+    const com = pedido([traducao('s1'), e1, e2])
+    const r = retiradaDoPedido({
+      pedido: com,
+      alvos: [{ alvo: 'item', id: 'd1' }],
+      itensDoJob: ids(com),
+      catalogo,
+      calcularTotal: porPalavras,
+      dinheiro: semNotaNemRecebimento,
+    })
+    expect(r.ok && r.sai.itens).toEqual(['d1', 'd2'])
+  })
+
+  it('dólar: a conta do formulário só em reais; a moeda do banco recusa antes (T-140)', () => {
+    const com = pedido([traducao('s1'), simples('s2', { palavras: null })])
+    const emDolar = (orc: OrcamentoGravavel) => ({ ...porPalavras(orc), moeda: 'USD' as Moeda })
+    expect(() =>
+      retiradaDoPedido({
+        pedido: com,
+        alvos: [{ alvo: 'arquivo', id: 's1-a3' }],
+        itensDoJob: ids(com),
+        catalogo,
+        palavrasNovas: new Map([['s1', 600]]),
+        calcularTotal: emDolar,
+        dinheiro: semNotaNemRecebimento,
+      }),
+    ).toThrow()
   })
 })
 

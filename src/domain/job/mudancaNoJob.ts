@@ -9,8 +9,8 @@ import { dataDeInstante } from '../diasUteis'
 import { type Centavos, type Moeda, moedaDoBanco } from '../dinheiro'
 import type { Perfil } from '../equipe'
 import { formatarData, formatarDinheiro } from '../formato'
-import { itemDoDominio, type OrcamentoGravavel } from '../orcamento/gravacao'
-import { type CatalogoIdiomas, nomeDoIdioma, rotuloDoServico } from '../orcamento/item'
+import type { OrcamentoGravavel } from '../orcamento/gravacao'
+import { type CatalogoIdiomas, nomeDoIdioma } from '../orcamento/item'
 import {
   type Alvo,
   type AlvoRetirada,
@@ -26,6 +26,7 @@ import {
   perfilPodeMudar,
   type SituacaoDaMudancaNoBanco,
   textoDaSituacao,
+  tituloDoServicoDoJob,
 } from './mudanca'
 
 // ---------------------------------------------------------------------------
@@ -97,11 +98,8 @@ export function opcoesDaRetirada({
   const itens = pedido.itens.filter((i) => doJob.has(i.id))
   const base = { pedido, estrutura, perfil }
   return itens.map((item, n) => {
-    const servico = rotuloDoServico(itemDoDominio(item))
     const origem = item.idiomaOrigem ? nomeDoIdioma(catalogo, item.idiomaOrigem) : '—'
-    const destinos = item.destinos.filter((d) => d.idioma)
-    const idiomas = destinos.map((d) => `${origem} → ${nomeDoIdioma(catalogo, d.idioma as string)}`).join(', ')
-    const titulo = `${itens.length > 1 ? `${n + 1}. ` : ''}${servico}${idiomas ? ` · ${idiomas}` : ''}`
+    const titulo = tituloDoServicoDoJob({ item, posicao: n, total: itens.length, catalogo })
     return {
       ...linha({ ...base, alvo: { alvo: 'item', id: item.id }, rotulo: titulo }),
       idiomas:

@@ -1,16 +1,21 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BotaoConfirmado } from '@/app/orcamentos/FaixaDaMudanca'
 import { contaDoPedido, diferencaMantida } from '@/app/orcamentos/mudancaGuardada'
 import { useCadastrosDoOrcamento } from '@/app/orcamentos/useCadastrosDoOrcamento'
-import { Botao, CaixaMarcar, CampoAreaTexto, Janela, useAviso } from '@/app/ui'
+import { Botao, CaixaMarcar, CampoAreaTexto, CampoTexto, Janela, useAviso } from '@/app/ui'
 import type { Perfil } from '@/domain/equipe'
 import { formatarDinheiro } from '@/domain/formato'
 import {
   type Alvo,
+  AVISO_PALAVRAS_IGUAIS,
   classificarRetirada,
   type EstruturaDoJob,
+  type ItemQuePedePalavras,
+  itensQuePedemPalavras,
+  lerPalavrasQueFicam,
   PERFIS_DA_RETIRADA_COMECADA,
+  palavrasIguaisAsDeHoje,
   podeRetirar,
   retiradaDoPedido,
 } from '@/domain/job/mudanca'
@@ -89,6 +94,8 @@ function Conteudo({
   const [erro, setErro] = useState<string | null>(null)
   const [marcados, setMarcados] = useState<Alvo[]>([])
   const [motivo, setMotivo] = useState('')
+  /** As palavras que ficam digitadas, por serviço (só vale o que a prévia pede, T-176). */
+  const [palavras, setPalavras] = useState<Record<string, string>>({})
 
   const servicos = useMemo(
     () => opcoesDaRetirada({ pedido, estrutura, catalogo: cad.catalogo, perfil }),
@@ -101,12 +108,25 @@ function Conteudo({
   const previa = useMemo(() => {
     if (!marcados.length || !job) return null
     const classificacao = classificarRetirada({ alvos: marcados, pedido, estrutura })
-    if (classificacao.classe === 'bloqueada') return { erro: classificacao.motivo, classificacao }
+    if (classificacao.classe === 'bloqueada')
+      return { erro: classificacao.motivo, classificacao, pedem: [], novas: new Map<string, number>() }
+    // T-176: o serviço cobrado por palavras que perde arquivo pede as palavras que ficam; sem elas, não há valor novo.
+    const pedem: ItemQuePedePalavras[] = classificacao.sai
+      ? itensQuePedemPalavras({ pedido, sai: classificacao.sai, itensDoJob: job.itensDoJob, catalogo: cad.catalogo })
+      : []
+    const novas = new Map<string, number>()
+    for (const item of pedem) {
+      const lida = lerPalavrasQueFicam(palavras[item.itemId] ?? '', item.palavrasHoje)
+      if (lida.ok) novas.set(item.itemId, lida.valor)
+    }
+    if (novas.size < pedem.length) return { classificacao, pedem, novas }
     try {
       const r = retiradaDoPedido({
         pedido,
         alvos: marcados,
         itensDoJob: job.itensDoJob,
+        catalogo: cad.catalogo,
+        palavrasNovas: novas,
         calcularTotal: (orc) => {
           const total = conta(orc)
           if (!total) throw new Error(MSG_SEM_CALCULO)
@@ -121,11 +141,20 @@ function Conteudo({
           valorMantido: diferencaMantida({ leitura, pedido, semCobranca, conta }),
         },
       })
-      return r.ok ? { retirada: r, classificacao } : { erro: r.mensagem, classificacao }
+      return r.ok ? { retirada: r, classificacao, pedem, novas } : { erro: r.mensagem, classificacao, pedem, novas }
     } catch (e) {
-      return { erro: e instanceof Error ? e.message : MSG_SEM_CALCULO, classificacao }
+      return { erro: e instanceof Error ? e.message : MSG_SEM_CALCULO, classificacao, pedem, novas }
     }
-  }, [marcados, job, pedido, estrutura, conta, semCobranca, leitura])
+  }, [marcados, job, pedido, estrutura, conta, semCobranca, leitura, cad.catalogo, palavras])
+
+  // Desmarcou o arquivo: o campo das palavras some e o que estava digitado vai junto.
+  const quemPede = previa?.pedem.map((i) => i.itemId).join(',') ?? ''
+  useEffect(() => {
+    const ids = new Set(quemPede ? quemPede.split(',') : [])
+    setPalavras((m) =>
+      Object.keys(m).every((k) => ids.has(k)) ? m : Object.fromEntries(Object.entries(m).filter(([k]) => ids.has(k))),
+    )
+  }, [quemPede])
 
   const pedeMotivo =
     previa?.classificacao.classe === 'comecada' && perfil !== null && PERFIS_DA_RETIRADA_COMECADA.includes(perfil)
@@ -216,6 +245,36 @@ function Conteudo({
             </div>
           </section>
         ))}
+
+        {previa?.pedem.map((item) => {
+          const texto = palavras[item.itemId] ?? ''
+          const lida = lerPalavrasQueFicam(texto, item.palavrasHoje)
+          return (
+            <div key={item.itemId} style={{ display: 'flex', alignItems: 'flex-end', gap: '0.75rem' }}>
+              <CampoTexto
+                rotulo={
+                  previa.pedem.length > 1
+                    ? `Palavras do serviço depois de tirar: ${item.rotulo}`
+                    : 'Palavras do serviço depois de tirar'
+                }
+                inputMode="numeric"
+                value={texto}
+                erro={texto.trim() !== '' && !lida.ok ? lida.mensagem : null}
+                onChange={(e) => {
+                  setErro(null)
+                  setPalavras((m) => ({ ...m, [item.itemId]: e.target.value }))
+                }}
+              />
+              <span className="nota-celula">hoje: {item.palavrasHoje.toLocaleString('pt-BR')}</span>
+            </div>
+          )
+        })}
+
+        {previa?.novas && palavrasIguaisAsDeHoje(previa.pedem, previa.novas) && (
+          <p className="aviso-texto" role="status">
+            {AVISO_PALAVRAS_IGUAIS}
+          </p>
+        )}
 
         {previa && 'retirada' in previa && previa.retirada && job && (
           <p role="status">
