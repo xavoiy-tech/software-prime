@@ -96,6 +96,12 @@ describe('formatarCelula', () => {
     expect(dataHoraParaCelula('nada')).toBe('')
   })
 
+  it('hora sem os segundos; vazio fica vazio', () => {
+    expect(formatarCelula({ tipo: 'hora' }, '18:00:00')).toBe('18:00')
+    expect(formatarCelula({ tipo: 'hora' }, null)).toBe('')
+    expect(formatarCelula({ tipo: 'hora' }, 'x')).toBe('')
+  })
+
   it('sim/não em português', () => {
     expect(formatarCelula({ tipo: 'simNao' }, true)).toBe('Sim')
     expect(formatarCelula({ tipo: 'simNao' }, false)).toBe('Não')

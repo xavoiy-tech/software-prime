@@ -29,6 +29,7 @@ export type TipoDeColuna =
   | 'percentual' // numeric(6,2)
   | 'data' // coluna `date` (ou o início de um texto ISO): sem passar por fuso
   | 'dataHora' // instante (timestamptz), no horário de Brasília
+  | 'hora' // coluna `time`: "18:00:00" sai "18:00"
   | 'simNao'
   | 'rotulo' // código do banco → texto da tela (`rotulos`)
   | 'lista' // vetor de textos
@@ -116,6 +117,8 @@ export function formatarCelula(coluna: Pick<Coluna, 'tipo' | 'rotulos'>, valor: 
       return dataParaCelula(valor)
     case 'dataHora':
       return dataHoraParaCelula(valor)
+    case 'hora':
+      return /^\d{2}:\d{2}/.test(String(valor)) ? String(valor).slice(0, 5) : ''
     case 'simNao':
       return valor === true ? 'Sim' : valor === false ? 'Não' : ''
     case 'rotulo':
@@ -213,6 +216,7 @@ const preco = (titulo: string, campo: string): Coluna => ({ titulo, tipo: 'preco
 const percentual = (titulo: string, campo: string): Coluna => ({ titulo, tipo: 'percentual', campo })
 const data = (titulo: string, campo: string): Coluna => ({ titulo, tipo: 'data', campo })
 const dataHora = (titulo: string, campo: string): Coluna => ({ titulo, tipo: 'dataHora', campo })
+const hora = (titulo: string, campo: string): Coluna => ({ titulo, tipo: 'hora', campo })
 const simNao = (titulo: string, campo: string): Coluna => ({ titulo, tipo: 'simNao', campo })
 const rotulo = (titulo: string, campo: string, rotulos: Readonly<Record<string, string>>): Coluna => ({
   titulo,
@@ -472,6 +476,7 @@ export const CONJUNTOS: readonly Conjunto[] = [
       data('Prazo da opção', 'opcao.prazo'),
       inteiro('Prazo da opção (dias úteis)', 'opcao.prazo_dias'),
       data('Prazo do orçamento', 'prazo'),
+      hora('Hora do prazo', 'prazo_hora'),
       rotulo('Tipo do prazo', 'prazo_tipo', PRAZO_TIPO),
       texto('Canal', 'canal'),
       simNao('Urgente', 'urgente'),
@@ -537,7 +542,7 @@ export const CONJUNTOS: readonly Conjunto[] = [
       texto('Moeda', 'orcamento_aprovado.moeda'),
       data('Aprovado em', 'aprovado_em'),
       data('Prazo de entrega', 'prazo'),
-      texto('Hora do prazo', 'prazo_hora'),
+      hora('Hora do prazo', 'prazo_hora'),
       rotulo('Tipo do prazo', 'prazo_tipo', PRAZO_TIPO),
       data('Prazo ao cliente', 'prazo_cliente'),
       data('Realizado em', 'pronto_em'),
@@ -581,7 +586,7 @@ export const CONJUNTOS: readonly Conjunto[] = [
       inteiro('Palavras contadas', 'parte.palavras_contadas'),
       inteiro('Documentos', 'parte.documentos'),
       data('Prazo da parte', 'parte.prazo'),
-      texto('Hora do prazo', 'parte.prazo_hora'),
+      hora('Hora do prazo', 'parte.prazo_hora'),
       dataHora('Iniciada em', 'parte.iniciada_em'),
       dataHora('Concluída em', 'parte.concluida_em'),
       simNao('Pausada', 'parte.pausada'),
@@ -616,7 +621,7 @@ export const CONJUNTOS: readonly Conjunto[] = [
     perfis: PERFIS_DA_EXPORTACAO,
     tabela: 'recebimentos',
     selecao:
-      'id, data, valor, moeda, forma_pagamento, estornado_em, motivo_estorno, ' +
+      'id, data, valor, moeda, estornado_em, motivo_estorno, forma:formas_pagamento(nome), ' +
       'jobs(numero, orcamentos!jobs_orcamento_id_fkey(clientes(nome))), documentos_fiscais(numero)',
     ordem: 'id',
     colunas: [
@@ -626,7 +631,7 @@ export const CONJUNTOS: readonly Conjunto[] = [
       data('Data do recebimento', 'data'),
       valor('Valor', 'valor'),
       moeda(),
-      texto('Forma de pagamento', 'forma_pagamento'),
+      texto('Forma de pagamento', 'forma.nome'),
       situacaoComEstorno('estornado_em', 'Em vigor'),
       texto('Motivo do estorno', 'motivo_estorno'),
     ],
@@ -706,7 +711,7 @@ export const CONJUNTOS: readonly Conjunto[] = [
     perfis: PERFIS_DA_EXPORTACAO,
     tabela: 'pagamentos_fornecedores',
     selecao:
-      'id, data, valor, moeda, forma_pagamento, estornado_em, motivo_estorno, ' +
+      'id, data, valor, moeda, estornado_em, motivo_estorno, forma:formas_pagamento(nome), ' +
       'fornecedor:pessoas!pagamentos_fornecedores_fornecedor_id_fkey(nome)',
     ordem: 'id',
     colunas: [
@@ -714,7 +719,7 @@ export const CONJUNTOS: readonly Conjunto[] = [
       data('Data do pagamento', 'data'),
       valor('Valor', 'valor'),
       moeda(),
-      texto('Forma de pagamento', 'forma_pagamento'),
+      texto('Forma de pagamento', 'forma.nome'),
       situacaoComEstorno('estornado_em', 'Em vigor'),
       texto('Motivo do estorno', 'motivo_estorno'),
     ],

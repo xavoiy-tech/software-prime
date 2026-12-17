@@ -51,4 +51,4 @@ Cada regra tem: `cod` (etapa, ou `*` para qualquer), `dir` (`trad` = estrangeiro
 - "Cadastro da equipe interna", com nº, nome, função e processos abertos.
 - "Equipe administrativa" em card separado (Leonardo 003, Vieira 002): não fazem parte da execução.
 - Botão "Sou eu" para vincular o login à pessoa.
-- Card "Exportar dados", só para a coordenação.
+- Exportar dados: no protótipo era um card da aba Equipe que baixava um JSON inteiro, só para a coordenação. No sistema virou a tela própria **Exportar dados** (T-103), para a **coordenação e o financeiro** (rodada 5, resposta 38): uma planilha CSV por conjunto (abre no Excel em português), sempre sem CPF/CNPJ, dados bancários, Pix de pessoas nem auditoria. O financeiro não recebe "Etapas e partes dos jobs".
