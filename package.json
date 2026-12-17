@@ -33,7 +33,7 @@
     "criar-usuario:hml": "node --env-file=.env.homologacao scripts/criar-usuario.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "node scripts/recusar-faixa-de-teste.mjs && npm run build && wrangler deploy",
     "db:push": "supabase db push --remote",
     "fn:deploy": "supabase functions deploy logins --use-api",
     "fn:deploy:hml": "supabase functions deploy logins --use-api --remote=yunoqldzhsbqcoqgvmji",

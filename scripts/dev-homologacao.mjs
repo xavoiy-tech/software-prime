@@ -42,6 +42,8 @@ for (const nome of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_LOGIN_D
   if (ambiente.valores[nome]) ambienteFilho[nome] = ambiente.valores[nome].trim()
 }
 
+ambienteFilho.VITE_AMBIENTE = 'teste' // faixa "AMBIENTE DE TESTE" na tela (T-184)
+
 const vite = join(RAIZ, 'node_modules', 'vite', 'bin', 'vite.js')
 const filho = spawn(process.execPath, [vite, '--mode', 'homologacao', ...repassar], {
   cwd: RAIZ,

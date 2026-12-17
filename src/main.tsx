@@ -10,6 +10,7 @@ import { Configuracoes } from '@/app/configuracoes/Configuracoes'
 import { Executores } from '@/app/executores/Executores'
 import { ExportarDados } from '@/app/exportar/ExportarDados'
 import { Externos } from '@/app/externos/Externos'
+import { FaixaDeTeste } from '@/app/FaixaDeTeste'
 import { Financeiro } from '@/app/financeiro/Financeiro'
 import { Jobs } from '@/app/jobs/Jobs'
 import { Login } from '@/app/Login'
@@ -98,6 +99,7 @@ createRoot(document.getElementById('root')!, {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <AvisoProvider>
+            <FaixaDeTeste />
             <BrowserRouter>
               <Rotas />
             </BrowserRouter>

@@ -98,6 +98,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
           VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+          VITE_AMBIENTE: teste # mostra a faixa "AMBIENTE DE TESTE" na tela (T-184)
         run: npx vite build # o tsc já rodou no job verify
 
       - name: Publicar versão de prévia
@@ -126,6 +127,77 @@ jobs:
           corpo="Prévia (homologação, sem dados reais): $LINK · versão ${SHA:0:7}"
           gh pr comment "$N" --edit-last --create-if-none --body "$corpo" # um só comentário, editado a cada push
           echo "Prévia: $LINK" >> "$GITHUB_STEP_SUMMARY"
+
+  # Endereço fixo de testes (T-184): a cada push na main, publica uma VERSÃO do Worker (não a produção) com o alias
+  # `testes`, construída com o Supabase de homologação. Mesmo mecanismo e mesmos segredos da prévia por PR; o alias
+  # é reapontado para a versão nova a cada rodada. Endereço: https://testes-prime-sistema.<conta>.workers.dev
+  # Não roda em PR, não usa nem altera a produção (nenhum `wrangler deploy`).
+  testes:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: endereco-de-testes
+      cancel-in-progress: false # as publicações entram uma de cada vez, na ordem; a última fica no alias
+    steps:
+      - name: Conferir configuração
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          HML_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          HML_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+        run: |
+          faltam=0
+          for nome in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID HML_SUPABASE_URL HML_SUPABASE_ANON_KEY LOGIN_DOMAIN; do
+            if [ -z "${!nome}" ]; then
+              echo "::error::Falta configurar $nome em Settings → Secrets and variables → Actions (ver skill deploy-cloudflare)"
+              faltam=1
+            fi
+          done
+          case "$HML_SUPABASE_URL" in
+            *vuufhfsmxezfysqrhbiw*) echo "::error::HML_SUPABASE_URL aponta para a produção; o endereço de testes usa só a homologação"; faltam=1 ;;
+          esac
+          exit $faltam
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build com o Supabase de homologação
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
+          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
+          VITE_AMBIENTE: teste # mostra a faixa "AMBIENTE DE TESTE" na tela
+        run: npx vite build # o tsc já rodou no job verify
+
+      - name: Publicar versão no alias testes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx wrangler versions upload --preview-alias testes --message "testes main ${GITHUB_SHA:0:7}" | tee saida.txt
+          link=$(grep -oE "https://testes-[a-z0-9.-]+\.workers\.dev" saida.txt | head -1)
+          if [ -z "$link" ]; then
+            echo "::error::A Cloudflare não devolveu o link do alias testes (conferir preview_urls no wrangler.jsonc)"
+            exit 1
+          fi
+          echo "LINK=$link" >> "$GITHUB_ENV"
+
+      - name: Conferir o endereço de testes (login e rota interna)
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$LINK/"
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$LINK/rota-inexistente-teste"
+          echo "Endereço de testes (homologação, sem dados reais): $LINK · main ${GITHUB_SHA:0:7}" >> "$GITHUB_STEP_SUMMARY"
 
   # Teste de permissões por perfil (RLS) contra a HOMOLOGAÇÃO (T-04). Só leitura e recusas: nenhuma escrita é
   # gravada. Em PR roda só quando o PR mexe em banco, no teste, no workflow ou nas libs de acesso; na main, sempre.

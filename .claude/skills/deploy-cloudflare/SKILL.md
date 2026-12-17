@@ -19,6 +19,13 @@ description: Publicar o sistema Prime na Cloudflare (Workers com static assets),
 - Se faltar segredo ou variável, o job `previa` falha dizendo qual configurar; o check `verify` não é afetado.
 - **Risco aceito:** o job roda com `CLOUDFLARE_API_TOKEN` em todo PR do próprio repositório, antes da revisão; um PR que altere o workflow poderia usar o token. Mitigações: token só com "Edit Cloudflare Workers"; PR que mexe em `.github/workflows/` recebe `precisa-revisao` e o revisor confere o workflow; repositório privado, sem PR de fora (forks não recebem segredos). Detalhes em `docs/13` §5.
 
+## Endereço fixo de testes (T-184)
+- Em todo push na main (menos os que só mexem em `gestao/`), depois do `verify`, o job `testes` (`.github/workflows/ci.yml`) constrói com o Supabase de **homologação** e roda `wrangler versions upload --preview-alias testes`. É o mesmo mecanismo da prévia por PR, com um alias que não muda: o endereço `https://testes-prime-sistema.prime-sistema.workers.dev` passa a abrir a versão nova.
+- **Não publica produção**: só envia uma versão (nunca `wrangler deploy`) e o Worker de produção, o banco de produção e o `deploy.yml` ficam intocados. Usa os mesmos segredos e variáveis da prévia; nada novo para cadastrar. O job recusa se `HML_SUPABASE_URL` apontar para a produção.
+- O build leva `VITE_AMBIENTE=teste`, que liga a faixa vermelha "AMBIENTE DE TESTE" em toda tela, inclusive no login (`src/app/FaixaDeTeste.tsx`). A prévia por PR e o `npm run dev:homologacao` também a mostram; o build de produção e o `npm run dev` comum não.
+- Login: os logins de teste da homologação (`npm run dados-teste`, `npm run criar-usuario:hml`). A primeira publicação do alias acontece na primeira integração na main depois deste PR.
+- Mudança de banco: o CI não aplica migração na homologação. Se uma tarefa nova depende de migração, aplique-a na homologação antes da integração, ou o endereço de testes abre a tela nova sobre um banco antigo.
+
 ## Publicar pelo GitHub Actions (caminho principal)
 Só com autorização explícita do desenvolvedor, na main limpa e igual à `origin/main`. Ao pedir a autorização ou relatar o resultado, seja curto e use português simples (o desenvolvedor não é programador): o que passa a valer para quem usa o sistema, **o que você precisa fazer** e **o que o Claude faz**.
 ```powershell
