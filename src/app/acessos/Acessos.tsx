@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ROTULO_PERFIL, SEM_ACESSO } from '@/app/equipe/rotulos'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import { Botao, Carregando, type Coluna, Etiqueta, FalhaAoCarregar, Tabela, useAviso } from '@/app/ui'
-import { type SituacaoLogin, situacaoLogin } from '@/domain/logins'
+import { type SituacaoLogin, situacaoLogin, textoSenhaTrocada } from '@/domain/logins'
 import { useAuth } from '@/lib/auth'
 import { type PessoaAcesso, useAcaoLogin, useAcessos } from '@/lib/logins'
 import { FormLogin, type ModoFormLogin } from './FormLogin'
@@ -70,7 +70,19 @@ export function Acessos() {
       titulo: 'Situação',
       celula: (p) => {
         const s = situacaoLogin(p)
-        return s ? ROTULO_SITUACAO[s] : ''
+        // Última troca de senha (T-152 C2), na linha da pessoa; sem troca, nada.
+        const troca = p.user_id ? textoSenhaTrocada(p.senha_redefinida_em, p.senha_redefinida_por_nome) : ''
+        return (
+          <>
+            {s ? ROTULO_SITUACAO[s] : ''}
+            {troca && (
+              <>
+                <br />
+                <span className="nota">{troca}</span>
+              </>
+            )}
+          </>
+        )
       },
     },
     {

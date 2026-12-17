@@ -65,6 +65,23 @@ test('a escolha é separada por pessoa no mesmo navegador', async ({ page }) => 
   await expect(botaoRecolher(page)).toHaveAttribute('aria-expanded', 'false')
 })
 
+test('cada pessoa abre "Trocar minha senha", e a tela confere os campos antes de enviar', async ({ page }) => {
+  // T-152 C4. Só a conferência da tela: nada é enviado (a recusa da senha atual errada no servidor é conferida
+  // pelo teste de permissões, job rls). A senha do login de teste não muda.
+  await entrar(page, 'rls.executor')
+  await page.getByRole('button', { name: 'Trocar minha senha' }).click()
+  const janela = page.locator('dialog[open]')
+  await expect(janela.getByRole('heading', { name: 'Trocar minha senha' })).toBeVisible()
+  await janela.getByRole('button', { name: 'Salvar' }).click()
+  await expect(janela.getByText('Informe a senha atual.')).toBeVisible()
+  await janela.getByLabel('Senha atual').fill('mesma-senha-1')
+  await janela.getByLabel('Nova senha').fill('mesma-senha-1')
+  await janela.getByRole('button', { name: 'Salvar' }).click()
+  await expect(janela.getByText('A nova senha precisa ser diferente da atual.')).toBeVisible()
+  await janela.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(janela).toHaveCount(0)
+})
+
 test('só a coordenação vê Acessos, e o item da tela aberta aparece marcado', async ({ page }) => {
   await entrar(page, 'rls.coordenacao')
   await expect(page.getByRole('link', { name: 'Acessos' })).toBeVisible()

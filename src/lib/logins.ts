@@ -6,6 +6,7 @@ import { supabase } from './supabase'
 
 // Tela Acessos (T-19). A lista vem de `pessoas` (RLS); criar, redefinir senha, desativar e
 // reativar passam pela Edge Function `logins`, que confere no servidor se quem chama é coordenação.
+// "Trocar minha senha" (T-152 C4) passa pela mesma função, que confere a senha atual no servidor.
 // A senha vai só no corpo da chamada: não fica guardada em cache nenhum.
 
 export interface PessoaAcesso {
@@ -19,6 +20,9 @@ export interface PessoaAcesso {
   ativo: boolean
   user_id: string | null
   login_desativado_em: string | null
+  /** Última troca de senha (pela coordenação ou pela própria pessoa) e quem trocou (T-152 C2). */
+  senha_redefinida_em: string | null
+  senha_redefinida_por_nome: string | null
 }
 
 // Sob ['pessoas']: salvar na equipe também atualiza esta lista, e vice-versa.
@@ -29,13 +33,24 @@ export function useAcessos() {
   return useQuery({
     queryKey: CHAVE_ACESSOS,
     queryFn: async (): Promise<PessoaAcesso[]> => {
+      // Acessos é só coordenação, que lê todas as pessoas: o nome de quem trocou a senha vem junto. A ligação da
+      // tabela com ela mesma se pede pela coluna (`senha_redefinida_por(...)`): o nome da chave estrangeira como
+      // dica não é aceito pela API nesse caso (PGRST200, conferido na homologação).
       const { data, error } = await supabase
         .from('pessoas')
-        .select('id, num, nome, funcao, perfil, usuario, tipo, ativo, user_id, login_desativado_em')
+        .select(
+          'id, num, nome, funcao, perfil, usuario, tipo, ativo, user_id, login_desativado_em, senha_redefinida_em, trocou:senha_redefinida_por(nome)',
+        )
         .eq('tipo', 'INT')
         .eq('ativo', true)
       if (error) throw error
-      return ordenarEquipe(data)
+      // A API devolve um objeto (ou nulo); os tipos gerados podem tratá-lo como lista.
+      return ordenarEquipe(
+        data.map(({ trocou, ...p }) => {
+          const autor = (Array.isArray(trocou) ? trocou[0] : trocou) as { nome: string } | null | undefined
+          return { ...p, senha_redefinida_por_nome: autor?.nome ?? null }
+        }),
+      )
     },
   })
 }
@@ -45,6 +60,7 @@ export type PedidoLogin =
   | { acao: 'redefinir_senha'; pessoa_id: string; senha: string }
   | { acao: 'desativar'; pessoa_id: string }
   | { acao: 'reativar'; pessoa_id: string }
+  | { acao: 'trocar_minha_senha'; senha_atual: string; senha: string }
 
 const SEM_SERVIDOR = 'Não foi possível falar com o servidor.'
 
