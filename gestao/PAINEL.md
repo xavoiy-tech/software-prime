@@ -188,5 +188,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-177 | Financeiro: pago a mais aparece como aviso e cancelado sem valor do tradutor aparece em A pagar (rodada 5: 5, 32) | feat | 5 | media | concluida | [spec](tarefas/T-177.md) | #218 | 2026-12-16 |
 | T-178 | Acrescentar servico em orcamento aprovado que tinha opcoes (cliente quer uma nota so) - rodada 5: 18 | feat | 3 | dificil | backlog | [spec](tarefas/T-178.md) |  | 2026-12-16 |
 | T-179 | Corrigir dois testes de banco que falham na main: precos-padrao.sql (linha 90) e erros.sql (conta erros antigos da homologacao) | fix | 0 | facil | backlog |  |  | 2026-12-16 |
-| T-180 | Documentos: linha do complemento do valor minimo para a conta fechar (continuacao da T-175) | fix | 2 | media | aguardando-fernanda | [spec](tarefas/T-180.md) | #224 | 2026-12-16 |
+| T-180 | Documentos: linha do complemento do valor minimo para a conta fechar (continuacao da T-175) | fix | 2 | media | concluida | [spec](tarefas/T-180.md) | #224 | 2026-12-16 |
 <!-- tabela:fim -->
