@@ -26,6 +26,7 @@ Substituir as planilhas (Numeração, Controle de Jobs, Executores Internos, Con
 |---|---|---|
 | Local | http://localhost:5173 | `npm run dev` com `.env.local` |
 | Produção (provisório) | https://prime-sistema.prime-sistema.workers.dev | publicado por `npm run pr -- deploy` (GitHub Actions, Worker `prime-sistema`); emergência: `npm run deploy` |
+| Endereço fixo de testes | `https://testes-prime-sistema.prime-sistema.workers.dev` | T-184. Versão mais recente da **main**, ligada à **homologação** (dados inventados, nunca produção), atualizada pelo CI a cada integração na main (alias fixo `testes` do mesmo Worker). Mostra a faixa vermelha "AMBIENTE DE TESTE". É onde a Fernanda testa sem depender de prévia por PR |
 | Prévia por PR | `https://pr-<n>-prime-sistema.prime-sistema.workers.dev` | versão do mesmo Worker, criada pelo CI em cada PR e ligada ao Supabase de homologação; link comentado no PR |
 | Supabase (produção) | projeto `prime-sistema`, ref `vuufhfsmxezfysqrhbiw` | região São Paulo (sa-east-1), org `xavoiy-tech`. Ligado ao repositório (`supabase/.temp`) |
 | Supabase (homologação) | projeto `prime-testes`, ref `yunoqldzhsbqcoqgvmji` | EUA leste (us-east-1), mesma org. Para testes, CI e prévias; nunca recebe dados reais. Comandos com `--remote=yunoqldzhsbqcoqgvmji` (não relinkar o repositório) |
