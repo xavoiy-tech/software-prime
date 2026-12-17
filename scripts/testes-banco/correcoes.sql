@@ -105,6 +105,8 @@ declare
   -- devolver_para_edt (T-81): sem editoração antes; conferência dividida; sem executor; a parte que confere
   v_job_se uuid;  v_job_div uuid;  v_job_nin uuid;  v_pconf uuid;
   v_j uuid;  v_e uuid;
+  -- T-176: correção do serviço inteiro (revisão dividida): job E (tradutor de fora), job F (tradutor da equipe)
+  v_jobe uuid;  v_jobf uuid;  v_lidas jsonb;  v_pe uuid[];  v_trde uuid;
   v_json jsonb;
   v_antes text;
   v_lida timestamptz;
@@ -125,7 +127,7 @@ begin
   end if;
 
   -- 0. Privilégios --------------------------------------------------------------------------------------------------
-  foreach v_f in array array['public.pedir_correcao_ao_tradutor(uuid, timestamptz)',
+  foreach v_f in array array['public.pedir_correcao_ao_tradutor(uuid, timestamptz, jsonb)',
       'public.desfazer_correcao(uuid, timestamptz)', 'public.devolver_para_edt(uuid, timestamptz)'] loop
     perform public._t_igual('authenticated executa ' || v_f, has_function_privilege('authenticated', v_f, 'execute')::text, 'true');
     perform public._t_igual('anon não executa ' || v_f, has_function_privilege('anon', v_f, 'execute')::text, 'false');
@@ -235,8 +237,9 @@ begin
     'Esta etapa foi removida do job.');
   perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L)', public._t_parte_de(v_jobb, 2)),
     'A correção é pedida quando o tradutor é de fora.');
+  -- T-176: a revisão dividida vale para o serviço inteiro, mas só com as partes lidas (secção 10).
   perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L)', public._t_parte_de(v_jobd, 2)),
-    'A correção não vale para etapa dividida.');
+    'Dados inválidos (alocação).');
   perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L)', public._t_parte_de(v_job_sem, 1)),
     'Não há tradução antes desta revisão.');
   perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L)', public._t_parte_de(v_mortos[1], 2)),
@@ -547,6 +550,146 @@ begin
   perform public._t_igual('rodada sem editoração antes', public._t_job(v_job_se),
     '1.CONF EDT.gerada.1.EC 2.EDT.rodada.2. 3.CONF EDT.rodada.2. 4.FIN.gerada.1.');
   perform public._t_igual('nova editoração sem executor', public._t_dados(v_job_se, 2), '-|-|-');
+
+  -- 10. Correção do serviço inteiro (T-176): revisão dividida por documento --------------------------------------------------
+  -- Job E: TRD de fora (feita) → REV em três documentos (coordenação, executor, coordenação; o 2º já concluído antes do
+  -- pedido) → FIN. Job F: o mesmo com o tradutor da equipe. Parte sem arquivos também é divisão (mais de uma parte).
+  for n in 12 .. 13 loop
+    v_orc := gen_random_uuid();  v_op := gen_random_uuid();  v_i := gen_random_uuid();  v_d := gen_random_uuid();
+    v_j := gen_random_uuid();
+    insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values (v_orc, 'T176-' || v_orc, v_cli, 'BRL');
+    insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op, v_orc, 'BRL', 1);
+    insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico) values (v_i, v_op, 'BRL', 0, 'simples');
+    insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, preco_unitario) values (v_d, v_i, 'BRL', 0, 0.1);
+    insert into public.jobs (id, orcamento_id, opcao_id, numero) values (v_j, v_orc, v_op, 999760 + n);
+    insert into public.job_etapas (job_id, item_id, destino_id, cadeia, ordem, etapa_cod, revisor_finaliza, atualizado_em) values
+      (v_j, v_i, v_d, 1, 1, 'TRD', false, v_v), (v_j, v_i, v_d, 1, 2, 'REV', true, v_v),
+      (v_j, v_i, v_d, 1, 3, 'FIN', false, v_v);
+    insert into public.job_etapa_partes (etapa_id, numero, executor_id, palavras, atualizado_em) values
+      (public._t_etapa(v_j, 1), 1, case when n = 12 then v_ext else v_exec end, 1000, v_v),
+      (public._t_etapa(v_j, 2), 1, v_coord, null, v_v),
+      (public._t_etapa(v_j, 2), 2, v_exec, null, v_v),
+      (public._t_etapa(v_j, 2), 3, v_coord, null, v_v),
+      (public._t_etapa(v_j, 3), 1, null, null, v_v);
+    if n = 12 then v_jobe := v_j; else v_jobf := v_j; end if;
+  end loop;
+  -- A tradução entregue e, na revisão, o 2º documento concluído um dia antes (antes do pedido).
+  update public.job_etapa_partes set concluida_em = now(), concluida_por = v_coord
+  where id in (public._t_parte_de(v_jobe, 1), public._t_parte_de(v_jobf, 1));
+  update public.job_etapa_partes set concluida_em = now() - interval '1 day', concluida_por = v_coord
+  where etapa_id in (public._t_etapa(v_jobe, 2), public._t_etapa(v_jobf, 2)) and numero = 2;
+  set constraints all immediate;
+  set constraints all deferred;
+  v_pe := array(select id from public.job_etapa_partes where etapa_id = public._t_etapa(v_jobe, 2) order by numero);
+  v_antes := '1.TRD.gerada.1.C 2.REV.gerada.1.F 3.FIN.gerada.1.';
+  perform public._t_igual('situação inicial do job E', public._t_job(v_jobe), v_antes);
+  perform public._t_igual('situação inicial do job E: linhas', public._t_linhas(v_jobe), '3|5');
+
+  -- As partes lidas, como a tela manda: [{id, atualizado_em}] de todas.
+  v_lidas := (select jsonb_agg(jsonb_build_object('id', p.id, 'atualizado_em', p.atualizado_em) order by p.numero)
+              from public.job_etapa_partes p where p.etapa_id = public._t_etapa(v_jobe, 2));
+
+  -- Perfis: só a coordenação (com as partes lidas, a recusa de perfil vem antes de qualquer leitura).
+  foreach v_txt in array array['comercial', 'financeiro', 'executor', 'inativo'] loop
+    perform public._t_como(v_txt);
+    perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L, null, %L)', v_pe[1], v_lidas), '[42501]');
+    reset role;
+  end loop;
+
+  perform public._t_como('coordenacao');
+  -- Recusas: sem as partes lidas, com uma a menos, com uma a mais, repetida, e com a versão velha.
+  perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L)', v_pe[1]), 'Dados inválidos (alocação).');
+  perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L, null, %L)', v_pe[1], '{}'::jsonb),
+    'Dados inválidos (alocação).');
+  perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L, null, %L)', v_pe[1], v_lidas - 2), '[PT409]');
+  perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L, null, %L)', v_pe[1],
+    v_lidas || jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'atualizado_em', v_v))), '[PT409]');
+  perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L, null, %L)', v_pe[1],
+    jsonb_build_array(v_lidas -> 0, v_lidas -> 0, v_lidas -> 2)), '[PT409]');
+  perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L, null, %L)', v_pe[1],
+    jsonb_set(v_lidas, '{2,atualizado_em}', to_jsonb(v_velha))), '[PT409]');
+  -- Tradutor da equipe: o pedido não vale, mesmo com a revisão dividida.
+  perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L, null, %L)', public._t_parte_de(v_jobf, 2),
+    (select jsonb_agg(jsonb_build_object('id', p.id, 'atualizado_em', p.atualizado_em) order by p.numero)
+     from public.job_etapa_partes p where p.etapa_id = public._t_etapa(v_jobf, 2))),
+    'A correção é pedida quando o tradutor é de fora.');
+  reset role;
+  -- Stand by: não se pede.
+  insert into public.standby_periodos (job_id, inicio, motivo, iniciado_por)
+    values (v_jobe, date '2026-12-04', '[TESTE] correção', v_coord);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.pedir_correcao_ao_tradutor(%L, null, %L)', v_pe[1], v_lidas),
+    'Job em stand by: não dá para pedir correção.');
+  reset role;
+  update public.standby_periodos set fim = date '2026-12-04', dias_uteis_parados = 0, encerrado_por = v_coord
+  where job_id = v_jobe;
+  perform public._t_igual('nada gravado depois das recusas (serviço inteiro)', public._t_job(v_jobe), v_antes);
+  perform public._t_igual('nada gravado: linhas', public._t_linhas(v_jobe), '3|5');
+
+  -- O pedido: as duas partes abertas ficam concluídas "com erros"; o 2º documento segue como estava.
+  update public.jobs set pronto_em = now(), pronto_por = v_coord where id = v_jobe;
+  perform public._t_como('coordenacao');
+  v_json := public.pedir_correcao_ao_tradutor(v_pe[2], null, v_lidas);
+  reset role;
+  set constraints all immediate;
+  set constraints all deferred;
+  perform public._t_igual('serviço inteiro: criada', v_json ->> 'criada', 'true');
+  perform public._t_igual('serviço inteiro: rodada', v_json ->> 'rodada', '2');
+  v_trde := (v_json -> 'etapas' ->> 0)::uuid;
+  perform public._t_igual('serviço inteiro: depois do pedido', public._t_job(v_jobe),
+    '1.TRD.gerada.1.C 2.REV.gerada.1.EC 3.TRD.correcao.1. 4.REV.rodada.2.F 5.FIN.gerada.1.');
+  perform public._t_igual('serviço inteiro: ids devolvidos', v_trde::text || (v_json -> 'etapas' ->> 1),
+    public._t_etapa(v_jobe, 3)::text || public._t_etapa(v_jobe, 4)::text);
+  perform public._t_igual('serviço inteiro: tradução de correção com o tradutor, 0 palavras, sem prazo',
+    public._t_dados(v_jobe, 3), v_ext || '|0|-');
+  perform public._t_igual('serviço inteiro: nova revisão com o revisor principal, 0 palavras, sem prazo',
+    public._t_dados(v_jobe, 4), v_coord || '|0|-');
+  perform public._t_igual('serviço inteiro: as etapas novas têm uma parte cada', public._t_linhas(v_jobe), '5|7');
+  perform public._t_igual('serviço inteiro: partes concluídas pelo pedido',
+    (select count(*)::text from public.job_etapa_partes
+     where etapa_id = public._t_etapa(v_jobe, 2) and concluida_em = now() and concluida_por = v_coord and not pausada), '2');
+  perform public._t_igual('serviço inteiro: o documento já concluído segue como estava',
+    (select (concluida_em = now() - interval '1 day')::text from public.job_etapa_partes where id = v_pe[2]), 'true');
+  perform public._t_igual('serviço inteiro: um evento concluir em cada parte aberta',
+    public._t_eventos(v_pe[1], 'concluir') || public._t_eventos(v_pe[2], 'concluir') || public._t_eventos(v_pe[3], 'concluir'),
+    '101');
+  perform public._t_igual('serviço inteiro: sai o disponível para liberar',
+    (select (pronto_em is null and pronto_por is null)::text from public.jobs where id = v_jobe), 'true');
+
+  -- Clique repetido (com qualquer versão) devolve a mesma rodada e não grava.
+  perform public._t_como('coordenacao');
+  perform public._t_igual('serviço inteiro: clique repetido não cria',
+    public.pedir_correcao_ao_tradutor(v_pe[1], null, v_lidas) ->> 'criada', 'false');
+  perform public._t_igual('serviço inteiro: clique repetido devolve a mesma rodada',
+    (public.pedir_correcao_ao_tradutor(v_pe[3], null, '[]'::jsonb) -> 'etapas')::text, (v_json -> 'etapas')::text);
+  reset role;
+  perform public._t_igual('serviço inteiro: nada novo depois do clique repetido', public._t_linhas(v_jobe), '5|7');
+
+  -- Desfazer: reabre só as partes que o pedido concluiu (a do 2º documento, concluída antes, continua).
+  perform public._t_como('coordenacao');
+  perform public._t_igual('serviço inteiro: desfeita', public.desfazer_correcao(v_trde) ->> 'desfeita', 'true');
+  reset role;
+  perform public._t_igual('serviço inteiro: depois de desfazer', public._t_job(v_jobe),
+    '1.TRD.gerada.1.C 2.REV.gerada.1.F 3.TRD.correcao.1.X 4.REV.rodada.2.FX 5.FIN.gerada.1.');
+  perform public._t_igual('serviço inteiro: só duas partes reabertas',
+    (select string_agg((concluida_em is not null)::text, ',' order by numero)
+     from public.job_etapa_partes where etapa_id = public._t_etapa(v_jobe, 2)), 'false,true,false');
+  perform public._t_igual('serviço inteiro: o documento anterior segue concluído há um dia',
+    (select (concluida_em = now() - interval '1 day')::text from public.job_etapa_partes where id = v_pe[2]), 'true');
+  perform public._t_igual('serviço inteiro: nada apagado', public._t_linhas(v_jobe), '5|7');
+
+  -- Dá para pedir de novo (partes lidas novas): mesma regra.
+  v_lidas := (select jsonb_agg(jsonb_build_object('id', p.id, 'atualizado_em', p.atualizado_em) order by p.numero)
+              from public.job_etapa_partes p where p.etapa_id = public._t_etapa(v_jobe, 2));
+  perform public._t_como('coordenacao');
+  perform public._t_igual('serviço inteiro: pede de novo', public.pedir_correcao_ao_tradutor(v_pe[1], null, v_lidas) ->> 'criada', 'true');
+  reset role;
+  perform public._t_igual('serviço inteiro: depois de pedir de novo', left(public._t_job(v_jobe), 69),
+    '1.TRD.gerada.1.C 2.REV.gerada.1.EC 3.TRD.correcao.1. 4.REV.rodada.2.F');
+
+  -- A editoração dividida continua recusada (a T-81 não muda): a interna recusa antes de gravar.
+  perform public._t_erra(format('select public.devolver_para_edt(%L)', public._t_parte_de(v_job_div, 1)),
+    'A correção não vale para etapa dividida.');
 
   -- 9. Nenhum aviso (o "disponível" é da T-80) ------------------------------------------------------------------------
   perform public._t_igual('nenhum aviso criado', (select count(*)::text from public.avisos), v_avisos::text);
