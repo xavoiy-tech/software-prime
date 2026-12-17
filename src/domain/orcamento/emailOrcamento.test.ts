@@ -377,6 +377,24 @@ describe('e-mail com opções (R2b)', () => {
     expect(texto).not.toContain('urgência de')
   })
 
+  it('T-180: com valor por arquivo, o complemento do mínimo sai dentro da opção, antes do valor', () => {
+    const { texto } = email({
+      itens: dois,
+      comOpcoes: true,
+      valorPorArquivo: true,
+      arquivosComValor: [[{ nome: 'a.docx', valor: 8000 }], []],
+      opcoes: [{ bruto: 18000, total: 18000, minimo: 10000, prazo: prazoA }, opcoes[1]],
+    })
+    expect(texto).toContain(`   Complemento do valor mínimo: ${rs('100,00')}\n   Valor: ${rs('180,00')}\n`)
+    expect(texto.match(/Complemento do valor mínimo/g)).toHaveLength(1)
+    const semArquivo = email({
+      itens: dois,
+      comOpcoes: true,
+      opcoes: [{ bruto: 18000, total: 18000, minimo: 10000, prazo: prazoA }, opcoes[1]],
+    }).texto
+    expect(semArquivo).not.toContain('Complemento')
+  })
+
   it('desconto na opção: valor e valor com desconto, sem texto de urgência', () => {
     const { texto } = email({
       itens: dois,
@@ -650,6 +668,28 @@ describe('extras em linha própria, com valor por arquivo (T-175, R1 e R2)', () 
     )
     expect(texto).toContain(`\nTaxa de urgência (20%): ${rs('20,00')}\nValor total: ${rs('150,00')}\n`)
     expect(texto).not.toContain('inclui')
+  })
+
+  it('T-180: o complemento do valor mínimo sai antes do total e a conta fecha (arquivos + extra + complemento)', () => {
+    const { texto } = email(
+      comEnvio({
+        subtotais: [11000],
+        linhasDosItens: linhasDe(['servico', 8000], ['envio', 3000]),
+        arquivosComValor: [[{ nome: 'a.docx', valor: 8000 }]],
+        minimoValor: 10000,
+        bruto: 21000,
+        total: 21000,
+      }),
+    )
+    expect(texto).toContain(
+      `   • a.docx: ${rs('80,00')}\n   Envio por Correios: ${rs('30,00')}\n\nComplemento do valor mínimo: ${rs('100,00')}\nValor total: ${rs('210,00')}\n`,
+    )
+  })
+
+  it('T-180: sem o mínimo ou sem valor por arquivo, a linha não sai', () => {
+    expect(email(comEnvio()).texto).not.toContain('Complemento')
+    const { texto } = email(comEnvio({ valorPorArquivo: false, arquivosComValor: [], minimoValor: 10000 }))
+    expect(texto).not.toContain('Complemento')
   })
 
   it('com desconto: a urgência vem antes das duas linhas de total', () => {

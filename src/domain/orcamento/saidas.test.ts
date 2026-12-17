@@ -350,8 +350,15 @@ describe('opções (R1)', () => {
       ],
     })
     expect(m.opcoes).toEqual([
-      { bruto: 10000, total: 9000, urgencia: 0, desconto: 1000, prazoTexto: '3 dias úteis após a aprovação' },
-      { bruto: 20000, total: 20000, urgencia: 0, desconto: 0, prazoTexto: '3 dias úteis após a aprovação' },
+      {
+        bruto: 10000,
+        total: 9000,
+        urgencia: 0,
+        minimo: 0,
+        desconto: 1000,
+        prazoTexto: '3 dias úteis após a aprovação',
+      },
+      { bruto: 20000, total: 20000, urgencia: 0, minimo: 0, desconto: 0, prazoTexto: '3 dias úteis após a aprovação' },
     ])
   })
 
@@ -392,6 +399,46 @@ describe('alinhamento com os resultados da T-44', () => {
     expect(m.total).toBe(10_000)
     // sem o valor pronto, o cálculo antigo erraria
     expect(modelo({ itens, subtotais: [8_000], urgente: true, bruto: 10_000, total: 10_000 }).urgenciaValor).toBe(2_000)
+  })
+
+  it('T-180: os dois mínimos juntos (francês e cliente) dão uma só linha de complemento e a conta fecha', () => {
+    const frances: ItemComSubtotal = {
+      ...itemComLinhas('juramentada', [
+        ['servico', 8_000, 0],
+        ['envio', 3_000],
+      ]),
+      minimoDoPadrao: { valor: 18_000, destinos: [0] },
+    }
+    const itens = [item('juramentada', 'fr', ['pt'])]
+    const dos = (minimo: number | null) => {
+      const t = totalDoOrcamento(
+        [frances],
+        params({ urgencia: { ativa: false, pct: null }, minimo: minimo ? { valor: minimo, moeda: 'BRL' } : null }),
+      )
+      const campos = valoresDaEntradaPeloTotal(t)
+      const m = modelo({
+        itens,
+        subtotais: [11_000],
+        valorPorArquivo: true,
+        arquivosComValor: [[{ nome: 'a.docx', valor: 8_000 }]],
+        linhasDosItens: [frances.subtotal.linhas],
+        ...campos,
+      })
+      const l = m.linhas[0]
+      const soma = somaDosArquivos(l) + l.extras.reduce((a, x) => a + x.valor, 0) + m.minimoValor
+      expect(soma).toBe(m.total)
+      return m
+    }
+    // só o francês: 180 + 30 = 210; complemento 100
+    expect(dos(null).minimoValor).toBe(10_000)
+    expect(dos(null).total).toBe(21_000)
+    // cliente 250 passa o francês: o bruto vira 250 e o complemento é 250 − 110 = 140, uma linha só
+    const dois = dos(25_000)
+    expect(dois.minimoValor).toBe(14_000)
+    expect(dois.total).toBe(25_000)
+    expect(dois.linhas[0].extras.map((x) => x.tipo)).toEqual(['envio'])
+    // cliente 100 abaixo do francês: vale o francês, complemento igual
+    expect(dos(10_000).minimoValor).toBe(10_000)
   })
 
   it('moeda e valores do total chegam ao modelo', () => {
@@ -557,6 +604,26 @@ describe('extras em linha própria, com valor por arquivo (T-175, R1)', () => {
       { tipo: 'legenda', rotulo: 'Legendagem', valor: 3000 },
     ])
     expect(somaDosArquivos(l) + l.extras.reduce((a, x) => a + x.valor, 0)).toBe(l.valor)
+  })
+
+  it('T-180: o complemento do mínimo (francês ou cliente) é uma linha própria e não vira "Ajuste"', () => {
+    const base = {
+      itens: [juramentada()],
+      subtotais: [11000],
+      valorPorArquivo: true,
+      arquivosComValor: [[{ nome: 'a.docx', valor: 8000 }]],
+      linhasDosItens: linhas(['servico', 8000], ['envio', 3000]),
+    }
+    const frances = modelo({ ...base, minimoValor: 10000, bruto: 21000, total: 21000 })
+    expect(frances.minimoValor).toBe(10000)
+    expect(frances.linhas[0].extras.map((x) => x.rotulo)).toEqual(['Envio por Correios'])
+    const l = frances.linhas[0]
+    expect(somaDosArquivos(l) + l.extras.reduce((a, x) => a + x.valor, 0) + frances.minimoValor).toBe(frances.total)
+    // mínimo do cliente: o mesmo caminho (vem de bruto − brutoSemMinimo)
+    expect(modelo({ ...base, minimoValor: 4000, bruto: 15000, total: 15000 }).minimoValor).toBe(4000)
+    // sem mínimo, ou total digitado à mão: nada
+    expect(modelo({ ...base, bruto: 11000, total: 11000 }).minimoValor).toBe(0)
+    expect(modelo({ ...base, minimoValor: 10000, bruto: 21000, total: 20000, totalManual: true }).minimoValor).toBe(0)
   })
 
   it('arquivos que não somam o serviço (rateio com diferença de R$ 1,00 ou mais): linha "Ajuste" que fecha, mesmo negativa', () => {

@@ -50,6 +50,8 @@ export interface OpcaoDaEntrada {
   total: Centavos
   /** Taxa de urgência desta opção (`TotalDoBloco.urgencia`); ausente ou zero = sem. */
   urgencia?: Centavos
+  /** Complemento do valor mínimo desta opção (`bruto − brutoSemMinimo`); ausente ou zero = o mínimo não entrou. */
+  minimo?: Centavos
   prazo: EntradaTextoPrazoCliente
 }
 
@@ -81,6 +83,12 @@ export interface EntradaDoModelo {
    * e-mail mostra; sem ele cai em "bruto − soma dos itens", que erra com o mínimo do cliente.
    */
   urgenciaValor?: Centavos
+  /**
+   * Quanto o valor mínimo (do cliente ou da tabela padrão) acrescentou ao bruto (`TotalDoBloco.bruto − brutoSemMinimo`,
+   * T-180). O mínimo não está nos subtotais dos itens: com "valor por arquivo" vira a linha "Complemento do valor
+   * mínimo". Ausente ou zero = o mínimo não entrou.
+   */
+  minimoValor?: Centavos
   /** Total final (já com desconto; ou o total digitado à mão). */
   total: Centavos
   /**
@@ -185,6 +193,8 @@ export interface OpcaoDasSaidas {
   total: Centavos
   /** Taxa de urgência da opção (zero se não é urgente ou não há). */
   urgencia: Centavos
+  /** Complemento do valor mínimo da opção (zero se o mínimo não entrou). */
+  minimo: Centavos
   /** Desconto da opção (zero se não há ou não vale). */
   desconto: Centavos
   prazoTexto: string | null
@@ -201,6 +211,8 @@ export interface ModeloDasSaidas {
   /** Bruto − soma dos itens; zero se não é urgente ou não há diferença. */
   urgenciaValor: Centavos
   urgenciaPct: number | null
+  /** Complemento do valor mínimo (T-180): o que o mínimo acrescentou aos itens; zero se não entrou. */
+  minimoValor: Centavos
   /** Desconto do orçamento; zero se não há ou o total foi digitado à mão. */
   descontoValor: Centavos
   total: Centavos
@@ -225,7 +237,7 @@ function blocoPrincipal(t: TotalDoOrcamento): TotalDoBloco {
  */
 export function valoresDaEntradaPeloTotal(
   t: TotalDoOrcamento,
-): Pick<EntradaDoModelo, 'moeda' | 'bruto' | 'total' | 'desconto' | 'urgenciaValor' | 'totalManual'> {
+): Pick<EntradaDoModelo, 'moeda' | 'bruto' | 'total' | 'desconto' | 'urgenciaValor' | 'minimoValor' | 'totalManual'> {
   const bloco = blocoPrincipal(t)
   return {
     moeda: t.moeda,
@@ -233,6 +245,7 @@ export function valoresDaEntradaPeloTotal(
     total: t.total,
     desconto: bloco.desconto,
     urgenciaValor: bloco.urgencia,
+    minimoValor: bloco.bruto - bloco.brutoSemMinimo,
     totalManual: !!t.ajusteManual && t.ajusteManual.diferenca !== 0,
   }
 }
@@ -242,7 +255,13 @@ export function opcoesDaEntradaPelosBlocos(
   t: TotalDoOrcamento,
   prazos: readonly EntradaTextoPrazoCliente[],
 ): OpcaoDaEntrada[] {
-  return t.blocos.map((b, n) => ({ bruto: b.bruto, total: b.calculado, urgencia: b.urgencia, prazo: prazos[n] }))
+  return t.blocos.map((b, n) => ({
+    bruto: b.bruto,
+    total: b.calculado,
+    urgencia: b.urgencia,
+    minimo: b.bruto - b.brutoSemMinimo,
+    prazo: prazos[n],
+  }))
 }
 
 /** Arquivos com valor (T-44) para a entrada; recusa moeda diferente da do orçamento. */
@@ -316,6 +335,9 @@ function linhaQueFecha(
   if (legendagem > 0 && legendagem === sobra) return { tipo: 'legenda', rotulo: 'Legendagem', valor: sobra }
   return { tipo: 'ajuste', rotulo: 'Ajuste', valor: sobra }
 }
+
+/** Linha que mostra o que o valor mínimo acrescentou, com "valor por arquivo" (T-180; nome provisório, rodada 6). */
+export const ROTULO_DO_MINIMO = 'Complemento do valor mínimo'
 
 /** "Taxa de urgência (20%)", ou só "Taxa de urgência" sem percentual (T-175, R1). */
 export function rotuloDaUrgencia(pct: number | null): string {
@@ -489,8 +511,9 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
   const soma = itens.reduce((acc, _, n) => acc + subtotal(n), 0)
   // Urgência e desconto aparecem a partir de 1 centavo (o protótipo usa "> 0,004" sobre valor já
   // arredondado a 2 casas, que é o mesmo que 1 centavo em inteiros).
-  const diferenca = entrada.urgenciaValor ?? entrada.bruto - soma
+  const diferenca = entrada.urgenciaValor ?? entrada.bruto - soma - (entrada.minimoValor ?? 0)
   const urgenciaValor = entrada.urgente && diferenca > 0 ? diferenca : 0
+  const minimoValor = !entrada.totalManual && (entrada.minimoValor ?? 0) > 0 ? (entrada.minimoValor ?? 0) : 0
   const descontoValor = !entrada.totalManual && entrada.desconto > 0 ? entrada.desconto : 0
   const textoDoPrazo = (p: EntradaTextoPrazoCliente) =>
     textoPrazoCliente({ ...p, soInterpretacao: soInt }, entrada.parametrosPrazo)
@@ -504,6 +527,7 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
     urgente: entrada.urgente,
     urgenciaValor,
     urgenciaPct: entrada.urgenciaPct,
+    minimoValor,
     descontoValor,
     total: entrada.total,
     prazoTexto: textoDoPrazo(entrada.prazo),
@@ -512,6 +536,7 @@ export function montarModeloDasSaidas(entrada: EntradaDoModelo): ModeloDasSaidas
       bruto: o.bruto,
       total: o.total,
       urgencia: entrada.urgente && (o.urgencia ?? 0) > 0 ? (o.urgencia ?? 0) : 0,
+      minimo: !entrada.totalManual && (o.minimo ?? 0) > 0 ? (o.minimo ?? 0) : 0,
       desconto: entrada.descontoAtivo && o.bruto - o.total > 0 ? o.bruto - o.total : 0,
       prazoTexto: textoDoPrazo(o.prazo),
     })),

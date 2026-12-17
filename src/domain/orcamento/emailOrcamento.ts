@@ -12,7 +12,7 @@ import type { ModoCobranca } from '../clientes'
 import { formatarCnpj, type TipoChavePix } from '../configuracao'
 import { formatarDecimalBR } from '../dinheiro'
 import { formatarDinheiro } from '../formato'
-import { type LinhaDasSaidas, type ModeloDasSaidas, rotuloDaUrgencia } from './saidas'
+import { type LinhaDasSaidas, type ModeloDasSaidas, ROTULO_DO_MINIMO, rotuloDaUrgencia } from './saidas'
 
 export type AvisoDoEmail =
   /** Pessoa física e nenhuma chave Pix configurada: o e-mail sai sem a linha do Pix. */
@@ -144,6 +144,8 @@ function emailSemOpcoes(modelo: ModeloDasSaidas, ctx: ContextoDoEmail, pix: stri
 
   L.push('')
   const urgencia = textoDaUrgencia(modelo)
+  if (modelo.valorPorArquivo && modelo.minimoValor)
+    L.push(`${ROTULO_DO_MINIMO}: ${dinheiro(modelo, modelo.minimoValor)}`)
   if (modelo.valorPorArquivo && modelo.urgenciaValor)
     L.push(`${rotuloDaUrgencia(modelo.urgenciaPct)}: ${dinheiro(modelo, modelo.urgenciaValor)}`)
   if (modelo.descontoValor) {
@@ -175,6 +177,8 @@ function emailComOpcoes(modelo: ModeloDasSaidas, ctx: ContextoDoEmail, pix: stri
     if (opcao) {
       const estimado = linha.estimado ? ' (estimado)' : ''
       if (opcao.prazoTexto) L.push(`   Prazo de entrega: ${opcao.prazoTexto}`)
+      if (modelo.valorPorArquivo && opcao.minimo > 0)
+        L.push(`   ${ROTULO_DO_MINIMO}: ${dinheiro(modelo, opcao.minimo)}`)
       if (modelo.valorPorArquivo && opcao.urgencia > 0)
         L.push(`   ${rotuloDaUrgencia(modelo.urgenciaPct)}: ${dinheiro(modelo, opcao.urgencia)}`)
       if (opcao.desconto > 0) {
