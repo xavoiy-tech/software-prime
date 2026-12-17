@@ -111,7 +111,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-100 | N-68: Tela Arquivo (jobs concluídos e orçamentos arquivados) | feat | 6 | dificil | concluida | [spec](tarefas/T-100.md) | #92 | 2026-12-08 |
 | T-101 | N-69: Menu final por perfil, página inicial e mensagens de carregamento | feat | 6 | media | concluida | [spec](tarefas/T-101.md) | #93 | 2026-12-08 |
 | T-102 | N-70: "Ver como" (coordenação vê como outra pessoa, sem gravar) | feat | 6 | muito-complexa | concluida | [spec](tarefas/T-102.md) | #94 | 2026-12-08 |
-| T-103 | N-71: Exportar os dados | feat | 6 | dificil | em-andamento | [spec](tarefas/T-103.md) |  | 2026-12-16 |
+| T-103 | N-71: Exportar os dados | feat | 6 | dificil | em-revisao | [spec](tarefas/T-103.md) | #229 | 2026-12-16 |
 | T-104 | N-72: Trazer um job do histórico para o sistema (só se a Fernanda pedir) | feat | 6 | muito-complexa | cancelada | [spec](tarefas/T-104.md) |  | 2026-12-07 |
 | T-105 | N-73: Ler a lista de arquivos de um print (IA) | feat | 2 | muito-complexa | cancelada | [spec](tarefas/T-105.md) |  | 2026-12-07 |
 | T-106 | Melhorar a leitura de PDFs que hoje aparecem com '?' nas páginas | feat | 2 | dificil | concluida | [spec](tarefas/T-106.md) | #33 | 2026-12-06 |
@@ -156,7 +156,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-145 | Auditoria geral do sistema: permissões, segurança, erros e testes (só leitura) | pesquisa | 0 | muito-complexa | concluida | [spec](tarefas/T-145.md) |  | 2026-12-10 |
 | T-146 | Auditoria de design e experiência de uso das telas (só leitura; etapa 1 pelo código) | pesquisa | 0 | dificil | concluida | [spec](tarefas/T-146.md) |  | 2026-12-14 |
 | T-147 | Falhas ao salvar visíveis: tempo máximo nos pedidos, aviso que não some e erro de rede claro no login | fix | 0 | dificil | concluida | [spec](tarefas/T-147.md) | #179 | 2026-12-11 |
-| T-148 | Executor no celular: botões maiores e confirmar o Concluir | fix | 0 | dificil | planejada | [spec](tarefas/T-148.md) | #174 | 2026-12-10 |
+| T-148 | Executor no celular: botões maiores e confirmar o Concluir | fix | 0 | dificil | concluida | [spec](tarefas/T-148.md) | #174 | 2026-12-16 |
 | T-149 | Configurações: o Salvar do topo salva tudo, inclusive a tabela de preços | fix | 0 | media | concluida | [spec](tarefas/T-149.md) | #169 | 2026-12-10 |
 | T-150 | Orçamentos: escolher o cliente da lista, confirmar o Enviado e buscar/ordenar a lista | fix | 0 | dificil | concluida | [spec](tarefas/T-150.md) | #170 | 2026-12-10 |
 | T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | concluida | [spec](tarefas/T-151.md) | #176 | 2026-12-10 |
@@ -189,4 +189,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-178 | Acrescentar servico em orcamento aprovado que tinha opcoes (cliente quer uma nota so) - rodada 5: 18 | feat | 3 | dificil | backlog | [spec](tarefas/T-178.md) |  | 2026-12-16 |
 | T-179 | Corrigir dois testes de banco que falham na main: precos-padrao.sql (linha 90) e erros.sql (conta erros antigos da homologacao) | fix | 0 | facil | concluida |  | #226 | 2026-12-16 |
 | T-180 | Documentos: linha do complemento do valor minimo para a conta fechar (continuacao da T-175) | fix | 2 | media | concluida | [spec](tarefas/T-180.md) | #224 | 2026-12-16 |
+| T-181 | Desfazer a conclusao por engano: quem concluiu desfaz em segundos; a coordenacao desfaz a qualquer momento (rodada 5, resposta 26; fecha a pergunta 1 da T-72 e a da T-148) | feat | 4 | dificil | em-revisao | [spec](tarefas/T-181.md) | #231 | 2026-12-16 |
 <!-- tabela:fim -->

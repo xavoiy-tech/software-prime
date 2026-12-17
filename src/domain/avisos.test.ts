@@ -179,6 +179,23 @@ describe('frases', () => {
     expect(f.apoio).toBe('Leo')
     expect(f.tom).toBe('normal')
   })
+  it('conclusão desfeita: quem desfez, a etapa e a parte; avisa se o job deixou de estar pronto (T-181 R8)', () => {
+    const f = frasePorAviso(
+      aviso({
+        tipo: 'conclusao_desfeita',
+        etapaCod: 'TRD',
+        dados: { etapa: 'TRD', parte: 'doc. 01', jobPronto: true },
+        criadoPorNome: 'Fernanda',
+      }),
+    )
+    expect(f.titulo).toBe('Fernanda desfez a conclusão de TRD (doc. 01)')
+    expect(f.corpo).toContain('Job')
+    expect(f.apoio).toBe('O job deixou de estar disponível para liberar.')
+    expect(f.tom).toBe('atencao')
+    const sem = frasePorAviso(aviso({ tipo: 'conclusao_desfeita', dados: { etapa: 'REV' }, criadoPorNome: null }))
+    expect(sem.titulo).toBe('Alguém desfez a conclusão de REV')
+    expect(sem.apoio).toBe('')
+  })
   it('valor do job mudou: o texto do banco e o valor novo; nunca o valor para o executor (T-162 B5)', () => {
     const a = aviso({
       tipo: 'job_valor_mudou',

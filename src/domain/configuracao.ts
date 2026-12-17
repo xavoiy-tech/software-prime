@@ -88,6 +88,36 @@ export function lerImpostoPadrao(texto: string): { ok: true; pct: number } | { o
   return { ok: true, pct }
 }
 
+// ---------------------------------------------------------------------------
+// Tempo para desfazer a conclusão (T-181): quanto o executor tem para desfazer o que concluiu por engano
+
+/** Só a coordenação muda o tempo (em Configurações); a função do banco é `salvar_janela_desfazer_conclusao`. */
+export const PERFIS_DA_JANELA_DE_DESFAZER: readonly Perfil[] = ['coordenacao']
+
+/** Segundos: padrão e limites (a coluna `janela_desfazer_conclusao_s` tem o mesmo `check`). Provisório, T-181 pergunta 1. */
+export const JANELA_DE_DESFAZER_PADRAO_S = 60
+export const JANELA_DE_DESFAZER_MIN_S = 10
+export const JANELA_DE_DESFAZER_MAX_S = 600
+
+/** Frases de `lerJanelaDeDesfazer`; a função do banco usa as mesmas (as duas primeiras). */
+export const MSG_JANELA_DE_DESFAZER = {
+  informe: 'Informe o tempo para desfazer, em segundos.',
+  faixa: 'O tempo para desfazer vai de 10 segundos a 10 minutos (600 segundos).',
+  inteiro: 'Use só números inteiros, em segundos.',
+} as const
+
+/** Lê os segundos digitados ("30" → 30). Vazio, fora de 10 a 600 ou com vírgula é recusado. */
+export function lerJanelaDeDesfazer(texto: string): { ok: true; segundos: number } | { ok: false; mensagem: string } {
+  const t = texto.trim()
+  if (t === '') return { ok: false, mensagem: MSG_JANELA_DE_DESFAZER.informe }
+  if (!/^\d+$/.test(t)) return { ok: false, mensagem: MSG_JANELA_DE_DESFAZER.inteiro }
+  const segundos = Number(t)
+  if (segundos < JANELA_DE_DESFAZER_MIN_S || segundos > JANELA_DE_DESFAZER_MAX_S) {
+    return { ok: false, mensagem: MSG_JANELA_DE_DESFAZER.faixa }
+  }
+  return { ok: true, segundos }
+}
+
 export type CampoConfiguracao = 'cnpj' | 'chavePix' | 'tipoChavePix' | 'precoApostila' | 'precoReconhecimentoFirma'
 
 export interface ErroConfiguracao {

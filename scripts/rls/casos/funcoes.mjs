@@ -8,7 +8,7 @@
 
 import { PERFIS_DA_AUSENCIA } from '../../../src/domain/ausencia'
 import { PERFIS_DA_BAIXA_SEM_NOTA, PERFIS_DO_ESTORNO_DA_BAIXA } from '../../../src/domain/baixaSemNota'
-import { PERFIS_DO_IMPOSTO_PADRAO } from '../../../src/domain/configuracao'
+import { PERFIS_DA_JANELA_DE_DESFAZER, PERFIS_DO_IMPOSTO_PADRAO } from '../../../src/domain/configuracao'
 import { PERFIS_DO_A_PAGAR } from '../../../src/domain/contasAPagar'
 import { PERFIS_DO_CUSTO } from '../../../src/domain/custos'
 import { PERFIS_DO_ESTORNO } from '../../../src/domain/estorno'
@@ -369,6 +369,35 @@ export const FUNCOES = [
     executam: PERFIS_DO_TRABALHO[funcao],
     semSucesso: true,
   })),
+  // T-181: desfazer a conclusão por engano. Coordenação e executor passam da autorização (PERFIS_DO_TRABALHO); com a
+  // parte zerada recebem "Parte não encontrada." (P0001) antes de gravar; comercial, financeiro, visitante e login
+  // desativado recebem 42501 antes de qualquer leitura. As internas (partes_fin_juntas, parte_seguinte_ja_comecou) não
+  // têm grant. Dono, janela, recusas e gravações ficam em scripts/testes-banco/desfazer-conclusao.sql.
+  {
+    funcao: 'desfazer_conclusao',
+    migracao: '20261217100100_desfazer_conclusao.sql',
+    args: { p_parte_id: ZERO },
+    executam: PERFIS_DO_TRABALHO.desfazer_conclusao,
+    semSucesso: true,
+  },
+  // T-181: o tempo que o executor tem para desfazer. Mudar: só a coordenação (PERFIS_DA_JANELA_DE_DESFAZER); 5 segundos
+  // está abaixo do mínimo e recusa (P0001) antes de ler a configuração; os demais recebem 42501. Ler: coordenação e
+  // executor recebem só o número (o executor não lê configuracao_empresa); os demais, 42501.
+  {
+    funcao: 'salvar_janela_desfazer_conclusao',
+    migracao: '20261217100100_desfazer_conclusao.sql',
+    args: { p_segundos: 5, p_anterior: 60 },
+    executam: PERFIS_DA_JANELA_DE_DESFAZER,
+    semSucesso: true,
+  },
+  {
+    funcao: 'segundos_para_desfazer_conclusao',
+    migracao: '20261217100100_desfazer_conclusao.sql',
+    args: {},
+    executam: PERFIS_DO_TRABALHO.desfazer_conclusao,
+    verifica: (_perfil, v) =>
+      Number.isInteger(v) && v >= 10 && v <= 600 ? null : `devolveu ${JSON.stringify(v)} em vez de segundos (10 a 600)`,
+  },
   // T-76: pedir e desfazer correção. Só a coordenação (PERFIS_DO_TRABALHO). Ids zerados: ela passa da autorização e
   // recebe "Parte não encontrada." ou "Etapa não encontrada." (P0001) antes de gravar; os demais recebem 42501 antes
   // de qualquer leitura. A interna (criar_rodada_de_correcao) não tem grant. Recusas e gravações ficam em
