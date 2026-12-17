@@ -69,7 +69,7 @@ $$;
 create function public._t_it(p_tipo text, p_id uuid, p_valor jsonb, p_regra uuid default null) returns jsonb language sql as $$
   select jsonb_strip_nulls(jsonb_build_object(p_tipo, p_id, 'valor', p_valor, 'regra_id', p_regra))
 $$;
-create function public._t_reg(p_forn uuid, p_itens jsonb, p_data text default 'current_date') returns text language sql as $$
+create function public._t_reg(p_forn uuid, p_itens jsonb, p_data text default '(now() at time zone ''America/Sao_Paulo'')::date') returns text language sql as $$
   select format('select public.registrar_pagamento_fornecedor(%L, %s, %L::jsonb)', p_forn, p_data, p_itens::text)
 $$;
 grant execute on function public._t_uid(text), public._t_como(text), public._t_erra(text, text),
@@ -216,10 +216,10 @@ begin
   perform public._t_erra(format('select public.registrar_pagamento_fornecedor(%L, null, %L::jsonb)', v_a,
     jsonb_build_array(public._t_it('parte_id', v_p1, to_jsonb(150)))::text), 'Informe a data do pagamento.');
   perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('parte_id', v_p1, to_jsonb(150))),
-    'current_date + 2'), 'não pode ser no futuro');
+    '(now() at time zone ''America/Sao_Paulo'')::date + 2'), 'não pode ser no futuro');
   perform public._t_erra(public._t_reg(v_a, '[]'), 'Escolha ao menos um serviço.');
   perform public._t_erra(public._t_reg(v_a, '{}'), 'Escolha ao menos um serviço.');
-  perform public._t_erra(format('select public.registrar_pagamento_fornecedor(%L, current_date, null)', v_a),
+  perform public._t_erra(format('select public.registrar_pagamento_fornecedor(%L, (now() at time zone ''America/Sao_Paulo'')::date, null)', v_a),
     'Escolha ao menos um serviço.');
   perform public._t_erra(public._t_reg(v_a, '["x"]'), 'Serviço não encontrado.');
   perform public._t_erra(public._t_reg(v_a, '[{"valor": 10}]'), 'Informe uma só origem do custo.');

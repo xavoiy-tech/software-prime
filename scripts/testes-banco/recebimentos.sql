@@ -48,7 +48,7 @@ end $$;
 create function public._t_it(p_job uuid, p_valor jsonb) returns jsonb language sql as $$
   select jsonb_build_object('job_id', p_job, 'valor', p_valor)
 $$;
-create function public._t_reg(p_itens jsonb, p_data text default 'current_date', p_forma text default 'boleto',
+create function public._t_reg(p_itens jsonb, p_data text default '(now() at time zone ''America/Sao_Paulo'')::date', p_forma text default 'boleto',
   p_cot text default 'null') returns text language sql as $$
   select format('select public.registrar_recebimentos(%L::jsonb, %s, %L, %s)', p_itens::text, p_data, p_forma, p_cot)
 $$;
@@ -149,14 +149,14 @@ begin
   perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(1000000000000)))), 'grande demais');
   perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10)), public._t_it(v_a, to_jsonb(20)))), 'Job repetido na lista.');
   perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'null'), 'Informe a data.');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'current_date + 2'),
+  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), '(now() at time zone ''America/Sao_Paulo'')::date + 2'),
     'A data do pagamento não pode ser no futuro.');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'current_date', '   '), 'Escolha a forma de pagamento.');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'current_date', null), 'Escolha a forma de pagamento.');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'current_date', 'nao-existe'), 'não está disponível para clientes');
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'current_date', 'pix'), 'não está disponível para clientes');
+  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), '(now() at time zone ''America/Sao_Paulo'')::date', '   '), 'Escolha a forma de pagamento.');
+  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), '(now() at time zone ''America/Sao_Paulo'')::date', null), 'Escolha a forma de pagamento.');
+  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), '(now() at time zone ''America/Sao_Paulo'')::date', 'nao-existe'), 'não está disponível para clientes');
+  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), '(now() at time zone ''America/Sao_Paulo'')::date', 'pix'), 'não está disponível para clientes');
   -- Em reais não há cotação.
-  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), 'current_date', 'boleto', '5.2'),
+  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10))), '(now() at time zone ''America/Sao_Paulo'')::date', 'boleto', '5.2'),
     'Recebimento em reais não tem cotação.');
   reset role;
 
@@ -254,7 +254,7 @@ begin
   perform public._t_igual('texto da invoice', public._t_texto_faturar(v_inv, v_com), 'Pagamento recebido: emitir invoice');
   -- Valor zero (trabalho sem cobrança, T-120 B): não recebe pagamento nenhum, nem junto de outros jobs (tudo ou nada).
   perform public._t_como('coordenacao');
-  perform public._t_erra(format('select public.registrar_recebimentos(%L::jsonb, current_date, ''boleto'', null)',
+  perform public._t_erra(format('select public.registrar_recebimentos(%L::jsonb, (now() at time zone ''America/Sao_Paulo'')::date, ''boleto'', null)',
     jsonb_build_array(public._t_it(v_pf, to_jsonb(100)), public._t_it(v_zero, to_jsonb(100)))), 'valor zero');
   reset role;
   -- Sem aviso: pessoa física, "sem emissão", cliente que não paga adiantado (e o valor zero, que nem recebe).

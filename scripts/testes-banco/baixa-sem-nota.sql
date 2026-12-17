@@ -45,7 +45,7 @@ begin
   end if;
 end $$;
 -- O comando de dar a baixa (data e forma como texto SQL; motivo como valor).
-create function public._t_dar(p_job uuid, p_data text default 'current_date', p_forma text default 'transferencia_pix',
+create function public._t_dar(p_job uuid, p_data text default '(now() at time zone ''America/Sao_Paulo'')::date', p_forma text default 'transferencia_pix',
   p_motivo text default null) returns text language sql as $$
   select format('select public.dar_baixa_sem_nota(%L, %s, %L, %L)', p_job, p_data, p_forma, p_motivo)
 $$;
@@ -164,7 +164,7 @@ begin
   reset role;
 
   perform public._t_como('financeiro');
-  perform public._t_erra('select public.dar_baixa_sem_nota(null, current_date, ''transferencia_pix'', null)', 'Job não encontrado.');
+  perform public._t_erra('select public.dar_baixa_sem_nota(null, (now() at time zone ''America/Sao_Paulo'')::date, ''transferencia_pix'', null)', 'Job não encontrado.');
   perform public._t_erra(public._t_dar(gen_random_uuid()), 'Job não encontrado.');
   perform public._t_erra(public._t_dar(v_cancel), 'Este job não está mais ativo.');
   perform public._t_erra(public._t_dar(v_desf), 'Este job não está mais ativo.');
@@ -175,19 +175,19 @@ begin
   perform public._t_erra(public._t_dar(v_parc), 'Este job já tem nota emitida: estorne a nota antes.');   -- só a 1ª parcela
   perform public._t_erra(public._t_dar(v_naolib), 'A baixa sem nota é para job já liberado ou de cliente que paga antes.');
   -- O que se digita (job liberado, com saldo).
-  perform public._t_erra(public._t_dar(v_a, 'current_date + 1'), 'A data do pagamento não pode ser no futuro.');
+  perform public._t_erra(public._t_dar(v_a, '(now() at time zone ''America/Sao_Paulo'')::date + 1'), 'A data do pagamento não pode ser no futuro.');
   perform public._t_erra(public._t_dar(v_a, 'null'), 'Informe a data.');
   perform public._t_erra(public._t_dar(v_a, '''2019-12-31''::date'), 'A data do pagamento está muito antiga. Confira o ano.');
-  perform public._t_erra(public._t_dar(v_a, 'current_date', '   '), 'Escolha a forma de pagamento.');
-  perform public._t_erra(public._t_dar(v_a, 'current_date', null), 'Escolha a forma de pagamento.');
-  perform public._t_erra(public._t_dar(v_a, 'current_date', 'pix'), 'Esta forma de pagamento não está disponível para clientes.');
-  perform public._t_erra(public._t_dar(v_a, 'current_date', 'nao-existe'), 'Esta forma de pagamento não está disponível para clientes.');
+  perform public._t_erra(public._t_dar(v_a, '(now() at time zone ''America/Sao_Paulo'')::date', '   '), 'Escolha a forma de pagamento.');
+  perform public._t_erra(public._t_dar(v_a, '(now() at time zone ''America/Sao_Paulo'')::date', null), 'Escolha a forma de pagamento.');
+  perform public._t_erra(public._t_dar(v_a, '(now() at time zone ''America/Sao_Paulo'')::date', 'pix'), 'Esta forma de pagamento não está disponível para clientes.');
+  perform public._t_erra(public._t_dar(v_a, '(now() at time zone ''America/Sao_Paulo'')::date', 'nao-existe'), 'Esta forma de pagamento não está disponível para clientes.');
   reset role;
   insert into public.formas_pagamento (codigo, nome, uso_cliente, uso_fornecedor, ordem, ativo)
     values ('t168_inativa', 'T168 inativa', true, false, 999, false);
   perform public._t_como('financeiro');
-  perform public._t_erra(public._t_dar(v_a, 'current_date', 't168_inativa'), 'Esta forma de pagamento não está disponível para clientes.');
-  perform public._t_erra(public._t_dar(v_a, 'current_date', 'transferencia_pix', v_longo), 'A observação pode ter até 500 caracteres.');
+  perform public._t_erra(public._t_dar(v_a, '(now() at time zone ''America/Sao_Paulo'')::date', 't168_inativa'), 'Esta forma de pagamento não está disponível para clientes.');
+  perform public._t_erra(public._t_dar(v_a, '(now() at time zone ''America/Sao_Paulo'')::date', 'transferencia_pix', v_longo), 'A observação pode ter até 500 caracteres.');
   reset role;
   perform public._t_igual('as recusas não gravaram baixa',
     (select count(*)::text from public.baixas_sem_nota where job_id in (v_a, v_cancel, v_desf, v_zero, v_pf, v_sem, v_nota, v_parc, v_naolib)), '0');
@@ -219,7 +219,7 @@ begin
   reset role;
   -- P-168-07: com a baixa em vigor, nota nenhuma (pela função e por fora dela).
   perform public._t_como('coordenacao');
-  perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''T168-9003'', current_date)', v_a),
+  perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''T168-9003'', (now() at time zone ''America/Sao_Paulo'')::date)', v_a),
     'Este job foi pago sem nota: estorne a baixa antes de emitir.');
   -- Com a baixa em vigor, nenhum pagamento do job se estorna (regra provisória de 14/12, migração 20261214240000).
   perform public._t_erra(format('select public.estornar_recebimento(%L, ''motivo'')', v_rec), 'Desfaça a baixa sem nota antes de estornar o pagamento.');

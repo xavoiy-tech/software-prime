@@ -443,15 +443,15 @@ begin
     (select (liberado_em is not null)::text from public.jobs where id = v_l1) || '|' || coalesce(v_r ->> 'aviso_faturar', '-') || '|'
       || (select count(*) from public.avisos where job_id = v_l1 and tipo = 'faturar'), 'true|-|0');
   perform public._t_como('financeiro');
-  perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''N-120'', current_date)', v_l1),
+  perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''N-120'', (now() at time zone ''America/Sao_Paulo'')::date)', v_l1),
     'sem emissão');
   perform public._t_erra(format('select public.registrar_pendencia(array[%L]::uuid[], ''dados'', null)', v_l1),
     'valor zero');
   perform public._t_erra(format(
-    'select public.registrar_recebimentos(%L::jsonb, current_date, ''boleto'', null)',
+    'select public.registrar_recebimentos(%L::jsonb, (now() at time zone ''America/Sao_Paulo'')::date, ''boleto'', null)',
     jsonb_build_array(jsonb_build_object('job_id', v_l1, 'valor', '10.00'))), 'valor zero');
   reset role;
-  perform public._t_erra(format('insert into public.recebimentos (job_id, moeda, valor, data, forma_pagamento) values (%L, ''BRL'', 10, current_date, ''boleto'')', v_l1),
+  perform public._t_erra(format('insert into public.recebimentos (job_id, moeda, valor, data, forma_pagamento) values (%L, ''BRL'', 10, (now() at time zone ''America/Sao_Paulo'')::date, ''boleto'')', v_l1),
     'valor zero');
   perform public._t_erra(format('insert into public.pendencias_faturamento (job_id, tipo) values (%L, ''dados'')', v_l1), 'valor zero');
   perform public._t_erra(format('insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, moeda, valor) values (%L, %L, ''BRL'', 10)',

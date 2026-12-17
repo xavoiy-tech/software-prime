@@ -54,9 +54,9 @@ begin
   execute 'select count(*) from (' || p_sql || ') x' into v;
   return v::text;
 end $$;
--- Quantos registros a pessoa tem (como dono do banco, sem RLS).
+-- Quantos registros a pessoa tem na última hora (janela do limite; como dono do banco, sem RLS).
 create function public._t_erros_de(p_pessoa uuid) returns text language sql security definer set search_path = public as $$
-  select count(*)::text from public.erros_sistema where pessoa_id = p_pessoa
+  select count(*)::text from public.erros_sistema where pessoa_id = p_pessoa and criado_em > now() - interval '1 hour'
 $$;
 grant execute on function public._t_uid(text), public._t_como(text), public._t_anonimo(),
   public._t_erra(text, text), public._t_igual(text, text, text), public._t_conta(text),
@@ -150,7 +150,7 @@ begin
   perform public.registrar_erro('tela', '/limite', 'mais uma');
   reset role;
   perform public._t_igual('continua em 30', public._t_erros_de(v_fin), '30');
-  select count(*) into v_antes from public.erros_sistema where pessoa_id = v_com;
+  select count(*) into v_antes from public.erros_sistema where pessoa_id = v_com and criado_em > now() - interval '1 hour';
   perform public._t_como('comercial');
   perform public.registrar_erro('tela', '/limite', 'outra pessoa');
   reset role;
