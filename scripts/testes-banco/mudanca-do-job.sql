@@ -1605,7 +1605,7 @@ begin
       (select concat_ws(' ', valor_de, valor_para) from public.job_mudancas where id = (v_res ->> 'mudanca_id')::uuid)),
     'sim|300.00 260.00');
 
-  -- 10.9 Serviço que perdeu arquivo: as palavras só podem ser as de antes ou a soma das que ficaram; a duração dos
+  -- 10.9 Serviço que perdeu arquivo: as palavras só podem ser as de antes, a soma das que ficaram ou (T-176) até as de antes; a duração dos
   -- vídeos só perde a do arquivo que saiu (revisão B2 (2), item 1).
   v_orc := public._t_orc(v_cli, v_com);
   v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 3);
@@ -1620,7 +1620,8 @@ begin
   v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 2)]);
   perform public._t_como('coordenacao');
   perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
-    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '5000'), 250, null, v_ver), 'seguem a conta do sistema');
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '5000'), 250, null, v_ver),
+    'As palavras que ficam não podem passar das de hoje.');
   perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
     jsonb_set(v_ped, '{opcoes,0,itens,0,quantidade_arquivos}', '7'), 250, null, v_ver), 'seguem a conta do sistema');
   perform public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
@@ -2604,6 +2605,143 @@ begin
 
   set constraints all immediate;
 end $c1b$;
+
+-- 16. T-176, fatia 2 (20261216170000): ao tirar arquivo de serviço cobrado por palavras (valor por arquivo desligado,
+-- com ou sem palavras gravadas em cada arquivo pela leitura dos Word), a janela manda as palavras que ficam (inteiro de
+-- 1 até as de hoje). Com valor por arquivo ligado, o número solto segue recusado. O resto da regra "a retirada só tira"
+-- segue.
+do $t176$
+declare
+  v_com uuid;  v_coord uuid;
+  v_cli uuid := gen_random_uuid();
+  v_n integer := 998900;
+  v_orc uuid;  v_job uuid;  v_s1 uuid;  v_s2 uuid;  v_ped jsonb;  v_ver timestamptz;  v_res jsonb;
+begin
+  set constraints all deferred;
+  select id into v_com from public.pessoas where id_legado = 'rls:comercial';
+  select id into v_coord from public.pessoas where id_legado = 'rls:coordenacao';
+  insert into public.clientes (id, nome, tipo) values (v_cli, 'T176 Cliente', 'pj');
+
+  -- 16.1 Tradução com 1.000 palavras e 3 arquivos Word já lidos (100, 200 e 300 palavras gravadas por arquivo), valor por
+  -- arquivo desligado (o caso comum). Tirar um: 0, vazio e mais que as de hoje
+  -- são recusados (o de mais, com frase própria); 600 passa, e o valor novo só vale depois do "Cliente aprovou".
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 3);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 1);
+  update public.orcamento_itens set palavras = 1000 where id = v_s1;
+  update public.orcamento_item_arquivos set palavras = 100 * (ordem + 1) where item_id = v_s1;
+  v_job := public._t_job_de(v_n + 1, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 2)]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '0'), 250, null, v_ver), 'seguem a conta do sistema');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '-5'), 250, null, v_ver), 'Algum dado foi recusado');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', 'null'), 250, null, v_ver), 'seguem a conta do sistema');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '1001'), 250, null, v_ver),
+    'As palavras que ficam não podem passar das de hoje.');
+  reset role;
+  perform public._t_igual('16.1 nada saiu e as palavras seguem as de antes',
+    concat_ws('|', (select palavras from public.orcamento_itens where id = v_s1),
+      (select count(*) from public.orcamento_item_arquivos where item_id = v_s1),
+      (select count(*) from public.job_retiradas where job_id = v_job)), '1000|3|0');
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '600'), 250, null, v_ver);
+  reset role;
+  perform public._t_igual('16.1 600 palavras: o arquivo sai, o valor novo aguarda o cliente',
+    concat_ws('|', (select palavras from public.orcamento_itens where id = v_s1),
+      (select quantidade_arquivos from public.orcamento_itens where id = v_s1),
+      (select valor from public.jobs j, lateral (select (j.orcamento_aprovado ->> 'valor')::numeric as valor) x
+       where j.id = v_job),
+      (select concat_ws(' ', situacao, valor_de, valor_para) from public.job_mudancas
+       where id = (v_res ->> 'mudanca_id')::uuid)),
+    '600|2|300.00|aguardando 300.00 250.00');
+
+  -- 16.2 Arquivos sem palavras gravadas: mesmo número de palavras passa (o valor não baixa; quem avisa é a tela). A coordenação também pode.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 3);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 1);
+  update public.orcamento_itens set palavras = 1000 where id = v_s1;
+  v_job := public._t_job_de(v_n + 2, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 2)]);
+  perform public._t_como('coordenacao');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '1000'), 300, null, v_ver);
+  reset role;
+  perform public._t_igual('16.2 palavras iguais: grava, 2 arquivos',
+    concat_ws('|', (select palavras from public.orcamento_itens where id = v_s1),
+      (select count(*) from public.orcamento_item_arquivos where item_id = v_s1)), '1000|2');
+
+  -- 16.3 Valor por arquivo ligado, com palavras por arquivo (100, 200, 300): número solto continua recusado (só a soma
+  -- dos que ficam ou as de antes). Desligado, o mesmo número solto passa; passar das de hoje tem frase própria.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 3);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 1);
+  update public.orcamento_itens set palavras = 600 where id = v_s1;
+  update public.orcamento_item_arquivos set palavras = 100 * (ordem + 1) where item_id = v_s1;
+  update public.orcamentos set valor_por_arquivo = true where id = v_orc;
+  v_job := public._t_job_de(v_n + 3, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 2)]);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '250'), 250, null, v_ver), 'seguem a conta do sistema');
+  reset role;
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 3);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 1);
+  update public.orcamento_itens set palavras = 600 where id = v_s1;
+  update public.orcamento_item_arquivos set palavras = 100 * (ordem + 1) where item_id = v_s1;
+  v_job := public._t_job_de(v_n + 5, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 2)]);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '601'), 250, null, v_ver),
+    'As palavras que ficam não podem passar das de hoje.');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '400'), 250, null, v_ver);
+  reset role;
+  perform public._t_igual('16.3 valor por arquivo desligado: 400 palavras aceitas',
+    concat_ws('|', (select palavras from public.orcamento_itens where id = v_s1),
+      (select count(*) from public.orcamento_item_arquivos where item_id = v_s1)), '400|2');
+
+  -- 16.4 Nota ou recebimento em vigor: com o valor mudando, recusa antes de gravar (M13); nada fica gravado.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['es'], 3);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 1);
+  update public.orcamento_itens set palavras = 1000 where id = v_s1;
+  v_job := public._t_job_de(v_n + 4, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  insert into public.recebimentos (job_id, valor, moeda, data, forma_pagamento)
+    values (v_job, 100, 'BRL', current_date, 'boleto');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[public._t_arq(v_s1, 2)]);
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', public._t_arq(v_s1, 2)),
+    jsonb_set(v_ped, '{opcoes,0,itens,0,palavras}', '600'), 250, null, v_ver),
+    'Este job já tem nota emitida ou pagamento registrado.');
+  reset role;
+  perform public._t_igual('16.4 nada gravado',
+    concat_ws('|', (select palavras from public.orcamento_itens where id = v_s1),
+      (select count(*) from public.orcamento_item_arquivos where item_id = v_s1)), '1000|3');
+
+  set constraints all immediate;
+end $t176$;
 
 select 'tudo certo' as resultado;
 

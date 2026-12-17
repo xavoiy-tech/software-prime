@@ -42,8 +42,11 @@ import {
   alvosDoItem,
   type CatalogoIdiomas,
   cobrancaDaFormatacao,
+  nomeDoIdioma,
   opcoesAtivas,
   precisaDeFornecedor,
+  rotuloDoServico,
+  vaiParaCotacao,
 } from '../orcamento/item'
 import type { TotalDoOrcamento } from '../orcamento/opcoes'
 import { minutosDaDuracao, segundosDeAudioVideo } from '../orcamento/preenchimentoDosArquivos'
@@ -1059,6 +1062,130 @@ export function podeRetirar({
   return limpo ? { ok: true, motivo: limpo } : { ok: false, mensagem: MSG_RETIRADA.motivo }
 }
 
+// ---------------------------------------------------------------------------
+// Palavras que ficam ao tirar arquivo (T-176, R1: resposta 24 da Fernanda; fecha a pergunta 8 da T-162)
+
+/** O serviço como a janela do job o chama: "2. Tradução Simples · Inglês → Espanhol" (número só com 2 serviços ou mais). */
+export function tituloDoServicoDoJob({
+  item,
+  posicao,
+  total,
+  catalogo,
+}: {
+  item: ItemGravavel
+  /** Posição do serviço entre os do job, de 0. */
+  posicao: number
+  /** Quantos serviços o job tem no pedido. */
+  total: number
+  catalogo: CatalogoIdiomas
+}): string {
+  const servico = rotuloDoServico(itemDoDominio(item))
+  const origem = item.idiomaOrigem ? nomeDoIdioma(catalogo, item.idiomaOrigem) : '—'
+  const idiomas = item.destinos
+    .filter((d) => d.idioma)
+    .map((d) => `${origem} → ${nomeDoIdioma(catalogo, d.idioma as string)}`)
+    .join(', ')
+  return `${total > 1 ? `${posicao + 1}. ` : ''}${servico}${idiomas ? ` · ${idiomas}` : ''}`
+}
+
+export interface ItemQuePedePalavras {
+  itemId: string
+  rotulo: string
+  /** As palavras do serviço hoje: o teto do que se pode informar. */
+  palavrasHoje: number
+  /**
+   * Quantos "+ idioma" e etapas 2 da versão dupla deste serviço ficam no job. Guardam as próprias palavras e o banco só
+   * baixa as do serviço que perdeu o arquivo: continuam com as de antes (provisório, pergunta da rodada 6).
+   */
+  acompanhantes: number
+}
+
+/** Aviso da janela quando algum serviço tem "+ idioma" ou etapa 2 que não acompanham as palavras novas. */
+export const AVISO_ACOMPANHANTES_NAO_MUDAM =
+  'O "+ idioma" e a etapa 2 da versão dupla continuam com as palavras de antes: o valor deles não baixa.'
+
+/**
+ * Os serviços que perdem arquivo(s) mas continuam no job e cujo valor depende das palavras que o pedido guarda, sem que
+ * o sistema saiba refazê-las sozinho: palavras ou laudas (não vídeo, que usa a duração; não valor por arquivo, que usa a
+ * soma das palavras dos arquivos; não documento nem página), com palavras preenchidas e ao menos um idioma que fica e
+ * que não vai para cotação de fornecedor. É o ponto único de "a janela pergunta as palavras" (P-176-04).
+ */
+export function itensQuePedemPalavras({
+  pedido,
+  sai,
+  itensDoJob,
+  catalogo,
+}: {
+  pedido: OrcamentoGravavel
+  sai: OQueSai
+  itensDoJob: readonly string[]
+  catalogo: CatalogoIdiomas
+}): ItemQuePedePalavras[] {
+  const doJob = pedido.itens.filter((i) => itensDoJob.includes(i.id))
+  const itensQueSaem = new Set(sai.itens)
+  const destinosQueSaem = new Set(sai.destinos.map((d) => d.id))
+  const saida: ItemQuePedePalavras[] = []
+  for (const item of doJob) {
+    if (itensQueSaem.has(item.id) || !sai.arquivos.some((a) => a.itemId === item.id)) continue
+    const n = pedido.itens.findIndex((i) => i.id === item.id)
+    if (item.servico === 'video' || palavrasDoBlocoPorArquivo(pedido, n)) continue
+    if (item.unidade !== 'palavra' && item.unidade !== 'lauda') continue
+    if (item.palavras === null || item.palavras <= 0) continue
+    const dominio = itemDoDominio(item)
+    const cobraPorPalavra = alvosDoItem(dominio).some(
+      ({ indice }) =>
+        !destinosQueSaem.has(item.destinos[indice]?.id ?? '') && !vaiParaCotacao(dominio, indice, catalogo),
+    )
+    if (!cobraPorPalavra) continue
+    const acompanhantes = doJob.filter(
+      (x) =>
+        x.id !== item.id &&
+        !itensQueSaem.has(x.id) &&
+        (x.origemExtraDe === item.id || (item.dupla !== null && x.dupla?.grupo === item.dupla.grupo)),
+    ).length
+    saida.push({
+      itemId: item.id,
+      rotulo: tituloDoServicoDoJob({ item, posicao: doJob.indexOf(item), total: doJob.length, catalogo }),
+      palavrasHoje: item.palavras,
+      acompanhantes,
+    })
+  }
+  return saida
+}
+
+export const MSG_PALAVRAS_QUE_FICAM_VAZIAS = 'Informe as palavras que ficam no serviço.'
+export const MSG_PALAVRAS_QUE_FICAM_INTEIRAS = 'Use só números inteiros.'
+export const MSG_PALAVRAS_QUE_FICAM_PASSAM = (palavrasHoje: number) =>
+  `As palavras que ficam não passam das de hoje (${palavrasHoje.toLocaleString('pt-BR')}).`
+export const MSG_PALAVRAS_QUE_FICAM_SEM_MINIMO = 'As palavras que ficam são no mínimo 1.'
+/** Aviso, não bloqueio: as palavras iguais às de hoje deixam o valor como está (P-176-04). */
+export const AVISO_PALAVRAS_IGUAIS = 'As palavras continuam iguais: o valor do job não vai baixar.'
+
+/**
+ * Lê as palavras que ficam: inteiro de 1 até as de hoje ("600" ou "1.200"). A mesma regra do banco (`retirar_do_job`).
+ */
+export function lerPalavrasQueFicam(
+  texto: string,
+  palavrasHoje: number,
+): { ok: true; valor: number } | { ok: false; mensagem: string } {
+  const t = String(texto ?? '').trim()
+  if (t === '') return { ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_VAZIAS }
+  const inteiro = /^\d+$/.test(t) ? t : /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : null
+  if (inteiro === null) return { ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_INTEIRAS }
+  const valor = Number(inteiro)
+  if (valor < 1) return { ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_SEM_MINIMO }
+  if (valor > palavrasHoje) return { ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_PASSAM(palavrasHoje) }
+  return { ok: true, valor }
+}
+
+/** Algum serviço fica com as mesmas palavras de hoje: o valor dele não baixa (aviso `AVISO_PALAVRAS_IGUAIS`). */
+export function palavrasIguaisAsDeHoje(
+  pedem: readonly ItemQuePedePalavras[],
+  novas: ReadonlyMap<string, number>,
+): boolean {
+  return pedem.some((i) => novas.get(i.itemId) === i.palavrasHoje)
+}
+
 export type ResultadoDaRetirada =
   | {
       ok: true
@@ -1100,12 +1227,20 @@ export function retiradaDoPedido({
   pedido,
   alvos,
   itensDoJob,
+  catalogo,
+  palavrasNovas,
   calcularTotal,
   dinheiro,
 }: {
   pedido: OrcamentoGravavel
   alvos: readonly Alvo[]
   itensDoJob: readonly string[]
+  catalogo: CatalogoIdiomas
+  /**
+   * As palavras que ficam em cada serviço que a retirada deixa sem arquivo e que cobra por palavras (`itemId` → palavras;
+   * `itensQuePedemPalavras`). Faltando uma, a retirada é recusada: o sistema não chuta (T-176, R1).
+   */
+  palavrasNovas?: ReadonlyMap<string, number>
   calcularTotal: (orc: OrcamentoGravavel) => TotalDoOrcamento
   dinheiro: DinheiroDoJobNaRetirada
 }): ResultadoDaRetirada {
@@ -1128,6 +1263,22 @@ export function retiradaDoPedido({
   const arquivosPorItem = new Map<string, Set<string>>()
   for (const a of sai.arquivos) arquivosPorItem.set(a.itemId, (arquivosPorItem.get(a.itemId) ?? new Set()).add(a.id))
   for (const [itemId, ids] of arquivosPorItem) novo = semArquivos(novo, itemId, ids)
+
+  // T-176 (R1): nos serviços cobrados por palavras, quem tira o arquivo diz quantas palavras ficam.
+  const pedem = itensQuePedemPalavras({ pedido, sai, itensDoJob, catalogo })
+  const novas = new Map<string, number>()
+  for (const item of pedem) {
+    const palavras = palavrasNovas?.get(item.itemId)
+    if (palavras === undefined) return { ok: false, mensagem: `${MSG_PALAVRAS_QUE_FICAM_VAZIAS} (${item.rotulo})` }
+    const lida = lerPalavrasQueFicam(String(palavras), item.palavrasHoje)
+    if (!lida.ok) return lida
+    novas.set(item.itemId, lida.valor)
+  }
+  if (novas.size)
+    novo = {
+      ...novo,
+      itens: novo.itens.map((it) => (novas.has(it.id) ? { ...it, palavras: novas.get(it.id) ?? null } : it)),
+    }
 
   const total = calcularTotal(novo)
   moedaDoBanco(total.moeda)
