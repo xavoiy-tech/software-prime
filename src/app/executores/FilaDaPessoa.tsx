@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { Botao, Carregando, FalhaAoCarregar, useAviso } from '@/app/ui'
 import { hoje } from '@/domain/diasUteis'
+import { instanteDeEncerrar } from '@/domain/job/desfazerConclusao'
 import {
   type AcaoDaCoordenacao,
   argumentosDaCoordenacao,
@@ -39,9 +40,11 @@ import {
   devolverParaEdt,
   iniciarParte,
   retomarParte,
+  useDesfazerConclusao,
   useMarcaDosIndicadores,
   useMinhasTarefas,
   useReler,
+  useSegundosParaDesfazer,
   useServicosEmTempoReal,
 } from '@/lib/meusServicos'
 import { BotaoDevolverParaEdt } from './BotaoDevolverParaEdt'
@@ -96,8 +99,11 @@ function Servicos({
   resposta,
   catalogo,
 }: Props & { resposta: RespostaMinhasTarefas; catalogo: CatalogoIdiomas }) {
-  const { avisar, avisarErro } = useAviso()
+  const { avisar, avisarErro, avisarComAcao } = useAviso()
   const reler = useReler()
+  const desfazerNoBanco = useDesfazerConclusao()
+  // Quanto tempo o aviso de "Concluído" oferece o "Desfazer" (vem do banco, T-181); só quem olha a própria lista.
+  const segundosParaDesfazer = useSegundosParaDesfazer(pessoaId === quemOlha.id)
   const marcaDosIndicadores = useMarcaDosIndicadores(pessoaId)
   const diaDeHoje = hoje()
   const propria = pessoaId === quemOlha.id
@@ -168,9 +174,20 @@ function Servicos({
       const ler = jobId ? leitorPelaListaDaPessoa(jobId, pessoaId) : null
       const antes = ler ? await lerDisponiveis(ler) : null
       await enviar()
-      if (jobId && ler) void registrarDisponiveis({ jobId, antes, ler, quemAgiu: quemOlhaId })
+      const registrado = jobId && ler ? registrarDisponiveis({ jobId, antes, ler, quemAgiu: quemOlhaId }) : null
       setJanela(null)
-      avisar(mensagem)
+      if (acao === 'concluir' && propria && segundosParaDesfazer) {
+        // O "Desfazer" fica na tela pelos segundos de Configurações, menos a margem do relógio da tela (T-181).
+        const agora = Date.now()
+        const parteId = localizarLinha(resposta, pessoaId, chave)?.linha.parteId
+        if (parteId) {
+          avisarComAcao(mensagem, {
+            rotulo: 'Desfazer',
+            duracaoMs: Math.max(0, instanteDeEncerrar(agora, segundosParaDesfazer) - agora),
+            aoClicar: () => void desfazer(parteId, registrado),
+          })
+        } else avisar(mensagem)
+      } else avisar(mensagem)
     } catch (e) {
       const texto = e instanceof Error ? e.message : 'Não foi possível concluir. Tente de novo.'
       if (naJanela) setErroDaJanela(texto)
@@ -182,6 +199,21 @@ function Servicos({
     } finally {
       ocupado.current = false
       setEnviando(false)
+    }
+  }
+
+  /**
+   * "Desfazer" do aviso (T-181): espera o aviso "disponível para você" da etapa seguinte terminar de ser pedido (para
+   * não sair depois do desfazer), pede ao banco, relê a lista e diz o que aconteceu. O banco decide; recusa vira aviso.
+   */
+  async function desfazer(parteId: string, registrado: Promise<void> | null) {
+    try {
+      await registrado
+      await desfazerNoBanco(parteId)
+      await aoMudar?.()
+      avisar('Conclusão desfeita. O serviço voltou para a sua lista.')
+    } catch (e) {
+      avisarErro(e instanceof Error ? e.message : 'Não foi possível desfazer. Tente de novo.')
     }
   }
 
@@ -223,7 +255,7 @@ function Servicos({
   const confirmacao = !alvo
     ? null
     : propria
-      ? confirmacaoDoProprioServico(resposta, pessoaId, alvo.linha, digitado)
+      ? confirmacaoDoProprioServico(resposta, pessoaId, alvo.linha, digitado, segundosParaDesfazer ?? undefined)
       : confirmacaoDaConclusao(resposta, pessoaId, quemOlhaId, alvo.linha, digitado)
   // A janela de palavras serve ao serviço com mais de um campo; os demais só pedem a confirmação.
   const pedePalavras = alvo?.linha.campos.modo === 'janela'

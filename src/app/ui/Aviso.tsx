@@ -15,11 +15,21 @@ import { janelaDoTopo } from './janelasAbertas'
 
 type Avisar = (texto: string) => void
 
+/** Aviso com um botão (T-181): fica na tela até `duracaoMs` ou até o toque, e não é apagado por outro aviso. */
+export interface AvisoComAcao {
+  rotulo: string
+  /** Só o toque no botão chama; nenhum atalho de teclado. */
+  aoClicar: () => void
+  duracaoMs: number
+}
+
 interface Avisos {
   /** Resultado que deu certo: aparece e some sozinho. */
   avisar: Avisar
   /** Falha: fica fixa, em vermelho, até a pessoa fechar (T-147). Um aviso de sucesso de outra ação não a apaga. */
   avisarErro: Avisar
+  /** Resultado que deu certo e ainda pode ser desfeito: traz o botão por alguns segundos (T-181). */
+  avisarComAcao: (texto: string, acao: AvisoComAcao) => void
 }
 
 const AvisoContext = createContext<Avisos | null>(null)
@@ -35,8 +45,11 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
   const [texto, setTexto] = useState('')
   const [visivel, setVisivel] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [comAcao, setComAcao] = useState<{ chave: number; texto: string; acao: AvisoComAcao } | null>(null)
   const [alvo, setAlvo] = useState<HTMLElement | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const timerDaAcao = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const contadorDaAcao = useRef(0)
   const focoAnterior = useRef<HTMLElement | null>(null)
 
   const avisar = useCallback<Avisar>((t) => {
@@ -53,6 +66,19 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
     setAlvo(janelaDoTopo())
   }, [])
 
+  const encerrarAcao = useCallback(() => {
+    clearTimeout(timerDaAcao.current)
+    setComAcao(null)
+  }, [])
+
+  const avisarComAcao = useCallback<Avisos['avisarComAcao']>((texto, acao) => {
+    contadorDaAcao.current += 1
+    setComAcao({ chave: contadorDaAcao.current, texto, acao })
+    setAlvo(janelaDoTopo())
+    clearTimeout(timerDaAcao.current)
+    timerDaAcao.current = setTimeout(() => setComAcao(null), acao.duracaoMs)
+  }, [])
+
   const fecharErro = useCallback(() => {
     setErro(null)
     // O botão "Fechar" some: o foco volta para onde estava (quem usa teclado não perde o lugar).
@@ -61,9 +87,15 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
     if (antes?.isConnected) antes.focus()
   }, [])
 
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current)
+      clearTimeout(timerDaAcao.current)
+    },
+    [],
+  )
 
-  const naTela = visivel || erro !== null
+  const naTela = visivel || erro !== null || comAcao !== null
 
   // Depois de cada desenho: a janela do topo mudou (abriu outra, a do aviso fechou ou foi removida da página)?
   // Cobre o caso de o aviso e o fechamento da ficha acontecerem no mesmo instante.
@@ -85,20 +117,34 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
     return () => observador.disconnect()
   }, [naTela])
 
-  const valor = useMemo(() => ({ avisar, avisarErro }), [avisar, avisarErro])
+  const valor = useMemo(() => ({ avisar, avisarErro, avisarComAcao }), [avisar, avisarErro, avisarComAcao])
   const naJanela = alvo?.isConnected === true
 
+  const sobre = comAcao ? ' sobre-acao' : ''
   const faixas = (
     <>
+      {comAcao && (
+        <div key={comAcao.chave} className={`aviso aviso-acao on${naJanela ? ' na-janela' : ''}`} role="status">
+          <span>{comAcao.texto}</span>
+          <Botao
+            onClick={() => {
+              encerrarAcao()
+              comAcao.acao.aoClicar()
+            }}
+          >
+            {comAcao.acao.rotulo}
+          </Botao>
+        </div>
+      )}
       <div
-        className={`${visivel ? 'aviso on' : 'aviso'}${naJanela ? ' na-janela' : ''}`}
+        className={`${visivel ? 'aviso on' : 'aviso'}${naJanela ? ' na-janela' : ''}${sobre}`}
         role="status"
         aria-live="polite"
       >
         {visivel ? texto : ''}
       </div>
       {erro !== null && (
-        <div className="aviso-erro" role="alert">
+        <div className={`aviso-erro${sobre}`} role="alert">
           <span>{erro}</span>
           <Botao tamanho="pequeno" onClick={fecharErro}>
             Fechar

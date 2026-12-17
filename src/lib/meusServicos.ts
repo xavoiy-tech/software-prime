@@ -7,11 +7,13 @@ import type {
   ArgumentosDeRetomar,
 } from '@/domain/job/meusServicos'
 import type { RespostaHistorico, RespostaMinhasTarefas } from '@/domain/job/minhasTarefas'
+import { chaveDasContasAPagar } from './contasAPagar'
 import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
 
 // "Meus serviços" (T-79) e o trabalho de uma pessoa visto pela coordenação (T-82): só chama o banco
-// (`fila_do_executor`, `historico_do_executor`, `iniciar_parte`, `retomar_parte`, `concluir_parte`, `devolver_para_edt`, T-78 e T-81). Quem pode cada coisa
+// (`fila_do_executor`, `historico_do_executor`, `iniciar_parte`, `retomar_parte`, `concluir_parte`, `devolver_para_edt`, T-78 e T-81;
+// `desfazer_conclusao` e `segundos_para_desfazer_conclusao`, T-181). Quem pode cada coisa
 // é o banco que decide; nenhuma regra aqui.
 
 const CHAVE = 'meus-servicos'
@@ -133,4 +135,51 @@ export async function concluirParte(args: ArgumentosDeConcluir): Promise<void> {
 export async function devolverParaEdt(args: ArgumentosDeDevolver): Promise<void> {
   const { error } = await supabase.rpc('devolver_para_edt', args)
   conferir(error)
+}
+
+/**
+ * Quantos segundos o executor tem para desfazer o que concluiu (T-181): o número vem do banco (Configurações), porque o
+ * executor não lê a configuração da empresa. Nulo enquanto não foi lido ou se a leitura falhou: a tela então não promete
+ * um tempo, e o banco continua decidindo.
+ */
+export function useSegundosParaDesfazer(habilitado = true): number | null {
+  const consulta = useQuery({
+    enabled: habilitado,
+    queryKey: [CHAVE, 'segundos-para-desfazer'],
+    staleTime: 30_000,
+    queryFn: async (): Promise<number> => {
+      const { data, error } = await supabase.rpc('segundos_para_desfazer_conclusao')
+      if (error) throw error
+      return data
+    },
+  })
+  return consulta.data ?? null
+}
+
+/** Desfaz a conclusão de uma parte. O banco confere quem, o tempo e o que já aconteceu depois (R1 a R3). */
+export async function desfazerConclusao(parteId: string): Promise<void> {
+  const { error } = await supabase.rpc('desfazer_conclusao', { p_parte_id: parteId })
+  conferir(error)
+}
+
+/**
+ * `desfazerConclusao` e a releitura das telas que mostram o resultado: fila do executor, jobs, indicadores, "A pagar"
+ * (a parte reaberta sai de lá) e avisos. A releitura vale também quando o banco recusa: a recusa costuma ser a tela
+ * atrasada.
+ */
+export function useDesfazerConclusao() {
+  const qc = useQueryClient()
+  return async (parteId: string): Promise<void> => {
+    try {
+      await desfazerConclusao(parteId)
+    } finally {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: [CHAVE] }),
+        qc.invalidateQueries({ queryKey: ['jobs'] }),
+        qc.invalidateQueries({ queryKey: ['orcamentos', 'indicadores'] }),
+        qc.invalidateQueries({ queryKey: chaveDasContasAPagar }),
+        qc.invalidateQueries({ queryKey: ['avisos'] }),
+      ])
+    }
+  }
 }

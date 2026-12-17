@@ -21,6 +21,7 @@
  */
 
 import type { Perfil } from '../equipe'
+import type { JobParaFila } from '../fila'
 
 // ---------------------------------------------------------------------------
 // Frases (as mesmas do banco)
@@ -332,4 +333,102 @@ export function confirmacaoDeDesfazer(e: EntradaDaConfirmacao): ConfirmacaoDeDes
   }
   if (e.avisaExecutor) linhas.push(`${e.nomeDoExecutor} recebe um aviso.`)
   return { titulo: 'Desfazer a conclusão?', linhas, botao: 'Desfazer conclusão' }
+}
+
+// ---------------------------------------------------------------------------
+// Botão "Desfazer conclusão" da janela do job (coordenação)
+
+/**
+ * As etapas do job como `etapasSeguintesComecadas` as lê: a fila do job e quem concluiu cada parte (`concluida_por`, que a
+ * fila não traz). Parte sem data de início e sem conclusão fica como aberta.
+ */
+export function etapasParaDesfazer(
+  fila: Pick<JobParaFila, 'etapas'>,
+  concluidasPor: ReadonlyMap<string, string>,
+): EtapaParaDesfazer[] {
+  return fila.etapas.map((e) => ({
+    id: e.id,
+    etapaCod: e.etapaCod,
+    itemId: e.itemId,
+    destinoId: e.destinoId,
+    cadeia: e.cadeia,
+    ordem: e.ordem,
+    removida: e.removida,
+    revisorFinaliza: e.revisorFinaliza,
+    comErros: e.comErros,
+    partes: e.partes.map((p) => ({
+      id: p.id,
+      numero: p.numero,
+      iniciada: p.iniciada || p.iniciadaEm !== null,
+      concluidaEm: p.concluidaEm,
+      concluidaPor: concluidasPor.get(p.id) ?? null,
+      arquivoIds: p.arquivoIds,
+    })),
+  }))
+}
+
+export interface EntradaDaParteDoJob {
+  /** O job como está gravado (não o que está na tela). */
+  fila: Pick<JobParaFila, 'etapas' | 'liberado' | 'cancelado' | 'prontoMarcado'>
+  concluidasPor: ReadonlyMap<string, string>
+  parteId: string
+  perfil: Perfil | null
+  /** Quem está com a janela aberta. */
+  quemDesfazId: string | null
+  /** Partes com pagamento ao tradutor em vigor (só quem lê os custos sabe). */
+  pagas: ReadonlySet<string>
+  /** Partes com "Cliente aprovou" marcado. */
+  aprovadas: ReadonlySet<string>
+  /** Quem fazia a parte; `interno` = equipe da casa (recebe o aviso, se tem login). */
+  executor: { id: string; nome: string; interno: boolean } | null
+  /** "Doc. 01", "Parte 2"; vazio na etapa sem divisão. */
+  rotuloDaParte: string | null
+}
+
+export type DesfazerDaParte =
+  | { oferece: false }
+  | { oferece: true /** "TRD · Doc. 01". */; servico: string; motivos: string[]; confirmacao: ConfirmacaoDeDesfazer }
+
+/**
+ * O que a janela do job mostra numa parte concluída: nada (só a coordenação desfaz, e só parte concluída de etapa viva) ou o
+ * botão, com os motivos que o desligam (os mesmos que o banco daria) e o texto da confirmação. O job em stand by não
+ * impede (R9). A nota emitida não é lida aqui: ela só nasce depois da liberação, que já impede; se aparecer num job
+ * reaberto, o banco recusa com a frase dele.
+ */
+export function desfazerDaParte(e: EntradaDaParteDoJob): DesfazerDaParte {
+  if (e.perfil !== 'coordenacao') return { oferece: false }
+  const etapas = etapasParaDesfazer(e.fila, e.concluidasPor)
+  const etapa = etapas.find((x) => x.partes.some((p) => p.id === e.parteId))
+  const parte = etapa?.partes.find((p) => p.id === e.parteId)
+  if (!etapa || !parte || etapa.removida || !concluida(parte)) return { oferece: false }
+
+  const fins = finsJuntasComAParte(etapas, e.parteId)
+  const seguintes = etapasSeguintesComecadas(etapas, e.parteId)
+  const motivos = bloqueiosDoDesfazer({
+    perfil: e.perfil,
+    jobDesfeito: false,
+    jobCancelado: e.fila.cancelado,
+    jobLiberado: e.fila.liberado,
+    notaEmVigor: false,
+    etapaComErros: etapa.comErros === true,
+    pagamentoEmVigor: e.pagas.has(e.parteId) || fins.some((id) => e.pagas.has(id)),
+    etapasSeguintes: seguintes,
+    aprovacaoMarcada: e.aprovadas.has(e.parteId),
+  })
+  const temEtapaSeguinte = vivasPorOrdem(etapas).some((x) => x.cadeia === etapa.cadeia && x.ordem > etapa.ordem)
+  const confirmacao = confirmacaoDeDesfazer({
+    etapaCod: etapa.etapaCod,
+    rotuloDaParte: e.rotuloDaParte,
+    nomeDoExecutor: e.executor?.nome ?? 'quem fazia',
+    jaIniciada: parte.iniciada,
+    finJunto: fins.length > 0,
+    jobPronto: e.fila.prontoMarcado,
+    aprovacaoMarcada: e.aprovadas.has(e.parteId),
+    palavrasPassadasAdiante:
+      temEtapaSeguinte &&
+      e.fila.etapas.some((x) => x.partes.some((p) => p.id === e.parteId && p.palavrasContadas !== null)),
+    avisaExecutor: e.executor?.interno === true && e.executor.id !== e.quemDesfazId,
+  })
+  const servico = `${etapa.etapaCod}${e.rotuloDaParte ? ` · ${e.rotuloDaParte}` : ''}`
+  return { oferece: true, servico, motivos, confirmacao }
 }

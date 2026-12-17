@@ -68,6 +68,7 @@ import {
   MSG_CORRECAO_DESFEITA,
   MSG_SALVE_ANTES_DA_CORRECAO,
 } from '@/domain/job/correcao'
+import { type DesfazerDaParte, desfazerDaParte } from '@/domain/job/desfazerConclusao'
 import {
   dadosDosExecutores,
   jobDaAlocacao,
@@ -130,12 +131,13 @@ import {
   useTiposDeEtapa,
 } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
-import { useReler } from '@/lib/meusServicos'
+import { useDesfazerConclusao, useReler } from '@/lib/meusServicos'
 import { ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
 import { salvarTj, useCatalogoDoTj, useTjsUsados } from '@/lib/tj'
 import { BlocoPrazos } from './BlocoPrazos'
 import { BlocoStandBy } from './BlocoStandBy'
 import { BotaoMudarPedido } from './BotaoMudarPedido'
+import { JanelaDesfazerConclusao } from './JanelaDesfazerConclusao'
 import { LinhaDaEtapa } from './LinhaDaEtapa'
 import { PainelDeParciais, type PedidoDeParciais } from './PainelDeParciais'
 import { Bloco, Campo } from './ResumoDoJob'
@@ -377,6 +379,8 @@ interface Releitura {
   standBy: StandByRelido
 }
 
+/** Dica do botão "Desfazer conclusão" enquanto a janela tem alteração que ainda não foi salva (T-181). */
+const MSG_SALVE_ANTES_DE_DESFAZER = 'Salve ou descarte as alterações antes'
 const MSG_RELEITURA = 'A gravação foi feita, mas não foi possível reler o job. Feche e abra de novo.'
 const MSG_FERIADOS_CARREGANDO = 'Os feriados ainda estão carregando. Tente de novo.'
 
@@ -491,6 +495,9 @@ function Conteudo({
   const [avisoDasParciais, setAvisoDasParciais] = useState<string | null>(null)
   const raiz = useRef<HTMLDivElement>(null)
   const relerServicos = useReler()
+  const desfazerNoBanco = useDesfazerConclusao()
+  // Conclusão a desfazer (T-181): a parte escolhida e a recusa do banco, mostrada na própria janela de confirmação.
+  const [desfazendo, setDesfazendo] = useState<{ parteId: string; erro: string | null } | null>(null)
   useEffect(() => {
     if (focar) raiz.current?.querySelector<HTMLInputElement>(`[data-chave="${focar.chave}"]`)?.focus()
   }, [focar])
@@ -580,6 +587,38 @@ function Conteudo({
     jobCancelado: base.cancelado,
     emStandBy: base.emStandBy,
   })
+
+  // "Desfazer conclusão" (T-181): só a coordenação, sobre o que está gravado. Com alteração não salva, desligado.
+  const desfazeres = new Map<string, DesfazerDaParte>(
+    linhas.flatMap((l) =>
+      l.partes.map((p) => {
+        const executorId = lidos.get(p.id) ?? null
+        const executor = executorId ? pessoasPorId.get(executorId) : undefined
+        return [
+          p.id,
+          desfazerDaParte({
+            fila,
+            concluidasPor: foto.concluidasPor,
+            parteId: p.id,
+            perfil,
+            quemDesfazId: pessoa?.id ?? null,
+            pagas: custos.pagas,
+            aprovadas: aprovacaoDoCliente.aprovadas,
+            executor:
+              executor && executorId ? { id: executorId, nome: executor.nome, interno: executor.tipo === 'INT' } : null,
+            rotuloDaParte: l.dividida && p.rotulo ? p.rotulo : null,
+          }),
+        ] as const
+      }),
+    ),
+  )
+  const desfazendoAgora = desfazendo ? desfazeres.get(desfazendo.parteId) : undefined
+  const podeDesfazerAgora = desfazendoAgora?.oferece === true && desfazendoAgora.motivos.length === 0
+  // O job mudou por baixo (a parte já foi reaberta, ou algo passou a impedir): a janela de confirmação fecha, e o botão
+  // mostra o motivo. Sem isso ela reabriria sozinha quando o motivo sumisse.
+  useEffect(() => {
+    if (desfazendo && !podeDesfazerAgora && !gravando) setDesfazendo(null)
+  }, [desfazendo, podeDesfazerAgora, gravando])
 
   function limparErro() {
     setErro(null)
@@ -736,6 +775,33 @@ function Conteudo({
         if (gravou) void registrarDisponiveis({ jobId, antes, ler, quemAgiu: pessoa?.id ?? null })
       }
     })
+  }
+
+  /**
+   * "Desfazer conclusão" (T-181): grava na hora, fora do "Salvar", depois da confirmação. O banco confere tudo de novo
+   * (quem, pagamento, etapa seguinte, job liberado); a recusa aparece na própria janela de confirmação. Não pede o aviso
+   * "disponível para você": o banco já avisa o executor que a conclusão foi desfeita.
+   */
+  async function confirmarDesfazer() {
+    if (!desfazendo || ocupado.current || alterado) return
+    const { parteId } = desfazendo
+    ocupado.current = true
+    setGravando(true)
+    setDesfazendo({ parteId, erro: null })
+    try {
+      await desfazerNoBanco(parteId)
+      await reler()
+      atualizarTelas()
+      setDesfazendo(null)
+      avisar('Conclusão desfeita.')
+    } catch (e) {
+      setDesfazendo({ parteId, erro: e instanceof Error ? e.message : 'Não foi possível desfazer. Tente de novo.' })
+      // Recusa costuma ser a tela atrasada: relê para mostrar o que está gravado.
+      await reler().catch(() => null)
+      atualizarTelas()
+    }
+    ocupado.current = false
+    setGravando(false)
   }
 
   /** As versões lidas: a parte da revisão para pedir, a etapa de correção para desfazer. */
@@ -1078,6 +1144,16 @@ function Conteudo({
                             }
                           : undefined
                       }
+                      desfazer={
+                        perfil === 'coordenacao'
+                          ? {
+                              daParte: desfazeres,
+                              desligado: gravando || alterado,
+                              motivoDesligado: alterado ? MSG_SALVE_ANTES_DE_DESFAZER : null,
+                              aoPedir: (parteId) => setDesfazendo({ parteId, erro: null }),
+                            }
+                          : undefined
+                      }
                       painel={painel}
                       // R2: escolher o executor de etapa com 2 ou mais arquivos já divide por documento.
                       aoExecutor={(parteId, id) => mudar((e) => definirExecutor(e, parteId, id, { dividir: true }))}
@@ -1140,6 +1216,16 @@ function Conteudo({
         </div>
       </Janela>
 
+      {desfazendo && desfazendoAgora?.oferece && podeDesfazerAgora && (
+        <JanelaDesfazerConclusao
+          servico={desfazendoAgora.servico}
+          confirmacao={desfazendoAgora.confirmacao}
+          enviando={gravando}
+          erro={desfazendo.erro}
+          aoConfirmar={() => void confirmarDesfazer()}
+          aoFechar={() => setDesfazendo(null)}
+        />
+      )}
       {janelaConferir}
       {janelaCancelar}
       {semCobranca.janela}
