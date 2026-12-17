@@ -12,9 +12,5 @@ export function FaixaDeTeste() {
     }
   }, [])
   if (!EH_AMBIENTE_DE_TESTE) return null
-  return (
-    <div className="faixa-de-teste" role="status">
-      {TEXTO_AMBIENTE_DE_TESTE}
-    </div>
-  )
+  return <div className="faixa-de-teste">{TEXTO_AMBIENTE_DE_TESTE}</div>
 }

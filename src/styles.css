@@ -2107,16 +2107,17 @@ html[data-tema="noite"] img[src="/logo.png"] {
   }
 }
 
-/* Ambiente de TESTE (T-184): aviso fixo na base da tela, vermelho forte; não bloqueia cliques */
+/* Ambiente de TESTE (T-184): aviso fixo na base da tela, vermelho forte; não bloqueia cliques. Fica abaixo dos avisos
+   rápidos (z-index 10 a 12), que aparecem inteiros e clicáveis por cima dele */
 .faixa-de-teste {
   position: fixed;
   left: 50%;
-  bottom: 8px;
+  bottom: 0;
   transform: translateX(-50%);
-  z-index: 2000;
+  z-index: 9;
   max-width: calc(100vw - 16px);
   padding: 4px 14px;
-  border-radius: 999px;
+  border-radius: 10px 10px 0 0;
   background: var(--late);
   color: #fff;
   font-size: 12.5px;
