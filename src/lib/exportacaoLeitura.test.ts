@@ -130,7 +130,7 @@ describe('gerarCsvDoConjunto', () => {
     await expect(gerarCsvDoConjunto(cliente, clientes)).rejects.toBeInstanceOf(ErroDeExportacao)
   })
 
-  it('valor do banco que não é decimal: nenhum arquivo, em vez de número errado', async () => {
+  it('valor do banco fora do padrão numa linha: sai com a marca "conferir" e as outras linhas baixam', async () => {
     const cliente: ClienteDeLeitura = {
       from: () => ({
         select: () => {
@@ -139,7 +139,8 @@ describe('gerarCsvDoConjunto', () => {
             order: () => consulta,
             range: () => consulta,
             // biome-ignore lint/suspicious/noThenProperty: simula o cliente do supabase-js
-            then: (a, b) => Promise.resolve({ data: [{ valor: 'abc' }], error: null }).then(a, b),
+            then: (a, b) =>
+              Promise.resolve({ data: [{ valor: '10' }, { valor: 'abc' }, { valor: '20' }], error: null }).then(a, b),
           }
           return consulta
         },
@@ -147,7 +148,11 @@ describe('gerarCsvDoConjunto', () => {
     }
     const notas = conjuntoPorId('notas')
     if (!notas) throw new Error('sem conjunto')
-    await expect(gerarCsvDoConjunto(cliente, notas)).rejects.toThrow(/nenhum arquivo/i)
+    const { csv, linhas } = await gerarCsvDoConjunto(cliente, notas)
+    expect(linhas).toBe(3)
+    expect(csv).toContain('10,00')
+    expect(csv).toContain('conferir: abc')
+    expect(csv).toContain('20,00')
   })
 
   it('conjunto com coluna proibida nem chega a ler o banco', async () => {

@@ -66,10 +66,20 @@ export function escaparCelula(texto: string, proteger = true): string {
   return PRECISA_ASPAS.test(seguro) ? `"${seguro.replaceAll('"', '""')}"` : seguro
 }
 
+/** Valor fora do padrão: sai como está, com a marca "conferir", para a planilha inteira não travar por uma linha. */
+export function marcaConferir(valor: unknown): string {
+  const texto = typeof valor === 'object' ? JSON.stringify(valor) : String(valor)
+  return `conferir: ${texto.slice(0, 100)}`
+}
+
 /** Decimal inteiro na escala (já exato) → "1234,50": sem separador de milhar, para o Excel ler como número. */
 function decimalSemMilhar(valor: unknown, casas: 2 | 4): string {
-  const inteiro = deNumericBanco(valor as string | number | null | undefined, casas)
-  return inteiro === null ? '' : formatarDecimalBR(inteiro, casas).replaceAll('.', '')
+  try {
+    const inteiro = deNumericBanco(valor as string | number | null | undefined, casas)
+    return inteiro === null ? '' : formatarDecimalBR(inteiro, casas).replaceAll('.', '')
+  } catch {
+    return marcaConferir(valor)
+  }
 }
 
 const DATA_ISO = /^(\d{4})-(\d{2})-(\d{2})/
@@ -107,18 +117,19 @@ export function formatarCelula(coluna: Pick<Coluna, 'tipo' | 'rotulos'>, valor: 
     case 'texto':
       return String(valor)
     case 'inteiro':
-      return Number.isFinite(Number(valor)) && String(valor) !== '' ? String(Math.trunc(Number(valor))) : ''
+      if (valor === '') return ''
+      return Number.isFinite(Number(valor)) ? String(Math.trunc(Number(valor))) : marcaConferir(valor)
     case 'valor':
     case 'percentual':
       return decimalSemMilhar(valor, 2)
     case 'preco':
       return decimalSemMilhar(valor, 4)
     case 'data':
-      return dataParaCelula(valor)
+      return valor === '' ? '' : dataParaCelula(valor) || marcaConferir(valor)
     case 'dataHora':
-      return dataHoraParaCelula(valor)
+      return valor === '' ? '' : dataHoraParaCelula(valor) || marcaConferir(valor)
     case 'hora':
-      return /^\d{2}:\d{2}/.test(String(valor)) ? String(valor).slice(0, 5) : ''
+      return valor === '' ? '' : /^\d{2}:\d{2}/.test(String(valor)) ? String(valor).slice(0, 5) : marcaConferir(valor)
     case 'simNao':
       return valor === true ? 'Sim' : valor === false ? 'Não' : ''
     case 'rotulo':
@@ -204,6 +215,10 @@ export interface Conjunto {
   ordem: string
   /** Só linhas com este valor na coluna (igualdade). */
   filtro?: { coluna: string; valor: string }
+  /** O orçamento ganha o campo `situacao_calculada` (a mesma conta da tela) antes de montar o arquivo. */
+  enriquecer?: 'situacao-do-orcamento'
+  /** Linhas por consulta quando cada linha é pesada (padrão: o limite do banco, 1000). */
+  pagina?: number
   /** Uma linha por elemento da lista ligada (`campo`), que passa a se chamar `como` nas colunas. */
   desdobrar?: { campo: string; como: string }
   colunas: readonly Coluna[]
@@ -310,13 +325,14 @@ const ORIGEM_DA_ETAPA: Readonly<Record<string, string>> = {
   rodada: 'Nova rodada',
 }
 
-/** Situação do orçamento, com as palavras da lista (o cálculo completo da tela depende das regras de envio). */
+/**
+ * Situação do orçamento: os mesmos rótulos da tela (A completar, Pronto para envio, Aguardando aprovação, Aprovado,
+ * Arquivado...). O cálculo é o `statusDoOrcamento` da tela, feito na leitura (src/lib/exportacaoOrcamentos.ts), que
+ * põe o resultado na linha; sem ele a célula avisa "Conferir" em vez de chutar um rótulo.
+ */
 function situacaoDoOrcamento(l: Linha): string {
-  if (em(l, 'arquivado_em')) return 'Arquivado'
-  const jobs = Array.isArray(l.jobs) ? (l.jobs as Linha[]) : []
-  if (jobs.some((j) => !j.aprovacao_desfeita_em)) return 'Aprovado'
-  if (em(l, 'enviado_em')) return 'Aguardando aprovação'
-  return 'Em preparação'
+  const situacao = em(l, 'situacao_calculada')
+  return typeof situacao === 'string' && situacao !== '' ? situacao : 'Conferir'
 }
 
 /** Situação do job, na ordem de força: cancelado, aprovação desfeita, liberado, realizado, em andamento. */
@@ -460,13 +476,14 @@ export const CONJUNTOS: readonly Conjunto[] = [
       'orcamento_opcoes(numero, total_sistema, moeda, prazo, prazo_dias)',
     ordem: 'id',
     desdobrar: { campo: 'orcamento_opcoes', como: 'opcao' },
+    enriquecer: 'situacao-do-orcamento',
     colunas: [
       inteiro('Orçamento', 'numero'),
       texto('Cliente', 'clientes.nome'),
       texto('Solicitante', 'solicitante_nome'),
       texto('Consultor', 'consultor.nome'),
       texto('Coordenador', 'coordenador.nome'),
-      calculada('Situação', 'texto', 'arquivado_em', situacaoDoOrcamento),
+      calculada('Situação', 'texto', 'situacao_calculada', situacaoDoOrcamento),
       rotulo('Motivo do arquivamento', 'motivo_arquivamento', MOTIVO_DO_ARQUIVAMENTO),
       inteiro('Opção', 'opcao.numero'),
       valor('Total da opção', 'opcao.total_sistema'),
@@ -955,6 +972,7 @@ export const COLUNAS_PROIBIDAS: readonly string[] = [
   'tipo_chave_pix',
   'titular',
   'dados_pagamento',
+  'pagamento_texto', // texto livre do cadastro do externo: pode trazer conta ou Pix
   'usuario',
   'user_id',
   'antes',
@@ -991,6 +1009,15 @@ export function problemasDoConjunto(c: Pick<Conjunto, 'id' | 'tabela' | 'selecao
   for (const palavra of palavras(c.selecao)) {
     if (COLUNAS_PROIBIDAS.includes(palavra)) problemas.push(`coluna proibida na consulta: ${palavra}`)
   }
+  // `obs` de PESSOAS (equipe e externos) é texto livre e pode trazer conta, Pix ou documento; o `obs` de cliente e de
+  // orçamento é dado de negócio e sai.
+  const doCadastroDePessoas = /^(pessoas|fornecedor|atendente|consultor|coordenador|executor)\./i
+  for (const coluna of c.colunas) {
+    const ultimo = coluna.campo.toLowerCase().split('.').pop() ?? ''
+    if (ultimo === 'obs' && (c.tabela === 'pessoas' || doCadastroDePessoas.test(coluna.campo)))
+      problemas.push(`coluna proibida: ${coluna.campo} (observação de pessoa)`)
+  }
+  if (/pessoas[^(]*\([^)]*\bobs\b/i.test(c.selecao)) problemas.push('coluna proibida na consulta: obs de pessoas')
   return problemas
 }
 

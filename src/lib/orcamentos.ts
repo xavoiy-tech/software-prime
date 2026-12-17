@@ -7,6 +7,7 @@ import { type ParcelaCombinada, parcelasParaEnvio } from '@/domain/orcamento/par
 import { mensagemDeErroFuncaoOrcamento } from '@/domain/orcamento/transicoes'
 import type { ParametrosPrazo } from '@/domain/prazo-orcamento'
 import type { Json } from './database.types'
+import { SELECAO_ARVORE } from './selecaoDoOrcamento'
 import { supabase } from './supabase'
 
 // Leitura e gravação do orçamento inteiro (T-51). A conversão entre o formato do domínio e o do banco está em
@@ -16,11 +17,7 @@ import { supabase } from './supabase'
 
 const CHAVE_ORCAMENTOS = ['orcamentos'] as const
 
-/** Leitura aninhada do orçamento com opções, itens, destinos, intérpretes, arquivos, extras, eventos e previstas. */
-export const SELECAO_ARVORE =
-  '*, orcamento_opcoes(*, orcamento_itens(*, orcamento_item_destinos(*, orcamento_destino_profissionais(*)), ' +
-  'orcamento_item_arquivos(*), orcamento_item_extras(*), orcamento_item_eventos(*), orcamento_item_paginas_previstas(*))), ' +
-  'orcamento_parcelas(numero, valor)'
+export { SELECAO_ARVORE }
 
 /** O orçamento inteiro; `null` quando não existe ou a pessoa não pode ler. */
 export function useOrcamento(id: string | null) {

@@ -99,7 +99,7 @@ describe('formatarCelula', () => {
   it('hora sem os segundos; vazio fica vazio', () => {
     expect(formatarCelula({ tipo: 'hora' }, '18:00:00')).toBe('18:00')
     expect(formatarCelula({ tipo: 'hora' }, null)).toBe('')
-    expect(formatarCelula({ tipo: 'hora' }, 'x')).toBe('')
+    expect(formatarCelula({ tipo: 'hora' }, 'x')).toBe('conferir: x')
   })
 
   it('sim/não em português', () => {
@@ -118,9 +118,31 @@ describe('formatarCelula', () => {
     expect(formatarCelula({ tipo: 'lista' }, ['a', 'b'])).toBe('a, b')
   })
 
-  it('valor que não é decimal do banco falha em vez de sair errado', () => {
-    expect(() => formatarCelula({ tipo: 'valor' }, 'abc')).toThrow()
-    expect(() => formatarCelula({ tipo: 'valor' }, '1e3')).toThrow()
+  it('valor fora do padrão sai como está, com a marca "conferir", sem travar nada', () => {
+    expect(formatarCelula({ tipo: 'valor' }, 'abc')).toBe('conferir: abc')
+    expect(formatarCelula({ tipo: 'valor' }, '1e3')).toBe('conferir: 1e3')
+    expect(formatarCelula({ tipo: 'preco' }, '0.12345')).toBe('conferir: 0.12345')
+    expect(formatarCelula({ tipo: 'percentual' }, 'x')).toBe('conferir: x')
+    expect(formatarCelula({ tipo: 'inteiro' }, 'dez')).toBe('conferir: dez')
+    expect(formatarCelula({ tipo: 'data' }, 'ontem')).toBe('conferir: ontem')
+    expect(formatarCelula({ tipo: 'dataHora' }, 'nada')).toBe('conferir: nada')
+    expect(formatarCelula({ tipo: 'hora' }, 'x')).toBe('conferir: x')
+    expect(formatarCelula({ tipo: 'valor' }, { a: 1 })).toBe('conferir: {"a":1}')
+  })
+
+  it('a marca não vira fórmula do Excel nem desmonta a linha', () => {
+    const colunas: Coluna[] = [
+      { titulo: 'Valor', tipo: 'valor', campo: 'valor' },
+      { titulo: 'Moeda', tipo: 'texto', campo: 'moeda' },
+    ]
+    const csv = montarCsv(colunas, [{ valor: '=1+1;"x"', moeda: 'BRL' }])
+    expect(csv).toBe('\uFEFFValor;Moeda\r\n"conferir: =1+1;""x""";BRL\r\n')
+  })
+
+  it('uma linha com valor fora do padrão não impede as outras: o restante baixa', () => {
+    const colunas: Coluna[] = [{ titulo: 'Valor', tipo: 'valor', campo: 'valor' }]
+    const csv = montarCsv(colunas, [{ valor: '10' }, { valor: 'lixo' }, { valor: '20.5' }])
+    expect(csv).toBe('\uFEFFValor\r\n10,00\r\nconferir: lixo\r\n20,50\r\n')
   })
 })
 
@@ -245,7 +267,8 @@ describe('montarCsv', () => {
       c.desdobrar.como,
     )
     const csv = montarCsv(c.colunas, linhas).split('\r\n')
-    expect(csv[1]).toContain('Em preparação')
+    // Sem a situação calculada pela leitura, a célula avisa em vez de chutar um rótulo
+    expect(csv[1]).toContain('Conferir')
     expect(csv[1]).toContain(';1;100,00;BRL;')
     expect(csv[2]).toContain(';2;250,50;BRL;')
   })
@@ -270,6 +293,26 @@ describe('conjuntoSeguro', () => {
       )
     },
   )
+
+  it('pagamento_texto e a observação de pessoas são recusados; a observação de cliente passa', () => {
+    expect(() => conjuntoSeguro({ ...base, colunas: [texto('Quando pagar', 'pagamento_texto')] })).toThrow(/proibida/)
+    expect(() => conjuntoSeguro({ ...base, selecao: 'id, pagamento_texto', colunas: [texto('Nome', 'nome')] })).toThrow(
+      /proibida/,
+    )
+    expect(() => conjuntoSeguro({ ...base, tabela: 'pessoas', colunas: [texto('Observações', 'obs')] })).toThrow(
+      /proibida/,
+    )
+    expect(() => conjuntoSeguro({ ...base, colunas: [texto('Observações', 'pessoas.obs')] })).toThrow(/proibida/)
+    expect(() => conjuntoSeguro({ ...base, colunas: [texto('Observações', 'atendente.obs')] })).toThrow(/proibida/)
+    expect(() =>
+      conjuntoSeguro({
+        ...base,
+        selecao: 'id, pessoas!externos_pessoa_id_fkey(nome, obs)',
+        colunas: [texto('Nome', 'nome')],
+      }),
+    ).toThrow(/proibida/)
+    expect(() => conjuntoSeguro({ ...base, colunas: [texto('Observações', 'obs')] })).not.toThrow()
+  })
 
   it.each([
     'pessoas_dados_sensiveis',

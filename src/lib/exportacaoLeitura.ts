@@ -75,12 +75,18 @@ export async function gerarCsvDoConjunto(
   tamanho: number = TAMANHO_DA_PAGINA,
 ): Promise<{ csv: string; linhas: number }> {
   conjuntoSeguro(conjunto)
+  const pagina = conjunto.pagina ?? tamanho
   const lidas = await lerTodasAsLinhas((de, ate) => {
     let consulta = cliente.from(conjunto.tabela).select(conjunto.selecao)
     if (conjunto.filtro) consulta = consulta.eq(conjunto.filtro.coluna, conjunto.filtro.valor)
     return consulta.order(conjunto.ordem).range(de, ate)
-  }, tamanho)
-  const linhas = conjunto.desdobrar ? desdobrar(lidas, conjunto.desdobrar.campo, conjunto.desdobrar.como) : lidas
+  }, pagina)
+  // O orçamento ganha a situação pela mesma conta da tela (src/lib/exportacaoOrcamentos.ts)
+  const comSituacao =
+    conjunto.enriquecer === 'situacao-do-orcamento' ? await acrescentarSituacaoDosOrcamentos(cliente, lidas) : lidas
+  const linhas = conjunto.desdobrar
+    ? desdobrar(comSituacao, conjunto.desdobrar.campo, conjunto.desdobrar.como)
+    : comSituacao
   try {
     return { csv: montarCsv(conjunto.colunas, linhas), linhas: linhas.length }
   } catch (causa) {
@@ -90,4 +96,11 @@ export async function gerarCsvDoConjunto(
       causa,
     )
   }
+}
+
+async function acrescentarSituacaoDosOrcamentos(cliente: ClienteDeLeitura, lidas: Linha[]): Promise<Linha[]> {
+  // Import tardio: o arquivo das situações importa este (lerTodasAsLinhas); assim os dois não se importam em círculo.
+  const { situacoesDosOrcamentos, SITUACAO_A_CONFERIR } = await import('./exportacaoOrcamentos')
+  const situacoes = await situacoesDosOrcamentos(cliente)
+  return lidas.map((l) => ({ ...l, situacao_calculada: situacoes.get(String(l.id)) ?? SITUACAO_A_CONFERIR }))
 }

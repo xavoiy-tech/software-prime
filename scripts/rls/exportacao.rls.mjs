@@ -41,3 +41,31 @@ for (const perfil of ['coordenacao', 'financeiro']) {
     }
   })
 }
+
+// A situação do orçamento usa os rótulos da tela (a mesma conta da lista de Orçamentos).
+describe('situação dos orçamentos', () => {
+  it('só traz rótulos da tela e quase nenhum "Conferir"', async () => {
+    const conjunto = conjuntosDoPerfil('coordenacao').find((c) => c.id === 'orcamentos')
+    const { csv, linhas } = await gerarCsvDoConjunto(clientes.coordenacao, conjunto)
+    const cabecalho = csv.split('\r\n')[0].replace('\uFEFF', '').split(';')
+    const coluna = cabecalho.indexOf('Situação')
+    const situacoes = new Set(
+      csv
+        .split('\r\n')
+        .slice(1, -1)
+        .map((linha) => linha.split(';')[coluna]),
+    )
+    const permitidas = new Set([
+      'A completar',
+      'Pronto para envio',
+      'Aguardando aprovação',
+      'Aguardando informação do fornecedor',
+      'Aprovado',
+      'Arquivado',
+      'Conferir',
+    ])
+    expect(linhas).toBeGreaterThan(0)
+    for (const s of situacoes) expect(permitidas.has(s), `situação "${s}"`).toBe(true)
+    expect(situacoes.has('Em preparação')).toBe(false)
+  })
+})
