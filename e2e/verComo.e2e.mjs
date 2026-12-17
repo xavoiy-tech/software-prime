@@ -28,6 +28,7 @@ const FUNCOES_DE_LEITURA = new Set([
   'historico_do_executor',
   'job_do_executor',
   'orcamento_tem_job',
+  'segundos_para_desfazer_conclusao',
 ])
 const AVISO = 'Modo Ver como: nada é salvo.'
 

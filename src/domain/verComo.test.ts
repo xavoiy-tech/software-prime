@@ -39,6 +39,7 @@ describe('pedidos permitidos no Ver como', () => {
     expect(pode('POST', '/rest/v1/rpc/historico_do_executor')).toBe(true)
     expect(pode('POST', '/rest/v1/rpc/job_do_executor')).toBe(true)
     expect(pode('POST', '/rest/v1/rpc/orcamento_tem_job')).toBe(true)
+    expect(pode('POST', '/rest/v1/rpc/segundos_para_desfazer_conclusao')).toBe(true)
     expect(pode('POST', '/rest/v1/rpc/salvar_cliente')).toBe(false)
     expect(pode('POST', '/rest/v1/rpc/funcao_nova_desconhecida')).toBe(false)
     expect(pode('GET', '/rest/v1/rpc/salvar_cliente')).toBe(false)

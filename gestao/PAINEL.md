@@ -160,7 +160,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-149 | Configurações: o Salvar do topo salva tudo, inclusive a tabela de preços | fix | 0 | media | concluida | [spec](tarefas/T-149.md) | #169 | 2026-12-10 |
 | T-150 | Orçamentos: escolher o cliente da lista, confirmar o Enviado e buscar/ordenar a lista | fix | 0 | dificil | concluida | [spec](tarefas/T-150.md) | #170 | 2026-12-10 |
 | T-151 | Clientes e Arquivo mais leves: não ler o histórico inteiro ao abrir | fix | 0 | dificil | concluida | [spec](tarefas/T-151.md) | #176 | 2026-12-10 |
-| T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | em-andamento | [spec](tarefas/T-152.md) | #220 | 2026-12-17 |
+| T-152 | Segurança: quem vê o cadastro de pessoas, segundo fator da coordenação e troca de senha pela coordenação | fix | 0 | muito-complexa | aguardando-fernanda | [spec](tarefas/T-152.md) | #232 | 2026-12-17 |
 | T-153 | Executor vê a quantidade de imagens a formatar do serviço dele | fix | 4 | dificil | concluida | [spec](tarefas/T-153.md) | #180 | 2026-12-11 |
 | T-154 | Feriados: Carnaval, Corpus Christi, aniversário de São Paulo e Revolução de 1932 contam como folga (rodada 4, pergunta 14) | feat | 3 | dificil | concluida | [spec](tarefas/T-154.md) | #181 | 2026-12-11 |
 | T-155 | Texto da nota: orçamento, idioma, solicitante, parcela vigente, pagamento e dados fiscais (rodada 4, pergunta 2) | feat | 5 | dificil | concluida | [spec](tarefas/T-155.md) | #211 | 2026-12-14 |
@@ -191,4 +191,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-180 | Documentos: linha do complemento do valor minimo para a conta fechar (continuacao da T-175) | fix | 2 | media | concluida | [spec](tarefas/T-180.md) | #224 | 2026-12-16 |
 | T-181 | Desfazer a conclusao por engano: quem concluiu desfaz em segundos; a coordenacao desfaz a qualquer momento (rodada 5, resposta 26; fecha a pergunta 1 da T-72 e a da T-148) | feat | 4 | dificil | concluida | [spec](tarefas/T-181.md) | #231 | 2026-12-17 |
 | T-182 | Usuario admin: recuperar a senha de qualquer usuario; coordenacao nao troca senha de coordenacao (T-152 C3, decisao 17/12) | feat | 0 | muito-complexa | bloqueada | [spec](tarefas/T-182.md) |  | 2026-12-17 |
+| T-183 | Corrigir teste de tela do Ver como que quebrou na main com o desfazer concluido (T-181) | fix | 4 | facil | concluida | [spec](tarefas/T-183.md) | #233 | 2026-12-17 |
 <!-- tabela:fim -->
