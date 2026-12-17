@@ -189,5 +189,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-178 | Acrescentar servico em orcamento aprovado que tinha opcoes (cliente quer uma nota so) - rodada 5: 18 | feat | 3 | dificil | backlog | [spec](tarefas/T-178.md) |  | 2026-12-16 |
 | T-179 | Corrigir dois testes de banco que falham na main: precos-padrao.sql (linha 90) e erros.sql (conta erros antigos da homologacao) | fix | 0 | facil | concluida |  | #226 | 2026-12-16 |
 | T-180 | Documentos: linha do complemento do valor minimo para a conta fechar (continuacao da T-175) | fix | 2 | media | concluida | [spec](tarefas/T-180.md) | #224 | 2026-12-16 |
-| T-181 | Desfazer a conclusao por engano: quem concluiu desfaz em segundos; a coordenacao desfaz a qualquer momento (rodada 5, resposta 26; fecha a pergunta 1 da T-72 e a da T-148) | feat | 4 | dificil | concluida | [spec](tarefas/T-181.md) | #230 | 2026-12-16 |
+| T-181 | Desfazer a conclusao por engano: quem concluiu desfaz em segundos; a coordenacao desfaz a qualquer momento (rodada 5, resposta 26; fecha a pergunta 1 da T-72 e a da T-148) | feat | 4 | dificil | planejada | [spec](tarefas/T-181.md) | #230 | 2026-12-16 |
 <!-- tabela:fim -->
