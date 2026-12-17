@@ -4,8 +4,14 @@ import {
   ehModeloWord,
   ehTipoChavePix,
   formatarCnpj,
+  JANELA_DE_DESFAZER_MAX_S,
+  JANELA_DE_DESFAZER_MIN_S,
+  JANELA_DE_DESFAZER_PADRAO_S,
   lerImpostoPadrao,
+  lerJanelaDeDesfazer,
   MSG_IMPOSTO,
+  MSG_JANELA_DE_DESFAZER,
+  PERFIS_DA_JANELA_DE_DESFAZER,
   PERFIS_DO_IMPOSTO_PADRAO,
   podeAlterarImpostoPadrao,
   soDigitos,
@@ -142,5 +148,25 @@ describe('imposto padrão (T-168)', () => {
     expect(podeAlterarImpostoPadrao('comercial')).toBe(false)
     expect(podeAlterarImpostoPadrao('executor')).toBe(false)
     expect(podeAlterarImpostoPadrao(null)).toBe(false)
+  })
+})
+
+describe('tempo para desfazer a conclusão (T-181)', () => {
+  it('o padrão e os limites são os da coluna do banco (60; de 10 a 600)', () => {
+    expect([JANELA_DE_DESFAZER_PADRAO_S, JANELA_DE_DESFAZER_MIN_S, JANELA_DE_DESFAZER_MAX_S]).toEqual([60, 10, 600])
+    expect(PERFIS_DA_JANELA_DE_DESFAZER).toEqual(['coordenacao'])
+  })
+  it('lê números inteiros de 10 a 600', () => {
+    expect(lerJanelaDeDesfazer('60')).toEqual({ ok: true, segundos: 60 })
+    expect(lerJanelaDeDesfazer(' 10 ')).toEqual({ ok: true, segundos: 10 })
+    expect(lerJanelaDeDesfazer('600')).toEqual({ ok: true, segundos: 600 })
+  })
+  it('recusa vazio, fora da faixa, zero, negativo e decimal', () => {
+    expect(lerJanelaDeDesfazer('')).toEqual({ ok: false, mensagem: MSG_JANELA_DE_DESFAZER.informe })
+    expect(lerJanelaDeDesfazer('9')).toEqual({ ok: false, mensagem: MSG_JANELA_DE_DESFAZER.faixa })
+    expect(lerJanelaDeDesfazer('601')).toEqual({ ok: false, mensagem: MSG_JANELA_DE_DESFAZER.faixa })
+    expect(lerJanelaDeDesfazer('0')).toEqual({ ok: false, mensagem: MSG_JANELA_DE_DESFAZER.faixa })
+    expect(lerJanelaDeDesfazer('-5')).toEqual({ ok: false, mensagem: MSG_JANELA_DE_DESFAZER.inteiro })
+    expect(lerJanelaDeDesfazer('30,5')).toEqual({ ok: false, mensagem: MSG_JANELA_DE_DESFAZER.inteiro })
   })
 })

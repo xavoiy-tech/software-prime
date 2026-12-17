@@ -318,7 +318,7 @@ describe('confirmação antes de concluir o serviço de outra pessoa', () => {
     if (!linha) throw new Error(`linha ${chave} não está na tela`)
     return linha
   }
-  const dono = 'Este serviço é de Ana Exemplo. Hoje não dá para desfazer a conclusão.'
+  const dono = 'Este serviço é de Ana Exemplo. Se precisar, desfaça a conclusão na janela do job.'
   const preparacao = (): RespostaMinhasTarefas => {
     const r = resposta(job({ itens: [item([arquivo('a1', 0)])], partes: [parte('p1', 'e1', iniciada)] }))
     return { ...r, tipos_etapa: r.tipos_etapa.map((t) => ({ ...t, exige_palavras: true })) }
@@ -368,14 +368,21 @@ describe('confirmação antes de concluir o serviço de outra pessoa', () => {
     ])
   })
 
-  it('na própria lista, a confirmação diz o que acontece e que não se desfaz (T-148)', () => {
+  it('na própria lista, a confirmação diz o que acontece e quanto tempo há para desfazer (T-148, T-181)', () => {
     const r = comParte(iniciada)
     const linha = linhaDe(r)
-    expect(confirmacaoDoProprioServico(r, 'ana', linha, {})).toEqual({
-      avisos: ['O serviço sai da sua lista. Hoje não dá para desfazer a conclusão.'],
+    expect(confirmacaoDoProprioServico(r, 'ana', linha, {}, 60)).toEqual({
+      avisos: ['O serviço sai da sua lista. Você tem 1 minuto para desfazer.'],
       contagens: [],
       botao: `Concluir ${linha.sigla}`,
     })
+    // O tempo configurado aparece no texto; sem ele, o texto não promete número.
+    expect(confirmacaoDoProprioServico(r, 'ana', linha, {}, 30)?.avisos[0]).toBe(
+      'O serviço sai da sua lista. Você tem 30 segundos para desfazer.',
+    )
+    expect(confirmacaoDoProprioServico(r, 'ana', linha, {})?.avisos[0]).toBe(
+      'O serviço sai da sua lista. Logo depois de concluir, dá para desfazer pelo aviso.',
+    )
   })
 
   it('na própria lista, mostra a contagem que será gravada', () => {

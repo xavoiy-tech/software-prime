@@ -23,6 +23,7 @@ export type TipoAviso =
   | 'job_cancelado'
   | 'servico_retirado'
   | 'job_valor_mudou'
+  | 'conclusao_desfeita'
 
 export interface AvisoLista {
   id: string
@@ -214,6 +215,18 @@ export function frasePorAviso(
         titulo,
         corpo: [texto(a.texto), valor ? `Valor novo: ${valor}` : ''].filter(Boolean).join(' · '),
         apoio: por,
+      }
+    }
+    case 'conclusao_desfeita': {
+      // T-181 R8: sem dinheiro. `dados.parte` é o rótulo da parte; `dados.jobPronto`, o job estava disponível para liberar.
+      const parte = texto(dados.parte)
+      const cod = [a.etapaCod ?? texto(dados.etapa), parte ? `(${parte})` : ''].filter(Boolean).join(' ')
+      return {
+        ...base,
+        titulo: `${por || 'Alguém'} desfez a conclusão${cod ? ` de ${cod}` : ''}`,
+        corpo: titulo ? `· ${titulo}` : '',
+        apoio: dados.jobPronto === true ? 'O job deixou de estar disponível para liberar.' : '',
+        tom: 'atencao',
       }
     }
     case 'concluido': {

@@ -16,6 +16,7 @@ import type { Perfil } from '../equipe'
 import { filaDoExecutor, type LinhaDaFila } from '../fila'
 import type { Resultado } from '../partes'
 import { acoesDaParte, proximasDepoisDeConcluir } from '../trabalho'
+import { textoDaJanela } from './desfazerConclusao'
 import {
   type CampoDePalavra,
   chaveDaLinha,
@@ -174,7 +175,7 @@ export function confirmacaoDaConclusao(
 
   return {
     avisos: [
-      `Este serviço é de ${nome}. Hoje não dá para desfazer a conclusão.`,
+      `Este serviço é de ${nome}. Se precisar, desfaça a conclusão na janela do job.`,
       ...avisosDaContagem(x, linha, digitado),
     ],
     contagens: linha.campos.modo === 'linha' ? [contagemDoCampo(linha.campos.campo, digitado)] : [],
@@ -204,20 +205,27 @@ function avisosDaContagem(
 
 /**
  * Confirmação antes de a própria pessoa concluir o seu serviço (T-148, auditoria D-02): um toque errado em "Concluir",
- * ou um Enter a mais na caixa de palavras, não grava na hora. Hoje não existe como desfazer a conclusão do executor,
- * então o texto diz isso. Nulo = o serviço saiu da lista.
+ * ou um Enter a mais na caixa de palavras, não grava na hora. O aviso depois de concluir traz o "Desfazer" pelos segundos
+ * de Configurações (T-181), e o texto diz quanto tempo é; sem o número (ainda não lido) diz só que dá para desfazer.
+ * Nulo = o serviço saiu da lista.
  */
 export function confirmacaoDoProprioServico(
   r: RespostaMinhasTarefas,
   pessoaId: string,
   linha: LinhaDaTela,
   digitado: PalavrasDigitadas,
+  /** Segundos que o executor tem para desfazer (lidos do banco); omitido = ainda não lido. */
+  janelaDeDesfazerSegundos?: number,
 ): ConfirmacaoDaConclusao | null {
   const x = localizarLinha(r, pessoaId, linha.chave)
   if (!x) return null
   return {
     avisos: [
-      'O serviço sai da sua lista. Hoje não dá para desfazer a conclusão.',
+      `O serviço sai da sua lista. ${
+        janelaDeDesfazerSegundos
+          ? `Você tem ${textoDaJanela(janelaDeDesfazerSegundos)} para desfazer.`
+          : 'Logo depois de concluir, dá para desfazer pelo aviso.'
+      }`,
       ...avisosDaContagem(x, linha, digitado),
     ],
     contagens: linha.campos.modo === 'linha' ? [contagemDoCampo(linha.campos.campo, digitado)] : [],
