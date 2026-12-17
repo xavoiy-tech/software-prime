@@ -111,7 +111,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-100 | N-68: Tela Arquivo (jobs concluídos e orçamentos arquivados) | feat | 6 | dificil | concluida | [spec](tarefas/T-100.md) | #92 | 2026-12-08 |
 | T-101 | N-69: Menu final por perfil, página inicial e mensagens de carregamento | feat | 6 | media | concluida | [spec](tarefas/T-101.md) | #93 | 2026-12-08 |
 | T-102 | N-70: "Ver como" (coordenação vê como outra pessoa, sem gravar) | feat | 6 | muito-complexa | concluida | [spec](tarefas/T-102.md) | #94 | 2026-12-08 |
-| T-103 | N-71: Exportar os dados | feat | 6 | dificil | planejada | [spec](tarefas/T-103.md) |  | 2026-12-16 |
+| T-103 | N-71: Exportar os dados | feat | 6 | dificil | em-andamento | [spec](tarefas/T-103.md) |  | 2026-12-16 |
 | T-104 | N-72: Trazer um job do histórico para o sistema (só se a Fernanda pedir) | feat | 6 | muito-complexa | cancelada | [spec](tarefas/T-104.md) |  | 2026-12-07 |
 | T-105 | N-73: Ler a lista de arquivos de um print (IA) | feat | 2 | muito-complexa | cancelada | [spec](tarefas/T-105.md) |  | 2026-12-07 |
 | T-106 | Melhorar a leitura de PDFs que hoje aparecem com '?' nas páginas | feat | 2 | dificil | concluida | [spec](tarefas/T-106.md) | #33 | 2026-12-06 |
@@ -129,7 +129,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-118 | Certificada sem FIN (TRD, REV, CERT) | fix | 3 | media | concluida | [spec](tarefas/T-118.md) | #81 | 2026-12-07 |
 | T-119 | Executor pausa o próprio serviço | feat | 4 | dificil | concluida | [spec](tarefas/T-119.md) | #82 | 2026-12-07 |
 | T-120 | Trabalho sem cobrança vira job e vai ao Arquivo | feat | 2 | dificil | concluida | [spec](tarefas/T-120.md) | #153 | 2026-12-10 |
-| T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | planejada | [spec](tarefas/T-121.md) | #148 | 2026-12-16 |
+| T-121 | Word: data da geração, entrega da juramentada, valor por arquivo e Pix por consultor | feat | 2 | dificil | concluida | [spec](tarefas/T-121.md) | #148 | 2026-12-16 |
 | T-122 | Moedas euro e dólar canadense | feat | 2 | dificil | concluida | [spec](tarefas/T-122.md) | #84 | 2026-12-09 |
 | T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | concluida | [spec](tarefas/T-123.md) | #184 | 2026-12-16 |
 | T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | planejada | [spec](tarefas/T-124.md) | #177 | 2026-12-11 |
