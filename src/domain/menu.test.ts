@@ -17,6 +17,7 @@ describe('abas por perfil', () => {
       'Financeiro',
       'Arquivo',
       'Clientes',
+      'Exportar dados',
       'Configurações',
     ])
   })
@@ -34,6 +35,7 @@ describe('abas por perfil', () => {
       'Financeiro',
       'Arquivo',
       'Clientes',
+      'Exportar dados',
     ])
   })
 
@@ -51,6 +53,16 @@ describe('abas por perfil', () => {
       expect(podeVerFinanceiro(p)).toBe(p === 'coordenacao' || p === 'financeiro')
     }
     expect(podeVerFinanceiro(null)).toBe(false)
+  })
+
+  it('Exportar dados é só da coordenação e do financeiro (T-103)', () => {
+    for (const p of PERFIS) {
+      expect(
+        abasDoPerfil(p)
+          .map((a) => a.rota)
+          .includes('/exportar'),
+      ).toBe(p === 'coordenacao' || p === 'financeiro')
+    }
   })
 
   it('sem perfil não há aba', () => {
