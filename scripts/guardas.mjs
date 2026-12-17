@@ -75,6 +75,9 @@ const SEM_AUDITORIA = [
   // versão; ninguém altera nem apaga (sem grant) e ninguém grava direto (só registrar_erro). O texto já vem limpo de
   // dado de pessoa; auditar cada falha só duplicaria o registro.
   'erros_sistema',
+  // Downloads da tela Exportar dados (T-103): só quem, quando, qual conjunto e quantas linhas; nenhum valor exportado.
+  // Histórico só de inserção (sem grant de alterar nem apagar; só registrar_exportacao grava): auditar duplicaria o registro.
+  'exportacoes',
   // Fila dos testes do CI (T-141): não guarda dado de negócio nem de pessoa; só marca quem usa a homologação agora.
   // Auditar encheria o histórico a cada espera (e quebraria a conferência "auditoria parada" do teste de permissões).
   // Sem acesso direto para ninguém; as vagas nunca são apagadas.

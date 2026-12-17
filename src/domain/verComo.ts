@@ -68,6 +68,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'registrar_documento_orcamento',
   'registrar_emissao',
   'registrar_erro',
+  'registrar_exportacao',
   'registrar_pagamento_fornecedor',
   'registrar_pendencia',
   'registrar_recebimentos',

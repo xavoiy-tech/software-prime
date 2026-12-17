@@ -332,6 +332,15 @@ export const TABELAS = [
     permiteInserir: NINGUEM,
     permiteAlterar: NINGUEM,
   }),
+  // T-103: downloads da tela Exportar dados. Só a coordenação lê; ninguém insere, altera ou apaga direto (só pela função
+  // registrar_exportacao, que o caso em funcoes.mjs confere). A linha-testemunha vem do `rls:preparar`.
+  base('20261216180000_exportacoes.sql', {
+    tabela: 'exportacoes',
+    colunaNula: 'conjunto',
+    leitura: C,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
+  }),
   // T-66: modelos de Word. Coordenação e comercial leem; só a coordenação troca o arquivo (grant só de
   // arquivo_path e nome_arquivo, colunas que aceitam nulo): a alteração de teste põe um caminho fora de "word/",
   // que o check recusa (23514) depois da política. Ninguém insere: as duas linhas nascem na migração.

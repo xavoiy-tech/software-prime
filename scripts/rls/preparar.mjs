@@ -181,6 +181,26 @@ if (clienteCoordenacao) {
   }
 }
 
+// 7c. Um download de teste em `exportacoes` (T-103): o teste de permissões precisa de uma linha para provar que só a
+// coordenação lê. Ninguém grava direto, então entra pela própria função, como a coordenação de teste.
+if (clienteCoordenacao) {
+  const { count, error: eConta } = await ctx.admin.from('exportacoes').select('id', { count: 'exact', head: true })
+  if (eConta) {
+    console.log(
+      `Download de teste: tabela exportacoes ainda não existe na homologação (${eConta.code ?? 'sem código'}).`,
+    )
+  } else if (count === 0) {
+    const { error: e } = await clienteCoordenacao.rpc('registrar_exportacao', {
+      p_conjunto: 'feriados-extras',
+      p_linhas: 0,
+    })
+    if (e) lancar(e, 'Criar o download de teste')
+    console.log('Download de teste: 1 criado.')
+  } else {
+    console.log('Download de teste: já existe.')
+  }
+}
+
 console.log(
   `Pessoas de teste: ${contas.criadas} criadas, ${contas.atualizadas} atualizadas, ${contas.semMudanca} sem mudança.`,
 )
