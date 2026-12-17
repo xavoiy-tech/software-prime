@@ -8,6 +8,7 @@ import { Calendario } from '@/app/calendario/Calendario'
 import { Clientes } from '@/app/clientes/Clientes'
 import { Configuracoes } from '@/app/configuracoes/Configuracoes'
 import { Executores } from '@/app/executores/Executores'
+import { ExportarDados } from '@/app/exportar/ExportarDados'
 import { Externos } from '@/app/externos/Externos'
 import { Financeiro } from '@/app/financeiro/Financeiro'
 import { Jobs } from '@/app/jobs/Jobs'
@@ -74,6 +75,8 @@ function Rotas() {
         <Route path="financeiro" element={<Financeiro />} />
         {/* A própria tela devolve quem não é coordenação, comercial nem financeiro para o início */}
         <Route path="arquivo" element={<Arquivo />} />
+        {/* A própria tela devolve quem não é coordenação nem financeiro para o início */}
+        <Route path="exportar" element={<ExportarDados />} />
         {/* A própria tela devolve quem não é coordenação para o início */}
         <Route path="configuracoes" element={<Configuracoes />} />
         {pessoa.perfil === 'coordenacao' && <Route path="vitrine" element={<Vitrine />} />}

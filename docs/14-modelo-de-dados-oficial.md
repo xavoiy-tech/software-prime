@@ -143,6 +143,7 @@ Legenda de acesso: **C** coordenação, **Co** comercial, **F** financeiro, **E*
 | `trabalho_eventos` | 3 / T-60 | Iniciar, pausar, retomar, concluir, reabrir (com hora) | `id` | job_etapa_partes, pessoas | L C, E (os seus); G por função | N (é histórico) | não apaga nem altera |
 | `ci_fila` | 0 / T-141 | Fila dos testes do CI na homologação; infraestrutura, sem dado de pessoa ou cliente, sem uso na produção (§4.23) | `id` | — | nenhum acesso direto; só pelas funções `ci_fila_vez` e `ci_fila_sair` (coordenação) | N (infraestrutura) | não apaga |
 | `erros_sistema` | 7 / T-10 | Falhas vistas no navegador, com texto já limpo (§4.22) | `id` | pessoas | L coordenação; G só por `registrar_erro` | N (é histórico) | não apaga nem altera |
+| `exportacoes` | 6 / T-103 | Downloads da tela Exportar dados: quem, quando, qual conjunto e quantas linhas (§4.24) | `id` | pessoas | L coordenação; G só por `registrar_exportacao` | N (é histórico) | não apaga nem altera |
 | `standby_periodos` | 3 | Períodos de stand by | `id` | jobs, pessoas | L C, Co, F; G por função | S | não apaga |
 | `prazo_historico` | 3 / T-73, T-74 | Histórico e pedidos de alteração de prazo | `id` | jobs, job_etapa_partes, standby_periodos, pessoas | L C, Co, F; G por função | S (T-74) | não apaga |
 | `job_mudancas` | 3 / T-162 | Mudança no pedido depois de aprovado, aguardando o "Cliente aprovou" (proposta, valor de e para, cópia anterior) | `id` (+ `unique (id, job_id)`; uma aguardando por job) | jobs, pessoas (`criada_por`, `aprovada_por`, `descartada_por`) | L C, Co, F; G só por função (T-162 B3 a B5) | S | não apaga (gatilho); `descartada_em` + `motivo_descarte` |
@@ -239,6 +240,7 @@ Valores provisórios das specs de cada tarefa (T-16, T-17, T-18), que seguem o p
 | `trabalho_eventos` | L | — | — | os seus |
 | `ci_fila` | — (só pelas funções da fila, coordenação) | — | — | — |
 | `erros_sistema` | L (só por `registrar_erro`) | — | — | — |
+| `exportacoes` (T-103) | L (só por `registrar_exportacao`, que a coordenação e o financeiro chamam) | — | G só por função (não lê) | — |
 | Financeiro do cliente (`documentos_fiscais`, `documento_fiscal_jobs`, `recebimentos`, `pendencias_faturamento`, `job_parcelas`, `baixas_sem_nota`) | L G (só por função) | L G (emite nota, resolve pendência e ajusta parcelas e base do vencimento, por função; não recebe nem estorna) | L G (só por função) | — |
 | Custos e pagamentos a fornecedor (`custos`, `pagamentos_fornecedores`) | L G (só por função) | — | L G (só por função) | — |
 | Aprovação do cliente para pagar o tradutor (`parte_aprovacoes_pagamento`) | L G (só por função) | L G (só por função) | L | — |
@@ -897,11 +899,28 @@ Falhas do sistema vistas no navegador (tela que quebrou, leitura ou gravação q
 
 Fila dos jobs `rls` e `e2e` do GitHub Actions, para um só usar a homologação por vez (`docs/13` §4). **Não guarda dado de pessoa nem de cliente** (só a identificação da execução, como `123-1-rls`, e horários) e **não tem uso na produção**: a tabela existe lá só porque as migrações são as mesmas nos dois ambientes, e fica vazia. Colunas: `id` (identidade), `execucao` (único, ≤ 120), `entrou_em`, `visto_em`, `iniciou_em`, `terminou_em`. RLS ligada com política que recusa tudo (`ci_fila_sem_acesso`); **nenhum grant** para `anon`, `authenticated` nem `service_role`. Só se mexe pelas funções `ci_fila_vez(execucao)` e `ci_fila_sair(execucao)` (`security definer`; só coordenação ativa chama, que no CI é o login de teste `rls.coordenacao`). Sem auditoria (entra em `SEM_AUDITORIA`: seria ruído) e sem exclusão: cada vaga guarda a hora em que acabou. Caso de permissão: funções em `scripts/rls/casos/funcoes.mjs`; tabela em `TABELAS_ISENTAS` (sem acesso direto).
 
+### 4.24 `exportacoes` (T-103)
+
+Registro de cada download da tela **Exportar dados** (planilhas CSV). Guarda só quem baixou, quando, qual conjunto e quantas linhas: **nenhum valor exportado é copiado** para cá.
+
+| Coluna | Tipo | Nulo/padrão | Restrição/observação |
+|---|---|---|---|
+| `id` | `uuid` | PK `gen_random_uuid()` | |
+| `criado_em` | `timestamptz` | `not null default now()` | |
+| `pessoa_id` | `uuid` | `not null` | `references pessoas(id)`; sempre quem chamou a função (nunca informado pelo chamador) |
+| `conjunto` | `text` | `not null` | `check` com a lista fechada de `src/domain/exportacao.ts` (`CONJUNTOS`); conjunto novo = migração nova que troca a lista (um teste compara as duas) |
+| `linhas` | `integer` | `not null` | `>= 0` |
+
+Índice `(criado_em desc)`. RLS ligada; política de leitura só `eh_coordenacao()`. Grants: tudo revogado de `public`, `anon`, `authenticated` e `service_role`; depois só `select` para `authenticated` e `service_role`. **Ninguém insere, altera ou apaga direto**: o registro entra só por `registrar_exportacao(p_conjunto, p_linhas)` (`security definer`, `execute` só para `authenticated`): exige pessoa ativa com perfil coordenação ou financeiro (`42501`); o financeiro não registra `etapas-e-partes` (só a coordenação exporta etapas, T-125); recusa conjunto vazio ou fora da lista e linhas negativas ou nulas. Sem auditoria (entra em `SEM_AUDITORIA`: já é histórico só de inserção).
+
+**O que a exportação lê.** Nada de política nova: cada conjunto sai das mesmas tabelas das telas, com as permissões de quem está logado (leitura paginada de 1000 em 1000, ordem por chave). **Nunca sai**: `pessoas_dados_sensiveis`, `consultores_pix`, `cliente_dados_fiscais` (CPF/CNPJ do cliente; pergunta aberta da T-103), `auditoria`, `erros_sistema`, `ci_fila`, `exportacoes` e arquivos do Storage; `src/domain/exportacao.ts` recusa por teste qualquer conjunto com essas tabelas ou colunas como `cpf`, `cnpj`, `conta`, `agencia`, `pix`, `documento`, `pagamento_texto` e a observação (`obs`) de pessoas. Valor fora do padrão numa linha sai como `conferir: <valor>` e o resto da planilha baixa. A situação do orçamento usa a mesma conta da lista de Orçamentos (`statusDoOrcamento`).
+
 ### 4.21 Funções da Fase 1
 - T-15: `auditar()` (gatilho) e `ativar_auditoria(tabela regclass, chave text default 'id', sem_valores boolean default false)`.
 - T-16: `pessoa_atual_id()`, `tem_perfil(perfil[])`, `salvar_pessoa_interna(jsonb, jsonb)`.
 - T-17: `faixas_validas(jsonb)`, `salvar_pessoa_externa(...)`.
 - T-18: `salvar_cliente(jsonb, timestamptz)`.
+- T-103: `registrar_exportacao(p_conjunto text, p_linhas integer)` (registra o download; coordenação e financeiro).
 - T-19: `perfil_atual()`, `pessoa_atual_id()` e `pessoas_protege_coordenacao()` redefinidas, `proteger_colunas_login()`, `login_autor_valido(uuid)`, `login_vincular(...)`, `login_registrar_senha(...)`, `login_definir_desativado(...)`.
 - T-42 (N-10): `proximo_numero(tipo_contador)` e `liberar_numero(tipo_contador, integer, text)`; internas `numero_em_uso(tipo_contador, integer)`, `numero_maximo_em_uso(tipo_contador)`, `numeracao_tabela(tipo_contador)` e o gatilho `contadores_antes_de_alterar()` (§12). Nenhuma tem `execute` para papel do app; só `liberar_numero` para a `service_role`.
 - T-51 (N-19, Fase 2): `salvar_orcamento(jsonb, timestamptz)`, `orcamento_tem_job(uuid)`; internas `orcamento_do_item(uuid)`, `orcamento_do_destino(uuid)`; gatilhos `orcamentos_numero()` e `orcamentos_protege()` (§5). Internas e gatilhos sem `execute` para ninguém.
@@ -1303,7 +1322,7 @@ Desenho da T-15:
 - **Uma tabela genérica `auditoria`** (§4.20), imutável (gatilho recusa `update`/`delete`), preenchida só pelo gatilho `auditar()` (`security definer`), `after insert or update or delete`, por linha.
 - **Ligar numa tabela**: `select public.ativar_auditoria('public.<tabela>', '<coluna-chave>', <sem_valores>);` na migração que cria a tabela (chave padrão `id`; `pessoa_id`, `cliente_id`, `codigo`, `nome` conforme a tabela). A guarda de `scripts/guardas.mjs` (T-15) exige essa linha para toda tabela criada, salvo a lista `SEM_AUDITORIA`.
 - **Tabelas auditadas**: todas as de cadastro, referência, configuração, numeração, orçamento, job, alocação, financeiro (marcadas S ou S\* em §2.1).
-- **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`trabalho_eventos` (em `SEM_AUDITORIA` desde a T-60; gatilho recusa alterar e apagar), `avisos` (em `SEM_AUDITORIA` desde a T-61; gatilho recusa tudo além de `lido_em`, §7)); `orcamento_documentos` (em `SEM_AUDITORIA` desde a T-66; gatilho recusa alterar e apagar); `erros_sistema` (em `SEM_AUDITORIA` desde a T-10 B; só se grava por `registrar_erro` e ninguém altera nem apaga); tabelas de importação e `historico_planilhas`.
+- **Fora da auditoria** (entram em `SEM_AUDITORIA` na fase em que nascem, com justificativa na spec): a própria `auditoria`; tabelas que já são histórico só de inserção (`trabalho_eventos` (em `SEM_AUDITORIA` desde a T-60; gatilho recusa alterar e apagar), `avisos` (em `SEM_AUDITORIA` desde a T-61; gatilho recusa tudo além de `lido_em`, §7)); `orcamento_documentos` (em `SEM_AUDITORIA` desde a T-66; gatilho recusa alterar e apagar); `erros_sistema` (em `SEM_AUDITORIA` desde a T-10 B; só se grava por `registrar_erro` e ninguém altera nem apaga); `exportacoes` (em `SEM_AUDITORIA` desde a T-103; só se grava por `registrar_exportacao`); tabelas de importação e `historico_planilhas`.
 - **O que se grava**: em `update`, só as colunas que mudaram (em `antes` e `depois`) e a lista `campos_alterados`; `update` que só muda `atualizado_em` não gera linha. Em `insert`, as colunas não nulas.
 - **Tabelas sensíveis** (`pessoas_dados_sensiveis`, `cliente_dados_fiscais`): `sem_valores = true`; grava só `campos_alterados`, com `antes` e `depois` nulos. A auditoria **não** copia CPF, CNPJ, conta, chave Pix. `documentos_fiscais` e `documento_fiscal_jobs` têm "fiscal" no nome mas não guardam documento de pessoa: são auditadas com valores (lista `NAO_SENSIVEIS` da guarda, T-83).
 - **Autor**: `por` = pessoa ligada a `auth.uid()` (sem filtrar `ativo`, para quem é desativado na mesma transação continuar identificado); sem login (`auth.uid()` nulo), `current_setting('prime.autor')` (gravado pelas funções `login_*` da T-19, que rodam com `service_role`, com o id da coordenação que agiu pela tela Acessos; ignorado quando há login, para ninguém se passar por outra pessoa); nulo em script. Também `usuario_auth`, `papel` e `contexto` (`app.contexto`, ex.: importação da T-23).

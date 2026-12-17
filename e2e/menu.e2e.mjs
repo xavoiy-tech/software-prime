@@ -17,10 +17,11 @@ const MENU = {
     'Financeiro',
     'Arquivo',
     CLIENTES,
+    'Exportar dados',
     'Configurações',
   ],
   comercial: ['Visão Geral', 'Orçamentos', 'Jobs', 'Calendário', 'Arquivo', CLIENTES],
-  financeiro: ['Visão Geral', 'Orçamentos', 'Jobs', 'Executores Externos', 'Financeiro', 'Arquivo', CLIENTES],
+  financeiro: ['Visão Geral', 'Orçamentos', 'Jobs', 'Executores Externos', 'Financeiro', 'Arquivo', CLIENTES, 'Exportar dados'],
   executor: ['Meus serviços'],
 }
 

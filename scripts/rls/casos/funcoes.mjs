@@ -879,6 +879,15 @@ export const FUNCOES = [
     executam: ['coordenacao', 'comercial', 'financeiro', 'executor'],
     semSucesso: true,
   },
+  // T-103: registro do download da tela Exportar dados. Coordenação e financeiro passam da autorização; a chamada de
+  // teste leva o conjunto vazio e a função recusa o dado (P0001) antes de gravar. Comercial, executor e visitante: 42501.
+  {
+    funcao: 'registrar_exportacao',
+    migracao: '20261216180000_exportacoes.sql',
+    args: { p_conjunto: '', p_linhas: 0 },
+    executam: ['coordenacao', 'financeiro'],
+    semSucesso: true,
+  },
   // T-141: fila dos testes do CI. Só a coordenação (o login de teste) chama. A chamada de teste leva a identificação
   // vazia: quem é da coordenação passa da autorização e a função recusa o dado (P0001) antes de gravar; os demais
   // recebem 42501. Quem espera, entra e sai de verdade é testado em scripts/testes-banco/fila-ci.sql.

@@ -1092,6 +1092,39 @@ export type Database = {
           },
         ]
       }
+      exportacoes: {
+        Row: {
+          conjunto: string
+          criado_em: string
+          id: string
+          linhas: number
+          pessoa_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          conjunto: string
+          criado_em?: string
+          id?: string
+          linhas: number
+          pessoa_id: string
+        }
+        Update: {
+          conjunto?: string
+          criado_em?: string
+          id?: string
+          linhas?: number
+          pessoa_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "exportacoes_pessoa_id_fkey"
+            columns: ["pessoa_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       externos: {
         Row: {
           atualizado_em: string
@@ -5393,6 +5426,10 @@ export type Database = {
           p_parte_id: string
           p_tipo: Database["public"]["Enums"]["evento_trabalho"]
         }
+        Returns: undefined
+      }
+      registrar_exportacao: {
+        Args: { p_conjunto: string; p_linhas: number }
         Returns: undefined
       }
       registrar_pagamento_fornecedor: {

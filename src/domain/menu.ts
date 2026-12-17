@@ -5,6 +5,7 @@
 import { PERFIS_DO_ARQUIVO } from './arquivo'
 import { PERFIS_DO_CALENDARIO } from './calendario'
 import type { Perfil } from './equipe'
+import { PERFIS_DA_EXPORTACAO } from './exportacao'
 import { TITULO_MEUS_SERVICOS, temMeusServicos } from './job/meusServicos'
 
 export interface Aba {
@@ -31,6 +32,7 @@ const ABAS: ReadonlyArray<Aba & { perfis: readonly Perfil[] }> = [
   { rota: '/financeiro', nome: 'Financeiro', perfis: PERFIS_DO_FINANCEIRO },
   { rota: '/arquivo', nome: 'Arquivo', perfis: PERFIS_DO_ARQUIVO },
   { rota: '/clientes', nome: 'Clientes', perfis: ESCRITORIO },
+  { rota: '/exportar', nome: 'Exportar dados', perfis: PERFIS_DA_EXPORTACAO },
   { rota: '/configuracoes', nome: 'Configurações', perfis: ['coordenacao'] },
 ]
 

@@ -72,6 +72,12 @@ const POR_ROTA: Record<string, ReactNode> = {
       <path d="M7 17a4 4 0 0 1 8 0M20 8v3M20 14v2" />
     </>
   ),
+  '/exportar': (
+    <>
+      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" />
+      <path d="M5 19h14" />
+    </>
+  ),
   '/configuracoes': (
     <>
       <circle cx="12" cy="12" r="3" />
