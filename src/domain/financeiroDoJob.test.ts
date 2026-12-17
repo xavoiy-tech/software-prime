@@ -140,17 +140,45 @@ describe('linhasDeCusto', () => {
     expect(linha.previsao).toBe('2026-11-03')
   })
 
-  it('"mediante aprovação" vence na própria conclusão', () => {
+  it('"mediante aprovação" sem a marcação do consultor: sem previsão e "Aguardando aprovação do cliente" (T-169 C)', () => {
     const [linha] = linhasDeCusto(
-      [
-        trabalho({
-          concluidaEm: '2027-03-01',
-          quandoPagar: { modo: 'aprovacao', dias: null },
-        }),
-      ],
+      [trabalho({ concluidaEm: '2027-03-01', quandoPagar: { modo: 'aprovacao', dias: null } })],
       cal,
     )
-    expect(linha.previsao).toBe('2027-03-01')
+    expect(linha.previsao).toBeNull()
+    expect(linha.situacao).toBe('aguardando aprovação')
+    expect(linha.valor).toBe(30000)
+  })
+
+  it('"mediante aprovação" depois da marcação vence no dia da marcação (próximo dia útil se folga)', () => {
+    const quandoPagar = { modo: 'aprovacao' as const, dias: null }
+    const dados = (aprovadoEm: string) => trabalho({ concluidaEm: '2027-03-01', aprovadoEm, quandoPagar })
+    const [terca] = linhasDeCusto([dados('2027-03-09')], cal)
+    expect(terca).toMatchObject({ previsao: '2027-03-09', situacao: 'a pagar' })
+    // Sábado 13/03/2027 passa para a segunda 15/03.
+    expect(linhasDeCusto([dados('2027-03-13')], cal)[0].previsao).toBe('2027-03-15')
+  })
+
+  it('marcação anterior à conclusão não vale; a forma mudada no cadastro ignora a marcação', () => {
+    const aprovacao = { modo: 'aprovacao' as const, dias: null }
+    const velha = trabalho({ concluidaEm: '2027-03-05', aprovadoEm: '2027-03-01', quandoPagar: aprovacao })
+    expect(linhasDeCusto([velha], cal)[0]).toMatchObject({ previsao: null, situacao: 'aguardando aprovação' })
+    const mudou = trabalho({
+      concluidaEm: '2027-03-01',
+      aprovadoEm: '2027-03-09',
+      quandoPagar: { modo: 'dias', dias: 3 },
+    })
+    expect(linhasDeCusto([mudou], cal)[0].previsao).toBe('2027-03-04')
+  })
+
+  it('"mediante aprovação" sem valor continua "a informar" e sem previsão; pago mostra o pagamento', () => {
+    const aprovacao = { modo: 'aprovacao' as const, dias: null }
+    const semValor = trabalho({
+      concluidaEm: '2027-03-01',
+      quandoPagar: aprovacao,
+      custo: { tipo: 'sem_valor', motivo: 'sem_regra' },
+    })
+    expect(linhasDeCusto([semValor], cal)[0]).toMatchObject({ valor: null, previsao: null, situacao: 'a informar' })
   })
 
   it('parte paga mostra a data do pagamento e o valor congelado', () => {

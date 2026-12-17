@@ -3054,6 +3054,46 @@ export type Database = {
           },
         ]
       }
+      parte_aprovacoes_pagamento: {
+        Row: {
+          aprovada_em: string | null
+          aprovada_por: string | null
+          atualizado_em: string
+          criado_em: string
+          parte_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          aprovada_em?: string | null
+          aprovada_por?: string | null
+          atualizado_em?: string
+          criado_em?: string
+          parte_id: string
+        }
+        Update: {
+          aprovada_em?: string | null
+          aprovada_por?: string | null
+          atualizado_em?: string
+          criado_em?: string
+          parte_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parte_aprovacoes_pagamento_aprovada_por_fkey"
+            columns: ["aprovada_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parte_aprovacoes_pagamento_parte_id_fkey"
+            columns: ["parte_id"]
+            isOneToOne: true
+            referencedRelation: "job_etapa_partes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       parte_arquivo_palavras: {
         Row: {
           arquivo_id: string | null
@@ -4862,6 +4902,10 @@ export type Database = {
       manter_valor_da_mudanca: {
         Args: { p_motivo: string; p_mudanca_id: string; p_mudanca_versao: string }
         Returns: Json
+      }
+      marcar_aprovacao_pagamento: {
+        Args: { p_aprovada: boolean; p_parte_ids: string[] }
+        Returns: number
       }
       marcar_avisos_lidos: { Args: { p_ids?: string[] }; Returns: number }
       marcar_disponivel_para_liberar: {

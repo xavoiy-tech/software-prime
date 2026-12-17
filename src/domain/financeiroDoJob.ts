@@ -18,7 +18,7 @@ import { type Calendario, type DataISO, dataEhValida, validarData } from './dias
 import { type Centavos, formatarDecimalBR } from './dinheiro'
 import type { Perfil } from './equipe'
 import { calcularValoresDoJob, previsaoParaGravar, vencimentosDasParcelas } from './financeiro'
-import { type PagamentoFornecedor, vencimentoFornecedor } from './pagamentoFornecedor'
+import { type PagamentoFornecedor, vencimentoDoPagamento } from './pagamentoFornecedor'
 import {
   type BaseVencimento,
   baseDoVencimento,
@@ -116,6 +116,11 @@ export interface TrabalhoComCusto {
   custo: Custo
   /** Dia da conclusão da parte ou do "Realizado"; nulo = ainda não concluída. */
   concluidaEm: DataISO | null
+  /**
+   * Dia em que o consultor marcou que o cliente aprovou o trabalho (T-169 C); nulo ou ausente = não marcou. Só conta para
+   * fornecedor "mediante aprovação"; nos demais modos o vencimento conta da conclusão.
+   */
+  aprovadoEm?: DataISO | null
   /** Prazo da parte (a previsão enquanto não concluída); nulo = sem prazo. */
   prazo: DataISO | null
   /** Dia do pagamento em vigor (estornado não conta); nulo = não pago. */
@@ -129,11 +134,17 @@ export interface LinhaDeCusto {
   fornecedorId: string | null
   /** Em centavos; nulo = "a informar". */
   valor: Centavos | null
-  /** Pago: a data do pagamento; concluído: o vencimento do fornecedor; senão o prazo da parte. */
+  /**
+   * Pago: a data do pagamento; concluído: o vencimento do fornecedor (nulo enquanto aguarda a aprovação do cliente);
+   * senão o prazo da parte.
+   */
   previsao: DataISO | null
   /** Nulo = nada a destacar (custo zero de trabalho terminado). */
-  situacao: SituacaoDoCusto | null
+  situacao: SituacaoDaLinhaDeCusto | null
 }
+
+/** A situação do custo mais a de "mediante aprovação" sem a marcação do consultor (T-169 C). Só existe aqui: os totais não mudam. */
+export type SituacaoDaLinhaDeCusto = SituacaoDoCusto | 'aguardando aprovação'
 
 /**
  * R8. Uma linha por trabalho que tem custo de fornecedor, na ordem recebida; o que não tem custo
@@ -144,12 +155,16 @@ export function linhasDeCusto(trabalhos: readonly TrabalhoComCusto[], cal: Calen
     if (t.custo.tipo === 'nao_se_aplica') return []
     const pago = t.pagoEm !== null
     const concluida = t.concluidaEm !== null
-    const situacao = situacaoDoCusto({ concluida, pago, custo: t.custo })
+    let situacao: SituacaoDaLinhaDeCusto | null = situacaoDoCusto({ concluida, pago, custo: t.custo })
     let previsao: DataISO | null
     if (t.pagoEm !== null) previsao = t.pagoEm
-    else if (t.concluidaEm !== null)
-      previsao = vencimentoFornecedor(t.concluidaEm, t.quandoPagar.modo, t.quandoPagar.dias, cal)
-    else previsao = t.prazo
+    else if (t.concluidaEm !== null) {
+      previsao = vencimentoDoPagamento(
+        { ...t.quandoPagar, concluidaEm: t.concluidaEm, aprovadoEm: t.aprovadoEm ?? null },
+        cal,
+      )
+      if (previsao === null && situacao === 'a pagar') situacao = 'aguardando aprovação'
+    } else previsao = t.prazo
     return [
       {
         processo: t.processo,
@@ -162,11 +177,12 @@ export function linhasDeCusto(trabalhos: readonly TrabalhoComCusto[], cal: Calen
   })
 }
 
-export const ROTULO_DA_SITUACAO_DO_CUSTO: Record<SituacaoDoCusto, string> = {
+export const ROTULO_DA_SITUACAO_DO_CUSTO: Record<SituacaoDaLinhaDeCusto, string> = {
   'em produção': 'Em produção',
   'a informar': 'A informar',
   'a pagar': 'A pagar',
   pago: 'Pago',
+  'aguardando aprovação': 'Aguardando aprovação do cliente',
 }
 
 /** Os valores das linhas, na forma que `valoresDoJob` pede. */

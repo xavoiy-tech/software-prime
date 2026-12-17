@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   agruparAPagar,
+  aguardandoAprovacao,
   custoPorJob,
   indicadoresAPagar,
   itensAPagar,
@@ -91,6 +92,65 @@ describe('itensAPagar e semValorCalculado', () => {
     expect(itensAPagar([interpretacao(null)], cal)).toEqual([])
     expect(previstosEmProducao([interpretacao(null)])).toEqual([])
     expect(itensAPagar([interpretacao('2027-03-01')], cal)[0].valor).toEqual(reais(80000))
+  })
+})
+
+describe('"mediante aprovação": aguardandoAprovacao e itensAPagar (T-169 C)', () => {
+  const aprovacao = { modo: 'aprovacao' as const, dias: null }
+  const concluida = (campos: Partial<OrigemAPagar> = {}) => origem({ quandoPagar: aprovacao, ...campos })
+
+  it('concluída sem marcação fica fora de "A pagar" e dentro de "aguardando"', () => {
+    const o = concluida()
+    expect(itensAPagar([o], cal)).toEqual([])
+    expect(aguardandoAprovacao([o])).toEqual([o])
+  })
+
+  it('depois da marcação sai do bloco e entra em "A pagar" com o vencimento do dia da marcação', () => {
+    // Concluída em 01/03/2027, marcada três dias depois (quinta 04/03).
+    const o = concluida({ aprovadoEm: '2027-03-04' })
+    expect(aguardandoAprovacao([o])).toEqual([])
+    expect(itensAPagar([o], cal)[0]).toMatchObject({ vencimento: '2027-03-04', valor: reais(10000) })
+  })
+
+  it('marcação em sábado passa à segunda; em feriado do calendário recebido, ao próximo dia útil', () => {
+    expect(itensAPagar([concluida({ aprovadoEm: '2027-03-06' })], cal)[0].vencimento).toBe('2027-03-08')
+    const comFeriado = criarCalendario([{ data: '2027-03-04', nome: 'Feriado local' }])
+    expect(itensAPagar([concluida({ aprovadoEm: '2027-03-04' })], comFeriado)[0].vencimento).toBe('2027-03-05')
+  })
+
+  it('marcação anterior à conclusão não vale: continua aguardando', () => {
+    const o = concluida({ aprovadoEm: '2027-02-27' })
+    expect(itensAPagar([o], cal)).toEqual([])
+    expect(aguardandoAprovacao([o])).toHaveLength(1)
+  })
+
+  it('valor zero, já pago e em produção ficam fora dos dois; sem valor segue em "sem valor calculado"', () => {
+    const origens = [
+      concluida({ custo: valor(0) }),
+      concluida({ custo: PAGO }),
+      concluida({ concluidaEm: null }),
+      concluida({ fornecedorId: null }),
+      concluida({ custo: SEM_VALOR }),
+    ]
+    expect(aguardandoAprovacao(origens)).toEqual([])
+    expect(itensAPagar(origens, cal)).toEqual([])
+    expect(semValorCalculado(origens)).toHaveLength(1)
+  })
+
+  it('os outros modos não leem a marcação e contam da conclusão', () => {
+    const marcada = origem({ quandoPagar: { modo: 'dias', dias: 3 }, aprovadoEm: '2027-03-20' })
+    expect(itensAPagar([marcada], cal)[0].vencimento).toBe('2027-03-04')
+    expect(aguardandoAprovacao([marcada])).toEqual([])
+  })
+
+  it('duas partes do mesmo tradutor com marcações em dias diferentes viram dois grupos', () => {
+    const itens = itensAPagar([concluida({ aprovadoEm: '2027-03-04' }), concluida({ aprovadoEm: '2027-03-05' })], cal)
+    expect(agruparAPagar(itens).map((g) => g.vencimento)).toEqual(['2027-03-04', '2027-03-05'])
+  })
+
+  it('o vencido e os indicadores só contam o que já tem data', () => {
+    const itens = itensAPagar([concluida(), concluida({ aprovadoEm: '2027-03-04' })], cal)
+    expect(indicadoresAPagar(itens, [], '2027-03-10')).toMatchObject({ aPagar: 10000, vencido: 10000 })
   })
 })
 

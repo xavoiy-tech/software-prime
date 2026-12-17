@@ -138,6 +138,7 @@ import { BotaoMudarPedido } from './BotaoMudarPedido'
 import { LinhaDaEtapa } from './LinhaDaEtapa'
 import { PainelDeParciais, type PedidoDeParciais } from './PainelDeParciais'
 import { Bloco, Campo } from './ResumoDoJob'
+import { useAprovacaoDoCliente } from './useAprovacaoDoCliente'
 import { useCustosDaJanela } from './useCustosDaJanela'
 import { useFaixasDoJob } from './useFaixasDoJob'
 import { useMudancaNoJob } from './useMudancaNoJob'
@@ -476,6 +477,7 @@ function Conteudo({
     perfil,
     executoresNaTela: new Map(atual.etapas.flatMap((e) => e.partes.map((p) => [p.id, p.executorId] as const))),
   })
+  const aprovacaoDoCliente = useAprovacaoDoCliente({ fila, pessoas: dados.pessoas, perfil, pagas: custos.pagas })
 
   // Marcas e palavras ficam fora do estado da alocação: sobrevivem à releitura e a um erro ao salvar.
   const [marcas, setMarcas] = useState<Marcas>(() => new Map())
@@ -1091,6 +1093,8 @@ function Conteudo({
           )}
 
           {custos.dosServicos}
+
+          {aprovacaoDoCliente.bloco}
 
           <BotaoFinanceiroDoJob jobId={job.job.id} />
 

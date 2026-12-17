@@ -9,7 +9,7 @@
 
 import { type DataISO, dataDeInstante } from '../diasUteis'
 import type { TrabalhoComCusto } from '../financeiroDoJob'
-import { type PagamentoFornecedor, QUANDO_PAGAR_PADRAO } from '../pagamentoFornecedor'
+import { aprovadoEmDaParte, type PagamentoFornecedor, QUANDO_PAGAR_PADRAO } from '../pagamentoFornecedor'
 import { custosDoJob, type EntradaDosCustos, type LinhaDeCusto } from './custosDoJob'
 
 /** Linha de `custos` com o dia do pagamento em vigor (nulo = não pago, ou pagamento estornado). */
@@ -25,6 +25,8 @@ export interface EntradaDosTrabalhos extends Omit<EntradaDosCustos, 'gravados' |
   quandoPagar: ReadonlyMap<string, QuandoPagar>
   /** Quando o job foi marcado "Realizado" (serviços sem etapa); nulo = ainda não. */
   prontoEm: DataISO | null
+  /** Quando o consultor marcou que o cliente aprovou, por parte (id da parte → instante). Ausente = ninguém marcou. */
+  aprovacoes?: ReadonlyMap<string, string>
   /** Nome do idioma pelo código. */
   idioma: (codigo: string) => string
 }
@@ -53,6 +55,11 @@ export function trabalhosDoJob(e: EntradaDosTrabalhos): TrabalhoComCusto[] {
         fornecedorId: p.executorId,
         custo: naTela.custo,
         concluidaEm: p.concluidaEm ? dataDeInstante(p.concluidaEm) : null,
+        aprovadoEm: aprovadoEmDaParte({
+          marcadaEm: e.aprovacoes?.get(p.id) ?? null,
+          concluidaEm: p.concluidaEm ?? null,
+          jobCancelado: e.fila.cancelado,
+        }),
         prazo: (p.prazo as DataISO | null) ?? null,
         pagoEm: pagoEmDe((g) => g.parteId === p.id),
         quandoPagar: quando(p.executorId),
@@ -67,6 +74,8 @@ export function trabalhosDoJob(e: EntradaDosTrabalhos): TrabalhoComCusto[] {
       fornecedorId: s.fornecedorId,
       custo: s.custo,
       concluidaEm: e.prontoEm,
+      // Intérprete e apostilamento vencem do dia do "Realizado" (T-169 C, provisório).
+      aprovadoEm: e.prontoEm,
       prazo: null,
       pagoEm: pagoEmDe((g) =>
         parteId ? g.parteId === parteId : destinoId ? g.destinoId === destinoId : g.profissionalId === profissionalId,

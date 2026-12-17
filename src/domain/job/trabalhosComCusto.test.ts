@@ -219,3 +219,57 @@ describe('trabalhos do job com custo (janela do financeiro)', () => {
     expect(linhasDeCusto(t, cal)[0]).toMatchObject({ valor: 80000, situacao: 'a pagar', previsao: '2027-01-06' })
   })
 })
+
+describe('trabalhosDoJob: "mediante aprovação" (T-169 C)', () => {
+  const aprovacao = new Map([['ext1', { modo: 'aprovacao' as const, dias: null }]])
+
+  it('sem a marcação do consultor: sem previsão e "Aguardando aprovação do cliente"', () => {
+    const t = trabalhosDoJob(entrada({ quandoPagar: aprovacao }))
+    expect(t[0].aprovadoEm).toBeNull()
+    expect(linhasDeCusto(t, cal)[0]).toMatchObject({ previsao: null, situacao: 'aguardando aprovação' })
+  })
+
+  it('com a marcação (terça 08/12): vence no dia da marcação, a mesma data de "A pagar"', () => {
+    const t = trabalhosDoJob(entrada({ quandoPagar: aprovacao, aprovacoes: new Map([['p1', '2026-12-08T13:00:00Z']]) }))
+    expect(t[0].aprovadoEm).toBe('2026-12-08')
+    expect(linhasDeCusto(t, cal)[0]).toMatchObject({ previsao: '2026-12-08', situacao: 'a pagar' })
+  })
+
+  it('marcação anterior à conclusão não vale; a forma trocada no cadastro ignora a marcação', () => {
+    const antiga = trabalhosDoJob(
+      entrada({ quandoPagar: aprovacao, aprovacoes: new Map([['p1', '2026-12-03T13:00:00Z']]) }),
+    )
+    expect(linhasDeCusto(antiga, cal)[0].situacao).toBe('aguardando aprovação')
+    const trocada = trabalhosDoJob(entrada({ aprovacoes: new Map([['p1', '2026-12-08T13:00:00Z']]) }))
+    expect(linhasDeCusto(trocada, cal)[0]).toMatchObject({ previsao: '2027-01-04', situacao: 'a pagar' })
+  })
+
+  it('job cancelado não espera aprovação (T-177) e intérprete vence do dia do "Realizado"', () => {
+    const cancelado = trabalhosDoJob(entrada({ quandoPagar: aprovacao, fila: fila([etapa()], { cancelado: true }) }))
+    expect(linhasDeCusto(cancelado, cal)[0].previsao).toBe('2026-12-04')
+    const interpretacao: ItemParaCusto = {
+      id: 'item1',
+      servico: 'interpretacao',
+      idiomaOrigem: 'en',
+      fisico: false,
+      destinos: [
+        {
+          id: 'dest1',
+          idioma: 'pt',
+          fornecedorId: null,
+          valor: null,
+          interpretes: [{ id: 'int1', pessoaId: 'ext1', valor: { centavos: 80000, moeda: 'BRL' } }],
+        },
+      ],
+    }
+    const t = trabalhosDoJob(
+      entrada({
+        itens: [interpretacao],
+        fila: fila([], { prontoMarcado: true }),
+        prontoEm: '2026-12-07',
+        quandoPagar: aprovacao,
+      }),
+    )
+    expect(linhasDeCusto(t, cal)[0]).toMatchObject({ previsao: '2026-12-07', situacao: 'a pagar' })
+  })
+})

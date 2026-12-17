@@ -24,6 +24,7 @@ import { PERFIS_DO_PRAZO } from '../../../src/domain/job/prazos'
 import { PERFIS_QUE_CRIAM_SEM_COBRANCA } from '../../../src/domain/job/semCobranca'
 import { PERFIS_DO_STANDBY } from '../../../src/domain/job/standby'
 import { PERFIS_POR_FUNCAO } from '../../../src/domain/orcamento/transicoes'
+import { PERFIS_DA_APROVACAO_DO_PAGAMENTO } from '../../../src/domain/pagamentoFornecedor'
 import { PERFIS_DA_COBRANCA } from '../../../src/domain/parcelas'
 import { PERFIS_DO_RECEBIMENTO } from '../../../src/domain/recebimentos'
 import { PERFIS_DO_TRABALHO } from '../../../src/domain/trabalho'
@@ -739,6 +740,17 @@ export const FUNCOES = [
     migracao: '20261209180000_pagamentos_fornecedores_funcoes.sql',
     args: { p_id: ZERO, p_motivo: 'teste de permissão' },
     executam: PERFIS_DO_A_PAGAR,
+    semSucesso: true,
+  },
+  // T-169 C: o consultor marca que o cliente aprovou o trabalho do tradutor "mediante aprovação". Quem pode vem de
+  // PERFIS_DA_APROVACAO_DO_PAGAMENTO (src/domain/pagamentoFornecedor.ts): coordenação e comercial. Parte zerada: quem
+  // pode recebe "Parte não encontrada." (P0001) antes de gravar; financeiro, executor, desativado e visitante, 42501.
+  // Recusas e gravações ficam em scripts/testes-banco/aprovacao-do-pagamento.sql.
+  {
+    funcao: 'marcar_aprovacao_pagamento',
+    migracao: '20261216150000_aprovacao_do_pagamento.sql',
+    args: { p_parte_ids: [ZERO], p_aprovada: true },
+    executam: PERFIS_DA_APROVACAO_DO_PAGAMENTO,
     semSucesso: true,
   },
   // T-83 B2: base do vencimento e parcelas do job. Quem pode vem de PERFIS_DA_COBRANCA (src/domain/parcelas.ts). Job

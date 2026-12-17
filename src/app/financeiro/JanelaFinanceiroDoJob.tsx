@@ -673,7 +673,7 @@ function Formulario({
     {
       id: 'previsao',
       titulo: 'Previsão de pagamento',
-      celula: (l) => (l.situacao === null ? '—' : formatarData(l.previsao)),
+      celula: (l) => (l.situacao === null || l.previsao === null ? '—' : formatarData(l.previsao)),
     },
     { id: 'situacao', titulo: 'Situação', celula: (l) => (l.situacao ? ROTULO_DA_SITUACAO_DO_CUSTO[l.situacao] : '—') },
   ]

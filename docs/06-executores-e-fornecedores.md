@@ -38,7 +38,8 @@ Cada regra tem: `cod` (etapa, ou `*` para qualquer), `dir` (`trad` = estrangeiro
 - `aprov`: mediante aprovação. `mes20`: dia 20 do mês seguinte (Vivian, Jeferson). `dias`: X dias após a entrega (ex.: 30). `antecipado`: adiantado, antes do trabalho. `combinado`: caso a caso. O cadastro oferece sempre as seis formas que a Fernanda marcou (aprovação, 30 dias, N dias, dia 20, adiantado e caso a caso) mais "Outro (descrever)" (T-169 B).
 - O vencimento é calculado a partir de `feitoEm` da etapa; caindo em dia que não é útil, passa ao próximo dia útil.
 - Para registrar o pagamento ao tradutor basta a data, sem comprovante (4ª rodada, pergunta 9).
-- **Provisório** (rodada 5): se a lista de regras está completa; o que é "mediante aprovação" (hoje conta do dia em que ele concluiu); "X dias" são dias corridos; mudar a regra no cadastro muda o que ainda não foi pago.
+- **"Mediante aprovação" (rodada 5, resposta 30; T-169 C)**: quem aprova é o consultor, depois de receber a aprovação do cliente. O pagamento só vence depois que o consultor (coordenação ou comercial) clica em "Cliente aprovou" no job, por parte; vence no dia da marcação (próximo dia útil se for folga). Antes da marcação o valor fica em "Aguardando aprovação do cliente", sem vencimento, fora de "A pagar" e "Vencido". Desfazer só antes do pagamento. Os outros modos continuam contando da conclusão. Intérprete e apostilamento vencem do dia do "Realizado" (provisório).
+- **Provisório** (rodada 5): "X dias" são dias corridos; mudar a regra no cadastro muda o que ainda não foi pago (a marcação deixa de valer se o tradutor deixa de ser "mediante aprovação"); o consultor só marca depois de o tradutor concluir; qualquer pessoa da coordenação ou do comercial pode marcar.
 - Sistema novo (T-169): fornecedor sem "quando pagar" no cadastro vence em 30 dias da entrega, igual em "A pagar", no financeiro do job e na previsão de caixa (provisório, a confirmar com a Fernanda).
 
 ## Aba Externos
