@@ -184,7 +184,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-173 | Acertos das telas vistas na auditoria: texto cortado, sobreposicoes e acabamento (T-146, E-02 a E-21) | fix | 0 | media | concluida |  | #217 | 2026-12-14 |
 | T-174 | Preco: minimo de R$ 180 so na juramentada de frances, vale com preco mudado, e legenda obrigatoria (rodada 5: 10, 11, 13) | fix | 2 | dificil | concluida | [spec](tarefas/T-174.md) | #219 | 2026-12-16 |
 | T-175 | Documentos do orcamento: linha para cada extra, dois idiomas sem valor por arquivo, Pix sempre da Prime e aviso de valor estimado (rodada 5: 16, 17, 19, 21) | feat | 2 | dificil | concluida | [spec](tarefas/T-175.md) | #221 | 2026-12-16 |
-| T-176 | Jobs: palavras ao tirar arquivo, nao trocar tradutor depois de comecar e correcao com varios documentos (rodada 5: 24, 27, 34) | feat | 3 | dificil | aguardando-fernanda | [spec](tarefas/T-176.md) | #222 | 2026-12-16 |
+| T-176 | Jobs: palavras ao tirar arquivo, nao trocar tradutor depois de comecar e correcao com varios documentos (rodada 5: 24, 27, 34) | feat | 3 | dificil | concluida | [spec](tarefas/T-176.md) | #222 | 2026-12-16 |
 | T-177 | Financeiro: pago a mais aparece como aviso e cancelado sem valor do tradutor aparece em A pagar (rodada 5: 5, 32) | feat | 5 | media | concluida | [spec](tarefas/T-177.md) | #218 | 2026-12-16 |
 | T-178 | Acrescentar servico em orcamento aprovado que tinha opcoes (cliente quer uma nota so) - rodada 5: 18 | feat | 3 | dificil | backlog | [spec](tarefas/T-178.md) |  | 2026-12-16 |
 | T-179 | Corrigir dois testes de banco que falham na main: precos-padrao.sql (linha 90) e erros.sql (conta erros antigos da homologacao) | fix | 0 | facil | backlog |  |  | 2026-12-16 |
