@@ -46,6 +46,7 @@ export const FUNCOES_DO_TRABALHO = [
   'tirar_prioridade',
   'concluir_parte',
   'reabrir_parte',
+  'desfazer_conclusao',
   'salvar_conclusoes',
   'pedir_correcao_ao_tradutor',
   'desfazer_correcao',
@@ -73,6 +74,9 @@ export const PERFIS_DO_TRABALHO: Readonly<Record<FuncaoDoTrabalho, readonly Perf
   tirar_prioridade: SO_COORDENACAO,
   // T-72: desmarcar e gravar as conclusões da janela do job (job/conclusao.ts).
   reabrir_parte: SO_COORDENACAO,
+  // T-181: desfazer a conclusão por engano (job/desfazerConclusao.ts): o executor a própria, nos segundos de Configurações;
+  // a coordenação, qualquer uma.
+  desfazer_conclusao: COORDENACAO_E_EXECUTOR,
   salvar_conclusoes: SO_COORDENACAO,
   // T-76: pedir e desfazer correção na janela do job (job/correcao.ts).
   pedir_correcao_ao_tradutor: SO_COORDENACAO,

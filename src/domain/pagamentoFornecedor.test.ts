@@ -255,3 +255,34 @@ describe('aprovadoEmDaParte', () => {
     expect(aprovadoEmDaParte({ marcadaEm: null, concluidaEm: c, jobCancelado: true })).toBe('2026-12-04')
   })
 })
+
+describe('conclusão desfeita e refeita (T-181 R7)', () => {
+  it('"mediante aprovação": a marcação antiga, anterior à nova conclusão, é ignorada', () => {
+    // Concluída em 04/12, aprovada em 05/12 (11h), desfeita, concluída de novo em 07/12 (15h): a marcação é velha.
+    const nova = '2026-12-07T15:00:00Z'
+    expect(aprovadoEmDaParte({ marcadaEm: '2026-12-05T14:00:00Z', concluidaEm: nova, jobCancelado: false })).toBeNull()
+    expect(
+      vencimentoDoPagamento(
+        { modo: 'aprovacao', dias: null, concluidaEm: '2026-12-07', aprovadoEm: null },
+        criarCalendario(),
+      ),
+    ).toBeNull()
+  })
+
+  it('30 dias: o vencimento novo conta da nova conclusão, passando ao próximo dia útil se for folga', () => {
+    // Antes: concluída em 01/03/2027 vencia em 31/03. Refeita em 05/03 (um dia útil): vence 04/04 (domingo) -> 05/04.
+    const antes = vencimentoDoPagamento({ modo: 'dias', dias: 30, concluidaEm: '2027-03-01' }, criarCalendario())
+    const depois = vencimentoDoPagamento({ modo: 'dias', dias: 30, concluidaEm: '2027-03-05' }, criarCalendario())
+    expect(antes).toBe('2027-03-31')
+    expect(depois).toBe('2027-04-05')
+  })
+
+  it('mes20: concluir de novo em outro mês muda o dia 20 que vale', () => {
+    expect(vencimentoDoPagamento({ modo: 'mes20', dias: null, concluidaEm: '2027-03-30' }, criarCalendario())).toBe(
+      '2027-04-20',
+    )
+    expect(vencimentoDoPagamento({ modo: 'mes20', dias: null, concluidaEm: '2027-04-02' }, criarCalendario())).toBe(
+      '2027-05-20',
+    )
+  })
+})

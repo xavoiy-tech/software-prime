@@ -642,6 +642,7 @@ export type Database = {
           hora_padrao_fatal: string
           id: boolean
           imposto_padrao_pct: number
+          janela_desfazer_conclusao_s: number
           laudas_por_dia: number
           minutos_por_dia: number
           moeda_precos: string
@@ -670,6 +671,7 @@ export type Database = {
           hora_padrao_fatal?: string
           id?: boolean
           imposto_padrao_pct?: number
+          janela_desfazer_conclusao_s?: number
           laudas_por_dia?: number
           minutos_por_dia?: number
           moeda_precos?: string
@@ -697,6 +699,7 @@ export type Database = {
           hora_padrao_fatal?: string
           id?: boolean
           imposto_padrao_pct?: number
+          janela_desfazer_conclusao_s?: number
           laudas_por_dia?: number
           minutos_por_dia?: number
           moeda_precos?: string
@@ -4459,6 +4462,35 @@ export type Database = {
         Args: { p_atualizado_em_esperado?: string; p_job_id: string }
         Returns: Json
       }
+      desfazer_conclusao: {
+        Args: { p_atualizado_em?: string; p_parte_id: string }
+        Returns: {
+          atualizado_em: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          documentos: number | null
+          etapa_id: string
+          executor_id: string | null
+          id: string
+          iniciada_em: string | null
+          numero: number
+          palavras: number | null
+          palavras_contadas: number | null
+          parcial_id: string | null
+          pausada: boolean
+          prazo: string | null
+          prazo_hora: string | null
+          priorizada_em: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "job_etapa_partes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       desfazer_correcao: {
         Args: { p_atualizado_em?: string; p_etapa_id: string }
         Returns: Json
@@ -5071,6 +5103,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      parte_seguinte_ja_comecou: {
+        Args: { p_parte_id: string }
+        Returns: string
+      }
       partes_externas_dos_jobs: {
         Args: { p_job_ids: string[] }
         Returns: {
@@ -5097,6 +5133,7 @@ export type Database = {
           prazo: string
         }[]
       }
+      partes_fin_juntas: { Args: { p_parte_id: string }; Returns: string[] }
       passar_palavras_adiante: {
         Args: { p_etapa_id: string; p_total: number }
         Returns: undefined
@@ -5528,6 +5565,10 @@ export type Database = {
         Args: { p_pct: number; p_pct_anterior: number }
         Returns: Json
       }
+      salvar_janela_desfazer_conclusao: {
+        Args: { p_anterior: number; p_segundos: number }
+        Returns: number
+      }
       salvar_orcamento: {
         Args: { atualizado_em_esperado?: string; dados: Json }
         Returns: Json
@@ -5558,6 +5599,10 @@ export type Database = {
       salvar_tj: {
         Args: { p_blocos: Json; p_job_id: string }
         Returns: undefined
+      }
+      segundos_para_desfazer_conclusao: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       solicitar_prazo_cliente: {
         Args: {
@@ -5740,6 +5785,7 @@ export type Database = {
         | "job_cancelado"
         | "job_valor_mudou"
         | "servico_retirado"
+        | "conclusao_desfeita"
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_contador: "orcamento" | "job"
       tipo_documento_gerado: "docx" | "pdf"
@@ -5964,6 +6010,7 @@ export const Constants = {
         "job_cancelado",
         "job_valor_mudou",
         "servico_retirado",
+        "conclusao_desfeita",
       ],
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
       tipo_contador: ["orcamento", "job"],

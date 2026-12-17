@@ -96,6 +96,7 @@ const SEM_MARCA_QUE_NAO_GRAVAM = [
   'partes_externas_dos_jobs', // leitura
   'perfil_atual',
   'pessoa_atual_id',
+  'segundos_para_desfazer_conclusao', // leitura (T-181): só o número
   'tem_perfil',
 ]
 
