@@ -1093,7 +1093,16 @@ export interface ItemQuePedePalavras {
   rotulo: string
   /** As palavras do serviço hoje: o teto do que se pode informar. */
   palavrasHoje: number
+  /**
+   * Quantos "+ idioma" e etapas 2 da versão dupla deste serviço ficam no job. Guardam as próprias palavras e o banco só
+   * baixa as do serviço que perdeu o arquivo: continuam com as de antes (provisório, pergunta da rodada 6).
+   */
+  acompanhantes: number
 }
+
+/** Aviso da janela quando algum serviço tem "+ idioma" ou etapa 2 que não acompanham as palavras novas. */
+export const AVISO_ACOMPANHANTES_NAO_MUDAM =
+  'O "+ idioma" e a etapa 2 da versão dupla continuam com as palavras de antes: o valor deles não baixa.'
 
 /**
  * Os serviços que perdem arquivo(s) mas continuam no job e cujo valor depende das palavras que o pedido guarda, sem que
@@ -1128,10 +1137,17 @@ export function itensQuePedemPalavras({
         !destinosQueSaem.has(item.destinos[indice]?.id ?? '') && !vaiParaCotacao(dominio, indice, catalogo),
     )
     if (!cobraPorPalavra) continue
+    const acompanhantes = doJob.filter(
+      (x) =>
+        x.id !== item.id &&
+        !itensQueSaem.has(x.id) &&
+        (x.origemExtraDe === item.id || (item.dupla !== null && x.dupla?.grupo === item.dupla.grupo)),
+    ).length
     saida.push({
       itemId: item.id,
       rotulo: tituloDoServicoDoJob({ item, posicao: doJob.indexOf(item), total: doJob.length, catalogo }),
       palavrasHoje: item.palavras,
+      acompanhantes,
     })
   }
   return saida

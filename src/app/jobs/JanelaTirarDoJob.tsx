@@ -8,6 +8,7 @@ import type { Perfil } from '@/domain/equipe'
 import { formatarDinheiro } from '@/domain/formato'
 import {
   type Alvo,
+  AVISO_ACOMPANHANTES_NAO_MUDAM,
   AVISO_PALAVRAS_IGUAIS,
   classificarRetirada,
   type EstruturaDoJob,
@@ -269,6 +270,12 @@ function Conteudo({
             </div>
           )
         })}
+
+        {previa?.pedem.some((i) => i.acompanhantes > 0) && (
+          <p className="aviso-texto" role="status">
+            {AVISO_ACOMPANHANTES_NAO_MUDAM}
+          </p>
+        )}
 
         {previa?.novas && palavrasIguaisAsDeHoje(previa.pedem, previa.novas) && (
           <p className="aviso-texto" role="status">

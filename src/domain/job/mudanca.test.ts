@@ -1300,7 +1300,7 @@ describe('palavras que ficam ao tirar arquivo (T-176, R1)', () => {
   it('traduz por palavra ou por lauda, com palavras preenchidas: pede', () => {
     const orc = pedido([traducao('s1'), traducao('s2', { unidade: 'lauda', palavras: 1500 })])
     expect(pedem(orc, saiDoArquivo('s1', 's1-a1'))).toEqual([
-      { itemId: 's1', rotulo: '1. Versão dupla Simples · Inglês → Espanhol', palavrasHoje: 1000 },
+      { itemId: 's1', rotulo: '1. Versão dupla Simples · Inglês → Espanhol', palavrasHoje: 1000, acompanhantes: 0 },
     ])
     expect(pedem(orc, saiDoArquivo('s2', 's2-a3'))).toMatchObject([{ itemId: 's2', palavrasHoje: 1500 }])
     // Dois serviços perdem arquivo: os dois pedem; só um perde: só ele.
@@ -1349,6 +1349,15 @@ describe('palavras que ficam ao tirar arquivo (T-176, R1)', () => {
     expect(pedem(orc, { itens: ['s1'], destinos: [], arquivos: [] })).toEqual([])
     // Nada saiu do serviço.
     expect(pedem(orc, saiDoArquivo('s2', 's2-a1'))).toMatchObject([{ itemId: 's2' }])
+  })
+
+  it('conta os "+ idioma" e a etapa 2 da versão dupla que ficam e não acompanham as palavras', () => {
+    const principal = traducao('s1', { dupla: { grupo: 'g', etapa: 1 } })
+    const etapa2 = traducao('s2', { dupla: { grupo: 'g', etapa: 2 }, arquivos: [] })
+    const extra = bloco('s3', 'simples', { origemExtraDe: 's1', palavras: 1000 })
+    const orc = pedido([principal, etapa2, extra, traducao('s4')])
+    expect(pedem(orc, saiDoArquivo('s1', 's1-a1')).map((i) => [i.itemId, i.acompanhantes])).toEqual([['s1', 2]])
+    expect(pedem(orc, saiDoArquivo('s4', 's4-a1')).map((i) => [i.itemId, i.acompanhantes])).toEqual([['s4', 0]])
   })
 
   it('com dois idiomas, o idioma que sai junto não conta; basta um que fique e não vá para cotação', () => {

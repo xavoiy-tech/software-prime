@@ -3,14 +3,15 @@
 --
 -- retirar_do_job (mesma assinatura, mesmos revoke e grant): igual à de 20261215010000 (a mais nova; nenhuma migração
 -- depois a recriou), menos a regra das palavras do serviço que não é vídeo. Antes aceitava só "as palavras de antes" ou
--- "a soma das palavras por arquivo". Agora, quando o serviço NÃO tem palavras por arquivo (v_soma nula), aceita também
--- um inteiro de 1 até as palavras de antes. Maior que as de hoje: frase própria. 0, negativo, decimal, nulo (que só
--- vale no pedido por arquivo, como a soma vazia) ou serviço com palavras por arquivo: a frase de antes ("A retirada só tira: ..."). Vídeo, quantidade, duração, minutos a
--- legendar e páginas: sem mudança. O valor novo continua só valendo depois do "Cliente aprovou" (M8); nota ou
+-- "a soma das palavras por arquivo". Agora, quando o pedido NÃO é por valor por arquivo (a leitura dos Word grava palavras por
+-- arquivo mesmo assim) ou nenhum arquivo que ficou tem palavras (v_soma nula), aceita também um inteiro de 1 até as
+-- palavras de antes. Maior que as de hoje: frase própria. 0, negativo, decimal, nulo (que só vale no pedido por valor
+-- por arquivo, como a soma vazia) ou número solto no pedido por valor por arquivo com palavras nos arquivos: a frase de
+-- antes ("A retirada só tira: ..."). Vídeo, quantidade, duração, minutos a legendar e páginas: sem mudança. O valor novo continua só valendo depois do "Cliente aprovou" (M8); nota ou
 -- pagamento em vigor continua recusando antes de gravar (M13). Nenhuma tabela, política ou grant novos.
 
 -- 5. retirar_do_job (mesma assinatura) ---------------------------------------------------------------------------------------
--- Igual à de 20261214250000, menos a recusa do valor (passo 11, agora mudanca_recusa_do_valor) e a conferência das
+-- Igual à de 20261215010000, menos a recusa do valor (passo 11, agora mudanca_recusa_do_valor) e a conferência das
 -- páginas da formatação no serviço que perdeu arquivo.
 
 create or replace function public.retirar_do_job(
@@ -483,9 +484,9 @@ begin
     into v_videos;
     select coalesce(sum((v #>> '{}')::numeric), 0) into v_seg
     from jsonb_array_elements(v_videos) v where jsonb_typeof(v) = 'number';
-    -- T-176 (R1, resposta 24): sem palavras por arquivo, quem tira o arquivo informa as palavras que ficam; passar das de
+    -- T-176 (R1, resposta 24): fora do valor por arquivo, quem tira o arquivo informa as palavras que ficam; passar das de
     -- hoje tem frase própria (o resto cai na frase da conta do sistema, abaixo).
-    if r.antes ->> 'servico' <> 'video' and v_soma is null
+    if r.antes ->> 'servico' <> 'video' and (v_soma is null or not v_orc.valor_por_arquivo)
        and (case when jsonb_typeof(r.depois -> 'palavras') = 'number' and jsonb_typeof(r.antes -> 'palavras') = 'number'
                  then (r.depois ->> 'palavras')::numeric > (r.antes ->> 'palavras')::numeric else false end) then
       raise exception 'As palavras que ficam não podem passar das de hoje.';
@@ -503,7 +504,7 @@ begin
            -- sistema); em outro caso, vazio zeraria o valor do serviço.
            and not coalesce(v_soma is null and v_orc.valor_por_arquivo
                             and (r.depois -> 'palavras') = 'null'::jsonb, false)
-           and not coalesce(v_soma is null
+           and not coalesce((v_soma is null or not v_orc.valor_por_arquivo)
                             and case when jsonb_typeof(r.depois -> 'palavras') = 'number'
                                       and jsonb_typeof(r.antes -> 'palavras') = 'number'
                                      then (r.depois ->> 'palavras')::numeric = trunc((r.depois ->> 'palavras')::numeric)
@@ -621,7 +622,7 @@ comment on function public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, tim
   'da regra 7; a auditoria guarda), o histórico vai para job_retiradas e o valor só muda no "Cliente aprovou" (M8): a '
   'mudança aguardando nasce ou é atualizada, aprovada na hora quando o valor fica igual. Coordenação e comercial (42501); '
   'começado só a coordenação, com motivo; bloqueado (concluído, custo pago ou registrado, TJ, único da parte, parcial em '
-  'uso, último serviço) recusa; baixa sem nota, nota ou recebimento com valor diferente recusa (M13). Nada financeiro é tocado. T-176: no serviço sem palavras por arquivo, aceita '
+  'uso, último serviço) recusa; baixa sem nota, nota ou recebimento com valor diferente recusa (M13). Nada financeiro é tocado. T-176: fora do valor por arquivo, aceita '
   'as palavras que ficam (inteiro de 1 até as de hoje).';
 
 revoke all on function public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz)
