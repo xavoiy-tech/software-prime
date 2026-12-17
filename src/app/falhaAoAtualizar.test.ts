@@ -30,6 +30,7 @@ vi.mock('@tanstack/react-query', () => {
       precoReconhecimentoFirma: null,
       moedaPrecos: 'BRL',
       impostoPct: 1800,
+      janelaDesfazerS: 60,
     },
     numeracao: { ultimo: { orcamento: 1, job: 1 }, livres: { orcamento: [], job: [] }, maiorOrcamentoEmUso: 1 },
   }

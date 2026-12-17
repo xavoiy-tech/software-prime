@@ -463,6 +463,25 @@ textarea[aria-invalid="true"] {
   width: fit-content;
   margin: 12px auto 0;
 }
+.aviso.aviso-acao {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 6px 6px 18px;
+  pointer-events: auto;
+  z-index: 12;
+}
+/* Com o aviso do botão na tela, os outros avisos sobem um degrau */
+.aviso.sobre-acao,
+.aviso-erro.sobre-acao {
+  bottom: 74px;
+}
+.aviso.na-janela.sobre-acao {
+  bottom: 120px;
+}
+.janela .aviso-erro.sobre-acao {
+  bottom: 8px;
+}
 @media (prefers-reduced-motion: reduce) {
   .aviso {
     transition: none;

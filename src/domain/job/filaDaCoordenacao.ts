@@ -16,7 +16,7 @@ import type { Perfil } from '../equipe'
 import { filaDoExecutor, type LinhaDaFila } from '../fila'
 import type { Resultado } from '../partes'
 import { acoesDaParte, proximasDepoisDeConcluir } from '../trabalho'
-import { textoDaJanela } from './desfazerConclusao'
+import { segundosComBotao, textoDaJanela } from './desfazerConclusao'
 import {
   type CampoDePalavra,
   chaveDaLinha,
@@ -223,7 +223,7 @@ export function confirmacaoDoProprioServico(
     avisos: [
       `O serviço sai da sua lista. ${
         janelaDeDesfazerSegundos
-          ? `Você tem ${textoDaJanela(janelaDeDesfazerSegundos)} para desfazer.`
+          ? `Você tem ${textoDaJanela(segundosComBotao(janelaDeDesfazerSegundos))} para desfazer.`
           : 'Logo depois de concluir, dá para desfazer pelo aviso.'
       }`,
       ...avisosDaContagem(x, linha, digitado),

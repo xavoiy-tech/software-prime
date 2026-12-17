@@ -15,6 +15,7 @@ import {
   DICA_PEDIR_CORRECAO_SERVICO_INTEIRO,
 } from '@/domain/job/correcao'
 import type { CustoNaTela, OrigemDaGravacao } from '@/domain/job/custosDoJob'
+import type { DesfazerDaParte } from '@/domain/job/desfazerConclusao'
 import type { CampoDePalavra, PalavrasDigitadas } from '@/domain/job/meusServicos'
 import { BotaoDeCorrecao } from './BotaoDeCorrecao'
 import { CampoDoCusto } from './CampoDoCusto'
@@ -64,6 +65,16 @@ export interface CorrecaoDaLinha {
   aoDesfazer: () => void
 }
 
+/** "Desfazer conclusão" das partes concluídas (T-181, só coordenação): o que cada parte oferece vem de `desfazerDaParte`. */
+export interface DesfazerDaLinha {
+  /** Por id da parte; sem entrada = sem botão. */
+  daParte: ReadonlyMap<string, DesfazerDaParte>
+  /** Gravando, ou com alteração não salva na janela. */
+  desligado: boolean
+  motivoDesligado: string | null
+  aoPedir: (parteId: string) => void
+}
+
 /** Custo do fornecedor de cada parte concluída (T-85 C): só coordenação e financeiro recebem. */
 export interface CustosDaLinha {
   /** Por id da parte. */
@@ -87,6 +98,7 @@ interface Props extends AcoesDaLinha {
   conclusao: ConclusaoDaLinha
   custos?: CustosDaLinha
   correcao?: CorrecaoDaLinha
+  desfazer?: DesfazerDaLinha
   /** Painel "Parciais", quando aberto nesta etapa. */
   painel: ReactNode
 }
@@ -114,6 +126,7 @@ export function LinhaDaEtapa({
   conclusao,
   custos,
   correcao,
+  desfazer,
   painel,
   ...acoes
 }: Props) {
@@ -189,6 +202,28 @@ export function LinhaDaEtapa({
     />
   )
 
+  // T-181: a parte concluída ganha o botão para a coordenação; o que impede aparece em texto ao lado.
+  const desfazerDe = (p: LinhaDaParte) => {
+    const o = desfazer?.daParte.get(p.id)
+    if (!desfazer || !o?.oferece || p.situacao !== 'concluida') return null
+    const impedido = o.motivos.length > 0
+    const motivo = o.motivos[0] ?? (desfazer.desligado ? desfazer.motivoDesligado : null)
+    return (
+      <div className="aloc-extra">
+        <Botao
+          tamanho="linha"
+          disabled={impedido || desfazer.desligado}
+          title={motivo ?? 'Reabre este serviço para quem o fazia'}
+          aria-label={`Desfazer conclusão: ${sigla}${p.rotulo ? ` ${p.rotulo}` : ''}`}
+          onClick={() => desfazer.aoPedir(p.id)}
+        >
+          Desfazer conclusão
+        </Botao>
+        {motivo && <span className="nota-celula">{motivo}</span>}
+      </div>
+    )
+  }
+
   // T-176 R3: uma nota só por etapa; o motivo de cada parte fica no title do campo "Executor".
   const partesTravadas = linha.partes.filter((p) => p.tituloDoExecutorTravado)
   const notaDoExecutorTravado =
@@ -245,6 +280,7 @@ export function LinhaDaEtapa({
               </div>
               {palavrasDe(p)}
               {custoDe(p)}
+              {desfazerDe(p)}
             </Fragment>
           ))}
         </>
@@ -267,6 +303,7 @@ export function LinhaDaEtapa({
             </div>
             {palavrasDe(p)}
             {custoDe(p)}
+            {desfazerDe(p)}
           </Fragment>
         ))
       )}

@@ -108,7 +108,9 @@ export function useAprovacaoDoCliente({ fila, pessoas, perfil, pagas }: Entrada)
     setGravando(false)
   }
 
-  if (linhas.length === 0) return { bloco: null }
+  // Partes com "Cliente aprovou" marcado: o desfazer da conclusão avisa que a marcação é zerada (T-181).
+  const aprovadas = new Set(linhas.flatMap((l) => (l.estado === 'aprovada' ? [l.parteId] : [])))
+  if (linhas.length === 0) return { bloco: null, aprovadas }
 
   const aguardando = partesAguardando(linhas)
   const pedirTodas = () => {
@@ -188,5 +190,5 @@ export function useAprovacaoDoCliente({ fila, pessoas, perfil, pagas }: Entrada)
       )}
     </Campo>
   )
-  return { bloco }
+  return { bloco, aprovadas }
 }

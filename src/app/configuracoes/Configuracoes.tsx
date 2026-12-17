@@ -44,6 +44,7 @@ import {
   useGravarPrecosPadrao,
   usePrecosPadrao,
 } from '@/lib/precosPadrao'
+import { BlocoJanelaDeDesfazer } from './BlocoJanelaDeDesfazer'
 import { AcoesAssinatura, BlocoModelosWord } from './ModelosWord'
 import { BlocoPrecosPadrao, useEdicaoPrecosPadrao } from './PrecosPadrao'
 
@@ -291,6 +292,8 @@ function Formulario({
       </section>
 
       <BlocoImpostoPadrao atual={inicial.impostoPct} />
+
+      <BlocoJanelaDeDesfazer atual={inicial.janelaDesfazerS} />
 
       <BlocoPrecosPadrao linhas={precosPadrao} idiomas={idiomas} edicao={edicaoPrecos} />
 

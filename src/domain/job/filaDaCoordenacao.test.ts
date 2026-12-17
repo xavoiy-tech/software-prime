@@ -372,13 +372,13 @@ describe('confirmação antes de concluir o serviço de outra pessoa', () => {
     const r = comParte(iniciada)
     const linha = linhaDe(r)
     expect(confirmacaoDoProprioServico(r, 'ana', linha, {}, 60)).toEqual({
-      avisos: ['O serviço sai da sua lista. Você tem 1 minuto para desfazer.'],
+      avisos: ['O serviço sai da sua lista. Você tem 57 segundos para desfazer.'],
       contagens: [],
       botao: `Concluir ${linha.sigla}`,
     })
-    // O tempo configurado aparece no texto; sem ele, o texto não promete número.
+    // O tempo em que o botão fica na tela (a janela menos a margem) aparece no texto; sem ele, o texto não promete número.
     expect(confirmacaoDoProprioServico(r, 'ana', linha, {}, 30)?.avisos[0]).toBe(
-      'O serviço sai da sua lista. Você tem 30 segundos para desfazer.',
+      'O serviço sai da sua lista. Você tem 27 segundos para desfazer.',
     )
     expect(confirmacaoDoProprioServico(r, 'ana', linha, {})?.avisos[0]).toBe(
       'O serviço sai da sua lista. Logo depois de concluir, dá para desfazer pelo aviso.',

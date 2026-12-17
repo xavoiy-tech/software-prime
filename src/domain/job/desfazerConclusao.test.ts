@@ -7,8 +7,11 @@ import {
   bloqueiosDoDesfazer,
   confirmacaoDeDesfazer,
   dentroDaJanela,
+  desfazerDaParte,
+  type EntradaDaParteDoJob,
   type EntradaDosBloqueios,
   type EtapaParaDesfazer,
+  etapasParaDesfazer,
   etapasSeguintesComecadas,
   finsJuntasComAParte,
   instanteDeEncerrar,
@@ -17,6 +20,7 @@ import {
   msgEtapaSeguinte,
   type ParteParaDesfazer,
   quemPodeDesfazer,
+  segundosComBotao,
   segundosRestantes,
   textoDaJanela,
 } from './desfazerConclusao'
@@ -53,6 +57,12 @@ describe('janela do executor (R2)', () => {
   it('relógio da tela atrasado: não promete mais que a janela inteira', () => {
     expect(segundosRestantes(T0, apos(-30), 60)).toBe(60)
     expect(dentroDaJanela(T0, apos(-30), 60)).toBe(true)
+  })
+
+  it('o texto cita o tempo em que o botão fica na tela: a janela menos a margem', () => {
+    expect(segundosComBotao(60)).toBe(57)
+    expect(segundosComBotao(10)).toBe(7)
+    expect(instanteDeEncerrar(T0, 60) - Date.parse(T0)).toBe(segundosComBotao(60) * 1000)
   })
 
   it('a tela esconde o botão 3 segundos antes do fim', () => {
@@ -456,5 +466,180 @@ describe('as frases são as do banco', () => {
   it('as frases do tempo para desfazer estão em salvar_janela_desfazer_conclusao', () => {
     expect(sql).toContain(MSG_JANELA_DE_DESFAZER.informe)
     expect(sql).toContain(MSG_JANELA_DE_DESFAZER.faixa)
+  })
+})
+
+describe('botão "Desfazer conclusão" da janela do job', () => {
+  const parteDaFila = (id: string, o: Record<string, unknown> = {}) => ({
+    id,
+    executorId: 'ana',
+    executorExterno: false,
+    iniciada: true,
+    pausada: false,
+    concluida: false,
+    numero: 1,
+    arquivoIds: [] as string[],
+    parcialNumero: null,
+    prazo: null,
+    hora: null,
+    palavras: null,
+    priorizadaEm: null,
+    iniciadaEm: '2026-12-16T13:00:00.000Z' as string | null,
+    concluidaEm: null as string | null,
+    palavrasContadas: null as number | null,
+    ...o,
+  })
+  const etapaDaFila = (id: string, cod: string, ordem: number, partes: ReturnType<typeof parteDaFila>[], o = {}) => ({
+    id,
+    etapaCod: cod,
+    itemId: 'i1',
+    destinoId: 'd1',
+    cadeia: 1,
+    ordem,
+    revisaoParalela: false,
+    revisorFinaliza: false,
+    rodada: 1,
+    correcao: false,
+    contaEmTarefas: true,
+    mostraImagens: false,
+    palavrasPadrao: null,
+    partes,
+    ...o,
+  })
+  const concluidaNaFila = (id: string, o = {}) => parteDaFila(id, { concluida: true, concluidaEm: T0, ...o })
+  const entrada = (
+    o: Partial<EntradaDaParteDoJob> = {},
+    etapas = [etapaDaFila('e1', 'TRD', 1, [concluidaNaFila('p1')])],
+  ) =>
+    ({
+      notaEmVigor: false,
+      fila: { etapas, liberado: false, cancelado: false, prontoMarcado: false },
+      concluidasPor: new Map([
+        ['p1', 'ana'],
+        ['f1', 'ana'],
+      ]),
+      parteId: 'p1',
+      perfil: 'coordenacao',
+      quemDesfazId: 'coord',
+      pagas: new Set<string>(),
+      aprovadas: new Set<string>(),
+      executor: { id: 'ana', nome: 'Ana', interno: true },
+      rotuloDaParte: null,
+      ...o,
+    }) as EntradaDaParteDoJob
+
+  it('traduz a fila do job para as etapas, com quem concluiu', () => {
+    const [e] = etapasParaDesfazer(entrada().fila, new Map([['p1', 'ana']]))
+    expect(e.partes[0]).toMatchObject({ id: 'p1', iniciada: true, concluidaEm: T0, concluidaPor: 'ana' })
+  })
+
+  it('só a coordenação vê o botão', () => {
+    for (const perfil of ['comercial', 'financeiro', 'executor', null] as const) {
+      expect(desfazerDaParte(entrada({ perfil }))).toEqual({ oferece: false })
+    }
+    expect(desfazerDaParte(entrada()).oferece).toBe(true)
+  })
+
+  it('parte aberta ou de etapa removida não tem botão', () => {
+    const aberta = [etapaDaFila('e1', 'TRD', 1, [parteDaFila('p1')])]
+    expect(desfazerDaParte(entrada({}, aberta))).toEqual({ oferece: false })
+    const removida = [etapaDaFila('e1', 'TRD', 1, [concluidaNaFila('p1')], { removida: true })]
+    expect(desfazerDaParte(entrada({}, removida))).toEqual({ oferece: false })
+  })
+
+  it('o caso simples: botão ligado, sem motivos, e a confirmação diz o que muda', () => {
+    const r = desfazerDaParte(entrada({ rotuloDaParte: 'Doc. 01' }))
+    expect(r.oferece && r.motivos).toEqual([])
+    expect(r.oferece && r.servico).toBe('TRD · Doc. 01')
+    expect(r.oferece && r.confirmacao.linhas[0]).toBe('TRD (Doc. 01) volta para a lista de Ana, em andamento.')
+    expect(r.oferece && r.confirmacao.linhas).toContain('Ana recebe um aviso.')
+  })
+
+  it('stand by não impede (R9)', () => {
+    const e = entrada()
+    const r = desfazerDaParte({ ...e, fila: { ...e.fila, emStandBy: true } as typeof e.fila })
+    expect(r.oferece && r.motivos).toEqual([])
+  })
+
+  it('pagamento feito, job liberado e cancelado desligam com a frase do banco', () => {
+    expect(desfazerDaParte(entrada({ pagas: new Set(['p1']) }))).toMatchObject({ motivos: [MSG_DESFAZER.pago] })
+    const e = entrada()
+    expect(desfazerDaParte({ ...e, fila: { ...e.fila, liberado: true } })).toMatchObject({
+      motivos: [MSG_DESFAZER.jobLiberado],
+    })
+    expect(desfazerDaParte({ ...e, fila: { ...e.fila, cancelado: true } })).toMatchObject({
+      motivos: [MSG_DESFAZER.jobCancelado],
+    })
+  })
+
+  it('job reaberto depois da liberação, mas com nota em vigor: desligado com a frase da nota', () => {
+    // Liberado = falso (o job foi reaberto), mas a nota emitida continua valendo.
+    expect(desfazerDaParte(entrada({ notaEmVigor: true }))).toMatchObject({ motivos: [MSG_DESFAZER.nota] })
+    expect(desfazerDaParte(entrada({ notaEmVigor: false }))).toMatchObject({ motivos: [] })
+  })
+
+  it('etapa seguinte iniciada desliga; só aberta não', () => {
+    const com = (seguinte: ReturnType<typeof parteDaFila>) => [
+      etapaDaFila('e1', 'TRD', 1, [concluidaNaFila('p1')]),
+      etapaDaFila('e2', 'REV', 2, [seguinte]),
+    ]
+    expect(desfazerDaParte(entrada({}, com(parteDaFila('q'))))).toMatchObject({ motivos: [msgEtapaSeguinte('REV')] })
+    const naoIniciada = parteDaFila('q', { iniciada: false, iniciadaEm: null })
+    expect(desfazerDaParte(entrada({}, com(naoIniciada)))).toMatchObject({ motivos: [] })
+  })
+
+  it('etapa concluída com erros manda usar "Desfazer correção"', () => {
+    const etapas = [etapaDaFila('e1', 'REV', 1, [concluidaNaFila('p1')], { comErros: true })]
+    expect(desfazerDaParte(entrada({}, etapas))).toMatchObject({ motivos: [MSG_DESFAZER.comErros] })
+  })
+
+  it('"Cliente aprovou" marcado não desliga para a coordenação; a confirmação diz que a marcação é zerada', () => {
+    const r = desfazerDaParte(entrada({ aprovadas: new Set(['p1']) }))
+    expect(r.oferece && r.motivos).toEqual([])
+    expect(r.oferece && r.confirmacao.linhas).toContain('A marcação "Cliente aprovou" deste serviço é zerada.')
+  })
+
+  it('REV com a FIN concluída junto: a FIN volta, o pagamento da FIN impede, a FIN iniciada depois também', () => {
+    const etapas = (fin: ReturnType<typeof parteDaFila>) => [
+      etapaDaFila('e1', 'REV', 1, [concluidaNaFila('p1')], { revisorFinaliza: true }),
+      etapaDaFila('e2', 'FIN', 2, [fin]),
+    ]
+    const junto = concluidaNaFila('f1')
+    const r = desfazerDaParte(entrada({}, etapas(junto)))
+    expect(r.oferece && r.motivos).toEqual([])
+    expect(r.oferece && r.confirmacao.linhas).toContain('A finalização, concluída junto com a revisão, também volta.')
+    expect(desfazerDaParte(entrada({ pagas: new Set(['f1']) }, etapas(junto)))).toMatchObject({
+      motivos: [MSG_DESFAZER.pago],
+    })
+    const outroInstante = concluidaNaFila('f1', { concluidaEm: apos(5).toISOString() })
+    expect(desfazerDaParte(entrada({}, etapas(outroInstante)))).toMatchObject({ motivos: [msgEtapaSeguinte('FIN')] })
+  })
+
+  it('parte concluída direto pela coordenação, sem início, volta a "ainda não iniciada"', () => {
+    const etapas = [etapaDaFila('e1', 'TRD', 1, [concluidaNaFila('p1', { iniciada: false, iniciadaEm: null })])]
+    const r = desfazerDaParte(entrada({}, etapas))
+    expect(r.oferece && r.confirmacao.linhas[0]).toBe('TRD volta para a lista de Ana, ainda não iniciada.')
+  })
+
+  it('o aviso ao executor só cita quem tem login e não é quem desfaz', () => {
+    const externo = desfazerDaParte(entrada({ executor: { id: 'ex', nome: 'Beto', interno: false } }))
+    expect(externo.oferece && externo.confirmacao.linhas.some((l) => l.includes('recebe um aviso'))).toBe(false)
+    const eu = desfazerDaParte(entrada({ quemDesfazId: 'ana' }))
+    expect(eu.oferece && eu.confirmacao.linhas.some((l) => l.includes('recebe um aviso'))).toBe(false)
+  })
+
+  it('job pronto para liberar e palavras já passadas adiante aparecem na confirmação', () => {
+    const etapas = [
+      etapaDaFila('e1', 'PR SIM', 1, [concluidaNaFila('p1', { palavrasContadas: 120 })]),
+      etapaDaFila('e2', 'TRD', 2, [parteDaFila('q', { iniciada: false, iniciadaEm: null })]),
+    ]
+    const e = entrada({}, etapas)
+    const r = desfazerDaParte({ ...e, fila: { ...e.fila, prontoMarcado: true } })
+    expect(r.oferece && r.confirmacao.linhas).toEqual(
+      expect.arrayContaining([
+        'O job deixa de estar disponível para liberar ao cliente.',
+        expect.stringContaining('As palavras já passadas'),
+      ]),
+    )
   })
 })

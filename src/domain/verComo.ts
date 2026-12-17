@@ -15,6 +15,7 @@ export const FUNCOES_DE_LEITURA = [
   'meus_avisos',
   'orcamento_tem_job',
   'partes_externas_dos_jobs',
+  'segundos_para_desfazer_conclusao',
 ] as const
 
 /** Funções do banco que gravam: bloqueadas no modo. Toda função chamada pelo código está numa das duas
@@ -39,6 +40,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'descartar_mudanca_do_job',
   'descartar_orcamento',
   'desfazer_aprovacao',
+  'desfazer_conclusao',
   'desfazer_correcao',
   'devolver_para_edt',
   'entrar_standby',
@@ -82,6 +84,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'salvar_cobranca_job',
   'salvar_conclusoes',
   'salvar_financeiro_job',
+  'salvar_janela_desfazer_conclusao',
   'salvar_imposto_padrao',
   'salvar_orcamento_e_parcelas',
   'salvar_padrao_cartorio',

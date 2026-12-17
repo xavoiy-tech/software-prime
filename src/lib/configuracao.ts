@@ -24,6 +24,8 @@ export interface ConfiguracaoEmpresa {
   moedaPrecos: Moeda
   /** Imposto padrão, o de todo job (T-168), na escala 2 (18% = 1800). O banco nunca o deixa vazio. */
   impostoPct: number
+  /** Segundos que o executor tem para desfazer o que concluiu (T-181); o banco limita de 10 a 600. */
+  janelaDesfazerS: number
 }
 
 export interface AssinaturaConsultor {
@@ -45,7 +47,7 @@ export function useConfiguracaoEmpresa(habilitada = true) {
       const { data, error } = await supabase
         .from('configuracao_empresa')
         .select(
-          'cnpj, razao_social, chave_pix, tipo_chave_pix, titular_pix, banco, agencia, conta, preco_apostila, preco_reconhecimento_firma, moeda_precos, imposto_padrao_pct',
+          'cnpj, razao_social, chave_pix, tipo_chave_pix, titular_pix, banco, agencia, conta, preco_apostila, preco_reconhecimento_firma, moeda_precos, imposto_padrao_pct, janela_desfazer_conclusao_s',
         )
         .single()
       if (error) throw error
@@ -65,6 +67,7 @@ export function useConfiguracaoEmpresa(habilitada = true) {
         precoReconhecimentoFirma: deNumericBanco(data.preco_reconhecimento_firma, 2),
         moedaPrecos: moedaDoBanco(data.moeda_precos),
         impostoPct,
+        janelaDesfazerS: data.janela_desfazer_conclusao_s,
       }
     },
   })
@@ -180,6 +183,39 @@ export function useSalvarImpostoPadrao() {
     // As telas calculam o imposto de cada job a partir da configuração: relê-la basta. Também na recusa (outra pessoa
     // pode ter mudado o imposto: a tela passa a mostrar o valor novo).
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_CONFIGURACAO }),
+  })
+}
+
+/** Mensagem do tempo para desfazer: as recusas do banco já vêm em português (P0001 e PT409). */
+export function mensagemDeErroDaJanelaDeDesfazer(erro: unknown): string {
+  if (ehBloqueioDoVerComo(erro)) return MENSAGEM_VER_COMO
+  if (ehTempoEsgotado(erro)) return MENSAGEM_TEMPO_ESGOTADO
+  const e = erro as { code?: string; message?: string } | null
+  if ((e?.code === 'P0001' || e?.code === 'PT409') && e.message) return e.message
+  if (e?.code === '42501') return 'Só a coordenação pode mudar o tempo para desfazer.'
+  return 'Não foi possível salvar o tempo. Tente de novo.'
+}
+
+/**
+ * Grava o tempo para o executor desfazer uma conclusão (`salvar_janela_desfazer_conclusao`, T-181): só a coordenação.
+ * `anterior` é o que a tela leu; se outra pessoa mudou antes, o banco recusa. Já conferido por `lerJanelaDeDesfazer`.
+ */
+export function useSalvarJanelaDeDesfazer() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ segundos, anterior }: { segundos: number; anterior: number }) => {
+      const { error } = await supabase.rpc('salvar_janela_desfazer_conclusao', {
+        p_segundos: segundos,
+        p_anterior: anterior,
+      })
+      if (error) throw error
+    },
+    // O executor lê o número por outra consulta (cache curto): relê as duas, também na recusa.
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: CHAVE_CONFIGURACAO }),
+        qc.invalidateQueries({ queryKey: ['meus-servicos', 'segundos-para-desfazer'] }),
+      ]),
   })
 }
 
