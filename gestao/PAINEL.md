@@ -193,5 +193,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-182 | Usuario admin: recuperar a senha de qualquer usuario; coordenacao nao troca senha de coordenacao (T-152 C3, decisao 17/12) | feat | 0 | muito-complexa | bloqueada | [spec](tarefas/T-182.md) |  | 2026-12-17 |
 | T-183 | Corrigir teste de tela do Ver como que quebrou na main com o desfazer concluido (T-181) | fix | 4 | facil | concluida | [spec](tarefas/T-183.md) | #233 | 2026-12-17 |
 | T-184 | Endereco fixo de testes para a Fernanda: versao mais recente da main ligada a homologacao (nao e producao) | infra | 0 | dificil | em-andamento | [spec](tarefas/T-184.md) |  | 2026-12-17 |
-| T-185 | Roteiro de teste do fluxo completo para a Fernanda (orcamento ate pagamento) e folha para anotar achados | doc | 6 | media | em-andamento | [spec](tarefas/T-185.md) |  | 2026-12-17 |
+| T-185 | Roteiro de teste do fluxo completo para a Fernanda (orcamento ate pagamento) e folha para anotar achados | doc | 6 | media | concluida | [spec](tarefas/T-185.md) |  | 2026-12-17 |
 <!-- tabela:fim -->
