@@ -94,7 +94,16 @@ export function dentroDaJanela(
 export function instanteDeEncerrar(concluidaEm: string | number | Date, janelaSegundos: number): number {
   validarJanela(janelaSegundos)
   const base = instante(concluidaEm)
-  return base + Math.max(0, janelaSegundos - MARGEM_DA_TELA_S) * MS
+  return base + segundosComBotao(janelaSegundos) * MS
+}
+
+/**
+ * Segundos que o botão "Desfazer" fica de fato na tela: a janela menos a margem. É o número que os textos citam, para não
+ * prometer 1 minuto quando o botão some aos 57 segundos.
+ */
+export function segundosComBotao(janelaSegundos: number): number {
+  validarJanela(janelaSegundos)
+  return Math.max(0, janelaSegundos - MARGEM_DA_TELA_S)
 }
 
 /** A tela ainda oferece o botão ao executor (antes de `instanteDeEncerrar`). */
@@ -368,6 +377,8 @@ export function etapasParaDesfazer(
 }
 
 export interface EntradaDaParteDoJob {
+  /** Há nota emitida em vigor para o job (a nota continua depois de o job ser reaberto); o banco recusa. */
+  notaEmVigor: boolean
   /** O job como está gravado (não o que está na tela). */
   fila: Pick<JobParaFila, 'etapas' | 'liberado' | 'cancelado' | 'prontoMarcado'>
   concluidasPor: ReadonlyMap<string, string>
@@ -392,8 +403,7 @@ export type DesfazerDaParte =
 /**
  * O que a janela do job mostra numa parte concluída: nada (só a coordenação desfaz, e só parte concluída de etapa viva) ou o
  * botão, com os motivos que o desligam (os mesmos que o banco daria) e o texto da confirmação. O job em stand by não
- * impede (R9). A nota emitida não é lida aqui: ela só nasce depois da liberação, que já impede; se aparecer num job
- * reaberto, o banco recusa com a frase dele.
+ * impede (R9). A nota emitida vem de quem chama: ela continua em vigor mesmo com o job reaberto depois da liberação.
  */
 export function desfazerDaParte(e: EntradaDaParteDoJob): DesfazerDaParte {
   if (e.perfil !== 'coordenacao') return { oferece: false }
@@ -409,7 +419,7 @@ export function desfazerDaParte(e: EntradaDaParteDoJob): DesfazerDaParte {
     jobDesfeito: false,
     jobCancelado: e.fila.cancelado,
     jobLiberado: e.fila.liberado,
-    notaEmVigor: false,
+    notaEmVigor: e.notaEmVigor,
     etapaComErros: etapa.comErros === true,
     pagamentoEmVigor: e.pagas.has(e.parteId) || fins.some((id) => e.pagas.has(id)),
     etapasSeguintes: seguintes,

@@ -479,3 +479,17 @@ export function useJobsADevolver() {
     },
   })
 }
+
+/**
+ * Há nota emitida em vigor para o job? (T-181: o "Desfazer conclusão" da coordenação fica desligado com nota, mesmo
+ * que o job tenha sido reaberto depois da liberação.) Sem a leitura (carregando ou falha) vale "não": o botão fica
+ * ligado e o banco recusa com a frase dele. Sob a chave `jobs`: emitir ou estornar a nota relê.
+ */
+export function useNotaEmVigorDoJob(jobId: string, habilitado: boolean): boolean {
+  const consulta = useQuery({
+    enabled: habilitado,
+    queryKey: ['jobs', 'nota-em-vigor', jobId],
+    queryFn: async () => (await lerFinanceiroDosJobs([jobId])).get(jobId)?.nota != null,
+  })
+  return consulta.data === true
+}

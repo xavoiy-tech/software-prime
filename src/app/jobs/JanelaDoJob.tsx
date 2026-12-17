@@ -115,6 +115,7 @@ import { type LeitorDoJob, lerDisponiveis, registrarDisponiveis } from '@/lib/di
 import { useCapacidades, useFuncoes, usePessoas, useTiposEtapa } from '@/lib/equipe'
 import { useExternos } from '@/lib/externos'
 import { useCalendario } from '@/lib/feriados'
+import { useNotaEmVigorDoJob } from '@/lib/financeiro'
 import {
   chaveDoJob,
   desfazerCorrecao,
@@ -496,6 +497,7 @@ function Conteudo({
   const raiz = useRef<HTMLDivElement>(null)
   const relerServicos = useReler()
   const desfazerNoBanco = useDesfazerConclusao()
+  const notaEmVigor = useNotaEmVigorDoJob(job.job.id, perfil === 'coordenacao')
   // Conclusão a desfazer (T-181): a parte escolhida e a recusa do banco, mostrada na própria janela de confirmação.
   const [desfazendo, setDesfazendo] = useState<{ parteId: string; erro: string | null } | null>(null)
   useEffect(() => {
@@ -598,6 +600,7 @@ function Conteudo({
           p.id,
           desfazerDaParte({
             fila,
+            notaEmVigor,
             concluidasPor: foto.concluidasPor,
             parteId: p.id,
             perfil,

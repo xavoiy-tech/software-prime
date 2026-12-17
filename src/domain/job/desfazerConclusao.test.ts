@@ -20,6 +20,7 @@ import {
   msgEtapaSeguinte,
   type ParteParaDesfazer,
   quemPodeDesfazer,
+  segundosComBotao,
   segundosRestantes,
   textoDaJanela,
 } from './desfazerConclusao'
@@ -56,6 +57,12 @@ describe('janela do executor (R2)', () => {
   it('relógio da tela atrasado: não promete mais que a janela inteira', () => {
     expect(segundosRestantes(T0, apos(-30), 60)).toBe(60)
     expect(dentroDaJanela(T0, apos(-30), 60)).toBe(true)
+  })
+
+  it('o texto cita o tempo em que o botão fica na tela: a janela menos a margem', () => {
+    expect(segundosComBotao(60)).toBe(57)
+    expect(segundosComBotao(10)).toBe(7)
+    expect(instanteDeEncerrar(T0, 60) - Date.parse(T0)).toBe(segundosComBotao(60) * 1000)
   })
 
   it('a tela esconde o botão 3 segundos antes do fim', () => {
@@ -505,6 +512,7 @@ describe('botão "Desfazer conclusão" da janela do job', () => {
     etapas = [etapaDaFila('e1', 'TRD', 1, [concluidaNaFila('p1')])],
   ) =>
     ({
+      notaEmVigor: false,
       fila: { etapas, liberado: false, cancelado: false, prontoMarcado: false },
       concluidasPor: new Map([
         ['p1', 'ana'],
@@ -562,6 +570,12 @@ describe('botão "Desfazer conclusão" da janela do job', () => {
     expect(desfazerDaParte({ ...e, fila: { ...e.fila, cancelado: true } })).toMatchObject({
       motivos: [MSG_DESFAZER.jobCancelado],
     })
+  })
+
+  it('job reaberto depois da liberação, mas com nota em vigor: desligado com a frase da nota', () => {
+    // Liberado = falso (o job foi reaberto), mas a nota emitida continua valendo.
+    expect(desfazerDaParte(entrada({ notaEmVigor: true }))).toMatchObject({ motivos: [MSG_DESFAZER.nota] })
+    expect(desfazerDaParte(entrada({ notaEmVigor: false }))).toMatchObject({ motivos: [] })
   })
 
   it('etapa seguinte iniciada desliga; só aberta não', () => {
