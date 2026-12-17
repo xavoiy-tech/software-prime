@@ -912,6 +912,21 @@ export const FUNCOES = [
     executam: NINGUEM,
     semSucesso: true,
   },
+  // T-152 C1/C2 e C4: só a Edge Function `logins` (chave de serviço) chama; nenhum perfil logado executa.
+  {
+    funcao: 'login_avisar_senha_redefinida',
+    migracao: '20261218120100_senha_trocada.sql',
+    args: { p_autor: ZERO, p_pessoa: ZERO },
+    executam: NINGUEM,
+    semSucesso: true,
+  },
+  {
+    funcao: 'login_registrar_propria_senha',
+    migracao: '20261218120100_senha_trocada.sql',
+    args: { p_pessoa: ZERO },
+    executam: NINGUEM,
+    semSucesso: true,
+  },
 ]
 
 /** Funções executáveis que não precisam de caso, com o motivo (vazio hoje). */
