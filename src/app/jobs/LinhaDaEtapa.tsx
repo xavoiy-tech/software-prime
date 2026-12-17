@@ -9,8 +9,10 @@ import {
   type BotoesDeCorrecao,
   CONFIRMAR_DESFAZER_CORRECAO,
   CONFIRMAR_PEDIR_CORRECAO,
+  CONFIRMAR_PEDIR_CORRECAO_SERVICO_INTEIRO,
   DICA_DESFAZER_CORRECAO,
   DICA_PEDIR_CORRECAO,
+  DICA_PEDIR_CORRECAO_SERVICO_INTEIRO,
 } from '@/domain/job/correcao'
 import type { CustoNaTela, OrigemDaGravacao } from '@/domain/job/custosDoJob'
 import type { CampoDePalavra, PalavrasDigitadas } from '@/domain/job/meusServicos'
@@ -315,8 +317,8 @@ export function LinhaDaEtapa({
           {editavel && correcao?.botoes.pedir && (
             <BotaoDeCorrecao
               rotulo={BOTAO_PEDIR_CORRECAO}
-              rotuloDeConfirmar={CONFIRMAR_PEDIR_CORRECAO}
-              dica={DICA_PEDIR_CORRECAO}
+              rotuloDeConfirmar={linha.dividida ? CONFIRMAR_PEDIR_CORRECAO_SERVICO_INTEIRO : CONFIRMAR_PEDIR_CORRECAO}
+              dica={linha.dividida ? DICA_PEDIR_CORRECAO_SERVICO_INTEIRO : DICA_PEDIR_CORRECAO}
               desligado={correcao.desligado}
               motivoDesligado={correcao.motivoDesligado}
               aoConfirmar={correcao.aoPedir}

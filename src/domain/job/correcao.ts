@@ -8,7 +8,9 @@
  * `planoDaRodada` e `planoDeDesfazer` são o espelho das funções do banco (T-76, parte B; migração
  * 20261208150000_correcoes.sql: criar_rodada_de_correcao e desfazer_correcao; mudar uma exige mudar a outra,
  * inclusive as mensagens). `podeDevolverParaEdt` é o espelho das conferências de devolver_para_edt (T-81, parte B;
- * migração 20261208170000_devolver_para_edt.sql). Toda etapa criada aqui é sem custo (contrato para a T-85) e sem prazo: não há campo para
+ * migração 20261208170000_devolver_para_edt.sql). T-176 (resposta 27 da Fernanda): a correção do tradutor também vale
+ * com a revisão dividida por documento (serviço inteiro); a editoração dividida segue recusada (migração
+ * 20261216160000_correcao_do_servico_inteiro.sql). Toda etapa criada aqui é sem custo (contrato para a T-85) e sem prazo: não há campo para
  * nenhum dos dois.
  *
  * Diferenças deliberadas em relação ao protótipo: com o job em stand by não se pede correção (desfazer pode); não se
@@ -35,6 +37,10 @@ export const ETAPA_CONFERENCIA_EDT = 'CONF EDT'
 export const BOTAO_PEDIR_CORRECAO = 'Pedir correção ao tradutor'
 export const DICA_PEDIR_CORRECAO = 'Abre uma etapa de correção para o tradutor e, depois, nova conferência'
 export const CONFIRMAR_PEDIR_CORRECAO = 'Confirmar: pedir correção'
+/** Revisão dividida por documento (T-176, resposta 27 da Fernanda): o pedido vale para o serviço inteiro. */
+export const DICA_PEDIR_CORRECAO_SERVICO_INTEIRO =
+  'Abre uma correção para todos os documentos do serviço: uma tradução e uma nova revisão'
+export const CONFIRMAR_PEDIR_CORRECAO_SERVICO_INTEIRO = 'Confirmar: pedir correção do serviço inteiro'
 export const BOTAO_DESFAZER_CORRECAO = 'Desfazer correção'
 export const DICA_DESFAZER_CORRECAO = 'Remove esta rodada de correção e volta a etapa anterior para pendente'
 export const CONFIRMAR_DESFAZER_CORRECAO = 'Confirmar: desfazer correção'
@@ -73,6 +79,8 @@ export type TipoDeRodada = 'tradutor' | 'edt'
 export interface ParteDaCorrecao extends ParteParaAndamento {
   arquivoIds: readonly string[]
   parcialNumero: number | null
+  /** job_etapa_partes.concluida_em (ISO). Só o "Desfazer" de revisão dividida precisa dele (T-176). */
+  concluidaEm?: string | null
 }
 
 /** A fila (`EtapaDaFila`) e a janela do job (`EtapaDaAlocacao`) servem como entrada. */
@@ -84,6 +92,8 @@ export interface EtapaDaCorrecao extends EtapaParaAndamento {
   /** job_etapas.correcao_de_id: a etapa que pediu a correção. */
   correcaoDeId?: string | null
   revisorFinaliza: boolean
+  /** job_etapas.criado_em (ISO). Só o "Desfazer" de revisão dividida precisa dele (T-176). */
+  criadaEm?: string | null
 }
 
 export interface ContextoDaCorrecao {
@@ -112,8 +122,11 @@ export interface EtapaNova {
 export interface PlanoDaRodada {
   /** O serviço refeito e a nova conferência, nesta ordem, logo depois da etapa que pediu. */
   novas: [EtapaNova, EtapaNova]
-  /** A etapa que pediu: concluída "com erros" (mesmo sem executor ou sem início) e sem a caixa do revisor. */
-  pedinte: { etapaId: string; parteId: string; comErros: true; revisorFinaliza: false }
+  /**
+   * A etapa que pediu: as partes abertas (começadas ou não) ficam concluídas "com erros" (mesmo sem executor ou sem
+   * início) e a etapa perde a caixa do revisor; as que já estavam concluídas seguem como estão (T-176, P-176-03).
+   */
+  pedinte: { etapaId: string; partesAConcluir: string[]; comErros: true; revisorFinaliza: false }
   /** Etapas seguintes do job (inclusive removidas) com a nova posição. */
   renumeradas: { etapaId: string; ordem: number }[]
 }
@@ -173,13 +186,13 @@ export function planoDaRodada(
     return erro(tradutor ? MSG_CORRECAO_JA_ABERTA : MSG_CONFERENCIA_JA_DEVOLVIDA)
   }
   if (etapaConcluida(pedinte)) return erro(MSG_ETAPA_JA_CONCLUIDA)
-  if (etapaDividida(pedinte)) return erro(MSG_ETAPA_DIVIDIDA)
+  // A editoração dividida segue recusada (T-176, P-176-05); a correção do tradutor vale para o serviço inteiro.
+  if (!tradutor && etapaDividida(pedinte)) return erro(MSG_ETAPA_DIVIDIDA)
 
   const servico = tradutor ? ETAPA_TRADUCAO : ETAPA_EDITORACAO
   const anterior = etapaAnteriorDoCodigo(ordenadas, pedinte, servico)
   if (tradutor && !anterior) return erro(MSG_SEM_TRADUCAO_ANTES)
 
-  const parte = pedinte.partes[0]
   const rodada = pedinte.rodada + 1
   const palavras = tradutor ? 0 : null
   const comum = {
@@ -205,12 +218,18 @@ export function planoDaRodada(
     ordem: pedinte.ordem + 2,
     origem: 'rodada',
     rodada,
-    executorId: parte.executorId,
+    // Parte única: o executor dela. Revisão dividida: o principal (quem tem mais partes; empate, o da menor parte).
+    executorId: executorPrincipal(pedinte.partes),
     revisorFinaliza: tradutor && pedinte.revisorFinaliza,
   }
   return ok({
     novas: [refeita, novaConferencia],
-    pedinte: { etapaId: pedinte.id, parteId: parte.id, comErros: true, revisorFinaliza: false },
+    pedinte: {
+      etapaId: pedinte.id,
+      partesAConcluir: pedinte.partes.filter((p) => !p.concluida).map((p) => p.id),
+      comErros: true,
+      revisorFinaliza: false,
+    },
     renumeradas: ordenadas.filter((e) => e.ordem > pedinte.ordem).map((e) => ({ etapaId: e.id, ordem: e.ordem + 2 })),
   })
 }
@@ -219,8 +238,9 @@ export function planoDaRodada(
 // R1: o botão "Pedir correção ao tradutor"
 
 /**
- * Só a coordenação, job em andamento e fora de stand by; revisão aberta, sem divisão e sem correção já aberta; a
- * tradução anterior do mesmo item e destino com executor principal de fora.
+ * Só a coordenação, job em andamento e fora de stand by; revisão aberta (inteira, ou dividida por documento: o pedido
+ * vale para o serviço inteiro, T-176) e sem correção já aberta; a tradução anterior do mesmo item e destino com
+ * executor principal de fora.
  */
 export function podePedirCorrecaoAoTradutor(
   etapas: readonly EtapaDaCorrecao[],
@@ -257,6 +277,20 @@ export function podeDevolverParaEdt(
 // ---------------------------------------------------------------------------
 // R5: desfazer
 
+/**
+ * As partes da etapa que pediu que o pedido concluiu. Sem divisão: a parte única, se concluída. Com revisão dividida
+ * (T-176): só as concluídas no instante em que a rodada nasceu ou depois; as que os revisores já tinham concluído
+ * antes ficam como estão. Sem a data de uma parte ou da rodada, a parte concluída não entra (nunca reabre às cegas).
+ */
+function partesConcluidasPeloPedido(pedinte: EtapaDaCorrecao, rodada: readonly EtapaDaCorrecao[]): string[] {
+  const concluidas = pedinte.partes.filter((p) => p.concluida)
+  if (!etapaDividida(pedinte)) return concluidas.map((p) => p.id)
+  const nascimentos = rodada.map((e) => (e.criadaEm ? Date.parse(e.criadaEm) : Number.NaN))
+  if (nascimentos.length === 0 || nascimentos.some(Number.isNaN)) return []
+  const inicio = Math.min(...nascimentos)
+  return concluidas.filter((p) => p.concluidaEm != null && Date.parse(p.concluidaEm) >= inicio).map((p) => p.id)
+}
+
 /** O botão "Desfazer correção": só a coordenação (também com stand by), na etapa aberta e sem divisão. */
 export function podeDesfazerCorrecao(
   etapas: readonly EtapaDaCorrecao[],
@@ -286,7 +320,7 @@ export function planoDeDesfazer(etapas: readonly EtapaDaCorrecao[], etapaId: str
     removidas: rodada.map((e) => e.id),
     pedinte: {
       etapaId: pedinte.id,
-      partesAReabrir: pedinte.partes.filter((p) => p.concluida).map((p) => p.id),
+      partesAReabrir: partesConcluidasPeloPedido(pedinte, rodada),
       comErros: false,
       revisorFinaliza: pedinte.revisorFinaliza || rodada.some((e) => e.revisorFinaliza),
     },

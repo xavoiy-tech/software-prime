@@ -5131,7 +5131,11 @@ export type Database = {
         }
       }
       pedir_correcao_ao_tradutor: {
-        Args: { p_atualizado_em?: string; p_parte_id: string }
+        Args: {
+          p_atualizado_em?: string
+          p_parte_id: string
+          p_partes_lidas?: Json
+        }
         Returns: Json
       }
       perfil_atual: {

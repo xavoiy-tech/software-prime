@@ -373,12 +373,14 @@ export const FUNCOES = [
   // recebe "Parte não encontrada." ou "Etapa não encontrada." (P0001) antes de gravar; os demais recebem 42501 antes
   // de qualquer leitura. A interna (criar_rodada_de_correcao) não tem grant. Recusas e gravações ficam em
   // scripts/testes-banco/correcoes.sql.
+  // T-176: pedir_correcao_ao_tradutor ganhou p_partes_lidas (correção do serviço inteiro); a chamada com a parte zerada
+  // continua igual (os outros argumentos têm valor padrão).
   ...[
-    ['pedir_correcao_ao_tradutor', { p_parte_id: ZERO }],
-    ['desfazer_correcao', { p_etapa_id: ZERO }],
-  ].map(([funcao, args]) => ({
+    ['pedir_correcao_ao_tradutor', { p_parte_id: ZERO }, '20261216160000_correcao_do_servico_inteiro.sql'],
+    ['desfazer_correcao', { p_etapa_id: ZERO }, '20261208150000_correcoes.sql'],
+  ].map(([funcao, args, migracao]) => ({
     funcao,
-    migracao: '20261208150000_correcoes.sql',
+    migracao,
     args,
     executam: PERFIS_DO_TRABALHO[funcao],
     semSucesso: true,
