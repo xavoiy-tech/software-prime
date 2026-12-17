@@ -107,6 +107,7 @@ import {
 } from '@/domain/job/standby'
 import type { CatalogoDoTj, TjUsado } from '@/domain/job/tj'
 import { type CatalogoIdiomas, nomeDoIdioma } from '@/domain/orcamento/item'
+import { etapaDividida } from '@/domain/trabalho'
 import { useAuth } from '@/lib/auth'
 import { useClientes } from '@/lib/clientes'
 import { type LeitorDoJob, lerDisponiveis, registrarDisponiveis } from '@/lib/disponiveis'
@@ -740,9 +741,15 @@ function Conteudo({
   /** As versões lidas: a parte da revisão para pedir, a etapa de correção para desfazer. */
   const pedirCorrecao = (etapaId: string) =>
     corrigir(async () => {
-      const parte = base.etapas.find((e) => e.id === etapaId)?.partes[0]
-      if (!parte) throw new Error('Etapa não encontrada.')
-      await pedirCorrecaoAoTradutor(parte.id, parte.atualizadoEm)
+      const etapa = base.etapas.find((e) => e.id === etapaId)
+      const parte = etapa?.partes[0]
+      if (!etapa || !parte) throw new Error('Etapa não encontrada.')
+      // Revisão dividida por documento: o pedido vale para o serviço inteiro e leva a versão de todas as partes.
+      await pedirCorrecaoAoTradutor(
+        parte.id,
+        parte.atualizadoEm,
+        etapaDividida(etapa) ? etapa.partes.map((p) => ({ id: p.id, atualizadoEm: p.atualizadoEm })) : undefined,
+      )
       return MSG_CORRECAO_CRIADA
     })
 

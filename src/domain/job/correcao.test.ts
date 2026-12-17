@@ -119,7 +119,12 @@ function aplicar(etapas: readonly EtapaDaFila[], plano: PlanoDaRodada, ids: [str
   const antigas = etapas.map((e) => {
     const x = { ...e, ordem: ordens.get(e.id) ?? e.ordem }
     if (e.id !== plano.pedinte.etapaId) return x
-    return { ...x, revisorFinaliza: false, partes: x.partes.map((p) => ({ ...p, concluida: true })) }
+    const aConcluir = new Set(plano.pedinte.partesAConcluir)
+    return {
+      ...x,
+      revisorFinaliza: false,
+      partes: x.partes.map((p) => (aConcluir.has(p.id) ? { ...p, concluida: true } : p)),
+    }
   })
   const novas = plano.novas.map((n, k) =>
     etapa(ids[k], n.etapaCod, n.ordem, {
@@ -173,8 +178,28 @@ describe('botão "Pedir correção ao tradutor" (R1)', () => {
     expect(pode(jobSimples({}, { removida: true }))).toBe(false)
   })
 
-  it('não aparece em revisão dividida, concluída ou removida, nem em outra etapa', () => {
-    expect(pode(jobSimples({ partes: dividida('rev', [REVISORA, REVISORA]) }))).toBe(false)
+  it('aparece também na revisão dividida por documento: o pedido vale para o serviço inteiro (T-176)', () => {
+    expect(pode(jobSimples({ partes: dividida('rev', [REVISORA, REVISORA, null]) }))).toBe(true)
+    // Duas partes abertas e uma já concluída: ainda há o que concluir.
+    const mista = dividida('rev', [REVISORA, REVISORA, REVISORA])
+    mista[2] = { ...mista[2], concluida: true }
+    expect(pode(jobSimples({ partes: mista }))).toBe(true)
+  })
+
+  it('dividida: o tradutor de fora e o resto da regra continuam valendo', () => {
+    const rev = { partes: dividida('rev', [REVISORA, REVISORA]) }
+    expect(pode(jobSimples(rev, { executor: REVISORA }))).toBe(false)
+    expect(pode(jobSimples(rev), { jobLiberado: true })).toBe(false)
+    expect(pode(jobSimples(rev), { jobCancelado: true })).toBe(false)
+    expect(pode(jobSimples(rev), { emStandBy: true })).toBe(false)
+    for (const perfil of ['comercial', 'financeiro', 'executor', null] as const) {
+      expect(pode(jobSimples(rev), { perfil })).toBe(false)
+    }
+    // Todas as partes concluídas: nada a pedir.
+    expect(pode(jobSimples({ partes: dividida('rev', [REVISORA, REVISORA], true) }))).toBe(false)
+  })
+
+  it('não aparece em revisão concluída ou removida, nem em outra etapa', () => {
     expect(pode(jobSimples({ feita: true }))).toBe(false)
     expect(pode(jobSimples({ removida: true }))).toBe(false)
     expect(pode(jobSimples(), {}, 'fin')).toBe(false)
@@ -237,7 +262,12 @@ describe('rodada do tradutor (R2, R3)', () => {
       },
       { ...comum, etapaCod: 'REV', ordem: 4, origem: 'rodada', rodada: 2, executorId: REVISORA, revisorFinaliza: true },
     ])
-    expect(plano.pedinte).toEqual({ etapaId: 'rev', parteId: 'p-rev', comErros: true, revisorFinaliza: false })
+    expect(plano.pedinte).toEqual({
+      etapaId: 'rev',
+      partesAConcluir: ['p-rev'],
+      comErros: true,
+      revisorFinaliza: false,
+    })
     expect(plano.renumeradas).toEqual([{ etapaId: 'fin', ordem: 5 }])
   })
 
@@ -278,13 +308,13 @@ describe('rodada do tradutor (R2, R3)', () => {
     expect(depois.map((e) => e.id)).toEqual(['trd', 'rev', 'trd2', 'rev2', 'fin'])
   })
 
-  it('recusa etapa errada, concluída, dividida, removida ou sem tradução antes', () => {
+  it('recusa etapa errada, concluída, removida ou sem tradução antes', () => {
     const recusa = (etapas: EtapaDaFila[], id = 'rev') => planoDaRodada(etapas, id, 'tradutor')
     expect(recusa(jobSimples(), 'fin')).toEqual({ ok: false, erro: MSG_SO_NA_REVISAO })
     expect(recusa(jobSimples({ feita: true }))).toEqual({ ok: false, erro: MSG_ETAPA_JA_CONCLUIDA })
-    expect(recusa(jobSimples({ partes: dividida('rev', [REVISORA, null]) }))).toEqual({
+    expect(recusa(jobSimples({ partes: dividida('rev', [REVISORA, null], true) }))).toEqual({
       ok: false,
-      erro: MSG_ETAPA_DIVIDIDA,
+      erro: MSG_ETAPA_JA_CONCLUIDA,
     })
     expect(recusa(jobSimples({ removida: true }))).toEqual({ ok: false, erro: MSG_ETAPA_NAO_ENCONTRADA })
     expect(recusa(jobSimples().filter((e) => e.id !== 'trd'))).toEqual({ ok: false, erro: MSG_SEM_TRADUCAO_ANTES })
@@ -296,6 +326,81 @@ describe('rodada do tradutor (R2, R3)', () => {
     planoDaRodada(etapas, 'rev', 'tradutor')
     planoDeDesfazer(pedir(etapas, 'rev', ['trd2', 'rev2']), 'trd2')
     expect(etapas).toEqual(copia)
+  })
+})
+
+describe('rodada do tradutor com a revisão dividida por documento (T-176, R2)', () => {
+  const REVISORA_2 = 'revisora-2'
+  /** Revisão em três documentos; o segundo já foi concluído. */
+  const revisaoEmTres = (executores: (string | null)[] = [REVISORA, REVISORA_2, REVISORA]): Opcoes => {
+    const partes = dividida('rev', executores)
+    partes[1] = { ...partes[1], concluida: true }
+    return { partes, revisorFinaliza: true }
+  }
+
+  it('conclui só as partes abertas; a nova revisão tem uma parte, palavras 0, e o principal da revisão', () => {
+    const plano = valor(planoDaRodada(jobSimples(revisaoEmTres()), 'rev', 'tradutor'))
+    expect(plano.pedinte).toEqual({
+      etapaId: 'rev',
+      partesAConcluir: ['p-rev-0', 'p-rev-2'],
+      comErros: true,
+      revisorFinaliza: false,
+    })
+    const comum = { itemId: 'i1', destinoId: 'd1', cadeia: 1, correcaoDeId: 'rev', palavras: 0 }
+    expect(plano.novas).toEqual([
+      {
+        ...comum,
+        etapaCod: 'TRD',
+        ordem: 3,
+        origem: 'correcao',
+        rodada: 1,
+        executorId: TRADUTORA,
+        revisorFinaliza: false,
+      },
+      { ...comum, etapaCod: 'REV', ordem: 4, origem: 'rodada', rodada: 2, executorId: REVISORA, revisorFinaliza: true },
+    ])
+    expect(plano.renumeradas).toEqual([{ etapaId: 'fin', ordem: 5 }])
+  })
+
+  it('o revisor da nova revisão é quem tem mais documentos; no empate, o da menor parte', () => {
+    const principal = (executores: (string | null)[]) =>
+      valor(planoDaRodada(jobSimples({ partes: dividida('rev', executores) }), 'rev', 'tradutor')).novas[1].executorId
+    expect(principal([REVISORA_2, REVISORA, REVISORA])).toBe(REVISORA)
+    expect(principal([REVISORA_2, REVISORA])).toBe(REVISORA_2)
+    expect(principal([null, REVISORA_2, REVISORA, REVISORA_2])).toBe(REVISORA_2)
+    expect(principal([null, null])).toBeNull()
+  })
+
+  it('a tradução de correção vai para o principal da tradução anterior (dividida entre tradutores)', () => {
+    const trd = dividida('trd', [OUTRO_DE_FORA, TRADUTORA, OUTRO_DE_FORA], true)
+    const plano = valor(planoDaRodada(jobSimples(revisaoEmTres(), { partes: trd }), 'rev', 'tradutor'))
+    expect(plano.novas[0].executorId).toBe(OUTRO_DE_FORA)
+  })
+
+  it('com a revisão dividida e tudo concluído, recusa', () => {
+    const toda = jobSimples({ partes: dividida('rev', [REVISORA, REVISORA], true) })
+    expect(planoDaRodada(toda, 'rev', 'tradutor')).toEqual({ ok: false, erro: MSG_ETAPA_JA_CONCLUIDA })
+  })
+
+  it('depois do pedido, a revisão original fica toda concluída e o status volta para a tradução', () => {
+    const antes = jobSimples(revisaoEmTres())
+    const depois = pedir(antes, 'rev', ['trd2', 'rev2'])
+    expect(depois.find((e) => e.id === 'rev')?.partes.every((p) => p.concluida)).toBe(true)
+    expect(depois.map((e) => e.id)).toEqual(['trd', 'rev', 'trd2', 'rev2', 'fin'])
+    expect(status(depois)).toBe('TRD')
+    // As etapas novas nascem sem divisão.
+    expect(depois.find((e) => e.id === 'rev2')?.partes).toHaveLength(1)
+    expect(depois.find((e) => e.id === 'trd2')?.partes).toHaveLength(1)
+  })
+
+  it('não vale para a editoração dividida (a T-81 não muda)', () => {
+    const conf = { partes: dividida('conf', [REVISORA, REVISORA]) }
+    expect(planoDaRodada(jobEdt(conf), 'conf', 'edt')).toEqual({ ok: false, erro: MSG_ETAPA_DIVIDIDA })
+  })
+
+  it('pedido repetido com a rodada viva é recusado', () => {
+    const depois = pedir(jobSimples(revisaoEmTres()), 'rev', ['trd2', 'rev2'])
+    expect(planoDaRodada(depois, 'rev', 'tradutor')).toEqual({ ok: false, erro: MSG_CORRECAO_JA_ABERTA })
   })
 })
 
@@ -540,6 +645,69 @@ describe('desfazer correção (R5)', () => {
   })
 })
 
+describe('desfazer correção da revisão dividida (T-176, R2)', () => {
+  const T0 = '2026-12-16T10:00:00Z'
+  const ANTES = '2026-12-15T09:00:00Z'
+  const REVISORA_2 = 'revisora-2'
+
+  /** Revisão em três documentos: o 2º concluído ANTES do pedido; o pedido é de T0 e conclui os outros dois. */
+  function comPedido(): (EtapaDaFila & { criadaEm?: string })[] {
+    const partes = dividida('rev', [REVISORA, REVISORA_2, REVISORA]).map((p, k) =>
+      k === 1 ? { ...p, concluida: true, concluidaEm: ANTES } : p,
+    )
+    const etapas = pedir(jobSimples({ partes, revisorFinaliza: true }), 'rev', ['trd2', 'rev2'])
+    return etapas.map((e) => {
+      if (e.id === 'trd2' || e.id === 'rev2') return { ...e, criadaEm: T0 }
+      if (e.id !== 'rev') return e
+      return { ...e, partes: e.partes.map((p) => (p.concluidaEm ? p : { ...p, concluidaEm: T0 })) }
+    })
+  }
+
+  it('reabre só as partes que o pedido concluiu, não as que já estavam concluídas', () => {
+    const etapas = comPedido()
+    const plano = valor(planoDeDesfazer(etapas, 'trd2'))
+    expect(plano.removidas).toEqual(['trd2', 'rev2'])
+    expect(plano.pedinte).toEqual({
+      etapaId: 'rev',
+      partesAReabrir: ['p-rev-0', 'p-rev-2'],
+      comErros: false,
+      revisorFinaliza: true,
+    })
+    const depois = aplicarDesfazer(etapas, plano)
+    expect(depois.find((e) => e.id === 'rev')?.partes.map((p) => p.concluida)).toEqual([false, true, false])
+    // A caixa do revisor voltou: o status é "REV/FIN" (revisão com a finalização junto).
+    expect(status(depois)).toBe('REV/FIN')
+  })
+
+  it('o botão aparece na tradução de correção e dá para pedir de novo depois', () => {
+    const etapas = comPedido()
+    expect(podeDesfazerCorrecao(etapas, 'trd2', COORDENACAO)).toBe(true)
+    const depois = aplicarDesfazer(etapas, valor(planoDeDesfazer(etapas, 'trd2')))
+    expect(podePedirCorrecaoAoTradutor(depois, 'rev', PESSOAS, COORDENACAO)).toBe(true)
+  })
+
+  it('sem as datas, nunca reabre às cegas', () => {
+    const semData = comPedido().map((e) => ({ ...e, criadaEm: undefined }))
+    expect(valor(planoDeDesfazer(semData, 'trd2')).pedinte.partesAReabrir).toEqual([])
+  })
+
+  it('com uma rodada mais nova ou trabalho concluído na correção, continua recusando', () => {
+    const duas = pedir(comPedido(), 'rev2', ['trd3', 'rev3'])
+    expect(planoDeDesfazer(duas, 'trd2')).toEqual({ ok: false, erro: MSG_HA_CORRECAO_MAIS_NOVA })
+    const concluida = comPedido().map((e) =>
+      e.id === 'rev2' ? { ...e, partes: e.partes.map((p) => ({ ...p, concluida: true })) } : e,
+    )
+    expect(planoDeDesfazer(concluida, 'trd2')).toEqual({ ok: false, erro: MSG_CORRECAO_COM_CONCLUSAO })
+  })
+
+  it('a correção que ficou dividida não se desfaz (como antes)', () => {
+    const dividida2 = comPedido().map((e) =>
+      e.id === 'trd2' ? { ...e, partes: dividida('trd2', [TRADUTORA, TRADUTORA]) } : e,
+    )
+    expect(planoDeDesfazer(dividida2, 'trd2')).toEqual({ ok: false, erro: MSG_ETAPA_DIVIDIDA })
+  })
+})
+
 describe('botões da janela do job', () => {
   const botoes = (etapas: EtapaDaFila[], contexto: Partial<ContextoDaCorrecao> = {}) =>
     botoesDeCorrecao(etapas, PESSOAS, { ...COORDENACAO, ...contexto })
@@ -559,6 +727,11 @@ describe('botões da janela do job', () => {
     expect(botoes(jobSimples(), { perfil: 'comercial' }).size).toBe(0)
     expect(botoes(jobSimples(), { jobLiberado: true }).size).toBe(0)
     expect(botoes(jobSimples(), { emStandBy: true }).size).toBe(0)
+  })
+
+  it('revisão dividida: "Pedir" aparece na revisão', () => {
+    const etapas = jobSimples({ partes: dividida('rev', [REVISORA, REVISORA]) })
+    expect([...botoes(etapas)]).toEqual([['rev', { pedir: true, desfazer: false }]])
   })
 
   it('stand by: não pede, mas desfaz', () => {

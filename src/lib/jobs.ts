@@ -728,11 +728,22 @@ export async function salvarConclusoes(
 // Correções (T-76): gravam na hora, fora do "Salvar". O banco confere perfil, versão, situação do job e a regra; as
 // recusas já vêm em português. Pedido repetido devolve a mesma rodada sem gravar (`nova = false`).
 
-/** Pede a correção ao tradutor na revisão `parteId` (a parte da revisão), com a versão lida da parte. */
-export async function pedirCorrecaoAoTradutor(parteId: string, atualizadoEm: string): Promise<{ nova: boolean }> {
+/**
+ * Pede a correção ao tradutor na revisão `parteId` (a primeira parte da revisão), com a versão lida da parte. Com a
+ * revisão dividida por documento (T-176) o pedido vale para o serviço inteiro e vão junto `partesLidas`: todas as
+ * partes da revisão, com a versão lida de cada uma (o banco recusa se alguém mexeu).
+ */
+export async function pedirCorrecaoAoTradutor(
+  parteId: string,
+  atualizadoEm: string,
+  partesLidas?: readonly { id: string; atualizadoEm: string }[],
+): Promise<{ nova: boolean }> {
   const { data, error } = await supabase.rpc('pedir_correcao_ao_tradutor', {
     p_parte_id: parteId,
     p_atualizado_em: atualizadoEm,
+    ...(partesLidas
+      ? { p_partes_lidas: partesLidas.map((p) => ({ id: p.id, atualizado_em: p.atualizadoEm })) as unknown as never }
+      : {}),
   })
   recusar(error)
   return { nova: (data as { criada?: boolean } | null)?.criada !== false }
