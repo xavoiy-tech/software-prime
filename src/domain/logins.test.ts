@@ -5,6 +5,8 @@ import {
   MSG_JA_DESATIVADO,
   MSG_PROPRIO_LOGIN,
   MSG_SEM_LOGIN,
+  MSG_SENHA_ATUAL_VAZIA,
+  MSG_SENHA_IGUAL,
   MSG_ULTIMA_COORDENACAO_LOGIN,
   normalizarUsuario,
   perfilInicial,
@@ -12,7 +14,9 @@ import {
   podeDesativarLogin,
   situacaoLogin,
   sugerirUsuario,
+  textoSenhaTrocada,
   validarSenha,
+  validarTrocaDaPropriaSenha,
   validarUsuario,
 } from './logins'
 
@@ -212,5 +216,57 @@ describe('podeDesativarLogin', () => {
     expect(podeDesativarLogin({ autorId: 'p1', alvo: alvo({ tipo: 'EXT' }), coordenacoesComLoginAtivo: 2 })).toBe(
       MSG_SEM_LOGIN,
     )
+  })
+})
+
+describe('validarTrocaDaPropriaSenha (T-152 C4)', () => {
+  it('aceita senha atual preenchida e nova válida e diferente', () => {
+    expect(validarTrocaDaPropriaSenha('antiga123', 'nova-senha-1')).toBeNull()
+  })
+
+  it('pede a senha atual', () => {
+    expect(validarTrocaDaPropriaSenha('', 'nova-senha-1')).toEqual({ atual: MSG_SENHA_ATUAL_VAZIA, nova: null })
+  })
+
+  it('a nova segue o mínimo de 8 caracteres e não pode ser só espaços', () => {
+    expect(validarTrocaDaPropriaSenha('antiga123', '1234567')?.nova).toBe(validarSenha('1234567'))
+    expect(validarTrocaDaPropriaSenha('antiga123', '        ')?.nova).toBe('Informe a senha.')
+    expect(validarTrocaDaPropriaSenha('antiga123', '')?.nova).toBe('Informe a senha.')
+  })
+
+  it('a nova não pode repetir a atual', () => {
+    expect(validarTrocaDaPropriaSenha('mesma-senha', 'mesma-senha')).toEqual({ atual: null, nova: MSG_SENHA_IGUAL })
+  })
+
+  it('mostra os dois erros juntos', () => {
+    expect(validarTrocaDaPropriaSenha('', 'curta')).toEqual({
+      atual: MSG_SENHA_ATUAL_VAZIA,
+      nova: validarSenha('curta'),
+    })
+  })
+})
+
+describe('textoSenhaTrocada (T-152 C2)', () => {
+  it('data de São Paulo e o nome de quem trocou', () => {
+    expect(textoSenhaTrocada('2026-12-16T17:30:00Z', 'Fernanda')).toBe('Senha trocada em 16/12/2026 por Fernanda')
+  })
+
+  it('troca às 23h30 de Brasília não vira o dia seguinte', () => {
+    expect(textoSenhaTrocada('2026-12-17T02:30:00Z', 'Fernanda')).toBe('Senha trocada em 16/12/2026 por Fernanda')
+  })
+
+  it('sem troca, nada', () => {
+    expect(textoSenhaTrocada(null, 'Fernanda')).toBe('')
+    expect(textoSenhaTrocada(undefined, null)).toBe('')
+    expect(textoSenhaTrocada('data inválida', 'Fernanda')).toBe('')
+  })
+
+  it('sem o nome de quem trocou, só a data', () => {
+    expect(textoSenhaTrocada('2026-12-16T17:30:00Z', null)).toBe('Senha trocada em 16/12/2026')
+    expect(textoSenhaTrocada('2026-12-16T17:30:00Z', '  ')).toBe('Senha trocada em 16/12/2026')
+  })
+
+  it('autor desativado continua com o nome (o nome vem do cadastro, que não se apaga)', () => {
+    expect(textoSenhaTrocada('2026-12-16T17:30:00Z', 'Ana Antiga')).toBe('Senha trocada em 16/12/2026 por Ana Antiga')
   })
 })

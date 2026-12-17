@@ -233,3 +233,31 @@ describe('frases', () => {
     )
   })
 })
+
+describe('aviso "senha_redefinida" (T-152 C1)', () => {
+  const senha = (p: Partial<AvisoLista> = {}) =>
+    aviso({ tipo: 'senha_redefinida', jobId: null, jobNumero: null, clienteNome: null, ...p })
+
+  it('diz quem trocou e quando, no fuso de São Paulo, e o que fazer', () => {
+    const f = frasePorAviso(senha({ dados: { autor_nome: 'Fernanda', em: '2026-12-16T17:30:00Z' } }))
+    expect(f.titulo).toBe('')
+    expect(f.corpo).toBe('Sua senha foi trocada pela coordenação (Fernanda) em 16/12/2026 às 14:30.')
+    expect(f.apoio).toBe('Se não foi combinado, fale com a coordenação.')
+    expect(f.tom).toBe('atencao')
+  })
+
+  it('troca às 23h30 de Brasília não vira o dia seguinte', () => {
+    const f = frasePorAviso(senha({ dados: { autor_nome: 'Fernanda', em: '2026-12-17T02:30:00Z' } }))
+    expect(f.corpo).toBe('Sua senha foi trocada pela coordenação (Fernanda) em 16/12/2026 às 23:30.')
+  })
+
+  it('sem o nome de quem trocou: "pela coordenação"', () => {
+    const f = frasePorAviso(senha({ dados: { em: '2026-12-16T17:30:00Z' } }))
+    expect(f.corpo).toBe('Sua senha foi trocada pela coordenação em 16/12/2026 às 14:30.')
+  })
+
+  it('sem a data nos dados, usa a hora em que o aviso foi criado', () => {
+    const f = frasePorAviso(senha({ dados: { autor_nome: 'Fernanda' }, criadoEm: '2026-12-16T13:05:00Z' }))
+    expect(f.corpo).toBe('Sua senha foi trocada pela coordenação (Fernanda) em 16/12/2026 às 10:05.')
+  })
+})

@@ -1,17 +1,22 @@
 // Edge Function `logins` (T-19): a coordenação cria o login de uma pessoa da equipe, redefine a
-// senha e desativa ou reativa o acesso. É o único lugar com a chave de serviço (API admin do Auth).
-// Regras: gestao/tarefas/T-19.md, PROJECT.md (login por usuário + senha), AGENTS.md regras 5 a 7.
+// senha e desativa ou reativa o acesso; cada pessoa troca a própria senha (T-152 C4). É o único lugar
+// com a chave de serviço (API admin do Auth).
+// Regras: gestao/tarefas/T-19.md, gestao/tarefas/T-152.md, PROJECT.md (login por usuário + senha),
+// AGENTS.md regras 5 a 7.
 //
 // Segurança:
-// - Quem chama manda o próprio token; a função confirma no Auth e no banco que é coordenação com
-//   acesso ativo (eh_coordenacao) antes de qualquer ação. Sem isso: 401 ou 403, sem efeito.
+// - Quem chama manda o próprio token; a função confirma no Auth e no banco que tem acesso ativo
+//   (pessoa_atual_id) e, para toda ação que não seja "trocar a própria senha", que é coordenação
+//   (eh_coordenacao). Sem isso: 401 ou 403, sem efeito.
+// - Trocar a própria senha: só a do próprio login (vem do token, nunca do corpo) e só com a senha
+//   atual conferida no Auth.
 // - A senha só vai daqui para o Auth: nunca para o banco, para a auditoria, para o log ou para a
 //   resposta. Nada do corpo da requisição é registrado em log.
 // - Desativar nunca apaga: grava pessoas.login_desativado_em (corta a RLS na hora) e bane no Auth
 //   (impede novo login e a renovação da sessão).
 //
-// Corpo: { acao: 'criar' | 'redefinir_senha' | 'desativar' | 'reativar', ... }.
-// Resposta: { ok: true } ou { erro: '<mensagem em português>' } com 400/401/403/404/405/409/500.
+// Corpo: { acao: 'criar' | 'redefinir_senha' | 'desativar' | 'reativar' | 'trocar_minha_senha', ... }.
+// Resposta: { ok: true } ou { erro: '<mensagem em português>' } com 400/401/403/404/405/409/429/500.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import {
@@ -19,6 +24,7 @@ import {
   normalizarUsuario,
   podeDesativarLogin,
   validarSenha,
+  validarTrocaDaPropriaSenha,
   validarUsuario,
 } from '../../../src/domain/logins.ts'
 
@@ -208,6 +214,59 @@ async function redefinirSenha(admin: SupabaseClient, autorId: string, corpo: Rec
     if (codigo === 'same_password') throw new Recusa(400, 'A nova senha é igual à atual.')
     throw new Error(`auth: ${codigo ?? 'erro ao redefinir'}`)
   }
+  // 2º o aviso à pessoa (T-152 C1), só depois da troca: troca que falhou não avisa. A própria coordenação
+  // trocando a sua não recebe aviso (o banco confere). Se o aviso falhar, a senha já mudou e a data em
+  // Acessos continua valendo como registro: responde sucesso e deixa só o id no log.
+  const { error: erroAviso } = await admin.rpc('login_avisar_senha_redefinida', {
+    p_autor: autorId,
+    p_pessoa: pessoa.id,
+  })
+  if (erroAviso) console.error('logins: falha ao avisar troca de senha', pessoa.id)
+}
+
+/**
+ * A própria pessoa troca a senha (T-152 C4). O login vem do token (nunca do corpo); a senha atual é
+ * conferida no Auth com um cliente descartável, cuja sessão é encerrada em seguida.
+ */
+async function trocarMinhaSenha(
+  admin: SupabaseClient,
+  eu: { pessoaId: string; userId: string; email: string },
+  corpo: Record<string, unknown>,
+) {
+  const atual = texto(corpo.senha_atual)
+  const nova = texto(corpo.senha)
+  const erros = validarTrocaDaPropriaSenha(atual, nova)
+  if (erros) throw new Recusa(400, erros.atual ?? erros.nova ?? 'Pedido inválido.')
+
+  const conferencia = createClient(URL_SUPABASE, CHAVE_PUBLICA, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const { data: entrou, error: erroAtual } = await conferencia.auth.signInWithPassword({
+    email: eu.email,
+    password: atual,
+  })
+  if (erroAtual || !entrou.session || entrou.user?.id !== eu.userId) {
+    const codigo = (erroAtual as { code?: string; status?: number } | null)?.code
+    const status = (erroAtual as { status?: number } | null)?.status
+    if (codigo === 'over_request_rate_limit' || status === 429)
+      throw new Recusa(429, 'Muitas tentativas. Espere alguns minutos e tente de novo.')
+    if (codigo === 'invalid_credentials' || status === 400) throw new Recusa(400, 'A senha atual não confere.')
+    throw new Error(`auth: ${codigo ?? 'erro ao conferir a senha atual'}`)
+  }
+  // A sessão aberta só para conferir a senha não fica valendo.
+  const { error: erroEncerrar } = await admin.auth.admin.signOut(entrou.session.access_token, 'local')
+  if (erroEncerrar) console.error('logins: falha ao encerrar a sessão de conferência', eu.pessoaId)
+
+  // 1º o registro (data e autor = a própria pessoa; nunca a senha). Se ele falhar, nada muda.
+  const { error: erroRegistro } = await admin.rpc('login_registrar_propria_senha', { p_pessoa: eu.pessoaId })
+  if (erroRegistro) throw erroDoBanco(erroRegistro)
+  const { error } = await admin.auth.admin.updateUserById(eu.userId, { password: nova })
+  if (error) {
+    const codigo = (error as { code?: string }).code
+    if (codigo === 'weak_password') throw new Recusa(400, 'Senha fraca demais. Escolha outra.')
+    if (codigo === 'same_password') throw new Recusa(400, 'A nova senha precisa ser diferente da atual.')
+    throw new Error(`auth: ${codigo ?? 'erro ao trocar a senha'}`)
+  }
 }
 
 async function desativar(admin: SupabaseClient, autorId: string, corpo: Record<string, unknown>) {
@@ -281,13 +340,9 @@ Deno.serve(async (req) => {
     const { data: usuarioAuth, error: erroToken } = await comoQuemChama.auth.getUser(token)
     if (erroToken || !usuarioAuth.user) return responder(req, 401, { erro: 'Entre de novo no sistema.' })
 
-    // 2. É coordenação com acesso ativo (mesma regra das políticas RLS)?
-    const { data: coordenacao, error: erroPerfil } = await comoQuemChama.rpc('eh_coordenacao')
-    if (erroPerfil) throw erroPerfil
-    if (coordenacao !== true) return responder(req, 403, { erro: 'Só a coordenação gerencia os acessos.' })
+    // 2. Tem acesso ativo (mesma regra das políticas RLS)?
     const { data: autorId, error: erroAutor } = await comoQuemChama.rpc('pessoa_atual_id')
     if (erroAutor) throw erroAutor
-    if (typeof autorId !== 'string') return responder(req, 403, { erro: 'Só a coordenação gerencia os acessos.' })
 
     // 3. Corpo (nunca vai para o log: tem senha).
     let corpo: Record<string, unknown>
@@ -300,11 +355,29 @@ Deno.serve(async (req) => {
     }
     acao = texto(corpo.acao)
 
-    // 4. Daqui em diante, a chave de serviço.
+    // 4. Trocar a própria senha: qualquer perfil com acesso ativo. As demais ações: só coordenação.
+    const propria = acao === 'trocar_minha_senha'
+    if (typeof autorId !== 'string')
+      return responder(req, 403, {
+        erro: propria ? 'Seu acesso não está ativo.' : 'Só a coordenação gerencia os acessos.',
+      })
+    if (!propria) {
+      const { data: coordenacao, error: erroPerfil } = await comoQuemChama.rpc('eh_coordenacao')
+      if (erroPerfil) throw erroPerfil
+      if (coordenacao !== true) return responder(req, 403, { erro: 'Só a coordenação gerencia os acessos.' })
+    }
+
+    // 5. Daqui em diante, a chave de serviço.
     const admin = createClient(URL_SUPABASE, CHAVE_SERVICO, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
     switch (acao) {
+      case 'trocar_minha_senha': {
+        const email = usuarioAuth.user.email
+        if (!email) return responder(req, 409, { erro: 'Este login não tem como trocar a senha. Fale com a coordenação.' })
+        await trocarMinhaSenha(admin, { pessoaId: autorId, userId: usuarioAuth.user.id, email }, corpo)
+        break
+      }
       case 'criar':
         await criar(admin, autorId, corpo)
         break
@@ -321,7 +394,7 @@ Deno.serve(async (req) => {
         return responder(req, 400, { erro: 'Ação desconhecida.' })
     }
     // Rastro sem senha: ação, quem fez e de quem (ids).
-    console.log('logins: ok', acao, 'autor', autorId, 'pessoa', texto(corpo.pessoa_id))
+    console.log('logins: ok', acao, 'autor', autorId, 'pessoa', propria ? autorId : texto(corpo.pessoa_id))
     return responder(req, 200, { ok: true })
   } catch (e) {
     if (e instanceof Recusa) return responder(req, e.status, { erro: e.message })

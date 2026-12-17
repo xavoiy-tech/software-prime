@@ -380,41 +380,60 @@ export async function rodarFuncao(caso, clientes, estado) {
 /**
  * Edge Function `logins` (T-19): só os casos de recusa e um "autorizado, mas sem efeito":
  * a coordenação chama "reativar" com uma pessoa que não existe e recebe 404 (não mexe em nada).
+ * T-152 C4: "trocar_minha_senha" sem a senha atual. Todo perfil com acesso passa da autorização e recebe 400
+ * ("Informe a senha atual.") antes de qualquer conferência no Auth; sem acesso, 403; sem login, 401.
  * @param tokens Record<perfil, string> (access token de cada login; sem o visitante)
  */
 export async function rodarEdge({ url, chave, tokens }) {
-  const esperadoPor = { anonimo: 401, coordenacao: 404, comercial: 403, financeiro: 403, executor: 403, inativo: 403 }
+  const sondas = [
+    {
+      corpo: { acao: 'reativar', pessoa_id: ZERO_UUID },
+      esperadoPor: { anonimo: 401, coordenacao: 404, comercial: 403, financeiro: 403, executor: 403, inativo: 403 },
+    },
+    {
+      corpo: { acao: 'trocar_minha_senha', senha_atual: '', senha: '' },
+      esperadoPor: { anonimo: 401, coordenacao: 400, comercial: 400, financeiro: 400, executor: 400, inativo: 403 },
+      // Passou da autorização e parou na validação: a mensagem é a da senha atual (nada foi ao Auth).
+      mensagem: /senha atual/i,
+    },
+  ]
   const problemas = []
-  const respostas = await Promise.all(
-    PERFIS.map(async (perfil) => {
-      const cabecalhos = { 'Content-Type': 'application/json', apikey: chave }
-      if (tokens[perfil]) cabecalhos.Authorization = `Bearer ${tokens[perfil]}`
-      try {
-        const r = await fetch(`${url}/functions/v1/logins`, {
-          method: 'POST',
-          headers: cabecalhos,
-          body: JSON.stringify({ acao: 'reativar', pessoa_id: ZERO_UUID }),
-          signal: AbortSignal.timeout(20000),
-        })
-        const corpo = await r.json().catch(() => ({}))
-        return { perfil, status: r.status, erro: String(corpo?.erro ?? '') }
-      } catch (e) {
-        return { perfil, status: 0, erro: e instanceof Error ? e.message : 'falha de rede' }
+  for (const { corpo: pedido, esperadoPor, mensagem } of sondas) {
+    const respostas = await Promise.all(
+      PERFIS.map(async (perfil) => {
+        const cabecalhos = { 'Content-Type': 'application/json', apikey: chave }
+        if (tokens[perfil]) cabecalhos.Authorization = `Bearer ${tokens[perfil]}`
+        try {
+          const r = await fetch(`${url}/functions/v1/logins`, {
+            method: 'POST',
+            headers: cabecalhos,
+            body: JSON.stringify(pedido),
+            signal: AbortSignal.timeout(20000),
+          })
+          const corpo = await r.json().catch(() => ({}))
+          return { perfil, status: r.status, erro: String(corpo?.erro ?? '') }
+        } catch (e) {
+          return { perfil, status: 0, erro: e instanceof Error ? e.message : 'falha de rede' }
+        }
+      }),
+    )
+    for (const { perfil, status, erro } of respostas) {
+      const esperado = esperadoPor[perfil]
+      // Pessoa inexistente = 404 com mensagem da função; função não publicada = 404 do servidor, sem essa mensagem.
+      const ehNaoPublicada = status === 404 && !/pessoa/i.test(erro)
+      if (ehNaoPublicada) {
+        problemas.push('Edge Function logins | a função não está publicada na homologação (npm run fn:deploy:hml)')
+        return problemas
       }
-    }),
-  )
-  for (const { perfil, status, erro } of respostas) {
-    const esperado = esperadoPor[perfil]
-    // Pessoa inexistente = 404 com mensagem da função; função não publicada = 404 do servidor, sem essa mensagem.
-    const ehNaoPublicada = status === 404 && !/pessoa/i.test(erro)
-    if (ehNaoPublicada) {
-      problemas.push('Edge Function logins | a função não está publicada na homologação (npm run fn:deploy:hml)')
-      break
-    }
-    if (status !== esperado) {
-      problemas.push(
-        `Edge Function logins | ${NOME_PERFIL[perfil]} | chamar | esperado: HTTP ${esperado} | obtido: HTTP ${status}`,
-      )
+      if (status !== esperado) {
+        problemas.push(
+          `Edge Function logins | ${pedido.acao} | ${NOME_PERFIL[perfil]} | chamar | esperado: HTTP ${esperado} | obtido: HTTP ${status}`,
+        )
+      } else if (esperado === 400 && mensagem && !mensagem.test(erro)) {
+        problemas.push(
+          `Edge Function logins | ${pedido.acao} | ${NOME_PERFIL[perfil]} | recusa diferente da esperada: ${erro}`,
+        )
+      }
     }
   }
   return problemas
