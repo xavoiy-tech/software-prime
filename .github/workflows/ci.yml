@@ -171,11 +171,15 @@ jobs:
           node-version: 26
           cache: npm
 
-      - name: Instalar dependências e navegador
+      - name: Instalar dependências, navegador e psql
         if: steps.escopo.outputs.rodar == 'sim'
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
+          # O SQL de dono (dados-teste, teste:banco, concorrência) vai pelo psql: o `supabase db query` local não aceita
+          # vários comandos num arquivo (scripts/testes-banco/banco-local.mjs).
+          command -v psql >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          psql --version
 
       - name: Ambiente da função logins (antes de subir o banco)
         if: steps.escopo.outputs.rodar == 'sim'

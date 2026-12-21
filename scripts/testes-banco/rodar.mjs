@@ -1,7 +1,8 @@
 // Roda o teste de comportamento do banco (T-52) contra o BANCO DESCARTÁVEL do CI (T-187): npm run teste:banco
 // O SQL roda numa transação que termina em ROLLBACK (nada fica gravado). O alvo é o banco local do `supabase start`
-// (o padrão da CLI, sem apontar projeto remoto). Antes de rodar, a mesma trava dos dados de teste confere o .env.homologacao
-// temporário do CI e o CI=true: na máquina do desenvolvedor (sem Docker) e contra a homologação ou a produção, recusa.
+// pelo psql (banco-local.mjs; o `supabase db query` local não aceita vários comandos num arquivo). Antes de rodar, a
+// mesma trava dos dados de teste confere o .env.homologacao temporário do CI e o CI=true: na máquina do desenvolvedor
+// (sem Docker) e contra a homologação ou a produção, recusa.
 // Só mostra falhas: em sucesso, uma linha.
 
 import { spawnSync } from 'node:child_process'
@@ -11,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { estaNoCi } from '../ci/no-ci.mjs'
 import { lerAmbiente } from '../dados-teste/ambiente.mjs'
 import { validarAlvo } from '../dados-teste/trava.mjs'
+import { comandoPsql, linhasDaSaida } from './banco-local.mjs'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const ARQUIVOS = [
@@ -67,16 +69,15 @@ export function desfazTudo(sql) {
 function rodar(arquivo) {
   const sql = readFileSync(join(RAIZ, arquivo), 'utf8')
   if (!desfazTudo(sql)) return `${arquivo}: o arquivo não termina em rollback (recusado, nada foi executado).`
-  // Comando fixo (o único dado variável é o nome do arquivo, uma constante deste script). Saída em JSON também fora de
-  // um agente (no CI).
-  const r = spawnSync(`npx supabase db query --output-format json -f ${arquivo}`, {
+  // Comando fixo (o único dado variável é o nome do arquivo, uma constante deste script).
+  const r = spawnSync(comandoPsql(arquivo), {
     cwd: RAIZ,
     encoding: 'utf8',
     shell: true,
   })
   const saida = `${r.stdout ?? ''}${r.stderr ?? ''}`
-  if (r.status === 0 && /"resultado":\s*"tudo certo"/.test(saida)) return null
-  const falhou = /FALHOU:[^"\\]*/.exec(saida)
+  if (r.status === 0 && linhasDaSaida(r.stdout).includes('tudo certo')) return null
+  const falhou = /FALHOU:[^\n"\\]*/.exec(saida)
   return `${arquivo}: ${falhou ? falhou[0].trim() : saida.trim().slice(-600) || 'sem resposta'}`
 }
 

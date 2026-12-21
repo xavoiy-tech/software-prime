@@ -6,7 +6,7 @@
 // (rls.executor não pode ficar com parte: scripts/rls/casos/tabelas.mjs),
 // o job é CANCELADO com o motivo "[TESTE] limpeza" e o cliente é DESATIVADO (nunca apaga). Fora do CI de PR; é passo
 // obrigatório de quem mexer em salvar_alocacao (docs/13 §3). O executor da parte e a trava do job (A1) usam uma
-// sessão do dono (`supabase db query`, comando fixo contra o banco local).
+// sessão do dono (`psql`, comando fixo contra o banco local).
 // Só mostra falhas: em sucesso, uma linha com as contagens.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { conferirAmbiente } from '../rls/ambiente.mjs'
 import { criarFabrica } from '../rls/clientes.mjs'
+import { comandoPsql, ultimoNumero } from './banco-local.mjs'
 
 const amb = conferirAmbiente(process.env)
 if (!amb.ok) {
@@ -61,15 +62,15 @@ let nArquivos = 0
 function comandoDono(sql, leitura) {
   const arquivo = join(pastaTemp, `q${++nArquivos}.sql`)
   writeFileSync(arquivo, sql)
-  // Banco local do CI (o padrão da CLI, sem --remote; T-187). Saída em JSON também fora de um agente.
-  return `npx supabase db query --output-format json ${leitura ? '--read-only ' : ''}-f "${arquivo}"`
+  // Banco local do CI pelo psql (T-187; banco-local.mjs).
+  return comandoPsql(arquivo, { leitura })
 }
 const sqlDono = (sql, { leitura = false } = {}) => {
   const r = spawnSync(comandoDono(sql, leitura), { encoding: 'utf8', shell: true })
   if (r.status !== 0) throw new Error(`sessão do dono: ${`${r.stdout}${r.stderr}`.trim().slice(-300)}`)
   return `${r.stdout}`
 }
-const contar = (sql) => Number(/"n":\s*(\d+)/.exec(sqlDono(`select (${sql})::int as n`, { leitura: true }))?.[1])
+const contar = (sql) => ultimoNumero(sqlDono(`select (${sql})::int as n`, { leitura: true }))
 
 /** Orçamento simples aprovado pela coordenação: um job com TRD, REV e FIN (uma parte cada). */
 async function novoJob(consultorId) {
@@ -219,7 +220,7 @@ try {
       `select count(*)::int as n from pg_stat_activity where query like '%${marca}%' and wait_event = 'PgSleep'`,
       { leitura: true },
     )
-    travado = /"n":\s*[1-9]/.test(r)
+    travado = ultimoNumero(r) > 0
     if (!travado) await espera(300)
   }
   const inicio = Date.now()

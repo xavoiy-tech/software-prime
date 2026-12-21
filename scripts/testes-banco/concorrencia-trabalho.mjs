@@ -5,7 +5,7 @@
 // para rls.coordenacao (rls.executor não pode ficar com parte: scripts/rls/casos/tabelas.mjs), os jobs são CANCELADOS
 // com o motivo "[TESTE] limpeza" e o cliente é DESATIVADO (nunca apaga). Fora do CI de PR; é passo obrigatório de
 // quem mexer nas funções do trabalho (docs/13 §3). O executor das partes e a trava do job (K4) usam uma sessão do
-// dono (`supabase db query`, comando fixo contra o banco local).
+// dono (`psql`, comando fixo contra o banco local).
 // Só mostra falhas: em sucesso, uma linha com as contagens.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { conferirAmbiente } from '../rls/ambiente.mjs'
 import { criarFabrica } from '../rls/clientes.mjs'
+import { comandoPsql, ultimoNumero } from './banco-local.mjs'
 
 const amb = conferirAmbiente(process.env)
 if (!amb.ok) {
@@ -51,15 +52,15 @@ let nArquivos = 0
 function comandoDono(sql, leitura) {
   const arquivo = join(pastaTemp, `q${++nArquivos}.sql`)
   writeFileSync(arquivo, sql)
-  // Banco local do CI (o padrão da CLI, sem --remote; T-187). Saída em JSON também fora de um agente.
-  return `npx supabase db query --output-format json ${leitura ? '--read-only ' : ''}-f "${arquivo}"`
+  // Banco local do CI pelo psql (T-187; banco-local.mjs).
+  return comandoPsql(arquivo, { leitura })
 }
 const sqlDono = (sql, { leitura = false } = {}) => {
   const r = spawnSync(comandoDono(sql, leitura), { encoding: 'utf8', shell: true })
   if (r.status !== 0) throw new Error(`sessão do dono: ${`${r.stdout}${r.stderr}`.trim().slice(-300)}`)
   return `${r.stdout}`
 }
-const contar = (sql) => Number(/"n":\s*(\d+)/.exec(sqlDono(`select (${sql})::int as n`, { leitura: true }))?.[1])
+const contar = (sql) => ultimoNumero(sqlDono(`select (${sql})::int as n`, { leitura: true }))
 
 /** Orçamento simples aprovado pela coordenação: um job com uma etapa TRD de uma parte, dada ao executor de teste. */
 async function novoJob(consultorId, executorId) {
@@ -169,7 +170,7 @@ try {
       `select count(*)::int as n from pg_stat_activity where query like '%${marca}%' and wait_event = 'PgSleep'`,
       { leitura: true },
     )
-    travado = /"n":\s*[1-9]/.test(r)
+    travado = ultimoNumero(r) > 0
     if (!travado) await espera(1000)
   }
   confere(travado, 'K4 a sessão do dono não segurou a trava a tempo')

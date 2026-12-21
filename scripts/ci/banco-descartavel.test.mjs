@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { RAIZ } from '../dados-teste/ambiente.mjs'
 import { REF_HOMOLOGACAO, REF_PRODUCAO, URL_DESCARTAVEL } from '../dados-teste/trava.mjs'
+import { comandoPsql, linhasDaSaida, primeiroErro, ultimoNumero } from '../testes-banco/banco-local.mjs'
 import {
   lerStatus,
   MARCA,
@@ -118,6 +119,7 @@ describe('quem grava dado inventado não aponta para projeto remoto (T-187)', ()
     'scripts/dados-teste/blocos/jobs.mjs',
     'scripts/dados-teste/blocos/financeiro.mjs',
     'scripts/testes-banco/rodar.mjs',
+    'scripts/testes-banco/banco-local.mjs',
     'scripts/testes-banco/concorrencia-alocacao.mjs',
     'scripts/testes-banco/concorrencia-aprovacao.mjs',
     'scripts/testes-banco/concorrencia-documento-final.mjs',
@@ -130,4 +132,23 @@ describe('quem grava dado inventado não aponta para projeto remoto (T-187)', ()
       expect(codigo).not.toMatch(/--remote=|--linked|REF_HOMOLOGACAO|URL_HOMOLOGACAO/)
     })
   }
+})
+
+describe('SQL de dono no banco local (psql)', () => {
+  it('o comando aponta só para a porta local e para no primeiro erro', () => {
+    const c = comandoPsql('/tmp/x.sql')
+    expect(c).toContain('-h 127.0.0.1 -p 54322')
+    expect(c).toContain('ON_ERROR_STOP=1')
+    expect(c).not.toMatch(/supabase\.co|pooler/)
+    expect(c).not.toContain('read_only')
+    expect(comandoPsql('/tmp/x.sql', { leitura: true })).toContain('default_transaction_read_only = on')
+  })
+
+  it('lê os valores, o último número e o primeiro erro', () => {
+    expect(linhasDaSaida('\n tudo certo \n\n')).toEqual(['tudo certo'])
+    expect(ultimoNumero('3\n')).toBe(3)
+    expect(ultimoNumero('')).toBeNaN()
+    expect(primeiroErro('psql:x.sql:9: ERROR:  FALHOU: a\nLINE 1: select')).toBe('ERROR:  FALHOU: a')
+    expect(primeiroErro('ok')).toBeNull()
+  })
 })

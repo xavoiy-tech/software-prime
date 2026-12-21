@@ -3,7 +3,7 @@
 // gasta números de orçamento e de job, cria um cliente "T63 ..." e avisos "aprovado" para o financeiro de teste.
 // No fim desfaz as aprovações (os números de job voltam à fila de livres), descarta os orçamentos e DESATIVA o
 // cliente (nunca apaga). Fora do CI de PR; é passo obrigatório de quem mexer nas funções da aprovação (docs/13 §3).
-// C6 segura a trava do orçamento por uma sessão do dono (`supabase db query`, em transação desfeita no fim).
+// C6 segura a trava do orçamento por uma sessão do dono (`psql`, em transação desfeita no fim).
 // Só mostra falhas: em sucesso, uma linha com as contagens.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { conferirAmbiente } from '../rls/ambiente.mjs'
 import { criarFabrica } from '../rls/clientes.mjs'
+import { comandoPsql, ultimoNumero } from './banco-local.mjs'
 
 const amb = conferirAmbiente(process.env)
 if (!amb.ok) {
@@ -46,8 +47,8 @@ let nArquivos = 0
 function comandoDono(sql, leitura) {
   const arquivo = join(pastaTemp, `q${++nArquivos}.sql`)
   writeFileSync(arquivo, sql)
-  // Banco local do CI (o padrão da CLI, sem --remote; T-187). Saída em JSON também fora de um agente.
-  return `npx supabase db query --output-format json ${leitura ? '--read-only ' : ''}-f "${arquivo}"`
+  // Banco local do CI pelo psql (T-187; banco-local.mjs).
+  return comandoPsql(arquivo, { leitura })
 }
 const sqlDono = (sql, { leitura = false } = {}) =>
   spawnSync(comandoDono(sql, leitura), { encoding: 'utf8', shell: true })
@@ -219,7 +220,7 @@ try {
     `select count(*)::int as n from public.numeros_livres where tipo = 'job' and numero = ${Number(liberado)} and usado_em is null`,
     { leitura: true },
   )
-  const nLivres = /"n":\s*(\d+)/.exec(`${livres.stdout}`)?.[1]
+  const nLivres = String(ultimoNumero(livres.stdout))
   confere(nLivres === '1', `C5 o número ${liberado} aparece ${nLivres} vez(es) entre os livres`)
   resumo.C5 = `avisos ${avisos5.join('+')}, número livre 1 vez`
 
@@ -239,7 +240,7 @@ try {
       `select count(*)::int as n from pg_stat_activity where query like '%${marca}%' and wait_event = 'PgSleep'`,
       { leitura: true },
     )
-    travado = /"n":\s*[1-9]/.test(`${r.stdout}`)
+    travado = ultimoNumero(r.stdout) > 0
     if (!travado) await espera(1000)
   }
   confere(travado, 'C6 a sessão do dono não segurou a trava a tempo')

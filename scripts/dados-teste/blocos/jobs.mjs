@@ -6,7 +6,7 @@
 // (D9, gatilho adiado) e o job com aprovação desfeita precisa ser gravado ativo e desfeito na mesma transação. Pela
 // API cada chamada é uma transação, então a etapa sozinha seria recusada. Até a N-31 trazer a função oficial de
 // aprovação, o bloco monta um script SQL e o roda numa transação só no BANCO DESCARTÁVEL do CI (o banco local do
-// `supabase start`; T-187), com `supabase db query` sem `--remote`.
+// `supabase start`; T-187), com o `psql` (scripts/testes-banco/banco-local.mjs).
 //
 // Idempotente: insere o que falta e atualiza só o que mudou (`on conflict ... where ... is distinct from`); colunas
 // que o banco protege (número, aprovação, aprovação desfeita, origem, ligações) nunca são reescritas. O job com a
@@ -21,6 +21,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { comandoPsql, linhasDaSaida, primeiroErro } from '../../testes-banco/banco-local.mjs'
 import { JOBS } from '../fixtures/jobs.mjs'
 import { ORCAMENTOS_DE_JOBS } from '../fixtures/orcamentos.mjs'
 import { idsDasPessoas, marcador, PREFIXO_MARCADOR } from '../pessoas.mjs'
@@ -424,21 +425,16 @@ export function sqlDosJobs(linhas) {
 // ---------------------------------------------------------------------------
 // Execução
 
-/** Lê { criados, atualizados } da saída da CLI (JSON com rows[0].resultado). */
+/** Lê { criados, atualizados } da saída do psql (a última linha é o JSON do resultado). */
 export function lerResultado(saida) {
-  const inicio = saida.indexOf('{')
-  if (inicio < 0) return null
+  const linhas = linhasDaSaida(saida)
   try {
-    const json = JSON.parse(saida.slice(inicio))
-    return JSON.parse(json.rows?.[0]?.resultado ?? 'null')
+    const json = JSON.parse(linhas[linhas.length - 1] ?? 'null')
+    return json && typeof json === 'object' ? json : null
   } catch {
     return null
   }
 }
-
-/** Comando fixo: o banco local (o padrão da CLI, sem `--remote`); a saída em JSON também fora de um agente. */
-export const comandoDoBanco = (arquivo) => `npx supabase db query --output-format json -f "${arquivo}"`
-
 /** Roda o script numa transação no banco descartável do CI e devolve { criados, atualizados }. */
 export function rodarNoBanco(sql, oQue = 'os jobs de teste') {
   const pasta = mkdtempSync(join(tmpdir(), 'dados-teste-'))
@@ -446,16 +442,15 @@ export function rodarNoBanco(sql, oQue = 'os jobs de teste') {
   try {
     writeFileSync(arquivo, sql)
     // Comando fixo: o único dado variável é o caminho do arquivo temporário.
-    const r = spawnSync(comandoDoBanco(arquivo), {
+    const r = spawnSync(comandoPsql(arquivo), {
       encoding: 'utf8',
       shell: true,
     })
     const saida = `${r.stdout ?? ''}`
     const resultado = r.status === 0 ? lerResultado(saida) : null
     if (!resultado) {
-      const erro =
-        `${r.stderr ?? ''}${saida}`.match(/ERROR:[^\n]*/)?.[0] ?? `${r.stderr ?? ''}${saida}`.trim().slice(-400)
-      throw new Error(`Gravar ${oQue} pela CLI do Supabase: ${erro || 'sem resposta'}`)
+      const erro = primeiroErro(`${r.stderr ?? ''}${saida}`) ?? `${r.stderr ?? ''}`.trim().slice(-400)
+      throw new Error(`Gravar ${oQue} no banco local: ${erro || 'sem resposta'}`)
     }
     return resultado
   } finally {
