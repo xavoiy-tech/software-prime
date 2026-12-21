@@ -621,7 +621,7 @@ Desenho da T-16 (passo 4):
 
 | Coluna | Tipo | Nulo/padrão | Restrição/observação |
 |---|---|---|---|
-| `codigo` | `text` | PK | `avista`, `d14`, `d21`, `d28`, `d30`, `d3060`, `d60`, `d90`, `dfm30`, `mensal`, `outro` (`CPG`, l. 1409) |
+| `codigo` | `text` | PK | `avista`, `d14`, `d15` (T-126), `d21`, `d28`, `d30`, `d3060`, `d306090`, `d60`, `d90`, `dfm30`, `mensal`, `outro` (`CPG`, l. 1409) |
 | `nome` | `text` | `not null` | texto exibido, idêntico ao protótipo |
 | `modo` | `modo_cobranca` | `not null` | `antecipado`, `nota`, `mensal` (enum; a spec da T-18 previa `text` com check) |
 | `dias` | `integer` | nulo | nulo = informado no cliente (`mensal`, `outro`) |
@@ -631,6 +631,8 @@ Desenho da T-16 (passo 4):
 | `criado_em`, `atualizado_em` | `timestamptz` | | |
 
 "30/60 dias" fica com `dias = 30` (a 1ª parcela), como o protótipo. T-83 B2: `parcelas_dias integer[]` (nulo ou de 2 a 12 prazos de 0 a 9999, crescentes; check escrito por extenso, sem função) guarda o prazo de cada parcela: `d3060` = `{30,60}` e a condição nova `d306090` ("30/60/90 dias após a entrega do serviço", modo `nota`, `dias = 30`, `{30,60,90}`), logo depois de "30/60" na ordem. Leitura: todos; gravação: coordenação (sem tela na Fase 1). Desde a T-83 B5-2, `parcelas_dias` também diz quantas parcelas o orçamento pode combinar (`orcamento_parcelas`, uma por prazo) e os dias de cada uma no job; mudar os prazos de uma condição faz a aprovação de orçamento com parcelas combinadas na quantidade antiga ser recusada.
+
+T-126 (migração `20261221120000_cliente_sem_tipo_e_endereco.sql`, resposta 8 do desenvolvedor de 21/12): condição nova `d15` ("15 dias após a entrega do serviço", modo `nota`, `dias = 15`), logo depois de "14 dias" na ordem (as seguintes andam uma posição). 49 clientes da planilha pagam em 15 dias.
 
 ### 4.12 `formas_pagamento` (T-17, com a estrutura da T-18)
 
@@ -729,7 +731,7 @@ Desenho da T-18:
 |---|---|---|---|
 | `id` | `uuid` | PK | |
 | `nome` | `text` | `not null` | `check (btrim(nome) <> '')`; sem `unique` |
-| `tipo` | `tipo_cliente` | `not null default 'pf'` | `pf`, `pj`, `agencia`, `estrangeira` |
+| `tipo` | `tipo_cliente` | nulo, `default 'pf'` | `pf`, `pj`, `agencia`, `estrangeira`. **T-126**: nulo = não informado (os clientes da planilha entram assim; resposta 3 do desenvolvedor de 21/12), tratado como empresa: pede solicitante, pode ter parcelas, usa a tabela de preços padrão de pessoa jurídica (§4.17a; resposta 7) e o documento não é conferido. `salvar_cliente` grava nulo quando o tipo vem vazio; a ficha abre em branco e continua em branco se ninguém escolher. Cliente novo (ficha ou orçamento) continua nascendo com o tipo escolhido (`criar_cliente_pendente` exige) |
 | `email`, `telefone` | `text` | nulo | |
 | `cliente_desde` | `date` | nulo | |
 | `atendente_id` | `uuid` | nulo | `references pessoas(id)`: consultor padrão ("Atendido por"). **T-156**: também decide quem libera: a coordenação libera os jobs dos clientes em que é a atendente (`job_e_da_coordenadora`, §3.2) |
@@ -758,6 +760,7 @@ Desenho da T-18:
 | `criado_em`, `atualizado_em` | `timestamptz` | | |
 
 - "PF paga antecipado e não tem nota fiscal" (`docs/07`) é **padrão da tela** para cliente novo, não `check`.
+- Tipo nulo nas funções (T-126): toda leitura compara à prova de nulo (`is distinct from 'pf'`, `coalesce(tipo = 'pf', false)`): `reservar_numero_orcamento` guarda o solicitante e `salvar_orcamento_e_parcelas` aceita parcelas, como para empresa; liberação, faturamento, cobrança e financeiro do job já liam assim a cópia do orçamento.
 - Acesso: leitura e gravação por coordenação, comercial e financeiro (financeiro provisório, T-20 #10); executor não lê.
 
 ### 4.16 `cliente_solicitantes` (T-18)
@@ -827,9 +830,11 @@ Tabela padrão de preços da Prime, usada só quando o cliente **não tem nenhum
 |---|---|---|---|
 | `cliente_id` | `uuid` | PK | `references clientes(id)` |
 | `documento` | `text` | nulo | CPF, CNPJ ou Tax ID, como digitado (aparado) |
+| `endereco` | `text` | nulo | T-126: endereço do cliente, como digitado (aparado); nulo = sem endereço. Campo "Endereço" da ficha |
 | `criado_em`, `atualizado_em` | `timestamptz` | | |
 
-- Endereço de faturamento entra aqui se vier a existir (T-21).
+- `salvar_cliente` grava `documento` e `endereco` na mesma linha, cada um só quando a chave vem (ausente = não mexe).
+- O endereço fica aqui (e não em `clientes`) porque é dado do cliente que o executor não pode ler (regra 6) e alguns endereços da planilha trazem CPF/CNPJ escrito dentro.
 - Leitura e gravação: coordenação, comercial e financeiro; **nunca** executor (D16 aprovada, §1.10 B). Auditoria **sem valores**.
 
 ### 4.19 `contadores` e `numeros_livres` (T-42, D19)
@@ -1641,6 +1646,29 @@ Avisos antigos já lidos podem simplesmente não ser importados (decisão da Fas
 | `pr` (`[cod, executor, INT/EXT]`) | `historico_planilhas.processos` (siglas via `siglas_legadas`) |
 | `serv`, `de`, `para`, `pal`, `fmt` | `historico_planilhas.servico`, `idioma_origem`, `idioma_destino`, `palavras`, `formatacao` |
 | `n`, `o`, `c`, `st`, `ex`, `pe`, `co` | `historico_planilhas.bruto` (normalização decidida na Fase 6, com o significado de cada chave) |
+
+### 15.9 Planilha de clientes (T-126)
+
+Carga da planilha de clientes (aba `Clientes`, 652 linhas, tudo em reais) por script (parte 2 da T-126), sem conectar a nada nos testes; rastro `origem = 'planilha'` e `id_legado = 'planilha:clientes:' + 20 primeiros caracteres do SHA-256 da chave do nome` (§1.7; rodar de novo não duplica). Respostas do desenvolvedor de 21/12 (`gestao/tarefas/T-126.md`).
+
+| Planilha | Destino |
+|---|---|
+| Empresa | `clientes.nome` (aparado, espaços únicos). Vazio = recusa |
+| Follow (data) / (texto) | `follow_up_ultimo` / observações "Follow: …" |
+| Ramo, Banco | observações "Ramo: …", "Banco: …" |
+| Cliente desde (data) / (texto) | `cliente_desde` / observações |
+| Contato | um `cliente_solicitantes` (nome = texto da célula, sem e-mail) |
+| Endereço | `cliente_dados_fiscais.endereco` (§4.18) |
+| Particularidades | `particularidades_trabalho` |
+| E-mail com ao menos um e-mail válido / sem nenhum | `email` (texto inteiro) / observações |
+| Telefone | `telefone` (célula numérica vira inteiro em texto) |
+| Prazo Pagto | `condicao_pagamento`, `condicao_dias`, `condicao_texto`: "à vista" = `avista`; "mensal" = `mensal` (com o número, se houver); "30/60" = `d3060`; N com condição própria (14, 15, 21, 28, 30, 60, 90) = `dN`; outro N, "úteis" ou outra barra = `outro` com o texto; sem número = sem condição e texto nas observações |
+| Forma Pagto | `forma_pagamento`: começa com pix, transfer ou depósito = `transferencia_pix` (`fpNorm`); boleto; PayPal; outra = sem forma e texto nas observações |
+| Simples V/T, Juramentada V/T, Revisão | `cliente_precos` (`simples`/`juramentada` × `versao`/`traducao`; `revisao` sem direção). Unidade pelo valor: abaixo de R$ 1 = palavra, senão lauda (também na juramentada; resposta 6). Texto, zero ou grupo com unidades diferentes = observações "Preço … na planilha: …" |
+| Obs | `obs` (primeiro), seguido das linhas acima, uma por linha |
+| (fixo) | `tipo` nulo (§4.15), `moeda` BRL, `documento_fiscal` `nf`, `atendente_id` nulo, ativo, não pendente |
+
+Cores do nome, CPF/CNPJ (não há coluna) e PF/PJ não entram (respostas 1 a 3).
 
 ---
 
