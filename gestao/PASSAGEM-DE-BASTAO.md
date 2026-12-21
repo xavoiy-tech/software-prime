@@ -21,7 +21,7 @@ Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm.cmd
 - Regra já respondida (rodada 5, resposta 40): cliente só PF ou PJ; valor em reais informado pelo consultor. Nenhuma moeda estrangeira (T-140). CPF/CNPJ do cliente: coordenação, financeiro e comercial (AGENTS.md regra 6).
 
 ## Onde parou
-- Nenhum PR aberto e nenhum executor rodando. Último integrado: **PR 235 (T-182 parte 1)**, admin e e-mail de recuperação. Conferir se as verificações da main depois dele passaram e se o endereço de testes abre (`gh run list --branch main`).
+- Nenhum PR aberto e nenhum executor rodando. Último integrado: **PR 235 (T-182 parte 1)**, admin e e-mail de recuperação. As verificações da main depois dele passaram (21/12) e o endereço de testes abre: nada em andamento.
 - **T-182 partes 2 e 3** (envio do link por e-mail; fim do "Redefinir senha") esperam o desenvolvedor: conta num serviço de envio (proposta Resend), autorização para nome/usuário/e-mail passarem por ele, uma caixa dele para testes.
 - **Teste da Fernanda:** endereço `https://testes-prime-sistema.prime-sistema.workers.dev` (atualiza sozinho a cada integração). Roteiro em `gestao/perguntas/Prime_roteiro_teste_Fernanda.docx` (texto na spec T-185; gerador ficou na pasta temporária do chat antigo). Ela ainda não começou. O que ela anotar vira tarefas e respostas na T-35.
 - **Logins na homologação:** `fernanda` (coordenação, admin), `vieira` (coordenação), `leonardo` (comercial), `teste.*` e `rls.*`. E-mails de recuperação dos três gravados só no banco (não pôr e-mail nem senha no Git). Senhas dos três: padrão que o desenvolvedor passou no chat antigo; se precisar, perguntar.
