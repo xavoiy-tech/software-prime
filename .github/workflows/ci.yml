@@ -1,5 +1,6 @@
 # Portão P2: roda em todo PR e em todo push na main. Custo de tokens: zero.
-# Em PR do próprio repositório, o job `previa` publica um link de teste (homologação).
+# T-187: os testes que entram com login e gravam dado inventado rodam num banco DESCARTÁVEL, criado do zero neste
+# executor a cada rodada (job `banco`). Nada de teste toca a homologação, que guarda dados reais. Sem prévia por PR.
 name: CI
 
 on:
@@ -46,91 +47,9 @@ jobs:
       - name: Verify (guardas, typecheck, lint, testes, build)
         run: node scripts/verify.mjs --somente-checar
 
-  # Prévia por PR: publica uma VERSÃO do Worker (não a produção) com alias pr-<n>,
-  # construída com o Supabase de homologação, e comenta o link no PR.
-  # Segredos e variáveis: ver skill deploy-cloudflare, "Segredos e variáveis do GitHub".
-  previa:
-    needs: verify
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: write
-    concurrency:
-      group: previa-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    env:
-      N: ${{ github.event.pull_request.number }}
-      SHA: ${{ github.event.pull_request.head.sha }}
-    steps:
-      - name: Conferir configuração
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          HML_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          HML_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-        run: |
-          faltam=0
-          for nome in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID HML_SUPABASE_URL HML_SUPABASE_ANON_KEY LOGIN_DOMAIN; do
-            if [ -z "${!nome}" ]; then
-              echo "::error::Falta configurar $nome em Settings → Secrets and variables → Actions (ver skill deploy-cloudflare)"
-              faltam=1
-            fi
-          done
-          case "$HML_SUPABASE_URL" in
-            *vuufhfsmxezfysqrhbiw*) echo "::error::HML_SUPABASE_URL aponta para a produção; a prévia usa só a homologação"; faltam=1 ;;
-          esac
-          exit $faltam
-
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 26
-          cache: npm
-
-      - run: npm ci --no-audit --no-fund
-
-      - name: Build com o Supabase de homologação
-        env:
-          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-          VITE_AMBIENTE: teste # mostra a faixa "AMBIENTE DE TESTE" na tela (T-184)
-        run: npx vite build # o tsc já rodou no job verify
-
-      - name: Publicar versão de prévia
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          npx wrangler versions upload --preview-alias "pr-$N" --message "PR #$N ${SHA:0:7}" | tee saida.txt
-          link=$(grep -oE "https://pr-$N-[a-z0-9.-]+\.workers\.dev" saida.txt | head -1)
-          if [ -z "$link" ]; then
-            echo "::error::A Cloudflare não devolveu o link da prévia pr-$N (conferir preview_urls no wrangler.jsonc)"
-            exit 1
-          fi
-          echo "LINK=$link" >> "$GITHUB_ENV"
-
-      - name: Conferir a prévia (login e rota interna)
-        run: |
-          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$LINK/"
-          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$LINK/rota-inexistente-teste"
-
-      - name: Comentar o link no PR
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          corpo="Prévia (homologação, sem dados reais): $LINK · versão ${SHA:0:7}"
-          gh pr comment "$N" --edit-last --create-if-none --body "$corpo" # um só comentário, editado a cada push
-          echo "Prévia: $LINK" >> "$GITHUB_STEP_SUMMARY"
-
   # Endereço fixo de testes (T-184): a cada push na main, publica uma VERSÃO do Worker (não a produção) com o alias
-  # `testes`, construída com o Supabase de homologação. Mesmo mecanismo e mesmos segredos da prévia por PR; o alias
-  # é reapontado para a versão nova a cada rodada. Endereço: https://testes-prime-sistema.<conta>.workers.dev
+  # `testes`, construída com o Supabase de homologação (onde a Fernanda testa; desde a T-187 com clientes reais). O
+  # alias é reapontado para a versão nova a cada rodada. Endereço: https://testes-prime-sistema.<conta>.workers.dev
   # Não roda em PR, não usa nem altera a produção (nenhum `wrangler deploy`).
   testes:
     needs: verify
@@ -197,28 +116,32 @@ jobs:
         run: |
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$LINK/"
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$LINK/rota-inexistente-teste"
-          echo "Endereço de testes (homologação, sem dados reais): $LINK · main ${GITHUB_SHA:0:7}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Endereço de testes (homologação): $LINK · main ${GITHUB_SHA:0:7}" >> "$GITHUB_STEP_SUMMARY"
 
-  # Teste de permissões por perfil (RLS) contra a HOMOLOGAÇÃO (T-04). Só leitura e recusas: nenhuma escrita é
-  # gravada. Em PR roda só quando o PR mexe em banco, no teste, no workflow ou nas libs de acesso; na main, sempre.
-  # Não aplica migração (quem aplica é o executor da tarefa, antes de abrir o PR). Sem chave de serviço, sem token
-  # da conta Supabase, sem senha do banco: só a chave pública e a senha dos logins de teste da homologação.
-  rls:
+  # Banco DESCARTÁVEL do CI (T-187, parte A): permissões (RLS), comportamento do banco, concorrência e telas, sem conectar
+  # à homologação nem à produção. Cada rodada cria um banco novo neste executor (`supabase start`, montado do zero pelas
+  # migrações de supabase/migrations), enche com os dados inventados (rls:preparar e dados-teste), roda os testes e o
+  # joga fora no fim do job. Sem segredo nenhum: as chaves são as do banco local e as senhas são sorteadas na hora.
+  # Em PR roda quando o PR mexe em banco, scripts, telas, testes de tela, workflows ou dependências; na main, sempre.
+  # Os roteiros de concorrência rodam quando o PR mexe em supabase/ (ou neles mesmos).
+  banco:
     needs: verify
-    if: >-
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
-      || github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 180 # inclui a espera na fila (até 150 min); o teste em si tem limite de 10 min no passo
+    timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      # O limite de logins do Auth local vem de supabase/config.jsonc (30 a cada 5 minutos, pensado para a produção) e
+      # os testes entram com vários logins seguidos. A troca vale só neste banco descartável.
+      SUPABASE_AUTH_RATE_LIMIT_SIGN_IN_SIGN_UPS: "1000"
+      SUPABASE_AUTH_RATE_LIMIT_TOKEN_REFRESH: "1000"
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # compara com a branch de destino do PR
           persist-credentials: false # o código do PR roda neste job: o token não fica no .git/config
 
-      - name: Escopo (o PR mexe em banco ou no teste de permissões?)
+      - name: Escopo (o que este PR mexe?)
         id: escopo
         env:
           EVENTO: ${{ github.event_name }}
@@ -226,120 +149,20 @@ jobs:
         run: |
           if [ "$EVENTO" = "push" ]; then
             echo "rodar=sim" >> "$GITHUB_OUTPUT"
-            echo "Push na main: o teste de permissões roda sempre."
+            echo "concorrencia=nao" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           mudados=$(git diff --name-only "origin/$BASE"...HEAD)
-          if echo "$mudados" | grep -Eq '^(supabase/|scripts/rls/|\.github/workflows/|package\.json$|vitest\.rls\.config\.ts$|src/lib/)'; then
+          if echo "$mudados" | grep -Eq '^(supabase/|scripts/|src/|e2e/|\.github/workflows/|package(-lock)?\.json$|playwright\.config\.mjs$|vitest\.rls\.config\.ts$)'; then
             echo "rodar=sim" >> "$GITHUB_OUTPUT"
           else
             echo "rodar=nao" >> "$GITHUB_OUTPUT"
-            echo "Sem mudança de banco ou de testes de RLS: teste pulado"
-            echo "Teste de permissões pulado: este PR não mexe em banco nem no teste." >> "$GITHUB_STEP_SUMMARY"
+            echo "Banco descartável pulado: este PR não mexe em banco, scripts, telas nem testes." >> "$GITHUB_STEP_SUMMARY"
           fi
-
-      - uses: actions/setup-node@v5
-        if: steps.escopo.outputs.rodar == 'sim'
-        with:
-          node-version: 26
-          cache: npm
-
-      - name: Instalar dependências
-        if: steps.escopo.outputs.rodar == 'sim'
-        run: npm ci --no-audit --no-fund
-
-      - name: Conferir configuração do teste de permissões
-        if: steps.escopo.outputs.rodar == 'sim'
-        env:
-          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
-        run: |
-          faltam=0
-          checar() { # $1 = nome no GitHub, $2 = variável deste passo
-            if [ -z "${!2}" ]; then
-              echo "::error::Falta configurar $1 em Settings → Secrets and variables → Actions (ver skill deploy-cloudflare)"
-              faltam=1
-            fi
-          }
-          checar HML_SENHA_TESTE_RLS RLS_SENHA_TESTE
-          checar HML_SUPABASE_URL VITE_SUPABASE_URL
-          checar HML_SUPABASE_ANON_KEY VITE_SUPABASE_ANON_KEY
-          checar LOGIN_DOMAIN VITE_LOGIN_DOMAIN
-          case "$VITE_SUPABASE_URL" in
-            *vuufhfsmxezfysqrhbiw*) echo "::error::HML_SUPABASE_URL aponta para a produção; o teste de permissões usa só a homologação"; faltam=1 ;;
-          esac
-          [ "$faltam" = 0 ] || exit 1
-
-      # Fila única (T-141): um job de cada vez em todo o repositório (PRs e main) usa a homologação e os logins
-      # rls.*. A espera não conta no limite dos testes: o limite do job é folgado e cada passo de teste tem o seu.
-      - name: Entrar na fila da homologação
-        if: steps.escopo.outputs.rodar == 'sim'
-        timeout-minutes: 150
-        env:
-          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
-          FILA_JOB: rls
-        run: node scripts/ci/fila.mjs entrar
-
-      - name: Testar as permissões na homologação
-        if: steps.escopo.outputs.rodar == 'sim'
-        timeout-minutes: 10
-        env:
-          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
-        run: npm run teste:rls
-
-      - name: Sair da fila da homologação
-        if: ${{ always() && steps.escopo.outputs.rodar == 'sim' }}
-        timeout-minutes: 3
-        env:
-          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
-          FILA_JOB: rls
-        run: node scripts/ci/fila.mjs sair
-
-  # Testes de tela (Playwright, T-09) contra a HOMOLOGAÇÃO: login, tela Acessos e acesso sem login.
-  # Só leitura e navegação; nenhum teste grava dado. Não roda no verify local. Em PR roda só quando o PR
-  # mexe em src/, e2e/ ou package.json; na main, sempre.
-  e2e:
-    needs: verify
-    if: >-
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
-      || github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 200 # inclui a espera na fila (até 150 min); o teste em si tem limite de 15 min no passo
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Escopo (o PR mexe em src/, e2e/ ou package.json?)
-        id: escopo
-        env:
-          EVENTO: ${{ github.event_name }}
-          BASE: ${{ github.base_ref }}
-        run: |
-          if [ "$EVENTO" = "push" ]; then
-            echo "rodar=sim" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          mudados=$(git diff --name-only "origin/$BASE"...HEAD)
-          if echo "$mudados" | grep -Eq '^(src/|e2e/|\.github/workflows/|package\.json$|package-lock\.json$|playwright\.config\.mjs$)'; then
-            echo "rodar=sim" >> "$GITHUB_OUTPUT"
+          if echo "$mudados" | grep -Eq '^(supabase/|scripts/testes-banco/concorrencia-)'; then
+            echo "concorrencia=sim" >> "$GITHUB_OUTPUT"
           else
-            echo "rodar=nao" >> "$GITHUB_OUTPUT"
-            echo "Testes de tela pulados: este PR não mexe em telas." >> "$GITHUB_STEP_SUMMARY"
+            echo "concorrencia=nao" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/setup-node@v5
@@ -354,68 +177,47 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
 
-      - name: Conferir configuração dos testes de tela
+      - name: Ambiente da função logins (antes de subir o banco)
         if: steps.escopo.outputs.rodar == 'sim'
-        env:
-          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
-        run: |
-          faltam=0
-          checar() { # $1 = nome no GitHub, $2 = variável deste passo
-            if [ -z "${!2}" ]; then
-              echo "::error::Falta configurar $1 em Settings → Secrets and variables → Actions (ver skill deploy-cloudflare)"
-              faltam=1
-            fi
-          }
-          checar HML_SENHA_TESTE_RLS RLS_SENHA_TESTE
-          checar HML_SUPABASE_URL VITE_SUPABASE_URL
-          checar HML_SUPABASE_ANON_KEY VITE_SUPABASE_ANON_KEY
-          checar LOGIN_DOMAIN VITE_LOGIN_DOMAIN
-          case "$VITE_SUPABASE_URL" in
-            *vuufhfsmxezfysqrhbiw*) echo "::error::HML_SUPABASE_URL aponta para a produção; os testes de tela usam só a homologação"; faltam=1 ;;
-          esac
-          [ "$faltam" = 0 ] || exit 1
+        run: node scripts/ci/banco-descartavel.mjs funcoes
 
-      - name: Construir com o Supabase de homologação
+      - name: Subir o banco descartável (todas as migrações, do zero)
         if: steps.escopo.outputs.rodar == 'sim'
-        env:
-          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-        run: npx vite build
+        timeout-minutes: 20
+        run: npx supabase start -x studio,postgres-meta,imgproxy,vector,logflare,supavisor
 
-      # Fila única (T-141): um job de cada vez em todo o repositório (PRs e main) usa a homologação e os logins
-      # rls.*. A espera não conta no limite dos testes: o limite do job é folgado e cada passo de teste tem o seu.
-      - name: Entrar na fila da homologação
-        if: steps.escopo.outputs.rodar == 'sim'
-        timeout-minutes: 150
-        env:
-          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
-          FILA_JOB: e2e
-        run: node scripts/ci/fila.mjs entrar
-
-      - name: Testar as telas na homologação
+      - name: Logins de teste e dados inventados
+        id: montar
         if: steps.escopo.outputs.rodar == 'sim'
         timeout-minutes: 15
-        env:
-          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
-        run: npm run teste:e2e
+        run: node scripts/ci/banco-descartavel.mjs montar
 
-      - name: Sair da fila da homologação
-        if: ${{ always() && steps.escopo.outputs.rodar == 'sim' }}
-        timeout-minutes: 3
-        env:
-          VITE_SUPABASE_URL: ${{ vars.HML_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.HML_SUPABASE_ANON_KEY }}
-          VITE_LOGIN_DOMAIN: ${{ vars.LOGIN_DOMAIN }}
-          RLS_SENHA_TESTE: ${{ secrets.HML_SENHA_TESTE_RLS }}
-          FILA_JOB: e2e
-        run: node scripts/ci/fila.mjs sair
+      # Daqui em diante, cada teste roda mesmo se o anterior falhar (uma rodada mostra todas as falhas), mas só com o
+      # banco montado.
+      - name: Testar as permissões
+        if: steps.montar.outcome == 'success'
+        timeout-minutes: 10
+        run: npm run teste:rls
+
+      - name: Testar o comportamento do banco
+        if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
+        timeout-minutes: 15
+        run: npm run teste:banco
+
+      - name: Testar a concorrência
+        if: ${{ !cancelled() && steps.montar.outcome == 'success' && steps.escopo.outputs.concorrencia == 'sim' }}
+        timeout-minutes: 15
+        run: |
+          npm run teste:concorrencia
+          npm run teste:concorrencia-aprovacao
+          npm run teste:concorrencia-trabalho
+          npm run teste:concorrencia-alocacao
+
+      - name: Construir com o banco descartável
+        if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
+        run: node --env-file=.env.homologacao node_modules/vite/bin/vite.js build # o tsc já rodou no job verify
+
+      - name: Testar as telas
+        if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
+        timeout-minutes: 15
+        run: npm run teste:e2e
