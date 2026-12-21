@@ -49,16 +49,13 @@ describe('conferirAmbiente', () => {
     expect(recusado({ ...homologacao(), CI: 'true' })).toMatch(/Nenhuma conexão foi aberta/)
   })
 
-  it('aceita a homologação só para quem não grava (destino explícito)', () => {
-    const r = conferirAmbiente(homologacao(), { destino: 'homologacao' })
-    expect(r.ok).toBe(true)
-    expect(r.valores.VITE_SUPABASE_URL).toBe(URL_HOMOLOGACAO)
+  it('não aceita escolher a homologação como destino (T-187)', () => {
+    expect(conferirAmbiente(homologacao(), { destino: 'homologacao' }).ok).toBe(false)
   })
 
   it('recusa a URL da produção em qualquer destino', () => {
     const prod = { ...bom(), VITE_SUPABASE_URL: `https://${REF_PRODUCAO}.supabase.co` }
     expect(recusado(prod)).toMatch(/RECUSADO/)
-    expect(recusado(prod, { destino: 'homologacao' })).toMatch(/produção/)
   })
 
   it('recusa chave pública da produção', () => {

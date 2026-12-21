@@ -1,4 +1,5 @@
-// Passa para reais o que a homologação já tem gravado em outra moeda (T-140, parte 1). Só homologação.
+// Passa para reais o que o banco de teste já tem gravado em outra moeda (T-140, parte 1). Desde a T-187, só no
+// banco descartável do CI (a homologação guarda dados reais e é recusada antes de conectar).
 //
 // Por que um script à parte: o `npm run dados-teste` não regrava essas linhas. A cópia congelada do job, os
 // lançamentos do financeiro e as chaves (id, moeda) do orçamento são protegidos pelo banco e o bloco só insere o que
@@ -13,8 +14,8 @@
 //   - custo ligado a esse pagamento: acompanha a proporção do pagamento (valor em reais ÷ valor);
 //   - cópia congelada do job (orcamento_aprovado): a moeda passa a BRL.
 //
-// Roda por: npm run dados-teste -- --so-moeda-real [--simular] [--yes]. A trava de homologação do dados-teste.mjs
-// vale antes de qualquer conexão; --simular faz tudo e desfaz no fim (mostra o que mudaria).
+// Roda por: npm run dados-teste -- --so-moeda-real [--simular] [--yes]. A trava do dados-teste.mjs (só o banco
+// descartável do CI) vale antes de qualquer conexão; --simular faz tudo e desfaz no fim (mostra o que mudaria).
 
 /** Gatilhos de proteção desligados só durante a conversão (tabela → gatilho). */
 export const GATILHOS = [
