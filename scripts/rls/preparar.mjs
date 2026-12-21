@@ -196,15 +196,15 @@ if (clienteCoordenacao) {
 }
 
 // 7d. Um número livre de teste em `numeros_livres` (T-187): no banco descartável, criado do zero, nenhuma tela devolveu
-// número ainda, e o teste de permissões precisa de uma linha-testemunha. Entra pela própria função, como a coordenação de
-// teste: o job nº 1 (abaixo do contador e sem job com esse número) volta para a fila. Quem o reaproveitar depois só
+// número ainda, e o teste de permissões precisa de uma linha-testemunha. Entra pela própria função (que só as funções do
+// banco e a chave de serviço chamam, como o desfazer da aprovação): o job nº 1 (abaixo do contador e sem job com esse número) volta para a fila. Quem o reaproveitar depois só
 // marca a linha como usada; ela continua existindo.
 if (clienteCoordenacao) {
   const { count, error: eConta } = await ctx.admin.from('numeros_livres').select('id', { count: 'exact', head: true })
   if (eConta) {
     console.log(`Número livre de teste: não consegui contar (${eConta.code ?? 'sem código'}).`)
   } else if (count === 0) {
-    const { error: e } = await clienteCoordenacao.rpc('liberar_numero', {
+    const { error: e } = await ctx.admin.rpc('liberar_numero', {
       p_tipo: 'job',
       p_numero: 1,
       p_motivo: 'Número livre de teste do teste automático de permissões (dado inventado).',
