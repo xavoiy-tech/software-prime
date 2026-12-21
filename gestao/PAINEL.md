@@ -195,5 +195,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-184 | Endereco fixo de testes para a Fernanda: versao mais recente da main ligada a homologacao (nao e producao) | infra | 0 | dificil | concluida | [spec](tarefas/T-184.md) | #234 | 2026-12-17 |
 | T-185 | Roteiro de teste do fluxo completo para a Fernanda (orcamento ate pagamento) e folha para anotar achados | doc | 6 | media | concluida | [spec](tarefas/T-185.md) |  | 2026-12-17 |
 | T-186 | Acessos da equipe no ambiente de testes (Fernanda, Vieira, Leonardo) antes do teste da Fernanda | infra | 1 | facil | concluida |  |  | 2026-12-21 |
-| T-187 | Limpar os dados inventados do ambiente de testes antes do teste da Fernanda (pedido de 21/12) | infra | 7 | muito-complexa | em-revisao | [spec](tarefas/T-187.md) | #240 | 2026-12-21 |
+| T-187 | Limpar os dados inventados do ambiente de testes antes do teste da Fernanda (pedido de 21/12) | infra | 7 | muito-complexa | concluida | [spec](tarefas/T-187.md) | #240 | 2026-12-21 |
 <!-- tabela:fim -->
