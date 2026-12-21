@@ -30,11 +30,29 @@ export function tiposParaEscolha(atual?: TipoCliente | null): readonly TipoClien
     : TIPOS_CLIENTE_OFERECIDOS
 }
 
+/**
+ * Opções do campo Tipo na ficha do cliente. O cliente gravado sem tipo (`salvo === null`, os da planilha, T-126)
+ * também tem a opção em branco (`null`), para salvar sem escolher; o cliente novo (`salvo` indefinido) e o que já tem
+ * tipo não têm.
+ */
+export function opcoesTipoDaFicha(
+  salvo: TipoCliente | null | undefined,
+  atual: TipoCliente | null,
+): ReadonlyArray<TipoCliente | null> {
+  const tipos = tiposParaEscolha(atual)
+  return salvo === null ? [null, ...tipos] : tipos
+}
+
 export const ROTULO_TIPO_CLIENTE: Record<TipoCliente, string> = {
   pf: 'Pessoa física',
   pj: 'Pessoa jurídica',
   agencia: 'Agência',
   estrangeira: 'Empresa estrangeira',
+}
+
+/** Rótulo do tipo; cliente sem tipo (T-126) fica em branco. */
+export function rotuloTipoCliente(tipo: TipoCliente | null): string {
+  return tipo === null ? '' : ROTULO_TIPO_CLIENTE[tipo]
 }
 
 export type DocumentoFiscal = 'nf' | 'invoice' | 'sem'
@@ -94,12 +112,16 @@ export function gradeVazia(): GradePrecos {
   }
 }
 
-export function ehPessoaFisica(tipo: TipoCliente): boolean {
+/** Cliente sem tipo (nulo, T-126) não é pessoa física. */
+export function ehPessoaFisica(tipo: TipoCliente | null): boolean {
   return tipo === 'pf'
 }
 
-/** Agência e empresa estrangeira seguem as regras de pessoa jurídica (`tipoCli` do protótipo). */
-export function regrasComoPJ(tipo: TipoCliente): boolean {
+/**
+ * Agência e empresa estrangeira seguem as regras de pessoa jurídica (`tipoCli` do protótipo). O cliente sem tipo
+ * (nulo, T-126) também: tem solicitantes, parcelas e a tabela de preços padrão de empresa.
+ */
+export function regrasComoPJ(tipo: TipoCliente | null): boolean {
   return tipo !== 'pf'
 }
 
@@ -114,7 +136,8 @@ export interface Solicitante {
 export interface ClienteCadastro {
   id: string
   nome: string
-  tipo: TipoCliente
+  /** Nulo = não informado (clientes da planilha, T-126); tratado como empresa. */
+  tipo: TipoCliente | null
   email: string | null
   telefone: string | null
   clienteDesde: DataISO | null
@@ -144,6 +167,8 @@ export interface ClienteCadastro {
   atualizadoEm: string
   /** CPF, CNPJ ou Tax ID como digitado; vazio quando não há ou quando o perfil não lê. */
   documento: string
+  /** Endereço como digitado (T-126); vazio quando não há ou quando o perfil não lê. */
+  endereco: string
   solicitantes: Solicitante[]
   precos: PrecoCliente[]
 }
@@ -167,9 +192,9 @@ export interface PadroesCliente {
 
 /**
  * O que o cadastro novo já traz. Pessoa física paga antecipado e não tem nota (docs/07); os demais
- * começam sem condição e com nota fiscal. Tudo editável: não é regra do banco.
+ * começam sem condição e com nota fiscal (sem tipo, como empresa). Tudo editável: não é regra do banco.
  */
-export function padroesNovoCliente(tipo: TipoCliente): PadroesCliente {
+export function padroesNovoCliente(tipo: TipoCliente | null): PadroesCliente {
   const pf = ehPessoaFisica(tipo)
   return {
     moeda: 'BRL',

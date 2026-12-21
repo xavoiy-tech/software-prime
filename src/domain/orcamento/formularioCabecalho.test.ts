@@ -3,6 +3,7 @@ import type { ClienteCadastro } from '../clientes'
 import type { PessoaEquipe } from '../equipe'
 import type { EstadoDoFormulario } from './formulario'
 import {
+  clienteCadastradoSemTipo,
   clientePeloTexto,
   confirmarCliente,
   consultorPadrao,
@@ -12,7 +13,10 @@ import {
   escolherTipoDoClienteNovo,
   estadoInicial,
   faltaParaReservar,
+  pedeSolicitante,
   solicitanteDoTexto,
+  tipoDoCliente,
+  tipoParaPrecoPadrao,
 } from './formularioCabecalho'
 import { novoOrcamento } from './gravacao'
 
@@ -45,6 +49,7 @@ function cliente(id: string, nome: string, extra: Partial<ClienteCadastro> = {})
     ativo: true,
     atualizadoEm: '2026-12-01T10:00:00+00:00',
     documento: '',
+    endereco: '',
     solicitantes: [],
     precos: [],
     ...extra,
@@ -259,6 +264,52 @@ describe('solicitante (R5)', () => {
     e = escolherSolicitante(e, 'Ana Souza', lista)
     for (const texto of ['', 'Cer', 'Certo SA']) e = escolherCliente(e, texto, null, lista)
     expect(e.orc).toMatchObject({ clienteId: 'k1', solicitanteNome: null })
+  })
+})
+
+describe('cliente cadastrado sem tipo (T-126)', () => {
+  const SEM_TIPO = cliente('st', 'Da Planilha', { tipo: null, solicitantes: [{ id: 's7', nome: 'Rita', email: '' }] })
+  const PF = cliente('pf1', 'Pessoa Um', { tipo: 'pf' })
+  const lista = [SEM_TIPO, PF, ACME]
+
+  it('pede solicitante, como empresa, e guarda o do cadastro ou um nome novo', () => {
+    let e = escolherCliente(novo(), 'Da Planilha', 'st', lista)
+    expect(pedeSolicitante(e, lista)).toBe(true)
+    e = escolherSolicitante(e, 'rita', lista)
+    expect(e.orc).toMatchObject({ clienteId: 'st', solicitanteId: 's7', solicitanteNome: null })
+    e = escolherSolicitante(e, 'Carlos', lista)
+    expect(e.orc).toMatchObject({ solicitanteId: null, solicitanteNome: 'Carlos' })
+    expect(solicitanteDoTexto(SEM_TIPO, 'Carlos')).toEqual({ novo: 'Carlos' })
+  })
+
+  it('pessoa física não pede; empresa pede; cliente novo só depois de escolher o tipo', () => {
+    expect(pedeSolicitante(escolherCliente(novo(), 'Pessoa Um', 'pf1', lista), lista)).toBe(false)
+    expect(pedeSolicitante(escolherCliente(novo(), 'Maria Silva', 'c1', lista), lista)).toBe(true)
+    const e = escolherCliente(novo(), 'Empresa Nova', null, lista)
+    expect(pedeSolicitante(e, lista)).toBe(false)
+    expect(pedeSolicitante(escolherTipoDoClienteNovo(e, 'pj', lista), lista)).toBe(true)
+    expect(pedeSolicitante(escolherTipoDoClienteNovo(e, 'pf', lista), lista)).toBe(false)
+  })
+
+  it('a tabela de preços padrão é a de empresa; o campo Tipo continua em branco', () => {
+    const e = escolherCliente(novo(), 'Da Planilha', 'st', lista)
+    expect(tipoParaPrecoPadrao(e, lista)).toBe('pj')
+    expect(tipoDoCliente(e, lista)).toBeNull()
+    expect(clienteCadastradoSemTipo(e, lista)).toBe(true)
+    expect(clienteCadastradoSemTipo(escolherCliente(novo(), 'Pessoa Um', 'pf1', lista), lista)).toBe(false)
+    expect(clienteCadastradoSemTipo(escolherCliente(novo(), 'Empresa Nova', null, lista), lista)).toBe(false)
+  })
+
+  it('os demais seguem o próprio tipo; cliente novo sem tipo continua sem sugestão do padrão', () => {
+    expect(tipoParaPrecoPadrao(escolherCliente(novo(), 'Pessoa Um', 'pf1', lista), lista)).toBe('pf')
+    expect(tipoParaPrecoPadrao(escolherCliente(novo(), 'Maria Silva', 'c1', lista), lista)).toBe('pj')
+    const e = escolherCliente(novo(), 'Empresa Nova', null, lista)
+    expect(tipoParaPrecoPadrao(e, lista)).toBeNull()
+    expect(tipoParaPrecoPadrao(escolherTipoDoClienteNovo(e, 'pf', lista), lista)).toBe('pf')
+  })
+
+  it('reservar o número basta com o cliente cadastrado, mesmo sem tipo', () => {
+    expect(faltaParaReservar(escolherCliente(novo(), 'Da Planilha', 'st', lista), lista)).toBeNull()
   })
 })
 

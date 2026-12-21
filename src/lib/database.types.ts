@@ -320,6 +320,7 @@ export type Database = {
           cliente_id: string
           criado_em: string
           documento: string | null
+          endereco: string | null
         }
         ComputedFields: never
         Insert: {
@@ -327,12 +328,14 @@ export type Database = {
           cliente_id: string
           criado_em?: string
           documento?: string | null
+          endereco?: string | null
         }
         Update: {
           atualizado_em?: string
           cliente_id?: string
           criado_em?: string
           documento?: string | null
+          endereco?: string | null
         }
         Relationships: [
           {
@@ -483,7 +486,7 @@ export type Database = {
           particularidades_trabalho: string | null
           pendente: boolean
           telefone: string | null
-          tipo: Database["public"]["Enums"]["tipo_cliente"]
+          tipo: Database["public"]["Enums"]["tipo_cliente"] | null
           urgencia_pct: number
           valor_minimo: number | null
           vencimento_base: Database["public"]["Enums"]["base_vencimento"]
@@ -517,7 +520,7 @@ export type Database = {
           particularidades_trabalho?: string | null
           pendente?: boolean
           telefone?: string | null
-          tipo?: Database["public"]["Enums"]["tipo_cliente"]
+          tipo?: Database["public"]["Enums"]["tipo_cliente"] | null
           urgencia_pct?: number
           valor_minimo?: number | null
           vencimento_base?: Database["public"]["Enums"]["base_vencimento"]
@@ -550,7 +553,7 @@ export type Database = {
           particularidades_trabalho?: string | null
           pendente?: boolean
           telefone?: string | null
-          tipo?: Database["public"]["Enums"]["tipo_cliente"]
+          tipo?: Database["public"]["Enums"]["tipo_cliente"] | null
           urgencia_pct?: number
           valor_minimo?: number | null
           vencimento_base?: Database["public"]["Enums"]["base_vencimento"]

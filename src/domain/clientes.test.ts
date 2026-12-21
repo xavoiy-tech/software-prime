@@ -6,6 +6,7 @@ import {
   consultoresDeClientes,
   contarFollowUpsVencidos,
   type DadosParaValidar,
+  ehPessoaFisica,
   filtrarClientes,
   followUpAFazer,
   type GradePrecos,
@@ -13,6 +14,7 @@ import {
   gradeVazia,
   lerInteiro,
   normalizarCondicao,
+  opcoesTipoDaFicha,
   type PrecoCliente,
   padroesNovoCliente,
   precisaGravarVencimentoBase,
@@ -22,6 +24,7 @@ import {
   proximoFollowUp,
   regrasComoPJ,
   resumoTabelaPrecos,
+  rotuloTipoCliente,
   situacaoFollowUp,
   textoCondicao,
   textoFollowUp,
@@ -507,6 +510,28 @@ describe('tipos de cliente oferecidos (T-138)', () => {
   it('cliente com tipo antigo mantém esse tipo na lista', () => {
     expect(tiposParaEscolha('agencia')).toEqual(['pf', 'pj', 'agencia'])
     expect(tiposParaEscolha('estrangeira')).toEqual(['pf', 'pj', 'estrangeira'])
+  })
+})
+
+describe('cliente sem tipo (T-126)', () => {
+  it('não é pessoa física e segue as regras de empresa', () => {
+    expect(ehPessoaFisica(null)).toBe(false)
+    expect(regrasComoPJ(null)).toBe(true)
+    expect(padroesNovoCliente(null)).toMatchObject({ condicaoPagamento: null, documentoFiscal: 'nf' })
+  })
+  it('rótulo em branco na lista; os demais com o nome do tipo', () => {
+    expect(rotuloTipoCliente(null)).toBe('')
+    expect(rotuloTipoCliente('pf')).toBe('Pessoa física')
+    expect(rotuloTipoCliente('pj')).toBe('Pessoa jurídica')
+  })
+  it('a ficha oferece a opção em branco só enquanto o cliente gravado está sem tipo', () => {
+    // Gravado sem tipo: em branco, PF e PJ (mesmo depois de escolher, até salvar).
+    expect(opcoesTipoDaFicha(null, null)).toEqual([null, 'pf', 'pj'])
+    expect(opcoesTipoDaFicha(null, 'pj')).toEqual([null, 'pf', 'pj'])
+    // Gravado com tipo e cliente novo: sem a opção em branco.
+    expect(opcoesTipoDaFicha('pj', 'pj')).toEqual(['pf', 'pj'])
+    expect(opcoesTipoDaFicha('agencia', 'agencia')).toEqual(['pf', 'pj', 'agencia'])
+    expect(opcoesTipoDaFicha(undefined, 'pf')).toEqual(['pf', 'pj'])
   })
 })
 

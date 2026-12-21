@@ -13,16 +13,16 @@ import {
   gradeParaPrecos,
   lerInteiro,
   normalizarCondicao,
+  opcoesTipoDaFicha,
   padroesNovoCliente,
   precosParaGrade,
   ROTULO_DOCUMENTO_FISCAL,
-  ROTULO_TIPO_CLIENTE,
   ROTULO_UNIDADE_TEXTO,
   regrasComoPJ,
+  rotuloTipoCliente,
   type Solicitante,
   type TipoCliente,
   type TipoValor,
-  tiposParaEscolha,
   UNIDADES_TEXTO,
   type UnidadeTexto,
   validarCliente,
@@ -125,12 +125,14 @@ function Formulario({
   const alterarAtivo = useAlterarAtivoCliente()
   const idBv = useId()
 
-  const padroes = useMemo(() => padroesNovoCliente(cliente?.tipo ?? 'pf'), [cliente?.tipo])
+  const padroes = useMemo(() => padroesNovoCliente(cliente ? cliente.tipo : 'pf'), [cliente])
   const grade0 = useMemo(() => precosParaGrade(cliente?.precos ?? []), [cliente?.precos])
 
   const [nome, setNome] = useState(cliente?.nome ?? '')
-  const [tipo, setTipo] = useState<TipoCliente>(cliente?.tipo ?? 'pf')
+  // Cliente gravado sem tipo (T-126) abre em branco e continua em branco se ninguém escolher; o novo nasce pessoa física.
+  const [tipo, setTipo] = useState<TipoCliente | null>(cliente ? cliente.tipo : 'pf')
   const [documento, setDocumento] = useState(cliente?.documento ?? '')
+  const [endereco, setEndereco] = useState(cliente?.endereco ?? '')
   const [email, setEmail] = useState(cliente?.email ?? '')
   const [telefone, setTelefone] = useState(cliente?.telefone ?? '')
   const [desde, setDesde] = useState(cliente?.clienteDesde ?? '')
@@ -212,7 +214,7 @@ function Formulario({
   const opcoesUnidade = UNIDADES_TEXTO.map((u) => ({ valor: u, rotulo: ROTULO_UNIDADE_TEXTO[u] }))
 
   /** Cliente novo: ao trocar o tipo, condição e documento fiscal acompanham o padrão se ninguém mexeu neles. */
-  function mudarTipo(novo: TipoCliente) {
+  function mudarTipo(novo: TipoCliente | null) {
     if (!cliente) {
       const antigo = padroesNovoCliente(tipo)
       const novos = padroesNovoCliente(novo)
@@ -314,6 +316,7 @@ function Formulario({
         followUpUltimo: fupUltimo || null,
         followUpDias: followDias.valor ?? FOLLOW_UP_PADRAO_DIAS,
         documento: documento.trim(),
+        endereco: endereco.trim(),
         solicitantes: solicitantesLimpos,
         precos: gradeParaPrecos(grade),
       })
@@ -356,11 +359,20 @@ function Formulario({
           />
           <CampoSelecao
             rotulo="Tipo"
-            opcoes={tiposParaEscolha(tipo).map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] }))}
-            value={tipo}
-            onChange={(e) => mudarTipo(e.target.value as TipoCliente)}
+            opcoes={opcoesTipoDaFicha(cliente?.tipo, tipo).map((t) => ({
+              valor: t ?? '',
+              rotulo: rotuloTipoCliente(t),
+            }))}
+            value={tipo ?? ''}
+            onChange={(e) => mudarTipo((e.target.value || null) as TipoCliente | null)}
           />
           <CampoTexto rotulo="CPF / CNPJ / Tax ID" value={documento} onChange={(e) => setDocumento(e.target.value)} />
+          <CampoTexto
+            rotulo="Endereço"
+            largura="dupla"
+            value={endereco}
+            onChange={(e) => setEndereco(e.target.value)}
+          />
           <CampoTexto
             rotulo="E-mail"
             tipo="email"

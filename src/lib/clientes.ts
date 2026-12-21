@@ -37,7 +37,7 @@ async function lerPagina(de: number) {
   const { data, error } = await supabase
     .from('clientes')
     .select(
-      `*, cliente_solicitantes(id, nome, email, ativo, criado_em), cliente_precos(servico, direcao, idioma_origem, idioma_destino, unidade, valor, ativo), cliente_dados_fiscais(documento)`,
+      `*, cliente_solicitantes(id, nome, email, ativo, criado_em), cliente_precos(servico, direcao, idioma_origem, idioma_destino, unidade, valor, ativo), cliente_dados_fiscais(documento, endereco)`,
     )
     .order('id')
     .range(de, de + TAMANHO_PAGINA - 1)
@@ -45,7 +45,7 @@ async function lerPagina(de: number) {
   return data
 }
 
-/** Clientes com solicitantes ativos, preços ativos e documento, numa consulta só. */
+/** Clientes com solicitantes ativos, preços ativos, documento e endereço, numa consulta só. */
 export function useClientes() {
   return useQuery({
     queryKey: CHAVE_CLIENTES,
@@ -87,6 +87,7 @@ export function useClientes() {
           ativo: c.ativo,
           atualizadoEm: c.atualizado_em,
           documento: fiscal?.documento ?? '',
+          endereco: fiscal?.endereco ?? '',
           solicitantes: [...c.cliente_solicitantes]
             .filter((s) => s.ativo)
             .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
@@ -168,7 +169,8 @@ export interface DadosCliente {
   /** `ClienteCadastro.atualizadoEm` lido ao abrir: a gravação recusa se outra pessoa salvou depois. */
   atualizadoEmLido?: string
   nome: string
-  tipo: TipoCliente
+  /** Nulo = sem tipo (T-126): grava nulo. */
+  tipo: TipoCliente | null
   email: string
   telefone: string
   clienteDesde: string | null
@@ -190,6 +192,7 @@ export interface DadosCliente {
   followUpUltimo: string | null
   followUpDias: number
   documento: string
+  endereco: string
   solicitantes: Solicitante[]
   precos: PrecoCliente[]
 }
@@ -221,7 +224,7 @@ export class ErroVencimentoBaseNaoGravado extends Error {
   }
 }
 
-/** Grava cliente, documento, solicitantes e preços numa única chamada (uma transação no banco). */
+/** Grava cliente, documento, endereço, solicitantes e preços numa única chamada (uma transação no banco). */
 export function useSalvarCliente() {
   const invalidar = useInvalidarClientes()
   return useMutation({
@@ -251,6 +254,7 @@ export function useSalvarCliente() {
           follow_up_ultimo: d.followUpUltimo,
           follow_up_dias: d.followUpDias,
           documento: d.documento,
+          endereco: d.endereco,
           solicitantes: d.solicitantes.map((s) => ({ id: s.id, nome: s.nome, email: s.email })),
           precos: d.precos.map((p) => ({
             servico: p.servico,

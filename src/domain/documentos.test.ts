@@ -77,6 +77,8 @@ describe('avisoDocumento', () => {
   })
   it('empresa estrangeira (Tax ID) é texto livre e vazio não avisa', () => {
     expect(avisoDocumento('estrangeira', 'EIN 12-3456789')).toBeNull()
+    expect(avisoDocumento(null, '123')).toBeNull()
+    expect(avisoDocumento(null, CPF)).toBeNull()
     expect(avisoDocumento('pf', '')).toBeNull()
     expect(avisoDocumento('pj', '   ')).toBeNull()
   })
