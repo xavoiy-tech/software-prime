@@ -13,6 +13,7 @@ description: Importar os dados reais do protótipo (dados/prime-dados-*.json) e 
 ## Como escrever o script
 - `scripts/migrar-prototipo.mjs` (Node, `--env-file=.env.local`, chave `service_role`).
 - **Idempotente**: guarda o `id` antigo (`origem_id`) e faz upsert; pode rodar várias vezes.
+- Planilha de clientes (T-126): `scripts/clientes-planilha/` (`npm run clientes:planilha`); mapeamento em `docs/14` §15.9 e regras puras em `src/domain/importacao/clientesDaPlanilha.ts`. Rastro `origem = 'planilha'` + `id_legado`; rodar de novo não duplica.
 - Ordem: pessoas → clientes → pedidos (orçamentos/jobs) → itens → etapas/partes → pagamentos → avisos → contador.
 - Dinheiro: converter para centavos/decimal exato (`custoMan` vem como string com vírgula; `num("1.234,56")` do protótipo estava errado).
 - IDs de pessoa por **id**, nunca por primeiro nome.

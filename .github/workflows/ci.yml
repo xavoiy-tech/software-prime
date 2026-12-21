@@ -225,3 +225,9 @@ jobs:
         if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
         timeout-minutes: 15
         run: npm run teste:e2e
+
+      # Por último: grava clientes inventados com origem 'planilha' (T-126) e nenhum teste depois deste passo os vê.
+      - name: Provar a carga da planilha de clientes (planilha inventada)
+        if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
+        timeout-minutes: 5
+        run: node scripts/clientes-planilha/prova-no-banco.mjs
