@@ -197,4 +197,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-186 | Acessos da equipe no ambiente de testes (Fernanda, Vieira, Leonardo) antes do teste da Fernanda | infra | 1 | facil | concluida |  |  | 2026-12-21 |
 | T-187 | Limpar os dados inventados do ambiente de testes antes do teste da Fernanda (pedido de 21/12) | infra | 7 | muito-complexa | concluida | [spec](tarefas/T-187.md) | #240 | 2026-12-21 |
 | T-188 | Aviso do ambiente de testes diz que ha clientes reais | fix | 7 | facil | concluida |  | #241 | 2026-12-21 |
+| T-189 | Auditar a carga dos 652 clientes da planilha (planilha x banco de testes, só contagens) | pesquisa | 1 | dificil | concluida | [spec](tarefas/T-189.md) |  | 2026-12-21 |
 <!-- tabela:fim -->
