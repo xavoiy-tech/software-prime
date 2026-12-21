@@ -14,6 +14,7 @@ import { estaNoCi } from '../ci/no-ci.mjs'
 import { lerAmbiente } from '../dados-teste/ambiente.mjs'
 import { validarAlvo } from '../dados-teste/trava.mjs'
 import { ensaiosDaLimpeza } from '../limpeza-homologacao/ensaio.mjs'
+import { lerResultado, opcoesDaCli, sqlConferencia } from '../limpeza-homologacao/plano.mjs'
 import { comandoPsql, linhasDaSaida, primeiroErro } from './banco-local.mjs'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -109,6 +110,35 @@ export function rodarEnsaio({ nome, sql, espera }) {
 }
 
 /**
+ * As opções que o limpador passa ao `supabase db query` (opcoesDaCli) aceitas pela CLI instalada: roda a conferência
+ * (uma instrução, só leitura) no banco descartável com cada conjunto de opções e lê a resposta como o limpador lê.
+ * O alvo remoto da homologação nunca é usado aqui.
+ */
+export function rodarEnsaioDaCli(dominio) {
+  const pasta = mkdtempSync(join(tmpdir(), 'ensaio-cli-'))
+  const arquivo = join(pasta, 'conferencia.sql')
+  try {
+    writeFileSync(arquivo, sqlConferencia({ dominio }))
+    for (const leitura of [true, false]) {
+      const opcoes = opcoesDaCli({ leitura })
+      const r = spawnSync(`npx supabase db query ${opcoes} -f "${arquivo}"`, {
+        cwd: RAIZ,
+        encoding: 'utf8',
+        shell: true,
+      })
+      const c = r.status === 0 ? lerResultado(r.stdout) : null
+      if (!c?.tabelas || c.tem_login_prova !== true) {
+        const saida = `${r.stdout ?? ''}${r.stderr ?? ''}`
+        return `limpador da homologação (CLI com ${opcoes}): ${primeiroErro(saida) ?? (saida.trim().slice(-300) || 'sem resposta')}`
+      }
+    }
+    return null
+  } finally {
+    rmSync(pasta, { recursive: true, force: true })
+  }
+}
+
+/**
  * Trava antes de rodar (T-187): só o banco descartável do CI. Devolve o motivo da recusa ou null.
  * @param {{ valores?: Record<string, string>, erro?: string }} ambiente o resultado de lerAmbiente()
  */
@@ -125,8 +155,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(recusa)
     process.exit(1)
   }
-  const ensaios = ensaiosDaLimpeza({ dominio: ambiente.valores.VITE_LOGIN_DOMAIN ?? 'usuarios.prime.interno' })
-  const problemas = [...ARQUIVOS.map(rodar), ...ensaios.map(rodarEnsaio)].filter(Boolean)
+  const dominio = ambiente.valores.VITE_LOGIN_DOMAIN ?? 'usuarios.prime.interno'
+  const problemas = [
+    ...ARQUIVOS.map(rodar),
+    ...ensaiosDaLimpeza({ dominio }).map(rodarEnsaio),
+    rodarEnsaioDaCli(dominio),
+  ].filter(Boolean)
   if (problemas.length) {
     console.error(`teste:banco falhou:\n${problemas.join('\n')}`)
     process.exit(1)

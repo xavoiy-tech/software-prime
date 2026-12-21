@@ -5,7 +5,7 @@ import { RAIZ } from '../dados-teste/ambiente.mjs'
 import { REF_HOMOLOGACAO, REF_PRODUCAO } from '../dados-teste/trava.mjs'
 import { desfazTudo } from '../testes-banco/rodar.mjs'
 import { ensaiosDaLimpeza } from './ensaio.mjs'
-import { comandoCli, REF_ALVO } from './limpar.mjs'
+import { apagarDeVez, comandoCli, REF_ALVO } from './limpar.mjs'
 import {
   arquivosParaApagar,
   CONTADORES_PADRAO,
@@ -180,6 +180,40 @@ describe('linha de comando', () => {
     expect(leitura).not.toContain('--yes')
     expect(comandoCli('/tmp/x.sql', { leitura: false })).toContain('--yes')
     expect(leitura).not.toMatch(/--linked|vuufhfsmxezfysqrhbiw/)
+  })
+
+  it('apagar: senhas e sessões dos rls.* antes de qualquer exclusão; com falha nelas, nada é apagado', async () => {
+    const ordem = []
+    const passos = {
+      trocarSenhas: async () => {
+        ordem.push('senhas')
+        return 5
+      },
+      apagarArquivos: async () => {
+        ordem.push('arquivos')
+        return ['notas 0']
+      },
+      gravarLimpeza: async () => {
+        ordem.push('transacao')
+        return { tabelas: {}, pessoas: 12, logins: 12 }
+      },
+      escrever: () => {},
+    }
+    await apagarDeVez(passos)
+    expect(ordem).toEqual(['senhas', 'arquivos', 'transacao'])
+
+    ordem.length = 0
+    const falha = new Error('não encerrou')
+    await expect(apagarDeVez({ ...passos, trocarSenhas: async () => Promise.reject(falha) })).rejects.toBe(falha)
+    expect(ordem).toEqual([])
+  })
+
+  it('o --apagar passa pela sequência com a ordem garantida', () => {
+    const codigo = readFileSync(join(RAIZ, 'scripts', 'limpeza-homologacao', 'limpar.mjs'), 'utf8')
+    const corpo = codigo.slice(codigo.indexOf('async function principal'))
+    expect(corpo).toContain('await apagarDeVez(')
+    expect(corpo.match(/sqlExecucao\(\{ modo: 'apagar'/g)).toHaveLength(1)
+    expect(corpo.indexOf("sqlExecucao({ modo: 'apagar'")).toBeGreaterThan(corpo.indexOf('apagarDeVez('))
   })
 
   it('o limpador lê só o .env.homologacao e confere o alvo antes de conectar', () => {

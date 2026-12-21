@@ -8,8 +8,10 @@
 //
 // Lê só o .env.homologacao (sem imprimir valor) e recusa a produção antes de conectar. O SQL vai pela CLI do Supabase
 // para a ref fixa da homologação (`db query --remote=<ref>`), por arquivo temporário. Só a primeira linha de erro é
-// impressa. Depois de apagar, a marca origem = 'prototipo' em fernanda, vieira e leonardo faz este limpador, o
-// `dados-teste` e o `rls:preparar` recusarem (inclusive cópias antigas do código).
+// impressa. No --apagar, antes de qualquer exclusão, sorteia senha nova para os rls.* (a antiga está no GitHub) e
+// encerra as sessões deles; se isso falhar, nada é apagado. Depois de apagar, a marca origem = 'prototipo' em
+// fernanda, vieira e leonardo faz este limpador, o `dados-teste` e o `rls:preparar` recusarem (inclusive cópias
+// antigas do código).
 
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -29,6 +31,7 @@ import {
   DOMINIO_PADRAO,
   lerOpcoes,
   lerResultado,
+  opcoesDaCli,
   paradasDaConferencia,
   primeiraLinhaDeErro,
   problemasDoResultado,
@@ -44,8 +47,7 @@ export const REF_ALVO = REF_HOMOLOGACAO
 /** Comando fixo da CLI: conferir vai em transação só de leitura; simular e apagar precisam de --yes. */
 export function comandoCli(arquivo, { leitura }) {
   if (REF_ALVO === REF_PRODUCAO) throw new Error('A ref do limpador é a da produção.')
-  const modo = leitura ? '--read-only' : '--yes'
-  return `npx supabase db query --remote=${REF_ALVO} ${modo} --output-format json -f "${arquivo}"`
+  return `npx supabase db query --remote=${REF_ALVO} ${opcoesDaCli({ leitura })} -f "${arquivo}"`
 }
 
 class Parada extends Error {}
@@ -101,21 +103,49 @@ async function apagarArquivos(admin, modelosEmUso) {
   return linhas
 }
 
-/** Senha nova sorteada nos rls.* (não é guardada nem mostrada): o acesso fica, o CI não usa mais. */
-async function sortearSenhasRls(admin, dominio) {
+/**
+ * Senha nova sorteada nos rls.* (não é guardada nem mostrada) e fim de todas as sessões deles: a senha antiga está no
+ * GitHub e não pode valer numa base que vai receber clientes reais. Para encerrar as sessões, entra uma vez com a
+ * senha nova e sai "de todos os aparelhos" (o mesmo do `sessoes:limpar`). Login bloqueado no Auth (acesso
+ * desativado) não entra nem renova sessão: só troca a senha. Qualquer falha para tudo antes de apagar.
+ */
+async function trocarSenhasEEncerrarSessoes(admin, publico, dominio) {
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 })
   if (error) throw new Parada('Não consegui listar os logins para trocar a senha dos rls.*.')
   let trocadas = 0
   for (const p of PESSOAS_RLS) {
-    const usuario = data.users.find((u) => u.email?.toLowerCase() === `${p.usuario}@${dominio}`)
+    const email = `${p.usuario}@${dominio}`
+    const usuario = data.users.find((u) => u.email?.toLowerCase() === email)
     if (!usuario) throw new Parada(`Não achei o login ${p.usuario} para trocar a senha.`)
-    const { error: erro } = await admin.auth.admin.updateUserById(usuario.id, {
-      password: randomBytes(32).toString('base64url'),
-    })
+    const senha = randomBytes(32).toString('base64url')
+    const { error: erro } = await admin.auth.admin.updateUserById(usuario.id, { password: senha })
     if (erro) throw new Parada(`Não consegui trocar a senha de ${p.usuario}.`)
+    const bloqueado = usuario.banned_until && new Date(usuario.banned_until).getTime() > Date.now()
+    if (!bloqueado) {
+      const cliente = publico()
+      const { error: erroEntrar } = await cliente.auth.signInWithPassword({ email, password: senha })
+      if (erroEntrar) throw new Parada(`Troquei a senha de ${p.usuario}, mas não consegui encerrar as sessões dele.`)
+      const { error: erroSair } = await cliente.auth.signOut({ scope: 'global' })
+      if (erroSair) throw new Parada(`Troquei a senha de ${p.usuario}, mas não consegui encerrar as sessões dele.`)
+    }
     trocadas++
   }
   return trocadas
+}
+
+/**
+ * Sequência do --apagar, com cada passo injetado (testável sem rede). A ordem é a garantia: senhas e sessões dos
+ * rls.* primeiro; se falharem, nada é apagado. Depois os arquivos, depois a transação única.
+ */
+export async function apagarDeVez({ trocarSenhas, apagarArquivos: apagar, gravarLimpeza, escrever = console.log }) {
+  const trocadas = await trocarSenhas()
+  escrever(`Senha nova sorteada (não guardada) e sessões encerradas em ${trocadas} logins rls.*.`)
+  const arquivos = await apagar()
+  escrever(`Arquivos apagados: ${arquivos.join(', ')}`)
+  const r = await gravarLimpeza()
+  escrever('Limpeza gravada. Depois:')
+  for (const linha of relatorioResultado(r)) escrever(linha)
+  return r
 }
 
 async function principal(args) {
@@ -157,17 +187,16 @@ async function principal(args) {
     return
   }
 
-  // 3. Apagar de vez: arquivos pela API (chave de serviço), depois uma transação só, depois as senhas dos rls.*.
-  const admin = createClient(ambiente.valores.VITE_SUPABASE_URL, ambiente.valores.SUPABASE_SERVICE_ROLE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
+  // 3. Apagar de vez: senhas e sessões dos rls.* primeiro, depois os arquivos pela API (chave de serviço), depois
+  // uma transação só.
+  const { VITE_SUPABASE_URL: url, VITE_SUPABASE_ANON_KEY: anon, SUPABASE_SERVICE_ROLE_KEY: servico } = ambiente.valores
+  const semSessaoGuardada = { auth: { persistSession: false, autoRefreshToken: false } }
+  const admin = createClient(url, servico, semSessaoGuardada)
+  const r = await apagarDeVez({
+    trocarSenhas: () => trocarSenhasEEncerrarSessoes(admin, () => createClient(url, anon, semSessaoGuardada), dominio),
+    apagarArquivos: () => apagarArquivos(admin, conferencia.modelos_em_uso ?? []),
+    gravarLimpeza: () => rodarSql(sqlExecucao({ modo: 'apagar', ...params }), { leitura: false }),
   })
-  const arquivos = await apagarArquivos(admin, conferencia.modelos_em_uso ?? [])
-  console.log(`Arquivos apagados: ${arquivos.join(', ')}`)
-  const r = rodarSql(sqlExecucao({ modo: 'apagar', ...params }), { leitura: false })
-  console.log('Limpeza gravada. Depois:')
-  for (const linha of relatorioResultado(r)) console.log(linha)
-  const trocadas = await sortearSenhasRls(admin, dominio)
-  console.log(`Senha nova sorteada (não guardada) em ${trocadas} logins rls.*.`)
   const problemas = problemasDoResultado(r)
   if (problemas.length) {
     for (const p of problemas) console.error(`PROBLEMA: ${p}`)

@@ -178,6 +178,13 @@ export function conferirDominio(dominio) {
   return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d) ? d : null
 }
 
+/**
+ * Opções do `supabase db query` (sem o alvo): conferir em transação só de leitura; simular e apagar com --yes (a CLI
+ * pede confirmação para gravar num projeto remoto). Saída em JSON, lida por lerResultado(). O ensaio do CI roda estas
+ * mesmas opções no banco descartável, para provar que a CLI instalada as aceita.
+ */
+export const opcoesDaCli = ({ leitura }) => `${leitura ? '--read-only' : '--yes'} --output-format json`
+
 // --- SQL ---------------------------------------------------------------------------------------------------------
 
 const lit = (s) => `'${String(s).replaceAll("'", "''")}'`
