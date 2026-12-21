@@ -13,6 +13,12 @@ export interface PessoaLogada {
   id: string
   nome: string
   perfil: Perfil
+  /**
+   * Marca de admin e e-mail de recuperação da senha (T-182), lidos da própria linha. Só conveniência da tela: quem
+   * garante é o servidor. Ausentes na pessoa vista pelo "Ver como".
+   */
+  admin?: boolean
+  email_login?: string | null
 }
 
 interface AuthState {
@@ -33,6 +39,8 @@ interface AuthState {
   /** Situação da leitura do cadastro; só com `lido` e sem `pessoa` o acesso está inativo. */
   cadastro: Cadastro<PessoaLogada>['estado']
   tentarDeNovo: () => void
+  /** Relê o próprio cadastro sem tirar a tela (ex.: depois de mudar o próprio e-mail de recuperação). */
+  relerCadastro: () => void
   entrar: (usuario: string, senha: string) => Promise<string | null>
   sair: () => Promise<void>
 }
@@ -74,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ler: () =>
         supabase
           .from('pessoas')
-          .select('id, nome, perfil')
+          .select('id, nome, perfil, admin, email_login')
           .eq('user_id', userId)
           .maybeSingle()
           .then(({ data, error }) => ({ data: data as PessoaLogada | null, error })),
@@ -85,7 +93,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLeitura((atual) => {
           const antes = atual?.userId === userId && atual.cadastro.estado === 'lido' ? atual.cadastro.pessoa : null
           const igual =
-            antes && nova && antes.id === nova.id && antes.nome === nova.nome && antes.perfil === nova.perfil
+            antes &&
+            nova &&
+            antes.id === nova.id &&
+            antes.nome === nova.nome &&
+            antes.perfil === nova.perfil &&
+            antes.admin === nova.admin &&
+            antes.email_login === nova.email_login
           return igual ? atual : { userId, cadastro: { estado: 'lido', pessoa: nova } }
         })
       },
@@ -146,6 +160,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     releitura.current()
   }
 
+  function relerCadastro() {
+    if (session) releitura.current()
+  }
+
   async function entrar(usuario: string, senha: string): Promise<string | null> {
     const { error } = await supabase.auth.signInWithPassword({
       email: usuarioParaEmail(usuario),
@@ -169,6 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sairVerComo,
     cadastro: atual.estado,
     tentarDeNovo,
+    relerCadastro,
     entrar,
     sair,
   }

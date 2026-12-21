@@ -113,6 +113,13 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 | Pix | Sempre o da Prime, em Word, PDF, e-mail e nota; some o Pix por consultor | Cada consultor podia ter o seu no Word (resposta 19; revoga a R4 da T-121) | `docs/04`, `docs/14` |
 | Valor estimado com opções | O e-mail traz a frase de estimados e "(estimado)" na opção; Word e PDF trazem o aviso na opção | Só o e-mail sem opções avisava (resposta 21) | `docs/04` |
 
+## Decisões do desenvolvedor sobre senhas e admin (17/12/2026, T-182)
+| Assunto | Decisão | O que mudou em relação a antes | Onde |
+|---|---|---|---|
+| Quem troca senha | Ninguém troca a senha de ninguém; cada pessoa escolhe a sua (com a senha atual ou por link no próprio e-mail) | A coordenação redefinia a senha dos outros em Acessos (continua só até o envio por e-mail funcionar na produção) | `docs/03`, `PROJECT.md` |
+| Admin | Marca em pessoas da coordenação (a Fernanda e mais 2 ou 3); vê tudo; só pede o link de nova senha em nome de outra pessoa; um admin recupera o outro | Não existia | `docs/03`, `docs/14` §4.1 |
+| E-mail de recuperação | Campo próprio por login, mudado só pelo admin (com aviso à pessoa) ou pela própria pessoa (com a senha atual); o login continua por usuário | Não havia e-mail de recuperação | `docs/03`, `docs/14` §4.1 |
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 

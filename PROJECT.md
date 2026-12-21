@@ -15,7 +15,7 @@ Substituir as planilhas (Numeração, Controle de Jobs, Executores Internos, Con
 |---|---|
 | Front-end | React + Vite (SPA) |
 | Banco, login, permissões | Supabase (Postgres + Auth + RLS + Realtime + Storage) |
-| Login | **usuário + senha**. Por baixo, e-mail interno sintético `<usuario>@VITE_LOGIN_DOMAIN`. Sem cadastro aberto: a coordenação cria as contas. Sem recuperação de senha por e-mail; a coordenação redefine |
+| Login | **usuário + senha**. Por baixo, e-mail interno sintético `<usuario>@VITE_LOGIN_DOMAIN`. Sem cadastro aberto: a coordenação cria as contas. T-182 (17/12/2026): ninguém troca a senha de ninguém; cada login terá um **e-mail de recuperação** (o real, guardado à parte) só para receber o link de nova senha, pedido por um **admin** (marca em pessoas da coordenação). A entrada continua por usuário. Até o envio por e-mail funcionar na produção, a coordenação ainda redefine |
 | Hospedagem | Cloudflare Workers (static assets), endereço provisório `*.workers.dev`; domínio próprio depois |
 | Código | GitHub, repositório privado |
 | Contas | em nome do desenvolvedor; transferir à Prime na entrega |

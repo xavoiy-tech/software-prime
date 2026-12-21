@@ -1,20 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import {
   type AlvoDesativacao,
+  acoesDeAdmin,
   ehPerfilLogin,
+  MSG_EMAIL_INVALIDO,
+  MSG_EMAIL_VAZIO,
   MSG_JA_DESATIVADO,
   MSG_PROPRIO_LOGIN,
   MSG_SEM_LOGIN,
   MSG_SENHA_ATUAL_VAZIA,
   MSG_SENHA_IGUAL,
+  MSG_SO_ADMIN_DESATIVA,
+  MSG_SO_ADMIN_REATIVA,
+  MSG_SO_ADMIN_REDEFINE,
   MSG_ULTIMA_COORDENACAO_LOGIN,
+  mascararEmail,
+  normalizarEmail,
   normalizarUsuario,
+  type PessoaComMarca,
   perfilInicial,
   perfilSugerido,
   podeDesativarLogin,
+  podeMexerNoAcesso,
   situacaoLogin,
   sugerirUsuario,
   textoSenhaTrocada,
+  validarEmail,
   validarSenha,
   validarTrocaDaPropriaSenha,
   validarUsuario,
@@ -268,5 +279,121 @@ describe('textoSenhaTrocada (T-152 C2)', () => {
 
   it('autor desativado continua com o nome (o nome vem do cadastro, que não se apaga)', () => {
     expect(textoSenhaTrocada('2026-12-16T17:30:00Z', 'Ana Antiga')).toBe('Senha trocada em 16/12/2026 por Ana Antiga')
+  })
+})
+
+describe('e-mail de recuperação (T-182)', () => {
+  it('normalizarEmail: minúsculas e sem espaços nas pontas', () => {
+    expect(normalizarEmail('  Ana.Souza@Gmail.COM ')).toBe('ana.souza@gmail.com')
+  })
+
+  it('validarEmail: vazio pede o e-mail; formato errado pede conferência', () => {
+    expect(validarEmail('')).toBe(MSG_EMAIL_VAZIO)
+    expect(validarEmail('   ')).toBe(MSG_EMAIL_VAZIO)
+    expect(validarEmail('ana.gmail.com')).toBe(MSG_EMAIL_INVALIDO) // sem @
+    expect(validarEmail('ana@x@gmail.com')).toBe(MSG_EMAIL_INVALIDO) // dois @
+    expect(validarEmail('ana@gmail')).toBe(MSG_EMAIL_INVALIDO) // domínio sem ponto
+    expect(validarEmail('ana souza@gmail.com')).toBe(MSG_EMAIL_INVALIDO) // espaço no meio
+    expect(validarEmail(' Ana@Gmail.com ')).toBeNull()
+    expect(MSG_EMAIL_INVALIDO).toBe('Confira o e-mail.')
+  })
+
+  it('mascararEmail: primeira letra, *** e o domínio', () => {
+    expect(mascararEmail('ana.souza@gmail.com')).toBe('a***@gmail.com')
+    expect(mascararEmail('a@prime.com.br')).toBe('a***@prime.com.br') // nome de 1 letra
+    expect(mascararEmail('Ana@Gmail.com')).toBe('a***@gmail.com')
+    expect(mascararEmail('sem-arroba')).toBe('***')
+    expect(mascararEmail('@gmail.com')).toBe('***')
+  })
+})
+
+describe('acoesDeAdmin (T-182)', () => {
+  const pessoa = (p: Partial<PessoaComMarca> = {}): PessoaComMarca => ({
+    id: 'p1',
+    tipo: 'INT',
+    perfil: 'coordenacao',
+    ativo: true,
+    user_id: 'u1',
+    login_desativado_em: null,
+    admin: false,
+    ...p,
+  })
+  const admin = { id: 'eu', admin: true }
+
+  it('quem não é admin não vê nenhum botão', () => {
+    const nada = { tornarAdmin: false, tirarAdmin: false, mudarEmail: false }
+    expect(acoesDeAdmin({ id: 'eu', admin: false }, pessoa())).toEqual(nada)
+    expect(acoesDeAdmin({ id: 'eu' }, pessoa({ admin: true }))).toEqual(nada)
+  })
+
+  it('coordenação ativa sem a marca: tornar admin e mudar o e-mail', () => {
+    expect(acoesDeAdmin(admin, pessoa())).toEqual({ tornarAdmin: true, tirarAdmin: false, mudarEmail: true })
+  })
+
+  it('outro admin: tirar a marca e mudar o e-mail', () => {
+    expect(acoesDeAdmin(admin, pessoa({ admin: true }))).toEqual({
+      tornarAdmin: false,
+      tirarAdmin: true,
+      mudarEmail: true,
+    })
+  })
+
+  it('a própria linha: nem tirar a marca nem mudar o e-mail (o próprio muda no menu)', () => {
+    expect(acoesDeAdmin(admin, pessoa({ id: 'eu', admin: true }))).toEqual({
+      tornarAdmin: false,
+      tirarAdmin: false,
+      mudarEmail: false,
+    })
+  })
+
+  it('outros perfis: só mudar o e-mail', () => {
+    for (const perfil of ['comercial', 'financeiro', 'executor'] as const) {
+      expect(acoesDeAdmin(admin, pessoa({ perfil }))).toEqual({
+        tornarAdmin: false,
+        tirarAdmin: false,
+        mudarEmail: true,
+      })
+    }
+  })
+
+  it('acesso desativado: sem marca; o e-mail continua podendo mudar', () => {
+    const desativada = pessoa({ login_desativado_em: '2026-12-01T00:00:00Z', admin: true })
+    expect(acoesDeAdmin(admin, desativada)).toEqual({ tornarAdmin: false, tirarAdmin: false, mudarEmail: true })
+  })
+
+  it('sem login: nenhum botão de admin', () => {
+    expect(acoesDeAdmin(admin, pessoa({ user_id: null }))).toEqual({
+      tornarAdmin: false,
+      tirarAdmin: false,
+      mudarEmail: false,
+    })
+  })
+
+  it('pessoa inativa na Equipe ou executor externo: nada de marca', () => {
+    expect(acoesDeAdmin(admin, pessoa({ ativo: false })).tornarAdmin).toBe(false)
+    expect(acoesDeAdmin(admin, pessoa({ tipo: 'EXT', perfil: null }))).toEqual({
+      tornarAdmin: false,
+      tirarAdmin: false,
+      mudarEmail: false,
+    })
+  })
+})
+
+describe('podeMexerNoAcesso (T-182, revisão do PR #235)', () => {
+  it('na linha de um admin, só outro admin redefine a senha, desativa ou reativa', () => {
+    expect(podeMexerNoAcesso({ admin: true }, { admin: true })).toBe(true)
+    expect(podeMexerNoAcesso({ admin: false }, { admin: true })).toBe(false)
+    expect(podeMexerNoAcesso({}, { admin: true })).toBe(false)
+  })
+
+  it('na linha de quem não é admin, qualquer coordenação', () => {
+    expect(podeMexerNoAcesso({ admin: false }, { admin: false })).toBe(true)
+    expect(podeMexerNoAcesso({ admin: true }, { admin: false })).toBe(true)
+  })
+
+  it('mensagens do servidor no mesmo padrão', () => {
+    expect(MSG_SO_ADMIN_DESATIVA).toBe('Só um admin desativa o acesso de outro admin.')
+    expect(MSG_SO_ADMIN_REATIVA).toBe('Só um admin reativa o acesso de outro admin.')
+    expect(MSG_SO_ADMIN_REDEFINE).toBe('Só um admin redefine a senha de outro admin.')
   })
 })

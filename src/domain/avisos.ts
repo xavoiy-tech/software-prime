@@ -25,6 +25,7 @@ export type TipoAviso =
   | 'job_valor_mudou'
   | 'conclusao_desfeita'
   | 'senha_redefinida'
+  | 'email_login_alterado'
 
 export interface AvisoLista {
   id: string
@@ -249,6 +250,24 @@ export function frasePorAviso(
         titulo: '',
         corpo: `Sua senha foi trocada pela coordenação${autor ? ` (${autor})` : ''}${quando ? ` em ${quando}` : ''}.`,
         apoio: 'Se não foi combinado, fale com a coordenação.',
+        tom: 'atencao',
+      }
+    }
+    case 'email_login_alterado': {
+      // T-182: um admin mudou o e-mail de recuperação da senha. `dados` = `autor_nome`, `em` e `email_mascarado`
+      // ("a***@gmail.com"; nunca o e-mail inteiro).
+      const autor = texto(dados.autor_nome) || por
+      const quando = dataEHora(texto(dados.em) || a.criadoEm)
+      const email = texto(dados.email_mascarado)
+      const para = email ? ` para ${email}` : ''
+      const em = quando ? ` em ${quando}` : ''
+      return {
+        ...base,
+        titulo: '',
+        corpo: autor
+          ? `${autor} mudou o e-mail de recuperação da sua senha${para}${em}.`
+          : `O e-mail de recuperação da sua senha foi mudado${para}${em}.`,
+        apoio: 'Se você não pediu, fale com a coordenação.',
         tom: 'atencao',
       }
     }

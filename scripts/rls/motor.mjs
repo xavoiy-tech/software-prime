@@ -382,6 +382,8 @@ export async function rodarFuncao(caso, clientes, estado) {
  * a coordenação chama "reativar" com uma pessoa que não existe e recebe 404 (não mexe em nada).
  * T-152 C4: "trocar_minha_senha" sem a senha atual. Todo perfil com acesso passa da autorização e recebe 400
  * ("Informe a senha atual.") antes de qualquer conferência no Auth; sem acesso, 403; sem login, 401.
+ * T-182: "meu_email" sem a senha atual: igual (400 antes do Auth). "definir_admin" e "definir_email": só admin; nenhum
+ * login rls.* é admin, então todos recebem 403 ("Só um admin faz isso.") sem tocar no banco.
  * @param tokens Record<perfil, string> (access token de cada login; sem o visitante)
  */
 export async function rodarEdge({ url, chave, tokens }) {
@@ -396,6 +398,18 @@ export async function rodarEdge({ url, chave, tokens }) {
       // Passou da autorização e parou na validação: a mensagem é a da senha atual (nada foi ao Auth).
       mensagem: /senha atual/i,
     },
+    {
+      corpo: { acao: 'meu_email', senha_atual: '', email: '' },
+      esperadoPor: { anonimo: 401, coordenacao: 400, comercial: 400, financeiro: 400, executor: 400, inativo: 403 },
+      mensagem: /senha atual/i,
+    },
+    ...[
+      { acao: 'definir_admin', pessoa_id: ZERO_UUID, admin: true },
+      { acao: 'definir_email', pessoa_id: ZERO_UUID, email: 'x@exemplo.invalid' },
+    ].map((corpo) => ({
+      corpo,
+      esperadoPor: { anonimo: 401, coordenacao: 403, comercial: 403, financeiro: 403, executor: 403, inativo: 403 },
+    })),
   ]
   const problemas = []
   for (const { corpo: pedido, esperadoPor, mensagem } of sondas) {

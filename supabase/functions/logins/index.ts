@@ -1,28 +1,38 @@
 // Edge Function `logins` (T-19): a coordenação cria o login de uma pessoa da equipe, redefine a
-// senha e desativa ou reativa o acesso; cada pessoa troca a própria senha (T-152 C4). É o único lugar
-// com a chave de serviço (API admin do Auth).
-// Regras: gestao/tarefas/T-19.md, gestao/tarefas/T-152.md, PROJECT.md (login por usuário + senha),
-// AGENTS.md regras 5 a 7.
+// senha e desativa ou reativa o acesso; cada pessoa troca a própria senha (T-152 C4) e o próprio
+// e-mail de recuperação (T-182); um admin marca outros admins e muda o e-mail de recuperação dos
+// outros (T-182). É o único lugar com a chave de serviço (API admin do Auth).
+// Regras: gestao/tarefas/T-19.md, gestao/tarefas/T-152.md, gestao/tarefas/T-182.md, PROJECT.md
+// (login por usuário + senha), AGENTS.md regras 5 a 7.
 //
 // Segurança:
 // - Quem chama manda o próprio token; a função confirma no Auth e no banco que tem acesso ativo
-//   (pessoa_atual_id) e, para toda ação que não seja "trocar a própria senha", que é coordenação
-//   (eh_coordenacao). Sem isso: 401 ou 403, sem efeito.
-// - Trocar a própria senha: só a do próprio login (vem do token, nunca do corpo) e só com a senha
+//   (pessoa_atual_id) e: para "definir_admin" e "definir_email", que é admin (eh_admin); para as
+//   ações da própria pessoa ("trocar_minha_senha", "meu_email"), nada além disso; para as demais,
+//   que é coordenação (eh_coordenacao). Sem isso: 401 ou 403, sem efeito. O banco confere de novo.
+// - Ações da própria pessoa: só o próprio login (vem do token, nunca do corpo) e só com a senha
 //   atual conferida no Auth.
 // - A senha só vai daqui para o Auth: nunca para o banco, para a auditoria, para o log ou para a
 //   resposta. Nada do corpo da requisição é registrado em log.
 // - Desativar nunca apaga: grava pessoas.login_desativado_em (corta a RLS na hora) e bane no Auth
 //   (impede novo login e a renovação da sessão).
 //
-// Corpo: { acao: 'criar' | 'redefinir_senha' | 'desativar' | 'reativar' | 'trocar_minha_senha', ... }.
+// - O e-mail de recuperação não vai para o log (nem o de quem chama, nem o da pessoa).
+//
+// Corpo: { acao: 'criar' | 'redefinir_senha' | 'desativar' | 'reativar' | 'trocar_minha_senha'
+//          | 'meu_email' | 'definir_admin' | 'definir_email', ... }.
 // Resposta: { ok: true } ou { erro: '<mensagem em português>' } com 400/401/403/404/405/409/429/500.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import {
   ehPerfilLogin,
+  MSG_SENHA_ATUAL_VAZIA,
+  MSG_SO_ADMIN_REATIVA,
+  MSG_SO_ADMIN_REDEFINE,
+  normalizarEmail,
   normalizarUsuario,
   podeDesativarLogin,
+  validarEmail,
   validarSenha,
   validarTrocaDaPropriaSenha,
   validarUsuario,
@@ -31,6 +41,11 @@ import {
 const BANIDO = '876000h' // ~100 anos: o Auth não tem "banido sem prazo"
 const MSG_SEM_CONFIGURACAO = 'O servidor não está configurado. Fale com o desenvolvedor.'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const MSG_SO_ADMIN = 'Só um admin faz isso.'
+/** Ações da própria pessoa (qualquer perfil com acesso ativo), sobre o próprio login. */
+const ACOES_PROPRIAS = new Set(['trocar_minha_senha', 'meu_email'])
+/** Ações só de admin (T-182). */
+const ACOES_DE_ADMIN = new Set(['definir_admin', 'definir_email'])
 
 class Recusa extends Error {
   constructor(
@@ -115,18 +130,31 @@ interface Pessoa {
   usuario: string | null
   user_id: string | null
   login_desativado_em: string | null
+  admin: boolean
+  email_login: string | null
 }
 
 async function buscarPessoa(admin: SupabaseClient, id: unknown): Promise<Pessoa> {
   if (typeof id !== 'string' || !UUID.test(id)) throw new Recusa(400, 'Pessoa inválida.')
   const { data, error } = await admin
     .from('pessoas')
-    .select('id, nome, tipo, perfil, ativo, usuario, user_id, login_desativado_em')
+    .select('id, nome, tipo, perfil, ativo, usuario, user_id, login_desativado_em, admin, email_login')
     .eq('id', id)
     .maybeSingle()
   if (error) throw error
   if (!data) throw new Recusa(404, 'Pessoa não encontrada.')
   return data as Pessoa
+}
+
+/**
+ * Na pessoa que é admin, só outro admin redefine a senha ou reativa o acesso (revisão do PR #235). Conferido antes
+ * de tocar no Auth; o banco confere de novo (login_registrar_senha, login_definir_desativado).
+ */
+async function exigirAdminSeAlvoAdmin(admin: SupabaseClient, autorId: string, pessoa: Pessoa, mensagem: string) {
+  if (!pessoa.admin) return
+  const { data, error } = await admin.rpc('login_admin_valido', { p_autor: autorId })
+  if (error) throw error
+  if (data !== true) throw new Recusa(403, mensagem)
 }
 
 /** Erro de regra do banco (raise exception, código P0001) vira 409 com a mensagem em português. */
@@ -203,6 +231,7 @@ async function redefinirSenha(admin: SupabaseClient, autorId: string, corpo: Rec
   if (erroSenha) throw new Recusa(400, erroSenha)
   const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
   if (pessoa.tipo !== 'INT' || !pessoa.user_id) throw new Recusa(409, 'Esta pessoa ainda não tem login.')
+  await exigirAdminSeAlvoAdmin(admin, autorId, pessoa, MSG_SO_ADMIN_REDEFINE)
   // 1º o registro (auditoria: quem, de quem, quando; nunca a senha). Se ele falhar, nada muda.
   // Se o Auth falhar depois, fica o registro de uma tentativa, nunca uma troca sem registro.
   const { error: erroRegistro } = await admin.rpc('login_registrar_senha', { p_autor: autorId, p_pessoa: pessoa.id })
@@ -224,20 +253,18 @@ async function redefinirSenha(admin: SupabaseClient, autorId: string, corpo: Rec
   if (erroAviso) console.error('logins: falha ao avisar troca de senha', pessoa.id)
 }
 
-/**
- * A própria pessoa troca a senha (T-152 C4). O login vem do token (nunca do corpo); a senha atual é
- * conferida no Auth com um cliente descartável, cuja sessão é encerrada em seguida.
- */
-async function trocarMinhaSenha(
-  admin: SupabaseClient,
-  eu: { pessoaId: string; userId: string; email: string },
-  corpo: Record<string, unknown>,
-) {
-  const atual = texto(corpo.senha_atual)
-  const nova = texto(corpo.senha)
-  const erros = validarTrocaDaPropriaSenha(atual, nova)
-  if (erros) throw new Recusa(400, erros.atual ?? erros.nova ?? 'Pedido inválido.')
+interface Eu {
+  pessoaId: string
+  userId: string
+  /** E-mail do login no Auth (o interno sintético); serve só para conferir a senha atual. */
+  email: string
+}
 
+/**
+ * Confere a senha atual da própria pessoa no Auth (T-152 C4; extraída na T-182 sem mudar o
+ * comportamento), com um cliente descartável cuja sessão é encerrada em seguida. Senha errada: 400.
+ */
+async function conferirSenhaAtual(admin: SupabaseClient, eu: Eu, atual: string) {
   const conferencia = createClient(URL_SUPABASE, CHAVE_PUBLICA, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
@@ -256,6 +283,19 @@ async function trocarMinhaSenha(
   // A sessão aberta só para conferir a senha não fica valendo.
   const { error: erroEncerrar } = await admin.auth.admin.signOut(entrou.session.access_token, 'local')
   if (erroEncerrar) console.error('logins: falha ao encerrar a sessão de conferência', eu.pessoaId)
+}
+
+/**
+ * A própria pessoa troca a senha (T-152 C4). O login vem do token (nunca do corpo); a senha atual é
+ * conferida no Auth antes de qualquer gravação.
+ */
+async function trocarMinhaSenha(admin: SupabaseClient, eu: Eu, corpo: Record<string, unknown>) {
+  const atual = texto(corpo.senha_atual)
+  const nova = texto(corpo.senha)
+  const erros = validarTrocaDaPropriaSenha(atual, nova)
+  if (erros) throw new Recusa(400, erros.atual ?? erros.nova ?? 'Pedido inválido.')
+
+  await conferirSenhaAtual(admin, eu, atual)
 
   // 1º o registro (data e autor = a própria pessoa; nunca a senha). Se ele falhar, nada muda.
   const { error: erroRegistro } = await admin.rpc('login_registrar_propria_senha', { p_pessoa: eu.pessoaId })
@@ -267,6 +307,52 @@ async function trocarMinhaSenha(
     if (codigo === 'same_password') throw new Recusa(400, 'A nova senha precisa ser diferente da atual.')
     throw new Error(`auth: ${codigo ?? 'erro ao trocar a senha'}`)
   }
+}
+
+/** E-mail do corpo, já normalizado e validado (mesma regra do banco). */
+function emailDoCorpo(corpo: Record<string, unknown>): string {
+  const email = normalizarEmail(texto(corpo.email))
+  const erro = validarEmail(email)
+  if (erro) throw new Recusa(400, erro)
+  return email
+}
+
+/**
+ * A própria pessoa muda o seu e-mail de recuperação (T-182), confirmando com a senha atual. Sem aviso
+ * (foi ela mesma). O login vem do token, nunca do corpo.
+ */
+async function meuEmail(admin: SupabaseClient, eu: Eu, corpo: Record<string, unknown>) {
+  const atual = texto(corpo.senha_atual)
+  if (atual === '') throw new Recusa(400, MSG_SENHA_ATUAL_VAZIA)
+  const email = emailDoCorpo(corpo)
+  await conferirSenhaAtual(admin, eu, atual)
+  const { error } = await admin.rpc('login_definir_email', { p_autor: eu.pessoaId, p_pessoa: eu.pessoaId, p_email: email })
+  if (error) throw erroDoBanco(error)
+}
+
+/** Um admin marca ou desmarca outra pessoa da coordenação como admin (T-182). O banco confere tudo de novo. */
+async function definirAdmin(admin: SupabaseClient, autorId: string, corpo: Record<string, unknown>) {
+  if (typeof corpo.admin !== 'boolean') throw new Recusa(400, 'Pedido inválido.')
+  const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
+  const { error } = await admin.rpc('login_definir_admin', {
+    p_autor: autorId,
+    p_pessoa: pessoa.id,
+    p_admin: corpo.admin,
+  })
+  if (error) throw erroDoBanco(error)
+}
+
+/**
+ * Um admin muda o e-mail de recuperação de outra pessoa (T-182); o banco avisa a pessoa. O próprio
+ * e-mail muda pelo menu, com a senha atual ("meu_email").
+ */
+async function definirEmail(admin: SupabaseClient, autorId: string, corpo: Record<string, unknown>) {
+  const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
+  if (pessoa.id === autorId)
+    throw new Recusa(409, 'O seu e-mail de recuperação muda no menu, em "Meu e-mail de recuperação".')
+  const email = emailDoCorpo(corpo)
+  const { error } = await admin.rpc('login_definir_email', { p_autor: autorId, p_pessoa: pessoa.id, p_email: email })
+  if (error) throw erroDoBanco(error)
 }
 
 async function desativar(admin: SupabaseClient, autorId: string, corpo: Record<string, unknown>) {
@@ -306,6 +392,8 @@ async function desativar(admin: SupabaseClient, autorId: string, corpo: Record<s
 async function reativar(admin: SupabaseClient, autorId: string, corpo: Record<string, unknown>) {
   const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
   if (pessoa.tipo !== 'INT' || !pessoa.user_id) throw new Recusa(409, 'Esta pessoa ainda não tem login.')
+  // Antes de tirar o bloqueio no Auth: uma recusa do banco depois deixaria o login desbloqueado no Auth.
+  if (pessoa.login_desativado_em) await exigirAdminSeAlvoAdmin(admin, autorId, pessoa, MSG_SO_ADMIN_REATIVA)
   const { error: erroAuth } = await admin.auth.admin.updateUserById(pessoa.user_id, { ban_duration: 'none' })
   if (erroAuth) throw new Error('auth: erro ao reativar')
   const { error: erroBanco } = await admin.rpc('login_definir_desativado', {
@@ -313,7 +401,15 @@ async function reativar(admin: SupabaseClient, autorId: string, corpo: Record<st
     p_pessoa: pessoa.id,
     p_desativado: false,
   })
-  if (erroBanco) throw erroDoBanco(erroBanco)
+  if (erroBanco) {
+    // O banco recusou (ex.: outra pessoa tirou a marca de admin de quem chama no meio): o acesso continua
+    // desativado, então o bloqueio no Auth volta.
+    if (pessoa.login_desativado_em) {
+      const { error: erroBanir } = await admin.auth.admin.updateUserById(pessoa.user_id, { ban_duration: BANIDO })
+      if (erroBanir) console.error('logins: falha ao refazer o bloqueio', pessoa.id)
+    }
+    throw erroDoBanco(erroBanco)
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -355,29 +451,45 @@ Deno.serve(async (req) => {
     }
     acao = texto(corpo.acao)
 
-    // 4. Trocar a própria senha: qualquer perfil com acesso ativo. As demais ações: só coordenação.
-    const propria = acao === 'trocar_minha_senha'
+    // 4. Ações da própria pessoa: qualquer perfil com acesso ativo. Ações de admin: só admin (T-182).
+    //    As demais: só coordenação.
+    const propria = ACOES_PROPRIAS.has(acao)
+    const deAdmin = ACOES_DE_ADMIN.has(acao)
+    const recusaPerfil = deAdmin ? MSG_SO_ADMIN : 'Só a coordenação gerencia os acessos.'
     if (typeof autorId !== 'string')
-      return responder(req, 403, {
-        erro: propria ? 'Seu acesso não está ativo.' : 'Só a coordenação gerencia os acessos.',
-      })
+      return responder(req, 403, { erro: propria ? 'Seu acesso não está ativo.' : recusaPerfil })
     if (!propria) {
-      const { data: coordenacao, error: erroPerfil } = await comoQuemChama.rpc('eh_coordenacao')
+      const { data: autorizado, error: erroPerfil } = await comoQuemChama.rpc(deAdmin ? 'eh_admin' : 'eh_coordenacao')
       if (erroPerfil) throw erroPerfil
-      if (coordenacao !== true) return responder(req, 403, { erro: 'Só a coordenação gerencia os acessos.' })
+      if (autorizado !== true) return responder(req, 403, { erro: recusaPerfil })
     }
 
     // 5. Daqui em diante, a chave de serviço.
     const admin = createClient(URL_SUPABASE, CHAVE_SERVICO, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
+    const emailDoLogin = usuarioAuth.user.email
+    if (propria && !emailDoLogin)
+      return responder(req, 409, {
+        erro:
+          acao === 'trocar_minha_senha'
+            ? 'Este login não tem como trocar a senha. Fale com a coordenação.'
+            : 'Este login não tem como confirmar a senha. Fale com a coordenação.',
+      })
+    const eu: Eu = { pessoaId: autorId, userId: usuarioAuth.user.id, email: emailDoLogin ?? '' }
     switch (acao) {
-      case 'trocar_minha_senha': {
-        const email = usuarioAuth.user.email
-        if (!email) return responder(req, 409, { erro: 'Este login não tem como trocar a senha. Fale com a coordenação.' })
-        await trocarMinhaSenha(admin, { pessoaId: autorId, userId: usuarioAuth.user.id, email }, corpo)
+      case 'trocar_minha_senha':
+        await trocarMinhaSenha(admin, eu, corpo)
         break
-      }
+      case 'meu_email':
+        await meuEmail(admin, eu, corpo)
+        break
+      case 'definir_admin':
+        await definirAdmin(admin, autorId, corpo)
+        break
+      case 'definir_email':
+        await definirEmail(admin, autorId, corpo)
+        break
       case 'criar':
         await criar(admin, autorId, corpo)
         break

@@ -7,6 +7,8 @@ import { supabase } from './supabase'
 // Tela Acessos (T-19). A lista vem de `pessoas` (RLS); criar, redefinir senha, desativar e
 // reativar passam pela Edge Function `logins`, que confere no servidor se quem chama é coordenação.
 // "Trocar minha senha" (T-152 C4) passa pela mesma função, que confere a senha atual no servidor.
+// T-182: "Meu e-mail de recuperação" (a própria pessoa, com a senha atual) e as ações de admin (marca de admin e
+// e-mail de recuperação dos outros), que a função confere no servidor (eh_admin) e o banco de novo.
 // A senha vai só no corpo da chamada: não fica guardada em cache nenhum.
 
 export interface PessoaAcesso {
@@ -23,6 +25,9 @@ export interface PessoaAcesso {
   /** Última troca de senha (pela coordenação ou pela própria pessoa) e quem trocou (T-152 C2). */
   senha_redefinida_em: string | null
   senha_redefinida_por_nome: string | null
+  /** Marca de admin e e-mail de recuperação da senha (T-182). */
+  admin: boolean
+  email_login: string | null
 }
 
 // Sob ['pessoas']: salvar na equipe também atualiza esta lista, e vice-versa.
@@ -39,7 +44,7 @@ export function useAcessos() {
       const { data, error } = await supabase
         .from('pessoas')
         .select(
-          'id, num, nome, funcao, perfil, usuario, tipo, ativo, user_id, login_desativado_em, senha_redefinida_em, trocou:senha_redefinida_por(nome)',
+          'id, num, nome, funcao, perfil, usuario, tipo, ativo, user_id, login_desativado_em, senha_redefinida_em, admin, email_login, trocou:senha_redefinida_por(nome)',
         )
         .eq('tipo', 'INT')
         .eq('ativo', true)
@@ -61,6 +66,9 @@ export type PedidoLogin =
   | { acao: 'desativar'; pessoa_id: string }
   | { acao: 'reativar'; pessoa_id: string }
   | { acao: 'trocar_minha_senha'; senha_atual: string; senha: string }
+  | { acao: 'meu_email'; senha_atual: string; email: string }
+  | { acao: 'definir_admin'; pessoa_id: string; admin: boolean }
+  | { acao: 'definir_email'; pessoa_id: string; email: string }
 
 const SEM_SERVIDOR = 'Não foi possível falar com o servidor.'
 

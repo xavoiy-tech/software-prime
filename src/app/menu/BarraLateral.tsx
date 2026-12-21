@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
+import { MeuEmailDeRecuperacao } from '@/app/acessos/MeuEmailDeRecuperacao'
 import { TrocarMinhaSenha } from '@/app/acessos/TrocarMinhaSenha'
 import { Sino } from '@/app/avisos/Sino'
 import { SeletorTema } from '@/app/ui'
@@ -10,6 +11,7 @@ import { useAuth } from '@/lib/auth'
 import {
   IconeAcessos,
   IconeDoMenu,
+  IconeEmail,
   IconeFechar,
   IconeMenu,
   IconeRecolher,
@@ -131,6 +133,7 @@ export function BarraLateral({
   const soIcones = recolhida && !gaveta
   const rotulo = soIcones ? 'so-leitor' : 'barra-rotulo'
   const [trocandoSenha, setTrocandoSenha] = useState(false)
+  const [mudandoEmail, setMudandoEmail] = useState(false)
 
   // No celular, ao abrir a barra o foco vai para dentro dela.
   useEffect(() => {
@@ -238,6 +241,18 @@ export function BarraLateral({
               <span className={rotulo}>Trocar minha senha</span>
             </button>
           )}
+          {/* Só o próprio e-mail de recuperação, e nunca no "Ver como" (T-182) */}
+          {eu && !verComo && (
+            <button
+              type="button"
+              className="barra-item"
+              onClick={() => setMudandoEmail(true)}
+              title={soIcones ? 'Meu e-mail de recuperação' : undefined}
+            >
+              <IconeEmail />
+              <span className={rotulo}>Meu e-mail de recuperação</span>
+            </button>
+          )}
           <button type="button" className="barra-item" onClick={sair} title={soIcones ? 'Sair' : undefined}>
             <IconeSair />
             <span className={rotulo}>Sair</span>
@@ -245,6 +260,7 @@ export function BarraLateral({
         </div>
       </aside>
       {trocandoSenha && !verComo && <TrocarMinhaSenha aoFechar={() => setTrocandoSenha(false)} />}
+      {mudandoEmail && !verComo && <MeuEmailDeRecuperacao aoFechar={() => setMudandoEmail(false)} />}
     </>
   )
 }

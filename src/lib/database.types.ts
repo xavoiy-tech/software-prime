@@ -3399,6 +3399,7 @@ export type Database = {
       }
       pessoas: {
         Row: {
+          admin: boolean
           ativo: boolean
           ausente_ate: string | null
           ausente_de: string | null
@@ -3407,6 +3408,7 @@ export type Database = {
           criado_por: string | null
           desativado_em: string | null
           email: string | null
+          email_login: string | null
           funcao: string | null
           id: string
           id_legado: string | null
@@ -3427,6 +3429,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          admin?: boolean
           ativo?: boolean
           ausente_ate?: string | null
           ausente_de?: string | null
@@ -3435,6 +3438,7 @@ export type Database = {
           criado_por?: string | null
           desativado_em?: string | null
           email?: string | null
+          email_login?: string | null
           funcao?: string | null
           id?: string
           id_legado?: string | null
@@ -3454,6 +3458,7 @@ export type Database = {
           usuario?: string | null
         }
         Update: {
+          admin?: boolean
           ativo?: boolean
           ausente_ate?: string | null
           ausente_de?: string | null
@@ -3462,6 +3467,7 @@ export type Database = {
           criado_por?: string | null
           desativado_em?: string | null
           email?: string | null
+          email_login?: string | null
           funcao?: string | null
           id?: string
           id_legado?: string | null
@@ -4551,6 +4557,7 @@ export type Database = {
       }
       divisao_esperada: { Args: { p_etapa_id: string }; Returns: string[] }
       eh_consultor_do_job: { Args: { p_job_id: string }; Returns: boolean }
+      eh_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       eh_coordenacao: { Args: Record<PropertyKey, never>; Returns: boolean }
       eh_executor_da_parte: { Args: { p_parte_id: string }; Returns: boolean }
       entrar_standby: {
@@ -4955,13 +4962,22 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      login_admin_valido: { Args: { p_autor: string }; Returns: boolean }
       login_autor_valido: { Args: { p_autor: string }; Returns: boolean }
       login_avisar_senha_redefinida: {
         Args: { p_autor: string; p_pessoa: string }
         Returns: number
       }
+      login_definir_admin: {
+        Args: { p_admin: boolean; p_autor: string; p_pessoa: string }
+        Returns: undefined
+      }
       login_definir_desativado: {
         Args: { p_autor: string; p_desativado: boolean; p_pessoa: string }
+        Returns: undefined
+      }
+      login_definir_email: {
+        Args: { p_autor: string; p_email: string; p_pessoa: string }
         Returns: undefined
       }
       login_registrar_propria_senha: {
@@ -5729,6 +5745,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      suporte_definir_admin: {
+        Args: { p_admin: boolean; p_pessoa: string }
+        Returns: undefined
+      }
       tem_perfil: {
         Args: { perfis: Database["public"]["Enums"]["perfil"][] }
         Returns: boolean
@@ -5842,6 +5862,7 @@ export type Database = {
         | "servico_retirado"
         | "conclusao_desfeita"
         | "senha_redefinida"
+        | "email_login_alterado"
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_contador: "orcamento" | "job"
       tipo_documento_gerado: "docx" | "pdf"
@@ -6068,6 +6089,7 @@ export const Constants = {
         "servico_retirado",
         "conclusao_desfeita",
         "senha_redefinida",
+        "email_login_alterado",
       ],
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
       tipo_contador: ["orcamento", "job"],

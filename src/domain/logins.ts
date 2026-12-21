@@ -101,6 +101,79 @@ export function textoSenhaTrocada(em: string | null | undefined, porNome: string
   return nome ? `Senha trocada em ${data} por ${nome}` : `Senha trocada em ${data}`
 }
 
+// ---------------------------------------------------------------------------------------------
+// E-mail de recuperação e marca de admin (T-182, Parte 1)
+
+export const MSG_EMAIL_VAZIO = 'Informe o e-mail.'
+export const MSG_EMAIL_INVALIDO = 'Confira o e-mail.'
+/** O mesmo formato do check do banco (`pessoas_email_login_valido`): algo@algo.algo, sem espaço. */
+const EMAIL_VALIDO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
+/** Sem espaços nas pontas e em minúsculas: "  Ana@Gmail.COM " → "ana@gmail.com" (como o banco grava). */
+export function normalizarEmail(texto: string): string {
+  return texto.trim().toLowerCase()
+}
+
+/** null = válido. Vazio: "Informe o e-mail."; fora do formato algo@algo.algo: "Confira o e-mail." */
+export function validarEmail(texto: string): string | null {
+  const e = normalizarEmail(texto)
+  if (e === '') return MSG_EMAIL_VAZIO
+  return EMAIL_VALIDO.test(e) ? null : MSG_EMAIL_INVALIDO
+}
+
+/**
+ * E-mail mascarado para avisos e confirmações: "ana.souza@gmail.com" → "a***@gmail.com". Igual ao que o banco grava no
+ * aviso. Texto sem "@" (ou começando por "@") vira só "***".
+ */
+export function mascararEmail(email: string): string {
+  const e = normalizarEmail(email)
+  const arroba = e.indexOf('@')
+  if (arroba <= 0) return '***'
+  return `${e[0]}***${e.slice(arroba)}`
+}
+
+export interface PessoaComMarca extends PessoaLogin {
+  id: string
+  ativo: boolean
+  admin: boolean
+}
+
+export interface AcoesDeAdmin {
+  tornarAdmin: boolean
+  tirarAdmin: boolean
+  mudarEmail: boolean
+}
+
+const NENHUMA_ACAO: AcoesDeAdmin = { tornarAdmin: false, tirarAdmin: false, mudarEmail: false }
+
+/**
+ * Botões de admin numa linha de Acessos (só conveniência: o banco confere de novo). Quem não é admin não vê nenhum.
+ * "Tornar admin" e "Tirar admin": só em linhas da coordenação com acesso ativo; ninguém tira a própria marca.
+ * "Mudar e-mail de recuperação": em quem tem login, menos a própria linha (o próprio e-mail muda no menu, com a senha).
+ */
+export function acoesDeAdmin(eu: { id: string; admin?: boolean | null }, p: PessoaComMarca): AcoesDeAdmin {
+  if (!eu.admin || p.tipo !== 'INT') return NENHUMA_ACAO
+  const coordenacaoAtiva = p.ativo && p.perfil === 'coordenacao' && situacaoLogin(p) === 'ativo'
+  const propria = p.id === eu.id
+  return {
+    tornarAdmin: coordenacaoAtiva && !p.admin,
+    tirarAdmin: coordenacaoAtiva && p.admin && !propria,
+    mudarEmail: !!p.user_id && !propria,
+  }
+}
+
+export const MSG_SO_ADMIN_DESATIVA = 'Só um admin desativa o acesso de outro admin.'
+export const MSG_SO_ADMIN_REATIVA = 'Só um admin reativa o acesso de outro admin.'
+export const MSG_SO_ADMIN_REDEFINE = 'Só um admin redefine a senha de outro admin.'
+
+/**
+ * Redefinir senha, desativar e reativar na linha de um admin: só outro admin (revisão do PR #235). Em linha de quem
+ * não é admin, qualquer coordenação. Só esconde os botões: o banco e a Edge Function recusam do mesmo jeito.
+ */
+export function podeMexerNoAcesso(eu: { admin?: boolean | null }, p: { admin: boolean }): boolean {
+  return !p.admin || !!eu.admin
+}
+
 export function ehPerfilLogin(valor: unknown): valor is PerfilLogin {
   return typeof valor === 'string' && (PERFIS_LOGIN as readonly string[]).includes(valor)
 }
