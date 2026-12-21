@@ -134,7 +134,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-123 | Preço por idioma: tabela padrão e preço do cliente | feat | 2 | dificil | concluida | [spec](tarefas/T-123.md) | #184 | 2026-12-16 |
 | T-124 | Executor vê só a parte dele | feat | 4 | muito-complexa | planejada | [spec](tarefas/T-124.md) | #177 | 2026-12-11 |
 | T-125 | Comercial e financeiro não leem etapas nem executores | fix | 5 | dificil | planejada | [spec](tarefas/T-125.md) | #172 | 2026-12-10 |
-| T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | em-andamento | [spec](tarefas/T-126.md) | #237 | 2026-12-21 |
+| T-126 | Importar os clientes das planilhas | feat | 7 | muito-complexa | em-revisao | [spec](tarefas/T-126.md) | #239 | 2026-12-21 |
 | T-127 | Custo do trabalho da equipe interna | feat | 5 | dificil | concluida | [spec](tarefas/T-127.md) |  | 2026-12-09 |
 | T-128 | Registrar nos documentos as decisões da 1ª rodada | doc | 2 | facil | concluida | [spec](tarefas/T-128.md) | #88 | 2026-12-07 |
 | T-129 | Cartorio em orcamento em dolar: o valor padrao em reais entra como dolar | fix | 2 | dificil | concluida | [spec](tarefas/T-129.md) |  | 2026-12-09 |
@@ -195,5 +195,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-184 | Endereco fixo de testes para a Fernanda: versao mais recente da main ligada a homologacao (nao e producao) | infra | 0 | dificil | concluida | [spec](tarefas/T-184.md) | #234 | 2026-12-17 |
 | T-185 | Roteiro de teste do fluxo completo para a Fernanda (orcamento ate pagamento) e folha para anotar achados | doc | 6 | media | concluida | [spec](tarefas/T-185.md) |  | 2026-12-17 |
 | T-186 | Acessos da equipe no ambiente de testes (Fernanda, Vieira, Leonardo) antes do teste da Fernanda | infra | 1 | facil | concluida |  |  | 2026-12-21 |
-| T-187 | Limpar os dados inventados do ambiente de testes antes do teste da Fernanda (pedido de 21/12) | infra | 7 | muito-complexa | em-andamento | [spec](tarefas/T-187.md) | #236 | 2026-12-21 |
+| T-187 | Limpar os dados inventados do ambiente de testes antes do teste da Fernanda (pedido de 21/12) | infra | 7 | muito-complexa | em-andamento | [spec](tarefas/T-187.md) | #238 | 2026-12-21 |
 <!-- tabela:fim -->
