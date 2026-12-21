@@ -31,6 +31,8 @@
     "erros": "node --env-file=.env.local scripts/erros.mjs",
     "erros:hml": "node --env-file=.env.homologacao scripts/erros.mjs",
     "criar-usuario:hml": "node --env-file=.env.homologacao scripts/criar-usuario.mjs",
+    "suporte": "node --env-file=.env.local scripts/suporte-acessos.mjs",
+    "suporte:hml": "node scripts/suporte-acessos.mjs --homologacao",
     "test": "vitest run",
     "test:watch": "vitest",
     "deploy": "node scripts/recusar-faixa-de-teste.mjs && npm run build && wrangler deploy",

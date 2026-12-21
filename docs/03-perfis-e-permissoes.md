@@ -18,6 +18,13 @@ No protótipo, a pessoa logada é ligada ao seu cadastro na equipe (botão "Sou 
 - Avisos (notificações internas) por destinatário: `exec` (executor), `comercial`, `fin` (financeiro), `consultor`, `coord`.
 - Cadastro de pessoas (contato e observações da equipe e dos tradutores de fora): coordenação, comercial e financeiro veem todos; quem traduz vê só o próprio cadastro (Fernanda, 5ª rodada, resposta 35; T-152). CPF/CNPJ e dados bancários continuam só para coordenação e financeiro.
 
+## Admin e senhas (desenvolvedor, 17/12/2026; T-182)
+- **Admin** não é um perfil novo: é uma **marca** em pessoas da coordenação (a Fernanda e mais 2 ou 3 que ela definir). O admin vê tudo, como a coordenação. Em Acessos aparece a etiqueta "admin".
+- **Ninguém troca a senha de ninguém**, em nenhum perfil. Cada pessoa troca a própria senha (com a senha atual, "Trocar minha senha") e, quando esquecer, escolhe a nova por um link enviado ao **próprio e-mail** (Parte 2 da T-182, ainda não no ar). O admin só **pede** esse link em nome de outra pessoa; ele nunca vê o link nem a senha. Até o envio por e-mail funcionar na produção, a coordenação continua com o "Redefinir senha" de hoje (com o aviso à pessoa da T-152).
+- **E-mail de recuperação**: campo próprio de cada login (não é o e-mail de contato da Equipe, que qualquer coordenação edita). Muda só por um admin (em Acessos; a pessoa recebe um aviso) ou pela própria pessoa (menu "Meu e-mail de recuperação", confirmando com a senha atual; sem aviso). Um e-mail não se repete entre pessoas. O login continua por **usuário + senha**: o e-mail serve só para o link.
+- Só um admin marca ou tira a marca de admin, e só em pessoas da coordenação com acesso ativo. Ninguém tira a própria marca; sempre resta pelo menos um admin com acesso ativo; o perfil de um admin não muda enquanto ele tiver a marca. Só um admin desativa o acesso de outro admin (em Acessos ou na Equipe).
+- **Quem recupera o admin**: outro admin (por isso, pelo menos 2 admins). Se nenhum admin conseguir entrar, o desenvolvedor, por comando (`npm run suporte`).
+
 ## Decisões da 1ª rodada (07/12/2026)
 Respostas da Fernanda (`gestao/tarefas/T-35.md`). Entre parênteses, a tarefa que trata de cada ponto. Onde a tabela acima difere do sistema de hoje, vale como regra a aplicar.
 
