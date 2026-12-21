@@ -14,17 +14,18 @@ export const NOMES = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_LOGIN
  * Função pura: recebe o objeto de variáveis (process.env) e não toca em rede nem em arquivo. O CI=true é lido desse
  * mesmo objeto.
  * @param {Record<string, string | undefined>} env
- * @param {{ destino?: 'descartavel' | 'homologacao' }} opcoes 'homologacao' só para quem não grava (limpar sessões)
+ * Destino fixo: o banco descartável do CI. Não há opção para mirar a homologação (T-187): quem não grava e precisa
+ * dela (dev:homologacao, suporte:hml) usa validarAlvo direto, sem os logins de teste.
  */
-export function conferirAmbiente(env, { destino = 'descartavel' } = {}) {
+export function conferirAmbiente(env) {
   const valores = {}
   for (const nome of NOMES) {
     const v = env?.[nome]
     if (v !== undefined && v !== null && String(v).trim() !== '') valores[nome] = String(v).trim()
   }
 
-  // 1. Produção nunca, em nenhum valor (a senha também é conferida); homologação só para quem não grava.
-  const alvo = validarAlvo(valores, { servico: false, destino, ci: env?.CI === 'true' })
+  // 1. Produção e homologação nunca, em nenhum valor (a senha também é conferida).
+  const alvo = validarAlvo(valores, { servico: false, destino: 'descartavel', ci: env?.CI === 'true' })
   if (!alvo.ok) return { ok: false, motivo: `RECUSADO: ${alvo.motivo} Nenhuma conexão foi aberta.` }
 
   // 2. A senha dos logins de teste (valores já conferidos acima: endereço e chave existem).

@@ -2,7 +2,7 @@
 // Antes, cada teste digitava usuário e senha: dezenas de logins por execução, cada um com uma sessão que ficava
 // aberta na homologação. Agora cada perfil entra UMA vez no começo (global-setup.mjs), a sessão fica num arquivo
 // temporário e cada teste só a entrega ao navegador. No fim (global-teardown.mjs) as sessões são encerradas.
-// Só a homologação: o ambiente passa pela trava antes de qualquer conexão. Nunca imprime senha nem token.
+// Só o banco descartável do CI (T-187): o ambiente passa pela trava antes de qualquer conexão. Nunca imprime senha nem token.
 
 import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

@@ -1,5 +1,5 @@
 // Menu por perfil e página inicial (T-101).
-// Usa os logins de teste rls.* da homologação. Só leitura e navegação: nada é criado nem alterado.
+// Usa os logins de teste rls.* do banco descartável do CI. Só leitura e navegação: nada é criado nem alterado.
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
 

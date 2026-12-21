@@ -1,5 +1,5 @@
 // Janela do job (T-70): a coordenação abre a janela de alocação; o comercial continua no resumo.
-// Usa os logins de teste rls.* da homologação. Só abre e fecha: nada é salvo.
+// Usa os logins de teste rls.* do banco descartável do CI. Só abre e fecha: nada é salvo.
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
 import { sessaoDe } from './sessoes.mjs'
@@ -28,8 +28,8 @@ async function abrirPrimeiroJob(page, usuario) {
     await expect(linha, 'há job em aberto no banco, mas a tela Jobs não o mostra').toBeVisible()
   } else {
     await expect(linha.or(vazio)).toBeVisible()
-    // Sem job em andamento: a homologação ainda não tem jobs de teste (`npm run dados-teste`).
-    test.skip(await vazio.isVisible(), 'Sem jobs de teste na homologação.')
+    // Sem job em andamento: o banco descartável não tem jobs de teste (`npm run dados-teste`).
+    test.skip(await vazio.isVisible(), 'Sem jobs de teste no banco descartável.')
   }
   await linha.click()
   const janela = page.locator('dialog[open]')

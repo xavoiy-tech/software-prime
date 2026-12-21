@@ -1,4 +1,4 @@
-// Exportar dados (T-103). Usa os logins de teste rls.* da homologação.
+// Exportar dados (T-103). Usa os logins de teste rls.* do banco descartável do CI.
 // Única gravação: o registro do download (quem, quando, qual conjunto, quantas linhas), como em qualquer uso.
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'

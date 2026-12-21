@@ -4,8 +4,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "prime-sistema",
   "compatibility_date": "2026-12-01",
-  // Endereço *.workers.dev e prévias por versão: o job `previa` do CI publica cada PR
-  // como `pr-<n>-prime-sistema.<conta>.workers.dev`. Sem isso as prévias não abrem.
+  // Endereço *.workers.dev e versões com alias: o job `testes` do CI publica a main como
+  // `testes-prime-sistema.<conta>.workers.dev` (T-184; a prévia por PR saiu na T-187). Sem isso o endereço não abre.
   "workers_dev": true,
   "preview_urls": true,
   "assets": {

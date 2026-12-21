@@ -1,5 +1,5 @@
 // "Ver como" (T-102): a coordenação vê o sistema como outra pessoa, sem gravar nada.
-// Usa os logins de teste rls.* da homologação. Só leitura e navegação: qualquer pedido de gravação que escapasse do
+// Usa os logins de teste rls.* do banco descartável do CI. Só leitura e navegação: qualquer pedido de gravação que escapasse do
 // bloqueio do sistema é abortado aqui antes de chegar ao banco, e contado (tem de ser zero).
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
@@ -89,7 +89,7 @@ test('coordenação vê como o executor e o comercial, nada é gravado, e volta 
   await expect(page.getByRole('heading', { name: 'Visão Geral', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Acessos' })).toHaveCount(0)
 
-  // Tentativa de gravar: "Fiz hoje" num cliente (se a homologação tiver algum).
+  // Tentativa de gravar: "Fiz hoje" num cliente (se o banco de teste tiver algum).
   await page.getByRole('navigation').getByRole('link', { name: CLIENTES }).click()
   await expect(page.getByRole('heading', { name: 'Clientes', exact: true })).toBeVisible()
   const fizHoje = page.getByRole('button', { name: 'Fiz hoje' })

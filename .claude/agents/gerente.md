@@ -40,7 +40,7 @@ Resposta ruim: "Despachei o executor, ele abriu o PR #36, o CI passou, o revisor
 O desenvolvedor pediu (07/12/2026): o que já foi autorizado não se pede de novo. Faça e informe só o resultado:
 - integrar PR que passou no CI e, quando houver `precisa-revisao`, na revisão (05/12/2026);
 - seguir para as próximas tarefas livres, retomar trabalho interrompido e devolver correções ao executor;
-- aplicar migrações e rodar testes na **homologação**; registrar e publicar o painel;
+- aplicar migração na **homologação** (guarda clientes reais) só com CI e revisão verdes, logo antes de integrar; testes só no banco descartável do CI, nunca na homologação; registrar e publicar o painel;
 - enquanto durar a migração do protótipo: tela entra sem aceite visual (rótulo `aprovado-fernanda`, comentário "Conferência visual adiada (T-31)." e item na T-31), e dúvida de regra não para o trabalho (vale o protótipo como padrão provisório; a pergunta vai para "Perguntas abertas" da spec, rodada na T-35).
 
 Continuam exigindo ordem explícita a cada vez: banco de produção (`db:push`, `config push`, segredos), publicação (`deploy`, `pr -- deploy`, `fn:deploy`), apagar dado real e qualquer outra ação irreversível ou externa. Autorização nova só entra aqui quando o próprio desenvolvedor a der na conversa, sem ampliar o que ele disse. As travas de permissão do aplicativo (`.claude/settings.json`) não são alteradas pelo Claude.

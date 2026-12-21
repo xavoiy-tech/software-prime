@@ -33,7 +33,7 @@ for (const perfil of ['coordenacao', 'financeiro']) {
       await expect(projecao.getByLabel('Meta do mês')).toBeEnabled()
     }
 
-    // Digita e apaga a meta do mês mais antigo da lista (só homologação); ao fim a meta volta a "sem meta" (zero).
+    // Digita e apaga a meta do mês mais antigo da lista (só no banco descartável do CI); ao fim a meta volta a "sem meta" (zero).
     await projecao.getByLabel('Mês', { exact: true }).selectOption({ index: 35 })
     const campo = projecao.getByLabel('Meta do mês')
     await expect(campo).toBeEnabled()
@@ -114,7 +114,7 @@ for (const perfil of ['coordenacao', 'financeiro']) {
     }
     await secao.getByRole('group', { name: 'Horizonte', exact: true }).getByRole('button', { name: '4 semanas', exact: true }).click()
     await secao.getByLabel('Incluir jobs em produção').uncheck()
-    // Com ou sem lançamentos na homologação: a tabela (com Atrasado e Total) ou a frase de vazio.
+    // Com ou sem lançamentos no banco de teste: a tabela (com Atrasado e Total) ou a frase de vazio.
     await expect(
       secao.getByRole('cell', { name: 'Total', exact: true }).or(secao.getByText('Nada a receber nem a pagar no período.')),
     ).toBeVisible()
@@ -134,7 +134,7 @@ test('o Arquivo mostra a coluna Financeiro e a frase da lista', async ({ page })
   await expect(
     page.getByText('Jobs liberados ao cliente e já faturados, pagos, sem emissão ou sem cobrança.'),
   ).toBeVisible()
-  // Sem job concluído na homologação a tabela não existe: só a frase de lista vazia.
+  // Sem job concluído no banco de teste a tabela não existe: só a frase de lista vazia.
   await expect(
     page.getByRole('columnheader', { name: 'Financeiro' }).or(page.getByText('Nenhum job concluído ainda.')),
   ).toBeVisible()

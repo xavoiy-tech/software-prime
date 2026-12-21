@@ -17,17 +17,16 @@ Sistema web interno da **Prime Translations** que substitui as planilhas de orç
 | Formatar e corrigir lint | `npm run format` |
 | Painel de tarefas | `npm run tarefa -- nova\|status\|editar\|lista\|ver\|checar\|publicar` |
 | PR: abrir / situação / integrar | `npm run pr -- abrir` · `npm run pr -- situacao <n>` · `npm run pr -- integrar <n>` |
-| Dados de teste inventados **só na homologação** (lê só `.env.homologacao`; recusa produção antes de conectar) | `npm run dados-teste` · `-- limpar` (desativa, nunca apaga) · `-- status` · `--so equipe,externos,clientes` · `--yes` · `-- --so-moeda-real [--simular]` (passa para reais o que a homologação ainda tem em outra moeda, T-140) |
-| Carregar a planilha de clientes (T-126) **só na homologação** (ref fixa; recusa produção e `--linked`; planilha no projeto só em `dados/`; mostra só contagens) | `npm run clientes:planilha -- <arquivo.xlsx>` (conferir, sem conectar) · `--simular` (transação desfeita) · `--gravar --confirmo homologacao [--aceito-outros-clientes N]` |
-| Logins de teste de permissão **só na homologação** (cria/reativa `rls.*`, gera a senha e a grava em `.env.homologacao` sem mostrá-la; recusa produção) | `npm run rls:preparar` · `-- --rotacionar` (senha nova) · `-- --enviar-github` · `--yes` |
-| Testar permissões por perfil na homologação (nunca grava; roda no CI no job `rls`) | `npm run teste:rls` |
-| Limpar as sessões antigas dos logins `rls.*` **só na homologação** (recusa produção; rodar com a fila parada; T-144). Os testes `rls` e `e2e` agora fazem um login por perfil e encerram as sessões que abriram, e mostram a contagem no fim | `npm run sessoes:limpar` (explica) · `-- --yes` (limpa) |
-| Abrir o sistema apontando para a homologação | `npm run dev:homologacao` |
-| Endereço fixo de testes (main + homologação, faixa "AMBIENTE DE TESTE"; atualizado pelo CI a cada push na main, sem comando) | `https://testes-prime-sistema.prime-sistema.workers.dev` (T-184, `docs/13`) |
-| Ver as falhas registradas pelo sistema, agrupadas (só leitura; `erros` lê `.env.local`: produção só com autorização) | `npm run erros:hml -- [--dias 7] [--limite 20]` · `npm run erros` |
+| Dados de teste inventados **só no banco descartável do CI** (T-187: recusa a homologação e a produção antes de conectar; no CI, `scripts/ci/banco-descartavel.mjs` roda sozinho) | `npm run dados-teste` · `-- limpar` (desativa, nunca apaga) · `-- status` · `--so equipe,externos,clientes` · `--yes` |
+| Carregar a planilha de clientes (T-126) **só na homologação** (ref fixa; recusa produção e `--linked`; planilha no projeto só em `dados/`; mostra só contagens). Já usado em 21/12/2026: 652 clientes carregados | `npm run clientes:planilha -- <arquivo.xlsx>` (conferir, sem conectar) · `--simular` (transação desfeita) · `--gravar --confirmo homologacao [--aceito-outros-clientes N]` |
+| Logins de teste de permissão `rls.*` **só no banco descartável do CI** (cria/reativa, gera a senha e a grava no `.env.homologacao` temporário do CI sem mostrá-la; recusa a homologação e a produção) | `npm run rls:preparar` · `-- --rotacionar` (senha nova) · `--yes` |
+| Testar permissões por perfil (nunca grava; só no banco descartável do CI, job `banco`; recusa a homologação e a produção). Comportamento do banco, concorrência e telas idem: `teste:banco`, `teste:concorrencia*`, `teste:e2e` | `npm run teste:rls` |
+| Abrir o sistema apontando para a homologação (só o desenvolvedor; ela tem dados reais: agente nenhum usa isto para olhar telas) | `npm run dev:homologacao` |
+| Endereço fixo de testes (main + homologação, com dados reais; faixa "AMBIENTE DE TESTE"; atualizado pelo CI a cada push na main, sem comando; único lugar de teste da Fernanda, sem prévia por PR) | `https://testes-prime-sistema.prime-sistema.workers.dev` (T-184, `docs/13`) |
+| Ver as falhas registradas pelo sistema, agrupadas (só leitura; `erros:hml` mostra só origem, tela, código e quantidade; `erros` lê `.env.local`: produção só com autorização) | `npm run erros:hml -- [--dias 7] [--limite 20]` · `npm run erros` |
 | Índice do protótipo | `npm run indice-prototipo` |
 | Publicar (só com autorização; na main) | `npm run pr -- deploy [--acompanhar]` (GitHub Actions) · emergência: `npm run deploy` (da máquina) |
-| Login de teste na homologação | `npm run criar-usuario:hml -- <usuario> "<Nome>" <perfil>` (lê `.env.homologacao`) |
+| Login na homologação | `npm run criar-usuario:hml -- <usuario> "<Nome>" <perfil>` (lê `.env.homologacao`) |
 | Aplicar migrações no Supabase (produção; só com autorização) | `npm run db:push` (pede confirmação no terminal; o Claude, autorizado, usa `npm run db:push -- --yes`) |
 | Gerar tipos do banco | `npm run db:types` |
 | Criar login (só o primeiro de coordenação e emergências; no dia a dia, tela **Acessos**) | `npm run criar-usuario -- <usuario> "<Nome>" <perfil> [num]` |
@@ -61,6 +60,7 @@ dados/           dados reais (fora do Git)
 8. **Interface limpa e em português** — veja a skill `interface-prime`. Sem placeholders, sem etiquetas redundantes, status não clicável.
 9. **Não reproduzir bugs do protótipo** listados em `docs/12`, seção 5.
 10. Configuração (CNPJ, chave Pix, cargos, assinaturas, capacidades por pessoa) vai para o **banco**, nunca fixa no código nem ligada ao primeiro nome de alguém.
+11. **A homologação guarda dado real** (desde 21/12/2026, T-187: os 652 clientes das planilhas e o que vier depois, que segue para a produção). Nunca grave dado inventado nela, nunca a esvazie e nunca consulte linhas: só contagens. Testes e dados inventados só no banco descartável do CI. Migração na homologação só pelo gerente, com CI e revisão verdes, logo antes de integrar.
 
 ## Fluxo de trabalho com agentes
 O gerente responde ao desenvolvedor de forma **curta**: só o que afeta o negócio ou exige ação dele, sem relatar o processo interno (revisões, testes, PRs, agentes, código).

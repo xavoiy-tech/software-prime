@@ -1,5 +1,5 @@
 // Barra lateral do menu (T-134): recolher e expandir, preferência por pessoa, teclado e celular.
-// Usa os logins de teste rls.* da homologação. Só leitura e navegação: nada é criado nem alterado.
+// Usa os logins de teste rls.* do banco descartável do CI. Só leitura e navegação: nada é criado nem alterado.
 import { expect, test } from '@playwright/test'
 import { entrar, protegerSessaoCompartilhada } from './entrar.mjs'
 

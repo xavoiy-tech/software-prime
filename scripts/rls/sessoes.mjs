@@ -1,19 +1,17 @@
-// Sessões de login dos testes (T-144): quantos logins cada execução faz, teto de espera, encerramento no fim e a
-// limpeza das sessões antigas. Só a homologação: o ambiente passa por `conferirAmbiente` antes de qualquer conexão.
+// Sessões de login dos testes (T-144): quantos logins cada execução faz, teto de espera e encerramento no fim.
+// Os testes rodam só no banco descartável do CI (T-187); a trava fica em quem abre as conexões.
 // Funções puras ou com tudo injetado, para testar sem rede. Nunca imprime senha nem token.
 
 import { appendFileSync } from 'node:fs'
-import { conferirAmbiente } from './ambiente.mjs'
-import { COM_LOGIN, usuarioDe } from './perfis.mjs'
 
-/** Quanto esperar um login responder. Passou disso, o teste falha na hora com mensagem clara (a homologação está lenta). */
+/** Quanto esperar um login responder. Passou disso, o teste falha na hora com mensagem clara (o banco está lento). */
 export const TETO_LOGIN_MS = 30_000
 
 /** Sessão que vence em menos que isto é trocada por um login novo, antes de o navegador tentar renová-la sozinho. */
 export const MARGEM_RENOVACAO_S = 300
 
 export const mensagemDoTeto = (quem, ms = TETO_LOGIN_MS) =>
-  `O login de ${quem} não respondeu em ${Math.round(ms / 1000)} s: a homologação está lenta. Espere ela se recuperar antes de repetir o teste.`
+  `O login de ${quem} não respondeu em ${Math.round(ms / 1000)} s: o banco de teste está lento. Rode o CI de novo.`
 
 /** Espera a promessa, mas no máximo `ms`. Estourou: rejeita com `mensagem` (o login que ficou para trás é ignorado). */
 export function comTeto(promessa, ms, mensagem) {
@@ -99,40 +97,4 @@ export async function encerrarSessao({ url, chave, token, buscar = fetch, teto =
   } catch {
     return false
   }
-}
-
-/**
- * Limpeza única das sessões antigas dos logins rls.* (a homologação chegou a ~3.860 sessões para 9 usuários).
- * Entra uma vez com cada login e faz o "sair de todos os aparelhos", que apaga todas as sessões dele (as antigas e
- * a recém-aberta). Repetível: sem sessão antiga, só abre e fecha uma. Rode sozinha: derruba a sessão de quem estiver
- * testando com esses logins naquele momento.
- *
- * @param {{ env: Record<string, string|undefined>, criarFabrica: Function, perfis?: string[] }} p
- * @returns {Promise<{ ok: boolean, linhas: string[] }>} `linhas` é o relato (sem dado sensível)
- */
-export async function limparSessoesDeTeste({ env, criarFabrica, perfis = COM_LOGIN }) {
-  // 1. Produção nunca, antes de qualquer conexão.
-  const ambiente = conferirAmbiente(env, { destino: 'homologacao' })
-  if (!ambiente.ok) return { ok: false, linhas: [ambiente.motivo] }
-
-  const fabrica = criarFabrica(ambiente.valores)
-  const linhas = []
-  let ok = true
-  // 2. Um login por vez (a homologação pode estar lenta): entra, sai de todos os aparelhos.
-  for (const perfil of perfis) {
-    const e = await fabrica.entrar(perfil, 'limpeza')
-    if (e.erro) {
-      ok = false
-      linhas.push(`${usuarioDe(perfil)}: não entrou (${e.erro})`)
-      continue
-    }
-    const { error } = await e.cliente.auth.signOut({ scope: 'global' })
-    if (error) {
-      ok = false
-      linhas.push(`${usuarioDe(perfil)}: entrou, mas não consegui encerrar as sessões (${error.message})`)
-    } else {
-      linhas.push(`${usuarioDe(perfil)}: todas as sessões encerradas`)
-    }
-  }
-  return { ok, linhas }
 }

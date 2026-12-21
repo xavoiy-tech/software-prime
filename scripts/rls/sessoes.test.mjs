@@ -1,25 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
-import { REF_HOMOLOGACAO, REF_PRODUCAO } from '../dados-teste/trava.mjs'
+import { REF_HOMOLOGACAO } from '../dados-teste/trava.mjs'
 import {
   chaveDeArmazenamento,
   comTeto,
   criarContadorLogins,
   encerrarSessao,
-  limparSessoesDeTeste,
   mensagemDoTeto,
   precisaRenovar,
   publicarResumo,
   resumoDeLogins,
   tentarEntrar,
 } from './sessoes.mjs'
-
-const chave = (ref) => `x.${Buffer.from(JSON.stringify({ ref, role: 'anon' })).toString('base64url')}.y`
-const ENV = {
-  VITE_SUPABASE_URL: `https://${REF_HOMOLOGACAO}.supabase.co`,
-  VITE_SUPABASE_ANON_KEY: chave(REF_HOMOLOGACAO),
-  VITE_LOGIN_DOMAIN: 'usuarios.prime.interno',
-  RLS_SENHA_TESTE: 'senha-de-teste-bem-longa',
-}
 
 describe('comTeto', () => {
   it('devolve o resultado quando responde a tempo', async () => {
@@ -29,7 +20,7 @@ describe('comTeto', () => {
   it('falha com a mensagem combinada quando passa do teto', async () => {
     const nuncaResponde = new Promise(() => {})
     await expect(comTeto(nuncaResponde, 10, mensagemDoTeto('rls.coordenacao', 30_000))).rejects.toThrow(
-      /rls\.coordenacao não respondeu em 30 s: a homologação está lenta/,
+      /rls\.coordenacao não respondeu em 30 s: o banco de teste está lento/,
     )
   })
 
@@ -119,66 +110,6 @@ describe('encerrarSessao', () => {
       throw new Error('rede')
     })
     expect(await semRede.run()).toBe(false)
-  })
-})
-
-describe('limparSessoesDeTeste', () => {
-  const montar = ({ falhaEntrar = [], falhaSair = [] } = {}) => {
-    const entradas = []
-    const saidas = []
-    const criarFabrica = vi.fn(() => ({
-      async entrar(perfil, origem) {
-        entradas.push([perfil, origem])
-        if (falhaEntrar.includes(perfil)) return { erro: 'timeout', status: 0 }
-        return {
-          cliente: {
-            auth: {
-              async signOut(opcoes) {
-                saidas.push([perfil, opcoes.scope])
-                return { error: falhaSair.includes(perfil) ? { message: 'recusou' } : null }
-              },
-            },
-          },
-        }
-      },
-    }))
-    return { criarFabrica, entradas, saidas }
-  }
-
-  it('recusa produção antes de abrir qualquer conexão', async () => {
-    const m = montar()
-    const env = { ...ENV, VITE_SUPABASE_URL: `https://${REF_PRODUCAO}.supabase.co` }
-    const r = await limparSessoesDeTeste({ env, criarFabrica: m.criarFabrica })
-    expect(r.ok).toBe(false)
-    expect(r.linhas[0]).toMatch(/RECUSADO/)
-    expect(m.criarFabrica).not.toHaveBeenCalled()
-  })
-
-  it('recusa produção escondida na chave pública', async () => {
-    const m = montar()
-    const env = { ...ENV, VITE_SUPABASE_ANON_KEY: chave(REF_PRODUCAO) }
-    const r = await limparSessoesDeTeste({ env, criarFabrica: m.criarFabrica })
-    expect(r.ok).toBe(false)
-    expect(m.criarFabrica).not.toHaveBeenCalled()
-  })
-
-  it('entra uma vez com cada login e sai de todos os aparelhos (escopo global)', async () => {
-    const m = montar()
-    const r = await limparSessoesDeTeste({ env: ENV, criarFabrica: m.criarFabrica })
-    expect(r.ok).toBe(true)
-    expect(m.entradas.map(([p]) => p)).toEqual(['coordenacao', 'comercial', 'financeiro', 'executor', 'inativo'])
-    expect(m.saidas.every(([, escopo]) => escopo === 'global')).toBe(true)
-    expect(m.saidas).toHaveLength(5)
-    expect(r.linhas.join('\n')).not.toContain(ENV.RLS_SENHA_TESTE)
-  })
-
-  it('um login que não entra não impede os outros e o resultado não é ok', async () => {
-    const m = montar({ falhaEntrar: ['comercial'], falhaSair: ['executor'] })
-    const r = await limparSessoesDeTeste({ env: ENV, criarFabrica: m.criarFabrica })
-    expect(r.ok).toBe(false)
-    expect(m.saidas.map(([p]) => p)).toEqual(['coordenacao', 'financeiro', 'executor', 'inativo'])
-    expect(r.linhas.join('\n')).toMatch(/rls\.comercial: não entrou \(timeout\)/)
-    expect(r.linhas.join('\n')).toMatch(/rls\.executor: entrou, mas não consegui encerrar/)
   })
 })
 

@@ -6,16 +6,13 @@
 // Só mostra falhas: em sucesso, uma linha.
 
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { estaNoCi } from '../ci/no-ci.mjs'
 import { lerAmbiente } from '../dados-teste/ambiente.mjs'
 import { validarAlvo } from '../dados-teste/trava.mjs'
-import { ensaiosDaLimpeza } from '../limpeza-homologacao/ensaio.mjs'
-import { lerResultado, opcoesDaCli, sqlConferencia } from '../limpeza-homologacao/plano.mjs'
-import { comandoPsql, linhasDaSaida, primeiroErro } from './banco-local.mjs'
+import { comandoPsql, linhasDaSaida } from './banco-local.mjs'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const ARQUIVOS = [
@@ -86,60 +83,6 @@ function rodar(arquivo) {
 }
 
 /**
- * Ensaio do limpador da homologação (T-187, parte B; sai junto com ele na parte D): o SQL é gerado, gravado num
- * arquivo temporário e rodado como os demais. `espera` = 'tudo certo' ou a recusa (PARADA) que o SQL precisa dar.
- */
-export function rodarEnsaio({ nome, sql, espera }) {
-  const rotulo = `limpador da homologação (${nome})`
-  if (!desfazTudo(sql)) return `${rotulo}: o ensaio não termina em rollback (recusado, nada foi executado).`
-  const pasta = mkdtempSync(join(tmpdir(), 'ensaio-limpeza-'))
-  const arquivo = join(pasta, 'ensaio.sql')
-  try {
-    writeFileSync(arquivo, sql)
-    const r = spawnSync(comandoPsql(arquivo), { cwd: RAIZ, encoding: 'utf8', shell: true })
-    const saida = `${r.stdout ?? ''}${r.stderr ?? ''}`
-    if (espera === 'tudo certo') {
-      if (r.status === 0 && linhasDaSaida(r.stdout).includes('tudo certo')) return null
-      const falhou = /FALHOU:[^\n"\\]*/.exec(saida)
-      return `${rotulo}: ${falhou ? falhou[0].trim() : (primeiroErro(saida) ?? 'sem resposta')}`
-    }
-    if (r.status !== 0 && espera.test(saida)) return null
-    return `${rotulo}: esperava a recusa ${espera}; veio ${primeiroErro(saida) ?? 'sucesso'}`
-  } finally {
-    rmSync(pasta, { recursive: true, force: true })
-  }
-}
-
-/**
- * As opções que o limpador passa ao `supabase db query` (opcoesDaCli) aceitas pela CLI instalada: roda a conferência
- * (uma instrução, só leitura) no banco descartável com cada conjunto de opções e lê a resposta como o limpador lê.
- * O alvo remoto da homologação nunca é usado aqui.
- */
-export function rodarEnsaioDaCli(dominio) {
-  const pasta = mkdtempSync(join(tmpdir(), 'ensaio-cli-'))
-  const arquivo = join(pasta, 'conferencia.sql')
-  try {
-    writeFileSync(arquivo, sqlConferencia({ dominio }))
-    for (const leitura of [true, false]) {
-      const opcoes = opcoesDaCli({ leitura })
-      const r = spawnSync(`npx supabase db query ${opcoes} -f "${arquivo}"`, {
-        cwd: RAIZ,
-        encoding: 'utf8',
-        shell: true,
-      })
-      const c = r.status === 0 ? lerResultado(r.stdout) : null
-      if (!c?.tabelas || c.tem_login_prova !== true) {
-        const saida = `${r.stdout ?? ''}${r.stderr ?? ''}`
-        return `limpador da homologação (CLI com ${opcoes}): ${primeiroErro(saida) ?? (saida.trim().slice(-300) || 'sem resposta')}`
-      }
-    }
-    return null
-  } finally {
-    rmSync(pasta, { recursive: true, force: true })
-  }
-}
-
-/**
  * Trava antes de rodar (T-187): só o banco descartável do CI. Devolve o motivo da recusa ou null.
  * @param {{ valores?: Record<string, string>, erro?: string }} ambiente o resultado de lerAmbiente()
  */
@@ -156,12 +99,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(recusa)
     process.exit(1)
   }
-  const dominio = ambiente.valores.VITE_LOGIN_DOMAIN ?? 'usuarios.prime.interno'
-  const problemas = [
-    ...ARQUIVOS.map(rodar),
-    ...ensaiosDaLimpeza({ dominio }).map(rodarEnsaio),
-    rodarEnsaioDaCli(dominio),
-  ].filter(Boolean)
+  const problemas = ARQUIVOS.map(rodar).filter(Boolean)
   if (problemas.length) {
     console.error(`teste:banco falhou:\n${problemas.join('\n')}`)
     process.exit(1)

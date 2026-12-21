@@ -1,5 +1,5 @@
 // Prazos do job (T-74 C): quem vê o bloco "Prazos" e quais botões aparecem. Só leitura: nenhum botão é clicado, nada é
-// gravado. Usa os logins de teste rls.* da homologação. Os localizadores ficam dentro da janela aberta e da região
+// gravado. Usa os logins de teste rls.* do banco descartável do CI. Os localizadores ficam dentro da janela aberta e da região
 // "Prazos", porque o mesmo texto aparece em outros blocos (stand by) e o Playwright recusa localizador ambíguo.
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
@@ -11,7 +11,7 @@ async function abrirPrimeiroJob(page, usuario) {
   const linha = page.locator('table tbody tr').first()
   const vazio = page.locator('p.vazio')
   await expect(linha.or(vazio)).toBeVisible()
-  test.skip(await vazio.isVisible(), 'Sem jobs de teste na homologação.')
+  test.skip(await vazio.isVisible(), 'Sem jobs de teste no banco descartável.')
   await linha.click()
   const janela = page.locator('dialog[open]')
   await expect(janela).toBeVisible()
