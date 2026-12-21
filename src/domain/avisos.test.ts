@@ -261,3 +261,35 @@ describe('aviso "senha_redefinida" (T-152 C1)', () => {
     expect(f.corpo).toBe('Sua senha foi trocada pela coordenação (Fernanda) em 16/12/2026 às 10:05.')
   })
 })
+
+describe('aviso "email_login_alterado" (T-182)', () => {
+  const email = (p: Partial<AvisoLista> = {}) =>
+    aviso({ tipo: 'email_login_alterado', jobId: null, jobNumero: null, clienteNome: null, ...p })
+
+  it('diz quem mudou, para qual e-mail (mascarado) e quando, no fuso de São Paulo', () => {
+    const f = frasePorAviso(
+      email({ dados: { autor_nome: 'Fernanda', em: '2026-12-17T18:00:00Z', email_mascarado: 'a***@gmail.com' } }),
+    )
+    expect(f.titulo).toBe('')
+    expect(f.corpo).toBe(
+      'Fernanda mudou o e-mail de recuperação da sua senha para a***@gmail.com em 17/12/2026 às 15:00.',
+    )
+    expect(f.apoio).toBe('Se você não pediu, fale com a coordenação.')
+    expect(f.tom).toBe('atencao')
+  })
+
+  it('mudança às 23h30 de Brasília não vira o dia seguinte', () => {
+    const f = frasePorAviso(email({ dados: { autor_nome: 'Fernanda', em: '2026-12-18T02:30:00Z' } }))
+    expect(f.corpo).toBe('Fernanda mudou o e-mail de recuperação da sua senha em 17/12/2026 às 23:30.')
+  })
+
+  it('sem o nome de quem mudou', () => {
+    const f = frasePorAviso(email({ dados: { em: '2026-12-17T18:00:00Z', email_mascarado: 'a***@gmail.com' } }))
+    expect(f.corpo).toBe('O e-mail de recuperação da sua senha foi mudado para a***@gmail.com em 17/12/2026 às 15:00.')
+  })
+
+  it('sem a data nos dados, usa a hora em que o aviso foi criado', () => {
+    const f = frasePorAviso(email({ dados: { autor_nome: 'Fernanda' }, criadoEm: '2026-12-16T13:05:00Z' }))
+    expect(f.corpo).toBe('Fernanda mudou o e-mail de recuperação da sua senha em 16/12/2026 às 10:05.')
+  })
+})
