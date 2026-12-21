@@ -190,7 +190,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-179 | Corrigir dois testes de banco que falham na main: precos-padrao.sql (linha 90) e erros.sql (conta erros antigos da homologacao) | fix | 0 | facil | concluida |  | #226 | 2026-12-16 |
 | T-180 | Documentos: linha do complemento do valor minimo para a conta fechar (continuacao da T-175) | fix | 2 | media | concluida | [spec](tarefas/T-180.md) | #224 | 2026-12-16 |
 | T-181 | Desfazer a conclusao por engano: quem concluiu desfaz em segundos; a coordenacao desfaz a qualquer momento (rodada 5, resposta 26; fecha a pergunta 1 da T-72 e a da T-148) | feat | 4 | dificil | concluida | [spec](tarefas/T-181.md) | #231 | 2026-12-17 |
-| T-182 | Usuario admin: recuperar a senha de qualquer usuario; coordenacao nao troca senha de coordenacao (T-152 C3, decisao 17/12) | feat | 0 | muito-complexa | concluida | [spec](tarefas/T-182.md) | #235 | 2026-12-21 |
+| T-182 | Usuario admin: recuperar a senha de qualquer usuario; coordenacao nao troca senha de coordenacao (T-152 C3, decisao 17/12) | feat | 0 | muito-complexa | bloqueada | [spec](tarefas/T-182.md) | #235 | 2026-12-21 |
 | T-183 | Corrigir teste de tela do Ver como que quebrou na main com o desfazer concluido (T-181) | fix | 4 | facil | concluida | [spec](tarefas/T-183.md) | #233 | 2026-12-17 |
 | T-184 | Endereco fixo de testes para a Fernanda: versao mais recente da main ligada a homologacao (nao e producao) | infra | 0 | dificil | concluida | [spec](tarefas/T-184.md) | #234 | 2026-12-17 |
 | T-185 | Roteiro de teste do fluxo completo para a Fernanda (orcamento ate pagamento) e folha para anotar achados | doc | 6 | media | concluida | [spec](tarefas/T-185.md) |  | 2026-12-17 |
