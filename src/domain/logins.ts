@@ -162,6 +162,18 @@ export function acoesDeAdmin(eu: { id: string; admin?: boolean | null }, p: Pess
   }
 }
 
+export const MSG_SO_ADMIN_DESATIVA = 'Só um admin desativa o acesso de outro admin.'
+export const MSG_SO_ADMIN_REATIVA = 'Só um admin reativa o acesso de outro admin.'
+export const MSG_SO_ADMIN_REDEFINE = 'Só um admin redefine a senha de outro admin.'
+
+/**
+ * Redefinir senha, desativar e reativar na linha de um admin: só outro admin (revisão do PR #235). Em linha de quem
+ * não é admin, qualquer coordenação. Só esconde os botões: o banco e a Edge Function recusam do mesmo jeito.
+ */
+export function podeMexerNoAcesso(eu: { admin?: boolean | null }, p: { admin: boolean }): boolean {
+  return !p.admin || !!eu.admin
+}
+
 export function ehPerfilLogin(valor: unknown): valor is PerfilLogin {
   return typeof valor === 'string' && (PERFIS_LOGIN as readonly string[]).includes(valor)
 }

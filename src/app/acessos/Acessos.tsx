@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ROTULO_PERFIL, SEM_ACESSO } from '@/app/equipe/rotulos'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import { Botao, Carregando, type Coluna, Etiqueta, FalhaAoCarregar, Tabela, useAviso } from '@/app/ui'
-import { acoesDeAdmin, type SituacaoLogin, situacaoLogin, textoSenhaTrocada } from '@/domain/logins'
+import { acoesDeAdmin, podeMexerNoAcesso, type SituacaoLogin, situacaoLogin, textoSenhaTrocada } from '@/domain/logins'
 import { useAuth } from '@/lib/auth'
 import { type PessoaAcesso, useAcaoLogin, useAcessos } from '@/lib/logins'
 import { FormAdmin, type ModoFormAdmin } from './FormAdmin'
@@ -106,6 +106,8 @@ export function Acessos() {
       celula: (p) => {
         const s = situacaoLogin(p)
         const deAdmin = acoesDeAdmin(eu, p)
+        // Na linha de um admin, só outro admin redefine a senha, desativa ou reativa (o servidor também recusa).
+        const mexe = podeMexerNoAcesso(eu, p)
         if (s === 'sem_login')
           return (
             <Botao tamanho="linha" onClick={() => setAberto({ modo: 'criar', pessoa: p })}>
@@ -114,15 +116,17 @@ export function Acessos() {
           )
         return (
           <span className="acoes-linha">
-            <Botao tamanho="linha" onClick={() => setAberto({ modo: 'senha', pessoa: p })}>
-              Redefinir senha
-            </Botao>
-            {(s === 'ativo' || s === 'sem_perfil') && p.id !== eu.id && (
+            {mexe && (
+              <Botao tamanho="linha" onClick={() => setAberto({ modo: 'senha', pessoa: p })}>
+                Redefinir senha
+              </Botao>
+            )}
+            {mexe && (s === 'ativo' || s === 'sem_perfil') && p.id !== eu.id && (
               <Botao tamanho="linha" onClick={() => setAberto({ modo: 'desativar', pessoa: p })}>
                 Desativar
               </Botao>
             )}
-            {s === 'desativado' && (
+            {mexe && s === 'desativado' && (
               <Botao tamanho="linha" disabled={reativando === p.id} onClick={() => reativar(p)}>
                 Reativar
               </Botao>

@@ -27,6 +27,8 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import {
   ehPerfilLogin,
   MSG_SENHA_ATUAL_VAZIA,
+  MSG_SO_ADMIN_REATIVA,
+  MSG_SO_ADMIN_REDEFINE,
   normalizarEmail,
   normalizarUsuario,
   podeDesativarLogin,
@@ -144,6 +146,17 @@ async function buscarPessoa(admin: SupabaseClient, id: unknown): Promise<Pessoa>
   return data as Pessoa
 }
 
+/**
+ * Na pessoa que é admin, só outro admin redefine a senha ou reativa o acesso (revisão do PR #235). Conferido antes
+ * de tocar no Auth; o banco confere de novo (login_registrar_senha, login_definir_desativado).
+ */
+async function exigirAdminSeAlvoAdmin(admin: SupabaseClient, autorId: string, pessoa: Pessoa, mensagem: string) {
+  if (!pessoa.admin) return
+  const { data, error } = await admin.rpc('login_admin_valido', { p_autor: autorId })
+  if (error) throw error
+  if (data !== true) throw new Recusa(403, mensagem)
+}
+
 /** Erro de regra do banco (raise exception, código P0001) vira 409 com a mensagem em português. */
 function erroDoBanco(error: { code?: string; message?: string } | null): Error {
   if (error?.code === 'P0001' && error.message) return new Recusa(409, error.message)
@@ -218,6 +231,7 @@ async function redefinirSenha(admin: SupabaseClient, autorId: string, corpo: Rec
   if (erroSenha) throw new Recusa(400, erroSenha)
   const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
   if (pessoa.tipo !== 'INT' || !pessoa.user_id) throw new Recusa(409, 'Esta pessoa ainda não tem login.')
+  await exigirAdminSeAlvoAdmin(admin, autorId, pessoa, MSG_SO_ADMIN_REDEFINE)
   // 1º o registro (auditoria: quem, de quem, quando; nunca a senha). Se ele falhar, nada muda.
   // Se o Auth falhar depois, fica o registro de uma tentativa, nunca uma troca sem registro.
   const { error: erroRegistro } = await admin.rpc('login_registrar_senha', { p_autor: autorId, p_pessoa: pessoa.id })
@@ -378,6 +392,8 @@ async function desativar(admin: SupabaseClient, autorId: string, corpo: Record<s
 async function reativar(admin: SupabaseClient, autorId: string, corpo: Record<string, unknown>) {
   const pessoa = await buscarPessoa(admin, corpo.pessoa_id)
   if (pessoa.tipo !== 'INT' || !pessoa.user_id) throw new Recusa(409, 'Esta pessoa ainda não tem login.')
+  // Antes de tirar o bloqueio no Auth: uma recusa do banco depois deixaria o login desbloqueado no Auth.
+  if (pessoa.login_desativado_em) await exigirAdminSeAlvoAdmin(admin, autorId, pessoa, MSG_SO_ADMIN_REATIVA)
   const { error: erroAuth } = await admin.auth.admin.updateUserById(pessoa.user_id, { ban_duration: 'none' })
   if (erroAuth) throw new Error('auth: erro ao reativar')
   const { error: erroBanco } = await admin.rpc('login_definir_desativado', {
@@ -385,7 +401,15 @@ async function reativar(admin: SupabaseClient, autorId: string, corpo: Record<st
     p_pessoa: pessoa.id,
     p_desativado: false,
   })
-  if (erroBanco) throw erroDoBanco(erroBanco)
+  if (erroBanco) {
+    // O banco recusou (ex.: outra pessoa tirou a marca de admin de quem chama no meio): o acesso continua
+    // desativado, então o bloqueio no Auth volta.
+    if (pessoa.login_desativado_em) {
+      const { error: erroBanir } = await admin.auth.admin.updateUserById(pessoa.user_id, { ban_duration: BANIDO })
+      if (erroBanir) console.error('logins: falha ao refazer o bloqueio', pessoa.id)
+    }
+    throw erroDoBanco(erroBanco)
+  }
 }
 
 // ---------------------------------------------------------------------------------------------

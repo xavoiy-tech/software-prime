@@ -10,6 +10,9 @@ import {
   MSG_SEM_LOGIN,
   MSG_SENHA_ATUAL_VAZIA,
   MSG_SENHA_IGUAL,
+  MSG_SO_ADMIN_DESATIVA,
+  MSG_SO_ADMIN_REATIVA,
+  MSG_SO_ADMIN_REDEFINE,
   MSG_ULTIMA_COORDENACAO_LOGIN,
   mascararEmail,
   normalizarEmail,
@@ -18,6 +21,7 @@ import {
   perfilInicial,
   perfilSugerido,
   podeDesativarLogin,
+  podeMexerNoAcesso,
   situacaoLogin,
   sugerirUsuario,
   textoSenhaTrocada,
@@ -372,5 +376,24 @@ describe('acoesDeAdmin (T-182)', () => {
       tirarAdmin: false,
       mudarEmail: false,
     })
+  })
+})
+
+describe('podeMexerNoAcesso (T-182, revisão do PR #235)', () => {
+  it('na linha de um admin, só outro admin redefine a senha, desativa ou reativa', () => {
+    expect(podeMexerNoAcesso({ admin: true }, { admin: true })).toBe(true)
+    expect(podeMexerNoAcesso({ admin: false }, { admin: true })).toBe(false)
+    expect(podeMexerNoAcesso({}, { admin: true })).toBe(false)
+  })
+
+  it('na linha de quem não é admin, qualquer coordenação', () => {
+    expect(podeMexerNoAcesso({ admin: false }, { admin: false })).toBe(true)
+    expect(podeMexerNoAcesso({ admin: true }, { admin: false })).toBe(true)
+  })
+
+  it('mensagens do servidor no mesmo padrão', () => {
+    expect(MSG_SO_ADMIN_DESATIVA).toBe('Só um admin desativa o acesso de outro admin.')
+    expect(MSG_SO_ADMIN_REATIVA).toBe('Só um admin reativa o acesso de outro admin.')
+    expect(MSG_SO_ADMIN_REDEFINE).toBe('Só um admin redefine a senha de outro admin.')
   })
 })

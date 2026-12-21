@@ -8,8 +8,8 @@
 -- marca só aqui dentro; o rollback devolve tudo). Se algo estiver errado, o script para com "FALHOU: ..."; se tudo
 -- passar, devolve "tudo certo". Confere: só admin marca e desmarca; ninguém tira a própria marca; não se tira o último
 -- admin; perfil de admin não muda; o check recusa admin fora da coordenação; coordenação comum não desativa admin
--- (nem pela Acessos nem pela Equipe); admin e email_login só pela chave de serviço; e-mail normalizado, inválido e
--- repetido recusados; mudança pelo admin avisa (e-mail mascarado), pela própria pessoa não; as funções novas não são
+-- (nem pela Acessos nem pela Equipe), nem reativa um admin, nem redefine a senha de um admin; admin e email_login
+-- só pela chave de serviço; e-mail normalizado, inválido e repetido recusados; mudança pelo admin avisa (e-mail mascarado), pela própria pessoa não; as funções novas não são
 -- executáveis pelo app (42501).
 
 begin;
@@ -60,6 +60,7 @@ declare
   v_c1    uuid := public._t_pessoa('coordenacao');
   v_c2    uuid := public._t_pessoa('inativo');
   v_com   uuid := public._t_pessoa('comercial');
+  v_fin   uuid := public._t_pessoa('financeiro');
   v_exec  uuid := public._t_pessoa('executor');
   v_ext   uuid := (select id from public.pessoas where tipo = 'EXT' limit 1);
   v_nome  text;
@@ -67,7 +68,7 @@ declare
   v_aviso public.avisos%rowtype;
   v_p     text;
 begin
-  if v_c1 is null or v_c2 is null or v_com is null or v_exec is null then
+  if v_c1 is null or v_c2 is null or v_com is null or v_fin is null or v_exec is null then
     raise exception 'FALHOU: pessoas de teste rls:* ausentes (npm run rls:preparar)';
   end if;
   select nome into v_nome from public.pessoas where id = v_c1;
@@ -137,6 +138,40 @@ begin
   perform public.login_definir_admin(v_c1, v_c2, false);
   perform public.login_definir_desativado(v_c2, v_exec, true);
   perform public.login_definir_desativado(v_c2, v_exec, false);
+
+  -- 3b. Reativar e redefinir a senha de um admin: só outro admin (revisão do PR #235) -----------------------------------
+  -- v_fin vira uma terceira coordenação, sem a marca (só aqui dentro).
+  update public.pessoas set perfil = 'coordenacao' where id = v_fin;
+  perform public.login_definir_admin(v_c1, v_c2, true);
+  perform public.login_definir_desativado(v_c1, v_c2, true); -- v_c2: admin com o acesso desativado
+  perform public._t_erra(format('select public.login_definir_desativado(%L, %L, false)', v_fin, v_c2),
+    'Só um admin reativa o acesso de outro admin.');
+  perform public._t_igual('continua desativado',
+    (select (login_desativado_em is not null)::text from public.pessoas where id = v_c2), 'true');
+  perform public.login_definir_desativado(v_c1, v_c2, false);
+  perform public._t_igual('admin reativado por admin',
+    (select (login_desativado_em is null)::text from public.pessoas where id = v_c2), 'true');
+  -- Pela Equipe ("Desativar" e "Reativar" da pessoa).
+  update public.pessoas set ativo = false where id = v_c2;
+  perform public._t_como('financeiro');
+  perform public._t_erra(format('update public.pessoas set ativo = true where id = %L', v_c2),
+    'Só um admin reativa o acesso de outro admin.');
+  reset role;
+  perform public._t_como('coordenacao');
+  update public.pessoas set ativo = true where id = v_c2;
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+  perform public._t_igual('admin reativado pela Equipe', (select ativo::text from public.pessoas where id = v_c2), 'true');
+  -- Redefinir senha (até a Parte 3).
+  perform public._t_erra(format('select public.login_registrar_senha(%L, %L)', v_fin, v_c2),
+    'Só um admin redefine a senha de outro admin.');
+  perform public.login_registrar_senha(v_c1, v_c2);
+  perform public._t_igual('admin redefine a de outro admin',
+    (select senha_redefinida_por::text from public.pessoas where id = v_c2), v_c1::text);
+  perform public.login_registrar_senha(v_fin, v_exec);
+  perform public._t_igual('coordenação comum redefine a de quem não é admin',
+    (select senha_redefinida_por::text from public.pessoas where id = v_exec), v_fin::text);
+  perform public.login_definir_admin(v_c1, v_c2, false); -- v_c2 volta a ser coordenação comum
 
   -- 4. E-mail de recuperação -------------------------------------------------------------------------------------------
   perform public._t_erra(format('select public.login_definir_email(%L, %L, %L)', v_c2, v_exec, 'a@exemplo.invalid'),
