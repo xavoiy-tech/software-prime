@@ -3,6 +3,7 @@ import type { ClienteCadastro } from '../clientes'
 import type { PessoaEquipe } from '../equipe'
 import type { EstadoDoFormulario } from './formulario'
 import {
+  clienteCadastradoSemTipo,
   clientePeloTexto,
   confirmarCliente,
   consultorPadrao,
@@ -294,6 +295,9 @@ describe('cliente cadastrado sem tipo (T-126)', () => {
     const e = escolherCliente(novo(), 'Da Planilha', 'st', lista)
     expect(tipoParaPrecoPadrao(e, lista)).toBe('pj')
     expect(tipoDoCliente(e, lista)).toBeNull()
+    expect(clienteCadastradoSemTipo(e, lista)).toBe(true)
+    expect(clienteCadastradoSemTipo(escolherCliente(novo(), 'Pessoa Um', 'pf1', lista), lista)).toBe(false)
+    expect(clienteCadastradoSemTipo(escolherCliente(novo(), 'Empresa Nova', null, lista), lista)).toBe(false)
   })
 
   it('os demais seguem o próprio tipo; cliente novo sem tipo continua sem sugestão do padrão', () => {

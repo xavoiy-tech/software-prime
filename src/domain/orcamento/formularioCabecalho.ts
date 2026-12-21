@@ -59,6 +59,11 @@ export function tipoDoCliente(estado: EstadoDoFormulario, clientes: readonly Cli
   return clienteDoEstado(estado, clientes)?.tipo ?? (estado.orc.clienteId ? null : estado.clienteTipoNovo)
 }
 
+/** Cliente cadastrado sem tipo (T-126): o campo Tipo fica em branco, sem ser obrigatório. */
+export function clienteCadastradoSemTipo(estado: EstadoDoFormulario, clientes: readonly ClienteCadastro[]): boolean {
+  return clienteDoEstado(estado, clientes)?.tipo === null
+}
+
 /**
  * Tipo que a tabela de preços padrão usa (T-123): o do cadastro ou o escolhido para o cliente novo. O cliente
  * cadastrado sem tipo usa a tabela de empresa (T-126, pergunta 7); o cliente novo ainda sem tipo continua sem

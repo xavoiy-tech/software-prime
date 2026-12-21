@@ -4,6 +4,7 @@ import { ROTULO_TIPO_CLIENTE, TIPOS_CLIENTE_OFERECIDOS, tiposParaEscolha } from 
 import { formatarData } from '@/domain/formato'
 import { situacaoDoClienteDigitado } from '@/domain/orcamento/clienteDigitado'
 import {
+  clienteCadastradoSemTipo,
   clienteDoEstado,
   confirmarCliente,
   escolherCliente,
@@ -30,6 +31,7 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
   const { clientes, consultores, pessoas, eu } = cadastros
   const cliente = clienteDoEstado(estado, clientes)
   const tipo = tipoDoCliente(estado, clientes)
+  const semTipo = clienteCadastradoSemTipo(estado, clientes)
   const situacaoDoCliente = situacaoDoClienteDigitado(estado.clienteTexto, estado.orc.clienteId, tipo, clientes)
 
   // A faixa "não está no cadastro" só aparece depois de a pessoa parar de digitar ou sair do campo (docs/09: tela limpa).
@@ -137,7 +139,8 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
           )}
         </div>
         <CampoSelecao
-          rotulo="Tipo de cliente *"
+          // Cliente cadastrado sem tipo (T-126): o campo não é obrigatório e fica em branco, travado.
+          rotulo={semTipo ? 'Tipo de cliente' : 'Tipo de cliente *'}
           opcoes={[
             { valor: '', rotulo: '' },
             ...tiposParaEscolha(tipo).map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] })),
@@ -145,11 +148,13 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
           value={tipo ?? ''}
           disabled={!!estado.orc.clienteId || faixaDoNaoEncontrado}
           title={
-            estado.orc.clienteId
-              ? 'Vem do cadastro do cliente'
-              : faixaDoNaoEncontrado
-                ? 'Escolha o cliente da lista ou cadastre como cliente novo'
-                : undefined
+            semTipo
+              ? 'Não informado no cadastro do cliente (vale como empresa)'
+              : estado.orc.clienteId
+                ? 'Vem do cadastro do cliente'
+                : faixaDoNaoEncontrado
+                  ? 'Escolha o cliente da lista ou cadastre como cliente novo'
+                  : undefined
           }
           onChange={(e) => {
             tipoPelosBotoes.current = false

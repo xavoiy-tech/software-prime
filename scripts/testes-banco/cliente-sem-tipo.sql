@@ -204,7 +204,7 @@ begin
   select ordem into v_d14 from public.condicoes_pagamento where codigo = 'd14';
   select * into v_d15 from public.condicoes_pagamento where codigo = 'd15';
   perform public._t_igual('condição d15', concat_ws('|', v_d15.nome, v_d15.modo, v_d15.dias, v_d15.fora_o_mes,
-    v_d15.ativo, coalesce(v_d15.parcelas_dias::text, '-')), '15 dias após a entrega do serviço|nota|15|false|true|-');
+    v_d15.ativo, coalesce(v_d15.parcelas_dias::text, '-')), '15 dias após a entrega do serviço|nota|15|f|t|-');
   perform public._t_igual('d15 logo depois de d14', (v_d15.ordem - v_d14)::text, '1');
   perform public._t_igual('ordem sem repetição', (select (count(*) = count(distinct ordem))::text
     from public.condicoes_pagamento), 'true');
