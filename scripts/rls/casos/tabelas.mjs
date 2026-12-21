@@ -216,6 +216,8 @@ export const TABELAS = [
     permiteAlterar: CCF,
     provisorio: ['financeiro'],
   }),
+  // T-126: a coluna `endereco` (20261221120000) segue as mesmas políticas e grants da tabela (sem grant por coluna):
+  // executor não lê. A leitura e a gravação do endereço por perfil estão em scripts/testes-banco/cliente-sem-tipo.sql.
   base('20261206160000_clientes.sql', {
     tabela: 'cliente_dados_fiscais',
     chave: 'cliente_id',

@@ -58,6 +58,7 @@ const ARQUIVOS = [
   'scripts/testes-banco/desfazer-conclusao.sql',
   'scripts/testes-banco/senha-trocada.sql',
   'scripts/testes-banco/admin-e-email.sql',
+  'scripts/testes-banco/cliente-sem-tipo.sql',
 ]
 
 /** O arquivo precisa abrir uma transação e terminar em rollback, sem commit: senão o teste gravaria dados. */
