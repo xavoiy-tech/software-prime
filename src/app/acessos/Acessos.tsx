@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { ROTULO_PERFIL, SEM_ACESSO } from '@/app/equipe/rotulos'
 import { falhouAoCarregar } from '@/app/orcamentos/formulario/carregamento'
 import { Botao, Carregando, type Coluna, Etiqueta, FalhaAoCarregar, Tabela, useAviso } from '@/app/ui'
-import { type SituacaoLogin, situacaoLogin, textoSenhaTrocada } from '@/domain/logins'
+import { acoesDeAdmin, type SituacaoLogin, situacaoLogin, textoSenhaTrocada } from '@/domain/logins'
 import { useAuth } from '@/lib/auth'
 import { type PessoaAcesso, useAcaoLogin, useAcessos } from '@/lib/logins'
+import { FormAdmin, type ModoFormAdmin } from './FormAdmin'
 import { FormLogin, type ModoFormLogin } from './FormLogin'
 
 // "Sem acesso" quer dizer uma coisa só, como na Equipe: sem perfil gravado (coluna Perfil).
@@ -18,8 +19,9 @@ const ROTULO_SITUACAO: Record<SituacaoLogin, string> = {
 
 /**
  * Acessos (só coordenação; a rota nem existe para os outros perfis): criar o login de uma
- * pessoa da equipe, redefinir a senha e desativar ou reativar o acesso. A garantia é no servidor
- * (Edge Function `logins` e banco); esconder a tela é só conveniência.
+ * pessoa da equipe, redefinir a senha e desativar ou reativar o acesso. O admin (T-182) também
+ * marca outros admins e muda o e-mail de recuperação dos outros. A garantia é no servidor
+ * (Edge Function `logins` e banco); esconder a tela e os botões é só conveniência.
  */
 export function Acessos() {
   const { pessoa: eu } = useAuth()
@@ -27,6 +29,7 @@ export function Acessos() {
   const pessoas = useAcessos()
   const acao = useAcaoLogin()
   const [aberto, setAberto] = useState<{ modo: ModoFormLogin; pessoa: PessoaAcesso } | null>(null)
+  const [abertoAdmin, setAbertoAdmin] = useState<{ modo: ModoFormAdmin; pessoa: PessoaAcesso } | null>(null)
   const [reativando, setReativando] = useState<string | null>(null)
 
   // Só a falta do dado tira a tela (e a janela de login junto); releitura que falha vira aviso (T-131).
@@ -55,6 +58,12 @@ export function Acessos() {
               <Etiqueta tom="ok">você</Etiqueta>
             </>
           )}
+          {p.admin && (
+            <>
+              {' '}
+              <Etiqueta>admin</Etiqueta>
+            </>
+          )}
         </>
       ),
     },
@@ -64,6 +73,11 @@ export function Acessos() {
       titulo: 'Perfil',
       // O mesmo da coluna Acesso da Equipe: o perfil gravado ou "Sem acesso".
       celula: (p) => (p.perfil ? ROTULO_PERFIL[p.perfil] : SEM_ACESSO),
+    },
+    {
+      id: 'email_login',
+      titulo: 'E-mail de recuperação',
+      celula: (p) => (p.user_id && p.email_login ? p.email_login : '—'),
     },
     {
       id: 'situacao',
@@ -91,6 +105,7 @@ export function Acessos() {
       largura: '1%',
       celula: (p) => {
         const s = situacaoLogin(p)
+        const deAdmin = acoesDeAdmin(eu, p)
         if (s === 'sem_login')
           return (
             <Botao tamanho="linha" onClick={() => setAberto({ modo: 'criar', pessoa: p })}>
@@ -110,6 +125,21 @@ export function Acessos() {
             {s === 'desativado' && (
               <Botao tamanho="linha" disabled={reativando === p.id} onClick={() => reativar(p)}>
                 Reativar
+              </Botao>
+            )}
+            {deAdmin.tornarAdmin && (
+              <Botao tamanho="linha" onClick={() => setAbertoAdmin({ modo: 'tornar_admin', pessoa: p })}>
+                Tornar admin
+              </Botao>
+            )}
+            {deAdmin.tirarAdmin && (
+              <Botao tamanho="linha" onClick={() => setAbertoAdmin({ modo: 'tirar_admin', pessoa: p })}>
+                Tirar admin
+              </Botao>
+            )}
+            {deAdmin.mudarEmail && (
+              <Botao tamanho="linha" onClick={() => setAbertoAdmin({ modo: 'email', pessoa: p })}>
+                Mudar e-mail de recuperação
               </Botao>
             )}
           </span>
@@ -132,6 +162,9 @@ export function Acessos() {
         <Tabela colunas={colunas} linhas={pessoas.data} chave={(p) => p.id} vazio="Ninguém cadastrado." />
       </section>
       {aberto && <FormLogin modo={aberto.modo} pessoa={aberto.pessoa} aoFechar={() => setAberto(null)} />}
+      {abertoAdmin && (
+        <FormAdmin modo={abertoAdmin.modo} pessoa={abertoAdmin.pessoa} aoFechar={() => setAbertoAdmin(null)} />
+      )}
     </>
   )
 }

@@ -123,6 +123,16 @@ export function IconeSenha() {
   )
 }
 
+/** Envelope: "Meu e-mail de recuperação" (T-182). */
+export function IconeEmail() {
+  return (
+    <Svg>
+      <rect x="4" y="6" width="16" height="12" rx="2" />
+      <path d="M4 8l8 5 8-5" />
+    </Svg>
+  )
+}
+
 export function IconeSair() {
   return (
     <Svg>
