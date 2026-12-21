@@ -13,7 +13,12 @@ description: Importar os dados reais do protótipo (dados/prime-dados-*.json) e 
 ## Como escrever o script
 - `scripts/migrar-prototipo.mjs` (Node, `--env-file=.env.local`, chave `service_role`).
 - **Idempotente**: guarda o `id` antigo (`origem_id`) e faz upsert; pode rodar várias vezes.
-- Planilha de clientes (T-126): `scripts/clientes-planilha/` (`npm run clientes:planilha`); mapeamento em `docs/14` §15.9 e regras puras em `src/domain/importacao/clientesDaPlanilha.ts`. Rastro `origem = 'planilha'` + `id_legado`; rodar de novo não duplica.
+- Planilha de clientes (T-126): `scripts/clientes-planilha/` (`npm run clientes:planilha`); mapeamento em `docs/14` §15.9 e regras puras em `src/domain/importacao/clientesDaPlanilha.ts`. Rastro `origem = 'planilha'` + `id_legado`; rodar de novo não duplica. Já carregada na homologação em 21/12/2026 (652 clientes).
+
+## Onde os dados reais entram (T-187)
+- A **homologação** recebe os dados reais primeiro: desde 21/12/2026 ela foi esvaziada dos dados inventados e guarda os 652 clientes das planilhas; o que for cadastrado ali segue depois para a produção. Fernanda, comercial e financeiro (`origem = 'prototipo'`) e os logins `teste.*`/`rls.*` continuam lá.
+- Por isso ela **nunca recebe dado inventado e nunca é esvaziada**. A marca de `origem` (`prototipo`/`planilha`) faz `dados-teste` e `rls:preparar` recusarem, inclusive em cópias antigas do código. Carregador novo de dado real **não** usa `verificarSemDadoReal` (`scripts/dados-teste/seguranca.mjs`), que existe justamente para recusar quando há dado real.
+- Carregador novo segue o modelo do de clientes: ref fixa da homologação (nunca `--linked`, recusa a produção antes de conectar), padrão só conferir, `--simular` com `rollback`, `--gravar --confirmo homologacao`, saída só com contagens, e prova no banco descartável do CI com planilha inventada. Na homologação, só contagens: nunca consultar linhas.
 - Ordem: pessoas → clientes → pedidos (orçamentos/jobs) → itens → etapas/partes → pagamentos → avisos → contador.
 - Dinheiro: converter para centavos/decimal exato (`custoMan` vem como string com vírgula; `num("1.234,56")` do protótipo estava errado).
 - IDs de pessoa por **id**, nunca por primeiro nome.
