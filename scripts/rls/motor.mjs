@@ -1,4 +1,4 @@
-// Motor do teste de permissões (T-04): executa os casos contra a homologação e devolve só PROBLEMAS em texto
+// Motor do teste de permissões (T-04): executa os casos contra o banco descartável do CI (T-187) e devolve só PROBLEMAS em texto
 // (tabela, perfil, operação, esperado, obtido e código de erro). Nunca devolve nem imprime dado de linha (R8).
 // Nenhuma escrita é gravada: ver resultado.mjs. Se uma escrita der sucesso, o motor liga `estado.gravou`, para as
 // escritas seguintes e o teste falha.
@@ -116,7 +116,7 @@ export async function rodarTabela(caso, clientes, estado) {
   if (testemunha.error) {
     if (tabelaNaoEncontrada(testemunha.error)) {
       return [
-        `${caso.tabela}: a tabela não existe na homologação. Aplique a migração ${caso.migracao} (npm run db:push -- --remote da homologação, com autorização).`,
+        `${caso.tabela}: a tabela não existe no banco do CI. Confira a migração ${caso.migracao} em supabase/migrations (o banco descartável é montado só delas).`,
       ]
     }
     return [
@@ -130,7 +130,7 @@ export async function rodarTabela(caso, clientes, estado) {
   const alvo = semLinha ? { [caso.chave]: ZERO_UUID } : testemunha.data?.[0]
   if (!alvo) {
     return [
-      `${caso.tabela}: sem dados de teste na homologação (a coordenação não vê nenhuma linha). Rode "npm run dados-teste" ou acrescente o bloco que falta.`,
+      `${caso.tabela}: sem dados de teste no banco do CI (a coordenação não vê nenhuma linha). Acrescente o bloco que falta em scripts/dados-teste/blocos.`,
     ]
   }
 
@@ -285,7 +285,7 @@ export async function rodarBucket(caso, clientes, estado) {
   const caminho = await caso.testemunha(clientes.coordenacao)
   if (!caminho) {
     return [
-      `bucket ${caso.bucket}: sem objeto de teste na homologação (a coordenação não achou nenhum). Rode "npm run dados-teste" (e aplique a migração ${caso.migracao}, se faltar).`,
+      `bucket ${caso.bucket}: sem objeto de teste no banco do CI (a coordenação não achou nenhum). Acrescente-o nos dados de teste (scripts/dados-teste/blocos) e confira a migração ${caso.migracao}.`,
     ]
   }
   const problemas = []
@@ -342,7 +342,7 @@ export async function rodarFuncao(caso, clientes, estado) {
     const provisorio = caso.provisorio?.includes(perfil)
     if (funcaoNaoEncontrada(error)) {
       problemas.push(
-        `${onde} | ${NOME_PERFIL[perfil]} | chamar | a função não foi encontrada (PGRST202): ou não existe na homologação (aplique a migração ${caso.migracao}) ou o banco a esconde deste perfil`,
+        `${onde} | ${NOME_PERFIL[perfil]} | chamar | a função não foi encontrada (PGRST202): ou não existe no banco do CI (confira a migração ${caso.migracao}) ou o banco a esconde deste perfil`,
       )
       continue
     }
@@ -436,7 +436,9 @@ export async function rodarEdge({ url, chave, tokens }) {
       // Pessoa inexistente = 404 com mensagem da função; função não publicada = 404 do servidor, sem essa mensagem.
       const ehNaoPublicada = status === 404 && !/pessoa/i.test(erro)
       if (ehNaoPublicada) {
-        problemas.push('Edge Function logins | a função não está publicada na homologação (npm run fn:deploy:hml)')
+        problemas.push(
+          'Edge Function logins | a função não respondeu no banco do CI (confira supabase/functions/logins e o passo que sobe o banco)',
+        )
         return problemas
       }
       if (status !== esperado) {

@@ -78,7 +78,8 @@ const SEM_AUDITORIA = [
   // Downloads da tela Exportar dados (T-103): só quem, quando, qual conjunto e quantas linhas; nenhum valor exportado.
   // Histórico só de inserção (sem grant de alterar nem apagar; só registrar_exportacao grava): auditar duplicaria o registro.
   'exportacoes',
-  // Fila dos testes do CI (T-141): não guarda dado de negócio nem de pessoa; só marca quem usa a homologação agora.
+  // Fila dos testes do CI (T-141; sem uso desde a T-187, que levou os testes ao banco descartável do CI): não guarda
+  // dado de negócio nem de pessoa.
   // Auditar encheria o histórico a cada espera (e quebraria a conferência "auditoria parada" do teste de permissões).
   // Sem acesso direto para ninguém; as vagas nunca são apagadas.
   'ci_fila',

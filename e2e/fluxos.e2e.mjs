@@ -1,12 +1,12 @@
 // Fluxos principais que já existem: login, tela Acessos (só coordenação) e acesso sem login.
-// Usa os logins de teste rls.* da homologação. Só leitura e navegação: nada é criado nem alterado.
+// Usa os logins de teste rls.* do banco descartável do CI. Só leitura e navegação: nada é criado nem alterado.
 import { expect, test } from '@playwright/test'
 import { encerrarSessaoDaPagina, entrar, enviarLogin, protegerSessaoCompartilhada, sairSoDestaSessao } from './entrar.mjs'
 
 const SENHA = process.env.RLS_SENHA_TESTE
 
 test.beforeAll(() => {
-  if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste da homologação).')
+  if (!SENHA) throw new Error('Falta RLS_SENHA_TESTE (senha dos logins de teste do banco descartável do CI).')
 })
 
 // "Sair" no sistema encerra a sessão no servidor, e ela é compartilhada com os outros testes da execução (T-144):

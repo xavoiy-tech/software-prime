@@ -14,7 +14,7 @@ export const NOMES = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_LOGIN
  * Função pura: recebe o objeto de variáveis (process.env) e não toca em rede nem em arquivo. O CI=true é lido desse
  * mesmo objeto.
  * @param {Record<string, string | undefined>} env
- * @param {{ destino?: 'descartavel' | 'homologacao' }} opcoes 'homologacao' só para quem não grava (limpar sessões)
+ * @param {{ destino?: 'descartavel' | 'homologacao' }} opcoes 'homologacao' só para quem não grava
  */
 export function conferirAmbiente(env, { destino = 'descartavel' } = {}) {
   const valores = {}

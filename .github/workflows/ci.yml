@@ -216,6 +216,7 @@ jobs:
           npm run teste:concorrencia-aprovacao
           npm run teste:concorrencia-trabalho
           npm run teste:concorrencia-alocacao
+          node --env-file=.env.homologacao scripts/testes-banco/concorrencia-documento-final.mjs
 
       - name: Construir com o banco descartável
         if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
