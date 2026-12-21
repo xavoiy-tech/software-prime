@@ -81,6 +81,7 @@ describe('conferirNadaGravado', () => {
 const SEM_MARCA_QUE_NAO_GRAVAM = [
   'destinos_com_etapas_dos_jobs', // leitura
   'chave_de_nome',
+  'eh_admin', // leitura (T-182): só verdadeiro/falso
   'eh_consultor_do_job',
   'eh_coordenacao',
   'eh_executor_da_parte',

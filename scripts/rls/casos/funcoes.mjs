@@ -927,6 +927,30 @@ export const FUNCOES = [
     executam: NINGUEM,
     semSucesso: true,
   },
+  // T-182 (Parte 1): quem é admin. Todo login executa e recebe só verdadeiro/falso; nenhum login rls.* é admin (nem a
+  // coordenação de teste), então é falso para todos. O desativado também executa e recebe falso.
+  {
+    funcao: 'eh_admin',
+    migracao: '20261221100100_admin_e_email_login.sql',
+    args: {},
+    executam: COM_LOGIN,
+    verifica: (perfil, v) => (v === false ? null : `devolveu ${v} para ${perfil}`),
+  },
+  // T-182 (Parte 1): marca de admin e e-mail de recuperação. Só a Edge Function `logins` (chave de serviço) e o comando
+  // de suporte do desenvolvedor chamam; nenhum perfil logado executa. Recusas e gravações em
+  // scripts/testes-banco/admin-e-email.sql.
+  ...[
+    ['login_admin_valido', { p_autor: ZERO }],
+    ['login_definir_admin', { p_autor: ZERO, p_pessoa: ZERO, p_admin: true }],
+    ['login_definir_email', { p_autor: ZERO, p_pessoa: ZERO, p_email: 'x' }],
+    ['suporte_definir_admin', { p_pessoa: ZERO, p_admin: true }],
+  ].map(([funcao, args]) => ({
+    funcao,
+    migracao: '20261221100100_admin_e_email_login.sql',
+    args,
+    executam: NINGUEM,
+    semSucesso: true,
+  })),
 ]
 
 /** Funções executáveis que não precisam de caso, com o motivo (vazio hoje). */
