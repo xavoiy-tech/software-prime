@@ -1,25 +1,30 @@
-// Ambiente do teste de permissões (T-04). Só variáveis do processo (CI) ou do .env.homologacao
-// (carregado pelo `node --env-file-if-exists` do npm run teste:rls). Nunca a chave de serviço.
-// A trava dos dados de teste (T-107) roda antes de qualquer conexão: só a homologação passa.
+// Ambiente do teste de permissões (T-04). Só variáveis do processo ou do .env.homologacao (carregado pelo
+// `node --env-file-if-exists` do npm run teste:rls). Nunca a chave de serviço.
+// A trava dos dados de teste (T-107) roda antes de qualquer conexão. Desde a T-187 o destino padrão é o banco
+// descartável do CI (http://127.0.0.1:54321, só com CI=true): os testes entram com os logins rls.* e gravam (ou tentam
+// gravar) dado inventado, então nunca rodam na homologação, que guarda dados reais, nem na produção.
 
-import { URL_HOMOLOGACAO, validarAlvo } from '../dados-teste/trava.mjs'
+import { URL_DESCARTAVEL, validarAlvo } from '../dados-teste/trava.mjs'
 
 export const SENHA_MINIMA = 16
 export const NOMES = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_LOGIN_DOMAIN', 'RLS_SENHA_TESTE']
 
 /**
  * Confere o ambiente e devolve { ok: true, valores } ou { ok: false, motivo } (português simples).
- * Função pura: recebe o objeto de variáveis (process.env) e não toca em rede nem em arquivo.
+ * Função pura: recebe o objeto de variáveis (process.env) e não toca em rede nem em arquivo. O CI=true é lido desse
+ * mesmo objeto.
+ * @param {Record<string, string | undefined>} env
+ * @param {{ destino?: 'descartavel' | 'homologacao' }} opcoes 'homologacao' só para quem não grava (limpar sessões)
  */
-export function conferirAmbiente(env) {
+export function conferirAmbiente(env, { destino = 'descartavel' } = {}) {
   const valores = {}
   for (const nome of NOMES) {
     const v = env?.[nome]
     if (v !== undefined && v !== null && String(v).trim() !== '') valores[nome] = String(v).trim()
   }
 
-  // 1. Produção nunca, em nenhum valor (a senha também é conferida).
-  const alvo = validarAlvo(valores, { servico: false })
+  // 1. Produção nunca, em nenhum valor (a senha também é conferida); homologação só para quem não grava.
+  const alvo = validarAlvo(valores, { servico: false, destino, ci: env?.CI === 'true' })
   if (!alvo.ok) return { ok: false, motivo: `RECUSADO: ${alvo.motivo} Nenhuma conexão foi aberta.` }
 
   // 2. A senha dos logins de teste (valores já conferidos acima: endereço e chave existem).
@@ -27,8 +32,8 @@ export function conferirAmbiente(env) {
     return {
       ok: false,
       motivo:
-        'Falta a senha dos logins de teste de permissão (RLS_SENHA_TESTE). No GitHub, cadastre o segredo ' +
-        'HML_SENHA_TESTE_RLS; na sua máquina, rode "npm run rls:preparar" (grava no .env.homologacao).',
+        'Falta a senha dos logins de teste de permissão (RLS_SENHA_TESTE). No CI, o passo do banco descartável ' +
+        '(scripts/ci/banco-descartavel.mjs) roda "npm run rls:preparar", que a gera e a grava no .env.homologacao temporário.',
     }
   }
   if (valores.RLS_SENHA_TESTE.length < SENHA_MINIMA) {
@@ -40,4 +45,4 @@ export function conferirAmbiente(env) {
   return { ok: true, valores: { ...valores, VITE_LOGIN_DOMAIN: valores.VITE_LOGIN_DOMAIN ?? 'usuarios.prime.interno' } }
 }
 
-export { URL_HOMOLOGACAO }
+export { URL_DESCARTAVEL }

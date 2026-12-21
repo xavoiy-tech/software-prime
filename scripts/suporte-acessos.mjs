@@ -37,7 +37,7 @@ let chave
 if (homologacao) {
   const ambiente = lerAmbiente(ARQUIVO_HOMOLOGACAO)
   if (ambiente.erro) falhar(ambiente.erro)
-  const alvo = validarAlvo(ambiente.valores)
+  const alvo = validarAlvo(ambiente.valores, { destino: 'homologacao' })
   if (!alvo.ok) falhar(`RECUSADO: ${alvo.motivo}\nNada foi feito: nenhuma conexão foi aberta.`)
   url = ambiente.valores.VITE_SUPABASE_URL.trim()
   chave = ambiente.valores.SUPABASE_SERVICE_ROLE_KEY.trim()

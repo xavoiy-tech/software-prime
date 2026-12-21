@@ -75,22 +75,29 @@ describe('validarAlvo sem chave de serviço (abrir o sistema)', () => {
     VITE_SUPABASE_ANON_KEY: jwt(REF_HOMOLOGACAO, 'anon'),
   }
   it('aceita só com endereço e chave pública da homologação', () => {
-    expect(validarAlvo(app, { servico: false })).toEqual({ ok: true })
-    expect(validarAlvo(app).ok).toBe(false) // o comando dos dados de teste continua exigindo a de serviço
+    expect(validarAlvo(app, { servico: false, destino: 'homologacao' })).toEqual({ ok: true })
+    expect(validarAlvo(app, { destino: 'homologacao' }).ok).toBe(false) // sem servico: false, exige a chave de serviço
   })
   it('recusa quando falta o endereço ou a chave pública, ou aparece a produção', () => {
-    expect(validarAlvo({ VITE_SUPABASE_ANON_KEY: app.VITE_SUPABASE_ANON_KEY }, { servico: false }).motivo).toMatch(
-      /VITE_SUPABASE_URL/,
-    )
-    expect(validarAlvo({ VITE_SUPABASE_URL: app.VITE_SUPABASE_URL }, { servico: false }).motivo).toMatch(
-      /VITE_SUPABASE_ANON_KEY/,
-    )
     expect(
-      validarAlvo({ ...app, VITE_SUPABASE_URL: `https://${REF_PRODUCAO}.supabase.co` }, { servico: false }).ok,
+      validarAlvo({ VITE_SUPABASE_ANON_KEY: app.VITE_SUPABASE_ANON_KEY }, { servico: false, destino: 'homologacao' })
+        .motivo,
+    ).toMatch(/VITE_SUPABASE_URL/)
+    expect(
+      validarAlvo({ VITE_SUPABASE_URL: app.VITE_SUPABASE_URL }, { servico: false, destino: 'homologacao' }).motivo,
+    ).toMatch(/VITE_SUPABASE_ANON_KEY/)
+    expect(
+      validarAlvo(
+        { ...app, VITE_SUPABASE_URL: `https://${REF_PRODUCAO}.supabase.co` },
+        { servico: false, destino: 'homologacao' },
+      ).ok,
     ).toBe(false)
-    expect(validarAlvo({ ...app, VITE_SUPABASE_ANON_KEY: jwt(REF_PRODUCAO, 'anon') }, { servico: false }).ok).toBe(
-      false,
-    )
+    expect(
+      validarAlvo(
+        { ...app, VITE_SUPABASE_ANON_KEY: jwt(REF_PRODUCAO, 'anon') },
+        { servico: false, destino: 'homologacao' },
+      ).ok,
+    ).toBe(false)
   })
 })
 

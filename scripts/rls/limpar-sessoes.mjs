@@ -12,7 +12,8 @@ import { limparSessoesDeTeste } from './sessoes.mjs'
 
 const confirmado = argv.includes('--yes')
 
-const ambiente = conferirAmbiente(process.env)
+// Não grava dado inventado (só encerra sessões): continua valendo na homologação (T-187).
+const ambiente = conferirAmbiente(process.env, { destino: 'homologacao' })
 if (!ambiente.ok) {
   console.error(ambiente.motivo)
   exit(1)
