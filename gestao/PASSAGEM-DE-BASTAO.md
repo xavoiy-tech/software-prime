@@ -2,6 +2,9 @@
 
 Leia este arquivo antes de agir. O estado das tarefas vale pelo painel (`npm.cmd run tarefa -- lista`); este texto guarda o que o painel não mostra. Atualize-o ou apague-o quando ficar velho.
 
+## ATENÇÃO antes de publicar (21/12/2026)
+O PR 235 (T-182 parte 1) faz a tela de entrada ler colunas novas: depois de integrado, **qualquer** publicação em produção exige `db:push` primeiro, depois `fn:deploy` e só então o site; fora dessa ordem ninguém passa da entrada. Só com ordem do desenvolvedor. O restante deste arquivo é de 11/12 e está desatualizado: vale o painel.
+
 ## Primeiro passo no chat novo
 1. `npm.cmd run tarefa -- lista`, `gh pr list`, `git status -sb` e `git worktree list` (há ~17 worktrees; as de PRs já integrados podem ser apagadas quando nada rodar).
 2. Os agentes do chat antigo não passam para o novo. Um só gerente por vez: não retomar chats anteriores. Quem estava rodando terminou; nenhum executor ficou pela metade.
