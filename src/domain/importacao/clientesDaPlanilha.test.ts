@@ -116,6 +116,8 @@ describe('condicaoDaPlanilha', () => {
     expect(cond(txt('mensal 30'))).toEqual({ codigo: 'mensal', dias: 30, texto: null, paraObservacoes: false })
     expect(cond(txt('À vista'))).toEqual({ codigo: 'avista', dias: 0, texto: null, paraObservacoes: false })
     expect(cond(txt('a vista')).codigo).toBe('avista')
+    expect(cond(txt('Pagamento antecipado')).codigo).toBe('avista')
+    expect(cond(txt('antecipado 50%')).codigo).toBe('outro')
   })
   it('sem número → sem condição e texto nas observações; vazio → sem condição', () => {
     expect(cond(txt('combinar'))).toEqual({ codigo: null, dias: null, texto: null, paraObservacoes: true })

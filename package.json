@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:homologacao": "node scripts/dev-homologacao.mjs",
     "dados-teste": "node scripts/dados-teste.mjs",
+    "clientes:planilha": "node scripts/clientes-planilha/carregar.mjs",
     "rls:preparar": "node scripts/rls/preparar.mjs",
     "sessoes:limpar": "node --env-file-if-exists=.env.homologacao scripts/rls/limpar-sessoes.mjs",
     "teste:banco": "node scripts/testes-banco/rodar.mjs",

@@ -1662,7 +1662,7 @@ Carga da planilha de clientes (aba `Clientes`, 652 linhas, tudo em reais) por sc
 | Particularidades | `particularidades_trabalho` |
 | E-mail com ao menos um e-mail válido / sem nenhum | `email` (texto inteiro) / observações |
 | Telefone | `telefone` (célula numérica vira inteiro em texto) |
-| Prazo Pagto | `condicao_pagamento`, `condicao_dias`, `condicao_texto`: "à vista" = `avista`; "mensal" = `mensal` (com o número, se houver); "30/60" = `d3060`; N com condição própria (14, 15, 21, 28, 30, 60, 90) = `dN`; outro N, "úteis" ou outra barra = `outro` com o texto; sem número = sem condição e texto nas observações |
+| Prazo Pagto | `condicao_pagamento`, `condicao_dias`, `condicao_texto`: "à vista" ou "antecipado" sem número = `avista`; "mensal" = `mensal` (com o número, se houver); "30/60" = `d3060`; N com condição própria (14, 15, 21, 28, 30, 60, 90) = `dN`; outro N, "úteis" ou outra barra = `outro` com o texto; sem número = sem condição e texto nas observações |
 | Forma Pagto | `forma_pagamento`: começa com pix, transfer ou depósito = `transferencia_pix` (`fpNorm`); boleto; PayPal; outra = sem forma e texto nas observações |
 | Simples V/T, Juramentada V/T, Revisão | `cliente_precos` (`simples`/`juramentada` × `versao`/`traducao`; `revisao` sem direção). Unidade pelo valor: abaixo de R$ 1 = palavra, senão lauda (também na juramentada; resposta 6). Texto, zero ou grupo com unidades diferentes = observações "Preço … na planilha: …" |
 | Obs | `obs` (primeiro), seguido das linhas acima, uma por linha |

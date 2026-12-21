@@ -241,7 +241,7 @@ export interface CondicaoDaPlanilha extends CondicaoDoCliente {
 const SEM: CondicaoDaPlanilha = { codigo: null, dias: null, texto: null, paraObservacoes: false }
 
 /**
- * Prazo Pagto → condição do cliente. "à vista" → avista; "mensal" → mensal com o número do texto (0 se não houver);
+ * Prazo Pagto → condição do cliente. "à vista" ou "antecipado" (sem número) → avista, a condição de modo antecipado; "mensal" → mensal com o número do texto (0 se não houver);
  * "30/60" → d3060; N com condição própria (dN da lista) → dN; outro N, "úteis" ou outra barra → "Outro prazo" com o
  * texto (dias = primeiro número); sem número → sem condição e texto nas observações; vazio → sem condição.
  */
@@ -258,7 +258,9 @@ export function condicaoDaPlanilha(celula: Celula, condicoes: readonly CondicaoP
   // Célula numérica (14) vira "14 dias" no texto do "Outro prazo".
   const textoOutro = celula.tipo === 'numero' ? `${texto} dias` : texto
   const outro = () => com({ codigo: 'outro', dias: null, texto: textoOutro })
-  if (/\bvista\b/.test(chave)) return com({ codigo: 'avista', dias: 0, texto: null })
+  // Na planilha recebida, os 3 "à vista" da leitura do plano estão escritos como pagamento antecipado.
+  if (/\bvista\b/.test(chave) || (/\bantecipad/.test(chave) && numeros.length === 0))
+    return com({ codigo: 'avista', dias: 0, texto: null })
   if (/\bmensal\b/.test(chave))
     return com({ codigo: 'mensal', dias: numeros.length ? Number(numeros[0]) : 0, texto: null })
   if (numeros.length === 0) return { ...SEM, paraObservacoes: true }
