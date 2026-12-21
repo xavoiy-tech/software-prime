@@ -9,6 +9,7 @@ import {
   escolherCliente,
   escolherSolicitante,
   escolherTipoDoClienteNovo,
+  pedeSolicitante,
   tipoDoCliente,
 } from '@/domain/orcamento/formularioCabecalho'
 import type { TipoCliente } from '@/domain/orcamento/validacao'
@@ -158,7 +159,7 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
           }}
           {...(faixaDoNaoEncontrado ? {} : registrarCampo({ nome: 'clienteTipo' }))}
         />
-        {tipo && tipo !== 'pf' && (
+        {pedeSolicitante(estado, clientes) && (
           <div className="orc-longo" {...registrarCampo({ nome: 'solicitante' })}>
             <Autocompletar
               rotulo="Solicitante *"

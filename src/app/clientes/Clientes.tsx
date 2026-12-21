@@ -17,8 +17,8 @@ import {
   filtrarClientes,
   followUpAFazer,
   ROTULO_DOCUMENTO_FISCAL,
-  ROTULO_TIPO_CLIENTE,
   resumoTabelaPrecos,
+  rotuloTipoCliente,
   situacaoFollowUp,
   textoCondicao,
   textoFollowUp,
@@ -125,8 +125,8 @@ export function Clientes() {
           )}
           <span className="nota-celula">
             <span className="linha-celula">
-              {ROTULO_TIPO_CLIENTE[c.tipo]}
-              {c.solicitantes.length > 0 && ` · ${c.solicitantes.map((s) => s.nome).join(', ')}`}
+              {/* Cliente sem tipo (T-126) não mostra rótulo. */}
+              {[rotuloTipoCliente(c.tipo), c.solicitantes.map((s) => s.nome).join(', ')].filter(Boolean).join(' · ')}
             </span>
             <span className="linha-celula">Atendido por: {(c.atendenteId && nomeDe.get(c.atendenteId)) || '—'}</span>
           </span>

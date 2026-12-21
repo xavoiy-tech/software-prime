@@ -54,10 +54,11 @@ export type TipoClienteDocumento = 'pf' | 'pj' | 'agencia' | 'estrangeira'
 /**
  * Aviso (nunca bloqueio) sobre o documento do cliente: o protótipo aceita qualquer texto e dados
  * importados podem estar fora do padrão. PF confere CPF; PJ, CNPJ; Agência, um dos dois;
- * Empresa estrangeira (Tax ID) é texto livre. Vazio não avisa.
+ * Empresa estrangeira (Tax ID) é texto livre. Vazio não avisa. Cliente sem tipo (T-126) não avisa: não se sabe
+ * se o documento é CPF ou CNPJ.
  */
-export function avisoDocumento(tipo: TipoClienteDocumento, documento: string): string | null {
-  if (documento.trim() === '') return null
+export function avisoDocumento(tipo: TipoClienteDocumento | null, documento: string): string | null {
+  if (tipo === null || documento.trim() === '') return null
   switch (tipo) {
     case 'pf':
       return validarCpf(documento) ? null : 'CPF inválido'

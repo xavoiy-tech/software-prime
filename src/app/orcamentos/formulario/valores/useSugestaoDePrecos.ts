@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { tipoDoCliente } from '@/domain/orcamento/formularioCabecalho'
+import { tipoParaPrecoPadrao } from '@/domain/orcamento/formularioCabecalho'
 import { aplicarPrecosDoCliente, chaveDaSugestao, type SugestaoAnterior } from '@/domain/orcamento/formularioValores'
 import { useFormularioOrcamento } from '../ProvedorDoFormulario'
 
@@ -16,7 +16,8 @@ export function useSugestaoDePrecos() {
   const { estado, alterar, cadastros, somenteLeitura } = useFormularioOrcamento()
   const chave = chaveDaSugestao(estado)
   const { cliente, catalogo, clientes, precosPadrao } = cadastros
-  const tipoCliente = tipoDoCliente(estado, clientes)
+  // Cliente cadastrado sem tipo usa a tabela padrão de empresa (T-126).
+  const tipoCliente = tipoParaPrecoPadrao(estado, clientes)
   const salvo = estado.orc.idsDasOpcoes.length > 0
   // `null` = ainda não conferiu; orçamento salvo começa já conferido (a chave de quando abriu).
   const conferida = useRef<string | null>(salvo ? chave : null)

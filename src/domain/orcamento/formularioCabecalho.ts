@@ -51,9 +51,36 @@ export function clienteDoEstado(
   return estado.orc.clienteId ? (clientes.find((c) => c.id === estado.orc.clienteId) ?? null) : null
 }
 
-/** Tipo do cliente: o do cadastro ou o escolhido para o cliente novo. */
+/**
+ * Tipo do cliente: o do cadastro ou o escolhido para o cliente novo. Nulo: cliente novo ainda sem tipo, ou cliente
+ * cadastrado sem tipo (T-126, tratado como empresa: ver `pedeSolicitante` e `tipoParaPrecoPadrao`).
+ */
 export function tipoDoCliente(estado: EstadoDoFormulario, clientes: readonly ClienteCadastro[]): TipoCliente | null {
   return clienteDoEstado(estado, clientes)?.tipo ?? (estado.orc.clienteId ? null : estado.clienteTipoNovo)
+}
+
+/**
+ * Tipo que a tabela de preços padrão usa (T-123): o do cadastro ou o escolhido para o cliente novo. O cliente
+ * cadastrado sem tipo usa a tabela de empresa (T-126, pergunta 7); o cliente novo ainda sem tipo continua sem
+ * sugestão do padrão.
+ */
+export function tipoParaPrecoPadrao(
+  estado: EstadoDoFormulario,
+  clientes: readonly ClienteCadastro[],
+): TipoCliente | null {
+  const cliente = clienteDoEstado(estado, clientes)
+  if (cliente) return cliente.tipo ?? 'pj'
+  return tipoDoCliente(estado, clientes)
+}
+
+/**
+ * R5: o campo Solicitante aparece para empresa e para o cliente cadastrado sem tipo (T-126, como empresa); não para
+ * pessoa física nem para o cliente novo enquanto o tipo não foi escolhido.
+ */
+export function pedeSolicitante(estado: EstadoDoFormulario, clientes: readonly ClienteCadastro[]): boolean {
+  const tipo = tipoDoCliente(estado, clientes)
+  if (tipo === 'pf') return false
+  return tipo !== null || clienteDoEstado(estado, clientes) !== null
 }
 
 /** R5: o solicitante digitado é um do cadastro do cliente, um nome novo ou nenhum (pessoa física ou vazio). */
