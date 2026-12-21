@@ -5,8 +5,8 @@
 // Por que SQL pela CLI e não ctx.admin: o banco exige, no fim da transação, que toda etapa tenha ao menos uma parte
 // (D9, gatilho adiado) e o job com aprovação desfeita precisa ser gravado ativo e desfeito na mesma transação. Pela
 // API cada chamada é uma transação, então a etapa sozinha seria recusada. Até a N-31 trazer a função oficial de
-// aprovação, o bloco monta um script SQL e o roda numa transação só na HOMOLOGAÇÃO (ref fixa, a mesma da trava;
-// nunca outro projeto), com `supabase db query`. A conta da CLI precisa estar logada (como em `npm run teste:banco`).
+// aprovação, o bloco monta um script SQL e o roda numa transação só no BANCO DESCARTÁVEL do CI (o banco local do
+// `supabase start`; T-187), com o `psql` (scripts/testes-banco/banco-local.mjs).
 //
 // Idempotente: insere o que falta e atualiza só o que mudou (`on conflict ... where ... is distinct from`); colunas
 // que o banco protege (número, aprovação, aprovação desfeita, origem, ligações) nunca são reescritas. O job com a
@@ -21,11 +21,12 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { comandoPsql, linhasDaSaida, primeiroErro } from '../../testes-banco/banco-local.mjs'
 import { JOBS } from '../fixtures/jobs.mjs'
 import { ORCAMENTOS_DE_JOBS } from '../fixtures/orcamentos.mjs'
 import { idsDasPessoas, marcador, PREFIXO_MARCADOR } from '../pessoas.mjs'
 import { lancar } from '../sincronia.mjs'
-import { REF_HOMOLOGACAO, URL_HOMOLOGACAO } from '../trava.mjs'
+import { URL_DESCARTAVEL } from '../trava.mjs'
 import { uuidV5 } from '../uuid.mjs'
 
 export const MOTIVO_LIMPEZA = '[TESTE] limpeza'
@@ -410,7 +411,7 @@ export const linhasNoTotal = (l) =>
 export function sqlDosJobs(linhas) {
   const ordenadas = [...linhas].sort((a, b) => Number(!a.desfazer) - Number(!b.desfazer))
   return [
-    '-- Gerado por scripts/dados-teste/blocos/jobs.mjs (só homologação).',
+    '-- Gerado por scripts/dados-teste/blocos/jobs.mjs (só o banco descartável do CI).',
     'begin;',
     'create temp table _semeados (tabela text, criado boolean) on commit drop;',
     ...ordenadas.flatMap(comandosDoJob),
@@ -424,35 +425,32 @@ export function sqlDosJobs(linhas) {
 // ---------------------------------------------------------------------------
 // Execução
 
-/** Lê { criados, atualizados } da saída da CLI (JSON com rows[0].resultado). */
+/** Lê { criados, atualizados } da saída do psql (a última linha é o JSON do resultado). */
 export function lerResultado(saida) {
-  const inicio = saida.indexOf('{')
-  if (inicio < 0) return null
+  const linhas = linhasDaSaida(saida)
   try {
-    const json = JSON.parse(saida.slice(inicio))
-    return JSON.parse(json.rows?.[0]?.resultado ?? 'null')
+    const json = JSON.parse(linhas[linhas.length - 1] ?? 'null')
+    return json && typeof json === 'object' ? json : null
   } catch {
     return null
   }
 }
-
-/** Roda o script numa transação na homologação (ref fixa) e devolve { criados, atualizados }. */
-export function rodarNaHomologacao(sql, oQue = 'os jobs de teste') {
+/** Roda o script numa transação no banco descartável do CI e devolve { criados, atualizados }. */
+export function rodarNoBanco(sql, oQue = 'os jobs de teste') {
   const pasta = mkdtempSync(join(tmpdir(), 'dados-teste-'))
   const arquivo = join(pasta, 'dados.sql')
   try {
     writeFileSync(arquivo, sql)
-    // Comando fixo: o alvo é a constante da homologação; o único dado variável é o caminho do arquivo temporário.
-    const r = spawnSync(`npx supabase db query --remote=${REF_HOMOLOGACAO} --yes -f "${arquivo}"`, {
+    // Comando fixo: o único dado variável é o caminho do arquivo temporário.
+    const r = spawnSync(comandoPsql(arquivo), {
       encoding: 'utf8',
       shell: true,
     })
     const saida = `${r.stdout ?? ''}`
     const resultado = r.status === 0 ? lerResultado(saida) : null
     if (!resultado) {
-      const erro =
-        `${r.stderr ?? ''}${saida}`.match(/ERROR:[^\n]*/)?.[0] ?? `${r.stderr ?? ''}${saida}`.trim().slice(-400)
-      throw new Error(`Gravar ${oQue} pela CLI do Supabase: ${erro || 'sem resposta'}`)
+      const erro = primeiroErro(`${r.stderr ?? ''}${saida}`) ?? `${r.stderr ?? ''}`.trim().slice(-400)
+      throw new Error(`Gravar ${oQue} no banco local: ${erro || 'sem resposta'}`)
     }
     return resultado
   } finally {
@@ -479,10 +477,10 @@ export default {
   ],
 
   async semear(ctx) {
-    // A CLI grava sempre na homologação: confere que a chave de serviço do contexto também aponta para ela, para
+    // A CLI grava sempre no banco local: confere que a chave de serviço do contexto também aponta para ele, para
     // os ids lidos e a gravação serem do mesmo banco.
-    if (String(ctx.admin?.supabaseUrl ?? '').replace(/\/$/, '') !== URL_HOMOLOGACAO) {
-      throw new Error('O bloco jobs grava só na homologação, e o ambiente aponta para outro projeto.')
+    if (String(ctx.admin?.supabaseUrl ?? '').replace(/\/$/, '') !== URL_DESCARTAVEL) {
+      throw new Error('O bloco jobs grava só no banco descartável do CI, e o ambiente aponta para outro banco.')
     }
     const pessoas = await idsDasPessoas(ctx, pessoasDosJobs())
     const chaves = [...new Set(JOBS.map((j) => j.orcamento))]
@@ -502,7 +500,7 @@ export default {
       })
     }
     const linhas = JOBS.map((f) => linhasDoJob(f, { pessoas, orcamentos }))
-    const { criados, atualizados } = rodarNaHomologacao(sqlDosJobs(linhas))
+    const { criados, atualizados } = rodarNoBanco(sqlDosJobs(linhas))
     const total = linhas.reduce((s, l) => s + linhasNoTotal(l), 0)
     ctx.somar({ criados, atualizados, semMudanca: total - criados - atualizados })
   },

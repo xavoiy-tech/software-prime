@@ -1,7 +1,7 @@
-// Teste de concorrência de receber_documento_final (T-59) contra a HOMOLOGAÇÃO:
+// Teste de concorrência de receber_documento_final (T-59) contra o BANCO DESCARTÁVEL do CI (T-187):
 //   node --env-file=.env.homologacao scripts/testes-banco/concorrencia-documento-final.mjs
-// Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA na
-// homologação: gasta 3 números de orçamento e cria um cliente "T59 ...". No fim descarta ou arquiva os
+// Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA no
+// banco descartável: gasta 3 números de orçamento e cria um cliente "T59 ...". No fim descarta ou arquiva os
 // orçamentos e DESATIVA o cliente (nunca apaga). Fora do CI de PR.
 // Só mostra falhas: em sucesso, uma linha com as contagens.
 

@@ -34,9 +34,9 @@ import {
 } from '../fixtures/financeiro.mjs'
 import { idsDasPessoas } from '../pessoas.mjs'
 import { lancar } from '../sincronia.mjs'
-import { URL_HOMOLOGACAO } from '../trava.mjs'
+import { URL_DESCARTAVEL } from '../trava.mjs'
 import { uuidV5 } from '../uuid.mjs'
-import { idJob, idParte, literal, rodarNaHomologacao } from './jobs.mjs'
+import { idJob, idParte, literal, rodarNoBanco } from './jobs.mjs'
 
 export const MOTIVO_LIMPEZA = '[TESTE] limpeza'
 /** Quantas vezes dá para limpar e semear de novo o mesmo lançamento. */
@@ -281,7 +281,7 @@ export function sqlDoFinanceiro(ids) {
     )
   }
   return [
-    '-- Gerado por scripts/dados-teste/blocos/financeiro.mjs (só homologação).',
+    '-- Gerado por scripts/dados-teste/blocos/financeiro.mjs (só o banco descartável do CI).',
     'begin;',
     'create temp table _semeados (tabela text, criado boolean) on commit drop;',
     ...cmds,
@@ -368,8 +368,8 @@ export default {
   ],
 
   async semear(ctx) {
-    if (String(ctx.admin?.supabaseUrl ?? '').replace(/\/$/, '') !== URL_HOMOLOGACAO) {
-      throw new Error('O bloco financeiro grava só na homologação, e o ambiente aponta para outro projeto.')
+    if (String(ctx.admin?.supabaseUrl ?? '').replace(/\/$/, '') !== URL_DESCARTAVEL) {
+      throw new Error('O bloco financeiro grava só no banco descartável do CI, e o ambiente aponta para outro banco.')
     }
     const jobs = [
       ...new Set(
@@ -401,7 +401,7 @@ export default {
     const geracoes = await lerGeracoes(ctx)
     const atual = (tabela, chave) => geracaoAtual(tabela, chave, geracoes.get(tabela)).id
     await enviarArquivos(ctx)
-    const { criados, atualizados } = rodarNaHomologacao(sqlDoFinanceiro({ pessoas, atual }), 'o financeiro de teste')
+    const { criados, atualizados } = rodarNoBanco(sqlDoFinanceiro({ pessoas, atual }), 'o financeiro de teste')
     ctx.somar({ criados, atualizados, semMudanca: Math.max(0, linhasNoTotal() - criados - atualizados) })
   },
 

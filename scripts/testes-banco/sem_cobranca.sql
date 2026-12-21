@@ -1,7 +1,7 @@
--- Teste de comportamento do trabalho sem cobrança (T-120, parte B) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento do trabalho sem cobrança (T-120, parte B) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado (nem os números gastos).
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/sem_cobranca.sql
+--   npx supabase db query -f scripts/testes-banco/sem_cobranca.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com a mensagem
 -- "FALHOU: ..."; se tudo passar, devolve uma linha "tudo certo".

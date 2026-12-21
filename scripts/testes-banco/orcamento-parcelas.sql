@@ -1,7 +1,7 @@
--- Teste de comportamento do banco das parcelas combinadas no orçamento (T-83, parte B5-2) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento do banco das parcelas combinadas no orçamento (T-83, parte B5-2) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado (nem os números gastos).
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/orcamento-parcelas.sql
+--   npx supabase db query -f scripts/testes-banco/orcamento-parcelas.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Grava orçamentos pelo envelope salvar_orcamento_e_parcelas
 -- (como a tela fará), aprova por aprovar_orcamento e confere: privilégios, a gravação das parcelas junto do orçamento

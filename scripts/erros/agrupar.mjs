@@ -42,6 +42,30 @@ export function agrupar(erros, perfilDe = {}) {
     .sort((a, b) => b.vezes - a.vezes || Date.parse(b.ultima) - Date.parse(a.ultima))
 }
 
+/**
+ * Resumo da homologação (T-187): ela guarda dados reais e a mensagem pode carregar um valor digitado. Só origem, tela
+ * (rota), código e quantidade; nem mensagem, nem data, nem perfil.
+ * @param {{ origem: string, rota?: string|null, codigo?: string|null }[]} erros
+ * @returns {{ origem: string, rota: string, codigo: string, vezes: number }[]} do mais frequente para o menos
+ */
+export function agruparResumo(erros) {
+  const grupos = new Map()
+  for (const e of erros) {
+    const g = { origem: e.origem, rota: e.rota ?? '', codigo: e.codigo ?? '' }
+    const chave = `${g.origem}|${g.rota}|${g.codigo}`
+    const atual = grupos.get(chave) ?? { ...g, vezes: 0 }
+    atual.vezes++
+    grupos.set(chave, atual)
+  }
+  return [...grupos.values()].sort(
+    (a, b) => b.vezes - a.vezes || `${a.origem}${a.rota}`.localeCompare(`${b.origem}${b.rota}`),
+  )
+}
+
+/** Uma linha do resumo, em português. */
+export const descreverResumo = (g) =>
+  `${g.vezes}x  tela ${g.rota || '(sem endereço)'} · origem ${g.origem}${g.codigo ? ` · código ${g.codigo}` : ''}`
+
 const dataEmSaoPaulo = (iso) =>
   new Intl.DateTimeFormat('pt-BR', {
     timeZone: 'America/Sao_Paulo',

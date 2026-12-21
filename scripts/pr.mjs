@@ -36,7 +36,7 @@ const VISIVEL = [/^src\/app\//, /^src\/styles/, /^public\//, /^index\.html$/]
 export const ROTULOS = {
   'precisa-revisao': ['d93f0b', 'Mexe em regra, banco/RLS ou login: exige revisão do agente revisor'],
   revisado: ['0e8a16', 'Revisor sem itens que bloqueiam'],
-  'precisa-fernanda': ['fbca04', 'Mudança visível: exige aceite da Fernanda na prévia'],
+  'precisa-fernanda': ['fbca04', 'Mudança visível: exige aceite da Fernanda no endereço de testes'],
   'aprovado-fernanda': ['0e8a16', 'Fernanda testou e aprovou'],
 }
 
@@ -106,7 +106,7 @@ if (cmd === 'abrir') {
     ...(mudados.some((f) => f.startsWith('supabase/migrations/'))
       ? [
           '## Banco',
-          '- Migração aplicada na homologação em: (preencher a data). O teste de permissões só enxerga o que já está lá; mudança de política de tabela existente só é testada se estiver aplicada.',
+          '- Migração testada no banco do CI (criado do zero a cada rodada, com todas as migrações). Na homologação, quem aplica é o gerente, com o CI e a revisão verdes, logo antes de integrar.',
           '',
         ]
       : []),

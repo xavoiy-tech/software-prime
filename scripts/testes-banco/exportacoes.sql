@@ -1,7 +1,7 @@
--- Teste de comportamento do registro de exportações (T-103) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento do registro de exportações (T-103) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/exportacoes.sql
+--   npx supabase db query -f scripts/testes-banco/exportacoes.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Confere: quem registra (coordenação e financeiro; comercial,
 -- executor, desativados e visitante não), que a pessoa gravada é sempre a de quem chama, conjunto fora da lista,

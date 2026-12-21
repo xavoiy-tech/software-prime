@@ -1,9 +1,9 @@
-// Teste de concorrência da aprovação (T-63, plano §8) contra a HOMOLOGAÇÃO: npm run teste:concorrencia-aprovacao
-// Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA na homologação:
+// Teste de concorrência da aprovação (T-63, plano §8) contra o BANCO DESCARTÁVEL do CI (T-187): npm run teste:concorrencia-aprovacao
+// Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA no banco descartável:
 // gasta números de orçamento e de job, cria um cliente "T63 ..." e avisos "aprovado" para o financeiro de teste.
 // No fim desfaz as aprovações (os números de job voltam à fila de livres), descarta os orçamentos e DESATIVA o
 // cliente (nunca apaga). Fora do CI de PR; é passo obrigatório de quem mexer nas funções da aprovação (docs/13 §3).
-// C6 segura a trava do orçamento por uma sessão do dono (`supabase db query`, em transação desfeita no fim).
+// C6 segura a trava do orçamento por uma sessão do dono (`psql`, em transação desfeita no fim).
 // Só mostra falhas: em sucesso, uma linha com as contagens.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -11,9 +11,9 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { REF_HOMOLOGACAO } from '../dados-teste/trava.mjs'
 import { conferirAmbiente } from '../rls/ambiente.mjs'
 import { criarFabrica } from '../rls/clientes.mjs'
+import { comandoPsql, ultimoNumero } from './banco-local.mjs'
 
 const amb = conferirAmbiente(process.env)
 if (!amb.ok) {
@@ -41,13 +41,14 @@ const nomeCliente = `T63 Concorrencia ${sufixo}`
 let clienteId = null
 const orcamentos = [] // { id, opcaoId, itemId, destinoId, dados, atualizado_em }
 
-/** Comando fixo contra a homologação; o SQL vai num arquivo temporário (só ids e números gerados aqui). */
+/** Comando fixo contra o banco local; o SQL vai num arquivo temporário (só ids e números gerados aqui). */
 const pastaTemp = mkdtempSync(join(tmpdir(), 't63-'))
 let nArquivos = 0
 function comandoDono(sql, leitura) {
   const arquivo = join(pastaTemp, `q${++nArquivos}.sql`)
   writeFileSync(arquivo, sql)
-  return `npx supabase db query --remote=${REF_HOMOLOGACAO} ${leitura ? '--read-only' : '--yes'} -f "${arquivo}"`
+  // Banco local do CI pelo psql (T-187; banco-local.mjs).
+  return comandoPsql(arquivo, { leitura })
 }
 const sqlDono = (sql, { leitura = false } = {}) =>
   spawnSync(comandoDono(sql, leitura), { encoding: 'utf8', shell: true })
@@ -219,7 +220,7 @@ try {
     `select count(*)::int as n from public.numeros_livres where tipo = 'job' and numero = ${Number(liberado)} and usado_em is null`,
     { leitura: true },
   )
-  const nLivres = /"n":\s*(\d+)/.exec(`${livres.stdout}`)?.[1]
+  const nLivres = String(ultimoNumero(livres.stdout))
   confere(nLivres === '1', `C5 o número ${liberado} aparece ${nLivres} vez(es) entre os livres`)
   resumo.C5 = `avisos ${avisos5.join('+')}, número livre 1 vez`
 
@@ -239,7 +240,7 @@ try {
       `select count(*)::int as n from pg_stat_activity where query like '%${marca}%' and wait_event = 'PgSleep'`,
       { leitura: true },
     )
-    travado = /"n":\s*[1-9]/.test(`${r.stdout}`)
+    travado = ultimoNumero(r.stdout) > 0
     if (!travado) await espera(1000)
   }
   confere(travado, 'C6 a sessão do dono não segurou a trava a tempo')
@@ -273,7 +274,9 @@ if (falhas.length) {
   process.exit(1)
 }
 console.log(
-  `teste:concorrencia-aprovacao ok (homologação; aprovações desfeitas, orçamentos descartados): ${Object.entries(resumo)
+  `teste:concorrencia-aprovacao ok (banco descartável; aprovações desfeitas, orçamentos descartados): ${Object.entries(
+    resumo,
+  )
     .map(([k, v]) => `${k} ${v}`)
     .join('; ')}`,
 )

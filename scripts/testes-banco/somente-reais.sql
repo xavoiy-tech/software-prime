@@ -1,7 +1,7 @@
--- Teste de comportamento da trava "só reais" (T-140, parte 4) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento da trava "só reais" (T-140, parte 4) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/somente-reais.sql
+--   npx supabase db query -f scripts/testes-banco/somente-reais.sql
 --
 -- Se algo estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo". Confere:
 --   1. toda coluna do tipo `moeda` (e `configuracao_empresa.moeda_precos`) tem um check que só deixa o real

@@ -1,7 +1,7 @@
--- Teste da troca de senha (T-152, Partes C1/C2 e C4) contra a HOMOLOGAÇÃO.
+-- Teste da troca de senha (T-152, Partes C1/C2 e C4) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/senha-trocada.sql
+--   npx supabase db query -f scripts/testes-banco/senha-trocada.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com "FALHOU: ...";
 -- se tudo passar, devolve "tudo certo". Confere: a troca pela coordenação grava a data e quem trocou; o aviso

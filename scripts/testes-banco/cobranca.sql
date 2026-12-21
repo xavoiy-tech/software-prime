@@ -1,7 +1,7 @@
--- Teste de comportamento do banco das parcelas do job e da base do vencimento (T-83, parte B2) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento do banco das parcelas do job e da base do vencimento (T-83, parte B2) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/cobranca.sql
+--   npx supabase db query -f scripts/testes-banco/cobranca.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco clientes e jobs com a cópia congelada
 -- (30/60, 30/60/90, 30 dias, mensal, à vista, pessoa física, valor zero, cancelado, desfeito) e confere: privilégios,

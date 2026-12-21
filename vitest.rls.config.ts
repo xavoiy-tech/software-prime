@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 
-// Teste de permissões contra a homologação (T-04). Fica fora do `vite.config.ts` de propósito:
+// Teste de permissões contra o banco descartável do CI (T-04; T-187). Fica fora do `vite.config.ts` de propósito:
 // precisa de rede e de senha, então nunca roda no `npm run verify`.
 export default defineConfig({
   test: {

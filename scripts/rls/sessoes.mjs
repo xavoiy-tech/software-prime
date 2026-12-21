@@ -112,7 +112,7 @@ export async function encerrarSessao({ url, chave, token, buscar = fetch, teto =
  */
 export async function limparSessoesDeTeste({ env, criarFabrica, perfis = COM_LOGIN }) {
   // 1. Produção nunca, antes de qualquer conexão.
-  const ambiente = conferirAmbiente(env)
+  const ambiente = conferirAmbiente(env, { destino: 'homologacao' })
   if (!ambiente.ok) return { ok: false, linhas: [ambiente.motivo] }
 
   const fabrica = criarFabrica(ambiente.valores)

@@ -1,7 +1,10 @@
-// Testes da trava (T-107): só a homologação passa. Sem rede. As chaves são montadas aqui, em tempo de teste.
+// Testes da trava (T-107, T-187): a produção nunca passa; quem grava dado inventado só passa no banco descartável do
+// CI; a homologação só para quem não grava. Sem rede. As chaves são montadas aqui, em tempo de teste.
 import { describe, expect, it } from 'vitest'
-import { REF_HOMOLOGACAO, REF_PRODUCAO, URL_HOMOLOGACAO, validarAlvo } from './trava.mjs'
+import { REF_HOMOLOGACAO, REF_PRODUCAO, URL_DESCARTAVEL, URL_HOMOLOGACAO, validarAlvo } from './trava.mjs'
 
+/** Destino homologação (abrir o sistema, suporte de acessos: não gravam dado inventado). */
+const hml = (v, opcoes = {}) => validarAlvo(v, { destino: 'homologacao', ...opcoes })
 const codificar = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
 /** Chave no formato JWT, montada na hora (nenhum token fica escrito no arquivo). */
 const jwt = (ref, role) => `${codificar({ alg: 'HS256', typ: 'JWT' })}.${codificar({ ref, role })}.assinatura-de-teste`
@@ -16,14 +19,14 @@ const bom = () => ({
 })
 
 const recusado = (v) => {
-  const r = validarAlvo(v)
+  const r = hml(v)
   expect(r.ok).toBe(false)
   return r.motivo
 }
 
-describe('validarAlvo (trava dos dados de teste)', () => {
+describe('validarAlvo no destino homologacao', () => {
   it('aceita a homologação com chaves JWT', () => {
-    expect(validarAlvo(bom())).toEqual({ ok: true })
+    expect(hml(bom())).toEqual({ ok: true })
   })
 
   it('aceita as chaves novas (sb_publishable_ / sb_secret_) só se a URL for a da homologação', () => {
@@ -32,8 +35,8 @@ describe('validarAlvo (trava dos dados de teste)', () => {
       VITE_SUPABASE_ANON_KEY: chaveNova('sb_publishable_'),
       SUPABASE_SERVICE_ROLE_KEY: chaveNova('sb_secret_'),
     }
-    expect(validarAlvo(v)).toEqual({ ok: true })
-    expect(validarAlvo({ ...v, VITE_SUPABASE_URL: `https://${REF_PRODUCAO}.supabase.co` }).ok).toBe(false)
+    expect(hml(v)).toEqual({ ok: true })
+    expect(hml({ ...v, VITE_SUPABASE_URL: `https://${REF_PRODUCAO}.supabase.co` }).ok).toBe(false)
   })
 
   it('recusa a URL da produção', () => {
@@ -70,7 +73,7 @@ describe('validarAlvo (trava dos dados de teste)', () => {
       `https://${REF_HOMOLOGACAO}.supabase.com`,
       `https://${REF_HOMOLOGACAO.slice(1)}.supabase.co`,
     ]) {
-      expect(validarAlvo(v(url)).ok, url).toBe(false)
+      expect(hml(v(url)).ok, url).toBe(false)
     }
   })
 
@@ -80,9 +83,7 @@ describe('validarAlvo (trava dos dados de teste)', () => {
   })
 
   it('trata maiúsculas, espaços e barra final', () => {
-    expect(
-      validarAlvo({ ...bom(), VITE_SUPABASE_URL: `  HTTPS://${REF_HOMOLOGACAO.toUpperCase()}.SUPABASE.CO/  ` }),
-    ).toEqual({
+    expect(hml({ ...bom(), VITE_SUPABASE_URL: `  HTTPS://${REF_HOMOLOGACAO.toUpperCase()}.SUPABASE.CO/  ` })).toEqual({
       ok: true,
     })
   })
@@ -94,8 +95,8 @@ describe('validarAlvo (trava dos dados de teste)', () => {
       expect(recusado(sem), campo).toMatch(new RegExp(campo))
       expect(recusado({ ...bom(), [campo]: '   ' }), campo).toMatch(new RegExp(campo))
     }
-    expect(validarAlvo({}).ok).toBe(false)
-    expect(validarAlvo(undefined).ok).toBe(false)
+    expect(hml({}).ok).toBe(false)
+    expect(hml(undefined).ok).toBe(false)
   })
 
   it('recusa chaves trocadas (a de serviço no lugar da pública) e formato desconhecido', () => {
@@ -110,5 +111,95 @@ describe('validarAlvo (trava dos dados de teste)', () => {
 
   it('o ref de produção não é o de homologação', () => {
     expect(REF_PRODUCAO).not.toBe(REF_HOMOLOGACAO)
+  })
+})
+
+describe('validarAlvo no destino descartavel (quem grava dado inventado, T-187)', () => {
+  // Chaves do `supabase start`: JWT sem projeto dentro.
+  const local = () => ({
+    VITE_SUPABASE_URL: URL_DESCARTAVEL,
+    VITE_SUPABASE_ANON_KEY: jwt(undefined, 'anon'),
+    SUPABASE_SERVICE_ROLE_KEY: jwt(undefined, 'service_role'),
+    VITE_LOGIN_DOMAIN: 'usuarios.prime.interno',
+    DADOS_TESTE_SENHA: 'senha-de-teste-1',
+  })
+  const desc = (v, opcoes = {}) => validarAlvo(v, { ci: true, ...opcoes })
+
+  it('é o destino padrão: aceita o banco local só no CI', () => {
+    expect(validarAlvo(local(), { ci: true })).toEqual({ ok: true })
+    expect(desc({ ...local(), VITE_SUPABASE_URL: `${URL_DESCARTAVEL}/` })).toEqual({ ok: true })
+  })
+
+  it('aceita as chaves novas do supabase start', () => {
+    const v = {
+      ...local(),
+      VITE_SUPABASE_ANON_KEY: chaveNova('sb_publishable_'),
+      SUPABASE_SERVICE_ROLE_KEY: chaveNova('sb_secret_'),
+    }
+    expect(desc(v)).toEqual({ ok: true })
+  })
+
+  it('recusa 127.0.0.1 fora do CI (sem CI=true)', () => {
+    for (const ci of [false, undefined, 'true', 1]) {
+      const r = validarAlvo(local(), { ci })
+      expect(r.ok, String(ci)).toBe(false)
+      expect(r.motivo).toMatch(/só roda no CI/)
+    }
+  })
+
+  it('recusa a homologação, mesmo no CI e mesmo com valores completos', () => {
+    const v = {
+      VITE_SUPABASE_URL: URL_HOMOLOGACAO,
+      VITE_SUPABASE_ANON_KEY: jwt(REF_HOMOLOGACAO, 'anon'),
+      SUPABASE_SERVICE_ROLE_KEY: jwt(REF_HOMOLOGACAO, 'service_role'),
+    }
+    expect(desc(v).motivo).toMatch(/homologação, que guarda dados reais/)
+    expect(validarAlvo(v).ok).toBe(false)
+    expect(desc({ ...local(), SUPABASE_SERVICE_ROLE_KEY: jwt(REF_HOMOLOGACAO, 'service_role') }).ok).toBe(false)
+    expect(desc({ ...local(), QUALQUER: `x-${REF_HOMOLOGACAO}` }).ok).toBe(false)
+  })
+
+  it('recusa a produção sempre, em qualquer destino', () => {
+    const prod = {
+      VITE_SUPABASE_URL: `https://${REF_PRODUCAO}.supabase.co`,
+      VITE_SUPABASE_ANON_KEY: jwt(REF_PRODUCAO, 'anon'),
+      SUPABASE_SERVICE_ROLE_KEY: jwt(REF_PRODUCAO, 'service_role'),
+    }
+    for (const destino of ['descartavel', 'homologacao']) {
+      for (const ci of [true, false]) {
+        expect(validarAlvo(prod, { destino, ci }).motivo).toMatch(/produção/)
+      }
+    }
+    expect(desc({ ...local(), SUPABASE_SERVICE_ROLE_KEY: jwt(REF_PRODUCAO, 'service_role') }).motivo).toMatch(
+      /produção/,
+    )
+  })
+
+  it('recusa endereço local parecido: https, outra porta, localhost, outro IP, caminho', () => {
+    for (const url of [
+      'https://127.0.0.1:54321',
+      'http://127.0.0.1:54322',
+      'http://127.0.0.1',
+      'http://localhost:54321',
+      'http://127.0.0.2:54321',
+      'http://127.0.0.1:54321/rest/v1',
+      'http://usuario@127.0.0.1:54321',
+      'http://exemplo.com:54321',
+    ]) {
+      expect(desc({ ...local(), VITE_SUPABASE_URL: url }).ok, url).toBe(false)
+    }
+  })
+
+  it('recusa chaves trocadas, formato desconhecido e valores faltando', () => {
+    expect(desc({ ...local(), VITE_SUPABASE_ANON_KEY: jwt(undefined, 'service_role') }).motivo).toMatch(/trocadas/)
+    expect(desc({ ...local(), SUPABASE_SERVICE_ROLE_KEY: 'qualquer-texto' }).motivo).toMatch(/formato/)
+    const sem = local()
+    delete sem.SUPABASE_SERVICE_ROLE_KEY
+    expect(desc(sem).motivo).toMatch(/SUPABASE_SERVICE_ROLE_KEY/)
+    expect(desc(sem, { servico: false })).toEqual({ ok: true })
+  })
+
+  it('recusa destino desconhecido', () => {
+    expect(validarAlvo(local(), { destino: 'producao', ci: true }).ok).toBe(false)
   })
 })

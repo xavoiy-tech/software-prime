@@ -1,6 +1,32 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { desfazTudo } from './rodar.mjs'
+import { REF_HOMOLOGACAO, REF_PRODUCAO, URL_DESCARTAVEL, URL_HOMOLOGACAO } from '../dados-teste/trava.mjs'
+import { desfazTudo, recusaDoAlvo } from './rodar.mjs'
+
+const codificar = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+const jwt = (ref, role) => `x.${codificar({ ref, role })}.assinatura-de-teste`
+
+describe('teste:banco só roda no banco descartável do CI (T-187)', () => {
+  const local = { VITE_SUPABASE_URL: URL_DESCARTAVEL, VITE_SUPABASE_ANON_KEY: jwt(undefined, 'anon') }
+  it('aceita o banco local no CI', () => {
+    expect(recusaDoAlvo({ valores: local }, true)).toBeNull()
+  })
+  it('recusa fora do CI, sem o arquivo, na homologação e na produção', () => {
+    expect(recusaDoAlvo({ valores: local }, false)).toMatch(/só roda no CI/)
+    expect(recusaDoAlvo({ erro: 'Não encontrei o arquivo .env.homologacao' }, true)).toMatch(/env\.homologacao/)
+    const hml = { VITE_SUPABASE_URL: URL_HOMOLOGACAO, VITE_SUPABASE_ANON_KEY: jwt(REF_HOMOLOGACAO, 'anon') }
+    expect(recusaDoAlvo({ valores: hml }, true)).toMatch(/homologação, que guarda dados reais/)
+    const prod = {
+      VITE_SUPABASE_URL: `https://${REF_PRODUCAO}.supabase.co`,
+      VITE_SUPABASE_ANON_KEY: jwt(REF_PRODUCAO, 'anon'),
+    }
+    expect(recusaDoAlvo({ valores: prod }, true)).toMatch(/produção/)
+  })
+  it('o comando não aponta para nenhum projeto remoto', () => {
+    const codigo = readFileSync(new URL('./rodar.mjs', import.meta.url), 'utf8')
+    expect(codigo).not.toMatch(/--remote|--linked/)
+  })
+})
 
 describe('teste:banco só roda SQL que se desfaz', () => {
   it('aceita begin ... rollback', () => {

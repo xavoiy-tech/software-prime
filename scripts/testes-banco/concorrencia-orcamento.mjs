@@ -1,6 +1,6 @@
-// Teste de concorrência das funções do orçamento (T-52) contra a HOMOLOGAÇÃO: npm run teste:concorrencia
+// Teste de concorrência das funções do orçamento (T-52) contra o BANCO DESCARTÁVEL do CI (T-187): npm run teste:concorrencia
 // Sessões de verdade (logins de teste rls.*, os mesmos do teste de permissões; rode antes `npm run rls:preparar`
-// se faltarem). GRAVA na homologação: gasta números de orçamento e cria um cliente e um fornecedor "T52 ...".
+// se faltarem). GRAVA no banco descartável: gasta números de orçamento e cria um cliente e um fornecedor "T52 ...".
 // No fim descarta os orçamentos e DESATIVA os cadastros (nunca apaga). Fora do CI de PR; é passo obrigatório de
 // quem mexer em `pg_advisory_xact_lock`, `orcamento_travar`, numeração ou nas funções do orçamento (docs/13 §3).
 // Só mostra falhas: em sucesso, uma linha.
@@ -112,4 +112,4 @@ if (falhas.length) {
   console.error(`teste:concorrencia falhou:\n- ${falhas.join('\n- ')}`)
   process.exit(1)
 }
-console.log('teste:concorrencia ok (homologação; orçamentos descartados e cadastros desativados)')
+console.log('teste:concorrencia ok (banco descartável; orçamentos descartados e cadastros desativados)')

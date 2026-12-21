@@ -1,7 +1,7 @@
--- Teste de comportamento do banco de "desfazer a conclusão" (T-181, PR A) contra a HOMOLOGAÇÃO. Tudo roda numa transação
+-- Teste de comportamento do banco de "desfazer a conclusão" (T-181, PR A) contra o banco descartável do CI (npm run teste:banco). Tudo roda numa transação
 -- que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/desfazer-conclusao.sql
+--   npx supabase db query -f scripts/testes-banco/desfazer-conclusao.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar), um cliente e um executor externo da homologação (npm run
 -- dados-teste). Confere: privilégios; o tempo para desfazer (coluna, limites, quem muda e lê, versão, auditoria);

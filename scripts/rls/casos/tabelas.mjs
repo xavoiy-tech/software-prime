@@ -238,6 +238,7 @@ export const TABELAS = [
     permiteInserir: NINGUEM, // as duas linhas nascem na migração
     permiteAlterar: CC, // ajuste do último número (docs/14 §4.19)
   }),
+  // A linha-testemunha vem do `rls:preparar` (T-187: o job nº 1 liberado pela função liberar_numero).
   base('20261206180000_numeracao.sql', {
     tabela: 'numeros_livres',
     colunaNula: 'motivo',

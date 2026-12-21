@@ -15,6 +15,10 @@ const codificar = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url'
 const jwt = (ref, role) => `${codificar({ alg: 'HS256' })}.${codificar({ ref, role })}.assinatura-de-teste`
 
 function rodar(valores, ...args) {
+  return rodarScript('scripts/dados-teste.mjs', valores, { CI: 'true' }, ...args)
+}
+
+function rodarScript(script, valores, extra, ...args) {
   const arquivo = join(pasta, `ambiente-${Math.random().toString(36).slice(2)}.env`)
   writeFileSync(
     arquivo,
@@ -22,7 +26,7 @@ function rodar(valores, ...args) {
       .map(([k, v]) => `${k}=${v}`)
       .join('\n'),
   )
-  return spawnSync(process.execPath, ['scripts/dados-teste.mjs', '--ambiente', arquivo, ...args], {
+  return spawnSync(process.execPath, [script, '--ambiente', arquivo, ...args], {
     cwd: RAIZ,
     encoding: 'utf8',
     // Variáveis do terminal apontando para a homologação não podem completar um arquivo incompleto.
@@ -31,10 +35,52 @@ function rodar(valores, ...args) {
       VITE_SUPABASE_URL: `https://${REF_HOMOLOGACAO}.supabase.co`,
       SUPABASE_SERVICE_ROLE_KEY: jwt(REF_HOMOLOGACAO, 'service_role'),
       VITE_SUPABASE_ANON_KEY: jwt(REF_HOMOLOGACAO, 'anon'),
+      ...extra,
     },
     timeout: 30000,
   })
 }
+
+/** O .env.homologacao completo da máquina do desenvolvedor (a homologação guarda dados reais desde a T-187). */
+const homologacao = () => ({
+  VITE_SUPABASE_URL: `https://${REF_HOMOLOGACAO}.supabase.co`,
+  VITE_SUPABASE_ANON_KEY: jwt(REF_HOMOLOGACAO, 'anon'),
+  SUPABASE_SERVICE_ROLE_KEY: jwt(REF_HOMOLOGACAO, 'service_role'),
+  DADOS_TESTE_SENHA: 'senha-de-teste-1',
+  RLS_SENHA_TESTE: 'x'.repeat(20),
+})
+
+describe('quem grava dado inventado recusa a homologação antes de conectar (T-187)', () => {
+  for (const script of ['scripts/dados-teste.mjs', 'scripts/rls/preparar.mjs']) {
+    for (const ci of ['true', '']) {
+      it(`${script} com CI="${ci}"`, () => {
+        const r = rodarScript(script, homologacao(), { CI: ci }, '--yes')
+        expect(r.status).toBe(1)
+        expect(r.stderr).toMatch(/RECUSADO/)
+        expect(r.stderr).toMatch(/homologação, que guarda dados reais/)
+        expect(r.stderr).toMatch(/nenhuma conexão foi aberta/)
+        expect(r.stdout).not.toMatch(/Alvo:/)
+      })
+    }
+  }
+
+  it('o banco local fora do CI também é recusado', () => {
+    const local = {
+      VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
+      VITE_SUPABASE_ANON_KEY: jwt(undefined, 'anon'),
+      SUPABASE_SERVICE_ROLE_KEY: jwt(undefined, 'service_role'),
+      DADOS_TESTE_SENHA: 'senha-de-teste-1',
+    }
+    for (const [script, ...args] of [
+      ['scripts/dados-teste.mjs', 'status'],
+      ['scripts/rls/preparar.mjs', '--yes'],
+    ]) {
+      const r = rodarScript(script, local, { CI: '' }, ...args)
+      expect(r.status, script).toBe(1)
+      expect(r.stderr, script).toMatch(/só roda no CI/)
+    }
+  })
+})
 
 describe('comando dados-teste: recusa antes de conectar', () => {
   it('arquivo com a URL da produção: recusado, sem pergunta e sem conexão', () => {
@@ -68,7 +114,7 @@ describe('comando dados-teste: recusa antes de conectar', () => {
   })
 
   it('não completa um arquivo incompleto com variáveis do terminal', () => {
-    const r = rodar({ VITE_SUPABASE_ANON_KEY: jwt(REF_HOMOLOGACAO, 'anon') }, 'status')
+    const r = rodar({ VITE_SUPABASE_ANON_KEY: jwt(undefined, 'anon') }, 'status')
     expect(r.status).toBe(1)
     expect(r.stderr).toMatch(/Falta VITE_SUPABASE_URL/)
   })

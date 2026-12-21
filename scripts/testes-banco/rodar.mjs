@@ -1,13 +1,18 @@
-// Roda o teste de comportamento do banco (T-52) contra a HOMOLOGAÇÃO: npm run teste:banco
-// O SQL roda numa transação que termina em ROLLBACK (nada fica gravado). O alvo é fixo (a homologação) e o
-// comando só confirma por conta própria porque o SQL é desfeito no fim; produção nunca.
+// Roda o teste de comportamento do banco (T-52) contra o BANCO DESCARTÁVEL do CI (T-187): npm run teste:banco
+// O SQL roda numa transação que termina em ROLLBACK (nada fica gravado). O alvo é o banco local do `supabase start`
+// pelo psql (banco-local.mjs; o `supabase db query` local não aceita vários comandos num arquivo). Antes de rodar, a
+// mesma trava dos dados de teste confere o .env.homologacao temporário do CI e o CI=true: na máquina do desenvolvedor
+// (sem Docker) e contra a homologação ou a produção, recusa.
 // Só mostra falhas: em sucesso, uma linha.
 
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { REF_HOMOLOGACAO } from '../dados-teste/trava.mjs'
+import { estaNoCi } from '../ci/no-ci.mjs'
+import { lerAmbiente } from '../dados-teste/ambiente.mjs'
+import { validarAlvo } from '../dados-teste/trava.mjs'
+import { comandoPsql, linhasDaSaida } from './banco-local.mjs'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const ARQUIVOS = [
@@ -65,22 +70,37 @@ function rodar(arquivo) {
   const sql = readFileSync(join(RAIZ, arquivo), 'utf8')
   if (!desfazTudo(sql)) return `${arquivo}: o arquivo não termina em rollback (recusado, nada foi executado).`
   // Comando fixo (o único dado variável é o nome do arquivo, uma constante deste script).
-  const r = spawnSync(`npx supabase db query --remote=${REF_HOMOLOGACAO} --yes -f ${arquivo}`, {
+  const r = spawnSync(comandoPsql(arquivo), {
     cwd: RAIZ,
     encoding: 'utf8',
     shell: true,
   })
   const saida = `${r.stdout ?? ''}${r.stderr ?? ''}`
-  if (r.status === 0 && /"resultado":\s*"tudo certo"/.test(saida)) return null
-  const falhou = /FALHOU:[^"\\]*/.exec(saida)
+  if (r.status === 0 && linhasDaSaida(r.stdout).includes('tudo certo')) return null
+  const falhou = /FALHOU:[^\n"\\]*/.exec(saida)
   return `${arquivo}: ${falhou ? falhou[0].trim() : saida.trim().slice(-600) || 'sem resposta'}`
 }
 
+/**
+ * Trava antes de rodar (T-187): só o banco descartável do CI. Devolve o motivo da recusa ou null.
+ * @param {{ valores?: Record<string, string>, erro?: string }} ambiente o resultado de lerAmbiente()
+ */
+export function recusaDoAlvo(ambiente, ci) {
+  if (ambiente.erro) return ambiente.erro
+  const alvo = validarAlvo(ambiente.valores, { servico: false, destino: 'descartavel', ci })
+  return alvo.ok ? null : `RECUSADO: ${alvo.motivo} Nada foi executado.`
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const recusa = recusaDoAlvo(lerAmbiente(), estaNoCi())
+  if (recusa) {
+    console.error(recusa)
+    process.exit(1)
+  }
   const problemas = ARQUIVOS.map(rodar).filter(Boolean)
   if (problemas.length) {
     console.error(`teste:banco falhou:\n${problemas.join('\n')}`)
     process.exit(1)
   }
-  console.log('teste:banco ok (homologação, tudo desfeito no fim)')
+  console.log('teste:banco ok (banco descartável do CI, tudo desfeito no fim)')
 }

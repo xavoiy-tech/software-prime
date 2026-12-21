@@ -31,7 +31,7 @@ if (existsSync(`${ARQUIVO_HOMOLOGACAO}.local`)) {
 
 const ambiente = lerAmbiente(arquivo)
 if (ambiente.erro) falhar(ambiente.erro)
-const alvo = validarAlvo(ambiente.valores, { servico: false })
+const alvo = validarAlvo(ambiente.valores, { servico: false, destino: 'homologacao' })
 if (!alvo.ok) falhar(`RECUSADO: ${alvo.motivo}\nO sistema não foi aberto.`)
 
 console.log(`Abrindo o sistema apontando para a homologação (${URL_HOMOLOGACAO}).`)

@@ -1,7 +1,7 @@
--- Teste de comportamento do banco das contas a pagar a fornecedores (T-89, parte B) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento do banco das contas a pagar a fornecedores (T-89, parte B) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=bmxhkptivwrtmfisieyi -f scripts/testes-banco/pagamentos-fornecedores.sql
+--   npx supabase db query -f scripts/testes-banco/pagamentos-fornecedores.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco um cliente, dois fornecedores
 -- externos, uma regra de cobrança e jobs (partes concluídas ou não, apostilamento, intérpretes) e confere: privilégios,

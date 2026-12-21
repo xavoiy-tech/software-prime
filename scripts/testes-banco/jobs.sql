@@ -1,7 +1,7 @@
--- Teste de comportamento do banco do job (T-60) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento do banco do job (T-60) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/jobs.sql
+--   npx supabase db query -f scripts/testes-banco/jobs.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com a
 -- mensagem "FALHOU: ..."; se tudo passar, devolve uma linha "tudo certo".

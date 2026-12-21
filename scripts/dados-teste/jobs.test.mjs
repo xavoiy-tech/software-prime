@@ -354,12 +354,14 @@ describe('SQL gerado', () => {
     expect(() => literal(1.5)).toThrow()
   })
 
-  it('total de linhas e leitura do resultado da CLI', () => {
+  it('total de linhas e leitura do resultado do psql', () => {
     const total = linhas().reduce((s, l) => s + linhasNoTotal(l), 0)
     expect(total).toBeGreaterThan(JOBS.length * 3)
-    const saida =
-      'Target: x\n{\n  "boundary": "b",\n  "rows": [{ "resultado": "{\\"criados\\" : 3, \\"atualizados\\" : 1}" }],\n  "warning": "w"\n}'
-    expect(lerResultado(saida)).toEqual({ criados: 3, atualizados: 1 })
+    expect(lerResultado('{"criados" : 3, "atualizados" : 1}\n')).toEqual({ criados: 3, atualizados: 1 })
+    expect(lerResultado('\n\n{"atualizados" : 2, "por_tabela" : {"jobs" : 2}}\n')).toEqual({
+      atualizados: 2,
+      por_tabela: { jobs: 2 },
+    })
     expect(lerResultado('erro')).toBeNull()
   })
 })
