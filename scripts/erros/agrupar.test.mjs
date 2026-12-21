@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agrupar, descreverGrupo } from './agrupar.mjs'
+import { agrupar, agruparResumo, descreverGrupo, descreverResumo } from './agrupar.mjs'
 
 const e = (extra) => ({
   criado_em: '2026-12-09T12:00:00Z',
@@ -64,5 +64,28 @@ describe('descreverGrupo', () => {
     expect(texto).toContain('09/12 09:00')
     expect(texto).toContain('versão abc1234')
     expect(texto).toContain('perfil financeiro 1')
+  })
+})
+
+describe('agruparResumo (homologação, T-187)', () => {
+  it('conta por origem, tela e código, sem mensagem, data nem perfil', () => {
+    const grupos = agruparResumo([
+      e({ mensagem: 'valor digitado 123' }),
+      e({ mensagem: 'outro valor 456' }),
+      e({ rota: '/financeiro', codigo: '42501' }),
+    ])
+    expect(grupos).toEqual([
+      { origem: 'tela', rota: '/jobs', codigo: '', vezes: 2 },
+      { origem: 'tela', rota: '/financeiro', codigo: '42501', vezes: 1 },
+    ])
+    const texto = grupos.map(descreverResumo).join('\n')
+    expect(texto).toBe('2x  tela /jobs · origem tela\n1x  tela /financeiro · origem tela · código 42501')
+    expect(texto).not.toMatch(/valor|123|456|p1|abc1234/)
+  })
+
+  it('sem rota mostra (sem endereço)', () => {
+    expect(descreverResumo({ origem: 'servidor', rota: '', codigo: '', vezes: 3 })).toBe(
+      '3x  tela (sem endereço) · origem servidor',
+    )
   })
 })
