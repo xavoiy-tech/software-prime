@@ -1,7 +1,7 @@
 -- Teste de comportamento do banco da "aprovação do cliente" que faz vencer o pagamento do tradutor "mediante aprovação"
--- (T-169, parte C) contra a HOMOLOGAÇÃO. Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
+-- (T-169, parte C) contra o banco descartável do CI (npm run teste:banco). Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/aprovacao-do-pagamento.sql
+--   npx supabase db query -f scripts/testes-banco/aprovacao-do-pagamento.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco um cliente, dois tradutores externos
 -- (um "mediante aprovação", outro "30 dias"), um tradutor interno e um job com partes concluídas ou não, e confere:

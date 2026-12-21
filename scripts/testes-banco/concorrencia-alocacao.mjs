@@ -1,12 +1,12 @@
-// Teste de duas sessões da gravação da alocação (T-70, Plano §3; T-71 parte B: A5 e A6) contra a HOMOLOGAÇÃO:
+// Teste de duas sessões da gravação da alocação (T-70, Plano §3; T-71 parte B: A5 e A6) contra o BANCO DESCARTÁVEL do CI (T-187):
 // npm run teste:concorrencia-alocacao
-// Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA na homologação:
+// Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA no banco descartável:
 // gasta um número de orçamento e um de job, cria um cliente "T70 ..." com dois documentos, até dois eventos
 // "iniciar" e divide a REV ou a FIN do job. No fim as partes do executor de teste passam para rls.coordenacao
 // (rls.executor não pode ficar com parte: scripts/rls/casos/tabelas.mjs),
 // o job é CANCELADO com o motivo "[TESTE] limpeza" e o cliente é DESATIVADO (nunca apaga). Fora do CI de PR; é passo
 // obrigatório de quem mexer em salvar_alocacao (docs/13 §3). O executor da parte e a trava do job (A1) usam uma
-// sessão do dono (`supabase db query`, comando fixo contra a homologação).
+// sessão do dono (`supabase db query`, comando fixo contra o banco local).
 // Só mostra falhas: em sucesso, uma linha com as contagens.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -14,7 +14,6 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { REF_HOMOLOGACAO } from '../dados-teste/trava.mjs'
 import { conferirAmbiente } from '../rls/ambiente.mjs'
 import { criarFabrica } from '../rls/clientes.mjs'
 
@@ -56,13 +55,14 @@ let clienteId = null
 let jobId = null
 const arquivos = [randomUUID(), randomUUID()]
 
-/** Comando fixo contra a homologação; o SQL vai num arquivo temporário (só ids gerados aqui e conferidos). */
+/** Comando fixo contra o banco local; o SQL vai num arquivo temporário (só ids gerados aqui e conferidos). */
 const pastaTemp = mkdtempSync(join(tmpdir(), 't70-'))
 let nArquivos = 0
 function comandoDono(sql, leitura) {
   const arquivo = join(pastaTemp, `q${++nArquivos}.sql`)
   writeFileSync(arquivo, sql)
-  return `npx supabase db query --remote=${REF_HOMOLOGACAO} ${leitura ? '--read-only' : '--yes'} -f "${arquivo}"`
+  // Banco local do CI (o padrão da CLI, sem --remote; T-187). Saída em JSON também fora de um agente.
+  return `npx supabase db query --output-format json ${leitura ? '--read-only ' : ''}-f "${arquivo}"`
 }
 const sqlDono = (sql, { leitura = false } = {}) => {
   const r = spawnSync(comandoDono(sql, leitura), { encoding: 'utf8', shell: true })
@@ -348,7 +348,7 @@ if (falhas.length) {
   process.exit(1)
 }
 console.log(
-  `teste:concorrencia-alocacao ok (homologação; job cancelado "[TESTE] limpeza", cliente desativado): ${Object.entries(
+  `teste:concorrencia-alocacao ok (banco descartável; job cancelado "[TESTE] limpeza", cliente desativado): ${Object.entries(
     resumo,
   )
     .map(([k, v]) => `${k} ${v}`)

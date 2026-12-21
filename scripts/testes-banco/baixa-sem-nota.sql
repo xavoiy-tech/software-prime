@@ -1,7 +1,7 @@
--- Teste de comportamento do banco da baixa sem nota (T-168, parte 3) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento do banco da baixa sem nota (T-168, parte 3) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/baixa-sem-nota.sql
+--   npx supabase db query -f scripts/testes-banco/baixa-sem-nota.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco clientes e jobs e confere: privilégios
 -- e RLS da tabela, quem dá e quem estorna a baixa, cada recusa de dar_baixa_sem_nota (na ordem de baixaSemNotaCabe e com

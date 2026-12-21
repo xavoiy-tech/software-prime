@@ -1,7 +1,7 @@
 -- Teste de comportamento da tabela aposentada `consultores_pix` (T-175, R3; criada na T-121, parte B) contra a
 -- HOMOLOGAÇÃO. Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/consultores-pix.sql
+--   npx supabase db query -f scripts/testes-banco/consultores-pix.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com "FALHOU: ...";
 -- se tudo passar, devolve "tudo certo". Confere o desenho depois da aposentadoria: só a coordenação lê (comercial,

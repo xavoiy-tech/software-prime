@@ -1,7 +1,7 @@
--- Teste de quem lê o cadastro de pessoas (T-152, Parte A) contra a HOMOLOGAÇÃO.
+-- Teste de quem lê o cadastro de pessoas (T-152, Parte A) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/pessoas-leitura.sql
+--   npx supabase db query -f scripts/testes-banco/pessoas-leitura.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar) e uma pessoa externa qualquer da homologação. Se algo
 -- estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo". Confere: coordenação,

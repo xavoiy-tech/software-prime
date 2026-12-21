@@ -1,7 +1,7 @@
--- Teste de comportamento do gatilho "o tradutor não troca depois de começar" (T-176 fatia 1, R3) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento do gatilho "o tradutor não troca depois de começar" (T-176 fatia 1, R3) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/executor-travado.sql
+--   npx supabase db query -f scripts/testes-banco/executor-travado.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar) só para entrar como coordenação, e um cliente da homologação
 -- (npm run dados-teste). Os executores são criados aqui dentro e somem no rollback. Se algo estiver errado, o script para

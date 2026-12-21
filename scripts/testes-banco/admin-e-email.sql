@@ -1,7 +1,7 @@
--- Teste da marca de admin e do e-mail de recuperação (T-182, Parte 1) contra a HOMOLOGAÇÃO.
+-- Teste da marca de admin e do e-mail de recuperação (T-182, Parte 1) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/admin-e-email.sql
+--   npx supabase db query -f scripts/testes-banco/admin-e-email.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Dentro da transação, `rls:inativo` vira uma segunda
 -- coordenação com acesso ativo e `rls:coordenacao` vira o único admin (os admins de verdade da homologação perdem a

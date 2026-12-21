@@ -1,7 +1,7 @@
--- Teste de comportamento do banco do imposto padrão (T-168, parte 2) contra a HOMOLOGAÇÃO. Tudo roda numa transação que
+-- Teste de comportamento do banco do imposto padrão (T-168, parte 2) contra o banco descartável do CI (npm run teste:banco). Tudo roda numa transação que
 -- termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/imposto-padrao.sql
+--   npx supabase db query -f scripts/testes-banco/imposto-padrao.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Confere: a coluna nunca vazia (not null, default 18);
 -- privilégios (o app não grava a coluna direto, só pela função); salvar_imposto_padrao (quem pode, cada recusa com as

@@ -2,7 +2,7 @@
 -- HOMOLOGAÇÃO.
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/liberacao.sql
+--   npx supabase db query -f scripts/testes-banco/liberacao.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco clientes, um fornecedor externo,
 -- orçamentos e jobs, e confere: privilégios, perfis, cada recusa, quem libera (D1), aviso "pronto" e "faturar" (R9),

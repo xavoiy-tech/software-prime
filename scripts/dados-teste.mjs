@@ -1,27 +1,30 @@
-// Dados de teste inventados na HOMOLOGAÇÃO (T-107). Nunca roda na produção.
+// Dados de teste inventados no BANCO DESCARTÁVEL do CI (T-107; T-187). Nunca roda na produção nem na homologação,
+// que guarda dados reais: a trava exige o endereço local do `supabase start` e CI=true, antes de qualquer conexão.
 // Uso:
-//   npm run dados-teste                      enche a homologação com dados fictícios (idempotente)
+//   npm run dados-teste                      enche o banco descartável com dados fictícios (idempotente)
 //   npm run dados-teste -- limpar            desativa só o que é de teste (nunca apaga; semear de novo reativa)
 //   npm run dados-teste -- status            mostra o que existe, sem gravar
-//   npm run dados-teste -- --so-moeda-real [--simular]   passa para reais o que a homologação ainda tem em outra moeda
+//   npm run dados-teste -- --so-moeda-real [--simular]   passa para reais o que o banco ainda tem em outra moeda
 //                                           (T-140; --simular faz tudo e desfaz no fim)
 //   opções: --so equipe,externos,clientes   (só esses blocos)   --yes   (não pergunta; uso do Claude)
 //
-// Lê SÓ o arquivo .env.homologacao (não olha .env.local nem variáveis do terminal). Veja .env.example.
+// Lê SÓ o arquivo .env.homologacao (não olha .env.local nem variáveis do terminal, fora o CI=true). No CI, o arquivo é
+// o temporário gravado por scripts/ci/banco-descartavel.mjs, com as chaves do banco local.
 // (--ambiente <arquivo> troca esse arquivo e existe para os testes; recusa .env e .env.local; a trava vale igual.)
 // A trava (scripts/dados-teste/trava.mjs) roda antes de qualquer conexão.
 
 import { basename } from 'node:path'
 import { argv, exit, stdin } from 'node:process'
+import { estaNoCi } from './ci/no-ci.mjs'
 import { lerAmbiente } from './dados-teste/ambiente.mjs'
 import { BLOCOS } from './dados-teste/blocos/index.mjs'
-import { rodarNaHomologacao } from './dados-teste/blocos/jobs.mjs'
+import { rodarNoBanco } from './dados-teste/blocos/jobs.mjs'
 import { criarContexto, SENHA_MINIMA } from './dados-teste/contexto.mjs'
 import { sqlMoedaReal } from './dados-teste/moeda-real.mjs'
 import { verificarSemDadoReal } from './dados-teste/seguranca.mjs'
 import { criarRelatorio, executarBlocos, formatarRelatorio } from './dados-teste/sincronia.mjs'
 import { perguntar, perguntarOculto } from './dados-teste/terminal.mjs'
-import { URL_HOMOLOGACAO, validarAlvo } from './dados-teste/trava.mjs'
+import { URL_DESCARTAVEL, validarAlvo } from './dados-teste/trava.mjs'
 
 const MODOS = ['semear', 'limpar', 'status']
 const falhar = (texto) => {
@@ -73,7 +76,7 @@ if (arquivoAmbiente && /^\.env(\.local)?$/.test(basename(arquivoAmbiente))) {
 const ambiente = arquivoAmbiente ? lerAmbiente(arquivoAmbiente) : lerAmbiente()
 if (ambiente.erro) falhar(ambiente.erro)
 const valores = ambiente.valores
-const alvo = validarAlvo(valores)
+const alvo = validarAlvo(valores, { destino: 'descartavel', ci: estaNoCi() })
 if (!alvo.ok) {
   falhar(`RECUSADO: ${alvo.motivo}\nNada foi feito: nenhuma conexão foi aberta.`)
 }
@@ -87,11 +90,11 @@ const descricao = {
 const oQueVouFazer = soMoedaReal
   ? `PASSAR PARA REAIS${simular ? ' (simulação, desfeita no fim)' : ''} os dados de teste em outra moeda de`
   : descricao
-console.log(`Alvo: ${URL_HOMOLOGACAO} (homologação)`)
+console.log(`Alvo: ${URL_DESCARTAVEL} (banco descartável do CI)`)
 if (modo !== 'status' && !semPerguntar && !simular) {
   if (!stdin.isTTY) falhar('Sem terminal para perguntar. Rode num terminal, ou use --yes se for de propósito.')
-  const resposta = await perguntar(`Vou ${oQueVouFazer} a homologação. Para continuar, digite "homologacao": `)
-  if (resposta.toLowerCase() !== 'homologacao') falhar('Cancelado.')
+  const resposta = await perguntar(`Vou ${oQueVouFazer} o banco descartável. Para continuar, digite "descartavel": `)
+  if (resposta.toLowerCase() !== 'descartavel') falhar('Cancelado.')
 }
 
 // 4. Senha dos logins de teste (não vale para status) --------------------------------------------
@@ -99,7 +102,9 @@ let senha = valores.DADOS_TESTE_SENHA
 if (modo !== 'status' && !soMoedaReal && (!senha || senha.length < SENHA_MINIMA)) {
   if (senha) console.log(`DADOS_TESTE_SENHA tem menos de ${SENHA_MINIMA} caracteres; vou pedir outra.`)
   if (!stdin.isTTY) falhar('Defina DADOS_TESTE_SENHA (mínimo 12 caracteres) no .env.homologacao.')
-  senha = await perguntarOculto(`Senha dos logins de teste (mín. ${SENHA_MINIMA} caracteres; vale só na homologação): `)
+  senha = await perguntarOculto(
+    `Senha dos logins de teste (mín. ${SENHA_MINIMA} caracteres; vale só no banco descartável): `,
+  )
   if (senha.length < SENHA_MINIMA) falhar('Senha curta demais.')
 }
 
@@ -111,7 +116,7 @@ if (!limpo.ok) falhar(`RECUSADO: ${limpo.motivo}`)
 
 // 6. Execução ------------------------------------------------------------------------------------
 if (soMoedaReal) {
-  const r = rodarNaHomologacao(sqlMoedaReal({ aplicar: !simular }), 'a conversão para reais')
+  const r = rodarNoBanco(sqlMoedaReal({ aplicar: !simular }), 'a conversão para reais')
   console.log(
     simular
       ? `Simulação (nada foi gravado): ${r.atualizados} linhas mudariam.`

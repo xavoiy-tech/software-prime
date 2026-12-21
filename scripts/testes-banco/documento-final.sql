@@ -1,7 +1,7 @@
--- Teste de comportamento de receber_documento_final (T-59) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento de receber_documento_final (T-59) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/documento-final.sql
+--   npx supabase db query -f scripts/testes-banco/documento-final.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Se algo estiver errado, o script para com a
 -- mensagem "FALHOU: ..."; se tudo passar, devolve uma linha "tudo certo".

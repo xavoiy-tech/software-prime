@@ -1,7 +1,7 @@
--- Teste de comportamento do banco do "Financeiro do job" (T-88, parte B) contra a HOMOLOGAÇÃO. Tudo roda numa transação
+-- Teste de comportamento do banco do "Financeiro do job" (T-88, parte B) contra o banco descartável do CI (npm run teste:banco). Tudo roda numa transação
 -- que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/financeiro-do-job.sql
+--   npx supabase db query -f scripts/testes-banco/financeiro-do-job.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Confere: privilégios; o modo de cobrança com a marca
 -- jobs.faturamento_mensal (cliente mensal não aceita parcelas nem nota por parcela); a versão da cobrança e a recusa

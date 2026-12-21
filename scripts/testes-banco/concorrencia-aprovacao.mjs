@@ -1,5 +1,5 @@
-// Teste de concorrência da aprovação (T-63, plano §8) contra a HOMOLOGAÇÃO: npm run teste:concorrencia-aprovacao
-// Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA na homologação:
+// Teste de concorrência da aprovação (T-63, plano §8) contra o BANCO DESCARTÁVEL do CI (T-187): npm run teste:concorrencia-aprovacao
+// Sessões de verdade (logins de teste rls.*; rode antes `npm run rls:preparar` se faltarem). GRAVA no banco descartável:
 // gasta números de orçamento e de job, cria um cliente "T63 ..." e avisos "aprovado" para o financeiro de teste.
 // No fim desfaz as aprovações (os números de job voltam à fila de livres), descarta os orçamentos e DESATIVA o
 // cliente (nunca apaga). Fora do CI de PR; é passo obrigatório de quem mexer nas funções da aprovação (docs/13 §3).
@@ -11,7 +11,6 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { REF_HOMOLOGACAO } from '../dados-teste/trava.mjs'
 import { conferirAmbiente } from '../rls/ambiente.mjs'
 import { criarFabrica } from '../rls/clientes.mjs'
 
@@ -41,13 +40,14 @@ const nomeCliente = `T63 Concorrencia ${sufixo}`
 let clienteId = null
 const orcamentos = [] // { id, opcaoId, itemId, destinoId, dados, atualizado_em }
 
-/** Comando fixo contra a homologação; o SQL vai num arquivo temporário (só ids e números gerados aqui). */
+/** Comando fixo contra o banco local; o SQL vai num arquivo temporário (só ids e números gerados aqui). */
 const pastaTemp = mkdtempSync(join(tmpdir(), 't63-'))
 let nArquivos = 0
 function comandoDono(sql, leitura) {
   const arquivo = join(pastaTemp, `q${++nArquivos}.sql`)
   writeFileSync(arquivo, sql)
-  return `npx supabase db query --remote=${REF_HOMOLOGACAO} ${leitura ? '--read-only' : '--yes'} -f "${arquivo}"`
+  // Banco local do CI (o padrão da CLI, sem --remote; T-187). Saída em JSON também fora de um agente.
+  return `npx supabase db query --output-format json ${leitura ? '--read-only ' : ''}-f "${arquivo}"`
 }
 const sqlDono = (sql, { leitura = false } = {}) =>
   spawnSync(comandoDono(sql, leitura), { encoding: 'utf8', shell: true })
@@ -273,7 +273,9 @@ if (falhas.length) {
   process.exit(1)
 }
 console.log(
-  `teste:concorrencia-aprovacao ok (homologação; aprovações desfeitas, orçamentos descartados): ${Object.entries(resumo)
+  `teste:concorrencia-aprovacao ok (banco descartável; aprovações desfeitas, orçamentos descartados): ${Object.entries(
+    resumo,
+  )
     .map(([k, v]) => `${k} ${v}`)
     .join('; ')}`,
 )

@@ -1,4 +1,5 @@
-// Teste de permissões por perfil contra a HOMOLOGAÇÃO (T-04). Roda com `npm run teste:rls` e no job `rls` do CI.
+// Teste de permissões por perfil contra o BANCO DESCARTÁVEL do CI (T-04; T-187). Roda com `npm run teste:rls` no job
+// `banco` do CI, depois de scripts/ci/banco-descartavel.mjs montar o banco do zero.
 // Nunca roda no `npm run verify` (precisa de rede e de senha): por isso a extensão `.rls.mjs`.
 // Só mostra falhas, sem dado: tabela, perfil, operação, esperado, obtido e código de erro.
 // Nenhuma escrita é gravada (resultado.mjs). No fim, a auditoria dos logins rls.* precisa ficar parada numa janela
@@ -30,7 +31,7 @@ let usuariosAuth = []
 let auditoriaAntes = null
 
 const mensagemRede = (e) =>
-  `A homologação não respondeu (${e}). O projeto pode estar pausado: abra o painel do Supabase (projeto "prime-testes") e reative.`
+  `O banco descartável não respondeu (${e}). Confira no registro do CI se o passo "supabase start" terminou bem.`
 
 beforeAll(async () => {
   if (!ambiente.ok) throw new Error(ambiente.motivo)
@@ -43,7 +44,7 @@ beforeAll(async () => {
       throw new Error(
         semResposta
           ? mensagemRede(e.erro)
-          : `O login de teste ${usuarioDe(perfil)} não entrou (${e.erro}). Rode "npm run rls:preparar" (e confira o segredo HML_SENHA_TESTE_RLS).`,
+          : `O login de teste ${usuarioDe(perfil)} não entrou (${e.erro}). Confira no registro do CI o passo do banco descartável (rls:preparar).`,
       )
     }
     clientes[perfil] = e.cliente
@@ -106,7 +107,7 @@ async function avisarRepeticao(linhasNovas) {
   if (process.env.GITHUB_ACTIONS) process.stdout.write(`::warning::${aviso}\n`)
 }
 
-describe('permissões por tabela (homologação)', () => {
+describe('permissões por tabela', () => {
   for (const caso of TABELAS) {
     it(caso.tabela, async () => {
       const problemas = await rodarTabela(caso, clientes, estado)
@@ -115,7 +116,7 @@ describe('permissões por tabela (homologação)', () => {
   }
 })
 
-describe('permissões por função (homologação)', () => {
+describe('permissões por função', () => {
   for (const caso of FUNCOES) {
     it(caso.funcao, async () => {
       const problemas = await rodarFuncao(caso, clientes, estado)
@@ -124,7 +125,7 @@ describe('permissões por função (homologação)', () => {
   }
 })
 
-describe('permissões por bucket do Storage (homologação)', () => {
+describe('permissões por bucket do Storage', () => {
   for (const caso of BUCKETS) {
     it(caso.bucket, async () => {
       const problemas = await rodarBucket(caso, clientes, estado)
@@ -133,7 +134,7 @@ describe('permissões por bucket do Storage (homologação)', () => {
   }
 })
 
-describe('Edge Function logins (homologação)', () => {
+describe('Edge Function logins', () => {
   it('recusa quem não é da coordenação', async () => {
     const problemas = await chamarEdge()
     expect(problemas, `\n${problemas.join('\n')}\n`).toEqual([])

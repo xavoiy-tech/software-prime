@@ -1,7 +1,7 @@
 -- Teste de comportamento da mudança no pedido depois de aprovado (T-162), primeira parte (B1: estrutura, gatilhos e
--- checks), contra a HOMOLOGAÇÃO. Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
+-- checks), contra o banco descartável do CI (npm run teste:banco). Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/mudanca-do-job.sql
+--   npx supabase db query -f scripts/testes-banco/mudanca-do-job.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco cliente, orçamentos e jobs, e confere:
 -- privilégios e RLS de job_mudancas e job_retiradas; os checks e a imutabilidade das duas; uma mudança aguardando por

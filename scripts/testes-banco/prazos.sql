@@ -1,7 +1,7 @@
--- Teste de comportamento dos prazos do job (T-74 B e T-161) contra a HOMOLOGAÇÃO.
+-- Teste de comportamento dos prazos do job (T-74 B e T-161) contra o banco descartável do CI (npm run teste:banco).
 -- Tudo roda numa transação que termina em ROLLBACK: nada fica gravado.
 --
---   npx supabase db query --remote=yunoqldzhsbqcoqgvmji -f scripts/testes-banco/prazos.sql
+--   npx supabase db query -f scripts/testes-banco/prazos.sql
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar) e um cliente da homologação (npm run dados-teste). Se algo
 -- estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo". Cria como dono do banco
