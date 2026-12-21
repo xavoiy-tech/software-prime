@@ -168,10 +168,16 @@ export function lerContagens(saida) {
   return CHAVES_DAS_CONTAGENS.every((k) => k in r) ? r : null
 }
 
+const CONFERIR_ANTES =
+  'não dá para saber se a carga foi gravada: confira com --simular (ele diz quantos já estão carregados) antes de ' +
+  'rodar --gravar de novo'
+
 /**
  * Erro do banco → texto seguro: só o código SQLSTATE e o nome da restrição (a mensagem pode trazer valor de célula).
+ * Erro com código do banco aborta a transação (o commit é o último comando): nada gravado. Sem código, no gravar,
+ * não se sabe (pode ter falhado depois do commit): o texto manda conferir.
  */
-export function erroSeguro(saida) {
+export function erroSeguro(saida, modo = 'simular') {
   const s = String(saida ?? '')
   const codigo = /SQLSTATE[^0-9A-Z]{0,4}([0-9A-Z]{5})/.exec(s)?.[1] ?? null
   const restricao = /constraint\s*\\?"([a-z0-9_]+)\\?"/i.exec(s)?.[1] ?? null
@@ -179,5 +185,25 @@ export function erroSeguro(saida) {
   if (codigo) return `erro do banco ${codigo}${restricao ? ` (restrição ${restricao})` : ''}; nada foi gravado`
   if (/access token|not logged in|supabase login/i.test(s))
     return 'a CLI do Supabase não está conectada à conta (rode npx supabase login); nada foi executado'
-  return 'o comando falhou sem código do banco (saída omitida por segurança); nada foi gravado'
+  if (modo === 'gravar') return `o comando falhou sem código do banco (saída omitida por segurança); ${CONFERIR_ANTES}`
+  return 'o comando falhou sem código do banco (saída omitida por segurança); nada foi gravado (simulação)'
+}
+
+/**
+ * Saída do comando → { ok: true, contagens } ou { ok: false, mensagem } (texto seguro). Comando sem erro e sem a
+ * linha de contagens: no simular nada fica (a transação termina em rollback); no gravar a carga pode ter sido gravada.
+ */
+export function resultadoDaCarga({ status, saida }, modo) {
+  if (status === 0) {
+    const contagens = lerContagens(saida)
+    if (contagens) return { ok: true, contagens }
+    return {
+      ok: false,
+      mensagem:
+        modo === 'gravar'
+          ? `o comando terminou sem erro, mas a linha de contagens não veio; ${CONFERIR_ANTES}`
+          : 'a simulação terminou sem a linha de contagens; nada foi gravado (a simulação é sempre desfeita)',
+    }
+  }
+  return { ok: false, mensagem: erroSeguro(saida, modo) }
 }

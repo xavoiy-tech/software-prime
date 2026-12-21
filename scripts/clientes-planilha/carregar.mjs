@@ -20,7 +20,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { REF_HOMOLOGACAO, REF_PRODUCAO } from '../dados-teste/trava.mjs'
 import { ErroPlanilha, lerPlanilhaDeClientes } from './ler-xlsx.mjs'
-import { erroSeguro, lerContagens, montarSql } from './sql.mjs'
+import { montarSql, resultadoDaCarga } from './sql.mjs'
 
 export const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -198,6 +198,7 @@ export async function executar(argv, deps = {}) {
     dominio: dominioInjetado,
     rodar = rodarSql,
     hoje = hojeEmSaoPaulo(),
+    alvo = 'Homologação',
   } = deps
   try {
     const args = lerArgumentos(argv)
@@ -213,14 +214,14 @@ export async function executar(argv, deps = {}) {
     if (args.modo === 'conferir') return 0
 
     const sql = montarSql(d.paraCarga(resultados), { modo: args.modo, outrosAceitos: args.outrosAceitos })
-    const r = rodar(sql)
-    const contagens = r.status === 0 ? lerContagens(r.saida) : null
-    if (!contagens) {
-      escreverErro(`Carga não concluída: ${erroSeguro(r.saida)}`)
+    const r = await rodar(sql)
+    const resultado = resultadoDaCarga(r, args.modo)
+    if (!resultado.ok) {
+      escreverErro(`Carga sem confirmação: ${resultado.mensagem}`)
       return 1
     }
-    escrever(args.modo === 'gravar' ? 'Homologação (gravado):' : 'Homologação (simulação, tudo desfeito no fim):')
-    for (const l of textoDasContagens(contagens)) escrever(`  ${l}`)
+    escrever(args.modo === 'gravar' ? `${alvo} (gravado):` : `${alvo} (simulação, tudo desfeito no fim):`)
+    for (const l of textoDasContagens(resultado.contagens)) escrever(`  ${l}`)
     return 0
   } catch (e) {
     // Só mensagens próprias (fixas) vão para a tela; qualquer outro erro mostra só o tipo.

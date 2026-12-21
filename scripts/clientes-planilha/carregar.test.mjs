@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import * as dominio from '../../src/domain/importacao/clientesDaPlanilha.ts'
 import { REF_HOMOLOGACAO, REF_PRODUCAO } from '../dados-teste/trava.mjs'
@@ -106,11 +106,15 @@ describe('argumentos e travas (antes de qualquer conexão)', () => {
     expect(() => conferirLocal(join(tmpdir(), 'anexo.csv'))).toThrow('.xlsx')
   })
   it('numa worktree, a pasta principal do projeto também conta', () => {
-    const raiz = join('D:', 'proj', '.claude', 'worktrees', 'agente-1')
-    expect(pastasDoProjeto(raiz)).toEqual([join('D:', 'proj', '.claude', 'worktrees', 'agente-1'), join('D:', 'proj')])
-    expect(() => conferirLocal(join('D:', 'proj', 'referencias', 'c.xlsx'), { raiz })).toThrow(Recusa)
-    expect(() => conferirLocal(join('D:', 'proj', 'dados', 'c.xlsx'), { raiz })).not.toThrow()
-    expect(() => conferirLocal(join('d:', 'PROJ', 'c.xlsx'), { raiz, windows: true })).toThrow(Recusa)
+    // Caminhos absolutos da própria máquina (Windows ou Linux do CI): nada de letra de unidade fixa.
+    const proj = join(tmpdir(), 'proj-ficticio')
+    const raiz = join(proj, '.claude', 'worktrees', 'agente-1')
+    expect(pastasDoProjeto(raiz)).toEqual([resolve(raiz), resolve(proj)])
+    expect(() => conferirLocal(join(proj, 'referencias', 'c.xlsx'), { raiz })).toThrow(Recusa)
+    expect(() => conferirLocal(join(proj, 'dados', 'c.xlsx'), { raiz })).not.toThrow()
+    expect(() => conferirLocal(join(raiz, 'dados', 'c.xlsx'), { raiz })).not.toThrow()
+    expect(() => conferirLocal(join(raiz, 'c.xlsx'), { raiz })).toThrow(Recusa)
+    expect(() => conferirLocal(join(proj, 'c.xlsx').toUpperCase(), { raiz, windows: true })).toThrow(Recusa)
   })
   it('não usa verificarSemDadoReal (a carga grava origem planilha de propósito)', () => {
     for (const f of ['carregar.mjs', 'sql.mjs', 'ler-xlsx.mjs'])
@@ -156,6 +160,27 @@ describe('fluxo do carregador (planilha inventada, banco falso)', () => {
     expect(r.codigo).toBe(1)
     expect(r.texto).toContain('erro do banco 22001 (restrição clientes_x)')
     semSegredo(r.texto)
+  })
+  it('gravar sem erro e sem a linha de contagens: não diz que nada foi gravado', async () => {
+    const r = await rodarCarregador([ARQUIVO, '--gravar', '--confirmo', 'homologacao'], {
+      rodar: () => ({ status: 0, saida: 'saída inesperada com Empresa Secreta' }),
+    })
+    expect(r.codigo).toBe(1)
+    expect(r.texto).toContain('não dá para saber se a carga foi gravada')
+    expect(r.texto).not.toMatch(/nada foi gravado/)
+    semSegredo(r.texto)
+  })
+  it('gravar que falha sem código do banco: manda conferir em vez de afirmar que nada foi gravado', async () => {
+    const r = await rodarCarregador([ARQUIVO, '--gravar', '--confirmo', 'homologacao'], {
+      rodar: () => ({ status: 1, saida: 'conexão caiu' }),
+    })
+    expect(r.texto).toContain('não dá para saber se a carga foi gravada')
+    expect(r.texto).not.toMatch(/nada foi gravado/)
+  })
+  it('simular sem a linha de contagens: nada gravado (é sempre desfeita)', async () => {
+    const r = await rodarCarregador([ARQUIVO, '--simular'], { rodar: () => ({ status: 0, saida: '' }) })
+    expect(r.codigo).toBe(1)
+    expect(r.texto).toContain('nada foi gravado (a simulação é sempre desfeita)')
   })
   it('erro inesperado com valor na mensagem: mostra só o tipo', async () => {
     const r = await rodarCarregador([ARQUIVO], {
