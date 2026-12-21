@@ -1,5 +1,5 @@
 // Aba Arquivo (T-100): quem vê, as duas listas e o "Reabrir" por perfil.
-// Usa os logins de teste rls.* da homologação. Só leitura e navegação: nada é reaberto nem salvo.
+// Usa os logins de teste rls.* do banco descartável do CI. Só leitura e navegação: nada é reaberto nem salvo.
 import { expect, test } from '@playwright/test'
 import { entrar } from './entrar.mjs'
 
@@ -11,12 +11,14 @@ async function abrirArquivo(page, usuario) {
   await expect(page.getByRole('heading', { name: 'Arquivo', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Jobs concluídos/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByLabel('Buscar job, orçamento, cliente ou serviço')).toBeVisible()
-  // As duas leituras passaram: com falha, a tela mostraria o aviso no lugar das listas.
+  // As duas leituras passaram: com falha, a tela mostraria o aviso no lugar das listas. A tela abre no período de
+  // 12 meses, então a lista vazia diz "neste período"; sem período, sem essas palavras. O banco descartável do CI não
+  // tem orçamento arquivado (a homologação antiga tinha os que os testes de concorrência deixavam).
   const linhas = page.locator('main table tbody tr')
-  await expect(linhas.first().or(page.getByText('Nenhum job concluído ainda.'))).toBeVisible()
+  await expect(linhas.first().or(page.getByText(/^Nenhum job concluído (ainda|neste período)\.$/))).toBeVisible()
   await page.getByRole('button', { name: /^Orçamentos arquivados/ }).click()
   await expect(page.getByRole('button', { name: /^Orçamentos arquivados/ })).toHaveAttribute('aria-pressed', 'true')
-  await expect(linhas.first().or(page.getByText('Nenhum orçamento arquivado.'))).toBeVisible()
+  await expect(linhas.first().or(page.getByText(/^Nenhum orçamento arquivado( neste período)?\.$/))).toBeVisible()
   return linhas.count()
 }
 
