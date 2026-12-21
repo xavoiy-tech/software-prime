@@ -6,10 +6,10 @@ description: Como trabalhar com o banco Supabase do sistema Prime — criar migr
 # Supabase no sistema Prime
 
 ## Ambiente
-- Não há banco local (sem Docker). Trabalhamos contra o projeto na nuvem, ligado com `npx supabase link`.
-- Migrações em `supabase/migrations/AAAAMMDDHHMMSS_descricao.sql`. Aplicar: `npm run db:push`. Depois: `npm run db:types` para atualizar `src/lib/database.types.ts`.
+- Não há banco local na máquina do desenvolvedor (sem Docker). O projeto de produção está ligado com `npx supabase link`. O CI cria, a cada rodada, um **banco descartável** do zero (`supabase start`, todas as migrações do PR), testa permissões, funções e telas nele e o joga fora (T-187).
+- Migrações em `supabase/migrations/AAAAMMDDHHMMSS_descricao.sql`. Aplicar na produção: `npm run db:push`. Depois: `npm run db:types` para atualizar `src/lib/database.types.ts`.
 - **Nunca edite uma migração já aplicada**: crie outra.
-- Aplicar migração na **homologação** já está autorizado: não pergunte. Aplicar na **produção** e mudar configuração de Auth (`npx supabase config push`) só com autorização explícita do usuário. Ao pedir, explique em poucas linhas, em português simples, o que muda para quem usa o sistema (o desenvolvedor não é programador) e separe o que ele precisa fazer do que o Claude faz.
+- **A homologação guarda dados reais (T-187).** Executor e revisor nunca aplicam migração nem rodam SQL nela (nem `db push --remote`, nem `db query --remote`): a migração é provada pelo CI do PR, no banco descartável. Só o **gerente** aplica a migração na homologação (`--remote=yunoqldzhsbqcoqgvmji`), com o CI e a revisão do PR verdes, logo antes de integrar (com a cópia de segurança ligada, faz a cópia antes). Na homologação, só contagens: nunca consultar linhas. Aplicar na **produção** e mudar configuração de Auth (`npx supabase config push`) só com autorização explícita do usuário. Ao pedir, explique em poucas linhas, em português simples, o que muda para quem usa o sistema (o desenvolvedor não é programador) e separe o que ele precisa fazer do que o Claude faz.
 
 - Supabase CLI v3: comandos no projeto remoto exigem `--remote` (ex.: `db push --remote`) e, sem terminal interativo, `--yes`. Antes de `config push`, rode `config diff`: ele envia **tudo** que o `config.jsonc` declara (pode desligar MFA, confirmações etc.).
 - `projects api-keys` devolve a chave secreta **mascarada**; use `--reveal` para obter o valor real.
