@@ -1113,6 +1113,30 @@ describe('preço padrão da Prime no formulário (T-123)', () => {
     expect(aberto.orc.itens[0].destinos[0].sujeitoAoMinimo).toBe(true)
   })
 
+  it('chave da sugestão muda quando o cliente cadastrado passa a ser pessoa física (T-190)', () => {
+    const cadastrado = estado([bloco('simples', 'pt', 'en')], { clienteId: 'c1' })
+    // Sem tipo vale como empresa: informar "pessoa jurídica" não confere os preços de novo.
+    expect(chaveDaSugestao(cadastrado, 'pj')).toBe(chaveDaSugestao(cadastrado, null))
+    expect(chaveDaSugestao(cadastrado, 'pf')).not.toBe(chaveDaSugestao(cadastrado, 'pj'))
+  })
+
+  it('informado "pessoa física", o preço sugerido passa à tabela de pessoa física e o digitado fica (T-190)', () => {
+    const sugerido = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, 'pj')
+    const comoPf = (e: EstadoDoFormulario) =>
+      aplicarPrecosDoCliente(e, {
+        cliente: semTabela,
+        catalogo,
+        padrao: tabelaPadrao,
+        tipoCliente: 'pf',
+        anterior: { estado: sugerido, cliente: semTabela, padrao: tabelaPadrao, tipoCliente: 'pj' },
+      }).estado.orc.itens[0].destinos[0].preco
+    const precoPf = aplicar(estado([bloco('juramentada', 'fr', 'pt')]), semTabela, 'pf').orc.itens[0].destinos[0].preco
+    expect(precoPf).not.toBe(sugerido.orc.itens[0].destinos[0].preco)
+    expect(comoPf(sugerido)).toBe(precoPf)
+    const digitado = mudarPrecoDoDestino(sugerido, 0, 0, 'preco', 12345).estado
+    expect(comoPf(digitado)).toBe(12345)
+  })
+
   it('chave da sugestão muda com o tipo do cliente novo, não com o do cliente cadastrado', () => {
     const novo = estado([bloco('simples', 'pt', 'en')], { clienteId: null })
     expect(chaveDaSugestao({ ...novo, clienteTipoNovo: 'pf' })).not.toBe(

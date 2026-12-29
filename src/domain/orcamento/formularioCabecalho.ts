@@ -224,6 +224,26 @@ export function escolherTipoDoClienteNovo(
   )
 }
 
+/**
+ * T-190: o orçamento aberto acompanha o tipo recém-gravado no cadastro (`clientes` já relido). Pessoa física tira o
+ * solicitante e as parcelas; pessoa jurídica não muda nada (cliente sem tipo já valia como empresa). Se o cliente do
+ * orçamento não é pessoa física no cadastro (a gravação falhou ou o cliente foi trocado), nada muda.
+ */
+export function informarTipoDoCliente(
+  estado: EstadoDoFormulario,
+  tipo: TipoCliente,
+  clientes: readonly ClienteCadastro[],
+): EstadoDoFormulario {
+  if (tipo !== 'pf' || clienteDoEstado(estado, clientes)?.tipo !== 'pf') return estado
+  const { orc } = estado
+  if (!estado.solicitanteTexto && !orc.solicitanteId && !orc.solicitanteNome && !orc.parcelas.length) return estado
+  return {
+    ...estado,
+    solicitanteTexto: '',
+    orc: { ...orc, solicitanteId: null, solicitanteNome: null, parcelas: [] },
+  }
+}
+
 /** Texto do campo Solicitante (R5). */
 export function escolherSolicitante(
   estado: EstadoDoFormulario,

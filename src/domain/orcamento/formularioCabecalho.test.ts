@@ -13,6 +13,7 @@ import {
   escolherTipoDoClienteNovo,
   estadoInicial,
   faltaParaReservar,
+  informarTipoDoCliente,
   pedeSolicitante,
   solicitanteDoTexto,
   tipoDoCliente,
@@ -310,6 +311,38 @@ describe('cliente cadastrado sem tipo (T-126)', () => {
 
   it('reservar o número basta com o cliente cadastrado, mesmo sem tipo', () => {
     expect(faltaParaReservar(escolherCliente(novo(), 'Da Planilha', 'st', lista), lista)).toBeNull()
+  })
+})
+
+describe('informar o tipo do cliente cadastrado sem tipo (T-190)', () => {
+  const solicitantes = [{ id: 's7', nome: 'Rita', email: '' }]
+  const antes = [cliente('st', 'Da Planilha', { tipo: null, solicitantes })]
+  const comTipo = (tipo: 'pf' | 'pj') => [cliente('st', 'Da Planilha', { tipo, solicitantes })]
+
+  function preenchido(): EstadoDoFormulario {
+    const e = escolherSolicitante(escolherCliente(novo(), 'Da Planilha', 'st', antes), 'Rita', antes)
+    return { ...e, orc: { ...e.orc, moeda: 'USD' as 'BRL', urgenciaPct: 1000, parcelas: [{ numero: 1, valor: 5000 }] } }
+  }
+
+  it('pessoa jurídica não muda nada no orçamento', () => {
+    const e = preenchido()
+    expect(informarTipoDoCliente(e, 'pj', comTipo('pj'))).toBe(e)
+  })
+
+  it('pessoa física tira o solicitante e as parcelas; o resto (inclusive a moeda antiga) fica', () => {
+    const e = preenchido()
+    const depois = informarTipoDoCliente(e, 'pf', comTipo('pf'))
+    expect(depois.solicitanteTexto).toBe('')
+    expect(depois.orc).toEqual({ ...e.orc, solicitanteId: null, solicitanteNome: null, parcelas: [] })
+    expect(pedeSolicitante(depois, comTipo('pf'))).toBe(false)
+    expect(informarTipoDoCliente(depois, 'pf', comTipo('pf'))).toBe(depois)
+  })
+
+  it('sem o tipo no cadastro relido (ou com o cliente já trocado) não mexe em nada', () => {
+    const e = preenchido()
+    expect(informarTipoDoCliente(e, 'pf', antes)).toBe(e)
+    const outro = escolherCliente(e, 'Maria Silva', 'c1', CLIENTES)
+    expect(informarTipoDoCliente(outro, 'pf', CLIENTES)).toBe(outro)
   })
 })
 
