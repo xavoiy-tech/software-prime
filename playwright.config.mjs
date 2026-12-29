@@ -1,5 +1,5 @@
 // Testes de tela (T-09). Rodam só no CI (job `banco`), contra a versão construída com o banco DESCARTÁVEL do CI (T-187).
-// Só leitura e navegação: nenhum teste grava dado. Não faz parte do `npm run verify`.
+// Leitura e navegação; só o da aprovação (T-192) grava, e desfaz no fim. Não faz parte do `npm run verify`.
 import { defineConfig } from '@playwright/test'
 import { ESPERA } from './e2e/entrar.mjs'
 

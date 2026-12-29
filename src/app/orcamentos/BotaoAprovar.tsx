@@ -28,8 +28,8 @@ interface Props {
   calculo: CalculoDoOrcamento
   cadastros: Omit<CadastrosDoFormulario, 'cliente'>
   perfil: Perfil | null
-  /** Depois de aprovar: a janela recarrega o orçamento (agora com job). */
-  aoConcluir: () => void
+  /** Depois de aprovar: a janela recarrega o orçamento (agora com job). Devolve a promessa da recarga. */
+  aoConcluir: () => void | Promise<void>
   /** Outra pessoa alterou antes: a janela oferece recarregar. */
   aoConflito: (mensagem: string) => void
   /**
@@ -190,14 +190,20 @@ export function BotaoAprovar({
       void qc.invalidateQueries({ queryKey: ['jobs'] })
       fechar()
       avisar(`Job ${job.numero} criado`)
-      // O job já existe aqui: um erro da extensão não pode virar "não foi possível aprovar".
+      // O job já existe aqui: erro daqui em diante não pode virar "não foi possível aprovar".
+      // Primeiro a recarga, depois a "Job criado": recarregar recria a janela do orçamento, que abriria por cima dela
+      // (T-192). A janela que abre por último fica na frente.
+      try {
+        await aoConcluir()
+      } catch {
+        avisarErro('O job foi criado, mas o orçamento não recarregou. Feche e abra de novo.')
+      }
       try {
         const cliente = cad.clientes.find((c) => c.id === orc.clienteId)?.nome ?? null
         aoAprovado?.(job, dadosDoJobCriado(job.numero, orc, cliente, indice))
       } catch {
         avisarErro('O job foi criado, mas a janela de conferência não abriu.')
       }
-      aoConcluir()
     } catch (e) {
       const mensagem = e instanceof Error ? e.message : 'Não foi possível aprovar. Tente de novo.'
       if (e instanceof ErroDoOrcamento && e.alteradoPorOutraPessoa) aoConflito(mensagem)
