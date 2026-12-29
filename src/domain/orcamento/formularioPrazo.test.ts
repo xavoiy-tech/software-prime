@@ -7,6 +7,7 @@ import {
   acompanharDataDaSugestao,
   alternarSemHorario,
   type ContextoDoPrazo,
+  dataDigitadaCompleta,
   definirHoraDoPrazo,
   digitarDataDoPrazo,
   digitarDiasDaOpcao,
@@ -301,6 +302,37 @@ describe('tipos de prazo (R1, R7, R9)', () => {
   it('data inválida não entra', () => {
     const e = comTipo([traducao('a')], 'data')
     expect(digitarDataDoPrazo(e, '2026-13-45', ctx).estado.orc.prazo).toBeNull()
+  })
+})
+
+describe('digitar a data pelo teclado (T-190)', () => {
+  const ctx = contexto()
+
+  it('o ano ainda pela metade (ou com 2 dígitos) não é data', () => {
+    for (const parcial of ['0002-12-28', '0020-12-28', '0202-12-28', '0026-12-28', '1999-12-28', '20261-12-28'])
+      expect(dataDigitadaCompleta(parcial)).toBeNull()
+  })
+
+  it('data completa vale, mesmo em sábado ou feriado (é a data exigida pelo cliente)', () => {
+    expect(dataDigitadaCompleta('2026-12-28')).toBe('2026-12-28')
+    expect(dataDigitadaCompleta('2026-12-05')).toBe('2026-12-05')
+    expect(dataDigitadaCompleta('2026-12-25')).toBe('2026-12-25')
+    expect(dataDigitadaCompleta('2000-01-01')).toBe('2000-01-01')
+  })
+
+  it('data que não existe ou campo vazio não é data', () => {
+    expect(dataDigitadaCompleta('2026-02-30')).toBeNull()
+    expect(dataDigitadaCompleta('')).toBeNull()
+  })
+
+  it('cada tecla do ano não vira prazo; o último dígito preenche prazo e prazo do cliente', () => {
+    let e = comTipo([traducao('a')], 'data')
+    for (const parcial of ['0002-12-28', '0020-12-28', '0202-12-28']) {
+      e = digitarDataDoPrazo(e, parcial, ctx).estado
+      expect(e.orc).toMatchObject({ prazo: null, prazoCliente: null })
+    }
+    e = digitarDataDoPrazo(e, '2026-12-28', ctx).estado
+    expect(e.orc).toMatchObject({ prazo: '2026-12-28', prazoCliente: '2026-12-28' })
   })
 })
 
