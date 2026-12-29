@@ -97,12 +97,19 @@ test('o destino do segundo idioma de origem fica na linha dele, abaixo do primei
   await entrar(page, 'rls.coordenacao')
   await page.goto('/orcamentos')
   await page.getByRole('button', { name: '+ Novo orçamento' }).click()
-  const janela = page.getByRole('dialog', { name: 'Novo orçamento' })
+  const janela = page.getByRole('dialog')
+  // Revelação progressiva: serviços só com cliente; idiomas só depois do arquivo. Nada disso é salvo.
+  await janela.getByRole('combobox', { name: 'Cliente *', exact: true }).fill('Cliente do teste de tela')
+  // Sair do campo mostra a faixa do nome não cadastrado, que empurra o que está abaixo: esperar antes de clicar.
+  await janela.getByRole('combobox', { name: 'Cliente *', exact: true }).blur()
+  await expect(janela.getByText('Este nome não está no cadastro de clientes.')).toBeVisible()
   await janela.getByRole('button', { name: 'Sim', exact: true }).click()
   await janela.getByRole('button', { name: 'Juramentada', exact: true }).click()
+  const arquivos = janela.getByLabel('Arquivo(s) *')
+  await arquivos.fill('arquivo.pdf')
+  await arquivos.blur()
   const origem = janela.getByRole('group', { name: 'De *' })
   await origem.getByRole('button', { name: '+ idioma' }).click()
-  // Nada é salvo: só a posição das caixas na tela.
   const outraOrigem = await origem.getByLabel('Outro idioma de origem').boundingBox()
   const destino = await janela.getByLabel('Idioma de destino 1').boundingBox()
   const copia = await janela.getByTitle('Os idiomas de origem vão todos para o mesmo destino').boundingBox()
