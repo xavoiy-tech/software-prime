@@ -14,8 +14,11 @@ import {
   estadoInicial,
   faltaParaReservar,
   informarTipoDoCliente,
+  oQueSaiAoSalvar,
+  oQueSaiSeForPessoaFisica,
   pedeSolicitante,
   solicitanteDoTexto,
+  textoDoQueSai,
   tipoDoCliente,
   tipoParaPrecoPadrao,
 } from './formularioCabecalho'
@@ -343,6 +346,55 @@ describe('informar o tipo do cliente cadastrado sem tipo (T-190)', () => {
     expect(informarTipoDoCliente(e, 'pf', antes)).toBe(e)
     const outro = escolherCliente(e, 'Maria Silva', 'c1', CLIENTES)
     expect(informarTipoDoCliente(outro, 'pf', CLIENTES)).toBe(outro)
+  })
+})
+
+describe('o que sai de um orçamento de pessoa física (T-190)', () => {
+  const solicitantes = [{ id: 's7', nome: 'Rita', email: '' }]
+  const antes = [cliente('st', 'Da Planilha', { tipo: null, solicitantes })]
+  const comoPf = [cliente('st', 'Da Planilha', { tipo: 'pf', solicitantes })]
+  const parcelas = [
+    { numero: 1, valor: 5000 },
+    { numero: 2, valor: null },
+  ]
+  const vazio = () => escolherCliente(novo(), 'Da Planilha', 'st', antes)
+
+  function gravado(): EstadoDoFormulario {
+    const e = escolherSolicitante(vazio(), 'Rita', antes)
+    return { ...e, orc: { ...e.orc, id: 'o1', parcelas } }
+  }
+  /** O que o "Salvar" manda para pessoa física: sem as parcelas. */
+  const semParcelas = (e: EstadoDoFormulario) => ({ ...e, orc: { ...e.orc, parcelas: [] } })
+
+  it('ao informar: lista o solicitante e as parcelas da tela; sem eles, nada', () => {
+    expect(oQueSaiSeForPessoaFisica(gravado())).toEqual({ solicitante: 'Rita', parcelas: 2 })
+    expect(oQueSaiSeForPessoaFisica(vazio())).toBeNull()
+  })
+
+  it('salvar de novo: as parcelas gravadas saem e o solicitante, que continua no envio, não', () => {
+    const e = gravado()
+    expect(oQueSaiAoSalvar([e, e], semParcelas(e), comoPf)).toEqual({ solicitante: null, parcelas: 2 })
+  })
+
+  it('salvar depois de o solicitante sair da tela: o gravado entra no aviso', () => {
+    const tirado = informarTipoDoCliente(gravado(), 'pf', comoPf)
+    expect(oQueSaiAoSalvar([tirado, gravado()], tirado, comoPf)).toEqual({ solicitante: 'Rita', parcelas: 2 })
+  })
+
+  it('não avisa para empresa, sem nada gravado nem em "Recebi o documento final" (parcelas ficam)', () => {
+    const e = gravado()
+    expect(oQueSaiAoSalvar([e, e], semParcelas(e), antes)).toBeNull()
+    expect(oQueSaiAoSalvar([vazio()], vazio(), comoPf)).toBeNull()
+    const final = { ...semParcelas(e), documentoFinal: { valorAntes: null } } as EstadoDoFormulario
+    expect(oQueSaiAoSalvar([e, e], final, comoPf)).toBeNull()
+  })
+
+  it('a frase diz o que sai', () => {
+    expect(textoDoQueSai({ solicitante: 'Rita', parcelas: 2 })).toBe(
+      'o solicitante (Rita) e as 2 parcelas com valores combinados',
+    )
+    expect(textoDoQueSai({ solicitante: null, parcelas: 3 })).toBe('as 3 parcelas com valores combinados')
+    expect(textoDoQueSai({ solicitante: '', parcelas: 0 })).toBe('o solicitante')
   })
 })
 

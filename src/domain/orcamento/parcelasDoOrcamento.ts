@@ -38,6 +38,8 @@ export const MSG_PARCELAS_DO_ORCAMENTO = {
   valorDasAnteriores: 'Informe o valor de cada parcela, menos a última.',
   ultimaSemValor: 'A última parcela não leva valor: ela é o que sobra.',
   outraCondicao: 'O número de parcelas não confere com a condição de pagamento. Refaça as parcelas do orçamento.',
+  pessoaFisica:
+    'Este cliente é pessoa física, que não tem parcelas, e o orçamento ainda guarda parcelas combinadas. Clique em "Editar orçamento", depois em "Salvar" (o sistema mostra o que sai) e aprove de novo.',
 } as const
 
 /** Frase de P-49: a aprovação é recusada, sem ajuste automático. */
@@ -220,8 +222,9 @@ export function conferirNaAprovacao({
   exigirCentavos(valorAprovado)
   if (combinadas.length === 0) return { ok: true }
   if (valorAprovado === 0) return { ok: false, mensagem: MSG_PARCELAS.semCobranca }
+  if (clientePessoaFisica) return { ok: false, mensagem: MSG_PARCELAS_DO_ORCAMENTO.pessoaFisica }
   const prazos = prazosDaCondicao(condicao)
-  if (prazos === null || clientePessoaFisica) return { ok: false, mensagem: MSG_PARCELAS.soNotaPorJob }
+  if (prazos === null) return { ok: false, mensagem: MSG_PARCELAS.soNotaPorJob }
   const r = parcelasDoJob(combinadas, valorAprovado, prazos)
   return r.ok ? { ok: true } : { ok: false, mensagem: r.mensagem }
 }

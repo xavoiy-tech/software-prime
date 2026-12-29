@@ -1,12 +1,6 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Autocompletar, Botao, CampoSelecao, useAviso } from '@/app/ui'
-import {
-  type ClienteCadastro,
-  ROTULO_TIPO_CLIENTE,
-  TIPOS_CLIENTE_OFERECIDOS,
-  tiposParaEscolha,
-} from '@/domain/clientes'
+import { Autocompletar, Botao, CampoSelecao } from '@/app/ui'
+import { ROTULO_TIPO_CLIENTE, TIPOS_CLIENTE_OFERECIDOS, tiposParaEscolha } from '@/domain/clientes'
 import { formatarData } from '@/domain/formato'
 import { situacaoDoClienteDigitado } from '@/domain/orcamento/clienteDigitado'
 import {
@@ -16,14 +10,13 @@ import {
   escolherCliente,
   escolherSolicitante,
   escolherTipoDoClienteNovo,
-  informarTipoDoCliente,
   pedeSolicitante,
   tipoDoCliente,
 } from '@/domain/orcamento/formularioCabecalho'
 import type { TipoCliente } from '@/domain/orcamento/validacao'
-import { CHAVE_CLIENTES, mensagemDeErroCliente, useInformarTipoDoCliente } from '@/lib/clientes'
 import { CaixaDaPrevia } from './CaixaDaPrevia'
 import { useFormularioOrcamento } from './ProvedorDoFormulario'
+import { TipoDoClienteSemTipo } from './TipoDoClienteSemTipo'
 
 /** Quanto tempo sem digitar até a faixa aparecer. */
 const ATRASO_DA_FAIXA_MS = 600
@@ -35,32 +28,15 @@ const semAcao = <T,>(estado: T) => ({ estado, aviso: null })
  * aprovação, a caixa "Orçamento prévio" (T-59).
  */
 export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
-  const { estado, alterar, cadastros, registrarCampo } = useFormularioOrcamento()
+  const { estado, alterar, cadastros, somenteLeitura, naMudanca, registrarCampo } = useFormularioOrcamento()
   const { clientes, consultores, pessoas, eu } = cadastros
   const cliente = clienteDoEstado(estado, clientes)
   const tipo = tipoDoCliente(estado, clientes)
   const semTipo = clienteCadastradoSemTipo(estado, clientes)
   const situacaoDoCliente = situacaoDoClienteDigitado(estado.clienteTexto, estado.orc.clienteId, tipo, clientes)
 
-  const { avisar, avisarErro } = useAviso()
-  const qc = useQueryClient()
-  const informarTipo = useInformarTipoDoCliente()
-
-  /** T-190: o tipo escolhido para o cliente cadastrado sem tipo vai na hora para o cadastro dele. */
-  async function gravarTipoNoCadastro(clienteId: string, escolhido: TipoCliente) {
-    try {
-      const gravou = await informarTipo.mutateAsync({ id: clienteId, tipo: escolhido })
-      // Com o cadastro já relido, o orçamento aberto segue o tipo que está lá (o escolhido ou o de outra pessoa).
-      const lista = qc.getQueryData<ClienteCadastro[]>(CHAVE_CLIENTES) ?? clientes
-      const noCadastro = lista.find((c) => c.id === clienteId)?.tipo ?? null
-      if (noCadastro) alterar((e) => semAcao(informarTipoDoCliente(e, noCadastro, lista)))
-      if (gravou) avisar('Tipo gravado no cadastro do cliente.')
-      else if (noCadastro) avisarErro('Outra pessoa já informou o tipo deste cliente.')
-      else avisarErro('Não foi possível salvar. Tente de novo.')
-    } catch (erro) {
-      avisarErro(mensagemDeErroCliente(erro))
-    }
-  }
+  // T-190: cliente cadastrado sem tipo pode ter o tipo informado aqui; em leitura e na mudança do pedido, não.
+  const podeInformarTipo = semTipo && !somenteLeitura && !naMudanca
 
   // A faixa "não está no cadastro" só aparece depois de a pessoa parar de digitar ou sair do campo (docs/09: tela limpa).
   const [textoQuieto, setTextoQuieto] = useState(estado.clienteTexto)
@@ -166,35 +142,36 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
             </p>
           )}
         </div>
-        <CampoSelecao
-          // Cliente cadastrado sem tipo (T-126): o campo não é obrigatório; escolher grava no cadastro (T-190).
-          rotulo={semTipo ? 'Tipo de cliente' : 'Tipo de cliente *'}
-          opcoes={[
-            { valor: '', rotulo: '' },
-            ...tiposParaEscolha(tipo).map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] })),
-          ]}
-          value={tipo ?? ''}
-          disabled={(!!estado.orc.clienteId && !semTipo) || faixaDoNaoEncontrado || informarTipo.isPending}
-          title={
-            semTipo
-              ? 'Fica gravado no cadastro do cliente'
-              : estado.orc.clienteId
-                ? 'Vem do cadastro do cliente'
-                : faixaDoNaoEncontrado
-                  ? 'Escolha o cliente da lista ou cadastre como cliente novo'
-                  : undefined
-          }
-          onChange={(e) => {
-            tipoPelosBotoes.current = false
-            const escolhido = (e.target.value || null) as TipoCliente | null
-            if (cliente && semTipo) {
-              if (escolhido) void gravarTipoNoCadastro(cliente.id, escolhido)
-              return
+        {podeInformarTipo && cliente ? (
+          <TipoDoClienteSemTipo key={cliente.id} cliente={cliente} />
+        ) : (
+          <CampoSelecao
+            // Cliente cadastrado sem tipo (T-126): o campo não é obrigatório e fica em branco, travado.
+            rotulo={semTipo ? 'Tipo de cliente' : 'Tipo de cliente *'}
+            opcoes={[
+              { valor: '', rotulo: '' },
+              ...tiposParaEscolha(tipo).map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] })),
+            ]}
+            value={tipo ?? ''}
+            disabled={!!estado.orc.clienteId || faixaDoNaoEncontrado}
+            title={
+              semTipo
+                ? 'Não informado no cadastro do cliente (vale como empresa)'
+                : estado.orc.clienteId
+                  ? 'Vem do cadastro do cliente'
+                  : faixaDoNaoEncontrado
+                    ? 'Escolha o cliente da lista ou cadastre como cliente novo'
+                    : undefined
             }
-            alterar((x) => semAcao(escolherTipoDoClienteNovo(x, escolhido, clientes)))
-          }}
-          {...(faixaDoNaoEncontrado ? {} : registrarCampo({ nome: 'clienteTipo' }))}
-        />
+            onChange={(e) => {
+              tipoPelosBotoes.current = false
+              alterar((x) =>
+                semAcao(escolherTipoDoClienteNovo(x, (e.target.value || null) as TipoCliente | null, clientes)),
+              )
+            }}
+            {...(faixaDoNaoEncontrado ? {} : registrarCampo({ nome: 'clienteTipo' }))}
+          />
+        )}
         {pedeSolicitante(estado, clientes) && (
           <div className="orc-longo" {...registrarCampo({ nome: 'solicitante' })}>
             <Autocompletar

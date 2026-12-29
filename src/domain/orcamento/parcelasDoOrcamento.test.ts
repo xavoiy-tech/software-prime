@@ -366,7 +366,8 @@ describe('conferirNaAprovacao (P-47, P-49, P-52)', () => {
       conferirNaAprovacao({ ...base, clientePessoaFisica: true, combinadas: comb(1000, 1200), valorAprovado: 300000 }),
     ).toEqual({
       ok: false,
-      mensagem: MSG_PARCELAS.soNotaPorJob,
+      // T-190: diz o que fazer, porque a caixa de parcelas não aparece para pessoa física.
+      mensagem: MSG_PARCELAS_DO_ORCAMENTO.pessoaFisica,
     })
   })
 })

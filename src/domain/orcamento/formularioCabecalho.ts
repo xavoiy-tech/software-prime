@@ -244,6 +244,59 @@ export function informarTipoDoCliente(
   }
 }
 
+/** T-190: o que o orçamento tem e pessoa física não guarda. */
+export interface SaidaDePessoaFisica {
+  /** Nome do solicitante que sai ('' = sem nome conhecido); nulo = nenhum sai. */
+  solicitante: string | null
+  /** Quantas parcelas com valores combinados saem (0 = nenhuma). */
+  parcelas: number
+}
+
+function solicitanteDoEstado({ orc, solicitanteTexto }: EstadoDoFormulario): string | null {
+  const nome = solicitanteTexto.trim() || orc.solicitanteNome || ''
+  return orc.solicitanteId || nome ? nome : null
+}
+
+function saida(solicitante: string | null, parcelas: number): SaidaDePessoaFisica | null {
+  return solicitante === null && parcelas === 0 ? null : { solicitante, parcelas }
+}
+
+/** T-190: o que sai do orçamento aberto se o cliente for marcado como pessoa física (nulo = nada). */
+export function oQueSaiSeForPessoaFisica(estado: EstadoDoFormulario): SaidaDePessoaFisica | null {
+  return saida(solicitanteDoEstado(estado), estado.orc.parcelas.length)
+}
+
+/**
+ * T-190: o que deixa de existir ao salvar um orçamento de pessoa física, para a tela pedir confirmação. `antes` = o
+ * que há gravado e o que está na tela; `aEnviar` = o que o "Salvar" vai gravar. Nulo = nada sai.
+ */
+export function oQueSaiAoSalvar(
+  antes: readonly EstadoDoFormulario[],
+  aEnviar: EstadoDoFormulario,
+  clientes: readonly ClienteCadastro[],
+): SaidaDePessoaFisica | null {
+  if (tipoDoCliente(aEnviar, clientes) !== 'pf') return null
+  const solicitante =
+    aEnviar.orc.solicitanteId || aEnviar.orc.solicitanteNome
+      ? null
+      : (antes.map(solicitanteDoEstado).find((s) => s !== null) ?? null)
+  // "Recebi o documento final" não mexe nas parcelas gravadas.
+  const parcelas =
+    aEnviar.documentoFinal || aEnviar.orc.parcelas.length
+      ? 0
+      : (antes.find((e) => e.orc.parcelas.length)?.orc.parcelas.length ?? 0)
+  return saida(solicitante, parcelas)
+}
+
+/** T-190: a frase do que sai, para a confirmação. */
+export function textoDoQueSai({ solicitante, parcelas }: SaidaDePessoaFisica): string {
+  const partes = [
+    solicitante === null ? '' : solicitante ? `o solicitante (${solicitante})` : 'o solicitante',
+    parcelas ? `as ${parcelas} parcelas com valores combinados` : '',
+  ]
+  return partes.filter(Boolean).join(' e ')
+}
+
 /** Texto do campo Solicitante (R5). */
 export function escolherSolicitante(
   estado: EstadoDoFormulario,
