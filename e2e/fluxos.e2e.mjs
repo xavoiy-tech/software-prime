@@ -92,3 +92,21 @@ test('login desativado não consegue usar o sistema', async ({ page }) => {
     await encerrarSessaoDaPagina(page) // este login foi aberto pela tela: a sessão dele também é encerrada no fim
   }
 })
+
+test('o destino do segundo idioma de origem fica na linha dele, abaixo do primeiro destino', async ({ page }) => {
+  await entrar(page, 'rls.coordenacao')
+  await page.goto('/orcamentos')
+  await page.getByRole('button', { name: '+ Novo orçamento' }).click()
+  const janela = page.getByRole('dialog', { name: 'Novo orçamento' })
+  await janela.getByRole('button', { name: 'Sim', exact: true }).click()
+  await janela.getByRole('button', { name: 'Juramentada', exact: true }).click()
+  const origem = janela.getByRole('group', { name: 'De *' })
+  await origem.getByRole('button', { name: '+ idioma' }).click()
+  // Nada é salvo: só a posição das caixas na tela.
+  const outraOrigem = await origem.getByLabel('Outro idioma de origem').boundingBox()
+  const destino = await janela.getByLabel('Idioma de destino 1').boundingBox()
+  const copia = await janela.getByTitle('Os idiomas de origem vão todos para o mesmo destino').boundingBox()
+  expect(Math.abs(copia.x - destino.x)).toBeLessThan(2)
+  expect(copia.y).toBeGreaterThanOrEqual(destino.y + destino.height)
+  expect(Math.abs(copia.y + copia.height / 2 - (outraOrigem.y + outraOrigem.height / 2))).toBeLessThan(8)
+})

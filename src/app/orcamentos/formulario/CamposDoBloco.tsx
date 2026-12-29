@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useId, useState } from 'react'
 import { Botao, CaixaMarcar, CampoSelecao, CampoTexto } from '@/app/ui'
 import { type Largura, Rotulado } from '@/app/ui/Campos'
 import { lerInteiro } from '@/domain/clientes'
@@ -232,38 +232,42 @@ function Destinos({ n, filhos, destinosDoPrincipal }: { n: number; filhos: numbe
       <legend className="campo-rotulo">Para *</legend>
       <span className="orc-idiomas">
         {it.destinos.map((d, k) => (
-          <span key={d.id} className="orc-idioma">
-            <SelecaoDeIdioma
-              aria-label={`Idioma de destino ${k + 1}`}
-              valor={d.idioma}
-              idiomas={cadastros.idiomas}
-              indisponiveis={idiomasIndisponiveis(it, k)}
-              aoMudar={(c) => alterar((e) => mudarDestino(e, n, k, c))}
-              {...registrarCampo({ nome: 'destino', item: n, alvo: k })}
-            />
-            {k > 0 && (
-              <Botao
-                tamanho="linha"
-                aria-label="Remover idioma"
-                disabled={travadas?.has(d.id)}
-                title={travadas?.has(d.id) ? MSG_TIRAR_PELO_JOB : undefined}
-                onClick={() => alterar((e) => removerDestino(e, n, k))}
-              >
-                ×
-              </Botao>
-            )}
+          <Fragment key={d.id}>
+            <span className="orc-idioma">
+              <SelecaoDeIdioma
+                aria-label={`Idioma de destino ${k + 1}`}
+                valor={d.idioma}
+                idiomas={cadastros.idiomas}
+                indisponiveis={idiomasIndisponiveis(it, k)}
+                aoMudar={(c) => alterar((e) => mudarDestino(e, n, k, c))}
+                {...registrarCampo({ nome: 'destino', item: n, alvo: k })}
+              />
+              {k > 0 && (
+                <Botao
+                  tamanho="linha"
+                  aria-label="Remover idioma"
+                  disabled={travadas?.has(d.id)}
+                  title={travadas?.has(d.id) ? MSG_TIRAR_PELO_JOB : undefined}
+                  onClick={() => alterar((e) => removerDestino(e, n, k))}
+                >
+                  ×
+                </Botao>
+              )}
+            </span>
+            {/* Uma linha por outro idioma de origem, abaixo do destino (T-191). */}
             {k === 0 &&
               filhos.map((j) => (
-                <span
-                  key={estado.orc.itens[j].id}
-                  className="orc-somente orc-destino-copia"
-                  title="Os idiomas de origem vão todos para o mesmo destino"
-                >
-                  <span className="so-leitor">Destino do outro idioma de origem: </span>
-                  {destinosDoPrincipal || '—'}
+                <span key={estado.orc.itens[j].id} className="orc-idioma">
+                  <span
+                    className="orc-somente orc-destino-copia"
+                    title="Os idiomas de origem vão todos para o mesmo destino"
+                  >
+                    <span className="so-leitor">Destino do outro idioma de origem: </span>
+                    {destinosDoPrincipal || '—'}
+                  </span>
                 </span>
               ))}
-          </span>
+          </Fragment>
         ))}
         <Botao
           tamanho="pequeno"
