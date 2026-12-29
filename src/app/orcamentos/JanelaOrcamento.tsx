@@ -791,7 +791,7 @@ function Formulario({
                 calculo={calculo}
                 cadastros={cad}
                 perfil={pessoa?.perfil ?? null}
-                aoConcluir={() => void aoRecarregar(orc.id as string)}
+                aoConcluir={() => aoRecarregar(orc.id as string)}
                 aoConflito={setConflitoDaAcao}
                 aoAprovado={aoAprovado}
                 semCobranca={semCobranca}

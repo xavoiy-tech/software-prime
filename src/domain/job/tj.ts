@@ -10,7 +10,8 @@
  *
  * Diferenças deliberadas em relação ao protótipo:
  * - Um bloco por idioma de destino (o protótipo tinha um por item).
- * - Folha inicial e final por número de TJ (o protótipo não guardava).
+ * - Folha inicial e final por número de TJ: fora da tela desde 29/12/2026 (T-192). Não se digitam nem se sugerem; as
+ *   que já estão gravadas vão junto quando o TJ é salvo de novo.
  * - As sugestões não misturam livros de juramentados diferentes.
  */
 
@@ -67,8 +68,7 @@ export interface RegistroDeTj {
 }
 
 /** Registro de qualquer job, para as sugestões e o aviso de número repetido. */
-export interface TjUsado
-  extends Pick<RegistroDeTj, 'destinoId' | 'numero' | 'livro' | 'juramentadoId' | 'folhaFinal' | 'gravadoEm'> {
+export interface TjUsado extends Pick<RegistroDeTj, 'destinoId' | 'numero' | 'livro' | 'juramentadoId' | 'gravadoEm'> {
   jobNumero: number | null
 }
 
@@ -77,7 +77,7 @@ export interface FolhasDigitadas {
   final: string
 }
 
-/** O que está nos campos de um bloco. `folhas[i]` é a linha do i-ésimo número. */
+/** O que está nos campos de um bloco. `folhas[i]` são as folhas gravadas do i-ésimo número (sem campo na tela). */
 export interface RascunhoDeTj {
   de: string
   ate: string
@@ -337,52 +337,6 @@ export function ultimoLivro(usados: readonly TjUsado[], juramentadoId: string | 
   return limparLivro(ultimo?.livro)
 }
 
-/** R6: maior folha final já usada no livro + 1. */
-export function proximaFolha(usados: readonly TjUsado[], livro: string, juramentadoId: string | null): number | null {
-  const finais = usadosNoLivro(usados, livro, juramentadoId).flatMap((u) =>
-    u.folhaFinal === null ? [] : [u.folhaFinal],
-  )
-  return finais.length ? Math.max(...finais) + 1 : null
-}
-
-const seguinte = (final: string): string => {
-  const n = lerInteiro(final)
-  return n === null || Number.isNaN(n) ? '' : String(n + 1)
-}
-
-/**
- * R6: preenche as folhas iniciais em branco (a primeira linha com a sugestão do livro, as outras com a final anterior
- * + 1), sem trocar o que foi digitado. `primeiraAnterior` é a sugestão que estava na tela antes de trocar o livro:
- * se a primeira linha ainda for ela, acompanha a nova.
- */
-export function encadearFolhas(
-  folhas: readonly FolhasDigitadas[],
-  primeira: number | null,
-  primeiraAnterior: number | null = null,
-): FolhasDigitadas[] {
-  return folhas.map((f, i) => {
-    if (i === 0) {
-      const eraSugestao = primeiraAnterior !== null && f.inicial === String(primeiraAnterior)
-      return !f.inicial || eraSugestao ? { ...f, inicial: comoTexto(primeira) } : { ...f }
-    }
-    return f.inicial ? { ...f } : { ...f, inicial: seguinte(folhas[i - 1]!.final) }
-  })
-}
-
-/** R6: ao digitar uma folha final, a inicial da linha de baixo acompanha, se não tiver sido digitada outra. */
-export function digitarFolhaFinal(
-  folhas: readonly FolhasDigitadas[],
-  indice: number,
-  final: string,
-): FolhasDigitadas[] {
-  const sugestaoAnterior = seguinte(folhas[indice]?.final ?? '')
-  return folhas.map((f, i) => {
-    if (i === indice) return { ...f, final }
-    if (i === indice + 1 && (!f.inicial || f.inicial === sugestaoAnterior)) return { ...f, inicial: seguinte(final) }
-    return { ...f }
-  })
-}
-
 export interface TjRepetido {
   numero: number
   jobNumero: number | null
@@ -586,12 +540,6 @@ export function situacaoDoBlocoNaJanela(
   return tjDevidoAgora(bloco, idiomas, etapas) ? 'campos' : 'na_assinatura'
 }
 
-/** Folha final já digitada na linha `i`, se for número. */
-function folhaFinalDigitada(r: RascunhoDeTj, i: number): number | null {
-  const n = lerInteiro(r.folhas[i]?.final ?? '')
-  return n === null || Number.isNaN(n) ? null : n
-}
-
 /**
  * Tudo o que já conta como usado quando se sugere para o `bloco` (revisão do PR #96 e do PR #102): os registros
  * gravados de todos os jobs, menos os dos blocos deste job, que entram pelo que está digitado agora (os outros blocos
@@ -622,7 +570,6 @@ export function usadosParaOBloco(
         numero: faixa.de + i,
         livro: limparLivro(r.livro),
         juramentadoId,
-        folhaFinal: folhaFinalDigitada(r, i),
         gravadoEm: contexto.agora,
         jobNumero: contexto.jobNumero,
       }))
@@ -686,16 +633,9 @@ export interface ContextoDoBloco {
   juramentadoId: string | null
 }
 
-/**
- * R3 e R6: ao digitar o "de", o "até" vira de + quantidade − 1 e as folhas iniciais em branco recebem a sugestão do
- * livro (a maior folha final do livro + 1, encadeada nas linhas de baixo). O que foi digitado nunca é trocado.
- */
+/** R3: ao digitar o "de", o "até" vira de + quantidade − 1. */
 export function mudarDe(rascunho: RascunhoDeTj, de: string, contexto: ContextoDoBloco): RascunhoDeTj {
-  const comAte = preencherAte({ ...rascunho, de }, contexto.quantidade)
-  const numero = lerInteiro(de)
-  if (numero === null || Number.isNaN(numero)) return comAte
-  const primeira = proximaFolha(contexto.usados, rascunho.livro, contexto.juramentadoId)
-  return { ...comAte, folhas: encadearFolhas(comAte.folhas, primeira) }
+  return preencherAte({ ...rascunho, de }, contexto.quantidade)
 }
 
 /** O "até" é livre: a conferência acusa quando não bate com a quantidade de arquivos. */
@@ -703,31 +643,9 @@ export function mudarAte(rascunho: RascunhoDeTj, ate: string): RascunhoDeTj {
   return { ...rascunho, ate }
 }
 
-/** R6 e R7: ao trocar o livro, a folha inicial sugerida acompanha o livro novo, se ainda for a sugerida. */
-export function mudarLivro(rascunho: RascunhoDeTj, livro: string, contexto: ContextoDoBloco): RascunhoDeTj {
-  const numero = lerInteiro(rascunho.de)
-  if (numero === null || Number.isNaN(numero)) return { ...rascunho, livro }
-  const antes = proximaFolha(contexto.usados, rascunho.livro, contexto.juramentadoId)
-  const depois = proximaFolha(contexto.usados, livro, contexto.juramentadoId)
-  return { ...rascunho, livro, folhas: encadearFolhas(rascunho.folhas, depois, antes) }
-}
-
-export function mudarFolha(
-  rascunho: RascunhoDeTj,
-  indice: number,
-  campo: keyof FolhasDigitadas,
-  texto: string,
-): RascunhoDeTj {
-  if (campo === 'final') return { ...rascunho, folhas: digitarFolhaFinal(rascunho.folhas, indice, texto) }
-  return { ...rascunho, folhas: rascunho.folhas.map((f, i) => (i === indice ? { ...f, inicial: texto } : { ...f })) }
-}
-
-/** Os números do bloco, um por arquivo, quando a conferência fecha (é onde se digitam as folhas). Vazio nos outros casos. */
-export function numerosDoRascunho(rascunho: RascunhoDeTj, quantidade: number): number[] {
-  const faixa = faixaDigitada(rascunho)
-  if (!faixa || Number.isNaN(faixa.de) || Number.isNaN(faixa.ate)) return []
-  if (faixa.ate - faixa.de + 1 !== quantidade) return []
-  return Array.from({ length: quantidade }, (_, i) => faixa.de + i)
+/** R7: trocar o livro só muda o livro; a sugestão do número e o aviso de repetido passam a olhar o novo. */
+export function mudarLivro(rascunho: RascunhoDeTj, livro: string): RascunhoDeTj {
+  return { ...rascunho, livro }
 }
 
 export interface SugestaoDeNumero {
@@ -752,7 +670,6 @@ export interface LinhaDoUsadoNoBanco {
   numero: number
   livro: string | null
   juramentado_id: string | null
-  folha_final: number | null
   /** Quando o TJ foi gravado pela primeira vez. */
   criado_em: string
   orcamentos: { jobs: { numero: number | null; aprovacao_desfeita_em: string | null }[] } | null
@@ -768,7 +685,6 @@ export function tjUsadoDeLinha(l: LinhaDoUsadoNoBanco): TjUsado {
     numero: l.numero,
     livro: l.livro,
     juramentadoId: l.juramentado_id,
-    folhaFinal: l.folha_final,
     gravadoEm: l.criado_em,
     jobNumero: numeroDoJobDoTj(
       (l.orcamentos?.jobs ?? []).map((j) => ({ numero: j.numero, aprovacaoDesfeita: !!j.aprovacao_desfeita_em })),

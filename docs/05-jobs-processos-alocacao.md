@@ -85,6 +85,7 @@ Calculado, não editável: o status não é clicável e muda sozinho conforme as
 ## TJ (termo da juramentada)
 - Obrigatório para juramentadas de inglês, espanhol e francês. Campos: TJ de, até e livro, por item (ex.: `0609 Liv B-2026`).
 - Confirmado em 07/12/2026: vale para inglês, espanhol e francês; guardar também a **folha inicial e a folha final**; a troca de livro é feita à mão (T-75).
+- 29/12/2026 (T-192): a folha inicial e a folha final **saíram da tela** e não são mais sugeridas. O que já foi digitado continua guardado no banco, inclusive quando o TJ é salvo de novo.
 - Na lista de Jobs: mostra "pendente" quando já deveria estar preenchido, ou "na assinatura" quando ainda não é a hora. No espanhol, o TJ só é exigido na assinatura.
 
 ## Aba Jobs (coordenação)

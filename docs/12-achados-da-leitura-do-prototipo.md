@@ -98,7 +98,7 @@ Leitura feita em 05/12/2026 sobre `prototipo/index.html` (1930 linhas, lido por 
 
 | # | Decisão |
 |---|---|
-| 3 | TJ para inglês, espanhol e francês; guardar folha inicial e final; troca de livro à mão. |
+| 3 | TJ para inglês, espanhol e francês; guardar folha inicial e final; troca de livro à mão. Desde 29/12/2026 (T-192) as folhas não aparecem na tela; o gravado continua no banco. |
 | 6 | A taxa por arquivo é somada, com opção de isentar (no sistema, por item). |
 | 8 | A opção "TRD/REV" fica. |
 | 9 | O comercial libera só depois do clique da coordenação; a coordenação não libera, exceto os jobs dos clientes dela. |
