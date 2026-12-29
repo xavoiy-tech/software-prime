@@ -120,6 +120,11 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 | Admin | Marca em pessoas da coordenação (a Fernanda e mais 2 ou 3); vê tudo; só pede o link de nova senha em nome de outra pessoa; um admin recupera o outro | Não existia | `docs/03`, `docs/14` §4.1 |
 | E-mail de recuperação | Campo próprio por login, mudado só pelo admin (com aviso à pessoa) ou pela própria pessoa (com a senha atual); o login continua por usuário | Não havia e-mail de recuperação | `docs/03`, `docs/14` §4.1 |
 
+## Ajuste pedido em 29/12/2026 (T-192)
+| Assunto | Decisão | O que mudou em relação a antes | Onde |
+|---|---|---|---|
+| Folhas do TJ | "Folha inicial" e "Folha final" saem da tela do job; o que já foi digitado fica guardado | Em 07/12/2026 eram digitadas (opcionais) e sugeridas pelo livro | `docs/05`, `docs/14` |
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 
