@@ -198,7 +198,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-187 | Limpar os dados inventados do ambiente de testes antes do teste da Fernanda (pedido de 21/12) | infra | 7 | muito-complexa | concluida | [spec](tarefas/T-187.md) | #240 | 2026-12-21 |
 | T-188 | Aviso do ambiente de testes diz que ha clientes reais | fix | 7 | facil | concluida |  | #241 | 2026-12-21 |
 | T-189 | Auditar a carga dos 652 clientes da planilha (planilha x banco de testes, só contagens) | pesquisa | 1 | dificil | concluida | [spec](tarefas/T-189.md) |  | 2026-12-21 |
-| T-190 | Ajustes de 29/12 (1): cliente PF/PJ, digitar o prazo, textos e trabalho sem cobrança | fix | 2 | dificil | em-andamento | [spec](tarefas/T-190.md) |  | 2026-12-29 |
-| T-191 | Ajustes de 29/12 (2): valor do tradutor externo, idioma repetido e status aguardando fornecedor | fix | 3 | dificil | em-andamento | [spec](tarefas/T-191.md) |  | 2026-12-29 |
+| T-190 | Ajustes de 29/12 (1): cliente PF/PJ, digitar o prazo, textos e trabalho sem cobrança | fix | 2 | dificil | em-revisao | [spec](tarefas/T-190.md) | #243 | 2026-12-29 |
+| T-191 | Ajustes de 29/12 (2): valor do tradutor externo, idioma repetido e status aguardando fornecedor | fix | 3 | dificil | em-revisao | [spec](tarefas/T-191.md) | #242 | 2026-12-29 |
 | T-192 | Ajustes de 29/12 (3): aviso da tela do job na aprovação e folha inicial/final | fix | 3 | dificil | planejada | [spec](tarefas/T-192.md) |  | 2026-12-29 |
 <!-- tabela:fim -->
