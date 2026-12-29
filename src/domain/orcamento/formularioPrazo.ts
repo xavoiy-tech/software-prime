@@ -485,6 +485,17 @@ export function digitarDiasDaOpcao(
   return semAviso(sincronizarPrazo(novo, ctx))
 }
 
+/** Ano mínimo de uma data digitada: antes disso é o ano ainda sendo digitado. */
+const ANO_MINIMO_DIGITADO = '2000'
+
+/**
+ * T-190: a data do campo digitável. Enquanto o ano é digitado, o navegador informa uma data a cada tecla
+ * ('0002-12-28', '0020-12-28', '0202-12-28'): só vale a data que existe e com ano a partir de 2000.
+ */
+export function dataDigitadaCompleta(texto: string): DataISO | null {
+  return dataEhValida(texto) && texto >= ANO_MINIMO_DIGITADO ? texto : null
+}
+
 /** R9: data exigida pelo cliente. Prazo e prazo do cliente são a mesma data. */
 export function digitarDataDoPrazo(
   estado: EstadoDoFormulario,
@@ -492,7 +503,7 @@ export function digitarDataDoPrazo(
   ctx: ContextoDoPrazo,
 ): ResultadoDaAcao {
   if (estado.orc.prazoTipo !== 'data') return semAviso(estado)
-  const valida = data && dataEhValida(data) ? data : null
+  const valida = data ? dataDigitadaCompleta(data) : null
   return semAviso(sincronizarPrazo(comMudanca(estado, { prazo: valida, prazoCliente: valida }), ctx))
 }
 

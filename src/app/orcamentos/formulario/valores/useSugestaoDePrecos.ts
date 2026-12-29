@@ -14,10 +14,10 @@ import { useFormularioOrcamento } from '../ProvedorDoFormulario'
  */
 export function useSugestaoDePrecos() {
   const { estado, alterar, cadastros, somenteLeitura } = useFormularioOrcamento()
-  const chave = chaveDaSugestao(estado)
   const { cliente, catalogo, clientes, precosPadrao } = cadastros
   // Cliente cadastrado sem tipo usa a tabela padrão de empresa (T-126).
   const tipoCliente = tipoParaPrecoPadrao(estado, clientes)
+  const chave = chaveDaSugestao(estado, tipoCliente)
   const salvo = estado.orc.idsDasOpcoes.length > 0
   // `null` = ainda não conferiu; orçamento salvo começa já conferido (a chave de quando abriu).
   const conferida = useRef<string | null>(salvo ? chave : null)

@@ -9,7 +9,13 @@ import { proximoNumeroPrevisto } from '@/domain/numeracao'
 import { saidasDoOrcamento } from '@/domain/orcamento/botaoWord'
 import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import { type EstadoDoFormulario, normalizar } from '@/domain/orcamento/formulario'
-import { clienteDoEstado, estadoInicial, faltaParaReservar } from '@/domain/orcamento/formularioCabecalho'
+import {
+  clienteDoEstado,
+  estadoInicial,
+  faltaParaReservar,
+  oQueSaiAoSalvar,
+  textoDoQueSai,
+} from '@/domain/orcamento/formularioCabecalho'
 import {
   chaveDoCampo,
   type FaltaMostrada,
@@ -381,6 +387,7 @@ function Formulario({
 
   const gravar = useGravarOrcamento({
     lerEstado: () => atual.current,
+    lerGravado: () => rascunho.gravado,
     definirEstado,
     contextoDoCalculo,
     clientes: cad.clientes,
@@ -462,6 +469,12 @@ function Formulario({
       faltaDasParcelas: faltaDasParcelas(comParcelasParaSalvar(estado, cad).orc.parcelas),
     })
   const erro = (faltaVale ? falta?.mensagem : null) ?? mud.erro ?? gravar.erro
+
+  // T-190: o "Salvar" parou para mostrar o que sai do orçamento (cliente pessoa física).
+  const sai =
+    gravar.saidaPendente && !somenteLeitura
+      ? oQueSaiAoSalvar([estado, rascunho.gravado], comParcelasParaSalvar(estado, cad), cad.clientes)
+      : null
 
   // T-136: as saídas aparecem já no orçamento novo ou em edição, assim que não falta nada para enviar. O clique salva
   // antes (sem fechar a janela) quando o orçamento é novo ou tem alteração não gravada.
@@ -699,6 +712,30 @@ function Formulario({
               }}
             />
           </fieldset>
+
+          {sai && (
+            <fieldset className="orc-faixa" disabled={gravar.gravando}>
+              <legend className="so-leitor">Confirmar o que sai do orçamento</legend>
+              <p role="alert" style={{ margin: 0 }}>
+                Este cliente é pessoa física. Ao salvar, sai deste orçamento: <b>{textoDoQueSai(sai)}</b>. Nada foi
+                gravado ainda.
+              </p>
+              <span className="espaco" />
+              <Botao tamanho="pequeno" onClick={gravar.cancelarSaida}>
+                Cancelar
+              </Botao>
+              <Botao
+                tamanho="pequeno"
+                variante="primario"
+                onClick={() => {
+                  setFalta(null)
+                  void gravar.salvar({ manterAberta: gravar.saidaPendente?.manterAberta, confirmado: true })
+                }}
+              >
+                Salvar mesmo assim
+              </Botao>
+            </fieldset>
+          )}
 
           {erro && !gravar.alteradoPorOutraPessoa && (
             <p className="erro" role="alert">

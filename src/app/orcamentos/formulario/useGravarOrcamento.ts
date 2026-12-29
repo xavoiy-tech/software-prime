@@ -4,7 +4,12 @@ import { useAviso } from '@/app/ui'
 import type { ClienteCadastro, CondicaoPagamento } from '@/domain/clientes'
 import { type CalculoDoOrcamento, type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import type { EstadoDoFormulario } from '@/domain/orcamento/formulario'
-import { clienteDoEstado, faltaParaReservar, tipoDoCliente } from '@/domain/orcamento/formularioCabecalho'
+import {
+  clienteDoEstado,
+  faltaParaReservar,
+  oQueSaiAoSalvar,
+  tipoDoCliente,
+} from '@/domain/orcamento/formularioCabecalho'
 import {
   aplicarGravacao,
   aplicarReserva,
@@ -37,6 +42,8 @@ import { apagarRascunho } from './useRascunho'
 interface Parametros {
   /** O estado mais recente (lido na hora do clique, não o da última renderização). */
   lerEstado: () => EstadoDoFormulario
+  /** O que está gravado no banco (ou como foi aberto): diz o que o "Salvar" deixaria de ter (T-190). */
+  lerGravado: () => EstadoDoFormulario
   definirEstado: (estado: EstadoDoFormulario) => void
   contextoDoCalculo: (estado: EstadoDoFormulario) => ContextoDoCalculo
   clientes: readonly ClienteCadastro[]
@@ -94,11 +101,14 @@ export function useGravarOrcamento(p: Parametros) {
   const [erro, setErro] = useState<string | null>(null)
   const [alteradoPorOutraPessoa, setAlteradoPorOutraPessoa] = useState(false)
   const [pastaParaCopiar, setPastaParaCopiar] = useState<string | null>(null)
+  /** T-190: o "Salvar" parou porque algo sairia do orçamento e espera a pessoa confirmar ou cancelar. */
+  const [saidaPendente, setSaidaPendente] = useState<{ manterAberta: boolean } | null>(null)
 
   function comecar(): boolean {
     if (ocupado.current) return false
     ocupado.current = true
     clientesGravados.current = null
+    setSaidaPendente(null)
     setGravando(true)
     setErro(null)
     setAlteradoPorOutraPessoa(false)
@@ -118,7 +128,14 @@ export function useGravarOrcamento(p: Parametros) {
    * Grava o orçamento. Devolve se gravou. Com `manterAberta` (T-136: os botões Word, PDF e e-mail salvam antes de
    * gerar) a janela não fecha: só passa a conhecer o id do orçamento novo, como na reserva do número.
    */
-  async function salvar({ manterAberta = false }: { manterAberta?: boolean } = {}): Promise<boolean> {
+  async function salvar({
+    manterAberta = false,
+    confirmado = false,
+  }: {
+    manterAberta?: boolean
+    /** A pessoa já viu o que sai do orçamento e mandou salvar (T-190). */
+    confirmado?: boolean
+  } = {}): Promise<boolean> {
     if (!comecar()) return false
     try {
       // As parcelas só vão se o bloco está à vista e casa com a condição de agora; senão vai lista vazia (T-83 B5).
@@ -132,6 +149,11 @@ export function useGravarOrcamento(p: Parametros) {
       const faltaParcelas = faltaDasParcelas(preparo.estado.orc.parcelas)
       if (faltaParcelas) {
         p.mostrarFalta({ mensagem: faltaParcelas, origem: 'salvar' }, { nome: 'condicaoPagamento' })
+        return false
+      }
+      // T-190: nada do que já existe sai sem a pessoa ver. Antes de qualquer gravação; cancelar mantém tudo.
+      if (!confirmado && oQueSaiAoSalvar([p.lerEstado(), p.lerGravado()], preparo.estado, p.clientes)) {
+        setSaidaPendente({ manterAberta })
         return false
       }
       let e = preparo.estado
@@ -262,6 +284,8 @@ export function useGravarOrcamento(p: Parametros) {
   return {
     salvar,
     reservar,
+    saidaPendente,
+    cancelarSaida: () => setSaidaPendente(null),
     /** Os clientes de agora: depois de gravar um cliente ou solicitante novo, já com ele. */
     clientesDeAgora: (): readonly ClienteCadastro[] => clientesGravados.current ?? p.clientes,
     gravando,

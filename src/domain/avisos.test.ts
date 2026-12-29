@@ -238,11 +238,11 @@ describe('aviso "senha_redefinida" (T-152 C1)', () => {
   const senha = (p: Partial<AvisoLista> = {}) =>
     aviso({ tipo: 'senha_redefinida', jobId: null, jobNumero: null, clienteNome: null, ...p })
 
-  it('diz quem trocou e quando, no fuso de São Paulo, e o que fazer', () => {
+  it('diz quem trocou e quando, no fuso de São Paulo, sem frase de orientação (T-190)', () => {
     const f = frasePorAviso(senha({ dados: { autor_nome: 'Fernanda', em: '2026-12-16T17:30:00Z' } }))
     expect(f.titulo).toBe('')
     expect(f.corpo).toBe('Sua senha foi trocada pela coordenação (Fernanda) em 16/12/2026 às 14:30.')
-    expect(f.apoio).toBe('Se não foi combinado, fale com a coordenação.')
+    expect(f.apoio).toBe('')
     expect(f.tom).toBe('atencao')
   })
 

@@ -16,6 +16,7 @@ import {
 import type { TipoCliente } from '@/domain/orcamento/validacao'
 import { CaixaDaPrevia } from './CaixaDaPrevia'
 import { useFormularioOrcamento } from './ProvedorDoFormulario'
+import { TipoDoClienteSemTipo } from './TipoDoClienteSemTipo'
 
 /** Quanto tempo sem digitar até a faixa aparecer. */
 const ATRASO_DA_FAIXA_MS = 600
@@ -27,12 +28,15 @@ const semAcao = <T,>(estado: T) => ({ estado, aviso: null })
  * aprovação, a caixa "Orçamento prévio" (T-59).
  */
 export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
-  const { estado, alterar, cadastros, registrarCampo } = useFormularioOrcamento()
+  const { estado, alterar, cadastros, somenteLeitura, naMudanca, registrarCampo } = useFormularioOrcamento()
   const { clientes, consultores, pessoas, eu } = cadastros
   const cliente = clienteDoEstado(estado, clientes)
   const tipo = tipoDoCliente(estado, clientes)
   const semTipo = clienteCadastradoSemTipo(estado, clientes)
   const situacaoDoCliente = situacaoDoClienteDigitado(estado.clienteTexto, estado.orc.clienteId, tipo, clientes)
+
+  // T-190: cliente cadastrado sem tipo pode ter o tipo informado aqui; em leitura e na mudança do pedido, não.
+  const podeInformarTipo = semTipo && !somenteLeitura && !naMudanca
 
   // A faixa "não está no cadastro" só aparece depois de a pessoa parar de digitar ou sair do campo (docs/09: tela limpa).
   const [textoQuieto, setTextoQuieto] = useState(estado.clienteTexto)
@@ -138,32 +142,36 @@ export function Cabecalho({ antesDaAprovacao }: { antesDaAprovacao: boolean }) {
             </p>
           )}
         </div>
-        <CampoSelecao
-          // Cliente cadastrado sem tipo (T-126): o campo não é obrigatório e fica em branco, travado.
-          rotulo={semTipo ? 'Tipo de cliente' : 'Tipo de cliente *'}
-          opcoes={[
-            { valor: '', rotulo: '' },
-            ...tiposParaEscolha(tipo).map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] })),
-          ]}
-          value={tipo ?? ''}
-          disabled={!!estado.orc.clienteId || faixaDoNaoEncontrado}
-          title={
-            semTipo
-              ? 'Não informado no cadastro do cliente (vale como empresa)'
-              : estado.orc.clienteId
-                ? 'Vem do cadastro do cliente'
-                : faixaDoNaoEncontrado
-                  ? 'Escolha o cliente da lista ou cadastre como cliente novo'
-                  : undefined
-          }
-          onChange={(e) => {
-            tipoPelosBotoes.current = false
-            alterar((x) =>
-              semAcao(escolherTipoDoClienteNovo(x, (e.target.value || null) as TipoCliente | null, clientes)),
-            )
-          }}
-          {...(faixaDoNaoEncontrado ? {} : registrarCampo({ nome: 'clienteTipo' }))}
-        />
+        {podeInformarTipo && cliente ? (
+          <TipoDoClienteSemTipo key={cliente.id} cliente={cliente} />
+        ) : (
+          <CampoSelecao
+            // Cliente cadastrado sem tipo (T-126): o campo não é obrigatório e fica em branco, travado.
+            rotulo={semTipo ? 'Tipo de cliente' : 'Tipo de cliente *'}
+            opcoes={[
+              { valor: '', rotulo: '' },
+              ...tiposParaEscolha(tipo).map((t) => ({ valor: t, rotulo: ROTULO_TIPO_CLIENTE[t] })),
+            ]}
+            value={tipo ?? ''}
+            disabled={!!estado.orc.clienteId || faixaDoNaoEncontrado}
+            title={
+              semTipo
+                ? 'Não informado no cadastro do cliente (vale como empresa)'
+                : estado.orc.clienteId
+                  ? 'Vem do cadastro do cliente'
+                  : faixaDoNaoEncontrado
+                    ? 'Escolha o cliente da lista ou cadastre como cliente novo'
+                    : undefined
+            }
+            onChange={(e) => {
+              tipoPelosBotoes.current = false
+              alterar((x) =>
+                semAcao(escolherTipoDoClienteNovo(x, (e.target.value || null) as TipoCliente | null, clientes)),
+              )
+            }}
+            {...(faixaDoNaoEncontrado ? {} : registrarCampo({ nome: 'clienteTipo' }))}
+          />
+        )}
         {pedeSolicitante(estado, clientes) && (
           <div className="orc-longo" {...registrarCampo({ nome: 'solicitante' })}>
             <Autocompletar

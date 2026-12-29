@@ -249,7 +249,7 @@ export function frasePorAviso(
         ...base,
         titulo: '',
         corpo: `Sua senha foi trocada pela coordenação${autor ? ` (${autor})` : ''}${quando ? ` em ${quando}` : ''}.`,
-        apoio: 'Se não foi combinado, fale com a coordenação.',
+        apoio: '',
         tom: 'atencao',
       }
     }

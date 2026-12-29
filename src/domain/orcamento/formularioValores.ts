@@ -579,14 +579,15 @@ const unidadeDeTexto = (u: Unidade): 'palavra' | 'lauda' => (u === 'lauda' ? 'la
 
 /**
  * Quando a sugestão deve ser conferida de novo (V3): muda o cliente, o tipo do cliente novo (T-123: pessoa física ou
- * jurídica troca o preço padrão), o serviço, o idioma ou a formatação. Digitar um preço, uma quantidade ou
- * um extra não muda a chave.
+ * jurídica troca o preço padrão), o cliente cadastrado sem tipo passa a ser pessoa física (T-190), o serviço, o
+ * idioma ou a formatação. Digitar um preço, uma quantidade ou um extra não muda a chave.
+ * `tipoCliente` = o que `tipoParaPrecoPadrao` devolve; no cliente cadastrado, sem tipo e empresa dão a mesma chave.
  */
-export function chaveDaSugestao(estado: EstadoDoFormulario): string {
+export function chaveDaSugestao(estado: EstadoDoFormulario, tipoCliente: TipoCliente | null = null): string {
   const { orc } = estado
   return JSON.stringify([
     orc.clienteId,
-    orc.clienteId ? null : estado.clienteTipoNovo,
+    orc.clienteId ? (tipoCliente === 'pf' ? 'pf' : null) : estado.clienteTipoNovo,
     orc.moeda,
     orc.itens.map((it) => [
       it.servico,

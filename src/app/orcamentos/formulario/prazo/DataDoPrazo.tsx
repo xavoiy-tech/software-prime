@@ -1,10 +1,11 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { CaixaMarcar, CampoData } from '@/app/ui'
 import { Rotulado } from '@/app/ui/Campos'
 import type { DataISO } from '@/domain/diasUteis'
 import {
   alternarSemHorario,
   type ContextoDoPrazo,
+  dataDigitadaCompleta,
   definirHoraDoPrazo,
   digitarDataDoPrazo,
   type SituacaoDoPrazo,
@@ -27,16 +28,33 @@ export function DataDoPrazo({
   const { orc } = estado
   const idHora = useId()
   const semHorario = orc.prazoHora === null
+  // T-190: o texto do campo fica à parte. Ligado direto ao prazo, a data pela metade apagava o que se digitava.
+  const [texto, setTexto] = useState(orc.prazo ?? '')
+  const [incompleta, setIncompleta] = useState(false)
+
+  // Prazo alterado por fora ("Usar DD/MM/AAAA", rascunho): o campo acompanha.
+  useEffect(() => {
+    setTexto((atual) => (dataDigitadaCompleta(atual) === orc.prazo ? atual : (orc.prazo ?? '')))
+  }, [orc.prazo])
+
   return (
     <div className="orc-prazo-bloco" {...registrarCampo({ nome: 'prazoCliente' })}>
       <div className="orc-prazo-linha">
         <CampoData
           rotulo="Prazo exigido pelo cliente *"
-          value={orc.prazo ?? ''}
+          erro={incompleta && !orc.prazo ? 'Data inválida' : null}
+          value={texto}
           onChange={(ev) => {
-            const data = ev.target.value || null
+            setTexto(ev.target.value)
+            setIncompleta(false)
+            const data = dataDigitadaCompleta(ev.target.value)
             if (data) aoDigitarData(data)
             alterar((e) => digitarDataDoPrazo(e, data, ctx))
+          }}
+          onBlur={(ev) => {
+            // `badInput`: dia e mês digitados sem o ano (o navegador informa o campo como vazio).
+            const { value, validity } = ev.target
+            setIncompleta(validity.badInput || (value !== '' && !dataDigitadaCompleta(value)))
           }}
           {...registrarCampo({ nome: 'prazo' })}
         />

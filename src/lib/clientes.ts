@@ -293,6 +293,33 @@ function exigirLinha(data: unknown[]) {
   if (!data.length) throw Object.assign(new Error('sem permissão'), { code: '42501' })
 }
 
+/**
+ * T-190: grava o tipo no cadastro do cliente que ainda está sem ele. Só essa coluna, e só se estiver vazia (nunca
+ * troca um tipo já preenchido). Devolve `false` quando nada foi gravado. Só termina depois de reler o cadastro.
+ */
+export function useInformarTipoDoCliente() {
+  const qc = useQueryClient()
+  const invalidar = useInvalidarClientes()
+  return useMutation({
+    mutationFn: async ({ id, tipo }: { id: string; tipo: TipoCliente }): Promise<boolean> => {
+      const { data, error } = await supabase
+        .from('clientes')
+        .update({ tipo })
+        .eq('id', id)
+        .is('tipo', null)
+        .select('id')
+      if (error) throw error
+      if (!data.length) return false
+      // Gravado: a tela já passa a mostrar, mesmo que a releitura demore ou falhe.
+      qc.setQueryData<ClienteCadastro[]>(CHAVE_CLIENTES, (lista) =>
+        lista?.map((c) => (c.id === id ? { ...c, tipo } : c)),
+      )
+      return true
+    },
+    onSettled: invalidar,
+  })
+}
+
 /** "Fiz hoje": grava a data de hoje (São Paulo) como último follow-up. */
 export function useFollowUpHoje() {
   const invalidar = useInvalidarClientes()
