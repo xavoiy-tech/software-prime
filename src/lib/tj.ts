@@ -72,7 +72,7 @@ export function useCatalogoDoTj() {
 const TAMANHO_PAGINA = 1000
 
 /**
- * Os TJs usados em qualquer job, com livro (para sugerir o próximo número e a próxima folha e avisar número repetido).
+ * Os TJs usados em qualquer job, com livro (para sugerir o próximo número e avisar número repetido).
  * Em páginas: o histórico só cresce. A chave começa por `jobs` para a janela do job reler depois de gravar.
  */
 export function useTjsUsados(habilitado = true) {
@@ -86,7 +86,7 @@ export function useTjsUsados(habilitado = true) {
         const { data, error } = await supabase
           .from('tjs')
           .select(
-            'destino_id, numero, livro, juramentado_id, folha_final, criado_em, ' +
+            'destino_id, numero, livro, juramentado_id, criado_em, ' +
               'orcamentos(jobs!jobs_orcamento_id_fkey(numero, aprovacao_desfeita_em))',
           )
           .is('removido_em', null)

@@ -9,8 +9,6 @@ import {
   celulaDoTj,
   chaveDoLivro,
   conferenciaDoBloco,
-  digitarFolhaFinal,
-  encadearFolhas,
   formatarNumeroTj,
   type ItemDoTj,
   idiomaEstrangeiro,
@@ -20,7 +18,6 @@ import {
   numerosRepetidos,
   podeEditarTj,
   preencherAte,
-  proximaFolha,
   proximoNumero,
   quantidadeDeTjs,
   type RascunhoDeTj,
@@ -86,7 +83,6 @@ const usado = (numero: number, x: Partial<TjUsado> = {}): TjUsado => ({
   numero,
   livro: 'B-2026',
   juramentadoId: null,
-  folhaFinal: null,
   gravadoEm: '2026-12-01T10:00:00Z',
   jobNumero: 12345,
   ...x,
@@ -282,12 +278,8 @@ describe('sugestões e repetidos (R6 a R8)', () => {
   })
 
   it('não mistura juramentados; sem juramentado, vale o nome', () => {
-    const usados = [
-      usado(100, { juramentadoId: 'ana', folhaFinal: 20 }),
-      usado(500, { juramentadoId: 'bia', folhaFinal: 90 }),
-    ]
+    const usados = [usado(100, { juramentadoId: 'ana' }), usado(500, { juramentadoId: 'bia' })]
     expect(proximoNumero(usados, 'B-2026', 'ana')).toBe(101)
-    expect(proximaFolha(usados, 'B-2026', 'ana')).toBe(21)
     expect(proximoNumero(usados, 'B-2026', null)).toBe(501)
   })
 
@@ -305,22 +297,6 @@ describe('sugestões e repetidos (R6 a R8)', () => {
     const etapas = [etapa('a', 'ASS', 1, false, {}, 'ana'), etapa('b', 'ASS', 2, false, { destinoId: 'i1-d2' }, 'bia')]
     expect(juramentadoDoBloco(bloco(), etapas)).toBe('ana')
     expect(juramentadoDoBloco(bloco({ itemId: 'i9' }), etapas)).toBeNull()
-  })
-
-  it('folhas encadeadas, sem trocar o que foi digitado', () => {
-    const vazias = [
-      { inicial: '', final: '' },
-      { inicial: '', final: '' },
-    ]
-    const sugeridas = encadearFolhas(vazias, 40)
-    expect(sugeridas[0]!.inicial).toBe('40')
-    const comFinal = digitarFolhaFinal(sugeridas, 0, '42')
-    expect(comFinal[1]!.inicial).toBe('43')
-    expect(digitarFolhaFinal(comFinal, 0, '45')[1]!.inicial).toBe('46')
-    const digitada = [comFinal[0]!, { inicial: '99', final: '' }]
-    expect(digitarFolhaFinal(digitada, 0, '45')[1]!.inicial).toBe('99')
-    expect(encadearFolhas(digitada, 10)[0]!.inicial).toBe('40')
-    expect(encadearFolhas(digitada, 10, 40)[0]!.inicial).toBe('10')
   })
 
   it('repetido avisa; o próprio bloco, outro livro e outro juramentado não contam', () => {

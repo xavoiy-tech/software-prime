@@ -7,10 +7,8 @@ import {
   mudancasDoTj,
   mudarAte,
   mudarDe,
-  mudarFolha,
   mudarLivro,
   numeroDoJobDoTj,
-  numerosDoRascunho,
   type RascunhoDeTj,
   type RegistroDeTj,
   rascunhoDosRegistros,
@@ -60,7 +58,6 @@ const usado = (numero: number, x: Partial<TjUsado> = {}): TjUsado => ({
   numero,
   livro: 'B-2026',
   juramentadoId: null,
-  folhaFinal: null,
   gravadoEm: '2026-12-01T10:00:00Z',
   jobNumero: 12345,
   ...x,
@@ -159,16 +156,13 @@ describe('usados para sugerir ao bloco', () => {
           de: '0800',
           ate: '0801',
           livro: 'B-2026',
-          folhas: [
-            { inicial: '', final: '40' },
-            { inicial: '', final: '' },
-          ],
+          folhas: [],
         },
       ],
     ])
     const usados = usadosParaOBloco(dois[0]!, dois, rascunhos, doBanco, [], contexto)
     expect(usados.map((u) => u.numero).sort((a, b) => a - b)).toEqual([50, 800, 801])
-    expect(usados.find((u) => u.numero === 800)).toMatchObject({ jobNumero: 200, folhaFinal: 40, destinoId: 'd2' })
+    expect(usados.find((u) => u.numero === 800)).toMatchObject({ jobNumero: 200, destinoId: 'd2' })
   })
 
   it('dois blocos novos no mesmo livro não recebem a mesma sugestão', () => {
@@ -252,41 +246,23 @@ describe('digitar nos campos (R3, R6, R7)', () => {
     juramentadoId: null,
     ...x,
   })
-  const historico = [usado(611, { folhaFinal: 40 })]
+  const historico = [usado(611)]
 
-  it('o "de" preenche o "até" e as folhas iniciais em branco com a sugestão do livro', () => {
+  it('o "de" preenche o "até" e não preenche folha nenhuma', () => {
     const r = mudarDe(vazio('B-2026'), '0612', ctx({ usados: historico }))
     expect(r).toMatchObject({ de: '0612', ate: '0613' })
-    expect(r.folhas[0]).toEqual({ inicial: '41', final: '' })
+    expect(r.folhas).toEqual(vazio().folhas)
   })
 
-  it('sem número válido no "de", o "até" se apaga e as folhas ficam como estão', () => {
+  it('sem número válido no "de", o "até" se apaga', () => {
     const r = mudarDe(mudarDe(vazio('B-2026'), '0612', ctx()), '', ctx())
     expect(r.ate).toBe('')
   })
 
-  it('não troca a folha digitada', () => {
-    const base = {
-      ...vazio('B-2026'),
-      folhas: [
-        { inicial: '7', final: '' },
-        { inicial: '', final: '' },
-      ],
-    }
-    expect(mudarDe(base, '0612', ctx({ usados: historico })).folhas[0]!.inicial).toBe('7')
-  })
-
-  it('trocar o livro acompanha a folha sugerida; a digitada fica', () => {
-    const outroLivro = [...historico, usado(5, { livro: 'C-2026', folhaFinal: 90 })]
-    const r1 = mudarDe(vazio('B-2026'), '0612', ctx({ usados: outroLivro }))
-    expect(mudarLivro(r1, 'C-2026', ctx({ usados: outroLivro })).folhas[0]!.inicial).toBe('91')
-    const digitada = mudarFolha(r1, 0, 'inicial', '77')
-    expect(mudarLivro(digitada, 'C-2026', ctx({ usados: outroLivro })).folhas[0]!.inicial).toBe('77')
-  })
-
-  it('a folha final de uma linha sugere a inicial da seguinte', () => {
-    const r = mudarFolha(mudarDe(vazio('B-2026'), '0612', ctx({ usados: historico })), 0, 'final', '45')
-    expect(r.folhas[1]!.inicial).toBe('46')
+  it('trocar o livro ou o número não mexe nas folhas gravadas', () => {
+    const gravado = rascunhoDosRegistros([registro(1, 609, { folhaInicial: 7, folhaFinal: 8 }), registro(2, 610)], 2)
+    expect(mudarLivro(gravado, 'C-2026').folhas).toEqual(gravado.folhas)
+    expect(mudarDe(gravado, '0700', ctx({ usados: historico })).folhas).toEqual(gravado.folhas)
   })
 
   it('o "até" é livre', () => {
@@ -302,11 +278,44 @@ describe('digitar nos campos (R3, R6, R7)', () => {
     expect(sugestaoDeNumero(vazio('B-2026'), ctx())).toBeNull()
     expect(sugestaoDeNumero(vazio(''), ctx({ usados: historico }))).toBeNull()
   })
+})
 
-  it('as linhas de folhas só existem com a conferência fechada', () => {
-    expect(numerosDoRascunho({ ...vazio('B-2026'), de: '0612', ate: '0613' }, 2)).toEqual([612, 613])
-    expect(numerosDoRascunho({ ...vazio('B-2026'), de: '0612', ate: '0614' }, 2)).toEqual([])
-    expect(numerosDoRascunho(vazio('B-2026'), 2)).toEqual([])
+describe('folhas gravadas, sem campo na tela (T-192)', () => {
+  const blocos = [bloco()]
+  const gravados = [registro(1, 609, { folhaInicial: 7, folhaFinal: 8 }), registro(2, 610, { folhaInicial: 9 })]
+  const inicial = new Map([['d1', rascunhoDosRegistros(gravados, 2)]])
+  const ctx: ContextoDoBloco = { quantidade: 2, usados: [], juramentadoId: null }
+  const salvar = (r: RascunhoDeTj) => mudancasDoTj(blocos, gravados, inicial, new Map([['d1', r]]))
+  const folhasDe = (r: RascunhoDeTj) => salvar(r)[0]!.tjs.map((t) => [t.folha_inicial, t.folha_final])
+  const mantidas = [
+    [7, 8],
+    [9, null],
+  ]
+
+  it('mudar o número manda as mesmas folhas', () => {
+    expect(folhasDe(mudarDe(inicial.get('d1')!, '0700', ctx))).toEqual(mantidas)
+  })
+
+  it('mudar o livro manda as mesmas folhas', () => {
+    expect(folhasDe(mudarLivro(inicial.get('d1')!, 'C-2026'))).toEqual(mantidas)
+  })
+
+  it('apagar e digitar de novo o número, antes de salvar, não perde as folhas', () => {
+    const apagado = mudarDe(inicial.get('d1')!, '', ctx)
+    expect(folhasDe(mudarDe(apagado, '0700', ctx))).toEqual(mantidas)
+  })
+
+  it('salvar sem mudança não grava nada', () => {
+    expect(salvar(inicial.get('d1')!)).toEqual([])
+  })
+
+  it('TJ novo vai com as folhas vazias', () => {
+    const semGravados = new Map([['d1', vazio('B-2026')]])
+    const novo = new Map([['d1', mudarDe(vazio('B-2026'), '0612', ctx)]])
+    expect(mudancasDoTj(blocos, [], semGravados, novo)[0]!.tjs).toEqual([
+      { numero: 612, livro: 'B-2026', folha_inicial: null, folha_final: null },
+      { numero: 613, livro: 'B-2026', folha_inicial: null, folha_final: null },
+    ])
   })
 })
 
@@ -361,7 +370,6 @@ describe('usados lidos do banco (revisão do PR #190)', () => {
     numero: 1,
     livro,
     juramentado_id: 'J',
-    folha_final: null,
     criado_em: criado,
     orcamentos: { jobs: [{ numero: 7, aprovacao_desfeita_em: null }] },
   })
