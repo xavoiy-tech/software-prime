@@ -427,7 +427,7 @@ export function faltaAoSalvar(orc: OrcamentoParaValidar, ctx: ContextoDasRegras)
  */
 export const FALTA_OPCAO_PELA_METADE: Falta = {
   mensagem:
-    'desmarcar "O cliente vai escolher um desses serviços". As etapas e os idiomas do mesmo arquivo ainda contam como opções separadas, e o cliente receberia o valor de só uma parte. Por enquanto, faça um orçamento para cada opção',
+    'deixar uma opção só neste orçamento e fazer outro orçamento para cada uma das outras. Só depois, desmarque "O cliente vai escolher um desses serviços": com mais de uma opção aqui, o total somaria todas. Por enquanto, com etapas ou idiomas do mesmo arquivo em opções separadas, o cliente receberia o valor de só uma parte',
   campo: { nome: 'servicos' },
 }
 

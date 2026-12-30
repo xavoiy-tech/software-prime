@@ -27,14 +27,14 @@ describe('opção pela metade (T-196)', () => {
     const e = entrada(metade())
     expect(saidasDoOrcamento(e)).toEqual({ word: false, pdf: false, email: false })
     expect(statusDoOrcamento(e.orcamento, e.contexto)).toBe('A completar')
-    expect(avisoDoQueFalta(e, true)?.texto).toContain('Falta: desmarcar "O cliente vai escolher')
+    expect(avisoDoQueFalta(e, true)?.texto).toContain('Falta: deixar uma opção só neste orçamento')
     expect(statusDoOrcamento({ ...e.orcamento, comOpcoes: false }, e.contexto)).toBe('Pronto para envio')
   })
   it('já enviado ou arquivado: os documentos não saem e a tela explica; o status não muda', () => {
     for (const marco of [{ enviadoEm: '2026-12-01' }, { arquivadoEm: '2026-12-01' }]) {
       const e = entrada(metade(marco))
       expect(saidasDoOrcamento(e)).toEqual({ word: false, pdf: false, email: false })
-      expect(avisoDoQueFalta(e, true)?.texto).toContain('Para gerar e-mail, Word e PDF, falta: desmarcar')
+      expect(avisoDoQueFalta(e, true)?.texto).toContain('Para gerar e-mail, Word e PDF, falta: deixar uma opção só')
       expect(avisoDoQueFalta(entrada(orcamento(completo().itens, marco)), true)).toBeNull()
     }
     const enviado = entrada(metade({ enviadoEm: '2026-12-01' }))

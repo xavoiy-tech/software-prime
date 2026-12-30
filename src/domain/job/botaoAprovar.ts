@@ -38,7 +38,7 @@ export interface EntradaDoBloqueio {
 }
 
 export const MSG_OPCAO_PELA_METADE =
-  'Esta opção tem outra etapa ou idioma que ficaria de fora. Por enquanto, desmarque "O cliente vai escolher um desses serviços" e deixe só o que o cliente aprovou.'
+  'Esta opção tem outra etapa ou idioma que ficaria de fora. Por enquanto, deixe no orçamento só o que o cliente aprovou e, depois, desmarque "O cliente vai escolher um desses serviços". Se só desmarcar, vão para o job todas as opções, com o valor somado.'
 
 /**
  * Motivo de não poder aprovar, em português, ou nulo. Só olha a opção que será aprovada: as outras saem do
