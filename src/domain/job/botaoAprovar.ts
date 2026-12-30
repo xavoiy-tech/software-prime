@@ -31,6 +31,22 @@ export interface EntradaDoBloqueio {
   catalogo: CatalogoIdiomas
 }
 
+export const MSG_OPCAO_PELA_METADE =
+  'Esta opção tem outra etapa ou idioma que ficaria de fora. Por enquanto, desmarque "O cliente vai escolher um desses serviços" e deixe só o que o cliente aprovou.'
+
+/**
+ * A opção `n` é só uma parte: a outra etapa da versão dupla ou outro idioma de origem do mesmo arquivo está em outra
+ * opção e não iria para o job (T-196). "Mesmo arquivo do bloco anterior" não liga opções.
+ */
+function opcaoPelaMetade(itens: readonly ItemOrcamento[], n: number): boolean {
+  const it = itens[n]
+  return itens.some(
+    (x, k) =>
+      k !== n &&
+      (x.origemExtraDe === it.id || it.origemExtraDe === x.id || (!!it.dupla && x.dupla?.grupo === it.dupla.grupo)),
+  )
+}
+
 /**
  * Motivo de não poder aprovar, em português, ou nulo. Só olha a opção que será aprovada: as outras saem do
  * pedido e a falta de valor nelas não importa (protótipo `aprovaOpc`).
@@ -42,6 +58,7 @@ export function bloqueioDaAprovacao(e: EntradaDoBloqueio): string | null {
   const alvo = ativas ? (e.indiceDaOpcao === null ? null : [e.itens[e.indiceDaOpcao]]) : e.itens
   if (alvo === null) return null
   if (alvo.some((it) => !it)) return 'Escolha a opção que o cliente aprovou.'
+  if (ativas && opcaoPelaMetade(e.itens, e.indiceDaOpcao as number)) return MSG_OPCAO_PELA_METADE
   if (aguardaFornecedor(alvo, e.catalogo)) {
     return 'Faltam informações de valor (fornecedor, intérprete ou envio). Complete o orçamento antes de aprovar.'
   }
