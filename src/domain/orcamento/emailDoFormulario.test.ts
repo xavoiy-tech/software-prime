@@ -100,6 +100,21 @@ describe('e-mail a partir do formulário', () => {
     expect(r).toEqual({ ok: false, motivo: MOTIVO_SEM_VALOR })
   })
 
+  it('opção pela metade: não monta o texto, com ou sem "+ idioma" (T-196)', () => {
+    const a = simples(600)
+    const etapa1 = { ...a, dupla: { grupo: 'g', etapa: 1 as const } }
+    const etapa2 = { ...simples(400), dupla: { grupo: 'g', etapa: 2 as const } }
+    const outroIdioma = { ...simples(400), idiomaOrigem: 'es', origemExtraDe: a.id }
+    for (const itens of [
+      [etapa1, etapa2, simples(900)],
+      [a, outroIdioma, simples(900)],
+    ]) {
+      const r = gerar(estado(itens, { comOpcoes: true }))
+      expect(!r.ok && r.motivo).toContain('o cliente receberia o valor de só uma parte')
+      expect(gerar(estado(itens)).ok).toBe(true)
+    }
+  })
+
   it('incompleto (sem consultor): bloqueia', () => {
     const r = gerar(estado([simples(1000)], { consultorId: null }))
     expect(r.ok).toBe(false)

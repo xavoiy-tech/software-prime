@@ -10,7 +10,13 @@
 import { baseDeContagem, type Calendario, type DataISO, dataEhValida, somarDiasUteis } from '../diasUteis'
 import type { Centavos } from '../dinheiro'
 import type { Perfil } from '../equipe'
-import { type CatalogoIdiomas, type ItemOrcamento, opcoesAtivas, rotuloDoBloco } from '../orcamento/item'
+import {
+  type CatalogoIdiomas,
+  type ItemOrcamento,
+  opcaoPelaMetade,
+  opcoesAtivas,
+  rotuloDoBloco,
+} from '../orcamento/item'
 import type { TotalDoOrcamento } from '../orcamento/opcoes'
 import { aguardaFornecedor, type StatusCalculado } from '../orcamento/status'
 import type { ParametrosPrazo, PrazoTipo } from '../prazo-orcamento'
@@ -33,19 +39,6 @@ export interface EntradaDoBloqueio {
 
 export const MSG_OPCAO_PELA_METADE =
   'Esta opção tem outra etapa ou idioma que ficaria de fora. Por enquanto, desmarque "O cliente vai escolher um desses serviços" e deixe só o que o cliente aprovou.'
-
-/**
- * A opção `n` é só uma parte: a outra etapa da versão dupla ou outro idioma de origem do mesmo arquivo está em outra
- * opção e não iria para o job (T-196). "Mesmo arquivo do bloco anterior" não liga opções.
- */
-function opcaoPelaMetade(itens: readonly ItemOrcamento[], n: number): boolean {
-  const it = itens[n]
-  return itens.some(
-    (x, k) =>
-      k !== n &&
-      (x.origemExtraDe === it.id || it.origemExtraDe === x.id || (!!it.dupla && x.dupla?.grupo === it.dupla.grupo)),
-  )
-}
 
 /**
  * Motivo de não poder aprovar, em português, ou nulo. Só olha a opção que será aprovada: as outras saem do

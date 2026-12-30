@@ -33,6 +33,7 @@ import {
   rotuloDoServico,
   temExtraDeCartorio,
   temFormatacao,
+  temOpcaoPelaMetade,
   temPar,
   usaArquivosDoAnterior,
   usaSoOrigem,
@@ -421,6 +422,16 @@ export function faltaAoSalvar(orc: OrcamentoParaValidar, ctx: ContextoDasRegras)
 // R27, R28, R32: bloqueio e completo
 
 /**
+ * T-196: enquanto a opção não leva todas as etapas e idiomas do mesmo arquivo (entrega A2), o e-mail, o Word e o PDF
+ * trariam o valor de uma parte só. Lida depois de "Falta: ".
+ */
+export const FALTA_OPCAO_PELA_METADE: Falta = {
+  mensagem:
+    'desmarcar "O cliente vai escolher um desses serviços". As etapas e os idiomas do mesmo arquivo ainda contam como opções separadas, e o cliente receberia o valor de só uma parte. Por enquanto, faça um orçamento para cada opção',
+  campo: { nome: 'servicos' },
+}
+
+/**
  * R27 e R32 (`orcBloq` l. 306–309): o que impede o orçamento de ficar "Pronto para envio" ou
  * de ser marcado como enviado. A condição de pagamento conta sempre (lista e formulário).
  * `exigeFormaPagamento`: ao gerar Word/PDF com modelo que pede a forma de pagamento.
@@ -433,6 +444,7 @@ export function bloqueioDoOrcamento(
   const itens = aplicarHeranca(orc.itens)
   const v = ctx.valores
   if (!itens.length) return { mensagem: 'Marque pelo menos um serviço', campo: { nome: 'servicos' } }
+  if (temOpcaoPelaMetade(orc.comOpcoes, itens)) return FALTA_OPCAO_PELA_METADE
   for (let n = 0; n < itens.length; n++) {
     const f = faltaDoItem(itens, n, ctx.catalogo)
     if (f) return f

@@ -8,10 +8,12 @@
 
 import type { ModeloWord } from '../configuracao'
 import type { Perfil } from '../equipe'
+import { temOpcaoPelaMetade } from './item'
 import { aguardaFornecedor, fraseDaPendencia, pendenciaDoOrcamento } from './status'
 import {
   type CampoDaFalta,
   type ContextoDoOrcamento,
+  FALTA_OPCAO_PELA_METADE,
   type Falta,
   faltaParaEnvio,
   type OrcamentoParaValidar,
@@ -63,13 +65,19 @@ export interface AvisoDoQueFalta {
 /**
  * T-193: a linha "Falta: ..." da janela do orçamento. Primeiro o que impede o "Pronto para envio"; com o orçamento
  * pronto, o que impede só o Word e o PDF (a forma de pagamento, no modelo padrão). `comDocumentos`: a janela oferece
- * Word e PDF neste momento (e o modelo do consultor já é conhecido).
+ * Word e PDF neste momento (e o modelo do consultor já é conhecido). No enviado ou arquivado, só explica por que os
+ * documentos não aparecem quando a opção sairia pela metade (T-196).
  */
 export function avisoDoQueFalta(e: EntradaDoBotaoWord, comDocumentos: boolean): AvisoDoQueFalta | null {
   const falta = pendenciaDoOrcamento(e.orcamento, e.contexto)
   if (falta) return { texto: fraseDaPendencia(falta), campo: falta.campo }
-  if (!comDocumentos || e.orcamento.enviadoEm || e.orcamento.arquivadoEm) return null
+  if (!comDocumentos) return null
   const documento = estadoDoBotaoWord(e)
+  if (e.orcamento.enviadoEm || e.orcamento.arquivadoEm) {
+    if (documento.tipo === 'oculto' || !temOpcaoPelaMetade(e.orcamento.comOpcoes, e.orcamento.itens)) return null
+    const { mensagem, campo } = FALTA_OPCAO_PELA_METADE
+    return { texto: `Para gerar e-mail, Word e PDF, falta: ${mensagem}`, campo }
+  }
   if (documento.tipo !== 'falta') return null
   return { texto: `Para gerar Word e PDF, falta: ${documento.falta.mensagem}`, campo: documento.falta.campo }
 }
