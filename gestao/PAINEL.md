@@ -203,4 +203,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-192 | Ajustes de 29/12 (3): aviso da tela do job na aprovação e folha inicial/final | fix | 3 | dificil | concluida | [spec](tarefas/T-192.md) | #244 | 2026-12-30 |
 | T-193 | Respostas de 30/12 (1): 'A completar' depois do envio 0, envio obrigatorio e valor do tradutor externo | fix | 3 | dificil | concluida | [spec](tarefas/T-193.md) | #245 | 2026-12-30 |
 | T-194 | Respostas de 30/12 (2): tirar trabalho sem cobranca, aviso de conferencia e numero de TJ | fix | 3 | dificil | em-andamento | [spec](tarefas/T-194.md) | #246 | 2026-12-30 |
+| T-195 | Avisar o financeiro: valor a pagar a tradutor/fornecedor e mudanca de parcelas ou forma de pagamento (rodada 8) | feat | 5 | dificil | planejada | [spec](tarefas/T-195.md) |  | 2026-12-30 |
 <!-- tabela:fim -->
