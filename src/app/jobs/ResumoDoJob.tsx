@@ -34,36 +34,26 @@ interface Props {
  * do "valor revisto". Sem campos: clique fora fecha.
  */
 export function ResumoDoJob({ jobId, aoFechar }: Props) {
-  // O trabalho sem cobrança (T-120): daqui se vai ao job original e aos ligados, e se aprova o orçamento interno criado.
+  // O trabalho sem cobrança (T-120): daqui se vai ao job original e aos ligados.
   const [daProp, setDaProp] = useState(jobId)
   const [atual, setAtual] = useState(jobId)
-  const [orcamentoInterno, setOrcamentoInterno] = useState<string | null>(null)
   // "Mudar o pedido" (T-162 C1): o orçamento do job abre já na mudança.
-  const [mudarPedido, setMudarPedido] = useState(false)
+  const [emMudanca, setEmMudanca] = useState<string | null>(null)
   if (daProp !== jobId) {
     setDaProp(jobId)
     setAtual(jobId)
   }
   return (
     <>
-      <ResumoLido
-        key={atual}
-        jobId={atual}
-        aoFechar={aoFechar}
-        aoAbrirJob={setAtual}
-        aoCriado={(id, mudar) => {
-          setOrcamentoInterno(id)
-          setMudarPedido(mudar === true)
-        }}
-      />
-      {orcamentoInterno && (
+      <ResumoLido key={atual} jobId={atual} aoFechar={aoFechar} aoAbrirJob={setAtual} aoMudarPedido={setEmMudanca} />
+      {emMudanca && (
         <JanelaOrcamento
-          orcamentoId={orcamentoInterno}
-          mudarPedido={mudarPedido}
+          orcamentoId={emMudanca}
+          mudarPedido
           aberta
-          aoFechar={() => setOrcamentoInterno(null)}
+          aoFechar={() => setEmMudanca(null)}
           aoAlocarAgora={(novo) => {
-            setOrcamentoInterno(null)
+            setEmMudanca(null)
             setAtual(novo)
           }}
         />
@@ -74,11 +64,11 @@ export function ResumoDoJob({ jobId, aoFechar }: Props) {
 
 interface PropsLido extends Props {
   aoAbrirJob: (jobId: string) => void
-  /** Abre o orçamento: o interno criado (trabalho sem cobrança) ou, com `mudarPedido`, o do job em "Mudar o pedido". */
-  aoCriado: (orcamentoId: string, mudarPedido?: boolean) => void
+  /** Abre o orçamento do job em "Mudar o pedido". */
+  aoMudarPedido: (orcamentoId: string) => void
 }
 
-function ResumoLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
+function ResumoLido({ jobId, aoFechar, aoAbrirJob, aoMudarPedido }: PropsLido) {
   // O resumo lê o job sem etapas, para todo perfil (T-125): a situação sai das colunas do job e do stand by.
   const job = useJobResumido(jobId)
   const clientes = useClientes()
@@ -128,7 +118,7 @@ function ResumoLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
       idiomasDoTj={idiomasDoTj.data}
       aoFechar={aoFechar}
       aoAbrirJob={aoAbrirJob}
-      aoCriado={aoCriado}
+      aoMudarPedido={aoMudarPedido}
     />
   )
 }
@@ -140,7 +130,7 @@ function Conteudo({
   idiomasDoTj,
   aoFechar,
   aoAbrirJob,
-  aoCriado,
+  aoMudarPedido,
 }: {
   job: JobDoResumoSimples
   situacao: JobDaListaSimples
@@ -148,7 +138,7 @@ function Conteudo({
   idiomasDoTj: CatalogoDoTj
   aoFechar: () => void
   aoAbrirJob: (jobId: string) => void
-  aoCriado: (orcamentoId: string, mudarPedido?: boolean) => void
+  aoMudarPedido: (orcamentoId: string) => void
 }) {
   const { pessoa } = useAuth()
   const perfil = pessoa?.perfil ?? null
@@ -175,7 +165,7 @@ function Conteudo({
   const status = situacao.situacao
   // R11: o texto do TJ de cada serviço, sem campos (comercial e financeiro não mudam o TJ).
   const blocosDoTj = blocosDeTj(job.itensParaTj, idiomasDoTj)
-  const semCobranca = useSemCobranca({ job, perfil, blocos, aoAbrirJob, aoCriado })
+  const blocoSemCobranca = useSemCobranca({ job, perfil, aoAbrirJob })
   const podeMudar = podeMudarOPedido({ perfil, desfeito: false, cancelado, liberado, emStandBy: false })
   // Mudança no pedido (T-162 C2): coordenação e comercial agem; financeiro só lê.
   const mudancaNoPedido = useMudancaNoJob({
@@ -232,7 +222,7 @@ function Conteudo({
 
           {faixas}
 
-          {semCobranca.bloco}
+          {blocoSemCobranca}
 
           {mudancaNoPedido.bloco}
 
@@ -267,7 +257,7 @@ function Conteudo({
               <span className="espaco" />
               {botaoCancelar}
               {mudancaNoPedido.botaoTirar}
-              {podeMudar && orc.id && <BotaoMudarPedido aoClicar={() => aoCriado(orc.id as string, true)} />}
+              {podeMudar && orc.id && <BotaoMudarPedido aoClicar={() => aoMudarPedido(orc.id as string)} />}
             </div>
           )}
         </div>
@@ -275,7 +265,6 @@ function Conteudo({
 
       {janelaConferir}
       {janelaCancelar}
-      {semCobranca.janela}
       {mudancaNoPedido.janela}
     </>
   )
