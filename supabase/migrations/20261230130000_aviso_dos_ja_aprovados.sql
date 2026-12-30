@@ -1,8 +1,8 @@
 -- T-194 (resposta de 30/12 à rodada 7, pergunta 1) — mandar uma única vez ao financeiro o aviso "aprovado" dos jobs
--- já aprovados que ficaram sem ele (a janela "Job criado" nunca foi respondida) e ainda não foram entregues.
+-- já aprovados que ficaram sem ele (a janela "Job criado" nunca foi respondida), inclusive os já entregues
+-- (liberados): sempre que um job é aprovado o financeiro precisa saber.
 -- Só INSERE avisos, pela função avisar e com os mesmos dados de aprovar_orcamento: nenhum update nem delete em
--- registro lançado (as marcas da janela continuam falsas). Quem avisou fica vazio. Ficam de fora: job liberado,
--- cancelado, com a aprovação desfeita, sem valor na cópia do aprovado ou que já tenha aviso "aprovado" (rodar de
+-- registro lançado (as marcas da janela continuam falsas). Quem avisou fica vazio. Ficam de fora: job cancelado, com a aprovação desfeita, sem valor na cópia do aprovado ou que já tenha aviso "aprovado" (rodar de
 -- novo não repete). O "for update" só trava o job até o fim, para uma resposta simultânea da janela não duplicar.
 -- Teste: scripts/testes-banco/aviso-dos-aprovados.sql.
 
@@ -19,7 +19,6 @@ begin
     select j.id, j.aprovado_por, j.orcamento_aprovado as copia
     from public.jobs j
     where j.orcamento_aprovado ? 'valor'
-      and j.liberado_em is null
       and j.cancelado_em is null
       and j.aprovacao_desfeita_em is null
       and not (j.arquivos_renomeados and j.pasta_transferida)

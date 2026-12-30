@@ -86,13 +86,13 @@ begin
   select count(*) into v_qtd_fin from unnest(public.pessoas_por_perfil('{financeiro}'));
   perform public._t_igual('há financeiro para receber', (v_qtd_fin > 0)::text, 'true');
 
-  foreach v_nome in array array['pendente', 'opcao', 'zero', 'uma_marca', 'ja_avisado'] loop
+  foreach v_nome in array array['pendente', 'opcao', 'zero', 'uma_marca', 'liberado', 'ja_avisado'] loop
     perform public._t_igual(v_nome || ': um aviso por pessoa do financeiro, sem repetir',
       (select count(*) || '/' || count(distinct a.pessoa_id) from public.avisos a
        join public._t194 t on t.job_id = a.job_id where t.nome = v_nome and a.tipo = 'aprovado'),
       v_qtd_fin || '/' || v_qtd_fin);
   end loop;
-  foreach v_nome in array array['respondido', 'liberado', 'cancelado', 'desfeito', 'sem_copia'] loop
+  foreach v_nome in array array['respondido', 'cancelado', 'desfeito', 'sem_copia'] loop
     perform public._t_igual(v_nome || ': fica de fora',
       (select count(*)::text from public.avisos a join public._t194 t on t.job_id = a.job_id where t.nome = v_nome), '0');
   end loop;
