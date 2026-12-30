@@ -127,6 +127,14 @@ export function quantidadeDeBlocos(itens: readonly ItemGravavel[]): number {
 export const AVISO_SIM_COM_BLOCOS =
   'Há mais de um bloco/serviço neste orçamento. Para responder Sim, remova os blocos extras.'
 export const AVISO_VERSAO_DUPLA = 'Versão dupla com idioma raro: dividida em duas etapas, passando pelo português'
+/** T-196: a etapa removida fez o espelho trocar o par ou as palavras de um bloco. */
+export const AVISO_ETAPA_REMOVIDA =
+  'Com a etapa removida, a opção copiou os idiomas e as palavras da opção 1. Confira os idiomas, as palavras e o preço.'
+/** T-196: "Sim, mesmos arquivos e idiomas", mas as duas etapas desta opção não cabem no par da opção 1. */
+export const AVISO_NAO_ACOMPANHA =
+  'Esta opção não acompanha a opção 1, porque passa pelo português em duas etapas. Confira os arquivos, os idiomas e as palavras.'
+export const AVISO_PALAVRAS_PROPRIAS =
+  'As palavras desta etapa são diferentes das da etapa 1 e não acompanham a opção 1. Confira.'
 
 // ---------------------------------------------------------------------------
 // Auxiliares
@@ -447,6 +455,25 @@ export function blocoEspelhado(
   n: number,
 ): boolean {
   return opcoesEspelhadas(orc) && fonteNaOpcao1(orc.itens, n) !== null
+}
+
+/** A etapa 2 espelha a opção 1 (sem etapas), mas tem contagem própria de palavras: o campo fica à vista. */
+export function temPalavrasProprias(itens: readonly ItemGravavel[], n: number): boolean {
+  const it = itens[n]
+  if (it?.dupla?.etapa !== 2 || outraEtapa(itens, itens[0]) || fonteNaOpcao1(itens, n) === null) return false
+  return it.palavras !== outraEtapa(itens, it)?.palavras
+}
+
+/** O aviso do bloco que, com "Sim" nas opções, não acompanha a opção 1 em tudo (T-196); nulo = nada a avisar. */
+export function avisoDoEspelho(
+  orc: Pick<OrcamentoGravavel, 'comOpcoes' | 'opcoesMesmosArquivos' | 'itens'>,
+  n: number,
+): string | null {
+  const { itens } = orc
+  const it = itens[n]
+  if (!opcoesEspelhadas(orc) || n <= 0 || !it?.dupla || outraEtapa(itens, itens[0]) === it) return null
+  if (fonteNaOpcao1(itens, n) === null) return AVISO_NAO_ACOMPANHA
+  return temPalavrasProprias(itens, n) ? AVISO_PALAVRAS_PROPRIAS : null
 }
 
 // ---------------------------------------------------------------------------
@@ -913,22 +940,33 @@ function versaoDupla(
 /**
  * (3) Opções com "Sim": as opções 2 em diante espelham a opção 1 (`espelha` l. 517, `ESP_KEYS` l. 515), cada bloco pelo
  * seu papel (`fonteNaOpcao1`), para nenhuma etapa nem idioma se perder (T-196). Com a opção 1 em duas etapas, o bloco que
- * acabou de receber o par original também se divide.
+ * acabou de receber o par original também se divide; com a opção 1 inteira (vídeo, "Fazer direto"), ele fica inteiro.
+ * Quando a etapa que saiu faz o par de um bloco mudar, o preço e a cotação dele eram do par antigo: são limpos.
  */
 function espelharOpcoes(
   orc: OrcamentoGravavel,
   itens: ItemGravavel[],
   ctx: ContextoDoFormulario,
-): { itens: ItemGravavel[]; dividiu: boolean } {
-  if (!opcoesEspelhadas({ ...orc, itens })) return { itens, dividiu: false }
+  anterior: readonly ItemGravavel[] | null,
+): { itens: ItemGravavel[]; aviso: string | null } {
+  if (!opcoesEspelhadas({ ...orc, itens })) return { itens, aviso: null }
   const { novoId } = ctx
+  const perdeuEtapa = (it: ItemGravavel) => !it.dupla && !!anterior?.find((x) => x.id === it.id)?.dupla
+  let mudouSemEtapa = false
   const espelhados = itens.map((it, n) => {
     const fonte = fonteNaOpcao1(itens, n)
     if (!fonte) return it
+    let destinos = copiarIdiomas(fonte.destinos, it.destinos, novoId)
+    if (perdeuEtapa(it) || perdeuEtapa(itens[0])) {
+      const parMudou = (k: number) =>
+        fonte.idiomaOrigem !== it.idiomaOrigem || destinos[k].idioma !== it.destinos[k]?.idioma
+      if (destinos.some((_, k) => parMudou(k)) || fonte.palavras !== it.palavras) mudouSemEtapa = true
+      destinos = destinos.map((d, k) => (parMudou(k) ? destinoVazio(d.id, d.idioma) : d))
+    }
     return {
       ...it,
       idiomaOrigem: fonte.idiomaOrigem,
-      destinos: copiarIdiomas(fonte.destinos, it.destinos, novoId),
+      destinos,
       palavras: fonte.palavras,
       arquivos: copiarArquivos(fonte.arquivos, it.arquivos, novoId),
       quantidadeArquivos: fonte.quantidadeArquivos,
@@ -941,7 +979,8 @@ function espelharOpcoes(
   const dupla = outraEtapa(itens, itens[0])
     ? versaoDupla(espelhados, ctx, itens)
     : { itens: espelhados, dividiu: false }
-  return { itens: herdarOrigens(dupla.itens, novoId), dividiu: dupla.dividiu }
+  const aviso = mudouSemEtapa ? AVISO_ETAPA_REMOVIDA : dupla.dividiu ? AVISO_VERSAO_DUPLA : null
+  return { itens: herdarOrigens(dupla.itens, novoId), aviso }
 }
 
 const FORMATACAO_POR_PAGINA: ReadonlySet<Formatacao> = new Set(['diagramacao', 'editoracao'])
@@ -1039,12 +1078,12 @@ export function normalizar(
   let itens = herdarOrigens(estado.orc.itens, ctx.novoId)
   const dupla = versaoDupla(itens, ctx, anterior?.orc.itens ?? null)
   itens = herdarOrigens(dupla.itens, ctx.novoId)
-  const espelho = espelharOpcoes(estado.orc, itens, ctx)
+  const espelho = espelharOpcoes(estado.orc, itens, ctx, anterior?.orc.itens ?? null)
   itens = espelho.itens
   itens = limparCampos(itens, ctx.novoId)
   itens = completarPelosArquivos(itens, anterior?.orc.itens)
   const limpo = normalizarValores(comItens(estado, itens), ctx.catalogo)
-  return resultado(limpo, dupla.dividiu || espelho.dividiu ? AVISO_VERSAO_DUPLA : null)
+  return resultado(limpo, espelho.aviso ?? (dupla.dividiu ? AVISO_VERSAO_DUPLA : null))
 }
 
 // ---------------------------------------------------------------------------

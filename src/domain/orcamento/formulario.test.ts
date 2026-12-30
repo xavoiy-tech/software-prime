@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { catalogoDeTeste } from '@/testes/orcamento'
 import {
+  AVISO_ETAPA_REMOVIDA,
+  AVISO_NAO_ACOMPANHA,
+  AVISO_PALAVRAS_PROPRIAS,
   AVISO_SIM_COM_BLOCOS,
   AVISO_VERSAO_DUPLA,
   adicionarDestino,
   adicionarDiaDoEvento,
   adicionarOrigem,
   adicionarParte,
+  avisoDoEspelho,
   blocoEspelhado,
   type ContextoDoFormulario,
   colarNomesDosArquivos,
@@ -500,6 +504,74 @@ describe('opções com etapas ou idiomas ligados (T-196)', () => {
     expect(resumo(e)).toEqual(['simples en>pt', 'juramentada e1 it>pt', 'juramentada e2 pt>en'])
     expect(itens(e).map((it) => it.palavras)).toEqual([500, 1000, 1000])
     expect([0, 1, 2].map((n) => blocoEspelhado(e.orc, n))).toEqual([false, false, false])
+  })
+
+  const comPrecos = (e: EstadoDoFormulario, ctx: ContextoDoFormulario) => {
+    const cotacao = { valorClienteManual: 60000 } as never
+    let r = e
+    for (let n = 0; n < e.orc.itens.length; n++)
+      r = mudar(
+        r,
+        n,
+        { destinos: [{ ...itens(r)[n].destinos[0], preco: 600 + n, cotacao: n === 2 ? cotacao : null }] },
+        ctx,
+      )
+    return r
+  }
+
+  it('remover a etapa 2 da opção 2: o preço da etapa 1 não vira o do par inteiro, e a tela avisa', () => {
+    const ctx = contexto()
+    const e = comPrecos(aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado, ctx)
+    const r = aplicar(e, (x) => removerBloco(x, 3), ctx)
+    expect(resumo(r.estado)).toEqual(['juramentada e1 it>pt', 'juramentada e2 pt>en', 'simples it>en'])
+    expect(itens(r.estado)[2].destinos[0]).toMatchObject({ preco: null, cotacao: null })
+    expect(itens(r.estado).map((it) => it.destinos[0].preco)).toEqual([600, 601, null])
+    expect(r.aviso).toBe(AVISO_ETAPA_REMOVIDA)
+    // Preço digitado depois fica.
+    const d = itens(r.estado)[2].destinos[0]
+    const depois = mudar(r.estado, 2, { destinos: [{ ...d, preco: 900 }] }, ctx)
+    expect(itens(normalizar(depois, ctx, depois).estado)[2].destinos[0].preco).toBe(900)
+  })
+
+  it('remover a etapa 1 da opção 2: idem, com a etapa 2 que sobra', () => {
+    const ctx = contexto()
+    const e = comPrecos(aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado, ctx)
+    const r = aplicar(e, (x) => removerBloco(x, 2), ctx)
+    expect(resumo(r.estado)[2]).toBe('simples it>en')
+    expect(itens(r.estado)[2].destinos[0].preco).toBeNull()
+    expect(r.aviso).toBe(AVISO_ETAPA_REMOVIDA)
+  })
+
+  it('"Fazer direto" não limpa preço, porque o par já é o inteiro', () => {
+    const ctx = contexto()
+    const e = comPrecos(aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado, ctx)
+    const r = aplicar(e, (x) => fazerDiretoNoFormulario(x, 2), ctx)
+    expect(resumo(r.estado)[2]).toBe('simples it>en')
+    expect(itens(r.estado)[2].destinos[0].preco).toBe(603)
+  })
+
+  it('remover a etapa 2 da opção 1: a opção 2 fica como estava, com o aviso de que não acompanha', () => {
+    const ctx = contexto()
+    let e = comPrecos(aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado, ctx)
+    expect([0, 1, 2, 3].map((n) => avisoDoEspelho(e.orc, n))).toEqual([null, null, null, null])
+    e = aplicar(e, (x) => removerBloco(x, 1), ctx).estado
+    e = mudar(e, 0, { palavras: 800 }, ctx)
+    expect(resumo(e)).toEqual(['juramentada it>pt', 'simples e1 it>pt', 'simples e2 pt>en'])
+    expect(itens(e).map((it) => it.palavras)).toEqual([800, 1000, 1000])
+    expect(itens(e).map((it) => it.destinos[0].preco)).toEqual([600, 602, 603])
+    expect([0, 1, 2].map((n) => avisoDoEspelho(e.orc, n))).toEqual([null, AVISO_NAO_ACOMPANHA, AVISO_NAO_ACOMPANHA])
+    const nao = aplicar(e, (x) => opcoesComMesmosArquivos(x, false, ctx), ctx).estado
+    expect(avisoDoEspelho(nao.orc, 1)).toBeNull()
+  })
+
+  it('etapa 2 com contagem própria não acompanha as palavras da opção 1, e a tela avisa', () => {
+    const ctx = contexto()
+    let e = mudar(quatroBlocos(ctx), 3, { palavras: 1100 }, ctx)
+    e = aplicar(e, (x) => fazerDiretoNoFormulario(x, 0), ctx).estado
+    e = aplicar(e, (x) => ligarOpcoes(x, true), ctx).estado
+    e = mudar(e, 0, { palavras: 700 }, ctx)
+    expect(itens(e).map((it) => it.palavras)).toEqual([700, 700, 1100])
+    expect([0, 1, 2].map((n) => avisoDoEspelho(e.orc, n))).toEqual([null, null, AVISO_PALAVRAS_PROPRIAS])
   })
 
   it('"+ idioma" com "Sim": origem e palavras próprias ficam; os destinos seguem o serviço dele', () => {

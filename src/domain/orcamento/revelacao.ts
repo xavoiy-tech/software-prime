@@ -8,7 +8,7 @@
  */
 
 import type { EstadoDoFormulario } from './formulario'
-import { blocoEspelhado } from './formulario'
+import { blocoEspelhado, temPalavrasProprias } from './formulario'
 import type { ItemGravavel } from './gravacao'
 import { itemDoDominio } from './gravacao'
 import {
@@ -149,7 +149,7 @@ function gruposDoItem(
       dias.some((e) => !e.data || !e.inicio || !e.fim),
     )
   }
-  if (!copiado && !apo && !int && !vid)
+  if ((!copiado || temPalavrasProprias(gravaveis, n)) && !apo && !int && !vid)
     g(
       'palavras',
       proprios.some((k) => !palavrasOpcionais(itens[k], catalogo) && !positivo(itens[k].palavras)),
