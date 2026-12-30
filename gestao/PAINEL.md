@@ -39,7 +39,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-28 | Planejar Fase 4 (Executores: Meus serviços, avisos, filas): quebrar em tarefas | doc | 4 | muito-complexa | concluida | [spec](tarefas/T-28.md) |  | 2026-12-05 |
 | T-29 | Planejar Fase 5 (Liberação e financeiro): quebrar em tarefas | doc | 5 | muito-complexa | concluida | [spec](tarefas/T-29.md) |  | 2026-12-05 |
 | T-30 | Planejar Fase 6 (Painel, calendário, arquivo e histórico): quebrar em tarefas | doc | 6 | muito-complexa | concluida | [spec](tarefas/T-30.md) |  | 2026-12-05 |
-| T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada | [spec](tarefas/T-31.md) |  | 2026-12-29 |
+| T-31 | Conferência visual acumulada das telas (desenvolvedor, quando houver versão de teste) | decisao | 1 |  | bloqueada | [spec](tarefas/T-31.md) |  | 2026-12-30 |
 | T-32 | Consolidar os planos das Fases 2 a 6 numa lista única de tarefas | doc | 2 | muito-complexa | concluida | [spec](tarefas/T-32.md) |  | 2026-12-05 |
 | T-33 | N-01: Registrar as decisões da consolidação em docs/14 e docs/12 | doc | 2 | facil | concluida |  | #18 | 2026-12-06 |
 | T-34 | N-02: Dinheiro com 2 e 4 casas decimais (dinheiro.ts) | feat | 1 | dificil | concluida | [spec](tarefas/T-34.md) | #12 | 2026-12-05 |
@@ -202,5 +202,5 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-191 | Ajustes de 29/12 (2): valor do tradutor externo, idioma repetido e status aguardando fornecedor | fix | 3 | dificil | concluida | [spec](tarefas/T-191.md) | #242 | 2026-12-30 |
 | T-192 | Ajustes de 29/12 (3): aviso da tela do job na aprovação e folha inicial/final | fix | 3 | dificil | concluida | [spec](tarefas/T-192.md) | #244 | 2026-12-30 |
 | T-193 | Respostas de 30/12 (1): 'A completar' depois do envio 0, envio obrigatorio e valor do tradutor externo | fix | 3 | dificil | concluida | [spec](tarefas/T-193.md) | #245 | 2026-12-30 |
-| T-194 | Respostas de 30/12 (2): tirar trabalho sem cobranca, aviso de conferencia e numero de TJ | fix | 3 | dificil | concluida | [spec](tarefas/T-194.md) | #246 | 2026-12-30 |
+| T-194 | Respostas de 30/12 (2): tirar trabalho sem cobranca, aviso de conferencia e numero de TJ | fix | 3 | dificil | bloqueada | [spec](tarefas/T-194.md) | #246 | 2026-12-30 |
 <!-- tabela:fim -->
