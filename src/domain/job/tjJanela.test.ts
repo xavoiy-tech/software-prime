@@ -9,6 +9,7 @@ import {
   mudarDe,
   mudarLivro,
   numeroDoJobDoTj,
+  numerosDoRascunho,
   type RascunhoDeTj,
   type RegistroDeTj,
   rascunhoDosRegistros,
@@ -277,6 +278,24 @@ describe('digitar nos campos (R3, R6, R7)', () => {
     expect(sugestaoDeNumero({ ...vazio('B-2026'), de: '0612' }, ctx({ usados: historico }))).toBeNull()
     expect(sugestaoDeNumero(vazio('B-2026'), ctx())).toBeNull()
     expect(sugestaoDeNumero(vazio(''), ctx({ usados: historico }))).toBeNull()
+  })
+})
+
+describe('números de TJ do bloco, um por arquivo (T-194)', () => {
+  const digitado = (de: string, ate: string): RascunhoDeTj => ({ ...vazio('B-2026'), de, ate })
+
+  it('com a quantidade certa, um número por arquivo', () => {
+    expect(numerosDoRascunho(digitado('0612', '0613'), 2)).toEqual([612, 613])
+    expect(numerosDoRascunho(digitado('0612', '0612'), 1)).toEqual([612])
+    expect(numerosDoRascunho(digitado('0612', ''), 1)).toEqual([612])
+  })
+
+  it('sem a conferência certa, nenhum número', () => {
+    expect(numerosDoRascunho(digitado('0612', '0614'), 2)).toEqual([])
+    expect(numerosDoRascunho(digitado('0612', ''), 2)).toEqual([])
+    expect(numerosDoRascunho(vazio('B-2026'), 2)).toEqual([])
+    expect(numerosDoRascunho(digitado('abc', 'abd'), 2)).toEqual([])
+    expect(numerosDoRascunho(digitado('0612', 'x'), 2)).toEqual([])
   })
 })
 

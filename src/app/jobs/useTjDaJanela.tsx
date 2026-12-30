@@ -16,6 +16,7 @@ import {
   mudarAte,
   mudarDe,
   mudarLivro,
+  numerosDoRascunho,
   numerosRepetidos,
   podeEditarTj,
   type RascunhoDeTj,
@@ -153,6 +154,7 @@ export function useTjDaJanela({
       <BlocoTj
         key={b.destinoId}
         titulo={tituloDe(b)}
+        bloco={b}
         naAssinatura={situacao(b) === 'na_assinatura'}
         editavel={podeEditar}
         rascunho={rascunho}
@@ -160,6 +162,7 @@ export function useTjDaJanela({
         conferencia={conferenciaDoBloco(rascunho, b.quantidade)}
         sugestao={sugestaoDeNumero(rascunho, c)}
         repetidos={numerosRepetidos(b, rascunho, c.usados, c.juramentadoId)}
+        numeros={numerosDoRascunho(rascunho, b.quantidade)}
         aoMudarDe={(t) => alterarBloco(b, (r, x) => mudarDe(r, t, x))}
         aoMudarAte={(t) => alterarBloco(b, (r) => mudarAte(r, t))}
         aoMudarLivro={(t) => alterarBloco(b, (r) => mudarLivro(r, t))}

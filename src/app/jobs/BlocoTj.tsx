@@ -1,5 +1,6 @@
 import { Botao, CampoTexto } from '@/app/ui'
 import {
+  type BlocoDeTj,
   type ConferenciaDoTj,
   formatarNumeroTj,
   NOTA_TJ_NA_ASSINATURA,
@@ -12,6 +13,7 @@ import {
 interface Props {
   /** "Nº do TJ · Juramentada (Inglês)". */
   titulo: string
+  bloco: BlocoDeTj
   /** R9: antes da hora (espanhol, antes da ASS) a janela não mostra os campos. */
   naAssinatura: boolean
   /** Só a coordenação mexe; os outros casos só leem. */
@@ -22,6 +24,8 @@ interface Props {
   conferencia: ConferenciaDoTj
   sugestao: SugestaoDeNumero | null
   repetidos: readonly TjRepetido[]
+  /** Um número por arquivo (só com a conferência certa). */
+  numeros: readonly number[]
   aoMudarDe: (texto: string) => void
   aoMudarAte: (texto: string) => void
   aoMudarLivro: (texto: string) => void
@@ -30,11 +34,12 @@ interface Props {
 
 /**
  * Bloco de TJ da janela do job (T-75 R3, R4, R6 a R9): "TJ de", "até" e "Livro", a conferência de um TJ por arquivo, a
- * sugestão do próximo número e o aviso de número repetido. Só desenha: quem decide é
- * `src/domain/job/tj.ts`. Sem texto de exemplo nos campos: a sugestão vem em nota (docs/12, bug 13).
+ * sugestão do próximo número, o aviso de número repetido e, com a conferência certa, o número de TJ de cada arquivo
+ * (sem folhas, T-194). Só desenha: quem decide é `src/domain/job/tj.ts`. Sem texto de exemplo nos campos: a sugestão vem em nota (docs/12, bug 13).
  */
 export function BlocoTj({
   titulo,
+  bloco,
   naAssinatura,
   editavel,
   rascunho,
@@ -42,6 +47,7 @@ export function BlocoTj({
   conferencia,
   sugestao,
   repetidos,
+  numeros,
   aoMudarDe,
   aoMudarAte,
   aoMudarLivro,
@@ -103,6 +109,17 @@ export function BlocoTj({
                 {r.texto}
               </span>
             ))}
+
+            {numeros.length > 0 && (
+              <div>
+                {numeros.map((numero, i) => (
+                  <span key={numero} className="linha-celula">
+                    TJ {formatarNumeroTj(numero)}
+                    {bloco.arquivos[i] && <span className="nota-celula"> · {bloco.arquivos[i]}</span>}
+                  </span>
+                ))}
+              </div>
+            )}
           </>
         )}
       </div>
