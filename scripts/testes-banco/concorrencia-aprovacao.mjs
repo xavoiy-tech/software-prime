@@ -189,24 +189,33 @@ try {
     comercial.rpc('confirmar_job_criado', { p_job_id: job1 }),
   ])
   confere(!df4.error, `C4 desfazer: ${df4.error?.message}`)
+  // O aviso ao financeiro já saiu na aprovação (T-194): confirmar não cria nenhum.
   confere(
-    (!cf4.error && cf4.data?.avisos_criados > 0) || cf4.error?.message === 'A aprovação deste job foi desfeita.',
-    `C4 confirmar: esperava avisos (veio antes) ou "foi desfeita" (${cf4.error?.message ?? JSON.stringify(cf4.data)})`,
+    (!cf4.error && cf4.data?.avisos_criados === 0) || cf4.error?.message === 'A aprovação deste job foi desfeita.',
+    `C4 confirmar: esperava 0 avisos (veio antes) ou "foi desfeita" (${cf4.error?.message ?? JSON.stringify(cf4.data)})`,
   )
-  resumo.C4 = cf4.error
-    ? 'desfazer venceu, confirmar recusado, 0 aviso'
-    : `confirmar venceu (${cf4.data.avisos_criados} avisos)`
+  resumo.C4 = cf4.error ? 'desfazer venceu, confirmar recusado' : 'confirmar venceu, 0 aviso novo'
 
-  // C5. Duplo clique em "Fechar" (coordenação; o segundo clique do comercial recebe 42501 por D11): avisos uma
-  // vez só. Duplo clique em desfazer: o segundo recebe "já foi desfeita"; o número entra uma vez nos livres.
+  // C5. Duplo clique em "Fechar" (coordenação; o segundo clique do comercial recebe 42501 por D11): os avisos da
+  // aprovação continuam um por pessoa. Duplo clique em desfazer: o segundo recebe "já foi desfeita"; o número entra
+  // uma vez nos livres.
   const job2 = c3[1].data?.job_id
   const cf5 = await Promise.all([1, 2].map(() => coordenacao.rpc('confirmar_job_criado', { p_job_id: job2 })))
   confere(
     cf5.every((r) => !r.error),
     `C5 confirmar: ${msgs(cf5)}`,
   )
-  const avisos5 = cf5.map((r) => r.data?.avisos_criados ?? 0)
-  confere(avisos5.filter((n) => n > 0).length === 1, `C5 avisos criados nas duas confirmações: ${avisos5}`)
+  const avisos5 = cf5.map((r) => r.data?.avisos_criados)
+  confere(
+    avisos5.every((n) => n === 0),
+    `C5 avisos criados nas duas confirmações: ${avisos5}`,
+  )
+  // Repetidos = avisos menos pessoas distintas (0); e pelo menos um aviso saiu na aprovação.
+  const doJob2 = `from public.avisos where job_id = '${job2}' and tipo = 'aprovado'`
+  const contar = (sql) => ultimoNumero(sqlDono(sql, { leitura: true }).stdout)
+  const total5 = contar(`select count(*)::int as n ${doJob2}`)
+  const pessoas5 = contar(`select count(distinct pessoa_id)::int as n ${doJob2}`)
+  confere(total5 > 0 && total5 === pessoas5, `C5 avisos ao financeiro: ${total5} para ${pessoas5} pessoa(s)`)
   const job3 = c1.find((r) => r.data)?.data?.job_id
   const df5 = await Promise.all([1, 2].map(() => coordenacao.rpc('desfazer_aprovacao', { p_job_id: job3 })))
   confere(
@@ -222,7 +231,7 @@ try {
   )
   const nLivres = String(ultimoNumero(livres.stdout))
   confere(nLivres === '1', `C5 o número ${liberado} aparece ${nLivres} vez(es) entre os livres`)
-  resumo.C5 = `avisos ${avisos5.join('+')}, número livre 1 vez`
+  resumo.C5 = `${total5} aviso(s) para ${pessoas5} pessoa(s), número livre 1 vez`
 
   // C6. Trava segura por mais de 5 s: 55P03 com a mensagem do orçamento
   const marca = `t63c6_${sufixo}`

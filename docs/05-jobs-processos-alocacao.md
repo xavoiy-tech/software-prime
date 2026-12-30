@@ -3,7 +3,7 @@
 ## Do orçamento ao job
 Quando o orçamento é aprovado, ele vira job: recebe número de job e uma lista de **processos** (etapas), gerada automaticamente por item a partir do serviço, da formatação e da entrega. O job começa em **ALC** (a alocar).
 
-**Trabalho sem cobrança (T-120).** É um job novo, ligado a um job original ativo (`job_original_id`; se o ponto de partida já é um trabalho sem cobrança, liga-se à raiz, nunca em cadeia), com o **mesmo número** dele, valor R$ 0,00 e etapas normais (`gerada`). Não usa a correção da T-76 (que abre etapas dentro do mesmo job). Entregue, vai ao Arquivo e nunca entra em "A faturar". Desfazer a aprovação do trabalho sem cobrança não devolve o número (é do original); desfazer a do job original é recusado enquanto houver trabalho sem cobrança ativo ligado a ele.
+**Trabalho sem cobrança (T-120).** É um job novo, ligado a um job original ativo (`job_original_id`; se o ponto de partida já é um trabalho sem cobrança, liga-se à raiz, nunca em cadeia), com o **mesmo número** dele, valor R$ 0,00 e etapas normais (`gerada`). Não usa a correção da T-76 (que abre etapas dentro do mesmo job). Entregue, vai ao Arquivo e nunca entra em "A faturar". Desfazer a aprovação do trabalho sem cobrança não devolve o número (é do original); desfazer a do job original é recusado enquanto houver trabalho sem cobrança ativo ligado a ele. Desde 30/12/2026 (T-194) a tela não cria trabalho sem cobrança novo; para refazer um job entregue resta "Reabrir job".
 
 ## Etapas padrão por tipo de serviço
 Regra do protótipo (`modeloIt` no código):
@@ -86,6 +86,7 @@ Calculado, não editável: o status não é clicável e muda sozinho conforme as
 - Obrigatório para juramentadas de inglês, espanhol e francês. Campos: TJ de, até e livro, por item (ex.: `0609 Liv B-2026`).
 - Confirmado em 07/12/2026: vale para inglês, espanhol e francês; guardar também a **folha inicial e a folha final**; a troca de livro é feita à mão (T-75).
 - 29/12/2026 (T-192): a folha inicial e a folha final **saíram da tela** e não são mais sugeridas. O que já foi digitado continua guardado no banco, inclusive quando o TJ é salvo de novo.
+- 30/12/2026 (T-194): volta, na janela do job (coordenação, com um TJ por arquivo), a lista com o número de TJ de cada arquivo ("TJ 0609 · nome do arquivo"), sem as folhas.
 - Na lista de Jobs: mostra "pendente" quando já deveria estar preenchido, ou "na assinatura" quando ainda não é a hora. No espanhol, o TJ só é exigido na assinatura.
 
 ## Aba Jobs (coordenação)

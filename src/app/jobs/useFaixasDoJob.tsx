@@ -1,21 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useRef, useState } from 'react'
-import { JanelaJobCriado } from '@/app/orcamentos/JanelaJobCriado'
 import { Botao, useAviso } from '@/app/ui'
 import { textoDaLiberacaoNoPrazo } from '@/domain/arquivo'
 import { dataDeInstante } from '@/domain/diasUteis'
 import type { Perfil } from '@/domain/equipe'
 import { formatarDataCurta } from '@/domain/formato'
 import type { ExternoComTrabalho } from '@/domain/job/cancelamento'
-import { type DadosDoJobCriado, dadosDoJobCriado, podeUsarAJanelaJobCriado } from '@/domain/job/jobCriado'
 import {
   acoesDaLiberacao,
   acoesDaLiberacaoNoResumo,
   type JobParaLiberacao,
   type JobResumidoParaLiberar,
 } from '@/domain/job/liberacao'
-import { faltaConferirJobCriado, mostraFaixaDoDocumentoFinal, podeConfirmarDocumentoFinal } from '@/domain/job/resumo'
-import { type JobCriado, marcarDocumentoFinalRecebido } from '@/lib/aprovacao'
+import { mostraFaixaDoDocumentoFinal, podeConfirmarDocumentoFinal } from '@/domain/job/resumo'
+import { marcarDocumentoFinalRecebido } from '@/lib/aprovacao'
 import { useAuth } from '@/lib/auth'
 import { useCalendario } from '@/lib/feriados'
 import type { JobDoResumoSimples } from '@/lib/jobs'
@@ -25,14 +23,11 @@ import { useLiberacao } from './useLiberacao'
 interface Props {
   job: JobDoResumoSimples
   perfil: Perfil | null
-  clienteNome: string
   /**
    * Do job como está agora: decide os botões da liberação. A janela do job (coordenação, com etapas) passa
    * `JobParaLiberacao`; o resumo, que não lê etapas, passa `JobResumidoParaLiberar` (só os botões de liberar e reabrir).
    */
   liberacao: JobParaLiberacao | JobResumidoParaLiberar
-  /** A aprovação foi desfeita pela janela "Job criado": não há mais job, a janela de quem chamou fecha. */
-  aoDesfazer: () => void
   /** Tradutores de fora com parte feita, para a janela do cancelamento (só a janela do job, que lê as etapas, os sabe). */
   externosComTrabalho?: readonly ExternoComTrabalho[]
   /** Depois de cancelar o job: a janela do job fecha (ela guarda uma foto do job); o resumo se atualiza sozinho. */
@@ -41,31 +36,22 @@ interface Props {
 
 /**
  * Faixas comuns ao resumo do job (T-69) e à janela do job (T-70): "aguardando o documento final" com o botão
- * "Documento final recebido" (R8 da T-69) e "Falta conferir os arquivos e a pasta deste job" com "Conferir", que
- * reabre a janela "Job criado" (R11 da T-69, nota da T-65). As regras ficam em `resumo.ts` e `jobCriado.ts`.
+ * "Documento final recebido" (R8 da T-69). A regra fica em `resumo.ts`. A faixa "Falta conferir os arquivos e a pasta"
+ * saiu em 30/12/2026 (T-194): o financeiro é avisado na própria aprovação.
  *
  * Também a liberação ao cliente (T-84): a faixa "Disponível para liberar" com "Marcar como liberado", e a faixa
  * "Liberado" com "Reabrir job" e o "N dias úteis antes do prazo". O botão "Disponível para liberar" / "Realizado" da
  * coordenação vai à parte (`botaoPronto`), para a janela do job pô-lo no rodapé.
  *
- * Devolve três partes: `faixas` vai dentro da janela de quem chama; `janelaConferir` vai fora dela (uma janela
- * dentro da outra receberia o Esc e as digitações das duas); `botaoPronto` é nulo quando não há o que marcar.
+ * Devolve: `faixas` vai dentro da janela de quem chama; `janelaCancelar` vai fora dela (uma janela dentro da outra
+ * receberia o Esc e as digitações das duas); `botaoPronto` é nulo quando não há o que marcar.
  */
-export function useFaixasDoJob({
-  job,
-  perfil,
-  clienteNome,
-  liberacao,
-  aoDesfazer,
-  externosComTrabalho,
-  aoCancelado,
-}: Props): {
+export function useFaixasDoJob({ job, perfil, liberacao, externosComTrabalho, aoCancelado }: Props): {
   faixas: ReactNode
-  janelaConferir: ReactNode
   botaoPronto: ReactNode
   /** "Cancelar job" (T-77 C1): nulo para quem não cancela ou com o job já encerrado. */
   botaoCancelar: ReactNode
-  /** A janela de confirmação do cancelamento; vai fora da janela de quem chama, como `janelaConferir`. */
+  /** A janela de confirmação do cancelamento; vai fora da janela de quem chama. */
   janelaCancelar: ReactNode
 } {
   const { pessoa } = useAuth()
@@ -76,7 +62,6 @@ export function useFaixasDoJob({
   const ocupado = useRef(false)
   const [gravando, setGravando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
-  const [conferindo, setConferindo] = useState<{ job: JobCriado; dados: DadosDoJobCriado } | null>(null)
 
   const cancelamento = useCancelamentoDoJob({ job, perfil, externos: externosComTrabalho, aoCancelado })
 
@@ -90,15 +75,6 @@ export function useFaixasDoJob({
     liberado,
     cancelado,
   })
-  const faixaDeConferencia =
-    podeUsarAJanelaJobCriado(perfil) &&
-    faltaConferirJobCriado({
-      arquivosRenomeados: job.arquivosRenomeados,
-      pastaTransferida: job.pastaTransferida,
-      liberado,
-      cancelado,
-    })
-
   async function confirmarDocumentoFinal() {
     if (ocupado.current) return
     ocupado.current = true
@@ -119,18 +95,6 @@ export function useFaixasDoJob({
       ocupado.current = false
       setGravando(false)
     }
-  }
-
-  function conferir() {
-    setConferindo({
-      job: {
-        jobId: job.job.id,
-        numero: job.numero,
-        aprovadoEm: job.aprovadoEm,
-        orcamentoAtualizadoEm: orc.atualizadoEm ?? '',
-      },
-      dados: dadosDoJobCriado(job.numero, orc, clienteNome || null, null),
-    })
   }
 
   const pessoaId = pessoa?.id ?? null
@@ -210,16 +174,6 @@ export function useFaixasDoJob({
         </div>
       )}
 
-      {faixaDeConferencia && (
-        <div className="orc-faixa">
-          <span>Falta conferir os arquivos e a pasta deste job.</span>
-          <span className="espaco" />
-          <Botao tamanho="pequeno" onClick={conferir}>
-            Conferir
-          </Botao>
-        </div>
-      )}
-
       {(erro ?? lib.erro) && (
         <p className="erro" role="alert">
           {erro ?? lib.erro}
@@ -239,21 +193,8 @@ export function useFaixasDoJob({
     </Botao>
   ) : null
 
-  const janelaConferir = conferindo && (
-    <JanelaJobCriado
-      job={conferindo.job}
-      dados={conferindo.dados}
-      perfil={perfil}
-      aoEncerrar={() => setConferindo(null)}
-      aoAdiar={() => setConferindo(null)}
-      // Sem aprovação não há job: a janela de quem chamou fecha junto.
-      aoDesfazer={aoDesfazer}
-    />
-  )
-
   return {
     faixas,
-    janelaConferir,
     botaoPronto,
     botaoCancelar: cancelamento.botao,
     janelaCancelar: cancelamento.janela,

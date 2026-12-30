@@ -21,22 +21,11 @@ import {
   aprovacaoSemCobranca,
   blocoDoJobSemCobranca,
   bloqueioDeDesfazerOriginal,
-  type CopiaCongelada,
   desfazerLiberaONumero,
   ehTrabalhoSemCobranca,
-  escolherServicos,
   type JobParaSemCobranca,
-  jobRaiz,
   ligadosAtivos,
   MSG_DESFAZER_COM_SEM_COBRANCA,
-  MSG_ESCOLHA_UM_SERVICO,
-  MSG_JOB_CANCELADO_SEM_COBRANCA,
-  MSG_JOB_DESFEITO_SEM_COBRANCA,
-  MSG_ORIGINAL_CANCELADO_SEM_COBRANCA,
-  MSG_ORIGINAL_DESFEITO_SEM_COBRANCA,
-  MSG_ORIGINAL_NAO_ENCONTRADO_SEM_COBRANCA,
-  MSG_SEM_PERMISSAO_SEM_COBRANCA,
-  MSG_SERVICO_FORA_DO_JOB,
   numeroConfereComOriginal,
   numeroDoJobOriginal,
   numeroDoTrabalhoSemCobranca,
@@ -44,12 +33,8 @@ import {
   orcamentoTemSaidasEEdicao,
   perfilVeJobs,
   podeAprovarSemCobranca,
-  podeCriarAPartirDoJob,
-  podeCriarTrabalhoSemCobranca,
   rotuloDoJob,
   rotuloDoLigado,
-  servicosCopiaveis,
-  servicosParaRefazer,
   textoDoOriginal,
   textoDosLigados,
   textoDoValorSemCobranca,
@@ -65,160 +50,10 @@ const job = (p: Partial<JobParaSemCobranca> = {}): JobParaSemCobranca => ({
   ...p,
 })
 
-describe('quem pode criar (R3, R6)', () => {
-  it('coordenação e comercial podem, em job ativo', () => {
-    expect(podeCriarTrabalhoSemCobranca(job(), 'coordenacao')).toBeNull()
-    expect(podeCriarTrabalhoSemCobranca(job(), 'comercial')).toBeNull()
-  })
-  it('financeiro, executor e sem perfil não', () => {
-    for (const perfil of ['financeiro', 'executor', null, undefined] as const) {
-      expect(podeCriarTrabalhoSemCobranca(job(), perfil)).toBe(MSG_SEM_PERMISSAO_SEM_COBRANCA)
-    }
-  })
-  it('job cancelado e job com a aprovação desfeita recusam', () => {
-    expect(podeCriarTrabalhoSemCobranca(job({ cancelado: true }), 'coordenacao')).toBe(MSG_JOB_CANCELADO_SEM_COBRANCA)
-    expect(podeCriarTrabalhoSemCobranca(job({ desfeita: true }), 'coordenacao')).toBe(MSG_JOB_DESFEITO_SEM_COBRANCA)
-  })
-  it('job sem número recusa', () => {
-    expect(podeCriarTrabalhoSemCobranca(job({ numero: null }), 'coordenacao')).not.toBeNull()
-  })
-  it('a permissão vem antes do estado do job', () => {
-    expect(podeCriarTrabalhoSemCobranca(job({ cancelado: true }), 'financeiro')).toBe(MSG_SEM_PERMISSAO_SEM_COBRANCA)
-  })
-})
-
-describe('raiz da ligação (R6)', () => {
-  const original = job({ id: 'a' })
-  const ligado = job({ id: 'b', jobOriginalId: 'a' })
-  const doLigado = job({ id: 'c', jobOriginalId: 'b' })
-  const todos = [original, ligado, doLigado]
-  it('job comum é a própria raiz', () => {
-    expect(jobRaiz(original, todos)).toBe(original)
-  })
-  it('trabalho sem cobrança aponta para o original', () => {
-    expect(jobRaiz(ligado, todos)).toBe(original)
-  })
-  it('criar a partir de um trabalho sem cobrança nunca faz cadeia: vai à raiz', () => {
-    expect(jobRaiz(doLigado, todos)).toBe(original)
-  })
-  it('original fora da lista ou ligação em volta: nulo', () => {
-    expect(jobRaiz(ligado, [ligado])).toBeNull()
-    const x = job({ id: 'x', jobOriginalId: 'y' })
-    const y = job({ id: 'y', jobOriginalId: 'x' })
-    expect(jobRaiz(x, [x, y])).toBeNull()
-  })
-  it('ehTrabalhoSemCobranca', () => {
-    expect(ehTrabalhoSemCobranca(original)).toBe(false)
-    expect(ehTrabalhoSemCobranca(ligado)).toBe(true)
-  })
-})
-
-describe('serviços que se copiam (R7)', () => {
-  const it0 = (id: string, servico: string, extra: object = {}) => ({
-    id,
-    servico,
-    item_origem_de_id: null,
-    dupla_grupo: null,
-    ...extra,
-  })
-  const copia: CopiaCongelada = {
-    itens_aprovados: ['i3', 'i1'],
-    opcoes: [{ itens: [it0('i1', 'simples'), it0('i2', 'juramentada')] }, { itens: [it0('i3', 'revisao')] }],
-  }
-  const lista = (c: CopiaCongelada) => servicosCopiaveis(c)
-  it('só os aprovados, na ordem da cópia (não na de itens_aprovados)', () => {
-    expect(lista(copia).map((s) => s.id)).toEqual(['i1', 'i3'])
-  })
-  it('a posição é a do orçamento: o que não foi aprovado também conta', () => {
-    expect(lista(copia).map((s) => s.posicao)).toEqual([1, 3])
-  })
-  it('cópia sem aprovados: nenhum', () => {
-    expect(lista({ ...copia, itens_aprovados: [] })).toEqual([])
-  })
-  it('escolha: nenhum marcado recusa', () => {
-    expect(escolherServicos(lista(copia), [])).toEqual({ ok: false, erro: MSG_ESCOLHA_UM_SERVICO })
-  })
-  it('escolha: serviço de fora do job recusa', () => {
-    expect(escolherServicos(lista(copia), ['i2'])).toEqual({ ok: false, erro: MSG_SERVICO_FORA_DO_JOB })
-    expect(escolherServicos(lista(copia), ['i1', 'zzz']).ok).toBe(false)
-  })
-  it('escolha: ids na ordem do job, sem repetir, sem acrescentar nada', () => {
-    expect(escolherServicos(lista(copia), ['i3', 'i1', 'i3'])).toEqual({
-      ok: true,
-      ids: ['i1', 'i3'],
-      acrescentados: [],
-    })
-  })
-
-  describe('serviços que andam juntos', () => {
-    // i1 principal; i2 é o "+ idioma" de origem do i1 (não tem número); i3 e i4 são as duas etapas de uma versão dupla.
-    const ligada: CopiaCongelada = {
-      itens_aprovados: ['i1', 'i2', 'i3', 'i4', 'i5'],
-      opcoes: [
-        {
-          itens: [
-            it0('i1', 'simples'),
-            it0('i2', 'simples', { item_origem_de_id: 'i1' }),
-            it0('i3', 'simples', { dupla_grupo: 'g1' }),
-            it0('i4', 'revisao', { dupla_grupo: 'g1' }),
-            it0('i5', 'juramentada'),
-          ],
-        },
-      ],
-    }
-    const escolher = (marcados: string[]) => escolherServicos(lista(ligada), marcados)
-    it('"+ idioma" de origem não tem número e os demais seguem a conta do orçamento', () => {
-      expect(lista(ligada).map((s) => s.posicao)).toEqual([1, null, 2, 3, 4])
-    })
-    it('marcar só o "+ idioma" leva o principal', () => {
-      expect(escolher(['i2'])).toEqual({ ok: true, ids: ['i1', 'i2'], acrescentados: ['i1'] })
-    })
-    it('marcar só o principal leva o "+ idioma" de origem', () => {
-      expect(escolher(['i1'])).toEqual({ ok: true, ids: ['i1', 'i2'], acrescentados: ['i2'] })
-    })
-    it('marcar uma das versões duplas leva a outra', () => {
-      expect(escolher(['i4'])).toEqual({ ok: true, ids: ['i3', 'i4'], acrescentados: ['i3'] })
-    })
-    it('serviço sem ligação não leva ninguém; marcar os dois lados não acrescenta nada', () => {
-      expect(escolher(['i5'])).toEqual({ ok: true, ids: ['i5'], acrescentados: [] })
-      expect(escolher(['i3', 'i4'])).toEqual({ ok: true, ids: ['i3', 'i4'], acrescentados: [] })
-    })
-    it('o ligado que o cliente não aprovou fica de fora', () => {
-      const so = escolherServicos(lista({ ...ligada, itens_aprovados: ['i1', 'i5'] }), ['i1'])
-      expect(so).toEqual({ ok: true, ids: ['i1'], acrescentados: [] })
-    })
-  })
-})
-
-describe('criar a partir da raiz (R6)', () => {
-  const a = job({ id: 'a' })
-  const b = job({ id: 'b', jobOriginalId: 'a' })
-  it('trabalho sem cobrança ativo de original ativo: pode', () => {
-    expect(podeCriarAPartirDoJob(b, [a, b], 'coordenacao')).toBeNull()
-  })
-  it('job comum: vale o estado dele', () => {
-    expect(podeCriarAPartirDoJob(a, [a], 'comercial')).toBeNull()
-    expect(podeCriarAPartirDoJob({ ...a, cancelado: true }, [a], 'comercial')).toBe(MSG_JOB_CANCELADO_SEM_COBRANCA)
-  })
-  it('original cancelado: não cria a partir do trabalho sem cobrança dele', () => {
-    const cancelado = { ...a, cancelado: true }
-    expect(podeCriarAPartirDoJob(b, [cancelado, b], 'coordenacao')).toBe(MSG_ORIGINAL_CANCELADO_SEM_COBRANCA)
-    expect(podeCriarTrabalhoSemCobranca(b, 'coordenacao')).toBeNull() // só a janela aberta: por isso a função nova
-  })
-  it('original com a aprovação desfeita: não cria', () => {
-    expect(podeCriarAPartirDoJob(b, [{ ...a, desfeita: true }, b], 'coordenacao')).toBe(
-      MSG_ORIGINAL_DESFEITO_SEM_COBRANCA,
-    )
-  })
-  it('a raiz também vale em cadeia antiga (c -> b -> a)', () => {
-    const c = job({ id: 'c', jobOriginalId: 'b' })
-    expect(podeCriarAPartirDoJob(c, [{ ...a, cancelado: true }, b, c], 'coordenacao')).toBe(
-      MSG_ORIGINAL_CANCELADO_SEM_COBRANCA,
-    )
-  })
-  it('original fora da lista: recusa; perfil sem permissão continua primeiro', () => {
-    expect(podeCriarAPartirDoJob(b, [b], 'coordenacao')).toBe(MSG_ORIGINAL_NAO_ENCONTRADO_SEM_COBRANCA)
-    expect(podeCriarAPartirDoJob(b, [{ ...a, cancelado: true }, b], 'financeiro')).toBe(MSG_SEM_PERMISSAO_SEM_COBRANCA)
+describe('é trabalho sem cobrança', () => {
+  it('só o job ligado a outro', () => {
+    expect(ehTrabalhoSemCobranca(job({ id: 'a' }))).toBe(false)
+    expect(ehTrabalhoSemCobranca(job({ id: 'b', jobOriginalId: 'a' }))).toBe(true)
   })
 })
 
@@ -519,117 +354,34 @@ describe('telas do trabalho sem cobrança (parte C)', () => {
     expect(perfilVeJobs(null)).toBe(false)
   })
 
-  describe('serviços a refazer lidos da cópia congelada', () => {
-    const item = (id: string, extra: Record<string, unknown> = {}) => ({ id, servico: 'traducao', ...extra })
-    const copia = {
-      itens_aprovados: ['a', 'b', 'c', 'd'],
-      opcoes: [
-        {
-          itens: [
-            item('a'),
-            item('b', { item_origem_de_id: 'a' }),
-            item('c', { dupla_grupo: 'g1' }),
-            item('d', { dupla_grupo: 'g1' }),
-            item('fora'),
-          ],
-        },
-      ],
-    }
-
-    it('só os aprovados, com a ligação do "+ idioma" e da versão dupla', () => {
-      const lista = servicosParaRefazer(copia, [])
-      expect(lista.map((s) => s.id)).toEqual(['a', 'b', 'c', 'd'])
-      expect(lista[1]).toMatchObject({ itemOrigemDeId: 'a', posicao: null })
-      expect(lista[2]).toMatchObject({ duplaGrupo: 'g1' })
-      expect(lista[3]).toMatchObject({ duplaGrupo: 'g1' })
-    })
-
-    it('campos que faltam na cópia contam como sem ligação (nunca como ligados)', () => {
-      const lista = servicosParaRefazer(copia, [])
-      expect(lista[0]).toMatchObject({ itemOrigemDeId: null, duplaGrupo: null, posicao: 1 })
-      // Marcar um serviço solto não puxa nenhum outro.
-      const r = escolherServicos(lista, ['a'])
-      expect(r.ok && r.ids).toEqual(['a', 'b'])
-      const solto = escolherServicos(
-        servicosParaRefazer({ itens_aprovados: ['x', 'y'], opcoes: [{ itens: [item('x'), item('y')] }] }, []),
-        ['x'],
-      )
-      expect(solto.ok && solto.ids).toEqual(['x'])
-    })
-
-    it('marcar uma das duas etapas da versão dupla leva a outra', () => {
-      const r = escolherServicos(servicosParaRefazer(copia, []), ['c'])
-      expect(r.ok && r.ids).toEqual(['c', 'd'])
-      expect(r.ok && r.acrescentados).toEqual(['d'])
-    })
-
-    it('job importado, sem cópia (ou cópia fora do formato): usa os itens da opção aprovada', () => {
-      const itens = [
-        { id: 'a', servico: 'traducao', origemExtraDe: null, duplaGrupo: null },
-        { id: 'b', servico: 'traducao', origemExtraDe: 'a', duplaGrupo: null },
-      ]
-      for (const sem of [null, undefined, {}, { itens_aprovados: 'x' }]) {
-        const lista = servicosParaRefazer(sem, itens)
-        expect(lista.map((s) => s.id)).toEqual(['a', 'b'])
-        expect(lista[1]).toMatchObject({ itemOrigemDeId: 'a', posicao: null })
-      }
-    })
-  })
-
   describe('bloco da janela do job', () => {
     const original = job({ id: 'a' })
     const ligado = job({ id: 'b', jobOriginalId: 'a' })
-    const base = { perfil: 'coordenacao' as const, orcamentoSemNumero: false }
 
-    it('job comum sem ligados: só o botão', () => {
-      const r = blocoDoJobSemCobranca({ ...base, job: original, jobs: [original] })
-      expect(r).toEqual({ rotulo: null, ligados: [], textoLigados: null, podeCriar: true })
+    it('job comum sem ligados: nada a mostrar', () => {
+      expect(blocoDoJobSemCobranca({ job: original, jobs: [original] })).toEqual({
+        rotulo: null,
+        ligados: [],
+        textoLigados: null,
+      })
     })
 
     it('job original com ligados ativos: conta só os ativos', () => {
       const cancelado = job({ id: 'c', jobOriginalId: 'a', cancelado: true })
-      const r = blocoDoJobSemCobranca({ ...base, job: original, jobs: [original, ligado, cancelado] })
+      const r = blocoDoJobSemCobranca({ job: original, jobs: [original, ligado, cancelado] })
       expect(r.ligados.map((j) => j.id)).toEqual(['b'])
       expect(r.textoLigados).toBe('Trabalho sem cobrança: 1')
     })
 
-    it('job ligado: etiqueta com o número do original e botão ligado à raiz', () => {
-      const r = blocoDoJobSemCobranca({ ...base, job: ligado, jobs: [original, ligado] })
-      expect(r.rotulo).toBe('Sem cobrança, do job 21500')
-      expect(r.podeCriar).toBe(true)
-      expect(
-        blocoDoJobSemCobranca({ ...base, job: ligado, jobs: [job({ id: 'a', cancelado: true }), ligado] }),
-      ).toMatchObject({
-        rotulo: 'Sem cobrança, do job 21500 (cancelado)',
-        podeCriar: false,
-      })
-    })
-
-    it('enquanto a lista não chega: job comum já mostra o botão; ligado espera', () => {
-      expect(blocoDoJobSemCobranca({ ...base, job: original, jobs: undefined }).podeCriar).toBe(true)
-      expect(blocoDoJobSemCobranca({ ...base, job: ligado, jobs: undefined }).podeCriar).toBe(false)
-    })
-
-    it('financeiro vê a marca mas não o botão; executor nem isso do botão', () => {
-      const f = blocoDoJobSemCobranca({ ...base, perfil: 'financeiro', job: ligado, jobs: [original, ligado] })
-      expect(f.rotulo).not.toBeNull()
-      expect(f.podeCriar).toBe(false)
-      expect(blocoDoJobSemCobranca({ ...base, perfil: 'executor', job: original, jobs: [original] }).podeCriar).toBe(
-        false,
+    it('job ligado: etiqueta com o número do original, dizendo se ele foi cancelado', () => {
+      expect(blocoDoJobSemCobranca({ job: ligado, jobs: [original, ligado] }).rotulo).toBe('Sem cobrança, do job 21500')
+      expect(blocoDoJobSemCobranca({ job: ligado, jobs: [job({ id: 'a', cancelado: true }), ligado] }).rotulo).toBe(
+        'Sem cobrança, do job 21500 (cancelado)',
       )
     })
 
-    it('orçamento antigo, sem número: o botão não aparece', () => {
-      expect(
-        blocoDoJobSemCobranca({ ...base, orcamentoSemNumero: true, job: original, jobs: [original] }).podeCriar,
-      ).toBe(false)
+    it('enquanto a lista não chega, o ligado já mostra a etiqueta', () => {
+      expect(blocoDoJobSemCobranca({ job: ligado, jobs: undefined }).rotulo).toBe('Sem cobrança, do job 21500')
     })
-  })
-
-  it('criar a partir de um trabalho sem cobrança cujo original foi cancelado: recusa (R6)', () => {
-    const original = job({ id: 'a', cancelado: true })
-    const ligado = job({ id: 'b', jobOriginalId: 'a' })
-    expect(podeCriarAPartirDoJob(ligado, [original, ligado], 'coordenacao')).toBe(MSG_ORIGINAL_CANCELADO_SEM_COBRANCA)
-    expect(podeCriarAPartirDoJob(ligado, [ligado], 'coordenacao')).toBe(MSG_ORIGINAL_NAO_ENCONTRADO_SEM_COBRANCA)
   })
 })

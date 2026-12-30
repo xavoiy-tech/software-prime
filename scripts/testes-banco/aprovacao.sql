@@ -8,7 +8,7 @@
 -- Monta como dono do banco (orçamentos com número legado "T63-…", sem gastar número de orçamento): clientes em
 -- R$ com mínimos diferentes, fornecedor ativo e desativado e os orçamentos A (simples, 2 destinos com cotação), B
 -- (3 opções, uma "+ idioma"), C (juramentada, cliente com mínimo menor), D (valor zero, cotação de fornecedor desativado), E (prévia,
--- em R$), F (só interpretação), G (arquivado) e H (sem consultor). Confere aprovar_orcamento,
+-- em R$), F (só interpretação), G (arquivado) e H (sem consultor). Confere aprovar_orcamento (e o aviso ao financeiro),
 -- confirmar_job_criado, desfazer_aprovacao, marcar_documento_final_recebido, a regra "job desfeito sem número" e as
 -- permissões (Plano §7, casos 1 a 10). O que precisa de duas sessões fica em concorrencia-aprovacao.mjs.
 
@@ -351,23 +351,34 @@ begin
     (select string_agg(numero::text, ',' order by numero) from public.jobs where id in (v_jA, v_jB, v_jC, v_jD, v_jE, v_jF)),
     concat_ws(',', v_ultimo + 1, v_ultimo + 2, v_ultimo + 3, v_ultimo + 4, v_ultimo + 5, v_ultimo + 6));
 
-  -- 5. Janela "Job criado" (R12, R13) ----------------------------------------------------------------------------------
+  -- 5. Aviso ao financeiro na aprovação (T-194): existe antes de qualquer resposta da janela "Job criado" -----------
+  perform public._t_igual('aprovação: um aviso por pessoa do financeiro, em cada job',
+    (select string_agg(x.n || '/' || x.p, ',' order by x.job_id)
+     from (select job_id, count(*) as n, count(distinct pessoa_id) as p from public.avisos
+           where job_id in (v_jA, v_jB, v_jC, v_jD, v_jE, v_jF) and tipo = 'aprovado' group by job_id) x),
+    (select string_agg(v_qtd_fin || '/' || v_qtd_fin, ',') from generate_series(1, 6)));
+  perform public._t_igual('aprovação: o rls:financeiro recebeu',
+    (select count(*) from public.avisos where job_id = v_jB and pessoa_id = v_fin)::text, '1');
+  perform public._t_igual('aprovação: valor, moeda, opção e texto',
+    (select string_agg(distinct concat_ws('|', valor, moeda, dados::text, coalesce(texto, '-')), ';') from public.avisos where job_id = v_jB),
+    '180.50|BRL|{"opcao": 2}|-');
+  perform public._t_igual('aprovação: aviso sem opção',
+    (select string_agg(distinct concat_ws('|', valor, moeda, dados::text), ';') from public.avisos where job_id = v_jC), '123.45|BRL|{}');
+  perform public._t_igual('aprovação: valor zero também avisa',
+    (select string_agg(distinct concat_ws('|', valor, moeda), ';') from public.avisos where job_id = v_jD), '0.00|BRL');
+  perform public._t_igual('aprovação: quem aprovou não recebe',
+    (select count(*) from public.avisos where job_id = v_jB and pessoa_id = v_com)::text, '0');
+  perform public._t_igual('aprovação: marcas da janela seguem falsas',
+    (select arquivos_renomeados || '|' || pasta_transferida from public.jobs where id = v_jB), 'false|false');
+
+  -- Janela "Job criado" (R12, R13): grava marcas e observações; o aviso já existe e não se repete
   perform public._t_como('comercial');
   v_r := public.confirmar_job_criado(v_jB, '  Observação para a execução  ', 'Observação para o financeiro');
   reset role;
-  perform public._t_igual('janela: avisos criados', v_r ->> 'avisos_criados', v_qtd_fin::text);
+  perform public._t_igual('janela: nenhum aviso novo', v_r ->> 'avisos_criados', '0');
   perform public._t_igual('janela: marcas', (select arquivos_renomeados || '|' || pasta_transferida from public.jobs where id = v_jB), 'true|true');
   perform public._t_igual('janela: observações',
     (select obs || '|' || obs_faturamento from public.orcamentos where id = v_oB), 'Observação para a execução|Observação para o financeiro');
-  perform public._t_igual('janela: um aviso por pessoa do financeiro',
-    (select count(*) || '/' || count(distinct pessoa_id) from public.avisos where job_id = v_jB and tipo = 'aprovado'), v_qtd_fin || '/' || v_qtd_fin);
-  perform public._t_igual('janela: o rls:financeiro recebeu',
-    (select count(*) from public.avisos where job_id = v_jB and pessoa_id = v_fin)::text, '1');
-  perform public._t_igual('janela: valor, moeda, dados e texto',
-    (select string_agg(distinct concat_ws('|', valor, moeda, dados::text, coalesce(texto, '-')), ';') from public.avisos where job_id = v_jB),
-    '180.50|BRL|{"opcao": 2}|-');
-  perform public._t_igual('janela: quem aprovou não recebe',
-    (select count(*) from public.avisos where job_id = v_jB and pessoa_id = v_com)::text, '0');
   perform public._t_como('coordenacao');
   perform public._t_igual('janela: repetir não duplica', public.confirmar_job_criado(v_jB) ->> 'avisos_criados', '0');
   reset role;
@@ -388,12 +399,10 @@ begin
   perform public._t_como('comercial');
   perform public._t_erra(format('select public.confirmar_job_criado(%L::uuid)', v_jB), 'Depois de fechada a janela');
   perform public._t_erra(format('select public.confirmar_job_criado(%L::uuid)', v_jB), '[42501]');
-  perform public._t_igual('janela C', public.confirmar_job_criado(v_jC) ->> 'avisos_criados', v_qtd_fin::text);
+  perform public._t_igual('janela C', public.confirmar_job_criado(v_jC) ->> 'avisos_criados', '0');
   reset role;
-  perform public._t_igual('aviso sem opção',
-    (select string_agg(distinct concat_ws('|', valor, moeda, dados::text), ';') from public.avisos where job_id = v_jC), '123.45|BRL|{}');
   perform public._t_como('coordenacao');
-  perform public._t_igual('janela valor zero', public.confirmar_job_criado(v_jA) ->> 'avisos_criados', v_qtd_fin::text);
+  perform public._t_igual('janela A (coordenação)', public.confirmar_job_criado(v_jA) ->> 'avisos_criados', '0');
   reset role;
   perform public._t_igual('aviso do A (coordenação aprovou e fechou)',
     (select count(*) from public.avisos where job_id = v_jA and valor = 250)::text, v_qtd_fin::text);
@@ -455,6 +464,8 @@ begin
   reset role;
   perform public._t_igual('B: desfeito pela coordenação', (select (numero is null and aprovacao_desfeita_por = v_coord)::text from public.jobs where id = v_jB), 'true');
   perform public._t_igual('B: avisos ficam', (select count(*) from public.avisos where job_id = v_jB)::text, v_qtd_fin::text);
+  perform public._t_igual('D: o aviso do job desfeito na janela continua',
+    (select count(*) from public.avisos where job_id = v_jD)::text, v_qtd_fin::text);
 
   -- recusas: cancelado, liberado, parte concluída; parte só iniciada não impede
   update public.jobs set cancelado_em = now() where id = v_jC;

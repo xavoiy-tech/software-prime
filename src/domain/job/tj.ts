@@ -648,6 +648,14 @@ export function mudarLivro(rascunho: RascunhoDeTj, livro: string): RascunhoDeTj 
   return { ...rascunho, livro }
 }
 
+/** Os números do bloco, um por arquivo, quando a conferência fecha (a lista "TJ e arquivo" da janela). Vazio nos outros casos. */
+export function numerosDoRascunho(rascunho: RascunhoDeTj, quantidade: number): number[] {
+  const faixa = faixaDigitada(rascunho)
+  if (!faixa || Number.isNaN(faixa.de) || Number.isNaN(faixa.ate)) return []
+  if (faixa.ate - faixa.de + 1 !== quantidade) return []
+  return Array.from({ length: quantidade }, (_, i) => faixa.de + i)
+}
+
 export interface SugestaoDeNumero {
   numero: number
   texto: string

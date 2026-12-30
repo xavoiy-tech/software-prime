@@ -20,7 +20,6 @@ import { comercialDoJobAusente, type PessoaParaAusencia } from '@/domain/job/lib
 import type { DadosParaLiberar } from '@/domain/job/lista'
 import type { JobSemEtapas } from '@/domain/job/listaSimples'
 import type { PlanoDeProrrogacao } from '@/domain/job/prazos'
-import { type ServicoCopiavel, servicosParaRefazer as servicosParaRefazerDoDominio } from '@/domain/job/semCobranca'
 import {
   type LinhaDoHistoricoDePrazo,
   type ParteParaStandBy,
@@ -394,12 +393,8 @@ export interface JobDoResumoSimples extends JobResumidoDoBanco {
   prazoCliente: string | null
   pedidoCompra: string | null
   documentoFinalRecebidoEm: string | null
-  arquivosRenomeados: boolean
-  pastaTransferida: boolean
   /** Só a opção aprovada. */
   orcamento: OrcamentoGravavel
-  /** Serviços aprovados que se podem refazer num trabalho sem cobrança (T-120), na ordem do job. */
-  servicosParaRefazer: ServicoCopiavel[]
   /** Períodos de stand by, abertos e encerrados (T-73). */
   periodosDeStandBy: PeriodoDeStandBy[]
   /** Registro das mudanças de prazo, da mais antiga para a mais nova. */
@@ -433,8 +428,6 @@ type LinhaDoResumoSimples = LinhaResumida & {
   prazo_cliente: string | null
   pedido_compra: string | null
   documento_final_recebido_em: string | null
-  arquivos_renomeados: boolean
-  pasta_transferida: boolean
   prazo_historico: {
     id: string
     campo: 'entrega' | 'cliente'
@@ -461,10 +454,7 @@ function doResumo(l: LinhaDoResumoSimples): Omit<JobDoResumoSimples, keyof JobRe
     prazoCliente: l.prazo_cliente,
     pedidoCompra: l.pedido_compra,
     documentoFinalRecebidoEm: l.documento_final_recebido_em,
-    arquivosRenomeados: l.arquivos_renomeados,
-    pastaTransferida: l.pasta_transferida,
     orcamento: orcamentoAprovado(l),
-    servicosParaRefazer: servicosParaRefazer(l),
     periodosDeStandBy: periodosDeStandBy(l.standby_periodos),
     historicoDePrazo: [...l.prazo_historico]
       .sort((a, b) => a.solicitado_em.localeCompare(b.solicitado_em))
@@ -580,22 +570,6 @@ export async function lerJob(jobId: string): Promise<JobDoResumo | null> {
   }
 }
 // [leitura-completa:fim]
-
-/**
- * Os serviços que a coordenação pode marcar para refazer (T-120, R7): os aprovados da cópia congelada; o job importado,
- * sem cópia, usa os itens da opção aprovada. Quem decide o que se copia é o banco; aqui só se lê.
- */
-function servicosParaRefazer(l: LinhaDoResumoSimples): ServicoCopiavel[] {
-  return servicosParaRefazerDoDominio(
-    l.orcamento_aprovado,
-    orcamentoAprovado(l).itens.map((i) => ({
-      id: i.id,
-      servico: i.servico,
-      origemExtraDe: i.origemExtraDe ?? null,
-      duplaGrupo: i.dupla?.grupo ?? null,
-    })),
-  )
-}
 
 // [leitura-completa:inicio]
 type DaAlocacao = Pick<

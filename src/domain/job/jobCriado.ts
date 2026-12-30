@@ -6,7 +6,6 @@
 
 import type { Perfil } from '../equipe'
 import { opcoesAtivas } from '../orcamento/item'
-import { PERFIS_DA_APROVACAO } from './aprovacao'
 
 export interface OrcamentoDoJobCriado {
   numero: number | null
@@ -78,10 +77,6 @@ export function podeConfirmar(arquivosRenomeados: Resposta, pastaTransferida: Re
 export function observacaoParaEnviar(texto: string): string | null {
   const t = texto.trim()
   return t === '' ? null : t
-}
-
-export function podeUsarAJanelaJobCriado(perfil: Perfil | null): boolean {
-  return perfil !== null && PERFIS_DA_APROVACAO.confirmar_job_criado.includes(perfil)
 }
 
 /** Só a coordenação aloca (protótipo `ehDonaJobs`); o comercial só confere e fecha. */

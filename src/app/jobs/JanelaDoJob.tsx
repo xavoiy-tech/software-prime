@@ -163,12 +163,11 @@ interface Props {
  * para ver. As regras ficam em `alocacao.ts`, `conclusao.ts` e `standby.ts`; aqui só se desenha e se chama.
  */
 export function JanelaDoJob({ jobId, aoFechar }: Props) {
-  // O trabalho sem cobrança (T-120): daqui se vai ao job original e aos ligados, e se aprova o orçamento interno criado.
+  // O trabalho sem cobrança (T-120): daqui se vai ao job original e aos ligados.
   const [daProp, setDaProp] = useState(jobId)
   const [atual, setAtual] = useState(jobId)
-  const [orcamentoInterno, setOrcamentoInterno] = useState<string | null>(null)
   // "Mudar o pedido" (T-162 C1): o orçamento do job abre já na mudança.
-  const [mudarPedido, setMudarPedido] = useState(false)
+  const [emMudanca, setEmMudanca] = useState<string | null>(null)
   if (daProp !== jobId) {
     setDaProp(jobId)
     setAtual(jobId)
@@ -180,19 +179,16 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
         jobId={atual}
         aoFechar={aoFechar}
         aoAbrirJob={setAtual}
-        aoCriado={(id, mudar) => {
-          setOrcamentoInterno(id)
-          setMudarPedido(mudar === true)
-        }}
+        aoMudarPedido={setEmMudanca}
       />
-      {orcamentoInterno && (
+      {emMudanca && (
         <JanelaOrcamento
-          orcamentoId={orcamentoInterno}
-          mudarPedido={mudarPedido}
+          orcamentoId={emMudanca}
+          mudarPedido
           aberta
-          aoFechar={() => setOrcamentoInterno(null)}
+          aoFechar={() => setEmMudanca(null)}
           aoAlocarAgora={(novo) => {
-            setOrcamentoInterno(null)
+            setEmMudanca(null)
             setAtual(novo)
           }}
         />
@@ -203,10 +199,10 @@ export function JanelaDoJob({ jobId, aoFechar }: Props) {
 
 interface PropsLido extends Props {
   aoAbrirJob: (jobId: string) => void
-  aoCriado: (orcamentoId: string, mudarPedido?: boolean) => void
+  aoMudarPedido: (orcamentoId: string) => void
 }
 
-function JanelaDoJobLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
+function JanelaDoJobLido({ jobId, aoFechar, aoAbrirJob, aoMudarPedido }: PropsLido) {
   const job = useJob(jobId, true)
   const marcas = useTiposDeEtapa()
   const tipos = useTiposEtapa()
@@ -327,7 +323,7 @@ function JanelaDoJobLido({ jobId, aoFechar, aoAbrirJob, aoCriado }: PropsLido) {
       usadosDoTj={usadosDoTj.data}
       aoFechar={aoFechar}
       aoAbrirJob={aoAbrirJob}
-      aoCriado={aoCriado}
+      aoMudarPedido={aoMudarPedido}
     />
   )
 }
@@ -357,7 +353,7 @@ interface ConteudoProps {
   usadosDoTj: readonly TjUsado[]
   aoFechar: () => void
   aoAbrirJob: (jobId: string) => void
-  aoCriado: (orcamentoId: string, mudarPedido?: boolean) => void
+  aoMudarPedido: (orcamentoId: string) => void
 }
 
 /** O que a janela leu do job. Só muda quando a própria janela grava e relê. */
@@ -403,19 +399,17 @@ function Conteudo({
   usadosDoTj,
   aoFechar,
   aoAbrirJob,
-  aoCriado,
+  aoMudarPedido,
 }: ConteudoProps) {
   const { pessoa } = useAuth()
   const perfil: Perfil | null = pessoa?.perfil ?? null
   const { avisar } = useAviso()
   const qc = useQueryClient()
   const nomeDaPessoa = new Map(dados.pessoas.map((p) => [p.id, p.nome]))
-  const { faixas, janelaConferir, botaoPronto, botaoCancelar, janelaCancelar } = useFaixasDoJob({
+  const { faixas, botaoPronto, botaoCancelar, janelaCancelar } = useFaixasDoJob({
     job,
     perfil,
-    clienteNome,
     liberacao,
-    aoDesfazer: aoFechar,
     externosComTrabalho: externosComTrabalho(
       fila.etapas.flatMap((e) =>
         e.partes.map((p) => ({
@@ -544,11 +538,9 @@ function Conteudo({
     pedido.valor.length > 0 ||
     [...pedidosDeParciais.values()].some((p) => p.texto.trim() !== '')
   const pasta = nomeDaPasta(job.numero, job.orcamento.numero ?? job.orcamento.numeroLegado ?? '', clienteNome || null)
-  const semCobranca = useSemCobranca({
+  const blocoSemCobranca = useSemCobranca({
     job,
     perfil,
-    blocos,
-    aoCriado,
     // Sair para outro job perderia o que ainda não foi salvo aqui.
     aoAbrirJob: (id) => {
       if (alterado) avisar('Salve ou descarte as alterações antes de abrir outro job.')
@@ -1018,7 +1010,7 @@ function Conteudo({
 
           {faixas}
 
-          {semCobranca.bloco}
+          {blocoSemCobranca}
 
           {mudancaNoPedido.bloco}
 
@@ -1205,7 +1197,7 @@ function Conteudo({
               {botaoPronto}
               {botaoCancelar}
               {podeMudarPedido && job.orcamento.id && (
-                <BotaoMudarPedido aoClicar={() => aoCriado(job.orcamento.id as string, true)} />
+                <BotaoMudarPedido aoClicar={() => aoMudarPedido(job.orcamento.id as string)} />
               )}
               {mudancaNoPedido.botaoTirar}
               <span className="espaco" />
@@ -1229,9 +1221,7 @@ function Conteudo({
           aoFechar={() => setDesfazendo(null)}
         />
       )}
-      {janelaConferir}
       {janelaCancelar}
-      {semCobranca.janela}
       {mudancaNoPedido.janela}
     </>
   )

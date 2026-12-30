@@ -125,6 +125,13 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 |---|---|---|---|
 | Folhas do TJ | "Folha inicial" e "Folha final" saem da tela do job; o que já foi digitado fica guardado | Em 07/12/2026 eram digitadas (opcionais) e sugeridas pelo livro | `docs/05`, `docs/14` |
 
+## Respostas de 30/12/2026 à rodada 6 (T-194)
+| Assunto | Decisão | O que mudou em relação a antes | Onde |
+|---|---|---|---|
+| Trabalho sem cobrança | Tirar o botão "Criar trabalho sem cobrança" | Coordenação e comercial criavam a partir de um job (T-120); os já criados continuam | `docs/04`, `docs/05` |
+| Aviso "Falta conferir os arquivos e a pasta" | Sai de todos os lugares; o financeiro é avisado já na aprovação | O aviso ao financeiro saía só ao fechar a janela "Job criado" | `docs/04`, `docs/14` |
+| Número de TJ | Continua aparecendo por arquivo; folhas não | A lista tinha saído junto com as folhas (T-192) | `docs/05` |
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 
