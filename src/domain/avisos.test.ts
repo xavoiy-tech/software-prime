@@ -133,6 +133,14 @@ describe('frases', () => {
     expect(frasePorAviso(aviso({ valor: 10, moeda: 'BRL' })).corpo).toContain('R$')
     expect(frasePorAviso(aviso({ valor: 10, moeda: 'BRL' })).corpo).toContain('10,00')
   })
+  it('aprovação cancelada (job sem número): diz isso, sem valor e sem "por" (T-194)', () => {
+    const a = aviso({ valor: 1234.5, moeda: 'BRL', jobNumero: null, criadoPorNome: 'Ana' })
+    const f = frasePorAviso(a)
+    expect(f.titulo).toBe('Acme')
+    expect(f.corpo).toBe('teve a aprovação cancelada')
+    expect(f.apoio).toBe('')
+    expect(f.tom).toBe('atencao')
+  })
   it('disponível usa etapa e documentos: "Doc." só para arquivo, parcial sem ele', () => {
     const corpo = (documentos: string[]) =>
       frasePorAviso(aviso({ tipo: 'disp', etapaCod: 'TRD', dados: { documentos } })).corpo

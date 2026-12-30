@@ -170,6 +170,11 @@ export function frasePorAviso(
 
   switch (a.tipo) {
     case 'aprovado': {
+      // T-194: job sem número = a aprovação foi desfeita (docs/14 §7). O aviso fica, sem valor; quem consta nele é
+      // quem aprovou, não quem cancelou, por isso sai sem o "por".
+      if (a.jobId && a.jobNumero == null) {
+        return { ...base, titulo, corpo: 'teve a aprovação cancelada', apoio: '', tom: 'atencao' }
+      }
       let valor = ''
       if (!opcoes.ocultarValor && a.valor != null && a.moeda && a.valor > 0) {
         valor = ` · ${formatarDinheiro(Math.round(a.valor * 100), a.moeda)}`
