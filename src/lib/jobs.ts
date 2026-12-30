@@ -393,8 +393,6 @@ export interface JobDoResumoSimples extends JobResumidoDoBanco {
   prazoCliente: string | null
   pedidoCompra: string | null
   documentoFinalRecebidoEm: string | null
-  arquivosRenomeados: boolean
-  pastaTransferida: boolean
   /** Só a opção aprovada. */
   orcamento: OrcamentoGravavel
   /** Períodos de stand by, abertos e encerrados (T-73). */
@@ -430,8 +428,6 @@ type LinhaDoResumoSimples = LinhaResumida & {
   prazo_cliente: string | null
   pedido_compra: string | null
   documento_final_recebido_em: string | null
-  arquivos_renomeados: boolean
-  pasta_transferida: boolean
   prazo_historico: {
     id: string
     campo: 'entrega' | 'cliente'
@@ -458,8 +454,6 @@ function doResumo(l: LinhaDoResumoSimples): Omit<JobDoResumoSimples, keyof JobRe
     prazoCliente: l.prazo_cliente,
     pedidoCompra: l.pedido_compra,
     documentoFinalRecebidoEm: l.documento_final_recebido_em,
-    arquivosRenomeados: l.arquivos_renomeados,
-    pastaTransferida: l.pasta_transferida,
     orcamento: orcamentoAprovado(l),
     periodosDeStandBy: periodosDeStandBy(l.standby_periodos),
     historicoDePrazo: [...l.prazo_historico]

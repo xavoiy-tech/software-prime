@@ -2,7 +2,7 @@
  * Resumo do job (T-69, N-37). docs/04 "Orçamento prévio"; docs/05 "Liberação" 4; protótipo `jobResumo` l. 929,
  * `orgLista`/`orgNovo` l. 1578 e `docFinalJob` l. 1713.
  *
- * Funções puras: quando aparecem as duas faixas (documento final e conferência "Job criado"), o prazo ao cliente
+ * Funções puras: quando aparece a faixa do documento final, o prazo ao cliente
  * e o bloco de cada serviço aprovado. A entrada não tem valores, para o resumo do executor (N-47) reaproveitar.
  */
 
@@ -47,16 +47,6 @@ export function mostraFaixaDoDocumentoFinal(d: DocumentoFinal & SituacaoDoJob): 
 
 export function podeConfirmarDocumentoFinal(perfil: Perfil | null): boolean {
   return perfil !== null && PERFIS_DA_APROVACAO.marcar_documento_final_recebido.includes(perfil)
-}
-
-// ---------------------------------------------------------------------------
-// Conferência "Job criado" pela metade (R11)
-
-export function faltaConferirJobCriado(
-  j: SituacaoDoJob & { arquivosRenomeados: boolean; pastaTransferida: boolean },
-): boolean {
-  if (j.liberado || j.cancelado) return false
-  return !j.arquivosRenomeados || !j.pastaTransferida
 }
 
 // ---------------------------------------------------------------------------

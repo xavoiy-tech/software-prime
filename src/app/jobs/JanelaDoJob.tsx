@@ -406,12 +406,10 @@ function Conteudo({
   const { avisar } = useAviso()
   const qc = useQueryClient()
   const nomeDaPessoa = new Map(dados.pessoas.map((p) => [p.id, p.nome]))
-  const { faixas, janelaConferir, botaoPronto, botaoCancelar, janelaCancelar } = useFaixasDoJob({
+  const { faixas, botaoPronto, botaoCancelar, janelaCancelar } = useFaixasDoJob({
     job,
     perfil,
-    clienteNome,
     liberacao,
-    aoDesfazer: aoFechar,
     externosComTrabalho: externosComTrabalho(
       fila.etapas.flatMap((e) =>
         e.partes.map((p) => ({
@@ -1223,7 +1221,6 @@ function Conteudo({
           aoFechar={() => setDesfazendo(null)}
         />
       )}
-      {janelaConferir}
       {janelaCancelar}
       {mudancaNoPedido.janela}
     </>

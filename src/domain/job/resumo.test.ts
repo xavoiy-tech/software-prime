@@ -3,7 +3,6 @@ import { catalogoDeTeste } from '@/testes/orcamento'
 import {
   aguardandoDocumentoFinal,
   blocosDoResumo,
-  faltaConferirJobCriado,
   type ItemDoResumo,
   mostraFaixaDoDocumentoFinal,
   podeConfirmarDocumentoFinal,
@@ -64,22 +63,6 @@ describe('documento final do orçamento prévio', () => {
     expect(podeConfirmarDocumentoFinal('financeiro')).toBe(false)
     expect(podeConfirmarDocumentoFinal('executor')).toBe(false)
     expect(podeConfirmarDocumentoFinal(null)).toBe(false)
-  })
-})
-
-describe('conferência "Job criado" pela metade', () => {
-  const ok = { arquivosRenomeados: true, pastaTransferida: true, liberado: false, cancelado: false }
-
-  it('cada confirmação falsa, sozinha, pede a conferência', () => {
-    expect(faltaConferirJobCriado({ ...ok, arquivosRenomeados: false })).toBe(true)
-    expect(faltaConferirJobCriado({ ...ok, pastaTransferida: false })).toBe(true)
-    expect(faltaConferirJobCriado(ok)).toBe(false)
-  })
-
-  it('job cancelado ou liberado não pede', () => {
-    const falta = { ...ok, arquivosRenomeados: false, pastaTransferida: false }
-    expect(faltaConferirJobCriado({ ...falta, cancelado: true })).toBe(false)
-    expect(faltaConferirJobCriado({ ...falta, liberado: true })).toBe(false)
   })
 })
 

@@ -30,8 +30,8 @@ interface Props {
 
 /**
  * Resumo do job (T-69, N-37): só leitura de prazos, serviços, arquivos e observações. Coordenação e comercial
- * confirmam aqui o "Documento final recebido" e retomam a conferência "Job criado". O único valor em dinheiro é o
- * do "valor revisto". Sem campos: clique fora fecha.
+ * confirmam aqui o "Documento final recebido". O único valor em dinheiro é o do "valor revisto". Sem campos: clique
+ * fora fecha.
  */
 export function ResumoDoJob({ jobId, aoFechar }: Props) {
   // O trabalho sem cobrança (T-120): daqui se vai ao job original e aos ligados.
@@ -142,12 +142,10 @@ function Conteudo({
 }) {
   const { pessoa } = useAuth()
   const perfil = pessoa?.perfil ?? null
-  const { faixas, janelaConferir, botaoCancelar, janelaCancelar } = useFaixasDoJob({
+  const { faixas, botaoCancelar, janelaCancelar } = useFaixasDoJob({
     job,
     perfil,
-    clienteNome: situacao.clienteNome,
     liberacao: situacao.liberacao,
-    aoDesfazer: aoFechar,
   })
 
   const orc = job.orcamento
@@ -263,7 +261,6 @@ function Conteudo({
         </div>
       </Janela>
 
-      {janelaConferir}
       {janelaCancelar}
       {mudancaNoPedido.janela}
     </>

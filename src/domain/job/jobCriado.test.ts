@@ -6,7 +6,6 @@ import {
   observacaoParaEnviar,
   podeAlocarAgora,
   podeConfirmar,
-  podeUsarAJanelaJobCriado,
 } from './jobCriado'
 
 const arq = (...n: string[]) => ({ arquivos: n.map((nome) => ({ nome })) })
@@ -55,9 +54,6 @@ describe('regras da janela', () => {
     expect(observacaoParaEnviar(' texto ')).toBe('texto')
   })
   it('perfis', () => {
-    expect(podeUsarAJanelaJobCriado('comercial')).toBe(true)
-    expect(podeUsarAJanelaJobCriado('financeiro')).toBe(false)
-    expect(podeUsarAJanelaJobCriado(null)).toBe(false)
     expect(podeAlocarAgora('coordenacao')).toBe(true)
     expect(podeAlocarAgora('comercial')).toBe(false)
   })
