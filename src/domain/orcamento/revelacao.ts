@@ -8,7 +8,7 @@
  */
 
 import type { EstadoDoFormulario } from './formulario'
-import { opcoesEspelhadas } from './formulario'
+import { blocoEspelhado } from './formulario'
 import type { ItemGravavel } from './gravacao'
 import { itemDoDominio } from './gravacao'
 import {
@@ -127,11 +127,13 @@ function gruposDoItem(
   // O bloco e os seus "+ idioma" de origem (mostrados dentro dele).
   const proprios = [n]
   for (let k = n + 1; k < itens.length && ehOrigemExtra(itens, k); k++) proprios.push(k)
+  // O "+ idioma" de um bloco espelhado tem origem e palavras próprias, que contam no valor: ficam à vista (T-196).
+  const copiado = espelhada && proprios.length === 1
   const grupos: { grupo: GrupoDoItem; falta: boolean }[] = []
   const g = (grupo: GrupoDoItem, falta: boolean) => grupos.push({ grupo, falta })
 
   if (!espelhada && !ligado && !apo && !int) g('arquivos', !vid && !it.nomesArquivos.some((x) => x.trim()))
-  if (!espelhada && !apo) {
+  if (!copiado && !apo) {
     const semIdioma = proprios.some((k) => !itens[k].idiomaOrigem)
     const semDestino = !usaSoOrigem(s) && temPar(s) && (!it.destinos.length || it.destinos.some((d) => !d.idioma))
     g('idiomas', semIdioma || semDestino)
@@ -147,7 +149,7 @@ function gruposDoItem(
       dias.some((e) => !e.data || !e.inicio || !e.fim),
     )
   }
-  if (!espelhada && !apo && !int && !vid)
+  if (!copiado && !apo && !int && !vid)
     g(
       'palavras',
       proprios.some((k) => !palavrasOpcionais(itens[k], catalogo) && !positivo(itens[k].palavras)),
@@ -183,7 +185,7 @@ export function gruposVisiveisDoItem(
 ): GrupoDoItem[] {
   const itens = aplicarHeranca(orc.itens.map(itemDoDominio))
   if (!itens[n]) return []
-  const espelhada = n > 0 && opcoesEspelhadas(orc)
+  const espelhada = blocoEspelhado(orc, n)
   const grupos = gruposDoItem(orc.itens, itens, n, catalogo, espelhada)
   if (mostrarTudo) return grupos.map((x) => x.grupo)
   const k = grupos.findIndex((x) => x.falta)

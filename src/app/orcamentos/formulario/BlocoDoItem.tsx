@@ -8,6 +8,7 @@ import {
   igualarAOpcao1,
   marcarMesmoArquivo,
   podeAdicionarParte,
+  podeIgualarAOpcao1,
   removerBloco,
   trocarTipoDoVideo,
 } from '@/domain/orcamento/formulario'
@@ -126,7 +127,7 @@ export function BlocoDoItem({ n }: { n: number }) {
           </span>
         )}
         <span className="espaco" />
-        {comOpcoes && n > 0 && !orc.opcoesMesmosArquivos && (
+        {comOpcoes && !orc.opcoesMesmosArquivos && podeIgualarAOpcao1(orc.itens, n) && (
           <Botao
             tamanho="pequeno"
             title="Copia idiomas, arquivos, palavras e formatação da opção 1"

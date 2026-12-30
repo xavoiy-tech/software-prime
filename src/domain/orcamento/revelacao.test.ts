@@ -115,6 +115,19 @@ describe('grupos do bloco (R26)', () => {
     expect(gruposVisiveisDoItem(orc, 0, catalogo)).toEqual(['arquivos'])
   })
 
+  it('opção espelhada esconde idiomas e palavras, menos quando tem "+ idioma" com dados próprios (T-196)', () => {
+    const a = completo()
+    const b = completo()
+    const opcoes = { ...novoOrcamento(), comOpcoes: true, opcoesMesmosArquivos: true }
+    expect(gruposVisiveisDoItem({ ...opcoes, itens: [a, b] }, 1, catalogo)).toEqual(['formatacao'])
+    const outro = { ...completo(), idiomaOrigem: 'es', origemExtraDe: b.id, arquivos: [] }
+    expect(gruposVisiveisDoItem({ ...opcoes, itens: [a, b, outro] }, 1, catalogo)).toEqual([
+      'idiomas',
+      'palavras',
+      'formatacao',
+    ])
+  })
+
   it('para no primeiro obrigatório vazio, que aparece', () => {
     const it = definirNomesDosArquivos(bloco('simples', { idiomaOrigem: 'pt' }), ['a.docx'], novoId)
     expect(gruposVisiveisDoItem({ ...novoOrcamento(), itens: [it] }, 0, catalogo)).toEqual(['arquivos', 'idiomas'])
