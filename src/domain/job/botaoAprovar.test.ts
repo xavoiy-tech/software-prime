@@ -9,6 +9,7 @@ import type { StatusCalculado } from '../orcamento/status'
 import {
   aceitaHoraNoPrazo,
   bloqueioDaAprovacao,
+  MSG_OPCAO_PELA_METADE,
   opcoesParaEscolher,
   podeAprovar,
   prazoDaAprovacao,
@@ -57,6 +58,32 @@ describe('bloqueioDaAprovacao', () => {
     const e = { ...base, itens, comOpcoes: true }
     expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 1 })).toBeNull()
     expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 0 })).toMatch(/Faltam informações/)
+  })
+  it('opção com a outra etapa da versão dupla fora dela é recusada; a opção inteira passa (T-196)', () => {
+    const etapa = (n: 1 | 2, de: string, para: string) =>
+      itemCompleto('juramentada', de, [para], { dupla: { grupo: 'g', etapa: n } })
+    // Falta também o valor do fornecedor: o aviso da outra etapa vem antes.
+    const itens = [etapa(1, 'it', 'pt'), etapa(2, 'pt', 'en'), simples()]
+    const e = { ...base, itens, comOpcoes: true }
+    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 0 })).toBe(MSG_OPCAO_PELA_METADE)
+    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 1 })).toBe(MSG_OPCAO_PELA_METADE)
+    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 2 })).toBeNull()
+  })
+  it('opção com outro idioma de origem fora dela é recusada, nos dois sentidos; "mesmo arquivo" não conta', () => {
+    const principal = simples()
+    const outroIdioma = itemCompleto('simples', 'es', ['pt'], { origemExtraDe: principal.id })
+    const itens = [principal, outroIdioma, itemCompleto('revisao', 'pt', []), simples()]
+    itens[3].mesmoArquivoAnterior = true
+    const e = { ...base, itens, comOpcoes: true }
+    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 0 })).toBe(MSG_OPCAO_PELA_METADE)
+    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 1 })).toBe(MSG_OPCAO_PELA_METADE)
+    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 2 })).toBeNull()
+    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 3 })).toBeNull()
+  })
+  it('sem opções, as etapas e os idiomas vão todos juntos e nada impede', () => {
+    const a = simples()
+    const itens = [a, itemCompleto('simples', 'es', ['pt'], { origemExtraDe: a.id })]
+    expect(bloqueioDaAprovacao({ ...base, itens })).toBeNull()
   })
   it('tudo certo', () => {
     expect(bloqueioDaAprovacao({ ...base, itens: [simples()] })).toBeNull()

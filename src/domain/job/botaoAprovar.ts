@@ -10,7 +10,13 @@
 import { baseDeContagem, type Calendario, type DataISO, dataEhValida, somarDiasUteis } from '../diasUteis'
 import type { Centavos } from '../dinheiro'
 import type { Perfil } from '../equipe'
-import { type CatalogoIdiomas, type ItemOrcamento, opcoesAtivas, rotuloDoBloco } from '../orcamento/item'
+import {
+  type CatalogoIdiomas,
+  type ItemOrcamento,
+  opcaoPelaMetade,
+  opcoesAtivas,
+  rotuloDoBloco,
+} from '../orcamento/item'
 import type { TotalDoOrcamento } from '../orcamento/opcoes'
 import { aguardaFornecedor, type StatusCalculado } from '../orcamento/status'
 import type { ParametrosPrazo, PrazoTipo } from '../prazo-orcamento'
@@ -31,6 +37,9 @@ export interface EntradaDoBloqueio {
   catalogo: CatalogoIdiomas
 }
 
+export const MSG_OPCAO_PELA_METADE =
+  'Esta opção tem outra etapa ou idioma que ficaria de fora. Por enquanto, deixe no orçamento só o que o cliente aprovou e, depois, desmarque "O cliente vai escolher um desses serviços". Se só desmarcar, vão para o job todas as opções, com o valor somado.'
+
 /**
  * Motivo de não poder aprovar, em português, ou nulo. Só olha a opção que será aprovada: as outras saem do
  * pedido e a falta de valor nelas não importa (protótipo `aprovaOpc`).
@@ -42,6 +51,7 @@ export function bloqueioDaAprovacao(e: EntradaDoBloqueio): string | null {
   const alvo = ativas ? (e.indiceDaOpcao === null ? null : [e.itens[e.indiceDaOpcao]]) : e.itens
   if (alvo === null) return null
   if (alvo.some((it) => !it)) return 'Escolha a opção que o cliente aprovou.'
+  if (ativas && opcaoPelaMetade(e.itens, e.indiceDaOpcao as number)) return MSG_OPCAO_PELA_METADE
   if (aguardaFornecedor(alvo, e.catalogo)) {
     return 'Faltam informações de valor (fornecedor, intérprete ou envio). Complete o orçamento antes de aprovar.'
   }

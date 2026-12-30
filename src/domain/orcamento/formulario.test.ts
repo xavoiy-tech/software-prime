@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { catalogoDeTeste } from '@/testes/orcamento'
 import {
+  AVISO_ETAPA_REMOVIDA,
+  AVISO_NAO_ACOMPANHA,
+  AVISO_PALAVRAS_PROPRIAS,
   AVISO_SIM_COM_BLOCOS,
   AVISO_VERSAO_DUPLA,
   adicionarDestino,
   adicionarDiaDoEvento,
   adicionarOrigem,
   adicionarParte,
+  avisoDoEspelho,
+  blocoEspelhado,
   type ContextoDoFormulario,
   colarNomesDosArquivos,
   definirNomesDosArquivos,
@@ -34,6 +39,7 @@ import {
   opcoesComMesmosArquivos,
   podeAdicionarOrigem,
   podeAdicionarParte,
+  podeIgualarAOpcao1,
   type ResultadoDaAcao,
   removerBloco,
   responderMesmoServico,
@@ -368,6 +374,238 @@ describe('opções (R14)', () => {
     const e = ligarOpcoes(comItens([bloco('a', 'simples')]), true).estado
     expect(e.orc.comOpcoes).toBe(true)
     expect(opcoesAtivas(e.orc.comOpcoes, e.orc.itens)).toBe(false)
+  })
+})
+
+describe('opções com etapas ou idiomas ligados (T-196)', () => {
+  const par = (id: string, de: string, para: string[]) => ({
+    idiomaOrigem: de,
+    destinos: para.map((idioma, k) => ({ ...bloco('x', 'simples').destinos[0], id: `${id}-d${k}`, idioma })),
+  })
+  const resumo = (e: EstadoDoFormulario) =>
+    e.orc.itens.map((it) => `${it.servico}${it.dupla ? ` e${it.dupla.etapa}` : ''} ${idiomas(it).join('>')}`)
+  const itens = (e: EstadoDoFormulario) => e.orc.itens
+  const mudar = (e: EstadoDoFormulario, n: number, m: Partial<ItemGravavel>, ctx: ContextoDoFormulario) =>
+    aplicar(
+      e,
+      (x) => ({
+        estado: { ...x, orc: { ...x.orc, itens: x.orc.itens.map((it, i) => (i === n ? { ...it, ...m } : it)) } },
+        aviso: null,
+      }),
+      ctx,
+    ).estado
+
+  const QUATRO = ['juramentada e1 it>pt', 'juramentada e2 pt>en', 'simples e1 it>pt', 'simples e2 pt>en']
+
+  /** Juramentada e simples de italiano para inglês, já divididas em etapas, sem opções. */
+  function quatroBlocos(ctx: ContextoDoFormulario): EstadoDoFormulario {
+    return normalizar(
+      comItens([
+        bloco('a', 'juramentada', { ...par('a', 'it', ['en']), palavras: 1000 }),
+        bloco('b', 'simples', { ...par('b', 'it', ['en']), palavras: 1000 }),
+      ]),
+      ctx,
+    ).estado
+  }
+
+  it.each([true, false])(
+    'duas etapas em cada opção (mesmos arquivos: %s): nada some depois de várias alterações',
+    (sim) => {
+      const ctx = contexto()
+      const inicio = quatroBlocos(ctx)
+      expect(resumo(inicio)).toEqual(QUATRO)
+      let e = aplicar(inicio, (x) => ligarOpcoes(x, true), ctx).estado
+      e = aplicar(e, (x) => opcoesComMesmosArquivos(x, sim, ctx), ctx).estado
+      for (let i = 0; i < 3; i++) e = normalizar(e, ctx, e).estado
+      e = mudar(e, 3, { quantidadeArquivos: null }, ctx)
+      expect(resumo(e)).toEqual(QUATRO)
+      expect(itens(e).map((it) => it.id)).toEqual(itens(inicio).map((it) => it.id))
+      expect(itens(e).map((it) => it.palavras)).toEqual([1000, 1000, 1000, 1000])
+    },
+  )
+
+  it('"Não" não copia a opção 1 para a etapa 2 sem palavras (opcionais nela) nem para o "+ idioma" sem palavras', () => {
+    const ctx = contexto()
+    let e = quatroBlocos(ctx)
+    e = mudar(e, 1, { palavras: null }, ctx)
+    e = mudar(e, 3, { palavras: null }, ctx)
+    e = aplicar(e, (x) => ligarOpcoes(x, true), ctx).estado
+    e = aplicar(e, (x) => opcoesComMesmosArquivos(x, false, ctx), ctx).estado
+    expect(resumo(e)).toEqual(QUATRO)
+
+    const comOrigem = comItens(
+      [
+        bloco('a', 'simples', { ...par('a', 'en', ['pt']), palavras: 1000 }),
+        bloco('b', 'simples', { ...par('b', 'es', ['pt']), origemExtraDe: 'a' }),
+      ],
+      { comOpcoes: true },
+    )
+    const r = aplicar(comOrigem, (x) => opcoesComMesmosArquivos(x, false, ctx), ctx).estado
+    expect(resumo(r)).toEqual(['simples en>pt', 'simples es>pt'])
+  })
+
+  it('com "Sim", etapa 1 espelha etapa 1 e etapa 2 espelha etapa 2; os preços de cada uma ficam', () => {
+    const ctx = contexto()
+    let e = quatroBlocos(ctx)
+    e = mudar(e, 2, { destinos: [{ ...itens(e)[2].destinos[0], preco: 1100 }] }, ctx)
+    e = mudar(e, 3, { destinos: [{ ...itens(e)[3].destinos[0], preco: 2200 }] }, ctx)
+    e = aplicar(e, (x) => ligarOpcoes(x, true), ctx).estado
+    e = mudar(e, 0, { palavras: 1200 }, ctx)
+    e = mudar(e, 1, { palavras: 1300 }, ctx)
+    e = aplicar(e, (x) => mudarOrigem(x, 0, 'de'), ctx).estado
+    e = aplicar(e, (x) => mudarDestino(x, 1, 0, 'es'), ctx).estado
+    expect(resumo(e)).toEqual(['juramentada e1 de>pt', 'juramentada e2 pt>es', 'simples e1 de>pt', 'simples e2 pt>es'])
+    expect(itens(e).map((it) => it.palavras)).toEqual([1200, 1300, 1200, 1300])
+    expect(itens(e)[2].destinos[0].preco).toBe(1100)
+    expect(itens(e)[3].destinos[0].preco).toBe(2200)
+  })
+
+  it('serviço acrescentado depois recebe o par original e também se divide; o que não tem etapas fica inteiro', () => {
+    const ctx = contexto()
+    let e = aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado
+    e = aplicar(e, (x) => marcarServico(x, 'certificada', true, ctx), ctx).estado
+    e = aplicar(e, (x) => marcarServico(x, 'video', true, ctx), ctx).estado
+    e = normalizar(e, ctx, e).estado
+    expect(resumo(e)).toEqual([...QUATRO, 'certificada e1 it>pt', 'certificada e2 pt>en', 'video it>en'])
+    const ids = todosOsIds(e)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('"Fazer direto" na opção 1: a outra opção continua com as duas etapas e acompanha o par e as palavras', () => {
+    const ctx = contexto()
+    let e = aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado
+    e = aplicar(e, (x) => fazerDiretoNoFormulario(x, 0), ctx).estado
+    e = mudar(e, 0, { palavras: 700 }, ctx)
+    expect(resumo(e)).toEqual(['juramentada it>en', 'simples e1 it>pt', 'simples e2 pt>en'])
+    expect(itens(e).map((it) => it.palavras)).toEqual([700, 700, 700])
+    e = aplicar(e, (x) => mudarDestino(x, 0, 0, 'es'), ctx).estado
+    expect(resumo(e)).toEqual(['juramentada it>es', 'simples e1 it>pt', 'simples e2 pt>es'])
+  })
+
+  it('"Fazer direto" na opção 2: ela fica com o par original, sem se dividir de novo', () => {
+    const ctx = contexto()
+    let e = aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado
+    e = aplicar(e, (x) => fazerDiretoNoFormulario(x, 2), ctx).estado
+    e = normalizar(e, ctx, e).estado
+    expect(resumo(e)).toEqual(['juramentada e1 it>pt', 'juramentada e2 pt>en', 'simples it>en'])
+  })
+
+  it('opção 1 com português no par: as etapas da opção 2 não cabem nele e ficam como estão, à vista', () => {
+    const ctx = contexto()
+    let e = normalizar(
+      comItens([
+        bloco('a', 'simples', { ...par('a', 'en', ['pt']), palavras: 500 }),
+        bloco('b', 'juramentada', { ...par('b', 'it', ['en']), palavras: 1000 }),
+      ]),
+      ctx,
+    ).estado
+    e = aplicar(e, (x) => ligarOpcoes(x, true), ctx).estado
+    e = normalizar(e, ctx, e).estado
+    expect(resumo(e)).toEqual(['simples en>pt', 'juramentada e1 it>pt', 'juramentada e2 pt>en'])
+    expect(itens(e).map((it) => it.palavras)).toEqual([500, 1000, 1000])
+    expect([0, 1, 2].map((n) => blocoEspelhado(e.orc, n))).toEqual([false, false, false])
+  })
+
+  const comPrecos = (e: EstadoDoFormulario, ctx: ContextoDoFormulario) => {
+    const cotacao = { valorClienteManual: 60000 } as never
+    let r = e
+    for (let n = 0; n < e.orc.itens.length; n++)
+      r = mudar(
+        r,
+        n,
+        { destinos: [{ ...itens(r)[n].destinos[0], preco: 600 + n, cotacao: n === 2 ? cotacao : null }] },
+        ctx,
+      )
+    return r
+  }
+
+  it('remover a etapa 2 da opção 2: o preço da etapa 1 não vira o do par inteiro, e a tela avisa', () => {
+    const ctx = contexto()
+    const e = comPrecos(aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado, ctx)
+    const r = aplicar(e, (x) => removerBloco(x, 3), ctx)
+    expect(resumo(r.estado)).toEqual(['juramentada e1 it>pt', 'juramentada e2 pt>en', 'simples it>en'])
+    expect(itens(r.estado)[2].destinos[0]).toMatchObject({ preco: null, cotacao: null })
+    expect(itens(r.estado).map((it) => it.destinos[0].preco)).toEqual([600, 601, null])
+    expect(r.aviso).toBe(AVISO_ETAPA_REMOVIDA)
+    // Preço digitado depois fica.
+    const d = itens(r.estado)[2].destinos[0]
+    const depois = mudar(r.estado, 2, { destinos: [{ ...d, preco: 900 }] }, ctx)
+    expect(itens(normalizar(depois, ctx, depois).estado)[2].destinos[0].preco).toBe(900)
+  })
+
+  it('remover a etapa 1 da opção 2: idem, com a etapa 2 que sobra', () => {
+    const ctx = contexto()
+    const e = comPrecos(aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado, ctx)
+    const r = aplicar(e, (x) => removerBloco(x, 2), ctx)
+    expect(resumo(r.estado)[2]).toBe('simples it>en')
+    expect(itens(r.estado)[2].destinos[0].preco).toBeNull()
+    expect(r.aviso).toBe(AVISO_ETAPA_REMOVIDA)
+  })
+
+  it('"Fazer direto" não limpa preço, porque o par já é o inteiro', () => {
+    const ctx = contexto()
+    const e = comPrecos(aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado, ctx)
+    const r = aplicar(e, (x) => fazerDiretoNoFormulario(x, 2), ctx)
+    expect(resumo(r.estado)[2]).toBe('simples it>en')
+    expect(itens(r.estado)[2].destinos[0].preco).toBe(603)
+  })
+
+  it('remover a etapa 2 da opção 1: a opção 2 fica como estava, com o aviso de que não acompanha', () => {
+    const ctx = contexto()
+    let e = comPrecos(aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado, ctx)
+    expect([0, 1, 2, 3].map((n) => avisoDoEspelho(e.orc, n))).toEqual([null, null, null, null])
+    e = aplicar(e, (x) => removerBloco(x, 1), ctx).estado
+    e = mudar(e, 0, { palavras: 800 }, ctx)
+    expect(resumo(e)).toEqual(['juramentada it>pt', 'simples e1 it>pt', 'simples e2 pt>en'])
+    expect(itens(e).map((it) => it.palavras)).toEqual([800, 1000, 1000])
+    expect(itens(e).map((it) => it.destinos[0].preco)).toEqual([600, 602, 603])
+    expect([0, 1, 2].map((n) => avisoDoEspelho(e.orc, n))).toEqual([null, AVISO_NAO_ACOMPANHA, AVISO_NAO_ACOMPANHA])
+    const nao = aplicar(e, (x) => opcoesComMesmosArquivos(x, false, ctx), ctx).estado
+    expect(avisoDoEspelho(nao.orc, 1)).toBeNull()
+  })
+
+  it('etapa 2 com contagem própria não acompanha as palavras da opção 1, e a tela avisa', () => {
+    const ctx = contexto()
+    let e = mudar(quatroBlocos(ctx), 3, { palavras: 1100 }, ctx)
+    e = aplicar(e, (x) => fazerDiretoNoFormulario(x, 0), ctx).estado
+    e = aplicar(e, (x) => ligarOpcoes(x, true), ctx).estado
+    e = mudar(e, 0, { palavras: 700 }, ctx)
+    expect(itens(e).map((it) => it.palavras)).toEqual([700, 700, 1100])
+    expect([0, 1, 2].map((n) => avisoDoEspelho(e.orc, n))).toEqual([null, null, AVISO_PALAVRAS_PROPRIAS])
+  })
+
+  it('"+ idioma" com "Sim": origem e palavras próprias ficam; os destinos seguem o serviço dele', () => {
+    const ctx = contexto()
+    let e = comItens([
+      bloco('a', 'juramentada', { ...par('a', 'en', ['pt']), palavras: 1000 }),
+      bloco('a2', 'juramentada', { ...par('a2', 'es', ['pt']), palavras: 300, origemExtraDe: 'a' }),
+      bloco('b', 'simples', { ...par('b', 'en', ['pt']), palavras: 1000 }),
+      bloco('b2', 'simples', { ...par('b2', 'fr', ['pt']), palavras: 200, origemExtraDe: 'b' }),
+    ])
+    e = aplicar(e, (x) => ligarOpcoes(x, true), ctx).estado
+    for (let i = 0; i < 3; i++) e = normalizar(e, ctx, e).estado
+    expect(resumo(e)).toEqual(['juramentada en>pt', 'juramentada es>pt', 'simples en>pt', 'simples fr>pt'])
+    expect(itens(e).map((it) => it.palavras)).toEqual([1000, 300, 1000, 200])
+    expect(itens(e)[1].origemExtraDe).toBe('a')
+    expect(itens(e)[3].origemExtraDe).toBe('b')
+  })
+
+  it('a etapa 2 da opção 1 não é cópia: continua com os campos à vista e sem "Igualar à opção 1"', () => {
+    const ctx = contexto()
+    const e = aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado
+    expect([0, 1, 2, 3].map((n) => blocoEspelhado(e.orc, n))).toEqual([false, false, true, true])
+    expect([0, 1, 2, 3].map((n) => podeIgualarAOpcao1(e.orc.itens, n))).toEqual([false, false, true, true])
+    expect(igualarAOpcao1(e, 1, ctx).estado).toBe(e)
+  })
+
+  it('"Igualar à opção 1" na etapa 2 copia da etapa 2', () => {
+    const ctx = contexto()
+    let e = aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado
+    e = aplicar(e, (x) => opcoesComMesmosArquivos(x, false, ctx), ctx).estado
+    e = aplicar(e, (x) => mudarDestino(x, 3, 0, 'es'), ctx).estado
+    expect(resumo(e)[3]).toBe('simples e2 pt>es')
+    e = aplicar(e, (x) => igualarAOpcao1(x, 3, ctx), ctx).estado
+    expect(resumo(e)).toEqual(QUATRO)
   })
 })
 

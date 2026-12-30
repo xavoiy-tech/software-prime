@@ -3,11 +3,13 @@ import { Botao, CaixaMarcar } from '@/app/ui'
 import { MSG_TIRAR_PELO_JOB } from '@/domain/job/mudancaNoFormulario'
 import {
   adicionarParte,
+  avisoDoEspelho,
   definirQuantidadeDeApostilas,
   fazerDiretoNoFormulario,
   igualarAOpcao1,
   marcarMesmoArquivo,
   podeAdicionarParte,
+  podeIgualarAOpcao1,
   removerBloco,
   trocarTipoDoVideo,
 } from '@/domain/orcamento/formulario'
@@ -40,6 +42,7 @@ export function BlocoDoItem({ n }: { n: number }) {
   const comOpcoes = opcoesAtivas(orc.comOpcoes, orc.itens)
   const grupos = gruposVisiveisDoItem(orc, n, cadastros.catalogo, { mostrarTudo: somenteLeitura })
   const mesmo = podeMesmoArquivo(itens, n)
+  const avisoEspelho = avisoDoEspelho(orc, n)
   const ehVideo = it.servico === 'video' || it.servico === 'transcricao'
 
   const campo = (g: GrupoDoItem) => {
@@ -126,7 +129,7 @@ export function BlocoDoItem({ n }: { n: number }) {
           </span>
         )}
         <span className="espaco" />
-        {comOpcoes && n > 0 && !orc.opcoesMesmosArquivos && (
+        {comOpcoes && !orc.opcoesMesmosArquivos && podeIgualarAOpcao1(orc.itens, n) && (
           <Botao
             tamanho="pequeno"
             title="Copia idiomas, arquivos, palavras e formatação da opção 1"
@@ -163,6 +166,11 @@ export function BlocoDoItem({ n }: { n: number }) {
           ×
         </Botao>
       </header>
+      {avisoEspelho && (
+        <p className="aviso-texto" role="status">
+          {avisoEspelho}
+        </p>
+      )}
       <div className="orc-grade">{grupos.map(campo)}</div>
     </section>
   )

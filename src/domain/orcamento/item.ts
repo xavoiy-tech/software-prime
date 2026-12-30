@@ -355,6 +355,30 @@ export function opcoesAtivas(comOpcoes: boolean, itens: readonly unknown[]): boo
   return comOpcoes && itens.length > 1
 }
 
+/**
+ * Com opções, a opção `n` é só uma parte: a outra etapa da versão dupla ou outro idioma de origem do mesmo arquivo
+ * conta como outra opção (T-196). "Mesmo arquivo do bloco anterior" não liga opções.
+ */
+export function opcaoPelaMetade(
+  itens: readonly Pick<ItemOrcamento, 'id' | 'origemExtraDe' | 'dupla'>[],
+  n: number,
+): boolean {
+  const it = itens[n]
+  return itens.some(
+    (x, k) =>
+      k !== n &&
+      (x.origemExtraDe === it.id || it.origemExtraDe === x.id || (!!it.dupla && x.dupla?.grupo === it.dupla.grupo)),
+  )
+}
+
+/** Alguma opção do orçamento é só uma parte: os documentos sairiam com o valor de uma etapa ou de um idioma só. */
+export function temOpcaoPelaMetade(
+  comOpcoes: boolean,
+  itens: readonly Pick<ItemOrcamento, 'id' | 'origemExtraDe' | 'dupla'>[],
+): boolean {
+  return opcoesAtivas(comOpcoes, itens) && itens.some((_, n) => opcaoPelaMetade(itens, n))
+}
+
 /** Número do bloco na tela: não conta os itens "+ idioma" de origem (`ordN` l. 329). */
 export function numeroDoBloco(itens: readonly ItemOrcamento[], n: number): number {
   let numero = 0

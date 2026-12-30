@@ -129,6 +129,14 @@ describe('Word a partir do formulário', () => {
     expect(c.avisos).toEqual(['cargo_nao_configurado'])
   })
 
+  it.each(['docx', 'pdf'] as const)('opção pela metade: não gera (%s, T-196)', (formato) => {
+    const a = simples()
+    const itens = [a, { ...simples(), idiomaOrigem: 'es', origemExtraDe: a.id }, simples()]
+    const r = gerar(estado({ itens, comOpcoes: true }), CADASTROS, formato)
+    expect(!r.ok && r.motivo).toContain('o cliente receberia o valor de só uma parte')
+    expect(gerar(estado({ itens }), CADASTROS, formato).ok).toBe(true)
+  })
+
   it('consultor com o modelo da coordenação: modelo, cargo e imagem da configuração', () => {
     const e = estado({ consultorId: 'p2' })
     expect(modeloDoFormulario({ estado: e, cadastros: CADASTROS })).toBe('coordenacao')

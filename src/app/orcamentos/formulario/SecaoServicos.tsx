@@ -10,6 +10,7 @@ import {
   SERVICOS_DA_TELA,
   servicoMarcado,
 } from '@/domain/orcamento/formulario'
+import { opcoesAtivas } from '@/domain/orcamento/item'
 import { useFormularioOrcamento } from './ProvedorDoFormulario'
 
 function SimNao({
@@ -100,7 +101,8 @@ export function SecaoServicos() {
         </fieldset>
       )}
 
-      {sim === false && quantidadeDeBlocos(orc.itens) >= 2 && (
+      {/* Já marcada e valendo, a caixa continua à vista: sem ela não daria para desmarcar (T-196). */}
+      {((sim === false && quantidadeDeBlocos(orc.itens) >= 2) || opcoesAtivas(orc.comOpcoes, orc.itens)) && (
         <>
           <CaixaMarcar
             rotulo={<b>O cliente vai escolher um desses serviços</b>}

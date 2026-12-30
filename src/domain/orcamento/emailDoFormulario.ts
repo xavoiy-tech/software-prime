@@ -11,10 +11,10 @@ import type { CalculoDoOrcamento } from './calculo'
 import { type AvisoDoEmail, type ConfiguracaoDoPix, ehAVista, montarEmailDoOrcamento } from './emailOrcamento'
 import { entradaDasSaidas } from './entradaDasSaidas'
 import type { EstadoDoFormulario } from './formulario'
-import type { CatalogoIdiomas } from './item'
+import { type CatalogoIdiomas, temOpcaoPelaMetade } from './item'
 import { dadosDaPrevia, textoOrcamentoPrevio } from './previa'
 import { montarModeloDasSaidas } from './saidas'
-import { orcamentoCompleto } from './validacao'
+import { FALTA_OPCAO_PELA_METADE, orcamentoCompleto } from './validacao'
 
 export interface EntradaDoEmailDoFormulario {
   estado: EstadoDoFormulario
@@ -48,6 +48,9 @@ export function emailDoFormulario(e: EntradaDoEmailDoFormulario): ResultadoDoEma
   if (calculo.erro || !calculo.total || calculo.valores.total <= 0) return { ok: false, motivo: MOTIVO_SEM_VALOR }
   if (calculo.faltaAoSalvar || !orcamentoCompleto(calculo.paraValidar))
     return { ok: false, motivo: calculo.faltaAoSalvar?.mensagem ?? MOTIVO_INCOMPLETO }
+
+  if (temOpcaoPelaMetade(orc.comOpcoes, calculo.itens))
+    return { ok: false, motivo: `Falta: ${FALTA_OPCAO_PELA_METADE.mensagem}` }
 
   const entrada = entradaDasSaidas(e)
   if (!entrada) return { ok: false, motivo: MOTIVO_SEM_VALOR }

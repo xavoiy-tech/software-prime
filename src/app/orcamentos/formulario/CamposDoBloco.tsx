@@ -9,6 +9,7 @@ import {
   adicionarDestino,
   adicionarDiaDoEvento,
   adicionarOrigem,
+  blocoEspelhado,
   definirQuantidadeDeVideos,
   duracaoComParte,
   filhosDoBloco,
@@ -29,6 +30,7 @@ import {
   removerDestino,
   removerDiaDoEvento,
   removerVideo,
+  temPalavrasProprias,
   textoDaDuracao,
 } from '@/domain/orcamento/formulario'
 import { laudasDoCliente } from '@/domain/orcamento/formularioPrevia'
@@ -127,6 +129,8 @@ function SelecaoDeIdioma({
   id?: string
   'aria-label'?: string
   'data-campo'?: string
+  disabled?: boolean
+  title?: string
 }) {
   const { maisComuns, outros } = idiomasPorGrupo(idiomas, valor)
   const opcao = (i: IdiomaDaLista) => (
@@ -145,6 +149,10 @@ function SelecaoDeIdioma({
 
 // ---------------------------------------------------------------------------
 // Idiomas (R16, R17)
+
+/** No bloco que copia a opção 1, só os outros idiomas de origem são dele (T-196): o resto fica travado. */
+const COPIADO_DA_OPCAO_1 = 'Igual à opção 1. Para mudar, responda "Não" em "mesmos arquivos e mesmo par"'
+const travaDaCopia = (copiado: boolean) => (copiado ? { disabled: true, title: COPIADO_DA_OPCAO_1 } : {})
 
 export function CamposDeIdiomas({ n }: { n: number }) {
   const { estado, alterar, cadastros, registrarCampo, travadas } = useFormularioOrcamento()
@@ -181,6 +189,7 @@ export function CamposDeIdiomas({ n }: { n: number }) {
         <span className="orc-idiomas">
           <SelecaoDeIdioma
             aria-label="Idioma de origem"
+            {...travaDaCopia(blocoEspelhado(orc, n))}
             valor={it.idiomaOrigem}
             idiomas={cadastros.idiomas}
             indisponiveis={idiomasIndisponiveis(it, 'origem')}
@@ -227,6 +236,7 @@ export function CamposDeIdiomas({ n }: { n: number }) {
 function Destinos({ n, filhos, destinosDoPrincipal }: { n: number; filhos: number[]; destinosDoPrincipal?: string }) {
   const { estado, alterar, cadastros, registrarCampo, travadas } = useFormularioOrcamento()
   const it = estado.orc.itens[n]
+  const trava = travaDaCopia(blocoEspelhado(estado.orc, n))
   return (
     <fieldset className="orc-linha-idiomas">
       <legend className="campo-rotulo">Para *</legend>
@@ -236,6 +246,7 @@ function Destinos({ n, filhos, destinosDoPrincipal }: { n: number; filhos: numbe
             <span className="orc-idioma">
               <SelecaoDeIdioma
                 aria-label={`Idioma de destino ${k + 1}`}
+                {...trava}
                 valor={d.idioma}
                 idiomas={cadastros.idiomas}
                 indisponiveis={idiomasIndisponiveis(it, k)}
@@ -248,6 +259,7 @@ function Destinos({ n, filhos, destinosDoPrincipal }: { n: number; filhos: numbe
                   aria-label="Remover idioma"
                   disabled={travadas?.has(d.id)}
                   title={travadas?.has(d.id) ? MSG_TIRAR_PELO_JOB : undefined}
+                  {...trava}
                   onClick={() => alterar((e) => removerDestino(e, n, k))}
                 >
                   ×
@@ -272,6 +284,7 @@ function Destinos({ n, filhos, destinosDoPrincipal }: { n: number; filhos: numbe
         <Botao
           tamanho="pequeno"
           title="Mesmo arquivo traduzido para mais um idioma"
+          {...trava}
           onClick={() => alterar((e, ctx) => adicionarDestino(e, n, ctx))}
         >
           + idioma
@@ -297,8 +310,12 @@ export function CamposDePalavras({ n }: { n: number }) {
     const l = laudasDoCliente(itens[k], estado.orc.previa)
     return { title: l.titulo, value: l.centesimos === null ? '' : formatarDecimalBR(l.centesimos, 2) }
   }
-  const dadosDaSoma = (k: number) =>
-    soma && k === n ? { readOnly: true, title: 'Soma das palavras de cada arquivo' } : {}
+  const copiado = blocoEspelhado(estado.orc, n) && !temPalavrasProprias(itens, n)
+  const dadosDaSoma = (k: number) => {
+    if (k !== n) return {}
+    if (copiado) return { readOnly: true, title: COPIADO_DA_OPCAO_1 }
+    return soma ? { readOnly: true, title: 'Soma das palavras de cada arquivo' } : {}
+  }
 
   if (lista.length === 1) {
     return (

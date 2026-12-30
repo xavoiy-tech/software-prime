@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { contexto, itemCompleto, orcamento } from '@/testes/orcamento'
 import { avisoDoQueFalta, type EntradaDoBotaoWord, estadoDoBotaoWord, saidasDoOrcamento } from './botaoWord'
+import { statusDoOrcamento } from './status'
 import type { OrcamentoParaValidar } from './validacao'
 
 function entrada(orc: OrcamentoParaValidar, resto: Partial<EntradaDoBotaoWord> = {}, valores = {}): EntradaDoBotaoWord {
@@ -15,6 +16,36 @@ function entrada(orc: OrcamentoParaValidar, resto: Partial<EntradaDoBotaoWord> =
 }
 
 const completo = () => orcamento([itemCompleto('simples', 'en', ['pt'])])
+
+describe('opção pela metade (T-196)', () => {
+  const metade = (resto: Partial<OrcamentoParaValidar> = {}) => {
+    const principal = itemCompleto('simples', 'en', ['pt'])
+    const outro = itemCompleto('simples', 'es', ['pt'], { origemExtraDe: principal.id })
+    return orcamento([principal, outro, itemCompleto('certificada', 'en', ['pt'])], { comOpcoes: true, ...resto })
+  }
+  it('sem e-mail, Word, PDF nem "Enviado", com a explicação', () => {
+    const e = entrada(metade())
+    expect(saidasDoOrcamento(e)).toEqual({ word: false, pdf: false, email: false })
+    expect(statusDoOrcamento(e.orcamento, e.contexto)).toBe('A completar')
+    expect(avisoDoQueFalta(e, true)?.texto).toContain('Falta: deixar uma opção só neste orçamento')
+    expect(statusDoOrcamento({ ...e.orcamento, comOpcoes: false }, e.contexto)).toBe('Pronto para envio')
+  })
+  it('já enviado ou arquivado: os documentos não saem e a tela explica; o status não muda', () => {
+    for (const marco of [{ enviadoEm: '2026-12-01' }, { arquivadoEm: '2026-12-01' }]) {
+      const e = entrada(metade(marco))
+      expect(saidasDoOrcamento(e)).toEqual({ word: false, pdf: false, email: false })
+      expect(avisoDoQueFalta(e, true)?.texto).toContain('Para gerar e-mail, Word e PDF, falta: deixar uma opção só')
+      expect(avisoDoQueFalta(entrada(orcamento(completo().itens, marco)), true)).toBeNull()
+    }
+    const enviado = entrada(metade({ enviadoEm: '2026-12-01' }))
+    expect(statusDoOrcamento(enviado.orcamento, enviado.contexto)).toBe('Aguardando aprovação')
+  })
+  it('já aprovado (com job): nada a avisar', () => {
+    const e = entrada(metade({ temJob: true, enviadoEm: '2026-12-01' }), { temJob: true })
+    expect(avisoDoQueFalta(e, true)).toBeNull()
+    expect(statusDoOrcamento(e.orcamento, e.contexto)).toBe('Aprovado')
+  })
+})
 
 describe('estadoDoBotaoWord (R14)', () => {
   it('orçamento completo, de coordenação ou comercial: pode gerar', () => {
