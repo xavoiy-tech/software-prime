@@ -842,6 +842,18 @@ select.ver-como {
 .janela .nota-celula {
   overflow-wrap: anywhere;
 }
+/* "Falta: ..." do orçamento (T-193): texto de aviso que leva ao campo. */
+.orc-falta {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--warn);
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .orc-faixa .espaco,
 .orc-bloco-topo .espaco {
   flex: 1;

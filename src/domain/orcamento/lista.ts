@@ -19,7 +19,14 @@ import { identificacaoPedido } from '../numeracao'
 import { normalizarBusca } from '../sugestoes'
 import { aplicarHeranca, type CatalogoIdiomas, type ItemOrcamento, opcoesAtivas, valorDaEquipe } from './item'
 import { resumoDoOrcamento } from './resumo'
-import { diasSemResposta, type StatusCalculado, statusDoOrcamento, temCotacaoEstimada } from './status'
+import {
+  diasSemResposta,
+  fraseDaPendencia,
+  pendenciaDoOrcamento,
+  type StatusCalculado,
+  statusDoOrcamento,
+  temCotacaoEstimada,
+} from './status'
 import { podeDigitarTotal } from './total'
 import type { OrcamentoParaValidar, PadroesDoCartorio, PrazoTipo, ValoresCalculados } from './validacao'
 
@@ -128,6 +135,8 @@ export interface LinhaDaLista {
     | 'Stand by'
     | 'Liberado'
     | 'Cancelado'
+  /** "Falta: ..." do orçamento que ainda não está pronto (T-193); nulo quando não falta nada. */
+  falta: string | null
   /** A aba própria da linha. */
   aba: AbaDoOrcamento
   /** Todas as abas em que a linha aparece: o aprovado em andamento ou disponível está em "Aprovados" (protótipo `F0.apr`). */
@@ -267,11 +276,13 @@ function abasDaLinha(aba: AbaDoOrcamento, liberado: boolean, disponivel: boolean
 export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLista | null {
   const orc = e.validar
   const valores = valoresDaLista(orc.itens, orc.comOpcoes, orc.valorPorArquivo, orc.totalManual, e.totaisPorOpcao)
-  const status = statusDoOrcamento(orc, {
+  const contexto = {
     catalogo: ctx.catalogo,
     padroesCartorio: ctx.padroesCartorio,
     valores: valoresParaStatus(orc, valores, ctx.catalogo),
-  })
+  }
+  const status = statusDoOrcamento(orc, contexto)
+  const falta = pendenciaDoOrcamento(orc, contexto)
   const aba = abaDoStatus(status)
   if (!aba) return null
   const resumo = resumoDoOrcamento(orc.itens, orc.comOpcoes, ctx.catalogo)
@@ -312,6 +323,7 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
     valoresDoPedido: valores,
     status,
     statusNaLista: aprovado ? statusDoJobNaLista(job) : status,
+    falta: falta && fraseDaPendencia(falta),
     aba: liberado ? 'liberados' : aba,
     abas: abasDaLinha(aba, liberado, disponivel),
     disponivelParaLiberar: disponivel,

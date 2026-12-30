@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contexto, itemCompleto, orcamento } from '@/testes/orcamento'
-import { type EntradaDoBotaoWord, estadoDoBotaoWord, saidasDoOrcamento } from './botaoWord'
+import { avisoDoQueFalta, type EntradaDoBotaoWord, estadoDoBotaoWord, saidasDoOrcamento } from './botaoWord'
 import type { OrcamentoParaValidar } from './validacao'
 
 function entrada(orc: OrcamentoParaValidar, resto: Partial<EntradaDoBotaoWord> = {}, valores = {}): EntradaDoBotaoWord {
@@ -156,5 +156,33 @@ describe('saidasDoOrcamento (T-136)', () => {
       ],
     })
     expect(saidasDoOrcamento(entrada(orcamento([cotacao])))).toEqual(nenhuma)
+  })
+})
+
+describe('linha "Falta: ..." (T-193)', () => {
+  const semForma = () => orcamento(completo().itens, { formaPagamento: null })
+
+  it('o que impede o "Pronto para envio" aparece para qualquer perfil', () => {
+    const orc = orcamento(completo().itens, { condicaoPagamento: null })
+    for (const perfil of ['comercial', 'financeiro'] as const)
+      expect(avisoDoQueFalta(entrada(orc, { perfil }), true)).toEqual({
+        texto: 'Falta: Valores: escolha a condição de pagamento',
+        campo: { nome: 'condicaoPagamento' },
+      })
+  })
+
+  it('pronto, mas sem a forma de pagamento no modelo padrão: diz o que falta para Word e PDF', () => {
+    expect(avisoDoQueFalta(entrada(semForma()), true)).toEqual({
+      texto: 'Para gerar Word e PDF, falta: Valores: selecione a forma de pagamento deste cliente',
+      campo: { nome: 'formaPagamento' },
+    })
+  })
+
+  it('nada a dizer: completo, modelo da coordenação, sem Word e PDF na tela, financeiro e enviado', () => {
+    expect(avisoDoQueFalta(entrada(completo()), true)).toBeNull()
+    expect(avisoDoQueFalta(entrada(semForma(), { modelo: 'coordenacao' }), true)).toBeNull()
+    expect(avisoDoQueFalta(entrada(semForma()), false)).toBeNull()
+    expect(avisoDoQueFalta(entrada(semForma(), { perfil: 'financeiro' }), true)).toBeNull()
+    expect(avisoDoQueFalta(entrada(orcamento(semForma().itens, { enviadoEm: '2026-12-01' })), true)).toBeNull()
   })
 })

@@ -6,7 +6,7 @@ import type { EstruturaDoJob } from '@/domain/job/mudanca'
 import { AVISO_ARQUIVO_EM_SERVICO_A_PARTE, aplicarNaMudanca, linhasDoPedido } from '@/domain/job/mudancaNoFormulario'
 import { ETIQUETA_SEM_COBRANCA, orcamentoTemSaidasEEdicao } from '@/domain/job/semCobranca'
 import { proximoNumeroPrevisto } from '@/domain/numeracao'
-import { saidasDoOrcamento } from '@/domain/orcamento/botaoWord'
+import { avisoDoQueFalta, saidasDoOrcamento } from '@/domain/orcamento/botaoWord'
 import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import { type EstadoDoFormulario, normalizar } from '@/domain/orcamento/formulario'
 import {
@@ -36,10 +36,10 @@ import { textoDoRascunho } from '@/domain/orcamento/rascunho'
 import { etapasVisiveis, ORDEM_DOS_VALORES, ordemDoPrazo } from '@/domain/orcamento/revelacao'
 import { nomeDaPasta, perfilPode } from '@/domain/orcamento/transicoes'
 import type { CampoDaFalta } from '@/domain/orcamento/validacao'
-import { contextoDoFormulario } from '@/domain/orcamento/wordDoFormulario'
+import { contextoDoFormulario, modeloDoFormulario } from '@/domain/orcamento/wordDoFormulario'
 import type { JobCriado } from '@/lib/aprovacao'
 import { useAuth } from '@/lib/auth'
-import { useConfiguracaoEmpresa } from '@/lib/configuracao'
+import { useAssinaturas, useConfiguracaoEmpresa } from '@/lib/configuracao'
 import { useNumeracao } from '@/lib/listaOrcamentos'
 import { useOrcamento, useTemJob } from '@/lib/orcamentos'
 import { AcoesDoOrcamento } from './AcoesDoOrcamento'
@@ -240,6 +240,8 @@ function Formulario({
   const { pessoa } = useAuth()
   // Só quem reserva número (coordenação e comercial) vê o e-mail; a chave Pix vem da configuração da empresa.
   const config = useConfiguracaoEmpresa(podeEditarPerfil)
+  // O modelo do consultor diz se o Word e o PDF pedem a forma de pagamento (linha "Falta: ...", T-193).
+  const assinaturas = useAssinaturas(podeEditarPerfil)
 
   // O orçamento interno do trabalho sem cobrança (T-120) só se aprova ou se descarta: sem edição, Word, PDF nem e-mail.
   const semCobranca = !orcamentoTemSaidasEEdicao(orcamento ?? {})
@@ -497,6 +499,32 @@ function Formulario({
       modelo: 'coordenacao',
     }).email
 
+  // T-193: o que falta no orçamento já gravado, sem repetir a frase de erro do "Salvar". Com erro de cálculo os valores
+  // vêm zerados: a tela já mostra o erro e a falta seria falsa.
+  const oQueFalta =
+    orc.id !== null && !semCobranca && !mud.emMudanca && !erro && !calculo.erro
+      ? avisoDoQueFalta(
+          {
+            perfil: perfilDaPessoa,
+            temJob,
+            orcamento: calculo.paraValidar,
+            contexto: contextoDoFormulario(calculo, cad.catalogo, cad.parametros.calculo),
+            modelo: modeloDoFormulario({
+              estado,
+              cadastros: {
+                condicoes: cad.condicoes,
+                formas: cad.formas,
+                hoje: cad.hoje,
+                pessoas: [],
+                assinaturas: assinaturas.data ?? [],
+                pix: { chave: null, tipo: null },
+              },
+            }),
+          },
+          saidasLiberadas && assinaturas.data !== undefined,
+        )
+      : null
+
   /** Cálculo do estado de agora: depois de salvar, o `calculo` da última tela desenhada está velho. */
   const calculoDeAgora = (recalcular: boolean) => {
     if (!recalcular) return calculo
@@ -740,6 +768,14 @@ function Formulario({
           {erro && !gravar.alteradoPorOutraPessoa && (
             <p className="erro" role="alert">
               {erro}
+            </p>
+          )}
+
+          {oQueFalta && (
+            <p role="status" style={{ margin: 0 }}>
+              <button type="button" className="orc-falta" onClick={() => levarAoCampo(oQueFalta.campo)}>
+                {oQueFalta.texto}
+              </button>
             </p>
           )}
 

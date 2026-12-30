@@ -639,10 +639,10 @@ export function extrasDoItem(
     lista.push({
       ...vazio,
       tipo: 'envio',
-      rotulo: `Envio ao cliente${x.envio?.meio === 'correios' ? ' (Correios)' : x.envio?.meio === 'motoboy' ? ' (Motoboy)' : ''}`,
+      rotulo: `Envio ao cliente${x.envio?.meio === 'correios' ? ' (Correios)' : x.envio?.meio === 'motoboy' ? ' (Motoboy)' : ''} *`,
       valor: x.envio?.valor ?? null,
       subtotal: sub('envio'),
-      falta: null,
+      falta: 'envioValor',
     })
   return lista
 }

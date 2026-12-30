@@ -476,7 +476,13 @@ describe('extras e apostilamento', () => {
     ])
     const extras = extrasDoItem(fisico, calc(fisico), 0, padroes)
     expect(extras).toEqual([
-      expect.objectContaining({ tipo: 'envio', valor: 3500, subtotal: 3500, rotulo: 'Envio ao cliente (Correios)' }),
+      expect.objectContaining({
+        tipo: 'envio',
+        valor: 3500,
+        subtotal: 3500,
+        rotulo: 'Envio ao cliente (Correios) *',
+        falta: 'envioValor',
+      }),
     ])
     const principal = bloco('juramentada', 'en', 'pt', {
       entrega: 'digital',
