@@ -222,7 +222,7 @@ describe('estados do orçamento (R4, R6)', () => {
     expect(c.total?.total).toBe(30000 + 50000)
   })
 
-  it('juramentada física sem o envio continua aguardando', () => {
+  it('juramentada física sem o envio fica "A completar" (T-193)', () => {
     const jur = bloco(
       'it',
       ['pt'],
@@ -232,7 +232,7 @@ describe('estados do orçamento (R4, R6)', () => {
       },
       'juramentada',
     )
-    expect(calc(digitar(estado([jur]), 50000)).status).toBe('Aguardando informação do fornecedor')
+    expect(calc(digitar(estado([jur]), 50000)).status).toBe('A completar')
   })
 })
 

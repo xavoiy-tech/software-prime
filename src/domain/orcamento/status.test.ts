@@ -5,6 +5,7 @@ import {
   acoesDaLista,
   aguardaFornecedor,
   diasSemResposta,
+  pendenciaDoOrcamento,
   podeMarcarEnviado,
   type StatusCalculado,
   statusDoOrcamento,
@@ -55,9 +56,14 @@ describe('status (R29–R32)', () => {
     expect(status({ ...pronto(), consultorId: null })).toBe('A completar')
     expect(status(orcamento([itemCompleto('simples', 'en', ['pt'], { palavras: null })]))).toBe('A completar')
   })
-  it('falta só o valor do envio = Aguardando informação do fornecedor', () => {
-    expect(status(orcamento([jurFisico(null)]))).toBe('Aguardando informação do fornecedor')
+  it('falta só o valor do envio = A completar; com 0 (sem cobrança) = Pronto para envio', () => {
+    expect(status(orcamento([jurFisico(null)]))).toBe('A completar')
+    expect(status(orcamento([jurFisico(0)]))).toBe('Pronto para envio')
     expect(status(orcamento([jurFisico(2500)]))).toBe('Pronto para envio')
+  })
+  it('cotação em branco continua Aguardando, com ou sem o envio em branco', () => {
+    expect(status(orcamento([comCotacao(null), jurFisico(2500)]))).toBe('Aguardando informação do fornecedor')
+    expect(status(orcamento([jurFisico(null), comCotacao(null)]))).toBe('Aguardando informação do fornecedor')
   })
   it('cotação em moeda diferente sem valor ao cliente fica bloqueada', () => {
     const o = orcamento([comCotacao(500)])
@@ -88,6 +94,66 @@ describe('status (R29–R32)', () => {
         expect(faltaAoSalvar(o, contexto(o))).toBeNull()
       }
     }
+  })
+})
+
+describe('o que falta (T-193)', () => {
+  const falta = (o: OrcamentoParaValidar, ajuste: Parameters<typeof contexto>[1] = {}) =>
+    pendenciaDoOrcamento(o, contexto(o, ajuste))
+
+  it('envio em branco: a falta é o valor do envio; preenchido, vem a seguinte (condição de pagamento)', () => {
+    const semOsDois = orcamento([jurFisico(null)], { condicaoPagamento: null })
+    expect(status(semOsDois)).toBe('A completar')
+    expect(falta(semOsDois)).toEqual({
+      mensagem: 'Valores: informe o valor do envio ao cliente (0 se não for cobrar)',
+      campo: { nome: 'envioValor', item: 0 },
+    })
+    const comEnvio = orcamento([jurFisico(0)], { condicaoPagamento: null })
+    expect(falta(comEnvio)?.campo).toEqual({ nome: 'condicaoPagamento' })
+  })
+
+  it('o "Salvar" aceita o envio em branco', () => {
+    const o = orcamento([jurFisico(null)])
+    expect(faltaAoSalvar(o, contexto(o))).toBeNull()
+  })
+
+  it('juramentada em serviço separado pede o próprio envio', () => {
+    const o = orcamento([jurFisico(2500), jurFisico(null)])
+    expect(falta(o)?.campo).toEqual({ nome: 'envioValor', item: 1 })
+  })
+
+  const casos: [string, OrcamentoParaValidar, Parameters<typeof contexto>[1], string][] = [
+    ['sem condição de pagamento', { ...pronto(), condicaoPagamento: null }, {}, 'condicaoPagamento'],
+    ['cotação sem valor ao cliente', orcamento([comCotacao(500)]), { valorAoClienteDaCotacao: () => null }, 'cotacao'],
+    ['serviço com subtotal zero', pronto(), { subtotais: [0] }, 'preco'],
+    ['total zerado', pronto(), { total: 0 }, 'totalManual'],
+    ['valor por arquivo arredondado', { ...pronto(), valorPorArquivo: true, totalManual: 9999 }, {}, 'totalManual'],
+  ]
+  for (const [nome, o, ajuste, campo] of casos)
+    it(`${nome}: o salvar não barra, mas a falta aparece`, () => {
+      expect(faltaAoSalvar(o, contexto(o, ajuste))).toBeNull()
+      expect(status(o, ajuste)).toBe('A completar')
+      expect(falta(o, ajuste)?.campo.nome).toBe(campo)
+    })
+
+  it('todo "A completar" e "Aguardando" tem falta; "Pronto para envio" não tem', () => {
+    const lista = [
+      pronto(),
+      { ...pronto(), consultorId: null },
+      { ...pronto(), cliente: { id: 'c1', nome: '', tipo: 'pj' as const } },
+      { ...pronto(), prazo: { tipo: null, data: null, dataCliente: null } },
+      orcamento([]),
+      orcamento([comCotacao(null)]),
+      orcamento([jurFisico(null)]),
+    ]
+    for (const o of lista) expect(falta(o) === null).toBe(status(o) === 'Pronto para envio')
+  })
+
+  it('nula no enviado, no aprovado e no arquivado', () => {
+    const incompleto = { ...pronto(), condicaoPagamento: null }
+    expect(falta({ ...incompleto, enviadoEm: '2026-12-01' })).toBeNull()
+    expect(falta({ ...incompleto, temJob: true })).toBeNull()
+    expect(falta({ ...incompleto, arquivadoEm: '2026-12-02' })).toBeNull()
   })
 })
 
@@ -197,14 +263,18 @@ describe('juramentada com duas origens no mesmo documento (revisão, importante 
   const o = orcamento([principal, filho])
   it('a linha do francês não pede CDT, taxa nem envio', () => {
     expect(faltaDeValores(aplicarHeranca([principal, filho]), 1, contexto(o))).toBeNull()
+    expect(pendenciaDoOrcamento(o, contexto(o))).toBeNull()
     expect(aguardaFornecedor(o.itens, cat)).toBe(false)
     expect(statusDoOrcamento(o, contexto(o))).toBe('Pronto para envio')
   })
-  it('sem o envio do principal continua aguardando o fornecedor', () => {
+  it('sem o envio do principal: falta o envio uma vez só, e a aprovação segue barrada', () => {
     const semEnvio = {
       ...principal,
       extras: { ...principal.extras, envio: { meio: 'correios' as const, valor: null } },
     }
     expect(aguardaFornecedor([semEnvio, filho], cat)).toBe(true)
+    const incompleto = orcamento([semEnvio, filho])
+    expect(statusDoOrcamento(incompleto, contexto(incompleto))).toBe('A completar')
+    expect(pendenciaDoOrcamento(incompleto, contexto(incompleto))?.campo).toEqual({ nome: 'envioValor', item: 0 })
   })
 })

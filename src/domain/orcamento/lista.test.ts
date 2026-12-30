@@ -384,3 +384,18 @@ describe('busca e ordem da lista (T-150, C-04)', () => {
     expect(ids(linhas)).toEqual(antes)
   })
 })
+
+describe('o que falta na linha (T-193)', () => {
+  it('"A completar" e "Aguardando" trazem a frase; pronto e enviado não', () => {
+    const semCondicao = { ...pronto(), condicaoPagamento: null }
+    expect(linhaDaLista(entrada(semCondicao), ctx)?.falta).toBe('Falta: Valores: escolha a condição de pagamento')
+
+    const it = itemCompleto('simples', 'en', ['ja'])
+    it.destinos[0].cotacao = { fornecedorValor: null, estimada: false }
+    expect(linhaDaLista(entrada(orcamento([it])), ctx)?.falta).toContain('informe o valor do fornecedor')
+
+    expect(linhaDaLista(entrada(pronto()), ctx)?.falta).toBeNull()
+    const enviado = { ...semCondicao, enviadoEm: '2026-12-01' }
+    expect(linhaDaLista(entrada(enviado), ctx)?.falta).toBeNull()
+  })
+})

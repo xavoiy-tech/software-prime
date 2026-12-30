@@ -327,3 +327,24 @@ describe('bloqueio (R27, R32) e completo (R28)', () => {
     expect(soInterpretacao([])).toBe(false)
   })
 })
+
+describe('valor do envio (T-193)', () => {
+  const comEnvio = (entrega: 'fisico' | 'digital', valor: number | null) =>
+    orcamento([
+      itemCompleto('juramentada', 'en', ['pt'], {
+        entrega,
+        extras: { ...EXTRAS_VAZIOS, envio: { meio: 'correios', valor } },
+      }),
+    ])
+
+  it('em branco não barra o "Salvar", mas impede o "Pronto para envio"', () => {
+    const o = comEnvio('fisico', null)
+    expect(faltaAoSalvar(o, contexto(o))).toBeNull()
+    expect(bloqueioDoOrcamento(o, contexto(o))?.campo).toEqual({ nome: 'envioValor', item: 0 })
+  })
+
+  it('zero vale; Digital sem extras não pede envio', () => {
+    for (const o of [comEnvio('fisico', 0), comEnvio('digital', null)])
+      expect(bloqueioDoOrcamento(o, contexto(o))).toBeNull()
+  })
+})

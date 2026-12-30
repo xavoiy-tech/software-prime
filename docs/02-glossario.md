@@ -40,8 +40,8 @@ Para o **consultor/comercial**, só interessam quatro status: **Em andamento**, 
 ## Status do orçamento
 | Status | Quando |
 |---|---|
-| A completar | Rascunho salvo sem dados obrigatórios. |
-| Aguardando informação do fornecedor | Há item sem cotação do tradutor (idioma raro) ou, no italiano, no alemão e nos pares avaliados caso a caso, sem valor digitado nem fornecedor (`docs/04`). |
+| A completar | Rascunho salvo sem dados obrigatórios, inclusive o valor do envio ao cliente da juramentada que precisa de envio (0 quando não se cobra; T-193). A tela diz o que falta. |
+| Aguardando informação do fornecedor | Há item sem cotação do tradutor (idioma raro) ou, no italiano, no alemão e nos pares avaliados caso a caso, sem valor digitado nem fornecedor (`docs/04`). Vale só para falta de valor de tradutor, não para o valor do envio. |
 | Pronto para envio | Orçamento completo (cliente, consultor, prazo, valores). |
 | Aguardando aprovação | Marcado como enviado ao cliente. Depois de 30 dias sem resposta, mostra "sem resposta há X dias". |
 | Aprovado | Vira job (recebe número de job). |

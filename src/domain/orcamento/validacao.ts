@@ -59,6 +59,7 @@ export type NomeDoCampo =
   | 'imagens'
   | 'entrega'
   | 'envio'
+  | 'envioValor'
   | 'origem'
   | 'destino'
   | 'eventoData'
@@ -244,6 +245,16 @@ export function faltaDoItem(itens: readonly ItemOrcamento[], n: number, catalogo
   if (!apo && !int && !vid && !herda && !it.nomesArquivos.some((x) => x.trim()))
     return falta('informe os nomes dos arquivos', 'nomesArquivos')
   return null
+}
+
+/**
+ * Juramentada que precisa de envio ao cliente e ainda não tem o valor do envio (T-193). Zero vale (não se cobra).
+ * O envio do item "+ idioma" de origem é o do principal (mesmo documento): não é pedido de novo. `itens` já com a
+ * herança aplicada.
+ */
+export function faltaOValorDoEnvio(itens: readonly ItemOrcamento[], n: number): boolean {
+  const it = itens[n]
+  return !ehOrigemExtra(itens, n) && precisaEnvio(it) && (it.extras.envio?.valor ?? null) === null
 }
 
 // ---------------------------------------------------------------------------
@@ -444,6 +455,12 @@ export function bloqueioDoOrcamento(
           }
         }
     }
+    // T-193: não entra em `faltaDeValores`, porque o "Salvar" continua aceitando o envio em branco.
+    if (faltaOValorDoEnvio(itens, n))
+      return {
+        mensagem: 'Valores: informe o valor do envio ao cliente (0 se não for cobrar)',
+        campo: { nome: 'envioValor', item: n },
+      }
     if (!(v.subtotalDoItem(n) > 0))
       return { mensagem: `Valores: ${rotuloDoServico(it)} está sem valor`, campo: { nome: 'preco', item: n } }
   }

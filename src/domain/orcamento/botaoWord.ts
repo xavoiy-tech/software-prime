@@ -8,8 +8,9 @@
 
 import type { ModeloWord } from '../configuracao'
 import type { Perfil } from '../equipe'
-import { aguardaFornecedor } from './status'
+import { aguardaFornecedor, fraseDaPendencia, pendenciaDoOrcamento } from './status'
 import {
+  type CampoDaFalta,
   type ContextoDoOrcamento,
   type Falta,
   faltaParaEnvio,
@@ -53,6 +54,26 @@ export function estadoDoBotaoWord(e: EntradaDoBotaoWord): EstadoDoBotaoWord {
   return falta ? { tipo: 'falta', falta } : { tipo: 'pode-gerar' }
 }
 
+export interface AvisoDoQueFalta {
+  texto: string
+  /** Para onde o clique leva. */
+  campo: CampoDaFalta
+}
+
+/**
+ * T-193: a linha "Falta: ..." da janela do orçamento. Primeiro o que impede o "Pronto para envio"; com o orçamento
+ * pronto, o que impede só o Word e o PDF (a forma de pagamento, no modelo padrão). `comDocumentos`: a janela oferece
+ * Word e PDF neste momento (e o modelo do consultor já é conhecido).
+ */
+export function avisoDoQueFalta(e: EntradaDoBotaoWord, comDocumentos: boolean): AvisoDoQueFalta | null {
+  const falta = pendenciaDoOrcamento(e.orcamento, e.contexto)
+  if (falta) return { texto: fraseDaPendencia(falta), campo: falta.campo }
+  if (!comDocumentos || e.orcamento.enviadoEm || e.orcamento.arquivadoEm) return null
+  const documento = estadoDoBotaoWord(e)
+  if (documento.tipo !== 'falta') return null
+  return { texto: `Para gerar Word e PDF, falta: ${documento.falta.mensagem}`, campo: documento.falta.campo }
+}
+
 export interface SaidasDoOrcamento {
   word: boolean
   pdf: boolean
@@ -61,8 +82,8 @@ export interface SaidasDoOrcamento {
 
 /**
  * T-136: quais saídas ("Orçamento Word", "Orçamento PDF", "Orçamento e-mail") aparecem para o orçamento como está na
- * tela, salvo ou não (também orçamento novo). Só aparecem quando não falta nada para enviar (`faltaParaEnvio`): quem
- * quer saber o que falta usa "Salvar". Perfil, aprovado e aguardando o fornecedor ocultam como antes. A forma de
+ * tela, salvo ou não (também orçamento novo). Só aparecem quando não falta nada para enviar (`faltaParaEnvio`); o que
+ * falta aparece na linha de `avisoDoQueFalta` (T-193). Perfil, aprovado e aguardando o fornecedor ocultam como antes. A forma de
  * pagamento de empresa só é exigida no Word e no PDF do modelo padrão; o e-mail não a usa.
  */
 export function saidasDoOrcamento(e: EntradaDoBotaoWord): SaidasDoOrcamento {

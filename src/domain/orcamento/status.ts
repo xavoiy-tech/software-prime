@@ -15,46 +15,68 @@ import {
   aplicarHeranca,
   type CatalogoIdiomas,
   destinoDoAlvo,
-  ehOrigemExtra,
   type ItemOrcamento,
   precisaDeFornecedor,
-  precisaEnvio,
 } from './item'
-import { type ContextoDoOrcamento, faltaParaEnvio, type OrcamentoParaValidar, orcamentoCompleto } from './validacao'
+import {
+  type ContextoDoOrcamento,
+  type Falta,
+  faltaOValorDoEnvio,
+  faltaParaEnvio,
+  type OrcamentoParaValidar,
+  orcamentoCompleto,
+} from './validacao'
 
 /** Status calculado. "Aprovado" vira job; a lista mostra o status do consultor (T-45). */
 export type StatusCalculado = Exclude<StatusOrcamento, 'Aguardando informação do cliente'> | 'Aprovado'
 
-/**
- * R10: algum alvo com cotação externa sem o valor do fornecedor (nem o valor da equipe, T-167), ou juramentada que
- * precisa de envio sem o valor do envio. O envio do item "+ idioma" de origem é o do principal (mesmo
- * documento): não é pedido de novo.
- */
-export function aguardaFornecedor(itens: readonly ItemOrcamento[], catalogo: CatalogoIdiomas): boolean {
-  return aplicarHeranca(itens).some(
-    (it, n) =>
-      alvosDoItem(it).some(
-        ({ indice }) =>
-          precisaDeFornecedor(it, indice, catalogo) &&
-          (destinoDoAlvo(it, indice).cotacao?.fornecedorValor ?? null) === null,
-      ) ||
-      (!ehOrigemExtra(itens, n) && precisaEnvio(it) && (it.extras.envio?.valor ?? null) === null),
+/** R10: algum alvo com cotação externa sem o valor do fornecedor (nem o valor da equipe, T-167). */
+function aguardaCotacao(itens: readonly ItemOrcamento[], catalogo: CatalogoIdiomas): boolean {
+  return aplicarHeranca(itens).some((it) =>
+    alvosDoItem(it).some(
+      ({ indice }) =>
+        precisaDeFornecedor(it, indice, catalogo) &&
+        (destinoDoAlvo(it, indice).cotacao?.fornecedorValor ?? null) === null,
+    ),
   )
 }
 
 /**
+ * Cotação sem valor ou juramentada sem o valor do envio: o que impede aprovar, gerar Word e PDF e aplicar a mudança
+ * no job. O status "Aguardando informação do fornecedor" é só o da cotação (T-193).
+ */
+export function aguardaFornecedor(itens: readonly ItemOrcamento[], catalogo: CatalogoIdiomas): boolean {
+  const comHeranca = aplicarHeranca(itens)
+  return aguardaCotacao(itens, catalogo) || comHeranca.some((_, n) => faltaOValorDoEnvio(comHeranca, n))
+}
+
+/**
  * R29–R32: arquivado → Arquivado; com job → Aprovado; enviado → Aguardando aprovação;
- * fornecedor pendente → Aguardando informação do fornecedor; completo, sem nenhuma falta de
+ * cotação sem valor → Aguardando informação do fornecedor; completo, sem nenhuma falta de
  * salvar e sem bloqueio (`faltaParaEnvio`) → Pronto para envio; senão A completar (inclui o
- * "Em preparação" do protótipo).
+ * "Em preparação" do protótipo e o valor do envio em branco, T-193).
  */
 export function statusDoOrcamento(orc: OrcamentoParaValidar, ctx: ContextoDoOrcamento): StatusCalculado {
   if (orc.arquivadoEm) return 'Arquivado'
   if (orc.temJob) return 'Aprovado'
   if (orc.enviadoEm) return 'Aguardando aprovação'
-  if (aguardaFornecedor(orc.itens, ctx.catalogo)) return 'Aguardando informação do fornecedor'
+  if (aguardaCotacao(orc.itens, ctx.catalogo)) return 'Aguardando informação do fornecedor'
   if (orcamentoCompleto(orc) && !faltaParaEnvio(orc, ctx)) return 'Pronto para envio'
   return 'A completar'
+}
+
+/**
+ * T-193: a primeira coisa que falta para o orçamento ficar "Pronto para envio". Nula quando nada falta e no que já
+ * foi enviado, aprovado ou arquivado. Todo "A completar" e todo "Aguardando informação do fornecedor" tem falta.
+ */
+export function pendenciaDoOrcamento(orc: OrcamentoParaValidar, ctx: ContextoDoOrcamento): Falta | null {
+  if (orc.arquivadoEm || orc.temJob || orc.enviadoEm) return null
+  return faltaParaEnvio(orc, ctx)
+}
+
+/** A frase da falta, a mesma na janela e na lista. */
+export function fraseDaPendencia(falta: Falta): string {
+  return `Falta: ${falta.mensagem}`
 }
 
 /**

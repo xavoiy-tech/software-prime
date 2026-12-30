@@ -255,7 +255,7 @@ export const MSG_FALTA_COTACAO = 'Informe a cotação do fornecedor para o que e
  * O que entra a mais e vai para fornecedor de fora (cotação) está sem o valor do fornecedor: serviço novo (inclusive o
  * serviço à parte do arquivo a mais, que nasce com a cotação vazia) ou idioma novo. Sem esse valor, o arquivo a mais
  * entraria em produção de graça e sem custo previsto. Serviço novo de juramentada que precisa de envio também pede o
- * valor do envio (a mesma regra do status "Aguardando informação do fornecedor").
+ * valor do envio (`aguardaFornecedor`).
  */
 export function faltaCotacaoNaMudanca({
   pedidoAtual,

@@ -55,6 +55,7 @@ function LinhaDoExtra({ n, extra }: { n: number; extra: ExtraDaTela }) {
           </Botao>
         )}
       </div>
+      {tipo === 'envio' && extra.valor === null && <p className="nota">0 se não for cobrar.</p>}
       {porArquivo && extra.valor === null && extra.padrao !== null && (
         <p className="nota">Sem valor digitado, vale o padrão do cartório: {formatarDinheiro(extra.padrao, moeda)}.</p>
       )}

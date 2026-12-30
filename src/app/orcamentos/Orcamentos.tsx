@@ -310,7 +310,9 @@ export function Orcamentos() {
         <span className="nota-celula">
           <span className="linha-celula">
             {/* O interno ainda não aprovado não tem status de orçamento (nada falta; só aprovar ou descartar). */}
-            {(!semCobranca.has(l.id) || l.jobId !== null) && <EtiquetaStatus status={l.statusNaLista} />}
+            {(!semCobranca.has(l.id) || l.jobId !== null) && (
+              <EtiquetaStatus status={l.statusNaLista} title={l.falta ?? undefined} />
+            )}
             {l.valorEstimado && (
               <>
                 {' '}
