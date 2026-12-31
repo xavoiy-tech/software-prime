@@ -69,7 +69,7 @@ Quando o cliente manda uma versão preliminar do documento:
 2. Completo → "Pronto para envio" → botão **Enviado** (registra a data de envio; status "Aguardando aprovação").
 3. Botões **Aprovado** (vira job) e **Arquivar** (recusado/sem resposta). Após 30 dias sem resposta, aparece "sem resposta há X dias" em vermelho.
 4. Ao aprovar: o sistema mostra a janela "Job criado" com o nome da pasta (`job_orç - Cliente`, com botão Copiar) e perguntas de checagem ("Arquivos renomeados?", "Pasta transferida para Jobs em andamento?"). Há **Cancelar aprovação** para o caso de clique por engano. Os arquivos do cliente passam a se chamar `ORG_01_job_nome original` (numerados em sequência). A janela abre só na aprovação; se for interrompida, não volta (não há aviso "Falta conferir" no job; T-194, 30/12/2026).
-5. Ao aprovar, o financeiro recebe aviso com o valor, na própria aprovação, mesmo que a janela "Job criado" não seja respondida.
+5. Ao aprovar, o financeiro recebe aviso com o valor, na própria aprovação, mesmo que a janela "Job criado" não seja respondida. Se a aprovação for cancelada depois, o aviso continua e passa a dizer que a aprovação foi cancelada, sem valor (T-194, 30/12/2026).
 
 ## Saídas do orçamento
 ### E-mail (texto para copiar)

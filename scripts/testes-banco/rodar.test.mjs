@@ -47,6 +47,12 @@ describe('teste:banco só roda SQL que se desfaz', () => {
   it('o teste da aprovação se desfaz', () => {
     expect(desfazTudo(readFileSync(new URL('./aprovacao.sql', import.meta.url), 'utf8'))).toBe(true)
   })
+  it('o teste do aviso dos já aprovados se desfaz, e a migração que ele inclui não confirma nada', () => {
+    const ler = (caminho) => readFileSync(new URL(caminho, import.meta.url), 'utf8')
+    expect(desfazTudo(ler('./aviso-dos-aprovados.sql'))).toBe(true)
+    const migracao = ler('../../supabase/migrations/20261230130000_aviso_dos_ja_aprovados.sql')
+    expect(migracao.replace(/--[^\n]*/g, '')).not.toMatch(/\bcommit\b|\brollback\b|\bupdate\s+public|\bdelete\s+from/i)
+  })
   it('o teste do imposto padrão se desfaz', () => {
     expect(desfazTudo(readFileSync(new URL('./imposto-padrao.sql', import.meta.url), 'utf8'))).toBe(true)
   })
