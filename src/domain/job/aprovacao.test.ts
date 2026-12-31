@@ -16,9 +16,7 @@ import { type ParametrosDoTotal, totalDoOrcamento } from '../orcamento/opcoes'
 import {
   type EntradaDaAprovacao,
   FUNCOES_DA_APROVACAO,
-  type ItemParaAprovacao,
   itemParaEtapas,
-  itensDaAprovacao,
   montarAprovacao,
   nomeOrg,
   PERFIS_DA_APROVACAO,
@@ -75,37 +73,6 @@ describe('quem pode', () => {
   it('as quatro funções: coordenação e comercial', () => {
     expect(FUNCOES_DA_APROVACAO).toHaveLength(4)
     for (const f of FUNCOES_DA_APROVACAO) expect(PERFIS_DA_APROVACAO[f]).toEqual(['coordenacao', 'comercial'])
-  })
-})
-
-describe('itensDaAprovacao', () => {
-  const sem: ItemParaAprovacao[] = [
-    { id: 'a', opcaoId: 'o1', itemOrigemDeId: null, duplaGrupo: null },
-    { id: 'b', opcaoId: 'o1', itemOrigemDeId: null, duplaGrupo: null },
-  ]
-  const com: ItemParaAprovacao[] = [
-    { id: 'a', opcaoId: 'o1', itemOrigemDeId: null, duplaGrupo: null },
-    { id: 'b', opcaoId: 'o2', itemOrigemDeId: 'a', duplaGrupo: null },
-    { id: 'c', opcaoId: 'o3', itemOrigemDeId: null, duplaGrupo: 'g' },
-    { id: 'd', opcaoId: 'o4', itemOrigemDeId: null, duplaGrupo: 'g' },
-    { id: 'e', opcaoId: 'o5', itemOrigemDeId: null, duplaGrupo: null },
-  ]
-
-  it('sem opções: todos', () => {
-    expect(itensDaAprovacao(sem, 'o1')).toEqual(['a', 'b'])
-  })
-  it('com opções: só o da escolhida', () => {
-    expect(itensDaAprovacao(com, 'o5')).toEqual(['e'])
-  })
-  it('"+ idioma" e etapa 2 da dupla: provisório leva só o da opção', () => {
-    expect(itensDaAprovacao(com, 'o2')).toEqual(['b'])
-    expect(itensDaAprovacao(com, 'o4')).toEqual(['d'])
-  })
-  it('com os ligados: o "+ idioma" leva o principal (e o inverso) e a dupla leva a outra etapa', () => {
-    expect(itensDaAprovacao(com, 'o2', true)).toEqual(['a', 'b'])
-    expect(itensDaAprovacao(com, 'o1', true)).toEqual(['a', 'b'])
-    expect(itensDaAprovacao(com, 'o4', true)).toEqual(['c', 'd'])
-    expect(itensDaAprovacao(com, 'o5', true)).toEqual(['e'])
   })
 })
 
@@ -384,6 +351,80 @@ describe('montarAprovacao', () => {
     const r = montarAprovacao(entrada(orc, { indiceDaOpcao: 1, total }))
     expect(r.ok && r.envio.p_valor).toBe('250.50')
     expect(r.ok && r.envio.p_prazo.prazo).toBe('2026-12-10')
+  })
+
+  // T-196: a opção 1 é a versão dupla ja → pt → en, com um tradutor em cada etapa; a opção 2, um serviço só.
+  const comPrazo = (dias: number | null) => ({
+    prazoDaOpcao: { dias, data: null, clienteDias: null, manual: false },
+  })
+  const duasEtapas = (dias: number | null = 6): ItemGravavel[] => [
+    simples('e1', { dupla: { grupo: 'g', etapa: 1 }, ...comPrazo(dias) }),
+    bloco('e2', 'simples', {
+      idiomaOrigem: 'pt',
+      destinos: [dest('e2-d', 'zh', cot({ fornecedorId: 'f2', fornecedorPrazoDu: 2 }))],
+      dupla: { grupo: 'g', etapa: 2 },
+      ...comPrazo(dias),
+    }),
+    simples('s', comPrazo(3)),
+  ]
+  const totalDosGrupos = (centavos: number[], grupos: number[][]) =>
+    totalDoOrcamento(centavos.map(linha), { ...SEM_NADA, comOpcoes: true, grupos })
+
+  it('opção com duas etapas: vão as duas para o job, com executor e prazo de cada uma, e a soma como valor', () => {
+    const orc = orcamentoCom(duasEtapas(), { comOpcoes: true, idsDasOpcoes: ['op1', 'op2'] })
+    const total = totalDosGrupos([60_000, 40_000, 50_000], [[0, 1], [2]])
+    const r = montarAprovacao(entrada(orc, { indiceDaOpcao: 0, total }))
+    if (!r.ok) throw new Error('esperava ok')
+    expect(r.envio.p_opcao_id).toBe('op1')
+    expect(r.envio.p_valor).toBe('1000.00')
+    expect(r.envio.p_etapas.map((e) => [e.item_id, e.etapa_cod, e.ordem])).toEqual([
+      ['e1', 'TRD', 1],
+      ['e1', 'REV', 2],
+      ['e1', 'FIN', 3],
+      ['e2', 'TRD', 4],
+      ['e2', 'REV', 5],
+      ['e2', 'FIN', 6],
+    ])
+    const trd = r.envio.p_etapas.filter((e) => e.etapa_cod === 'TRD')
+    expect(trd.map((e) => [e.executor_id, e.prazo])).toEqual([
+      ['f1', '2026-12-11'],
+      ['f2', '2026-12-08'],
+    ])
+    // O prazo do job é o da opção: 6 dias úteis.
+    expect(r.envio.p_prazo.prazo).toBe('2026-12-14')
+
+    const outra = montarAprovacao(entrada(orc, { indiceDaOpcao: 1, total }))
+    expect(outra.ok && outra.envio.p_opcao_id).toBe('op2')
+    expect(outra.ok && outra.envio.p_valor).toBe('500.00')
+    expect(outra.ok && outra.envio.p_etapas.every((e) => e.item_id === 's')).toBe(true)
+    expect(() => montarAprovacao(entrada(orc, { indiceDaOpcao: 2, total }))).toThrow(RangeError)
+  })
+
+  it('opção com duas etapas e sem prazo pede o prazo', () => {
+    const orc = orcamentoCom(duasEtapas(null), { comOpcoes: true, idsDasOpcoes: ['op1', 'op2'] })
+    const total = totalDosGrupos([60_000, 40_000, 50_000], [[0, 1], [2]])
+    expect(montarAprovacao(entrada(orc, { indiceDaOpcao: 0, total }))).toEqual({ ok: false, falta: 'prazo' })
+  })
+
+  it('serviço com "+ idioma" na mesma opção: vão os dois idiomas de origem', () => {
+    const itens = [
+      simples('s', comPrazo(3)),
+      simples('a', comPrazo(4)),
+      simples('b', { ...comPrazo(4), origemExtraDe: 'a' }),
+    ]
+    const orc = orcamentoCom(itens, { comOpcoes: true, idsDasOpcoes: ['op1', 'op2'] })
+    const r = montarAprovacao(
+      entrada(orc, { indiceDaOpcao: 1, total: totalDosGrupos([10_000, 20_000, 5_000], [[0], [1, 2]]) }),
+    )
+    expect(r.ok && r.envio.p_valor).toBe('250.00')
+    expect(r.ok && [...new Set(r.envio.p_etapas.map((e) => e.item_id))]).toEqual(['a', 'b'])
+  })
+
+  it('versão dupla sozinha com "O cliente vai escolher": conta como sem opções', () => {
+    const orc = orcamentoCom(duasEtapas().slice(0, 2), { comOpcoes: true, idsDasOpcoes: ['op1'] })
+    const r = montarAprovacao(entrada(orc, { total: totalDosGrupos([60_000, 40_000], [[0, 1]]) }))
+    expect(r.ok && r.envio.p_opcao_id).toBe('op1')
+    expect(r.ok && r.envio.p_valor).toBe('1000.00')
   })
 
   it('só interpretação sem evento: ok, sem prazo e sem etapas', () => {

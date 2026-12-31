@@ -17,7 +17,16 @@ import { disponivelNoResumo, type JobResumidoParaLiberar } from '../job/liberaca
 import { aguardandoDocumentoFinal } from '../job/resumo'
 import { identificacaoPedido } from '../numeracao'
 import { normalizarBusca } from '../sugestoes'
-import { aplicarHeranca, type CatalogoIdiomas, type ItemOrcamento, opcoesAtivas, valorDaEquipe } from './item'
+import {
+  aplicarHeranca,
+  type CatalogoIdiomas,
+  gruposDasOpcoes,
+  type ItemLigado,
+  type ItemOrcamento,
+  opcaoDoItem,
+  opcoesAtivas,
+  valorDaEquipe,
+} from './item'
 import { resumoDoOrcamento } from './resumo'
 import {
   diasSemResposta,
@@ -161,18 +170,23 @@ export interface LinhaDaLista {
   semRespostaDias: number
 }
 
-/** O que mostrar no valor: um por opção; sem opções, o total digitado (se valer) ou o calculado. */
+/**
+ * O que mostrar no valor: um por opção; sem opções, o total digitado (se valer) ou o calculado. `porServico`:
+ * orçamento no formato antigo (`opcoesPorServico`).
+ */
 export function valoresDaLista(
   itens: readonly ItemOrcamento[],
   comOpcoes: boolean,
   valorPorArquivo: boolean,
   totalManual: Centavos | null,
   totaisPorOpcao: readonly (Centavos | null)[],
+  porServico = false,
 ): ValorDaLista[] {
-  if (opcoesAtivas(comOpcoes, itens)) {
-    return itens.map((_, k) => ({ opcao: k + 1, valor: totaisPorOpcao[k] ?? null }))
+  const ativas = opcoesAtivas(comOpcoes, itens, porServico)
+  if (ativas) {
+    return gruposDasOpcoes(itens, porServico).map((_, k) => ({ opcao: k + 1, valor: totaisPorOpcao[k] ?? null }))
   }
-  const digitado = podeDigitarTotal(comOpcoes, itens, valorPorArquivo) ? totalManual : null
+  const digitado = podeDigitarTotal(ativas, valorPorArquivo) ? totalManual : null
   return [{ opcao: null, valor: digitado ?? totaisPorOpcao[0] ?? null }]
 }
 
@@ -206,9 +220,10 @@ export function valoresParaStatus(
   const itens = aplicarHeranca(orc.itens)
   const total = Math.min(...valores.map((v) => v.valor ?? 0))
   const totalCalculado = valores.length ? total : 0
-  const ativas = opcoesAtivas(orc.comOpcoes, orc.itens)
+  const ativas = opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico)
   return {
-    subtotalDoItem: (indice) => (ativas ? (valores[indice]?.valor ?? 0) : totalCalculado),
+    subtotalDoItem: (indice) =>
+      ativas ? (valores[opcaoDoItem(orc.itens, indice, orc.opcoesPorServico)]?.valor ?? 0) : totalCalculado,
     valorAoClienteDaCotacao: (indice, alvo) => {
       const it = itens[indice]
       if (!it) return null
@@ -228,12 +243,13 @@ export function entregaDoOrcamento(o: {
   prazoCliente: DataISO | null
   prazoHora: string | null
   prazoTipo: PrazoTipo | null
-  itens: readonly { prazoDaOpcao: { data: DataISO | null } }[]
+  itens: readonly (ItemLigado & { prazoDaOpcao: { data: DataISO | null } })[]
   comOpcoes: boolean
+  opcoesPorServico?: boolean
 }): EntradaDaLista['entrega'] {
   const geral = o.prazoCliente ?? o.prazo
   if (geral) return { data: geral, hora: o.prazoHora, tipo: o.prazoTipo }
-  if (opcoesAtivas(o.comOpcoes, o.itens)) {
+  if (opcoesAtivas(o.comOpcoes, o.itens, o.opcoesPorServico)) {
     const datas = o.itens.map((i) => i.prazoDaOpcao.data).filter((d): d is DataISO => !!d)
     if (datas.length) return { data: [...datas].sort()[0], hora: null, tipo: o.prazoTipo }
   }
@@ -275,7 +291,14 @@ function abasDaLinha(aba: AbaDoOrcamento, liberado: boolean, disponivel: boolean
 /** Monta a linha; `null` quando o orçamento não aparece na lista (arquivado: vai para o Arquivo). */
 export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLista | null {
   const orc = e.validar
-  const valores = valoresDaLista(orc.itens, orc.comOpcoes, orc.valorPorArquivo, orc.totalManual, e.totaisPorOpcao)
+  const valores = valoresDaLista(
+    orc.itens,
+    orc.comOpcoes,
+    orc.valorPorArquivo,
+    orc.totalManual,
+    e.totaisPorOpcao,
+    orc.opcoesPorServico,
+  )
   const contexto = {
     catalogo: ctx.catalogo,
     padroesCartorio: ctx.padroesCartorio,
@@ -285,7 +308,7 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
   const falta = pendenciaDoOrcamento(orc, contexto)
   const aba = abaDoStatus(status)
   if (!aba) return null
-  const resumo = resumoDoOrcamento(orc.itens, orc.comOpcoes, ctx.catalogo)
+  const resumo = resumoDoOrcamento(orc.itens, orc.comOpcoes, ctx.catalogo, orc.opcoesPorServico)
   const enviadoEm = e.enviadoEm ? dataDeInstante(e.enviadoEm) : null
   const aprovado = status === 'Aprovado'
   const aguardandoDoc =

@@ -542,6 +542,26 @@ describe('opções com etapas ou idiomas ligados (T-196)', () => {
     expect(r.aviso).toBe(AVISO_ETAPA_REMOVIDA)
   })
 
+  it('a etapa 2 removida também limpa o preço do "+ idioma" que muda de par; o da outra opção fica', () => {
+    const ctx = contexto()
+    let e = comPrecos(aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado, ctx)
+    const [a, b, c, d] = itens(e)
+    const extra = (id: string, principal: ItemGravavel, preco: number) =>
+      bloco(id, principal.servico, {
+        ...par(id, 'de', ['pt']),
+        destinos: [{ ...principal.destinos[0], id: `${id}-d0`, preco, cotacao: null }],
+        palavras: 300,
+        origemExtraDe: principal.id,
+      })
+    e = { ...e, orc: { ...e.orc, itens: [a, extra('a2', a, 700), b, c, extra('c2', c, 800), d] } }
+    e = normalizar(e, ctx, e).estado
+    expect(itens(e).map((it) => it.destinos[0].preco)).toEqual([600, 700, 601, 602, 800, 603])
+    const r = aplicar(e, (x) => removerBloco(x, 5), ctx)
+    expect(resumo(r.estado).slice(3)).toEqual(['simples it>en', 'simples de>en'])
+    expect(itens(r.estado).map((it) => it.destinos[0].preco)).toEqual([600, 700, 601, null, null])
+    expect(r.aviso).toBe(AVISO_ETAPA_REMOVIDA)
+  })
+
   it('"Fazer direto" não limpa preço, porque o par já é o inteiro', () => {
     const ctx = contexto()
     const e = comPrecos(aplicar(quatroBlocos(ctx), (x) => ligarOpcoes(x, true), ctx).estado, ctx)

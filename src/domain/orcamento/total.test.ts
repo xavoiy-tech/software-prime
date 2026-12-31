@@ -445,10 +445,9 @@ describe('total digitado (R6) e arredondar (R7)', () => {
   })
 
   it('o total digitado só existe sem opções e sem valor por arquivo (R17)', () => {
-    expect(podeDigitarTotal(false, [1, 2], false)).toBe(true)
-    expect(podeDigitarTotal(true, [1], false)).toBe(true) // um item só: opções inativas
-    expect(podeDigitarTotal(true, [1, 2], false)).toBe(false)
-    expect(podeDigitarTotal(false, [1, 2], true)).toBe(false)
+    expect(podeDigitarTotal(false, false)).toBe(true)
+    expect(podeDigitarTotal(true, false)).toBe(false)
+    expect(podeDigitarTotal(false, true)).toBe(false)
   })
 })
 

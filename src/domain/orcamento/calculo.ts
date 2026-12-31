@@ -19,8 +19,8 @@ import {
   aplicarHeranca,
   type CatalogoIdiomas,
   destinoDoAlvo,
+  gruposDasOpcoes,
   type ItemOrcamento,
-  opcoesAtivas,
   valorDaEquipe,
 } from './item'
 import { type TotalDoOrcamento, totalDoOrcamento } from './opcoes'
@@ -125,7 +125,8 @@ export function calcularOrcamento(estado: EstadoDoFormulario, ctx: ContextoDoCal
   const validar = orcamentoParaValidar(estado, ctx)
   const padroesCartorio: PadroesDoCartorio = { apostila: p.padraoApostila, reconhecimento: p.padraoReconhecimento }
   const regras = { catalogo: ctx.catalogo, padroesCartorio }
-  const opcoes = opcoesAtivas(orc.comOpcoes, orc.itens) ? orc.itens.length : 1
+  const grupos = gruposDasOpcoes(orc.itens, orc.opcoesPorServico)
+  const opcoes = orc.comOpcoes ? Math.max(1, grupos.length) : 1
 
   let subtotais: SubtotalDoItem[] = []
   let total: TotalDoOrcamento | null = null
@@ -165,6 +166,7 @@ export function calcularOrcamento(estado: EstadoDoFormulario, ctx: ContextoDoCal
         bv: descontoDo(orc.bvTipo, orc.bvValor, orc.bvValor),
         totalManual: orc.totalManual,
         comOpcoes: orc.comOpcoes,
+        grupos,
         valorPorArquivo: orc.valorPorArquivo,
       },
     )

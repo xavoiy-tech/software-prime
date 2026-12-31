@@ -35,6 +35,7 @@ import {
   alvosDoItem,
   type CatalogoIdiomas,
   cobrancaDaFormatacao,
+  opcoesAtivas,
   podeSerDaEquipe,
   temExtraDeCartorio,
   vaiParaCotacao,
@@ -779,7 +780,9 @@ export function normalizarValores(estado: EstadoDoFormulario, catalogo: Catalogo
     return novo
   })
   const { orc } = estado
-  const semTotal = orc.totalManual !== null && !podeDigitarTotal(orc.comOpcoes, orc.itens, orc.valorPorArquivo)
+  const semTotal =
+    orc.totalManual !== null &&
+    !podeDigitarTotal(opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico), orc.valorPorArquivo)
   if (!mudou && !semTotal) return estado
   return comOrc(estado, { ...(mudou ? { itens } : {}), ...(semTotal ? { totalManual: null } : {}) })
 }

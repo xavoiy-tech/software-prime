@@ -9,7 +9,7 @@ import type { StatusCalculado } from '../orcamento/status'
 import {
   aceitaHoraNoPrazo,
   bloqueioDaAprovacao,
-  MSG_OPCAO_PELA_METADE,
+  MSG_FORMATO_ANTIGO,
   opcoesParaEscolher,
   podeAprovar,
   prazoDaAprovacao,
@@ -59,26 +59,18 @@ describe('bloqueioDaAprovacao', () => {
     expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 1 })).toBeNull()
     expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 0 })).toMatch(/Faltam informações/)
   })
-  it('opção com a outra etapa da versão dupla fora dela é recusada; a opção inteira passa (T-196)', () => {
-    const etapa = (n: 1 | 2, de: string, para: string) =>
-      itemCompleto('juramentada', de, [para], { dupla: { grupo: 'g', etapa: n } })
-    // Falta também o valor do fornecedor: o aviso da outra etapa vem antes.
-    const itens = [etapa(1, 'it', 'pt'), etapa(2, 'pt', 'en'), simples()]
+  it('a opção com duas etapas é conferida inteira (T-196)', () => {
+    const etapa = (n: 1 | 2, it: ItemOrcamento) => ({ ...it, dupla: { grupo: 'g', etapa: n } })
+    const itens = [etapa(1, simples()), etapa(2, comCotacao(null)), simples()]
     const e = { ...base, itens, comOpcoes: true }
-    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 0 })).toBe(MSG_OPCAO_PELA_METADE)
-    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 1 })).toBe(MSG_OPCAO_PELA_METADE)
-    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 2 })).toBeNull()
+    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 0 })).toMatch(/Faltam informações/)
+    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 1 })).toBeNull()
+    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 2 })).toMatch(/Escolha a opção/)
   })
-  it('opção com outro idioma de origem fora dela é recusada, nos dois sentidos; "mesmo arquivo" não conta', () => {
-    const principal = simples()
-    const outroIdioma = itemCompleto('simples', 'es', ['pt'], { origemExtraDe: principal.id })
-    const itens = [principal, outroIdioma, itemCompleto('revisao', 'pt', []), simples()]
-    itens[3].mesmoArquivoAnterior = true
-    const e = { ...base, itens, comOpcoes: true }
-    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 0 })).toBe(MSG_OPCAO_PELA_METADE)
-    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 1 })).toBe(MSG_OPCAO_PELA_METADE)
-    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 2 })).toBeNull()
-    expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao: 3 })).toBeNull()
+  it('orçamento do formato antigo é recusado antes de escolher a opção (T-196)', () => {
+    const e = { ...base, itens: [simples(), simples()], comOpcoes: true, opcoesPorServico: true }
+    for (const indiceDaOpcao of [null, 0, 1])
+      expect(bloqueioDaAprovacao({ ...e, indiceDaOpcao })).toBe(MSG_FORMATO_ANTIGO)
   })
   it('sem opções, as etapas e os idiomas vão todos juntos e nada impede', () => {
     const a = simples()
@@ -112,6 +104,24 @@ describe('opcoesParaEscolher', () => {
     const o = opcoesParaEscolher(itens, true, total)
     expect(o.map((x) => x.valor)).toEqual([10_000, 25_050])
     expect(o[0].rotulo).toMatch(/^Opção 1 · /)
+    expect(o[1].rotulo).toMatch(/^Opção 2 · /)
+  })
+  it('as etapas da versão dupla são uma opção só, com a soma e o nome do par inteiro (T-196)', () => {
+    const dupla = [
+      itemCompleto('juramentada', 'it', ['pt'], { dupla: { grupo: 'g', etapa: 1 } }),
+      itemCompleto('juramentada', 'pt', ['en'], { dupla: { grupo: 'g', etapa: 2 } }),
+      simples(),
+    ]
+    const t = totalDoOrcamento(
+      [60_000, 40_000, 50_000].map((c) => itemComLinhas('simples', [['servico', c]])),
+      { ...SEM_NADA, grupos: [[0, 1], [2]] },
+    )
+    const o = opcoesParaEscolher(dupla, true, t)
+    expect(o.map((x) => [x.indice, x.valor])).toEqual([
+      [0, 100_000],
+      [1, 50_000],
+    ])
+    expect(o[0].rotulo).toBe('Opção 1 · Versão dupla Juramentada')
     expect(o[1].rotulo).toMatch(/^Opção 2 · /)
   })
   it('sem opções ativas, nenhuma', () => {

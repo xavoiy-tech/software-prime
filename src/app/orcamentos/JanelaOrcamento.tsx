@@ -31,7 +31,12 @@ import {
   podeReceberDocumentoFinal,
   valorAntesDoDocumentoFinal,
 } from '@/domain/orcamento/formularioPrevia'
-import type { ItemGravavel, OrcamentoGravavel } from '@/domain/orcamento/gravacao'
+import {
+  AVISO_OPCOES_JUNTAS,
+  type ItemGravavel,
+  juntarOpcoes,
+  type OrcamentoGravavel,
+} from '@/domain/orcamento/gravacao'
 import { textoDoRascunho } from '@/domain/orcamento/rascunho'
 import { etapasVisiveis, ORDEM_DOS_VALORES, ordemDoPrazo } from '@/domain/orcamento/revelacao'
 import { nomeDaPasta, perfilPode } from '@/domain/orcamento/transicoes'
@@ -235,6 +240,8 @@ function Formulario({
   // Aberto como novo: continua "Novo orçamento" depois de reservar o número (o `orcamento` lido depois não muda a tela).
   const [novo] = useState(orcamento === null)
   const [emEdicao, setEmEdicao] = useState(novo)
+  /** O estado logo depois de juntar as opções do formato antigo ao abrir para editar (T-196); nulo = nada a juntar. */
+  const [juntado, setJuntado] = useState<EstadoDoFormulario | null>(null)
   const [confirmarRecarga, setConfirmarRecarga] = useState(false)
   const [conflitoDaAcao, setConflitoDaAcao] = useState<string | null>(null)
   const { pessoa } = useAuth()
@@ -253,6 +260,19 @@ function Formulario({
     atual.current = e
     setEstado(e)
   }, [])
+
+  /** Abre para editar; no orçamento do formato antigo, as etapas e os idiomas passam para a mesma opção (T-196). */
+  const editar = (e: EstadoDoFormulario) => {
+    setEmEdicao(true)
+    const orc = juntarOpcoes(e.orc)
+    if (orc === e.orc) {
+      definirEstado(e)
+      return
+    }
+    const junto = { ...e, orc }
+    setJuntado(junto)
+    definirEstado(junto)
+  }
 
   const cliente = clienteDoEstado(estado, cad.clientes)
   const cadastros: CadastrosDoFormulario = useMemo(() => ({ ...cad, cliente }), [cad, cliente])
@@ -385,7 +405,8 @@ function Formulario({
 
   const registrarCampo = useCallback((campo: CampoDaFalta) => ({ 'data-campo': chaveDoCampo(campo) }), [])
 
-  const rascunho = useRascunho(cad.eu, estado, !somenteLeitura && !mud.emMudanca)
+  // Só abrir para editar (que pode juntar as opções) não deixa rascunho.
+  const rascunho = useRascunho(cad.eu, estado, !somenteLeitura && !mud.emMudanca && estado !== juntado)
 
   const gravar = useGravarOrcamento({
     lerEstado: () => atual.current,
@@ -589,9 +610,8 @@ function Formulario({
                 onClick={() => {
                   const r = rascunho.oferta
                   if (!r) return
-                  setEmEdicao(true)
                   // O rascunho volta sobre o orçamento atual: id, número e a versão lida continuam os de agora.
-                  definirEstado(
+                  editar(
                     ajustarRascunhoRecuperado({
                       ...r.estado,
                       orc: {
@@ -668,7 +688,7 @@ function Formulario({
                 variante="primario"
                 onClick={() => {
                   const valorAntes = valorAntesDoDocumentoFinal(calculo)
-                  setEmEdicao(true)
+                  editar(atual.current)
                   alterar((e) => ({ estado: iniciarDocumentoFinal(e, valorAntes), aviso: null }))
                 }}
               >
@@ -682,6 +702,12 @@ function Formulario({
               <span>
                 <b>Documento final:</b> {instrucaoDoDocumentoFinal(estado.documentoFinal.valorAntes, orc.moeda)}
               </span>
+            </div>
+          )}
+
+          {juntado && !somenteLeitura && precisaSalvar && (
+            <div className="orc-faixa" role="status">
+              <span>{AVISO_OPCOES_JUNTAS}</span>
             </div>
           )}
 
@@ -869,7 +895,7 @@ function Formulario({
               </Botao>
             )}
             {podeEditar && somenteLeitura && (
-              <Botao variante="primario" onClick={() => setEmEdicao(true)}>
+              <Botao variante="primario" onClick={() => editar(atual.current)}>
                 Editar orçamento
               </Botao>
             )}

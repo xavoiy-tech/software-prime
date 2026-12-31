@@ -8,7 +8,13 @@ import {
   podeConfirmar,
 } from './jobCriado'
 
-const arq = (...n: string[]) => ({ arquivos: n.map((nome) => ({ nome })) })
+let seq = 0
+const arq = (...n: string[]) => ({
+  id: `i${++seq}`,
+  origemExtraDe: null as string | null,
+  dupla: null as { grupo: string; etapa: 1 | 2 } | null,
+  arquivos: n.map((nome) => ({ nome })),
+})
 const orc = (itens: ReturnType<typeof arq>[], comOpcoes = false) => ({
   numero: 34395,
   numeroLegado: null,
@@ -40,6 +46,13 @@ describe('dadosDoJobCriado', () => {
   it('com opções, só os arquivos da opção aprovada', () => {
     const d = dadosDoJobCriado(1, orc([arq('a.pdf'), arq('x.pdf')], true), null, 1)
     expect(d.nomesOrg).toEqual(['ORG_01_1_x.pdf'])
+  })
+  it('a opção aprovada traz os arquivos de todos os serviços dela (T-196)', () => {
+    const e1 = { ...arq('a.pdf'), dupla: { grupo: 'g', etapa: 1 as const } }
+    const e2 = { ...arq('b.pdf'), dupla: { grupo: 'g', etapa: 2 as const } }
+    const o = orc([e1, e2, arq('x.pdf')], true)
+    expect(dadosDoJobCriado(1, o, null, 0).nomesOrg).toEqual(['ORG_01_1_a.pdf', 'ORG_02_1_b.pdf'])
+    expect(dadosDoJobCriado(1, o, null, 1).nomesOrg).toEqual(['ORG_01_1_x.pdf'])
   })
 })
 

@@ -17,10 +17,9 @@ import {
 } from './documento'
 import type { ConfiguracaoDoPix } from './emailOrcamento'
 import { entradaDasSaidas, type OrigemDasSaidas } from './entradaDasSaidas'
-import { temOpcaoPelaMetade } from './item'
 import { dadosDaPrevia, textoOrcamentoPrevio } from './previa'
 import { montarModeloDasSaidas } from './saidas'
-import { type ContextoDoOrcamento, FALTA_OPCAO_PELA_METADE } from './validacao'
+import { type ContextoDoOrcamento, FALTA_FORMATO_ANTIGO } from './validacao'
 
 export interface CadastrosDoWord {
   condicoes: readonly CondicaoPagamento[]
@@ -99,8 +98,7 @@ export function wordDoFormulario(
   const { estado, calculo, cadastros } = e
   const { orc } = estado
   const m = motivos(formato)
-  if (temOpcaoPelaMetade(orc.comOpcoes, calculo.itens))
-    return { ok: false, motivo: `Falta: ${FALTA_OPCAO_PELA_METADE.mensagem}` }
+  if (orc.opcoesPorServico) return { ok: false, motivo: `Falta: ${FALTA_FORMATO_ANTIGO.mensagem}` }
   const entrada = entradaDasSaidas(e)
   if (!entrada) return { ok: false, motivo: 'Este orçamento ainda não tem valor.' }
   const pessoa = cadastros.pessoas.find((p) => p.id === orc.consultorId)

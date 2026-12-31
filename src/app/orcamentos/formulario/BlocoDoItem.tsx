@@ -39,7 +39,7 @@ export function BlocoDoItem({ n }: { n: number }) {
   const it = orc.itens[n]
   if (!it) return null
   const itens = calculo.itens
-  const comOpcoes = opcoesAtivas(orc.comOpcoes, orc.itens)
+  const comOpcoes = opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico)
   const grupos = gruposVisiveisDoItem(orc, n, cadastros.catalogo, { mostrarTudo: somenteLeitura })
   const mesmo = podeMesmoArquivo(itens, n)
   const avisoEspelho = avisoDoEspelho(orc, n)
@@ -107,7 +107,7 @@ export function BlocoDoItem({ n }: { n: number }) {
         />
       )}
       <header className="orc-bloco-topo">
-        <h3>{rotuloDoBloco(itens, n, orc.comOpcoes)}</h3>
+        <h3>{rotuloDoBloco(itens, n, orc.comOpcoes, orc.opcoesPorServico)}</h3>
         {ehVideo && (
           <span className="orc-botoes">
             {(

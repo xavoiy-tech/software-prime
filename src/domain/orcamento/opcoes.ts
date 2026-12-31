@@ -2,16 +2,15 @@
  * Opções do orçamento e total final (T-44, R6, R8, R9 a R11).
  * Protótipo `opcOn` l. 511, `optList` l. 512, `total` l. 513, `opcsHtml` l. 510; docs/12 §2 "Opções".
  *
- * Com opções ativas (`opcoesAtivas`: marcado e com 2 ou mais itens), cada item é uma opção (padrão do
- * protótipo, pergunta 3 da T-44) e é calculada como um orçamento separado, com os mesmos parâmetros
- * de urgência, mínimo e desconto, e o total digitado ignorado. O total do orçamento é o menor delas.
+ * Com opções ativas (marcado e com 2 ou mais opções), cada opção (`gruposDasOpcoes`, T-196: as etapas da versão
+ * dupla e os idiomas do mesmo arquivo juntos) é calculada como um orçamento separado, com os mesmos parâmetros de
+ * urgência, mínimo e desconto, e o total digitado ignorado. O total do orçamento é o menor delas.
  *
  * Os `SubtotalDoItem` vêm de UMA chamada a `subtotaisDosItens` para a lista inteira: a herança do
  * "+ idioma" e o "mesmo arquivo" já estão resolvidos; aqui só se separa por opção.
  */
 
 import type { Centavos, Moeda } from '../dinheiro'
-import { opcoesAtivas } from './item'
 import {
   type AjusteManual,
   ajusteManual,
@@ -30,11 +29,13 @@ export interface ParametrosDoTotal extends ParametrosDoBloco {
   /** Total digitado à mão (R6). Ignorado com opções ou com valor por arquivo. */
   totalManual: Centavos | null
   comOpcoes: boolean
+  /** As posições dos itens de cada opção (`gruposDasOpcoes`). Ausente = nenhum item ligado: cada um é uma opção. */
+  grupos?: readonly (readonly number[])[]
   valorPorArquivo: boolean
 }
 
 export interface OpcaoCalculada {
-  /** Posição do item na lista (a opção é o item). */
+  /** Posição da opção (`gruposDasOpcoes`). */
   indice: number
   bloco: TotalDoBloco
   /** A tela mostra "de X, com desconto" quando o bruto é maior que o total (`opcsHtml`). */
@@ -43,7 +44,7 @@ export interface OpcaoCalculada {
 
 export interface TotalDoOrcamento {
   moeda: Moeda
-  /** Um bloco sem opções; um por opção com opções (na ordem dos itens). */
+  /** Um bloco sem opções; um por opção com opções (na ordem das opções). */
   blocos: TotalDoBloco[]
   /** Com opções, o menor das opções; sem, o calculado do bloco. Mesmo nome de `ValoresCalculados`. */
   totalCalculado: Centavos
@@ -58,20 +59,27 @@ export interface TotalDoOrcamento {
 }
 
 /**
- * R9: separa os itens por opção, sem recalcular nada. Sem opções ativas (desmarcado ou com um item
+ * R9: separa os itens por opção, sem recalcular nada. Sem opções ativas (desmarcado ou com uma opção
  * só) devolve um único grupo com a lista inteira.
  */
-export function opcoesDoOrcamento(comOpcoes: boolean, itens: readonly ItemComSubtotal[]): ItemComSubtotal[][] {
-  return opcoesAtivas(comOpcoes, itens) ? itens.map((i) => [i]) : [[...itens]]
+export function opcoesDoOrcamento(
+  comOpcoes: boolean,
+  itens: readonly ItemComSubtotal[],
+  grupos: ParametrosDoTotal['grupos'] = itens.map((_, n) => [n]),
+): ItemComSubtotal[][] {
+  return comOpcoes && grupos.length > 1 ? grupos.map((g) => g.map((n) => itens[n])) : [[...itens]]
 }
 
-/** R9 e R10: total de cada opção, com os mesmos parâmetros (o total digitado nunca entra). */
+/**
+ * R9 e R10: total de cada opção, com os mesmos parâmetros (o total digitado nunca entra). A urgência, o mínimo e o
+ * desconto valem uma vez por opção, sobre a soma das partes dela (T-196 D6).
+ */
 export function totaisDasOpcoes(
   itens: readonly ItemComSubtotal[],
-  p: Pick<ParametrosDoTotal, keyof ParametrosDoBloco>,
+  p: Pick<ParametrosDoTotal, keyof ParametrosDoBloco | 'grupos'>,
 ): OpcaoCalculada[] {
-  return itens.map((item, indice) => {
-    const bloco = totalDoBloco([item], p)
+  return opcoesDoOrcamento(true, itens, p.grupos).map((doGrupo, indice) => {
+    const bloco = totalDoBloco(doGrupo, p)
     return { indice, bloco, comDesconto: bloco.bruto > bloco.calculado }
   })
 }
@@ -82,10 +90,9 @@ export function totaisDasOpcoes(
  * vale o digitado, se houver e se puder (R17), senão o calculado.
  */
 export function totalDoOrcamento(itens: readonly ItemComSubtotal[], p: ParametrosDoTotal): TotalDoOrcamento {
-  const podeDigitar = podeDigitarTotal(p.comOpcoes, itens, p.valorPorArquivo)
-  const blocos = opcoesAtivas(p.comOpcoes, itens)
-    ? totaisDasOpcoes(itens, p).map((o) => o.bloco)
-    : [totalDoBloco(itens, p)]
+  const grupos = opcoesDoOrcamento(p.comOpcoes, itens, p.grupos)
+  const podeDigitar = podeDigitarTotal(grupos.length > 1, p.valorPorArquivo)
+  const blocos = grupos.map((g) => totalDoBloco(g, p))
   const totalCalculado = Math.min(...blocos.map((b) => b.calculado))
 
   let manual: AjusteManual | null = null

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EstadoDoFormulario } from './formulario'
-import { novoItemGravavel, novoOrcamento } from './gravacao'
+import { juntarOpcoes, novoItemGravavel, novoOrcamento } from './gravacao'
 import {
   chaveDoRascunho,
   criarRascunho,
@@ -39,6 +39,24 @@ describe('rascunho (R31)', () => {
     const { parcelas: _, ...orcSemParcelas } = r.estado.orc
     const antigo = { ...r, estado: { ...r.estado, orc: orcSemParcelas } }
     expect(lerRascunho(JSON.stringify(antigo))?.estado.orc.parcelas).toEqual([])
+  })
+
+  it('rascunho de antes da T-196, com etapas em opções separadas, volta marcado para juntar', () => {
+    const etapa = (id: string, n: 1 | 2) => ({
+      ...novoItemGravavel(id, 'simples', `${id}-d`),
+      dupla: { grupo: 'g', etapa: n },
+    })
+    const e = estado('Maria')
+    const itens = [etapa('a', 1), etapa('b', 2), novoItemGravavel('c', 'certificada', 'c-d')]
+    const comOpcoes = { ...e, orc: { ...e.orc, comOpcoes: true, itens, idsDasOpcoes: ['o1', 'o2', 'o3'] } }
+    const novo = criarRascunho(comOpcoes, AGORA)
+    expect(lerRascunho(JSON.stringify(novo))).toEqual(novo)
+    const { opcoesPorGrupo: _, ...antigo } = novo
+    const lido = lerRascunho(JSON.stringify(antigo))
+    expect(lido?.estado.orc.opcoesPorServico).toBe(true)
+    expect(lido && juntarOpcoes(lido.estado.orc).idsDasOpcoes).toEqual(['o1', 'o3'])
+    const semLigados = { ...antigo, estado: { ...comOpcoes, orc: { ...comOpcoes.orc, itens: [itens[2]] } } }
+    expect(lerRascunho(JSON.stringify(semLigados))?.estado.orc.opcoesPorServico).toBeUndefined()
   })
 
   it('texto inválido ou versão diferente = nulo', () => {

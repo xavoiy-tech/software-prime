@@ -13,7 +13,7 @@
 
 import { aplicarPercentual, type Centavos, dividirArredondando, type Moeda } from '../dinheiro'
 import { exigirPercentual } from './cotacao'
-import { opcoesAtivas, type Servico } from './item'
+import type { Servico } from './item'
 import type { SubtotalDoItem, TipoDeLinha } from './subtotais'
 
 /** Um item da lista com o subtotal já calculado (de `subtotaisDosItens`, na mesma ordem dos itens). */
@@ -335,6 +335,6 @@ export function valorDoBV(total: Centavos, bv: DescontoOuBV | null): ValorDoBV {
 }
 
 /** R6 e R17: o total digitado não existe com opções nem com valor por arquivo. */
-export function podeDigitarTotal(comOpcoes: boolean, itens: readonly unknown[], valorPorArquivo: boolean): boolean {
-  return !opcoesAtivas(comOpcoes, itens) && !valorPorArquivo
+export function podeDigitarTotal(opcoesAtivas: boolean, valorPorArquivo: boolean): boolean {
+  return !opcoesAtivas && !valorPorArquivo
 }

@@ -552,6 +552,48 @@ describe('opções (R11, R12)', () => {
   })
 })
 
+describe('opção com etapas ou idiomas ligados: um prazo só (T-196)', () => {
+  const ctx = contexto()
+  const etapa = (id: string, n: 1 | 2, palavras?: number): ItemGravavel => ({
+    ...traducao(id, palavras),
+    dupla: { grupo: 'g', etapa: n },
+  })
+  const itens = () => [etapa('e1', 1), etapa('e2', 2, 11000), traducao('s')]
+
+  it('uma linha por opção, com a sugestão das partes juntas; todas guardam o mesmo prazo', () => {
+    const e = comTipo(itens(), 'ideal', { comOpcoes: true })
+    const s = situacaoDoPrazo(e.orc, ctx)
+    expect(s.porOpcao.map((o) => [o.indice, o.rotulo])).toEqual([
+      [0, 'Opção 1 · Tradução Simples'],
+      [1, 'Opção 2 · Tradução Simples'],
+    ])
+    const [e1, e2, avulsa] = e.orc.itens.map((it) => it.prazoDaOpcao)
+    expect(e2).toEqual(e1)
+    const semOpcoes = situacaoDoPrazo(comTipo(itens().slice(0, 2), 'ideal').orc, ctx).sugestao
+    expect(semOpcoes.tipo === 'calculada' && semOpcoes.total).toBe(e1.dias)
+    expect(avulsa.dias).toBe(2)
+    expect(e.orc.prazo).toBe(e1.data)
+  })
+
+  it('dias digitados valem para a opção inteira e pulam o fim de semana; a outra opção não muda', () => {
+    const e = digitarDiasDaOpcao(comTipo(itens(), 'ideal', { comOpcoes: true }), 0, 6, ctx).estado
+    const digitado = { dias: 6, data: '2026-12-15', clienteDias: 7, manual: true }
+    expect(e.orc.itens.map((it) => it.prazoDaOpcao.manual)).toEqual([true, true, false])
+    expect(e.orc.itens[0].prazoDaOpcao).toEqual(digitado)
+    expect(e.orc.itens[1].prazoDaOpcao).toEqual(digitado)
+    const outra = digitarDiasDaOpcao(e, 1, 4, ctx).estado
+    expect(outra.orc.itens.map((it) => it.prazoDaOpcao.dias)).toEqual([6, 6, 4])
+    expect(digitarDiasDaOpcao(e, 2, 4, ctx).estado).toBe(e)
+  })
+
+  it('formato antigo: cada etapa continua com o prazo dela', () => {
+    const e = comTipo(itens(), 'ideal', { comOpcoes: true, opcoesPorServico: true })
+    expect(situacaoDoPrazo(e.orc, ctx).porOpcao).toHaveLength(3)
+    const d = digitarDiasDaOpcao(e, 1, 9, ctx).estado
+    expect(d.orc.itens.map((it) => it.prazoDaOpcao.dias)).toEqual([2, 9, 2])
+  })
+})
+
 describe('fornecedor externo (R8, R13)', () => {
   const ctx = contexto()
 

@@ -3,7 +3,7 @@ import { catalogoDeTeste, contexto, item, itemCompleto, orcamento, PADROES_CARTO
 import { EXTRAS_VAZIOS, type ItemOrcamento } from './item'
 import {
   bloqueioDoOrcamento,
-  FALTA_OPCAO_PELA_METADE,
+  FALTA_FORMATO_ANTIGO,
   faltaAoSalvar,
   faltaDeValores,
   faltaDoItem,
@@ -282,22 +282,14 @@ describe('bloqueio (R27, R32) e completo (R28)', () => {
     const o = ok()
     expect(bloqueioDoOrcamento(o, contexto(o))).toBeNull()
   })
-  it('opção com outra etapa ou outro idioma de origem fora dela bloqueia; sem opções, não (T-196)', () => {
+  it('só o formato antigo bloqueia; etapas e idiomas na mesma opção, não (T-196)', () => {
     const etapa = (n: 1 | 2, de: string, para: string) =>
       itemCompleto('juramentada', de, [para], { dupla: { grupo: 'g', etapa: n } })
-    const principal = itemCompleto('simples', 'en', ['pt'])
-    const outroIdioma = itemCompleto('simples', 'es', ['pt'], { origemExtraDe: principal.id })
-    for (const ligados of [
-      [etapa(1, 'fr', 'pt'), etapa(2, 'pt', 'en')],
-      [principal, outroIdioma],
-    ]) {
-      const o = orcamento([...ligados, itemCompleto('certificada', 'en', ['pt'])])
-      expect(bloqueioDoOrcamento(o, contexto(o))).toBeNull()
-      const comOpcoes = { ...o, comOpcoes: true }
-      expect(bloqueioDoOrcamento(comOpcoes, contexto(o))).toBe(FALTA_OPCAO_PELA_METADE)
-    }
-    const soltos = orcamento([itemCompleto('simples', 'en', ['pt']), itemCompleto('certificada', 'en', ['pt'])])
-    expect(bloqueioDoOrcamento({ ...soltos, comOpcoes: true }, contexto(soltos))).toBeNull()
+    const o = orcamento([etapa(1, 'fr', 'pt'), etapa(2, 'pt', 'en'), itemCompleto('certificada', 'en', ['pt'])], {
+      comOpcoes: true,
+    })
+    expect(bloqueioDoOrcamento(o, contexto(o))).toBeNull()
+    expect(bloqueioDoOrcamento({ ...o, opcoesPorServico: true }, contexto(o))).toBe(FALTA_FORMATO_ANTIGO)
   })
   it('total zero bloqueia', () => {
     const o = ok()

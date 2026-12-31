@@ -85,6 +85,7 @@ function Tela({ perfil }: { perfil: Perfil }) {
             consultorNome: o.consultorId ? (consultor.get(o.consultorId) ?? null) : null,
             itens: o.itens.map(itemDoDominio),
             comOpcoes: o.comOpcoes,
+            opcoesPorServico: o.opcoesPorServico,
             valorPorArquivo: o.valorPorArquivo,
             totalManual: o.totalManual,
             totaisPorOpcao,

@@ -145,6 +145,7 @@ export function useOrcamentosFeitosParaVisaoGeral() {
             o.valorPorArquivo,
             o.totalManual,
             totaisPorOpcao,
+            o.opcoesPorServico,
           )
           feitos.push({
             moeda: o.moeda,

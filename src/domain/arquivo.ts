@@ -230,6 +230,7 @@ export interface EntradaOrcamentoArquivado {
   consultorNome: string | null
   itens: readonly ItemOrcamento[]
   comOpcoes: boolean
+  opcoesPorServico?: boolean
   valorPorArquivo: boolean
   totalManual: Centavos | null
   /** `orcamento_opcoes.total_sistema` na ordem das opções. */
@@ -271,13 +272,20 @@ export function orcamentoArquivadoDaLista(
     atualizadoEm: e.atualizadoEm,
     clienteNome: e.clienteNome,
     consultorNome: e.consultorNome,
-    servico: resumoDoOrcamento(e.itens, e.comOpcoes, catalogo).servico,
+    servico: resumoDoOrcamento(e.itens, e.comOpcoes, catalogo, e.opcoesPorServico).servico,
     enviadoEm: e.enviadoEm ? dataDeInstante(e.enviadoEm) : null,
     arquivadoEm: dataDeInstante(e.arquivadoEm),
     arquivadoNoInstante: e.arquivadoEm,
     motivo: e.motivo ? ROTULO_DO_MOTIVO[e.motivo] : '—',
     moeda: e.moeda,
-    valores: valoresDaLista(e.itens, e.comOpcoes, e.valorPorArquivo, e.totalManual, e.totaisPorOpcao),
+    valores: valoresDaLista(
+      e.itens,
+      e.comOpcoes,
+      e.valorPorArquivo,
+      e.totalManual,
+      e.totaisPorOpcao,
+      e.opcoesPorServico,
+    ),
   }
 }
 

@@ -10,7 +10,14 @@ import type { CalculoDoOrcamento } from './calculo'
 import type { EstadoDoFormulario } from './formulario'
 import { diasLegadoDoOrcamento } from './formularioPrazo'
 import type { ItemGravavel } from './gravacao'
-import { alvosDoItem, type CatalogoIdiomas, ehOrigemExtra, usaArquivosDoAnterior, vaiParaCotacao } from './item'
+import {
+  alvosDoItem,
+  type CatalogoIdiomas,
+  ehOrigemExtra,
+  gruposDasOpcoes,
+  usaArquivosDoAnterior,
+  vaiParaCotacao,
+} from './item'
 import {
   type ArquivoComValor,
   arquivosComValorDoResultado,
@@ -90,19 +97,23 @@ export function entradaDasSaidas(e: OrigemDasSaidas): EntradaDoModelo | null {
   const total = calculo.total
   // O mesmo texto de prazo que a tela mostra (situacaoDoPrazo), também no orçamento antigo.
   const diasLegado = diasLegadoDoOrcamento(orc, e.calendario)
+  const grupos = gruposDasOpcoes(orc.itens, orc.opcoesPorServico)
   const opcoesTodas = opcoesDaEntradaPelosBlocos(
     total,
-    orc.itens.map((it) => ({
+    grupos.map(([n]) => ({
       tipo: orc.prazoTipo,
-      prazoDias: it.prazoDaOpcao.dias,
-      prazo: it.prazoDaOpcao.data,
+      prazoDias: orc.itens[n].prazoDaOpcao.dias,
+      prazo: orc.itens[n].prazoDaOpcao.data,
       prazoHora: null,
       soInterpretacao: false,
       diasLegado,
     })),
   )
-  // Com opções, cada item é uma opção; as saídas trazem uma por linha (a do serviço principal).
-  const opcoes = total.blocos.length > 1 ? posicoes.map((n) => opcoesTodas[n]).filter((o) => !!o) : []
+  // Com opções, cada linha das saídas (o serviço principal) traz a opção inteira de que ela faz parte (T-196).
+  const opcoes =
+    total.blocos.length > 1
+      ? posicoes.map((n) => opcoesTodas[grupos.findIndex((g) => g.includes(n))]).filter((o) => !!o)
+      : []
   const valores = valoresDaEntradaPeloTotal(total)
   const numero = orc.numero ?? orc.numeroLegado
   return {

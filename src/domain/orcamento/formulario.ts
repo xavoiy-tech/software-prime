@@ -34,6 +34,7 @@ import {
   type Formatacao,
   legendaPossivel,
   NOME_CURTO_DO_SERVICO,
+  opcaoDoItem,
   opcoesAtivas,
   PORTUGUES,
   podeMesmoArquivo,
@@ -438,20 +439,20 @@ export function igualarAOpcao1(
   if (!fonte) return resultado(estado)
   return resultado(
     trocarItem(estado, n, (it) => igualar(it, fonte, ctx.novoId)),
-    `Opção ${n + 1} igualada à opção 1`,
+    `Opção ${opcaoDoItem(estado.orc.itens, n, estado.orc.opcoesPorServico) + 1} igualada à opção 1`,
   )
 }
 
 /** Opções com "Sim" (mesmos arquivos e idiomas): as opções 2 em diante espelham a opção 1. */
 export function opcoesEspelhadas(
-  orc: Pick<OrcamentoGravavel, 'comOpcoes' | 'opcoesMesmosArquivos' | 'itens'>,
+  orc: Pick<OrcamentoGravavel, 'comOpcoes' | 'opcoesPorServico' | 'opcoesMesmosArquivos' | 'itens'>,
 ): boolean {
-  return opcoesAtivas(orc.comOpcoes, orc.itens) && orc.opcoesMesmosArquivos
+  return opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico) && orc.opcoesMesmosArquivos
 }
 
 /** O bloco `n` espelha a opção 1 e por isso não mostra arquivos, idiomas nem palavras. */
 export function blocoEspelhado(
-  orc: Pick<OrcamentoGravavel, 'comOpcoes' | 'opcoesMesmosArquivos' | 'itens'>,
+  orc: Pick<OrcamentoGravavel, 'comOpcoes' | 'opcoesPorServico' | 'opcoesMesmosArquivos' | 'itens'>,
   n: number,
 ): boolean {
   return opcoesEspelhadas(orc) && fonteNaOpcao1(orc.itens, n) !== null
@@ -466,7 +467,7 @@ export function temPalavrasProprias(itens: readonly ItemGravavel[], n: number): 
 
 /** O aviso do bloco que, com "Sim" nas opções, não acompanha a opção 1 em tudo (T-196); nulo = nada a avisar. */
 export function avisoDoEspelho(
-  orc: Pick<OrcamentoGravavel, 'comOpcoes' | 'opcoesMesmosArquivos' | 'itens'>,
+  orc: Pick<OrcamentoGravavel, 'comOpcoes' | 'opcoesPorServico' | 'opcoesMesmosArquivos' | 'itens'>,
   n: number,
 ): string | null {
   const { itens } = orc
@@ -953,6 +954,7 @@ function espelharOpcoes(
   const { novoId } = ctx
   const perdeuEtapa = (it: ItemGravavel) => !it.dupla && !!anterior?.find((x) => x.id === it.id)?.dupla
   let mudouSemEtapa = false
+  const comParNovo = new Set<string>()
   const espelhados = itens.map((it, n) => {
     const fonte = fonteNaOpcao1(itens, n)
     if (!fonte) return it
@@ -961,6 +963,7 @@ function espelharOpcoes(
       const parMudou = (k: number) =>
         fonte.idiomaOrigem !== it.idiomaOrigem || destinos[k].idioma !== it.destinos[k]?.idioma
       if (destinos.some((_, k) => parMudou(k)) || fonte.palavras !== it.palavras) mudouSemEtapa = true
+      comParNovo.add(it.id)
       destinos = destinos.map((d, k) => (parMudou(k) ? destinoVazio(d.id, d.idioma) : d))
     }
     return {
@@ -980,7 +983,15 @@ function espelharOpcoes(
     ? versaoDupla(espelhados, ctx, itens)
     : { itens: espelhados, dividiu: false }
   const aviso = mudouSemEtapa ? AVISO_ETAPA_REMOVIDA : dupla.dividiu ? AVISO_VERSAO_DUPLA : null
-  return { itens: herdarOrigens(dupla.itens, novoId), aviso }
+  // O "+ idioma" do bloco que perdeu a etapa segue os destinos dele: o preço e a cotação também eram do par antigo.
+  const antes = new Map(itens.map((it) => [it.id, it]))
+  const herdados = herdarOrigens(dupla.itens, novoId).map((it) => {
+    if (!it.origemExtraDe || !comParNovo.has(it.origemExtraDe)) return it
+    const mudou = (k: number) => it.destinos[k].idioma !== antes.get(it.id)?.destinos[k]?.idioma
+    if (!it.destinos.some((_, k) => mudou(k))) return it
+    return { ...it, destinos: it.destinos.map((d, k) => (mudou(k) ? destinoVazio(d.id, d.idioma) : d)) }
+  })
+  return { itens: herdados, aviso }
 }
 
 const FORMATACAO_POR_PAGINA: ReadonlySet<Formatacao> = new Set(['diagramacao', 'editoracao'])
@@ -1116,9 +1127,12 @@ export function podeAdicionarParte(orc: Pick<OrcamentoGravavel, 'mesmoServicoEPa
 }
 
 /** R16: "+ idioma" embaixo de De, fora de opções, Revisão, Transcrição, Vídeo e Apostilamento. */
-export function podeAdicionarOrigem(orc: Pick<OrcamentoGravavel, 'comOpcoes' | 'itens'>, n: number): boolean {
+export function podeAdicionarOrigem(
+  orc: Pick<OrcamentoGravavel, 'comOpcoes' | 'opcoesPorServico' | 'itens'>,
+  n: number,
+): boolean {
   const it = orc.itens[n]
-  if (!it || (n > 0 && it.origemExtraDe) || opcoesAtivas(orc.comOpcoes, orc.itens)) return false
+  if (!it || (n > 0 && it.origemExtraDe) || opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico)) return false
   return temPar(it.servico) && it.servico !== 'video'
 }
 

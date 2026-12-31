@@ -42,7 +42,9 @@ import {
   alvosDoItem,
   type CatalogoIdiomas,
   cobrancaDaFormatacao,
+  gruposDasOpcoes,
   nomeDoIdioma,
+  opcaoDoItem,
   opcoesAtivas,
   precisaDeFornecedor,
   rotuloDoServico,
@@ -136,6 +138,11 @@ export const MSG_PROPOSTA_TIRA = "Para tirar um arquivo, use 'Tirar do job'."
 /** Provisório (pergunta 7 do PR A): com opções, o serviço a mais viraria uma opção, não parte do job. */
 export const MSG_OPCOES_SERVICO_A_MAIS =
   'Pedido aprovado com opções: por enquanto, serviço a mais não entra pelo sistema.'
+
+/** A mesma conferência do banco: pedido marcado "com opções" e com mais de um serviço, mesmo que formem uma opção só. */
+const naoAceitaServicoAMais = (pedido: Pick<OrcamentoGravavel, 'comOpcoes' | 'itens'>): boolean =>
+  pedido.comOpcoes && pedido.itens.length > 1
+
 /**
  * Provisório (pergunta 7 do PR A): no pedido com opções, o serviço à parte do arquivo a mais (serviço já começado, ou
  * arquivo de mídia que muda as etapas) ficaria fora do job.
@@ -210,7 +217,7 @@ export function diferencaDoPedido({
   }
 
   const itensNovos = proposta.itens.filter((i) => !atuais.has(i.id)).map((i) => i.id)
-  if (itensNovos.length && opcoesAtivas(pedidoAtual.comOpcoes, pedidoAtual.itens)) {
+  if (itensNovos.length && naoAceitaServicoAMais(pedidoAtual)) {
     return { ok: false, mensagem: MSG_OPCOES_SERVICO_A_MAIS, itensQueSaem, destinosQueSaem, arquivosQueSaem }
   }
 
@@ -718,7 +725,7 @@ function paginasQueFicam(antes: ItemGravavel, depois: ItemGravavel): number | nu
  * Aplica M10 na proposta: os arquivos novos de serviço já começado (ou dividido por arquivo) saem dele e vão para um
  * serviço novo no fim do pedido (um por serviço de origem, com todos os arquivos novos dele).
  *
- * Pedido aprovado com opções (provisório, pergunta 7 do PR A): cada serviço do pedido é uma opção, então o serviço
+ * Pedido aprovado com opções (provisório, pergunta 7 do PR A): o serviço
  * novo viraria outra opção, fora do valor do job (o arquivo a mais sairia de graça). Nesse caso a mudança é recusada;
  * arquivo que entra no mesmo serviço (ninguém começou) continua aceito.
  */
@@ -735,7 +742,7 @@ export function encaixarArquivosNovos({
 }): { ok: true; pedido: OrcamentoGravavel } | { ok: false; mensagem: string } {
   const atuais = new Map(pedidoAtual.itens.map((i) => [i.id, i]))
   const noJob = new Set(estrutura.itens.map((i) => i.id))
-  const comOpcoes = opcoesAtivas(pedidoAtual.comOpcoes, pedidoAtual.itens)
+  const comOpcoes = naoAceitaServicoAMais(pedidoAtual)
   let saida = proposta
   for (const item of proposta.itens) {
     const atual = atuais.get(item.id)
@@ -1250,15 +1257,17 @@ export function retiradaDoPedido({
   const { sai } = r
   const itensQueSaem = new Set(sai.itens)
   const destinosQueSaem = new Set(sai.destinos.map((d) => d.id))
-  const ativas = opcoesAtivas(pedido.comOpcoes, pedido.itens)
+  const grupos = gruposDasOpcoes(pedido.itens, pedido.opcoesPorServico)
+  const ativas = pedido.comOpcoes && grupos.length > 1
 
-  const ficam = pedido.itens.map((it, k) => ({ it, k })).filter(({ it }) => !itensQueSaem.has(it.id))
+  const ficam = pedido.itens.filter((it) => !itensQueSaem.has(it.id))
   let novo: OrcamentoGravavel = {
     ...pedido,
     idsDasOpcoes: ativas
-      ? ficam.flatMap(({ k }) => (pedido.idsDasOpcoes[k] ? [pedido.idsDasOpcoes[k]] : []))
+      ? // A opção que fica sem nenhum serviço sai; as outras continuam com o id delas.
+        pedido.idsDasOpcoes.filter((_, k) => grupos[k]?.some((n) => !itensQueSaem.has(pedido.itens[n].id)))
       : pedido.idsDasOpcoes,
-    itens: ficam.map(({ it }) => ({ ...it, destinos: it.destinos.filter((d) => !destinosQueSaem.has(d.id)) })),
+    itens: ficam.map((it) => ({ ...it, destinos: it.destinos.filter((d) => !destinosQueSaem.has(d.id)) })),
   }
   const arquivosPorItem = new Map<string, Set<string>>()
   for (const a of sai.arquivos) arquivosPorItem.set(a.itemId, (arquivosPorItem.get(a.itemId) ?? new Set()).add(a.id))
@@ -1318,10 +1327,10 @@ export function valorNovoDoJob({
 }): Centavos {
   moedaDoBanco(total.moeda)
   if (semCobranca) return 0
-  if (!opcoesAtivas(pedido.comOpcoes, pedido.itens)) return valorAprovado(total, null)
+  if (!opcoesAtivas(pedido.comOpcoes, pedido.itens, pedido.opcoesPorServico)) return valorAprovado(total, null)
   const indice = pedido.itens.findIndex((i) => itensDoJob.includes(i.id))
   if (indice < 0) throw new Error('O serviço do job não está no pedido.')
-  return valorAprovado(total, indice)
+  return valorAprovado(total, opcaoDoItem(pedido.itens, indice, pedido.opcoesPorServico))
 }
 
 export const MSG_VALOR_COM_NOTA_OU_PAGAMENTO =

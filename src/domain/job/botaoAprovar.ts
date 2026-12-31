@@ -10,13 +10,7 @@
 import { baseDeContagem, type Calendario, type DataISO, dataEhValida, somarDiasUteis } from '../diasUteis'
 import type { Centavos } from '../dinheiro'
 import type { Perfil } from '../equipe'
-import {
-  type CatalogoIdiomas,
-  type ItemOrcamento,
-  opcaoPelaMetade,
-  opcoesAtivas,
-  rotuloDoBloco,
-} from '../orcamento/item'
+import { type CatalogoIdiomas, gruposDasOpcoes, type ItemOrcamento, rotuloDaOpcao } from '../orcamento/item'
 import type { TotalDoOrcamento } from '../orcamento/opcoes'
 import { aguardaFornecedor, type StatusCalculado } from '../orcamento/status'
 import type { ParametrosPrazo, PrazoTipo } from '../prazo-orcamento'
@@ -32,13 +26,16 @@ export interface EntradaDoBloqueio {
   /** Itens do orçamento (com a herança do "+ idioma" aplicada), na ordem. */
   itens: readonly ItemOrcamento[]
   comOpcoes: boolean
-  /** Opção escolhida (com opções ativas); sem opções, ignorada. */
+  /** Salvo no formato antigo (T-196 T3): precisa ser aberto e salvo de novo. */
+  opcoesPorServico?: boolean
+  /** Posição da opção escolhida (com opções ativas); sem opções, ignorada. Nula = ainda por escolher. */
   indiceDaOpcao: number | null
   catalogo: CatalogoIdiomas
 }
 
-export const MSG_OPCAO_PELA_METADE =
-  'Esta opção tem outra etapa ou idioma que ficaria de fora. Por enquanto, deixe no orçamento só o que o cliente aprovou e, depois, desmarque "O cliente vai escolher um desses serviços". Se só desmarcar, vão para o job todas as opções, com o valor somado.'
+/** A mesma frase do banco (`aprovar_orcamento`). */
+export const MSG_FORMATO_ANTIGO =
+  'Este orçamento foi salvo antes de as etapas e os idiomas ficarem na mesma opção: abra, confira o valor e salve de novo antes de aprovar.'
 
 /**
  * Motivo de não poder aprovar, em português, ou nulo. Só olha a opção que será aprovada: as outras saem do
@@ -47,11 +44,15 @@ export const MSG_OPCAO_PELA_METADE =
 export function bloqueioDaAprovacao(e: EntradaDoBloqueio): string | null {
   if (!e.consultorId) return 'Informe o consultor antes de aprovar.'
   if (e.itens.length === 0) return 'Acrescente pelo menos um serviço antes de aprovar.'
-  const ativas = opcoesAtivas(e.comOpcoes, e.itens)
-  const alvo = ativas ? (e.indiceDaOpcao === null ? null : [e.itens[e.indiceDaOpcao]]) : e.itens
-  if (alvo === null) return null
-  if (alvo.some((it) => !it)) return 'Escolha a opção que o cliente aprovou.'
-  if (ativas && opcaoPelaMetade(e.itens, e.indiceDaOpcao as number)) return MSG_OPCAO_PELA_METADE
+  if (e.opcoesPorServico) return MSG_FORMATO_ANTIGO
+  const grupos = gruposDasOpcoes(e.itens)
+  let alvo = e.itens
+  if (e.comOpcoes && grupos.length > 1) {
+    if (e.indiceDaOpcao === null) return null
+    const grupo = grupos[e.indiceDaOpcao]
+    if (!grupo) return 'Escolha a opção que o cliente aprovou.'
+    alvo = grupo.map((n) => e.itens[n])
+  }
   if (aguardaFornecedor(alvo, e.catalogo)) {
     return 'Faltam informações de valor (fornecedor, intérprete ou envio). Complete o orçamento antes de aprovar.'
   }
@@ -72,10 +73,11 @@ export function opcoesParaEscolher(
   comOpcoes: boolean,
   total: TotalDoOrcamento,
 ): OpcaoParaEscolher[] {
-  if (!opcoesAtivas(comOpcoes, itens)) return []
-  return itens.map((_, n) => ({
+  const grupos = gruposDasOpcoes(itens)
+  if (!comOpcoes || grupos.length < 2) return []
+  return grupos.map((g, n) => ({
     indice: n,
-    rotulo: rotuloDoBloco(itens, n, true),
+    rotulo: rotuloDaOpcao(itens, g, n),
     valor: total.blocos[n]?.calculado ?? 0,
   }))
 }

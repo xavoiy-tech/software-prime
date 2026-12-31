@@ -33,7 +33,6 @@ import {
   rotuloDoServico,
   temExtraDeCartorio,
   temFormatacao,
-  temOpcaoPelaMetade,
   temPar,
   usaArquivosDoAnterior,
   usaSoOrigem,
@@ -117,6 +116,8 @@ export interface OrcamentoParaValidar {
   consultorId: string | null
   itens: ItemOrcamento[]
   comOpcoes: boolean
+  /** Salvo no formato antigo, em que cada etapa e cada idioma era uma opção (T-196 T3). */
+  opcoesPorServico?: boolean
   prazo: { tipo: PrazoTipo | null; data: DataISO | null; dataCliente: DataISO | null }
   condicaoPagamento: string | null
   formaPagamento: string | null
@@ -387,7 +388,10 @@ export function faltaAoSalvar(orc: OrcamentoParaValidar, ctx: ContextoDasRegras)
   if (!soInterpretacao(itens)) {
     if (!orc.prazo.data) return geral('Informe o prazo', 'prazo')
     if (!orc.prazo.tipo) return geral('Informe o tipo de prazo (Ideal ou Fatal)', 'prazoTipo')
-    if ((orc.prazo.tipo === 'ideal' || orc.prazo.tipo === 'fatal') && !opcoesAtivas(orc.comOpcoes, itens))
+    if (
+      (orc.prazo.tipo === 'ideal' || orc.prazo.tipo === 'fatal') &&
+      !opcoesAtivas(orc.comOpcoes, itens, orc.opcoesPorServico)
+    )
       if (!orc.prazo.dataCliente) return geral('Informe o prazo para o cliente', 'prazoCliente')
   }
   for (let n = 0; n < itens.length; n++) {
@@ -422,12 +426,12 @@ export function faltaAoSalvar(orc: OrcamentoParaValidar, ctx: ContextoDasRegras)
 // R27, R28, R32: bloqueio e completo
 
 /**
- * T-196: enquanto a opção não leva todas as etapas e idiomas do mesmo arquivo (entrega A2), o e-mail, o Word e o PDF
- * trariam o valor de uma parte só. Lida depois de "Falta: ".
+ * T-196 T3: no orçamento salvo no formato antigo, o e-mail, o Word e o PDF trariam o valor de uma etapa ou de um
+ * idioma só. Editar junta as partes na mesma opção. Lida depois de "Falta: ".
  */
-export const FALTA_OPCAO_PELA_METADE: Falta = {
+export const FALTA_FORMATO_ANTIGO: Falta = {
   mensagem:
-    'deixar uma opção só neste orçamento e fazer outro orçamento para cada uma das outras. Só depois, desmarque "O cliente vai escolher um desses serviços": com mais de uma opção aqui, o total somaria todas. Por enquanto, com etapas ou idiomas do mesmo arquivo em opções separadas, o cliente receberia o valor de só uma parte',
+    'clicar em "Editar orçamento", conferir o valor e salvar de novo. Este orçamento foi salvo antes de as etapas e os idiomas do mesmo arquivo ficarem na mesma opção',
   campo: { nome: 'servicos' },
 }
 
@@ -444,7 +448,7 @@ export function bloqueioDoOrcamento(
   const itens = aplicarHeranca(orc.itens)
   const v = ctx.valores
   if (!itens.length) return { mensagem: 'Marque pelo menos um serviço', campo: { nome: 'servicos' } }
-  if (temOpcaoPelaMetade(orc.comOpcoes, itens)) return FALTA_OPCAO_PELA_METADE
+  if (orc.opcoesPorServico) return FALTA_FORMATO_ANTIGO
   for (let n = 0; n < itens.length; n++) {
     const f = faltaDoItem(itens, n, ctx.catalogo)
     if (f) return f

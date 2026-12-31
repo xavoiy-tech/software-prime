@@ -34,12 +34,15 @@ import {
   type DestinoItem,
   type DiaDoEvento,
   type Formatacao,
+  gruposDasOpcoes,
+  type ItemLigado,
   type ItemOrcamento,
   NOME_DA_FORMATACAO,
   opcoesAtivas,
   precisaDeFornecedor,
   type Servico,
   temFormatacao,
+  temLigadosSeparados,
 } from './item'
 import { type ParcelaCombinada, parcelasDeLinhas } from './parcelasDoOrcamento'
 import type { Unidade } from './precoSugerido'
@@ -217,6 +220,11 @@ export interface OrcamentoGravavel {
   moeda: Moeda
   mesmoServicoEPar: boolean | null
   comOpcoes: boolean
+  /**
+   * Só no orçamento lido do formato antigo (T-196 T3): etapas ou idiomas do mesmo arquivo gravados em opções
+   * separadas. Com a marca, cada item continua sendo uma opção; só `juntarOpcoes` a tira.
+   */
+  opcoesPorServico?: true
   opcoesMesmosArquivos: boolean
   valorPorArquivo: boolean
   urgente: boolean
@@ -866,9 +874,12 @@ export function paraEnvio(
   totaisPorOpcao: readonly (Centavos | null)[],
   novoId: () => string,
 ): DadosSalvarOrcamento {
-  const ativas = opcoesAtivas(orc.comOpcoes, orc.itens)
+  const ativas = opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico)
   const grupos: { itens: { item: ItemGravavel; ordem: number }[]; prazo: PrazoDaOpcao }[] = ativas
-    ? orc.itens.map((item, ordem) => ({ itens: [{ item, ordem }], prazo: item.prazoDaOpcao }))
+    ? gruposDasOpcoes(orc.itens, orc.opcoesPorServico).map((g) => ({
+        itens: g.map((ordem) => ({ item: orc.itens[ordem], ordem })),
+        prazo: orc.itens[g[0]].prazoDaOpcao,
+      }))
     : [{ itens: orc.itens.map((item, ordem) => ({ item, ordem })), prazo: PRAZO_DA_OPCAO_VAZIO }]
 
   const opcoes: OpcaoEnvio[] = grupos.map((g, k) => ({
@@ -999,14 +1010,11 @@ function destinoLido(d: LinhaDestino): DestinoGravavel {
 
 function itemLido(l: LinhaItem, prazoDaOpcao: PrazoDaOpcao): ItemGravavel {
   const { extras, apostilamento } = extrasLidos(l.orcamento_item_extras ?? [], l.servico)
-  const etapa = l.dupla_etapa
   return {
-    id: l.id,
+    ...ligacoesDaLinha(l),
     servico: l.servico,
     idiomaOrigem: l.idioma_origem,
-    origemExtraDe: l.item_origem_de_id,
     destinos: porOrdem(l.orcamento_item_destinos).map(destinoLido),
-    dupla: l.dupla_grupo && (etapa === 1 || etapa === 2) ? { grupo: l.dupla_grupo, etapa } : null,
     duplaDireta: l.dupla_direta,
     mesmoArquivoAnterior: l.mesmo_arquivo_anterior,
     palavras: l.palavras,
@@ -1060,6 +1068,29 @@ function itemLido(l: LinhaItem, prazoDaOpcao: PrazoDaOpcao): ItemGravavel {
   }
 }
 
+/** O que liga a linha gravada a outra: o "+ idioma" de origem e a etapa da versão dupla. */
+function ligacoesDaLinha(l: LinhaItem): ItemLigado {
+  const etapa = l.dupla_etapa
+  return {
+    id: l.id,
+    origemExtraDe: l.item_origem_de_id,
+    dupla: l.dupla_grupo && (etapa === 1 || etapa === 2) ? { grupo: l.dupla_grupo, etapa } : null,
+  }
+}
+
+/**
+ * As linhas dos itens na ordem da tela. A `ordem` gravada é a posição na lista inteira: uma opção pode ter os itens
+ * intercalados com os de outra (T-196). Em orçamento com a ordem contada por opção, ou que poria as opções fora do
+ * número delas, vale a ordem das opções.
+ */
+function linhasNaOrdem(opcoes: readonly LinhaOpcao[]): { item: LinhaItem; opcao: LinhaOpcao }[] {
+  const linhas = opcoes.flatMap((opcao) => porOrdem(opcao.orcamento_itens).map((item) => ({ item, opcao })))
+  if (new Set(linhas.map((l) => l.item.ordem)).size !== linhas.length) return linhas
+  const geral = [...linhas].sort((a, b) => a.item.ordem - b.item.ordem)
+  const numeros = [...new Set(geral.map((l) => l.opcao))].map((o) => o.numero)
+  return numeros.every((n, k) => k === 0 || numeros[k - 1] < n) ? geral : linhas
+}
+
 /**
  * O inverso de `paraEnvio`, a partir da leitura aninhada (`orcamentos` → `orcamento_opcoes` →
  * `orcamento_itens` → filhas). Ordena por número/ordem. Orçamento sem opção (reservado pela T-52) volta
@@ -1067,8 +1098,15 @@ function itemLido(l: LinhaItem, prazoDaOpcao: PrazoDaOpcao): ItemGravavel {
  */
 export function deLinhas(l: LinhaOrcamento): OrcamentoGravavel {
   const opcoes = [...(l.orcamento_opcoes ?? [])].sort((a, b) => a.numero - b.numero)
-  const linhasDosItens = opcoes.flatMap((o) => porOrdem(o.orcamento_itens).map((item) => ({ item, opcao: o })))
-  const ativas = opcoesAtivas(l.com_opcoes, linhasDosItens)
+  const linhasDosItens = linhasNaOrdem(opcoes)
+  const ligacoes = linhasDosItens.map(({ item }) => ligacoesDaLinha(item))
+  const porServico =
+    l.com_opcoes &&
+    temLigadosSeparados(
+      ligacoes,
+      linhasDosItens.map((x) => x.opcao),
+    )
+  const ativas = opcoesAtivas(l.com_opcoes, ligacoes, porServico)
   const itens = linhasDosItens.map(({ item, opcao }) =>
     itemLido(
       item,
@@ -1101,6 +1139,7 @@ export function deLinhas(l: LinhaOrcamento): OrcamentoGravavel {
     moeda: moedaDoBanco(l.moeda),
     mesmoServicoEPar: l.mesmo_servico_e_par,
     comOpcoes: l.com_opcoes,
+    ...(porServico ? { opcoesPorServico: true as const } : {}),
     opcoesMesmosArquivos: l.opcoes_mesmos_arquivos,
     valorPorArquivo: l.valor_por_arquivo,
     urgente: l.urgente,
@@ -1139,6 +1178,29 @@ export function deLinhas(l: LinhaOrcamento): OrcamentoGravavel {
     parcelas: parcelasDeLinhas(l.orcamento_parcelas),
     itens,
   }
+}
+
+/** O aviso de quem abre para editar um orçamento do formato antigo. */
+export const AVISO_OPCOES_JUNTAS =
+  'As etapas e os idiomas do mesmo arquivo agora formam uma opção só. Confira o valor antes de salvar.'
+
+/**
+ * T-196 T3 e T4: passa o orçamento do formato antigo (cada etapa e cada idioma numa opção) para o novo, ao abrir para
+ * editar: as partes ligadas ficam numa opção só, com o id da opção do serviço principal e o maior prazo entre elas. O
+ * preço, o fornecedor e o custo de cada parte não mudam. Orçamento que já está no formato novo volta o mesmo.
+ */
+export function juntarOpcoes(orc: OrcamentoGravavel): OrcamentoGravavel {
+  if (!orc.opcoesPorServico) return orc
+  const { opcoesPorServico: _, ...resto } = orc
+  const grupos = gruposDasOpcoes(orc.itens)
+  const itens = [...orc.itens]
+  for (const g of grupos) {
+    const prazo = g
+      .map((n) => orc.itens[n].prazoDaOpcao)
+      .reduce((maior, p) => ((p.dias ?? -1) > (maior.dias ?? -1) ? p : maior))
+    for (const n of g) itens[n] = { ...orc.itens[n], prazoDaOpcao: prazo }
+  }
+  return { ...resto, itens, idsDasOpcoes: grupos.flatMap(([n]) => orc.idsDasOpcoes[n] ?? []) }
 }
 
 // ---------------------------------------------------------------------------
@@ -1271,6 +1333,7 @@ export function paraValidar(orc: OrcamentoGravavel, ctx: ContextoParaValidar): O
     consultorId: orc.consultorId,
     itens: orc.itens.map(itemDoDominio),
     comOpcoes: orc.comOpcoes,
+    ...(orc.opcoesPorServico ? { opcoesPorServico: true } : {}),
     prazo: { tipo: orc.prazoTipo, data: orc.prazo, dataCliente: orc.prazoCliente },
     condicaoPagamento: orc.condicaoPagamento,
     formaPagamento: orc.formaPagamento,

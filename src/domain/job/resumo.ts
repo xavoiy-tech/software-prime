@@ -155,7 +155,7 @@ export function blocosDoResumo(
   return itens.map((item, n) => {
     // O rótulo só lê o idioma de cada destino.
     const rotulo = rotuloDoServico(item as unknown as Parameters<typeof rotuloDoServico>[0])
-    const nomes = nomesDosArquivos({ comOpcoes: false, itens: [item] }, null)
+    const nomes = nomesDosArquivos([item])
     const chaveDoNome = new Map(item.arquivos.map((a) => [a.nome, a.chave || a.nome] as const))
     const palavras = positivo(item.palavras)
     return {

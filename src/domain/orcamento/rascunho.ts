@@ -8,6 +8,7 @@
 
 import { FUSO_PRIME } from '../diasUteis'
 import type { EstadoDoFormulario } from './formulario'
+import { temLigadosSeparados } from './item'
 
 export interface Rascunho {
   v: 1
@@ -15,6 +16,8 @@ export interface Rascunho {
   t: string
   /** `atualizado_em` do orçamento quando o rascunho foi feito (nulo no novo). */
   base: string | null
+  /** Guardado com um id de opção por grupo de etapas e idiomas (T-196). Ausente = rascunho de antes: um por serviço. */
+  opcoesPorGrupo?: true
   estado: EstadoDoFormulario
 }
 
@@ -26,7 +29,7 @@ export function chaveDoRascunho(pessoaId: string, orcamentoId: string | null): s
 }
 
 export function criarRascunho(estado: EstadoDoFormulario, agora: Date): Rascunho {
-  return { v: 1, t: agora.toISOString(), base: estado.orc.atualizadoEm, estado }
+  return { v: 1, t: agora.toISOString(), base: estado.orc.atualizadoEm, opcoesPorGrupo: true, estado }
 }
 
 const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -47,7 +50,12 @@ export function lerRascunho(texto: string | null): Rascunho | null {
   if (!ehObjeto(e.orc) || !Array.isArray(e.orc.itens) || !Array.isArray(e.orc.idsDasOpcoes)) return null
   // Rascunho de antes das parcelas combinadas (T-83 B5) não tem a lista: vale "sem combinar".
   if (!Array.isArray(e.orc.parcelas)) e.orc.parcelas = []
-  return dado as unknown as Rascunho
+  const r = dado as unknown as Rascunho
+  const { orc } = r.estado
+  // Rascunho de antes da T-196: as opções dele são por serviço; `juntarOpcoes` as junta ao recuperar.
+  if (!r.opcoesPorGrupo && orc.comOpcoes && temLigadosSeparados(orc.itens, [...orc.itens.keys()]))
+    orc.opcoesPorServico = true
+  return r
 }
 
 /**

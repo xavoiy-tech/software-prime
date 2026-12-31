@@ -101,8 +101,9 @@ export function SecaoServicos() {
         </fieldset>
       )}
 
-      {/* Já marcada e valendo, a caixa continua à vista: sem ela não daria para desmarcar (T-196). */}
-      {((sim === false && quantidadeDeBlocos(orc.itens) >= 2) || opcoesAtivas(orc.comOpcoes, orc.itens)) && (
+      {/* Já marcada, a caixa continua à vista: sem ela não daria para desmarcar (T-196). */}
+      {(((sim === false || orc.comOpcoes) && quantidadeDeBlocos(orc.itens) >= 2) ||
+        opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico)) && (
         <>
           <CaixaMarcar
             rotulo={<b>O cliente vai escolher um desses serviços</b>}
