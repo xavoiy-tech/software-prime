@@ -202,7 +202,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-191 | Ajustes de 29/12 (2): valor do tradutor externo, idioma repetido e status aguardando fornecedor | fix | 3 | dificil | concluida | [spec](tarefas/T-191.md) | #242 | 2026-12-30 |
 | T-192 | Ajustes de 29/12 (3): aviso da tela do job na aprovação e folha inicial/final | fix | 3 | dificil | concluida | [spec](tarefas/T-192.md) | #244 | 2026-12-30 |
 | T-193 | Respostas de 30/12 (1): 'A completar' depois do envio 0, envio obrigatorio e valor do tradutor externo | fix | 3 | dificil | concluida | [spec](tarefas/T-193.md) | #245 | 2026-12-30 |
-| T-194 | Respostas de 30/12 (2): tirar trabalho sem cobranca, aviso de conferencia e numero de TJ | fix | 3 | dificil | em-andamento | [spec](tarefas/T-194.md) | #246 | 2026-12-30 |
+| T-194 | Respostas de 30/12 (2): tirar trabalho sem cobranca, aviso de conferencia e numero de TJ | fix | 3 | dificil | concluida | [spec](tarefas/T-194.md) | #247 | 2026-12-30 |
 | T-195 | Avisar o financeiro: valor a pagar a tradutor/fornecedor e mudanca de parcelas ou forma de pagamento (rodada 8) | feat | 5 | dificil | planejada | [spec](tarefas/T-195.md) |  | 2026-12-30 |
 | T-196 | Respostas de 30/12 (3): etapas e idiomas juntos na opcao aprovada e ao tirar arquivo (perguntas 4 e 14) | fix | 3 | muito-complexa | planejada | [spec](tarefas/T-196.md) | #248 | 2026-12-30 |
 | T-197 | Respostas de 30/12 (4): cobranca do cliente: liquido de impostos, nota quando o valor muda, so o financeiro registra, chave Pix (perguntas 5 a 8) | feat | 5 | muito-complexa | planejada | [spec](tarefas/T-197.md) |  | 2026-12-30 |
