@@ -27,7 +27,7 @@ Leitura feita em 05/12/2026 sobre `prototipo/index.html` (1930 linhas, lido por 
 - **Urgência** não incide sobre extras de cartório, taxa de serviço, envio, Interpretação e Apostilamento.
 - **Mínimo do cliente** aplicado **antes** do desconto; copiado do cliente só enquanto é orçamento (congela na aprovação).
 - Desconto é zero em orçamento só de Apostilamento.
-- **Opções**: cada opção é calculada como orçamento separado; o total listado é o **menor**; o prazo geral é o maior.
+- **Opções**: cada opção é calculada como orçamento separado; o total listado é o **menor**; o prazo geral é o maior. No protótipo cada serviço é uma opção; no sistema, as etapas da versão dupla e o "+ idioma" ficam na mesma opção (T-196, `docs/04`).
 - **Arredondar** = próximo múltiplo de R$ 5 para cima.
 - **Valor por arquivo**: rateio de formatação por páginas → palavras → igual; diferença de arredondamento vai para o último arquivo.
 - **Tabela de preço do cliente** é por serviço e direção (`simVer, simTrad, jurVer, jurTrad, rev` + unidades), não por par. `regras` do cliente é texto livre ("Particularidades do trabalho").
