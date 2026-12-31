@@ -242,6 +242,140 @@ describe('frases', () => {
   })
 })
 
+describe('aviso "custo_informado" (T-195)', () => {
+  const custo = (p: Partial<AvisoLista> = {}) =>
+    aviso({
+      tipo: 'custo_informado',
+      dados: { fornecedor_nome: 'Maria Souza', mudou: false },
+      valor: 650,
+      moeda: 'BRL',
+      etapaCod: 'TRD',
+      criadoPorNome: 'Fernanda',
+      ...p,
+    })
+
+  it('primeiro valor: fornecedor, etapa, valor e quem fez', () => {
+    const f = frasePorAviso(custo())
+    expect(f.titulo).toBe('Job 1234 – Acme')
+    expect(f.corpo).toBe(`valor a pagar a Maria Souza (TRD): ${formatarDinheiro(65_000, 'BRL')}`)
+    expect(f.apoio).toBe('por Fernanda')
+    expect(f.tom).toBe('normal')
+  })
+
+  it('valor mudado: "mudou para"', () => {
+    const f = frasePorAviso(custo({ valor: 700, dados: { fornecedor_nome: 'Maria Souza', mudou: true } }))
+    expect(f.corpo).toBe(`valor a pagar a Maria Souza (TRD) mudou para ${formatarDinheiro(70_000, 'BRL')}`)
+  })
+
+  it('custo que não é de etapa sai sem os parênteses', () => {
+    const f = frasePorAviso(custo({ etapaCod: null }))
+    expect(f.corpo).toBe(`valor a pagar a Maria Souza: ${formatarDinheiro(65_000, 'BRL')}`)
+  })
+
+  it('valor zero é mostrado', () => {
+    const f = frasePorAviso(custo({ valor: 0 }))
+    expect(f.corpo).toBe(`valor a pagar a Maria Souza (TRD): ${formatarDinheiro(0, 'BRL')}`)
+  })
+
+  it('nunca mostra dinheiro ao executor', () => {
+    expect(frasePorAviso(custo(), { ocultarValor: true }).corpo).toBe('valor a pagar a Maria Souza (TRD) informado')
+    const mudado = custo({ dados: { fornecedor_nome: 'Maria Souza', mudou: true } })
+    expect(frasePorAviso(mudado, { ocultarValor: true }).corpo).toBe('valor a pagar a Maria Souza (TRD) mudou')
+  })
+
+  it('aprovação cancelada depois (job sem número): diz isso e sai sem valor', () => {
+    const f = frasePorAviso(custo({ jobNumero: null }))
+    expect(f.titulo).toBe('Acme')
+    expect(f.corpo).toBe('valor a pagar a Maria Souza (TRD) informado (a aprovação foi cancelada depois)')
+    expect(f.apoio).toBe('por Fernanda')
+    expect(f.tom).toBe('atencao')
+    const mudado = custo({ jobNumero: null, dados: { fornecedor_nome: 'Maria Souza', mudou: true } })
+    expect(frasePorAviso(mudado).corpo).toBe(
+      'valor a pagar a Maria Souza (TRD) mudou (a aprovação foi cancelada depois)',
+    )
+  })
+
+  it('dados incompletos não quebram a frase', () => {
+    const f = frasePorAviso(custo({ dados: {}, etapaCod: null, criadoPorNome: null }))
+    expect(f.corpo).toBe(`valor a pagar: ${formatarDinheiro(65_000, 'BRL')}`)
+    expect(f.apoio).toBe('')
+    expect(frasePorAviso(custo({ valor: null, moeda: null })).corpo).toBe('valor a pagar a Maria Souza (TRD) informado')
+  })
+})
+
+describe('aviso "cobranca_mudou" (T-195)', () => {
+  const cobranca = (dados: Record<string, unknown>, p: Partial<AvisoLista> = {}) =>
+    aviso({ tipo: 'cobranca_mudou', dados, criadoPorNome: 'Leo', ...p })
+  const corpo = (dados: Record<string, unknown>) => frasePorAviso(cobranca(dados)).corpo
+
+  it('2 e 3 parcelas: quantidade, dias e onde conferir', () => {
+    const f = frasePorAviso(cobranca({ parcelas: [30, 60] }))
+    expect(f.titulo).toBe('Job 1234 – Acme')
+    expect(f.corpo).toBe(
+      'as parcelas mudaram: agora 2 parcelas (30 e 60 dias). Confira os valores no Financeiro do job',
+    )
+    expect(f.apoio).toBe('por Leo')
+    expect(corpo({ parcelas: [30, 60, 90] })).toBe(
+      'as parcelas mudaram: agora 3 parcelas (30, 60 e 90 dias). Confira os valores no Financeiro do job',
+    )
+  })
+
+  it('voltou a uma parcela só', () => {
+    expect(corpo({ parcelas: [30] })).toBe('as parcelas mudaram: agora 1 parcela (30 dias)')
+    expect(corpo({ parcelas: [1] })).toBe('as parcelas mudaram: agora 1 parcela (1 dia)')
+  })
+
+  it('de onde o vencimento passou a contar', () => {
+    expect(corpo({ vencimento: 'nota' })).toBe('o vencimento passou a contar da nota')
+    expect(corpo({ vencimento: 'entrega' })).toBe('o vencimento passou a contar da entrega')
+  })
+
+  it('cliente mensal ou nota individual', () => {
+    expect(corpo({ faturamento: 'mensal' })).toBe('passou para cliente mensal (entra na nota do mês)')
+    expect(corpo({ faturamento: 'nota' })).toBe('passou a ter nota individual')
+  })
+
+  it('parcelas e vencimento salvos juntos saem num aviso só', () => {
+    expect(corpo({ parcelas: [30, 60], vencimento: 'entrega' })).toBe(
+      'as parcelas mudaram: agora 2 parcelas (30 e 60 dias); o vencimento passou a contar da entrega. ' +
+        'Confira os valores no Financeiro do job',
+    )
+  })
+
+  it('nunca mostra dinheiro, mesmo que o aviso venha com valor', () => {
+    const f = frasePorAviso(cobranca({ faturamento: 'nota' }, { valor: 900, moeda: 'BRL' }))
+    expect(f.corpo).toBe('passou a ter nota individual')
+  })
+
+  it('aprovação cancelada depois (job sem número)', () => {
+    const f = frasePorAviso(cobranca({ vencimento: 'nota' }, { jobNumero: null }))
+    expect(f.corpo).toBe('o vencimento passou a contar da nota (a aprovação foi cancelada depois)')
+    expect(f.tom).toBe('atencao')
+  })
+
+  it('dados incompletos ou estranhos não quebram a frase', () => {
+    const generica = 'a forma de pagamento do job mudou'
+    expect(corpo({})).toBe(generica)
+    expect(corpo({ parcelas: [] })).toBe(generica)
+    expect(corpo({ parcelas: ['30', null], vencimento: 'outro', faturamento: 7 })).toBe(generica)
+  })
+})
+
+describe('aviso de um tipo que a tela ainda não conhece (T-195)', () => {
+  it('mostra o título, o texto e quem fez, sem quebrar', () => {
+    const tipo = 'tipo_que_ainda_nao_existe' as AvisoLista['tipo']
+    const f = frasePorAviso(aviso({ tipo, texto: 'Algo novo aconteceu.', criadoPorNome: 'Ana' }))
+    expect(f).toEqual({
+      titulo: 'Job 1234 – Acme',
+      corpo: 'Algo novo aconteceu.',
+      apoio: 'por Ana',
+      tom: 'normal',
+      precisaAlocar: false,
+    })
+    expect(frasePorAviso(aviso({ tipo })).corpo).toBe('')
+  })
+})
+
 describe('aviso "senha_redefinida" (T-152 C1)', () => {
   const senha = (p: Partial<AvisoLista> = {}) =>
     aviso({ tipo: 'senha_redefinida', jobId: null, jobNumero: null, clienteNome: null, ...p })

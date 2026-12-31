@@ -3,8 +3,8 @@
 // Sem banco e sem tela. Quem entra aqui já veio de `meus_avisos`, que devolve só os avisos da própria pessoa
 // e sem valor para quem tem perfil de executor.
 //
-// Valor em dinheiro: só os tipos "aprovado" e "job_valor_mudou" (T-162 B5) têm, e só chegam a quem não é executor.
-// Por segurança a frase também ignora o valor quando `ocultarValor` é verdadeiro (executor).
+// Valor em dinheiro: só os tipos "aprovado", "job_valor_mudou" (T-162 B5) e "custo_informado" (T-195) têm, e só chegam
+// a quem não é executor. Por segurança a frase também ignora o valor quando `ocultarValor` é verdadeiro (executor).
 
 import type { Perfil } from './equipe'
 import { formatarDinheiro, type Moeda } from './formato'
@@ -26,12 +26,17 @@ export type TipoAviso =
   | 'conclusao_desfeita'
   | 'senha_redefinida'
   | 'email_login_alterado'
+  | 'custo_informado'
+  | 'cobranca_mudou'
 
 export interface AvisoLista {
   id: string
   tipo: TipoAviso
   texto: string | null
-  /** Chaves de `dados` por tipo: `documentos`, `etapa`, `palavras`, `prox`, `precisaAlocar`, `parte`. */
+  /**
+   * Chaves de `dados` por tipo: `documentos`, `etapa`, `palavras`, `prox`, `precisaAlocar`, `parte`;
+   * `fornecedor_nome` e `mudou` ("custo_informado"); `parcelas`, `vencimento` e `faturamento` ("cobranca_mudou").
+   */
   dados: Record<string, unknown>
   valor: number | null
   moeda: Moeda | null
@@ -153,6 +158,31 @@ function milhar(n: number): string {
   return new Intl.NumberFormat('pt-BR').format(n)
 }
 
+/** [30, 60, 90] → "30, 60 e 90". */
+function enumerar(itens: readonly number[]): string {
+  return itens.length < 2 ? itens.join('') : `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`
+}
+
+/** "as parcelas mudaram: agora 2 parcelas (30 e 60 dias)". `v` = os dias de cada parcela; vazio se não vierem. */
+function fraseDasParcelas(v: unknown): { frase: string; quantas: number } {
+  const dias = Array.isArray(v) && v.every((d): d is number => Number.isInteger(d) && d >= 0) ? v : []
+  const quantas = dias.length
+  if (quantas === 0) return { frase: '', quantas }
+  const parcelas = `${quantas} ${quantas === 1 ? 'parcela' : 'parcelas'}`
+  const prazo = `${enumerar(dias)} ${quantas === 1 && dias[0] === 1 ? 'dia' : 'dias'}`
+  return { frase: `as parcelas mudaram: agora ${parcelas} (${prazo})`, quantas }
+}
+
+const VENCIMENTO_PASSOU: Readonly<Record<string, string>> = {
+  nota: 'o vencimento passou a contar da nota',
+  entrega: 'o vencimento passou a contar da entrega',
+}
+
+const FATURAMENTO_PASSOU: Readonly<Record<string, string>> = {
+  mensal: 'passou para cliente mensal (entra na nota do mês)',
+  nota: 'passou a ter nota individual',
+}
+
 /**
  * Escreve a frase do aviso (protótipo `avisosForm` l.628). Tipos com `texto` pronto usam esse texto; os demais
  * montam a frase com `dados`. `ocultarValor`: nunca mostra dinheiro (executor). `aguardandoDocumentoFinal`: o aviso
@@ -167,12 +197,15 @@ export function frasePorAviso(
   const por = a.criadoPorNome ?? ''
   const base = { precisaAlocar: false, tom: 'normal' as const }
   const dados = a.dados ?? {}
+  // T-194: job sem número = a aprovação foi desfeita (docs/14 §7).
+  const cancelada = a.jobId != null && a.jobNumero == null
+  const comCancelamento = (f: FraseAviso): FraseAviso =>
+    cancelada ? { ...f, corpo: `${f.corpo} (a aprovação foi cancelada depois)`, tom: 'atencao' } : f
 
   switch (a.tipo) {
     case 'aprovado': {
-      // T-194: job sem número = a aprovação foi desfeita (docs/14 §7). O aviso fica, sem valor; quem consta nele é
-      // quem aprovou, não quem cancelou, por isso sai sem o "por".
-      if (a.jobId && a.jobNumero == null) {
+      // O aviso fica, sem valor; quem consta nele é quem aprovou, não quem cancelou, por isso sai sem o "por".
+      if (cancelada) {
         return { ...base, titulo, corpo: 'teve a aprovação cancelada', apoio: '', tom: 'atencao' }
       }
       let valor = ''
@@ -289,5 +322,39 @@ export function frasePorAviso(
         precisaAlocar: dados.precisaAlocar === true,
       }
     }
+    case 'custo_informado': {
+      // T-195: `dados` = `fornecedor_nome` e `mudou`; o dinheiro vem só em `valor`. Zero também é mostrado.
+      const fornecedor = texto(dados.fornecedor_nome)
+      const oQue = ['valor a pagar', fornecedor ? `a ${fornecedor}` : '', a.etapaCod ? `(${a.etapaCod})` : '']
+        .filter(Boolean)
+        .join(' ')
+      const mudou = dados.mudou === true
+      const valor =
+        !cancelada && !opcoes.ocultarValor && a.valor != null && a.moeda
+          ? formatarDinheiro(Math.round(a.valor * 100), a.moeda)
+          : ''
+      const semValor = `${oQue} ${mudou ? 'mudou' : 'informado'}`
+      const comValor = mudou ? `${oQue} mudou para ${valor}` : `${oQue}: ${valor}`
+      return comCancelamento({ ...base, titulo, corpo: valor ? comValor : semValor, apoio: por ? `por ${por}` : '' })
+    }
+    case 'cobranca_mudou': {
+      // T-195: sem dinheiro. `dados` traz só a chave do que mudou: `parcelas` (dias), `vencimento`, `faturamento`.
+      const parcelas = fraseDasParcelas(dados.parcelas)
+      const mudancas = [
+        parcelas.frase,
+        VENCIMENTO_PASSOU[texto(dados.vencimento)],
+        FATURAMENTO_PASSOU[texto(dados.faturamento)],
+      ]
+        .filter(Boolean)
+        .join('; ')
+      const corpo = mudancas || texto(a.texto) || 'a forma de pagamento do job mudou'
+      const conferir = parcelas.quantas > 1 ? '. Confira os valores no Financeiro do job' : ''
+      return comCancelamento({ ...base, titulo, corpo: `${corpo}${conferir}`, apoio: por ? `por ${por}` : '' })
+    }
+    default:
+      // Tipo que esta versão da tela não conhece (o banco foi atualizado e a página ainda não foi recarregada).
+      // O `satisfies` mantém o erro de compilação quando um tipo novo fica sem frase.
+      a.tipo satisfies never
+      return { ...base, titulo, corpo: texto(a.texto), apoio: por ? `por ${por}` : '' }
   }
 }
