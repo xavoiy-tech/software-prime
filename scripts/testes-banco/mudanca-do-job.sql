@@ -878,12 +878,12 @@ begin
   v_op2 := gen_random_uuid();  v_itb := gen_random_uuid();
   insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op2, v_orcx, 'BRL', 2);
   insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico, idioma_origem, item_origem_de_id)
-    values (v_itb, v_op2, 'BRL', 1, 'simples', 'de', (select i.id from public.orcamento_itens i
+    values (v_itb, v_op2, 'BRL', 1, 'simples', 'es', (select i.id from public.orcamento_itens i
       join public.orcamento_opcoes o on o.id = i.opcao_id where o.orcamento_id = v_orcx));
   update public.orcamentos set com_opcoes = true where id = v_orcx;
   v_envx := public._t_envio(v_orcx) || '{"com_opcoes": true}'::jsonb;
   v_envx := jsonb_set(v_envx, '{opcoes,1,itens,0}', (v_envx #> '{opcoes,1,itens,0}')
-    || jsonb_build_object('idioma_origem', 'de', 'item_origem_de_id', v_envx #> '{opcoes,0,itens,0,id}'));
+    || jsonb_build_object('idioma_origem', 'es', 'item_origem_de_id', v_envx #> '{opcoes,0,itens,0,id}'));
   select atualizado_em into v_verx from public.orcamentos where id = v_orcx;
   perform public._t_como('comercial');
   perform public.guardar_mudanca_do_job(v_x, public._t_com_arquivo(v_envx, gen_random_uuid()), 300, v_verx);
