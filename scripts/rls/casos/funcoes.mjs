@@ -301,7 +301,7 @@ export const FUNCOES = [
   // encontrado." (P0001) antes de gravar qualquer coisa; os demais recebem 42501. orcamento_copia não tem grant.
   {
     funcao: 'aprovar_orcamento',
-    migracao: '20261206230100_aprovacao_funcoes.sql',
+    migracao: '20261230150000_aprovar_opcao_inteira.sql',
     args: { p_orcamento_id: ZERO, p_opcao_id: ZERO, p_etapas: [], p_prazo: {}, p_valor: '0.00' },
     executam: PERFIS_DA_APROVACAO.aprovar_orcamento,
     semSucesso: true,

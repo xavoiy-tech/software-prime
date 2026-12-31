@@ -248,10 +248,10 @@ describe('orçamentos prontos para aprovar', () => {
     expect(mesmoConteudo(envioDoLido({ ...linhas, id_legado: 'teste:x' }), dados)).toBe(true)
   })
 
-  it('os sete casos (seis do plano e o das parcelas), todos enviados, com chaves únicas e cadastros que existem', () => {
+  it('os oito casos (seis do plano, o das parcelas e o da opção com duas etapas), todos enviados, com chaves únicas e cadastros que existem', () => {
     const chaves = [...ORCAMENTOS, ...ORCAMENTOS_DE_JOBS, ...ORCAMENTOS_PARA_APROVAR].map((f) => f.chave)
     expect(new Set(chaves).size).toBe(chaves.length)
-    expect(ORCAMENTOS_PARA_APROVAR).toHaveLength(7)
+    expect(ORCAMENTOS_PARA_APROVAR).toHaveLength(8)
     expect(ORCAMENTOS_PARA_APROVAR.every((f) => f.enviado)).toBe(true)
     const ativos = new Set(EXTERNOS.filter((e) => e.pessoa.ativo).map((e) => e.chave))
     for (const f of ORCAMENTOS_PARA_APROVAR) {

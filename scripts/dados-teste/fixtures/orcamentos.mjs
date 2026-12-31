@@ -798,4 +798,63 @@ export const ORCAMENTOS_PARA_APROVAR = [
       { numero: 3, valor: null },
     ],
   },
+
+  // (h) duas opções (T-196): a 1ª é uma versão dupla (alemão → português → inglês), com as duas etapas na mesma opção
+  paraAprovar('orc-ap8', {
+    com_opcoes: true,
+    opcoes_mesmos_arquivos: false,
+    mesmo_servico_e_par: false,
+    prazo_tipo: 'ideal',
+    opcoes: [
+      opcao(
+        'o1',
+        1,
+        [
+          item('i1', 0, 'certificada', {
+            idioma_origem: 'de',
+            dupla_grupo: 'grupo',
+            dupla_etapa: 1,
+            palavras: 1000,
+            quantidade_arquivos: 1,
+            formatacao: 'nao_aplicavel',
+            destinos: [
+              destino('d1', 0, 'pt', {
+                cotacao: cotacao({
+                  fornecedor_id: 'pessoa:ext-03',
+                  fornecedor_valor: '400.00',
+                  fornecedor_prazo_du: 3,
+                  acrescimo_pct: '50.00',
+                }),
+              }),
+            ],
+            arquivos: [arquivo('a1', 0, { nome: 'vertrag.docx', paginas: 3, palavras: 1000, palavras_word: 1000 })],
+          }),
+          item('i2', 1, 'certificada', {
+            idioma_origem: 'pt',
+            dupla_grupo: 'grupo',
+            dupla_etapa: 2,
+            palavras: 1000,
+            formatacao: 'nao_aplicavel',
+            destinos: [destino('d2', 0, 'en', { preco_unitario: '0.4000' })],
+          }),
+        ],
+        { prazo_dias: 8 },
+      ),
+      opcao(
+        'o2',
+        2,
+        [
+          item('i3', 2, 'simples', {
+            idioma_origem: 'en',
+            palavras: 1000,
+            quantidade_arquivos: 1,
+            formatacao: 'nao_aplicavel',
+            destinos: [destino('d3', 0, 'pt', { preco_unitario: '0.5000' })],
+            arquivos: [arquivo('a3', 0, { nome: 'contract.docx', paginas: 3, palavras: 1000, palavras_word: 1000 })],
+          }),
+        ],
+        { prazo_dias: 3 },
+      ),
+    ],
+  }),
 ]
