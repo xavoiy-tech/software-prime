@@ -251,6 +251,7 @@ export function useResumoDoAno(ano: number, habilitado = true) {
         validar.valorPorArquivo,
         validar.totalManual,
         totaisPorOpcao,
+        validar.opcoesPorServico,
       )
       lidos.push({
         moeda: o.moeda,

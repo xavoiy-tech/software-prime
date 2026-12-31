@@ -25,6 +25,21 @@ describe('resumo para a lista (R36)', () => {
     const itens = [item('simples', 'en', ['pt']), item('juramentada', 'en', ['pt'])]
     expect(resumoDoOrcamento(itens, true, cat).servico).toBe('Tradução Simples ou Tradução Juramentada')
   })
+  it('com opções, os serviços da mesma opção vêm com " + " e a versão dupla uma vez (T-196)', () => {
+    const principal = item('simples', 'en', ['pt'])
+    const itens = [
+      item('juramentada', 'it', ['pt'], { dupla: { grupo: 'g', etapa: 1 } }),
+      item('juramentada', 'pt', ['en'], { dupla: { grupo: 'g', etapa: 2 } }),
+      principal,
+      item('simples', 'es', ['pt'], { origemExtraDe: principal.id }),
+    ]
+    expect(resumoDoOrcamento(itens, true, cat).servico).toBe(
+      'Versão dupla Juramentada (via português) ou Tradução Simples + Tradução Simples',
+    )
+    expect(resumoDoOrcamento(itens, true, cat, true).servico).toBe(
+      'Versão dupla Juramentada (via português) ou Tradução Simples ou Tradução Simples',
+    )
+  })
   it('idiomas sem repetição; palavras e arquivos somados', () => {
     const itens = [
       item('simples', 'en', ['pt', 'es'], { palavras: 100, quantidadeArquivos: 2 }),

@@ -8,6 +8,7 @@
 
 import {
   type CatalogoIdiomas,
+  gruposDasOpcoes,
   type ItemOrcamento,
   idiomasDeDestino,
   NOME_CURTO_DO_SERVICO,
@@ -56,17 +57,28 @@ function textoDaEntrega(it: ItemOrcamento): string | null {
   return partes.length ? partes.join('+') : null
 }
 
-/** R36: resumo de uma linha da lista de orçamentos. */
+/**
+ * R36: resumo de uma linha da lista de orçamentos. Com opções, " ou " separa as opções e " + " os serviços da mesma
+ * opção (T-196).
+ */
 export function resumoDoOrcamento(
   itens: readonly ItemOrcamento[],
   comOpcoes: boolean,
   catalogo: CatalogoIdiomas,
+  porServico = false,
 ): ResumoDoOrcamento {
   const nome = (c: string) => nomeDoIdioma(catalogo, c)
-  const servico = itens
-    .filter((it) => it.dupla?.etapa !== 2)
-    .map(rotuloNoResumo)
-    .join(opcoesAtivas(comOpcoes, itens) ? ' ou ' : ' + ')
+  const servicos = (lista: readonly ItemOrcamento[]) =>
+    lista
+      .filter((it) => it.dupla?.etapa !== 2)
+      .map(rotuloNoResumo)
+      .join(' + ')
+  const servico = opcoesAtivas(comOpcoes, itens, porServico)
+    ? gruposDasOpcoes(itens, porServico)
+        .map((g) => servicos(g.map((n) => itens[n])))
+        .filter((s) => !!s)
+        .join(' ou ')
+    : servicos(itens)
   const de = unicos(itens.map((it) => it.idiomaOrigem)).map(nome)
   const destinos = unicos(itens.filter((it) => !usaSoOrigem(it.servico)).flatMap(idiomasDeDestino))
   // Só Revisão/Transcrição: o "para" é o próprio idioma (o protótipo guarda para = de).

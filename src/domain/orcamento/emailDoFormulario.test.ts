@@ -100,19 +100,34 @@ describe('e-mail a partir do formulário', () => {
     expect(r).toEqual({ ok: false, motivo: MOTIVO_SEM_VALOR })
   })
 
-  it('opção pela metade: não monta o texto, com ou sem "+ idioma" (T-196)', () => {
-    const a = simples(600)
+  it('opção com duas etapas ou dois idiomas: um valor só, a soma, com o número da opção (T-196)', () => {
+    const a = simples(6000)
     const etapa1 = { ...a, dupla: { grupo: 'g', etapa: 1 as const } }
-    const etapa2 = { ...simples(400), dupla: { grupo: 'g', etapa: 2 as const } }
-    const outroIdioma = { ...simples(400), idiomaOrigem: 'es', origemExtraDe: a.id }
+    const etapa2 = {
+      ...simples(4000),
+      idiomaOrigem: 'pt',
+      destinos: simples(4000).destinos.map((d) => ({ ...d, idioma: 'es' })),
+      dupla: { grupo: 'g', etapa: 2 as const },
+    }
+    const outroIdioma = { ...simples(4000), idiomaOrigem: 'es', origemExtraDe: a.id }
     for (const itens of [
-      [etapa1, etapa2, simples(900)],
-      [a, outroIdioma, simples(900)],
+      [etapa1, etapa2, simples(9000)],
+      [a, outroIdioma, simples(9000)],
     ]) {
       const r = gerar(estado(itens, { comOpcoes: true }))
-      expect(!r.ok && r.motivo).toContain('o cliente receberia o valor de só uma parte')
-      expect(gerar(estado(itens)).ok).toBe(true)
+      if (!r.ok) throw new Error(r.motivo)
+      expect(r.texto).toContain('Opção 1')
+      expect(r.texto).toContain('Opção 2')
+      expect(r.texto).not.toContain('Opção 3')
+      expect(r.texto).toMatch(/1\.000,00/)
+      expect(r.texto).toMatch(/900,00/)
+      expect(r.texto).not.toMatch(/600,00|[^.\d]400,00/)
     }
+  })
+
+  it('formato antigo: não monta o texto (T-196)', () => {
+    const r = gerar(estado([simples(600), simples(900)], { comOpcoes: true, opcoesPorServico: true }))
+    expect(!r.ok && r.motivo).toContain('conferir o valor e salvar de novo')
   })
 
   it('incompleto (sem consultor): bloqueia', () => {

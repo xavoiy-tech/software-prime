@@ -53,6 +53,14 @@ function estado(itens: ItemGravavel[], comOpcoes = false): EstadoDoFormulario {
 const semFalta = (e: EstadoDoFormulario) => ({ faltaAoSalvar: null, itens: e.orc.itens.map(itemDoDominio) })
 
 describe('preparar para salvar (R27, R28)', () => {
+  it('um id por opção: as duas etapas da versão dupla usam o mesmo (T-196)', () => {
+    const etapa = (id: string, n: 1 | 2) => bloco(id, 'simples', { dupla: { grupo: 'g', etapa: n } })
+    const itens = [etapa('a', 1), etapa('b', 2), bloco('c', 'certificada')]
+    const e = estado(itens, true)
+    expect(prepararParaSalvar(e, semFalta(e), contador()).estado.orc.idsDasOpcoes).toEqual(['op-1', 'op-2'])
+    const sozinha = estado(itens.slice(0, 2), true)
+    expect(prepararParaSalvar(sozinha, semFalta(sozinha), contador()).estado.orc.idsDasOpcoes).toEqual(['op-1'])
+  })
   it('completa os ids das opções uma vez; o segundo preparo devolve os mesmos', () => {
     const c = contador()
     const e = estado([bloco('a', 'simples'), bloco('b', 'certificada'), bloco('c', 'revisao')], true)

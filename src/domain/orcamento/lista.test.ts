@@ -255,6 +255,26 @@ describe('valores', () => {
     expect(valoresComJob(porOpcao, { valor: 0, opcaoNumero: 1 })).toEqual([{ opcao: 1, valor: 0 }])
   })
 
+  it('as duas etapas são uma opção só, com um valor; no formato antigo, como foi salvo (T-196)', () => {
+    const etapas = [
+      itemCompleto('simples', 'fr', ['pt'], { dupla: { grupo: 'g', etapa: 1 } }),
+      itemCompleto('simples', 'pt', ['en'], { dupla: { grupo: 'g', etapa: 2 } }),
+    ]
+    const itens = [...etapas, dois[0]]
+    const valores = valoresDaLista(itens, true, false, null, [100000, 90000])
+    expect(valores).toEqual([
+      { opcao: 1, valor: 100000 },
+      { opcao: 2, valor: 90000 },
+    ])
+    const v = valoresParaStatus(orcamento(itens, { comOpcoes: true }), valores, ctx.catalogo)
+    expect([0, 1, 2].map((n) => v.subtotalDoItem(n))).toEqual([100000, 100000, 90000])
+    expect(valoresDaLista(itens, true, false, null, [60000, 40000, 90000], true).map((x) => x.valor)).toEqual([
+      60000, 40000, 90000,
+    ])
+    // A versão dupla sozinha: valor único, e o total digitado vale.
+    expect(valoresDaLista(etapas, true, false, 95000, [100000])).toEqual([{ opcao: null, valor: 95000 }])
+  })
+
   it('para o status, opção sem valor puxa o total para zero', () => {
     const o = orcamento(dois, { comOpcoes: true })
     const v = valoresParaStatus(o, valoresDaLista(dois, true, false, null, [10000, null]), ctx.catalogo)
@@ -284,7 +304,13 @@ describe('total para os indicadores', () => {
 })
 
 describe('entrega', () => {
-  const opcao = (data: string | null) => ({ prazoDaOpcao: { data } })
+  let n = 0
+  const opcao = (data: string | null) => ({
+    id: `op-${++n}`,
+    origemExtraDe: null,
+    dupla: null,
+    prazoDaOpcao: { data },
+  })
   const base = { prazo: null, prazoCliente: null, prazoHora: null, prazoTipo: null, comOpcoes: false }
 
   it('prefere o prazo ao cliente, com a hora e o tipo', () => {

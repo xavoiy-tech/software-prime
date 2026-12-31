@@ -22,7 +22,7 @@ import {
   type TipoEtapaParaGeracao,
 } from '../etapas'
 import type { ItemGravavel, NumericTexto, OrcamentoGravavel } from '../orcamento/gravacao'
-import { type CatalogoIdiomas, opcoesAtivas, vaiParaCotacao } from '../orcamento/item'
+import { type CatalogoIdiomas, gruposDasOpcoes, vaiParaCotacao } from '../orcamento/item'
 import type { TotalDoOrcamento } from '../orcamento/opcoes'
 import { ehSoInterpretacao, type ParametrosPrazo, prazoNaAprovacao, prazoSoInterpretacao } from '../prazo-orcamento'
 
@@ -50,51 +50,6 @@ export const PERFIS_DA_APROVACAO: Readonly<Record<FuncaoDaAprovacao, readonly Pe
   desfazer_aprovacao: COORDENACAO_E_COMERCIAL,
   confirmar_job_criado: COORDENACAO_E_COMERCIAL,
   marcar_documento_final_recebido: COORDENACAO_E_COMERCIAL,
-}
-
-// ---------------------------------------------------------------------------
-// Itens que vão para o job (R5)
-
-/**
- * Pergunta 1 à Fernanda (T-63): quando o cliente escolhe a opção de um "+ idioma" de origem ou de uma etapa da
- * versão dupla, o job leva também o serviço ligado? Provisório = protótipo (`aprovaOpc`): não, só o da opção.
- * O banco já aceita os ligados; a resposta "sim" é só trocar esta constante.
- */
-export const LEVAR_ITENS_LIGADOS = false
-
-export interface ItemParaAprovacao {
-  id: string
-  opcaoId: string
-  /** "+ idioma" de origem: id do item principal. */
-  itemOrigemDeId: string | null
-  /** Versão dupla: as duas etapas têm o mesmo grupo. */
-  duplaGrupo: string | null
-}
-
-/**
- * Ids dos itens que vão para o job, na ordem da lista: os da opção escolhida (sem opções, a opção única tem
- * todos). Com `levarLigados`, também os itens ligados a eles pelo "+ idioma" (nos dois sentidos) ou pela versão
- * dupla.
- */
-export function itensDaAprovacao(
-  itens: readonly ItemParaAprovacao[],
-  opcaoId: string,
-  levarLigados: boolean = LEVAR_ITENS_LIGADOS,
-): string[] {
-  const escolhidos = itens.filter((i) => i.opcaoId === opcaoId)
-  if (!levarLigados) return escolhidos.map((i) => i.id)
-  const ids = new Set(escolhidos.map((i) => i.id))
-  const origens = new Set(escolhidos.map((i) => i.itemOrigemDeId).filter((x): x is string => !!x))
-  const grupos = new Set(escolhidos.map((i) => i.duplaGrupo).filter((x): x is string => !!x))
-  return itens
-    .filter(
-      (i) =>
-        ids.has(i.id) ||
-        origens.has(i.id) ||
-        (i.itemOrigemDeId !== null && ids.has(i.itemOrigemDeId)) ||
-        (i.duplaGrupo !== null && grupos.has(i.duplaGrupo)),
-    )
-    .map((i) => i.id)
 }
 
 // ---------------------------------------------------------------------------
@@ -218,7 +173,7 @@ export interface EnvioAprovacao {
 export interface EntradaDaAprovacao {
   /** O orçamento como está gravado (id, ids das opções e `atualizadoEm` da última gravação). */
   orc: OrcamentoGravavel
-  /** Posição do item escolhido, com opções ativas; sem opções, ignorado. */
+  /** Posição da opção escolhida (`gruposDasOpcoes`), com opções ativas; sem opções, ignorado. */
   indiceDaOpcao: number | null
   catalogo: CatalogoIdiomas
   idiomas: readonly IdiomaParaEtapas[]
@@ -246,22 +201,17 @@ export type ResultadoDaAprovacao = { ok: true; envio: EnvioAprovacao } | { ok: f
 export function montarAprovacao(e: EntradaDaAprovacao): ResultadoDaAprovacao {
   const { orc } = e
   if (!orc.id) throw new Error('Salve o orçamento antes de aprovar.')
-  const ativas = opcoesAtivas(orc.comOpcoes, orc.itens)
-  if (ativas && (e.indiceDaOpcao === null || !orc.itens[e.indiceDaOpcao])) {
+  // R5 e T-196: vão para o job todos os itens da opção escolhida (as etapas e os idiomas dela); sem opções, todos.
+  const grupos = gruposDasOpcoes(orc.itens, orc.opcoesPorServico)
+  const ativas = orc.comOpcoes && grupos.length > 1
+  if (ativas && (e.indiceDaOpcao === null || !grupos[e.indiceDaOpcao])) {
     throw new RangeError('Escolha a opção que o cliente aprovou.')
   }
   const indice = ativas ? (e.indiceDaOpcao as number) : null
   const opcaoId = orc.idsDasOpcoes[indice ?? 0]
   if (!opcaoId) throw new Error('O orçamento precisa estar salvo com as opções antes de aprovar.')
 
-  const linhas: ItemParaAprovacao[] = orc.itens.map((it, k) => ({
-    id: it.id,
-    opcaoId: (ativas ? orc.idsDasOpcoes[k] : orc.idsDasOpcoes[0]) ?? '',
-    itemOrigemDeId: it.origemExtraDe,
-    duplaGrupo: it.dupla?.grupo ?? null,
-  }))
-  const ids = new Set(itensDaAprovacao(linhas, opcaoId))
-  const itens = orc.itens.filter((it) => ids.has(it.id))
+  const itens = indice === null ? orc.itens : grupos[indice].map((n) => orc.itens[n])
 
   const geradas = gerarEtapas(itens.map(itemParaEtapas), e.idiomas, e.tiposEtapa)
   const etapas = preencherPelaCotacao(geradas, itens, e.catalogo, e.fornecedoresAtivos, e.dataAprovacao, e.cal)
@@ -277,7 +227,7 @@ export function montarAprovacao(e: EntradaDaAprovacao): ResultadoDaAprovacao {
       prazo_cliente: e.prazoInformado.prazoCliente,
     }
   } else {
-    const escolhido = indice === null ? null : orc.itens[indice]
+    const escolhido = indice === null ? null : itens[0]
     const p = prazoNaAprovacao(
       {
         tipo: orc.prazoTipo,

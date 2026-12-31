@@ -871,6 +871,28 @@ begin
   perform public._t_igual('opções: arquivo a mais no serviço do job guardado',
     (select concat_ws('|', count(*), max(situacao::text)) from public.job_mudancas where job_id = v_x), '1|aguardando');
 
+  -- Job aprovado no formato antigo (T-196 T3): o "+ idioma" do serviço do job ficou em outra opção. A mudança continua
+  -- como antes, com o pedido no arranjo em que foi gravado.
+  v_x := public._t_job(v_n + 90, v_cli, v_com, 1);
+  select orcamento_id into v_orcx from public.jobs where id = v_x;
+  v_op2 := gen_random_uuid();  v_itb := gen_random_uuid();
+  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values (v_op2, v_orcx, 'BRL', 2);
+  insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico, idioma_origem, item_origem_de_id)
+    values (v_itb, v_op2, 'BRL', 1, 'simples', 'es', (select i.id from public.orcamento_itens i
+      join public.orcamento_opcoes o on o.id = i.opcao_id where o.orcamento_id = v_orcx));
+  update public.orcamentos set com_opcoes = true where id = v_orcx;
+  v_envx := public._t_envio(v_orcx) || '{"com_opcoes": true}'::jsonb;
+  v_envx := jsonb_set(v_envx, '{opcoes,1,itens,0}', (v_envx #> '{opcoes,1,itens,0}')
+    || jsonb_build_object('idioma_origem', 'es', 'item_origem_de_id', v_envx #> '{opcoes,0,itens,0,id}'));
+  select atualizado_em into v_verx from public.orcamentos where id = v_orcx;
+  perform public._t_como('comercial');
+  perform public.guardar_mudanca_do_job(v_x, public._t_com_arquivo(v_envx, gen_random_uuid()), 300, v_verx);
+  reset role;
+  perform public._t_igual('formato antigo: a mudança é guardada e as opções continuam separadas',
+    (select concat_ws('|', count(*), max(situacao::text)) from public.job_mudancas where job_id = v_x)
+      || '|' || (select count(distinct i.opcao_id) from public.orcamento_itens i
+                 join public.orcamento_opcoes o on o.id = i.opcao_id where o.orcamento_id = v_orcx), '1|aguardando|2');
+
   -- Cotação sem valor no que entra a mais (revisão 2 do PR A, item 2): serviço novo de um idioma cotado (origem que não
   -- é orçada na hora), sem o valor do fornecedor, recusa; com o valor, passa.
   insert into public.idiomas (codigo, nome, orca_interno) values ('zz', 'T162 Idioma cotado', false)

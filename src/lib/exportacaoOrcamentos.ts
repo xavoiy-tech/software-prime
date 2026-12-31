@@ -84,6 +84,7 @@ function situacaoDeUm(l: Linha, catalogo: CatalogoIdiomas, padroesCartorio: Padr
     validar.valorPorArquivo,
     validar.totalManual,
     totaisPorOpcao,
+    validar.opcoesPorServico,
   )
   return statusDoOrcamento(validar, {
     catalogo,

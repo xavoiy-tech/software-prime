@@ -148,3 +148,51 @@ describe('integração com os subtotais da T-43', () => {
     expect(r.blocos[0].calculado).toBe(10_000)
   })
 })
+
+describe('opção com mais de um serviço (T-196)', () => {
+  // Opção 1 = duas etapas (R$ 600,00 + R$ 400,00); opção 2 = um serviço de R$ 900,00.
+  const itens = [trad(60_000), trad(40_000), trad(90_000)]
+  const grupos = [[0, 1], [2]]
+  const valores = (p: Partial<ParametrosDoTotal>, lista = itens) =>
+    totalDoOrcamento(lista, com({ comOpcoes: true, grupos, ...p })).blocos.map((b) => b.calculado)
+
+  it('a opção soma as etapas; o total do orçamento é o menor das opções', () => {
+    const r = totalDoOrcamento(itens, com({ comOpcoes: true, grupos }))
+    expect(r.blocos.map((b) => b.calculado)).toEqual([100_000, 90_000])
+    expect(r.total).toBe(90_000)
+    expect(totaisDasOpcoes(itens, com({ grupos })).map((o) => o.indice)).toEqual([0, 1])
+  })
+  it('urgência e desconto em % sobre a soma', () => {
+    const urgencia = { ativa: true, pct: 2000 }
+    expect(valores({ urgencia })[0]).toBe(120_000)
+    expect(valores({ urgencia, desconto: { tipo: 'pct', pct: 1000 } })[0]).toBe(108_000)
+  })
+  it('desconto em reais: uma vez por opção', () => {
+    expect(valores({ desconto: { tipo: 'valor', valor: 5_000 } })).toEqual([95_000, 85_000])
+  })
+  it('mínimo do cliente: uma vez por opção (80 + 60 com mínimo de 150 = 150)', () => {
+    const minimo = { valor: 15_000, moeda: 'BRL' as const }
+    expect(valores({ minimo }, [trad(8_000), trad(6_000), trad(20_000)])).toEqual([15_000, 20_000])
+    expect(valores({ minimo }, [trad(10_000), trad(6_000), trad(20_000)])).toEqual([16_000, 20_000])
+  })
+  it('mínimo da tabela padrão: sobre a soma dos serviços da opção', () => {
+    const minimoDoPadrao = { valor: 15_000, destinos: [0] }
+    const comMinimo = (c: number): ItemComSubtotal => ({
+      ...itemComLinhas('juramentada', [['servico', c]]),
+      minimoDoPadrao,
+    })
+    const lista = [comMinimo(8_000), comMinimo(6_000), trad(20_000)]
+    expect(valores({}, lista)).toEqual([totalDoOrcamento(lista.slice(0, 2), SEM_NADA).total, 20_000])
+    expect(valores({}, lista)[0]).toBe(15_000)
+  })
+  it('etapa sem valor conta zero; opção toda sem valor fica em zero', () => {
+    expect(valores({}, [trad(60_000), trad(0), trad(90_000)])).toEqual([60_000, 90_000])
+    expect(valores({}, [trad(0), trad(0), trad(90_000)])).toEqual([0, 90_000])
+  })
+  it('uma opção só (versão dupla sozinha): sem opções, com o total digitado valendo', () => {
+    const r = totalDoOrcamento(itens.slice(0, 2), com({ comOpcoes: true, grupos: [[0, 1]], totalManual: 95_000 }))
+    expect(r.blocos).toHaveLength(1)
+    expect(r.podeDigitarTotal).toBe(true)
+    expect(r.total).toBe(95_000)
+  })
+})

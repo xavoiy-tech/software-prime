@@ -90,7 +90,10 @@ declare
   v_oB uuid := gen_random_uuid(); v_opB1 uuid := gen_random_uuid(); v_opB2 uuid := gen_random_uuid();
   v_opB3 uuid := gen_random_uuid(); v_iB1 uuid := gen_random_uuid(); v_iB2 uuid := gen_random_uuid();
   v_iB3 uuid := gen_random_uuid(); v_dB1 uuid := gen_random_uuid(); v_dB2 uuid := gen_random_uuid();
-  v_dB3 uuid := gen_random_uuid();
+  v_dB3 uuid := gen_random_uuid(); v_iB4 uuid := gen_random_uuid(); v_dB4 uuid := gen_random_uuid();
+  -- I: salvo no formato antigo (T-196): cada etapa e cada idioma numa opção
+  v_oI uuid := gen_random_uuid(); v_opI uuid[] := array(select gen_random_uuid() from generate_series(1, 5));
+  v_iI uuid[] := array(select gen_random_uuid() from generate_series(1, 5)); v_grupoI uuid := gen_random_uuid();
   v_oC uuid := gen_random_uuid(); v_opC uuid := gen_random_uuid(); v_iC uuid := gen_random_uuid();
   v_dC uuid := gen_random_uuid();
   v_oD uuid := gen_random_uuid(); v_opD uuid := gen_random_uuid(); v_iD uuid := gen_random_uuid();
@@ -150,22 +153,33 @@ begin
     (v_oE, 'T63-E-' || v_oE, v_cli, 'BRL', v_com, 'data', '2026-12-20', null, false, true, null, null, v_antigo),
     (v_oF, 'T63-F-' || v_oF, v_cli, 'BRL', v_com, null, null, null, false, false, null, null, v_antigo),
     (v_oG, 'T63-G-' || v_oG, v_cli, 'BRL', v_com, 'ideal', '2026-12-10', null, false, false, now(), 'recusado', v_antigo),
-    (v_oH, 'T63-H-' || v_oH, v_cli, 'BRL', null, 'ideal', '2026-12-10', null, false, false, null, null, v_antigo);
+    (v_oH, 'T63-H-' || v_oH, v_cli, 'BRL', null, 'ideal', '2026-12-10', null, false, false, null, null, v_antigo),
+    (v_oI, 'T63-I-' || v_oI, v_cli, 'BRL', v_com, 'ideal', '2026-12-10', null, true, false, null, null, v_antigo);
   insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values
     (v_opA, v_oA, 'BRL', 1), (v_opB1, v_oB, 'BRL', 1), (v_opB2, v_oB, 'BRL', 2), (v_opB3, v_oB, 'BRL', 3),
     (v_opC, v_oC, 'BRL', 1), (v_opD, v_oD, 'BRL', 1), (v_opE, v_oE, 'BRL', 1), (v_opF, v_oF, 'BRL', 1),
     (v_opG, v_oG, 'BRL', 1), (v_opH, v_oH, 'BRL', 1);
   insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico, idioma_origem, item_origem_de_id) values
     (v_iA, v_opA, 'BRL', 0, 'simples', 'pt', null),
-    (v_iB1, v_opB1, 'BRL', 0, 'simples', 'pt', null),
-    (v_iB2, v_opB2, 'BRL', 1, 'simples', 'es', v_iB1),
-    (v_iB3, v_opB3, 'BRL', 2, 'juramentada', 'pt', null),
+    (v_iB3, v_opB1, 'BRL', 0, 'juramentada', 'pt', null),
+    (v_iB1, v_opB2, 'BRL', 1, 'simples', 'pt', null),
+    (v_iB2, v_opB2, 'BRL', 2, 'simples', 'es', v_iB1),
+    (v_iB4, v_opB3, 'BRL', 3, 'certificada', 'pt', null),
     (v_iC, v_opC, 'BRL', 0, 'juramentada', 'pt', null),
     (v_iD, v_opD, 'BRL', 0, 'simples', 'pt', null),
     (v_iE, v_opE, 'BRL', 0, 'simples', 'pt', null),
     (v_iF, v_opF, 'BRL', 0, 'interpretacao', 'pt', null),
     (v_iG, v_opG, 'BRL', 0, 'simples', 'pt', null),
     (v_iH, v_opH, 'BRL', 0, 'simples', 'pt', null);
+  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero)
+    select v_opI[k], v_oI, 'BRL', k from generate_series(1, 5) k;
+  insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico, idioma_origem, item_origem_de_id, dupla_grupo,
+                                      dupla_etapa) values
+    (v_iI[1], v_opI[1], 'BRL', 0, 'juramentada', 'es', null, v_grupoI, 1),
+    (v_iI[2], v_opI[2], 'BRL', 1, 'juramentada', 'pt', null, v_grupoI, 2),
+    (v_iI[3], v_opI[3], 'BRL', 2, 'simples', 'pt', null, null, null),
+    (v_iI[4], v_opI[4], 'BRL', 3, 'simples', 'es', v_iI[3], null, null),
+    (v_iI[5], v_opI[5], 'BRL', 4, 'certificada', 'pt', null, null, null);
   insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, idioma_destino, fornecedor_id, fornecedor_moeda,
                                               fornecedor_valor, fornecedor_prazo_du) values
     (v_dA1, v_iA, 'BRL', 0, 'ja', v_f1, 'BRL', 300, 3),
@@ -173,6 +187,7 @@ begin
     (v_dB1, v_iB1, 'BRL', 0, 'en', null, null, null, null),
     (v_dB2, v_iB2, 'BRL', 0, 'en', null, null, null, null),
     (v_dB3, v_iB3, 'BRL', 0, 'fr', null, null, null, null),
+    (v_dB4, v_iB4, 'BRL', 0, 'en', null, null, null, null),
     (v_dC, v_iC, 'BRL', 0, 'en', null, null, null, null),
     (v_dD, v_iD, 'BRL', 0, 'en', v_f2, 'BRL', 0, 2),
     (v_dE, v_iE, 'BRL', 0, 'en', null, null, null, null),
@@ -187,10 +202,10 @@ begin
     public._t_et(v_iA, v_dA2, 5, 'TRD'),
     public._t_et(v_iA, v_dA2, 6, 'REV'),
     public._t_et(v_iA, v_dA2, 7, 'FIN'));
-  -- B: opção 2 ("+ idioma" de origem do item da opção 1); a etapa do item ligado (opção 1) é aceita (R5)
+  -- B: a opção 2 tem o serviço e o "+ idioma" de origem dele; vão as etapas dos dois (R5, T-196)
   v_etB := jsonb_build_array(
-    public._t_et(v_iB2, v_dB2, 1, 'TRD'), public._t_et(v_iB2, v_dB2, 2, 'REV'), public._t_et(v_iB2, v_dB2, 3, 'FIN'),
-    public._t_et(v_iB1, v_dB1, 4, 'TRD'));
+    public._t_et(v_iB1, v_dB1, 1, 'TRD'), public._t_et(v_iB1, v_dB1, 2, 'REV'), public._t_et(v_iB1, v_dB1, 3, 'FIN'),
+    public._t_et(v_iB2, v_dB2, 4, 'TRD'), public._t_et(v_iB2, v_dB2, 5, 'REV'), public._t_et(v_iB2, v_dB2, 6, 'FIN'));
   v_etC := jsonb_build_array(
     public._t_et(v_iC, null, 1, 'PR JUR'), public._t_et(v_iC, v_dC, 2, 'TRD'), public._t_et(v_iC, v_dC, 3, 'REV'),
     public._t_et(v_iC, v_dC, 4, 'FIN'), public._t_et(v_iC, v_dC, 5, 'ASS'));
@@ -237,6 +252,12 @@ begin
   perform public._t_erra(public._t_aprova(v_oH, v_opH, jsonb_build_array(public._t_et(v_iH, null, 1, 'TRD')), v_prazo, '10'), 'Informe o consultor');
   perform public._t_erra(public._t_aprova(v_oD, v_opA, v_etD, v_prazo, '10'), 'Escolha a opção que o cliente aprovou');
   perform public._t_erra(public._t_aprova(v_oB, v_opB2, jsonb_build_array(public._t_et(v_iB3, v_dB3, 1, 'TRD')), v_prazo, '10'), 'fora da opção aprovada');
+  -- T-196: não dá para aprovar só uma parte da opção; no formato antigo, a opção com parte ligada em outra é recusada.
+  perform public._t_erra(public._t_aprova(v_oB, v_opB2, jsonb_build_array(public._t_et(v_iB1, v_dB1, 1, 'TRD')), v_prazo, '10'), 'Faltam as etapas do serviço 3.');
+  for k in 1..4 loop
+    perform public._t_erra(public._t_aprova(v_oI, v_opI[k], '[]', v_prazo, '10'), 'antes de as etapas e os idiomas ficarem na mesma opção');
+  end loop;
+  perform public._t_erra(public._t_aprova(v_oI, v_opI[5], '[]', v_prazo, '10'), 'Faltam as etapas do serviço 5.');
   perform public._t_erra(public._t_aprova(v_oD, v_opD, jsonb_build_array(public._t_et(v_iA, v_dA1, 1, 'TRD')), v_prazo, '10'), 'fora da opção aprovada');
   perform public._t_erra(public._t_aprova(v_oD, v_opD, jsonb_build_array(public._t_et(v_iD, v_dD, 1, 'TRD'), public._t_et(v_iD, v_dD, 3, 'REV')), v_prazo, '10'), 'A ordem das etapas');
   perform public._t_erra(public._t_aprova(v_oD, v_opD, jsonb_build_array(public._t_et(v_iD, v_dD, 1, 'TRD'), public._t_et(v_iD, v_dD, 1, 'REV')), v_prazo, '10'), 'A ordem das etapas');
@@ -262,7 +283,7 @@ begin
   reset role;
   perform public._t_igual('recusas não gastam número', (select ultimo from public.contadores where tipo = 'job')::text, v_ultimo::text);
   perform public._t_igual('recusas não criam job',
-    (select count(*) from public.jobs where orcamento_id in (v_oA, v_oB, v_oD, v_oG, v_oH))::text, '0');
+    (select count(*) from public.jobs where orcamento_id in (v_oA, v_oB, v_oD, v_oG, v_oH, v_oI))::text, '0');
   perform public._t_igual('recusas não liberam número',
     (select count(*) from public.numeros_livres where tipo = 'job' and usado_em is null)::text, '0');
 
@@ -326,7 +347,7 @@ begin
   perform public._t_erra(public._t_aprova(v_oA, v_opA, v_etA, v_prazo, '250'), 'Este orçamento já foi aprovado.');
   reset role;
 
-  -- 4. Comercial aprova B (opção 2 com a etapa do item ligado), C, D (zero), E (prévia), F (interpretação) ------
+  -- 4. Comercial aprova B (opção 2 com o serviço e o "+ idioma"), C, D (zero), E (prévia), F (interpretação) ------
   perform public._t_como('comercial');
   v_jB := (public.aprovar_orcamento(v_oB, v_opB2, v_etB, '{"prazo": "2026-12-12"}', 180.5) ->> 'job_id')::uuid;
   v_jC := (public.aprovar_orcamento(v_oC, v_opC, v_etC, '{"prazo": "2026-12-18", "prazo_hora": "18:00"}', 123.45) ->> 'job_id')::uuid;
@@ -336,7 +357,10 @@ begin
   reset role;
   perform public._t_igual('B: aprovado pelo comercial, opção 2',
     (select aprovado_por || '|' || opcao_id from public.jobs where id = v_jB), v_com || '|' || v_opB2);
-  perform public._t_igual('B: itens aprovados (o da opção e o ligado)',
+  perform public._t_igual('B: etapas dos dois serviços da opção',
+    (select string_agg(item_id || ':' || etapa_cod, ',' order by ordem) from public.job_etapas where job_id = v_jB),
+    format('%s:TRD,%s:REV,%s:FIN,%s:TRD,%s:REV,%s:FIN', v_iB1, v_iB1, v_iB1, v_iB2, v_iB2, v_iB2));
+  perform public._t_igual('B: itens aprovados (todos os da opção)',
     (select orcamento_aprovado -> 'itens_aprovados' from public.jobs where id = v_jB)::text, jsonb_build_array(v_iB1, v_iB2)::text);
   perform public._t_igual('B: as outras opções continuam', (select count(*) from public.orcamento_opcoes where orcamento_id = v_oB)::text, '3');
   perform public._t_igual('B: cópia com as 3 opções', (select jsonb_array_length(orcamento_aprovado -> 'opcoes') from public.jobs where id = v_jB)::text, '3');

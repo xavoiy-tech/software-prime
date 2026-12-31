@@ -17,6 +17,7 @@ import {
   novoOrcamento,
   type OrcamentoGravavel,
 } from '../orcamento/gravacao'
+import { gruposDasOpcoes } from '../orcamento/item'
 import { type ParametrosDoTotal, totalDoOrcamento } from '../orcamento/opcoes'
 import { centesimosDeLaudas, multiplicarQuantidade } from '../orcamento/quantidade'
 import { MSG_JOB_DESFEITO_NO_CANCELAMENTO, MSG_JOB_JA_CANCELADO, MSG_JOB_JA_LIBERADO } from './cancelamento'
@@ -1548,6 +1549,32 @@ describe('valorNovoDoJob', () => {
     const orc = pedido([simples('s1'), simples('s2')], { comOpcoes: true })
     const total = totalDoOrcamento([linha(10_000), linha(25_050)], { ...SEM_NADA, comOpcoes: true })
     expect(valorNovoDoJob({ pedido: orc, total, itensDoJob: ['s2'], semCobranca: false })).toBe(25_050)
+  })
+
+  it('opção com duas etapas: a soma das duas; no formato antigo, só a do job, como na aprovação (T-196)', () => {
+    const itens = [
+      { ...simples('e1'), dupla: { grupo: 'g', etapa: 1 as const } },
+      { ...simples('e2'), dupla: { grupo: 'g', etapa: 2 as const } },
+      simples('s'),
+    ]
+    const linhas = [linha(60_000), linha(40_000), linha(50_000)]
+    const valor = (orc: OrcamentoGravavel, itensDoJob: string[]) =>
+      valorNovoDoJob({
+        pedido: orc,
+        total: totalDoOrcamento(linhas, {
+          ...SEM_NADA,
+          comOpcoes: true,
+          grupos: gruposDasOpcoes(orc.itens, orc.opcoesPorServico),
+        }),
+        itensDoJob,
+        semCobranca: false,
+      })
+    const novo = pedido(itens, { comOpcoes: true })
+    expect(valor(novo, ['e1', 'e2'])).toBe(100_000)
+    expect(valor(novo, ['s'])).toBe(50_000)
+    const antigo = pedido(itens, { comOpcoes: true, opcoesPorServico: true })
+    expect(valor(antigo, ['e1'])).toBe(60_000)
+    expect(valor(antigo, ['e2'])).toBe(40_000)
   })
 
   it('outra moeda é recusada (só reais, T-140)', () => {

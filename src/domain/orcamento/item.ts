@@ -350,33 +350,52 @@ export function rotuloDoServico(item: Pick<ItemOrcamento, 'servico' | 'idiomaOri
   return base
 }
 
-/** Orçamento com opções só vale com 2 ou mais itens (`opcOn` l. 511). */
-export function opcoesAtivas(comOpcoes: boolean, itens: readonly unknown[]): boolean {
-  return comOpcoes && itens.length > 1
+/** O que liga um item a outro: "+ idioma" de origem e as etapas da versão dupla. */
+export type ItemLigado = Pick<ItemOrcamento, 'id' | 'origemExtraDe' | 'dupla'>
+
+/**
+ * As opções do orçamento, cada uma com as posições dos itens que a formam, na ordem do primeiro item (T-196 T2). As
+ * etapas da versão dupla e os idiomas de origem do mesmo arquivo formam uma opção só, mesmo ligados em corrente.
+ * "Mesmo arquivo do bloco anterior" não liga. `porServico`: orçamento salvo no formato antigo, em que cada item é
+ * uma opção.
+ */
+export function gruposDasOpcoes(itens: readonly ItemLigado[], porServico = false): number[][] {
+  if (porServico) return itens.map((_, n) => [n])
+  const grupoDe = itens.map((_, n) => n)
+  itens.forEach((it, n) => {
+    itens.forEach((x, k) => {
+      const ligados = x.origemExtraDe === it.id || (!!it.dupla && x.dupla?.grupo === it.dupla.grupo)
+      if (k === n || !ligados || grupoDe[k] === grupoDe[n]) return
+      const fica = Math.min(grupoDe[k], grupoDe[n])
+      const sai = Math.max(grupoDe[k], grupoDe[n])
+      grupoDe.forEach((g, i) => {
+        if (g === sai) grupoDe[i] = fica
+      })
+    })
+  })
+  const grupos = new Map<number, number[]>()
+  grupoDe.forEach((g, n) => {
+    grupos.set(g, [...(grupos.get(g) ?? []), n])
+  })
+  return [...grupos.values()]
+}
+
+/** A opção (posição em `gruposDasOpcoes`) de que o item `n` faz parte. */
+export function opcaoDoItem(itens: readonly ItemLigado[], n: number, porServico = false): number {
+  return gruposDasOpcoes(itens, porServico).findIndex((g) => g.includes(n))
+}
+
+/** Orçamento com opções só vale com 2 ou mais opções (`opcOn` l. 511; T-196: a versão dupla sozinha é uma só). */
+export function opcoesAtivas(comOpcoes: boolean, itens: readonly ItemLigado[], porServico = false): boolean {
+  return comOpcoes && gruposDasOpcoes(itens, porServico).length > 1
 }
 
 /**
- * Com opções, a opção `n` é só uma parte: a outra etapa da versão dupla ou outro idioma de origem do mesmo arquivo
- * conta como outra opção (T-196). "Mesmo arquivo do bloco anterior" não liga opções.
+ * Item gravado em opção separada de outro que hoje formaria a mesma opção com ele (formato antigo, T-196 T3).
+ * `opcaoDe[n]` é a opção gravada do item n.
  */
-export function opcaoPelaMetade(
-  itens: readonly Pick<ItemOrcamento, 'id' | 'origemExtraDe' | 'dupla'>[],
-  n: number,
-): boolean {
-  const it = itens[n]
-  return itens.some(
-    (x, k) =>
-      k !== n &&
-      (x.origemExtraDe === it.id || it.origemExtraDe === x.id || (!!it.dupla && x.dupla?.grupo === it.dupla.grupo)),
-  )
-}
-
-/** Alguma opção do orçamento é só uma parte: os documentos sairiam com o valor de uma etapa ou de um idioma só. */
-export function temOpcaoPelaMetade(
-  comOpcoes: boolean,
-  itens: readonly Pick<ItemOrcamento, 'id' | 'origemExtraDe' | 'dupla'>[],
-): boolean {
-  return opcoesAtivas(comOpcoes, itens) && itens.some((_, n) => opcaoPelaMetade(itens, n))
+export function temLigadosSeparados(itens: readonly ItemLigado[], opcaoDe: readonly unknown[]): boolean {
+  return gruposDasOpcoes(itens).some((g) => g.some((n) => opcaoDe[n] !== opcaoDe[g[0]]))
 }
 
 /** Número do bloco na tela: não conta os itens "+ idioma" de origem (`ordN` l. 329). */
@@ -387,10 +406,30 @@ export function numeroDoBloco(itens: readonly ItemOrcamento[], n: number): numbe
 }
 
 /** R5 (`updPalR` l. 283). */
-export function rotuloDoBloco(itens: readonly ItemOrcamento[], n: number, comOpcoes: boolean): string {
+export function rotuloDoBloco(
+  itens: readonly ItemOrcamento[],
+  n: number,
+  comOpcoes: boolean,
+  porServico = false,
+): string {
   if (ehOrigemExtra(itens, n)) return '↳ Mesmo arquivo · outro idioma de origem'
   const rotulo = rotuloDoServico(itens[n])
-  return opcoesAtivas(comOpcoes, itens) ? `Opção ${n + 1} · ${rotulo}` : `${numeroDoBloco(itens, n)}. ${rotulo}`
+  return opcoesAtivas(comOpcoes, itens, porServico)
+    ? `Opção ${opcaoDoItem(itens, n, porServico) + 1} · ${rotulo}`
+    : `${numeroDoBloco(itens, n)}. ${rotulo}`
+}
+
+/**
+ * "Opção 1 · Versão dupla Juramentada": o nome da opção inteira. Com as duas etapas, o serviço é o do par inteiro
+ * (origem da etapa 1, destinos da etapa 2); senão, o do primeiro item.
+ */
+export function rotuloDaOpcao(itens: readonly ItemOrcamento[], grupo: readonly number[], indice: number): string {
+  const primeiro = itens[grupo[0]]
+  const doGrupo = (etapa: 1 | 2) =>
+    grupo.map((n) => itens[n]).find((x) => x.dupla?.etapa === etapa && x.dupla.grupo === primeiro.dupla?.grupo)
+  const [e1, e2] = [doGrupo(1), doGrupo(2)]
+  const servico = e1 && e2 ? rotuloBaseDoServico({ ...e2, idiomaOrigem: e1.idiomaOrigem }) : rotuloDoServico(primeiro)
+  return `Opção ${indice + 1} · ${servico}`
 }
 
 // ---------------------------------------------------------------------------

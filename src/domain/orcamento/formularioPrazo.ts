@@ -46,7 +46,7 @@ import {
   PRAZO_DA_OPCAO_VAZIO,
   type PrazoDaOpcao,
 } from './gravacao'
-import { alvosDoItem, type CatalogoIdiomas, opcoesAtivas, rotuloDoBloco, vaiParaCotacao } from './item'
+import { alvosDoItem, type CatalogoIdiomas, gruposDasOpcoes, opcoesAtivas, rotuloDaOpcao, vaiParaCotacao } from './item'
 
 export interface ContextoDoPrazo {
   catalogo: CatalogoIdiomas
@@ -113,7 +113,7 @@ function sugerirComSeguranca(itens: ReadonlyArray<ItemParaPrazo>, ctx: ContextoD
 // O que a tela mostra
 
 export interface LinhaDaOpcao {
-  /** Posição do item/opção. */
+  /** Posição da opção (`gruposDasOpcoes`). */
   indice: number
   /** "Opção 2 · Tradução Juramentada". */
   rotulo: string
@@ -183,6 +183,14 @@ function linhasDosFornecedores(orc: OrcamentoGravavel, ctx: ContextoDoPrazo, com
   return linhas
 }
 
+/** O prazo de cada opção: um só para as etapas e os idiomas dela (T-196 T4). Todos os itens guardam o mesmo. */
+function gruposComPrazo(orc: OrcamentoGravavel): { itens: number[]; prazo: PrazoDaOpcao }[] {
+  return gruposDasOpcoes(orc.itens, orc.opcoesPorServico).map((itens) => ({
+    itens,
+    prazo: orc.itens[itens[0]].prazoDaOpcao,
+  }))
+}
+
 function linhasDasOpcoes(
   orc: OrcamentoGravavel,
   tipo: PrazoTipo | null,
@@ -191,12 +199,14 @@ function linhasDasOpcoes(
 ): LinhaDaOpcao[] {
   if (!ehIdealOuFatal(tipo)) return []
   const dominio = orc.itens.map(itemDoDominio)
-  return orc.itens.map((it, indice) => {
-    const sugestao = sugerirComSeguranca([itemParaPrazo(it, ctx.catalogo)], ctx)
-    const p = it.prazoDaOpcao
+  return gruposComPrazo(orc).map(({ itens, prazo: p }, indice) => {
+    const sugestao = sugerirComSeguranca(
+      itens.map((n) => itemParaPrazo(orc.itens[n], ctx.catalogo)),
+      ctx,
+    )
     return {
       indice,
-      rotulo: rotuloDoBloco(dominio, indice, true),
+      rotulo: rotuloDaOpcao(dominio, itens, indice),
       sugestao,
       textoSugestao: sugestao.tipo === 'calculada' ? `sugestão: ${rotuloDiasUteis(sugestao.total)}` : null,
       decomposicao: decomposicaoSugestao(sugestao),
@@ -220,7 +230,7 @@ export function situacaoDoPrazo(orc: OrcamentoGravavel, ctx: ContextoDoPrazo): S
   validarParametros(ctx.parametros)
   const itens = itensParaPrazo(orc, ctx.catalogo)
   const soInterpretacao = ehSoInterpretacao(itens)
-  const comOpcoes = opcoesAtivas(orc.comOpcoes, orc.itens)
+  const comOpcoes = opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico)
   const sugestao = sugerirComSeguranca(itens, ctx)
   const dataSugerida = sugestao.tipo === 'calculada' ? sugestao.data : null
   const tipo = orc.prazoTipo
@@ -245,11 +255,14 @@ export function situacaoDoPrazo(orc: OrcamentoGravavel, ctx: ContextoDoPrazo): S
   const fornecedores = soInterpretacao ? [] : linhasDosFornecedores(orc, ctx, comOpcoes)
   // Com opções, só conta a opção cuja própria sugestão é "tradutor externo".
   const stale = comOpcoes
-    ? orc.itens.some(
-        (it) =>
-          !it.prazoDaOpcao.manual &&
-          it.prazoDaOpcao.dias !== null &&
-          sugerirComSeguranca([itemParaPrazo(it, ctx.catalogo)], ctx).tipo === 'manual_fornecedor',
+    ? gruposComPrazo(orc).some(
+        ({ itens: doGrupo, prazo }) =>
+          !prazo.manual &&
+          prazo.dias !== null &&
+          sugerirComSeguranca(
+            doGrupo.map((n) => itens[n]),
+            ctx,
+          ).tipo === 'manual_fornecedor',
       )
     : !orc.prazoManual && orc.prazoDias !== null
 
@@ -356,26 +369,27 @@ function sincronizar(estado: EstadoDoFormulario, ctx: ContextoDoPrazo): EstadoDo
     )
   }
 
-  if (opcoesAtivas(orc.comOpcoes, orc.itens)) {
+  if (opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico)) {
     const base = baseDeContagem(ctx.hoje, ctx.calendario)
+    const grupos = gruposComPrazo(orc)
     const r = prazosDasOpcoes(
-      orc.itens.map((it, i) => ({
-        itens: [itens[i]],
-        manual: it.prazoDaOpcao.manual,
-        diasInformados: it.prazoDaOpcao.dias,
+      grupos.map((g) => ({
+        itens: g.itens.map((n) => itens[n]),
+        manual: g.prazo.manual,
+        diasInformados: g.prazo.dias,
       })),
       tipo,
       ctx.parametros,
       ctx.hoje,
       ctx.calendario,
     )
-    const novos = orc.itens.map((it, i): PrazoDaOpcao => {
+    const novos = grupos.map((g, i): PrazoDaOpcao => {
       const o = r.opcoes[i]
       return {
         dias: o.dias,
         data: o.prazo,
         clienteDias: o.clienteDias,
-        manual: it.prazoDaOpcao.manual && diasValidos(it.prazoDaOpcao.dias) !== null,
+        manual: g.prazo.manual && diasValidos(g.prazo.dias) !== null,
       }
     })
     let prazoCliente: DataISO | null = null
@@ -394,7 +408,10 @@ function sincronizar(estado: EstadoDoFormulario, ctx: ContextoDoPrazo): EstadoDo
         prazoClienteDias: null,
         prazoManual: false,
       },
-      comPrazosDasOpcoes(orc.itens, novos),
+      comPrazosDasOpcoes(
+        orc.itens,
+        orc.itens.map((_, n) => novos[grupos.findIndex((g) => g.itens.includes(n))]),
+      ),
     )
   }
 
@@ -459,13 +476,14 @@ export function digitarDiasDoPrazo(
   ctx: ContextoDoPrazo,
 ): ResultadoDaAcao {
   const { orc } = estado
-  if (!ehIdealOuFatal(orc.prazoTipo) || opcoesAtivas(orc.comOpcoes, orc.itens)) return semAviso(estado)
+  if (!ehIdealOuFatal(orc.prazoTipo) || opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico))
+    return semAviso(estado)
   const valido = diasValidos(dias)
   const novo = comMudanca(estado, { prazoManual: valido !== null, prazoDias: valido })
   return semAviso(sincronizarPrazo(novo, ctx))
 }
 
-/** R11: dias digitados de uma opção; vazio ou inválido = a opção volta a acompanhar a sugestão dela. */
+/** R11: dias digitados da opção `n`; vazio ou inválido = a opção volta a acompanhar a sugestão dela. */
 export function digitarDiasDaOpcao(
   estado: EstadoDoFormulario,
   n: number,
@@ -473,14 +491,15 @@ export function digitarDiasDaOpcao(
   ctx: ContextoDoPrazo,
 ): ResultadoDaAcao {
   const { orc } = estado
-  const it = orc.itens[n]
-  if (!it || !ehIdealOuFatal(orc.prazoTipo) || !opcoesAtivas(orc.comOpcoes, orc.itens)) return semAviso(estado)
+  const grupo = gruposComPrazo(orc)[n]
+  if (!grupo || !ehIdealOuFatal(orc.prazoTipo) || !opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico))
+    return semAviso(estado)
   const valido = diasValidos(dias)
-  const prazoDaOpcao: PrazoDaOpcao = { ...it.prazoDaOpcao, dias: valido, manual: valido !== null }
+  const prazoDaOpcao: PrazoDaOpcao = { ...grupo.prazo, dias: valido, manual: valido !== null }
   const novo = comMudanca(
     estado,
     {},
-    orc.itens.map((x, i) => (i === n ? { ...x, prazoDaOpcao } : x)),
+    orc.itens.map((x, i) => (grupo.itens.includes(i) ? { ...x, prazoDaOpcao } : x)),
   )
   return semAviso(sincronizarPrazo(novo, ctx))
 }
@@ -535,7 +554,7 @@ export function usarSugestaoDoPrazo(
 ): { resultado: ResultadoDaAcao; dataAutomatica: DataISO | null } {
   const { orc } = estado
   const nada = { resultado: semAviso(estado), dataAutomatica: null }
-  if (opcoesAtivas(orc.comOpcoes, orc.itens)) return nada
+  if (opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico)) return nada
   const sugestao = sugerirComSeguranca(itensParaPrazo(orc, ctx.catalogo), ctx)
   if (sugestao.tipo !== 'calculada') return nada
   if (ehIdealOuFatal(orc.prazoTipo)) {
@@ -560,7 +579,7 @@ export function acompanharDataDaSugestao(
 ): { estado: EstadoDoFormulario; ultimaAutomatica: DataISO | null; aviso: string | null } {
   const { orc } = estado
   const parado = { estado, ultimaAutomatica, aviso: null }
-  if (orc.prazoTipo !== 'data' || opcoesAtivas(orc.comOpcoes, orc.itens)) return parado
+  if (orc.prazoTipo !== 'data' || opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico)) return parado
   const sugestao = sugerirComSeguranca(itensParaPrazo(orc, ctx.catalogo), ctx)
   if (sugestao.tipo !== 'calculada') return parado
   const a = acompanharSugestao(orc.prazo, ultimaAutomatica, sugestao.data)

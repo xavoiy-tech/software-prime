@@ -359,14 +359,14 @@ export const AVISO_DEIXE_UM_ARQUIVO = 'Deixe pelo menos um arquivo neste bloco'
  * avançado", que é código morto: aqui vale como "Não"; decisão provisória do planejador, pergunta F2 da spec.)
  */
 export function podeSepararArquivos(
-  orc: Pick<OrcamentoGravavel, 'mesmoServicoEPar' | 'comOpcoes' | 'itens'>,
+  orc: Pick<OrcamentoGravavel, 'mesmoServicoEPar' | 'comOpcoes' | 'opcoesPorServico' | 'itens'>,
   n: number,
 ): boolean {
   const it = orc.itens[n]
   return (
     orc.mesmoServicoEPar === false &&
     !!it &&
-    !opcoesAtivas(orc.comOpcoes, orc.itens) &&
+    !opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico) &&
     !it.dupla &&
     !it.origemExtraDe &&
     it.servico !== 'apostilamento' &&

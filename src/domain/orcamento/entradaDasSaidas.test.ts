@@ -6,6 +6,8 @@ import { type ContextoDoCalculo, calcularOrcamento } from './calculo'
 import { entradaDasSaidas } from './entradaDasSaidas'
 import { definirNomesDosArquivos, type EstadoDoFormulario } from './formulario'
 import { type ItemGravavel, novoItemGravavel, novoOrcamento, type OrcamentoGravavel } from './gravacao'
+import { montarModeloDasSaidas } from './saidas'
+import { totalDaTela } from './valoresDaTela'
 
 const CALENDARIO = criarCalendario()
 
@@ -95,6 +97,22 @@ describe('entradaDasSaidas', () => {
     expect(r?.opcoes).toHaveLength(2)
     expect(r?.opcoes.map((o) => o.prazo.prazoDias)).toEqual([2, 5])
     expect((r?.opcoes[1].total ?? 0) > (r?.opcoes[0].total ?? 0)).toBe(true)
+  })
+
+  it('opção com as duas etapas: uma linha e uma opção, com a soma e o prazo dela (T-196)', () => {
+    const etapa = (n: 1 | 2, preco: number) => ({ ...simples(preco, 6), dupla: { grupo: 'g', etapa: n } })
+    const e = estado([etapa(1, 6000), simples(9000, 3), etapa(2, 4000)], { comOpcoes: true })
+    const r = entrada(e)
+    expect(r?.opcoes.map((o) => [o.total, o.prazo.prazoDias])).toEqual([
+      [100_000, 6],
+      [90_000, 3],
+    ])
+    const tela = totalDaTela(e, calcularOrcamento(e, contexto))
+    expect(tela.opcoes.map((o) => o.valor)).toEqual(r?.opcoes.map((o) => o.total))
+    expect(tela.opcoes.map((o) => o.rotulo.slice(0, 7))).toEqual(['Opção 1', 'Opção 2'])
+    const modelo = r && montarModeloDasSaidas(r)
+    expect(modelo?.linhas).toHaveLength(2)
+    expect(modelo?.opcoes.map((o) => o.total)).toEqual([100_000, 90_000])
   })
 
   it('desconto ativo quando há percentual ou valor de desconto', () => {

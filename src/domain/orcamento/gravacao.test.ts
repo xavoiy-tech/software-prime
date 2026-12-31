@@ -7,6 +7,7 @@ import {
   type ItemGravavel,
   itemDoDominio,
   itemParaPrazo,
+  juntarOpcoes,
   type LinhaOrcamento,
   linhasDoEnvio,
   novoItemGravavel,
@@ -534,6 +535,89 @@ describe('opções (R24)', () => {
     const dados = paraEnvio({ ...tresOpcoes(), comOpcoes: false }, [], gerador())
     const volta = deLinhas(linhasDoEnvio(dados, GRAVADO))
     expect(volta.itens.every((i) => i.prazoDaOpcao.dias === null && !i.prazoDaOpcao.manual)).toBe(true)
+  })
+})
+
+describe('etapas e idiomas na mesma opção (T-196)', () => {
+  const PRAZO = { dias: 6, data: '2026-12-15', clienteDias: 7, manual: true }
+  /** As duas etapas da versão dupla com os serviços avulsos no meio: a opção 1 não é contínua na lista. */
+  const agrupado = (): OrcamentoGravavel => {
+    const [e1, e2] = versaoDupla().itens
+    const [a, b] = tresOpcoes().itens
+    return {
+      ...tresOpcoes(),
+      itens: [{ ...e1, prazoDaOpcao: PRAZO }, a, { ...e2, prazoDaOpcao: PRAZO }, b],
+      idsDasOpcoes: ['op-1', 'op-2', 'op-3'],
+    }
+  }
+  /** O mesmo orçamento como era gravado antes: uma opção por serviço, cada uma com o seu prazo. */
+  const antigo = (): OrcamentoGravavel => {
+    const orc = agrupado()
+    return {
+      ...orc,
+      opcoesPorServico: true,
+      idsDasOpcoes: ['op-1', 'op-2', 'op-3', 'op-4'],
+      itens: orc.itens.map((it, n) => ({
+        ...it,
+        prazoDaOpcao: { dias: n + 2, data: `2026-12-1${n}`, clienteDias: n + 3, manual: false },
+      })),
+    }
+  }
+  const gravar = (orc: OrcamentoGravavel) => paraEnvio(orc, [100000, 20000, 30000, 40000], gerador())
+  const reler = (orc: OrcamentoGravavel) => deLinhas(linhasDoEnvio(gravar(orc), GRAVADO))
+
+  it('uma opção com as duas etapas, um total e um prazo; a posição de cada serviço não muda', () => {
+    const dados = gravar(agrupado())
+    expect(
+      dados.opcoes.map((o) => [o.id, o.numero, o.total_sistema, o.prazo_dias, o.itens.map((i) => i.ordem)]),
+    ).toEqual([
+      ['op-1', 1, '1000.00', 6, [0, 2]],
+      ['op-2', 2, '200.00', 3, [1]],
+      ['op-3', 3, '300.00', 4, [3]],
+    ])
+  })
+
+  it('ida e volta: a mesma ordem, os mesmos ids e prazos, sem a marca do formato antigo', () => {
+    const volta = reler(agrupado())
+    expect(volta.opcoesPorServico).toBeUndefined()
+    expect(volta.idsDasOpcoes).toEqual(['op-1', 'op-2', 'op-3'])
+    expect(volta.itens.map((i) => i.id)).toEqual(agrupado().itens.map((i) => i.id))
+    expect(volta.itens.map((i) => i.prazoDaOpcao)).toEqual(agrupado().itens.map((i) => i.prazoDaOpcao))
+  })
+
+  it('ordem contada por opção (importado): vale a ordem das opções', () => {
+    const linhas = linhasDoEnvio(gravar(agrupado()), GRAVADO)
+    for (const o of linhas.orcamento_opcoes ?? [])
+      (o.orcamento_itens ?? []).forEach((i, n) => {
+        i.ordem = n
+      })
+    const [e1, a, e2, b] = agrupado().itens.map((i) => i.id)
+    expect(deLinhas(linhas).itens.map((i) => i.id)).toEqual([e1, e2, a, b])
+  })
+
+  it('formato antigo: a leitura marca, e o pedido volta a ser gravado igual (job já aprovado)', () => {
+    const dados = gravar(antigo())
+    expect(dados.opcoes.map((o) => o.itens.length)).toEqual([1, 1, 1, 1])
+    const volta = reler(antigo())
+    expect(volta.opcoesPorServico).toBe(true)
+    expect(gravar(volta).opcoes).toEqual(dados.opcoes)
+  })
+
+  it('juntar: a opção do serviço principal fica, com o maior prazo; preços e serviços não mudam', () => {
+    const lido = reler(antigo())
+    const junto = juntarOpcoes(lido)
+    expect(junto.opcoesPorServico).toBeUndefined()
+    expect(junto.idsDasOpcoes).toEqual(['op-1', 'op-2', 'op-4'])
+    expect(junto.itens.map((i) => i.prazoDaOpcao.dias)).toEqual([4, 3, 4, 5])
+    const semPrazo = (o: OrcamentoGravavel) => o.itens.map(({ prazoDaOpcao: _, ...it }) => it)
+    expect(semPrazo(junto)).toEqual(semPrazo(lido))
+    expect(gravar(junto).opcoes.map((o) => o.itens.length)).toEqual([2, 1, 1])
+    // Já no formato novo: o mesmo objeto.
+    expect(juntarOpcoes(junto)).toBe(junto)
+  })
+
+  it('opções sem nada ligado nunca são do formato antigo', () => {
+    expect(reler(tresOpcoes()).opcoesPorServico).toBeUndefined()
   })
 })
 

@@ -134,6 +134,11 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 | Jobs já aprovados sem o aviso (rodada 7) | O aviso é mandado uma única vez ao financeiro, inclusive dos já entregues (cancelados e com aprovação desfeita não); nada lançado muda | Só receberiam ao responder a janela "Job criado", que não volta | `docs/14` |
 | Aprovação cancelada depois do aviso (rodada 7) | O aviso continua no sino e passa a dizer "teve a aprovação cancelada", sem valor | Continuava dizendo que foi aprovado | `docs/04`, `docs/14` |
 
+## Respostas de 30/12/2026: opção inteira (T-196)
+| Assunto | Decisão | O que mudou em relação a antes | Onde |
+|---|---|---|---|
+| Etapas e idiomas do mesmo arquivo nas opções | Formam uma opção só, com um valor e um prazo para o cliente; ao aprovar, vai tudo para o job | Cada etapa ou idioma era uma opção separada, e o cliente podia aprovar metade do trabalho | `docs/04`, `docs/14` |
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 

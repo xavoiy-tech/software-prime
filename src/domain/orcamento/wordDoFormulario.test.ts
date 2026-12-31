@@ -129,13 +129,23 @@ describe('Word a partir do formulário', () => {
     expect(c.avisos).toEqual(['cargo_nao_configurado'])
   })
 
-  it.each(['docx', 'pdf'] as const)('opção pela metade: não gera (%s, T-196)', (formato) => {
-    const a = simples()
-    const itens = [a, { ...simples(), idiomaOrigem: 'es', origemExtraDe: a.id }, simples()]
-    const r = gerar(estado({ itens, comOpcoes: true }), CADASTROS, formato)
-    expect(!r.ok && r.motivo).toContain('o cliente receberia o valor de só uma parte')
-    expect(gerar(estado({ itens }), CADASTROS, formato).ok).toBe(true)
-  })
+  it.each(['docx', 'pdf'] as const)(
+    'opção com dois idiomas de origem: uma opção só no documento (%s, T-196)',
+    (formato) => {
+      const a = simples()
+      const itens = [a, { ...simples(), idiomaOrigem: 'es', origemExtraDe: a.id }, simples()]
+      const e = estado({ itens, comOpcoes: true })
+      const r = gerar(e, CADASTROS, formato)
+      if (!r.ok) throw new Error(r.motivo)
+      const texto = JSON.stringify(r.pedido.conteudo)
+      expect(texto).toContain('Opção 1 – ')
+      expect(texto).toContain('Opção 2 – ')
+      expect(texto).not.toContain('Opção 3')
+
+      const antigo = gerar(estado({ itens, comOpcoes: true, opcoesPorServico: true }), CADASTROS, formato)
+      expect(!antigo.ok && antigo.motivo).toContain('conferir o valor e salvar de novo')
+    },
+  )
 
   it('consultor com o modelo da coordenação: modelo, cargo e imagem da configuração', () => {
     const e = estado({ consultorId: 'p2' })

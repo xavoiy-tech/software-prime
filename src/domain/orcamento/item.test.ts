@@ -5,14 +5,18 @@ import {
   aplicarHeranca,
   ehRevisaoDoOriginal,
   formatarHoras,
+  gruposDasOpcoes,
   minutosDoEvento,
   numeroDoBloco,
+  opcoesAtivas,
   palavrasOpcionais,
   podeMesmoArquivo,
   precisaEnvio,
   resumoDosEventos,
+  rotuloDaOpcao,
   rotuloDoBloco,
   rotuloDoServico,
+  temLigadosSeparados,
   temPar,
   tipoDeTraducao,
   usaArquivosDoAnterior,
@@ -271,5 +275,61 @@ describe('interpretação (R18)', () => {
     expect(resumoDosEventos([{ data: '2026-12-07', inicio: null, fim: null }])).toBe('1 dia')
     expect(resumoDosEventos([{ data: null, inicio: '09:00', fim: '10:00' }])).toBe('')
     expect(formatarHoras(65)).toBe('1h05')
+  })
+})
+
+describe('opções: etapas e idiomas do mesmo arquivo numa só (T-196)', () => {
+  const dupla = (grupo: string, etapa: 1 | 2) => ({ dupla: { grupo, etapa } })
+  const j1 = item('juramentada', 'it', ['pt'], dupla('g', 1))
+  const j2 = item('juramentada', 'pt', ['en'], dupla('g', 2))
+  const s = item('simples', 'it', ['en'])
+
+  it('sem ligação, cada serviço é uma opção; "mesmo arquivo" não liga', () => {
+    const revisao = item('revisao', 'en', [], { mesmoArquivoAnterior: true })
+    expect(gruposDasOpcoes([s, revisao, item('simples', 'en', ['pt'])])).toEqual([[0], [1], [2]])
+    expect(gruposDasOpcoes([])).toEqual([])
+  })
+  it('as etapas da versão dupla ficam juntas, mesmo com outro serviço no meio', () => {
+    expect(gruposDasOpcoes([j1, j2, s])).toEqual([[0, 1], [2]])
+    expect(gruposDasOpcoes([j1, s, j2])).toEqual([[0, 2], [1]])
+  })
+  it('o "+ idioma" fica com o serviço dele', () => {
+    const outro = item('simples', 'es', ['en'], { origemExtraDe: s.id })
+    expect(gruposDasOpcoes([s, outro, j1])).toEqual([[0, 1], [2]])
+  })
+  it('em corrente: "+ idioma" da etapa 1 e a etapa 2', () => {
+    const outro = item('juramentada', 'es', ['pt'], { origemExtraDe: j1.id })
+    expect(gruposDasOpcoes([j1, outro, j2, s])).toEqual([[0, 1, 2], [3]])
+  })
+  it('ligação com um item que não está na lista não conta', () => {
+    expect(gruposDasOpcoes([item('simples', 'es', ['en'], { origemExtraDe: 'fora' }), s])).toEqual([[0], [1]])
+  })
+  it('formato antigo: cada item é uma opção', () => {
+    expect(gruposDasOpcoes([j1, j2, s], true)).toEqual([[0], [1], [2]])
+    expect(opcoesAtivas(true, [j1, j2], true)).toBe(true)
+  })
+  it('a versão dupla sozinha conta como sem opções', () => {
+    expect(opcoesAtivas(true, [j1, j2])).toBe(false)
+    expect(opcoesAtivas(true, [j1, j2, s])).toBe(true)
+    expect(opcoesAtivas(false, [j1, j2, s])).toBe(false)
+  })
+  it('parte ligada em outra opção = formato antigo', () => {
+    expect(temLigadosSeparados([j1, j2, s], ['a', 'a', 'b'])).toBe(false)
+    expect(temLigadosSeparados([j1, j2, s], ['a', 'b', 'c'])).toBe(true)
+    expect(temLigadosSeparados([s, item('simples', 'en', ['pt'])], ['a', 'b'])).toBe(false)
+  })
+  it('rótulos: as etapas com o mesmo número e o nome da opção inteira', () => {
+    const itens = [j1, j2, s]
+    expect(itens.map((_, n) => rotuloDoBloco(itens, n, true))).toEqual([
+      'Opção 1 · Etapa 1 · Tradução Juramentada (intermediária)',
+      'Opção 1 · Etapa 2 · Versão Juramentada',
+      'Opção 2 · Versão dupla Simples',
+    ])
+    expect(rotuloDoBloco(itens, 1, true, true)).toBe('Opção 2 · Etapa 2 · Versão Juramentada')
+    expect(gruposDasOpcoes(itens).map((g, k) => rotuloDaOpcao(itens, g, k))).toEqual([
+      'Opção 1 · Versão dupla Juramentada',
+      'Opção 2 · Versão dupla Simples',
+    ])
+    expect(rotuloDaOpcao(itens, [1], 1)).toBe('Opção 2 · Etapa 2 · Versão Juramentada')
   })
 })

@@ -27,15 +27,18 @@ import {
   type CatalogoIdiomas,
   cobrancaDaFormatacao,
   ehOrigemExtra,
+  gruposDasOpcoes,
   type ItemOrcamento,
   NOME_DA_FORMATACAO,
   nomeDoIdioma,
   numeroDeAlvos,
   numeroDoBloco,
+  opcaoDoItem,
   opcoesAtivas,
   PORTUGUES,
   podeSerDaEquipe,
   precisaEnvio,
+  rotuloDaOpcao,
   rotuloDoServico,
   temExtraDeCartorio,
   temPar,
@@ -305,7 +308,9 @@ function quantidadeEmTexto(centesimos: number, unidade: string): string {
 function prefixoDoBloco(estado: EstadoDoFormulario, itens: CalculoDoOrcamento['itens'], n: number): string {
   const { orc } = estado
   if (ehOrigemExtra(itens, n) || quantidadeDeBlocos(orc.itens) < 2) return ''
-  return opcoesAtivas(orc.comOpcoes, orc.itens) ? `Opção ${n + 1} · ` : `${numeroDoBloco(itens, n)}. `
+  return opcoesAtivas(orc.comOpcoes, orc.itens, orc.opcoesPorServico)
+    ? `Opção ${opcaoDoItem(orc.itens, n, orc.opcoesPorServico) + 1} · `
+    : `${numeroDoBloco(itens, n)}. `
 }
 
 function acharLinha(
@@ -816,13 +821,14 @@ export function totalDaTela(
   const moeda = estado.orc.moeda
   const t = calculo.total
   if (!t) return { total: 0, moeda, opcoes: [] }
-  const comOpcoes = opcoesAtivas(estado.orc.comOpcoes, estado.orc.itens)
+  const { comOpcoes, itens, opcoesPorServico } = estado.orc
+  const grupos = gruposDasOpcoes(itens, opcoesPorServico)
   return {
     total: t.total,
     moeda,
-    opcoes: comOpcoes
+    opcoes: opcoesAtivas(comOpcoes, itens, opcoesPorServico)
       ? t.blocos.map((b, i) => ({
-          rotulo: `Opção ${i + 1} · ${calculo.itens[i] ? rotuloDoServico(calculo.itens[i]) : ''}`,
+          rotulo: rotuloDaOpcao(calculo.itens, grupos[i], i),
           valor: b.calculado,
           deBruto: b.bruto > b.calculado ? b.bruto : null,
         }))

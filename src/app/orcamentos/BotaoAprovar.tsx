@@ -84,13 +84,23 @@ export function BotaoAprovar({
 
   const total = calculo.total
   const opcoes = total && !semCobranca ? opcoesParaEscolher(calculo.itens, orc.comOpcoes, total) : []
-  const comOpcoes = !semCobranca && opcoesAtivas(orc.comOpcoes, calculo.itens)
+  const comOpcoes = !semCobranca && opcoesAtivas(orc.comOpcoes, calculo.itens, orc.opcoesPorServico)
 
   function fechar() {
     setFase({ tipo: 'fechado' })
     setDataDigitada('')
     setHoraDigitada('')
   }
+
+  const oQueBloqueia = (indiceDaOpcao: number | null) =>
+    bloqueioDaAprovacao({
+      consultorId: orc.consultorId,
+      itens: calculo.itens,
+      comOpcoes: orc.comOpcoes,
+      opcoesPorServico: orc.opcoesPorServico,
+      indiceDaOpcao,
+      catalogo: cad.catalogo,
+    })
 
   function aoClicar() {
     setErro(null)
@@ -105,8 +115,9 @@ export function BotaoAprovar({
     }
     if (comOpcoes) {
       // O resto (valor do fornecedor etc.) é conferido só na opção escolhida.
-      if (!orc.consultorId) {
-        setErro('Informe o consultor antes de aprovar.')
+      const bloqueio = oQueBloqueia(null)
+      if (bloqueio) {
+        setErro(bloqueio)
         return
       }
       setFase({ tipo: 'opcao' })
@@ -126,13 +137,7 @@ export function BotaoAprovar({
       if (dados.isError) void dados.refetch()
       return
     }
-    const bloqueio = bloqueioDaAprovacao({
-      consultorId: orc.consultorId,
-      itens: calculo.itens,
-      comOpcoes: orc.comOpcoes,
-      indiceDaOpcao: indice,
-      catalogo: cad.catalogo,
-    })
+    const bloqueio = oQueBloqueia(indice)
     if (bloqueio) {
       fechar()
       setErro(bloqueio)

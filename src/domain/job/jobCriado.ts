@@ -5,7 +5,7 @@
  */
 
 import type { Perfil } from '../equipe'
-import { opcoesAtivas } from '../orcamento/item'
+import { gruposDasOpcoes, type ItemLigado } from '../orcamento/item'
 
 export interface OrcamentoDoJobCriado {
   numero: number | null
@@ -13,7 +13,8 @@ export interface OrcamentoDoJobCriado {
   obs: string | null
   obsFaturamento: string | null
   comOpcoes: boolean
-  itens: ReadonlyArray<{ arquivos: ReadonlyArray<{ nome: string }> }>
+  opcoesPorServico?: boolean
+  itens: ReadonlyArray<ItemLigado & { arquivos: ReadonlyArray<{ nome: string }> }>
 }
 
 /** O que a janela mostra; montado na hora da aprovação. */
@@ -39,16 +40,21 @@ export function nomeOrg(numeroDoJob: number, posicao: number, nome: string): str
   return `ORG_${String(posicao + 1).padStart(2, '0')}_${numeroDoJob}_${nome}`
 }
 
-/** Nomes dos arquivos do cliente do que foi aprovado (só a opção escolhida), sem repetir, na ordem dos itens. */
-export function nomesDosArquivos(
-  o: Pick<OrcamentoDoJobCriado, 'comOpcoes' | 'itens'>,
-  indiceDaOpcao: number | null,
-): string[] {
-  const escolhida = opcoesAtivas(o.comOpcoes, o.itens) && indiceDaOpcao !== null
-  const itens = escolhida ? o.itens.filter((_, i) => i === indiceDaOpcao) : o.itens
+/** Nomes dos arquivos do cliente destes serviços, sem repetir, na ordem deles. */
+export function nomesDosArquivos(itens: ReadonlyArray<{ arquivos: ReadonlyArray<{ nome: string }> }>): string[] {
   const nomes: string[] = []
   for (const it of itens) for (const a of it.arquivos) if (a.nome && !nomes.includes(a.nome)) nomes.push(a.nome)
   return nomes
+}
+
+/** Os serviços do que foi aprovado: os da opção escolhida (posição da opção); sem opções, todos. */
+function itensAprovados(
+  o: Pick<OrcamentoDoJobCriado, 'comOpcoes' | 'opcoesPorServico' | 'itens'>,
+  indiceDaOpcao: number | null,
+): OrcamentoDoJobCriado['itens'] {
+  const grupos = gruposDasOpcoes(o.itens, o.opcoesPorServico)
+  if (!o.comOpcoes || grupos.length < 2 || indiceDaOpcao === null) return o.itens
+  return (grupos[indiceDaOpcao] ?? []).map((n) => o.itens[n])
 }
 
 export function dadosDoJobCriado(
@@ -60,7 +66,7 @@ export function dadosDoJobCriado(
   return {
     numeroDoJob,
     pasta: nomeDaPasta(numeroDoJob, o.numero ?? o.numeroLegado ?? '', cliente),
-    nomesOrg: nomesDosArquivos(o, indiceDaOpcao).map((n, i) => nomeOrg(numeroDoJob, i, n)),
+    nomesOrg: nomesDosArquivos(itensAprovados(o, indiceDaOpcao)).map((n, i) => nomeOrg(numeroDoJob, i, n)),
     obs: o.obs ?? '',
     obsFaturamento: o.obsFaturamento ?? '',
   }

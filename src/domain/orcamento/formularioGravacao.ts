@@ -16,7 +16,7 @@ import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '../verComo'
 import type { CalculoDoOrcamento } from './calculo'
 import type { EstadoDoFormulario } from './formulario'
 import { type DadosSalvarOrcamento, paraEnvio } from './gravacao'
-import { opcoesAtivas } from './item'
+import { gruposDasOpcoes } from './item'
 import { limparPaginasPrevistasVazias } from './previa'
 import { mensagemDeErroFuncaoOrcamento } from './transicoes'
 import { type CampoDaFalta, type Falta, soInterpretacao } from './validacao'
@@ -26,9 +26,9 @@ export const FRASE_JA_SALVO = 'Este orçamento já foi salvo (clique duplo ou ou
 /** A frase de `receber_documento_final` quando alguém registrou antes (o banco a confere antes da versão). */
 export const FRASE_DOCUMENTO_JA_REGISTRADO = 'O documento final já foi registrado.'
 
-/** Quantas opções o envio terá: uma por item com opções ativas, senão uma. */
+/** Quantas opções o envio terá: uma por grupo de etapas e idiomas com opções ativas (T-196), senão uma. */
 export function quantidadeDeOpcoes(orc: EstadoDoFormulario['orc']): number {
-  return opcoesAtivas(orc.comOpcoes, orc.itens) ? orc.itens.length : 1
+  return orc.comOpcoes ? Math.max(1, gruposDasOpcoes(orc.itens, orc.opcoesPorServico).length) : 1
 }
 
 /**
