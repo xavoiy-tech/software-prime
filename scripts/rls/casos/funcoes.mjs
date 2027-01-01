@@ -650,7 +650,7 @@ export const FUNCOES = [
   // T-162 B4: tirar do job. Alvo e job zerados: quem pode recebe "Job não encontrado." (P0001) antes de gravar.
   {
     funcao: 'retirar_do_job',
-    migracao: '20261214210000_retirar_do_job.sql',
+    migracao: '20261230180000_tirar_arquivo_baixa_tudo.sql',
     args: {
       p_job_id: ZERO,
       p_alvos: [{ alvo: 'item', id: ZERO }],
