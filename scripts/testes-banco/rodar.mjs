@@ -60,6 +60,7 @@ const ARQUIVOS = [
   'scripts/testes-banco/desfazer-conclusao.sql',
   'scripts/testes-banco/senha-trocada.sql',
   'scripts/testes-banco/admin-e-email.sql',
+  'scripts/testes-banco/admin-acesso-total.sql',
   'scripts/testes-banco/cliente-sem-tipo.sql',
 ]
 

@@ -945,6 +945,16 @@ export const FUNCOES = [
     executam: COM_LOGIN,
     verifica: (perfil, v) => (v === false ? null : `devolveu ${v} para ${perfil}`),
   },
+  // T-199: perfil ou admin. Interna das funções que o admin também pode chamar: nenhum login executa direto. O admin não
+  // tem login de teste: as ações dele ficam em scripts/testes-banco/admin-acesso-total.sql, e os casos das seis funções
+  // (liberar, cancelar, prazos, baixa sem nota) seguem provando que a coordenação sem a marca é recusada.
+  {
+    funcao: 'tem_perfil_ou_admin',
+    migracao: '20261230270000_admin_acesso_total.sql',
+    args: { perfis: '{coordenacao,comercial,financeiro,executor}' },
+    executam: NINGUEM,
+    semSucesso: true,
+  },
   // T-182 (Parte 1): marca de admin e e-mail de recuperação. Só a Edge Function `logins` (chave de serviço) e o comando
   // de suporte do desenvolvedor chamam; nenhum perfil logado executa. Recusas e gravações em
   // scripts/testes-banco/admin-e-email.sql.

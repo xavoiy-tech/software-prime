@@ -5848,6 +5848,10 @@ export type Database = {
         Args: { perfis: Database["public"]["Enums"]["perfil"][] }
         Returns: boolean
       }
+      tem_perfil_ou_admin: {
+        Args: { perfis: Database["public"]["Enums"]["perfil"][] }
+        Returns: boolean
+      }
       texto_da_parte: { Args: { p_parte_id: string }; Returns: string }
       tirar_prioridade: {
         Args: { p_atualizado_em?: string; p_parte_id: string }

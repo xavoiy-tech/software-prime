@@ -8,11 +8,13 @@ import {
   bucketsDasMigracoes,
   checksDaTabela,
   colunasDaTabela,
+  conferirAdminPrevisto,
   conferirCobertura,
   conferirEscritasSeguras,
   conferirFuncoesSemDecisao,
   funcoesCriadas,
   funcoesExecutaveis,
+  funcoesVigentes,
   tabelasDasMigracoes,
   tabelasRemovidas,
 } from './cobertura.mjs'
@@ -163,6 +165,85 @@ describe('funções sem decisão de permissão', () => {
   it('as migrações do repositório não têm função sem decisão de permissão', () => {
     const p = conferirFuncoesSemDecisao(sqlTodo)
     expect(p, `\n${p.join('\n')}\n`).toEqual([])
+  })
+})
+
+describe('o admin pode tudo: nenhuma função deixa a coordenação de fora sem prever o admin (T-199)', () => {
+  // Função em vigor que pode deixar a coordenação de fora, com o motivo.
+  const EXCECOES = {
+    registrar_emissao:
+      'não é trava: a lista só decide se o financeiro é avisado da nota (quem emite e não é do financeiro avisa)',
+  }
+  const fn = (corpo, nome = 'f', args = 'p uuid') =>
+    `create or replace function public.${nome}(${args}) returns void language plpgsql as $$ begin ${corpo} end $$;\n`
+
+  it('as migrações do repositório', () => {
+    const p = conferirAdminPrevisto(sqlTodo, EXCECOES)
+    expect(p, `\n${p.join('\n')}\n`).toEqual([])
+  })
+
+  it('lê a versão em vigor de todas as funções do repositório', () => {
+    const nomes = new Set(funcoesVigentes(sqlTodo).map((f) => f.nome))
+    for (const nome of funcoesExecutaveis(sqlTodo)) expect(nomes, nome).toContain(nome)
+    for (const f of funcoesVigentes(sqlTodo)) expect(f.corpo.trim(), f.nome).not.toBe('')
+  })
+
+  it('as seis ações liberadas ao admin continuam prevendo o admin na versão em vigor', () => {
+    const corpoDe = (nome) => {
+      const achadas = funcoesVigentes(sqlTodo).filter((f) => f.nome === nome)
+      expect(achadas, nome).toHaveLength(1)
+      return achadas[0].corpo
+    }
+    for (const nome of [
+      'cancelar_job',
+      'alterar_prazo_cliente',
+      'alterar_prazo_entrega',
+      'responder_prazo_cliente',
+      'dar_baixa_sem_nota',
+    ])
+      expect(corpoDe(nome), nome).toMatch(/not public\.tem_perfil_ou_admin\(/)
+    expect(corpoDe('liberar_job')).toMatch(/eh_coordenacao\(\) and not public\.eh_admin\(\)/)
+  })
+
+  it('recusa lista sem a coordenação, nas duas formas de escrever, e lista que não dá para ler', () => {
+    for (const lista of ["'{financeiro}'", "array['comercial', 'financeiro']::public.perfil[]", 'v_perfis']) {
+      const p = conferirAdminPrevisto(fn(`if not public.tem_perfil(${lista}) then raise exception 'x'; end if;`))
+      expect(p, lista).toHaveLength(1)
+      expect(p[0]).toMatch(/função "f"/)
+    }
+    expect(conferirAdminPrevisto(fn("if public.perfil_atual() <> 'financeiro' then return; end if;"))).toHaveLength(1)
+    expect(
+      conferirAdminPrevisto(fn("if public.perfil_atual() not in ('comercial', 'financeiro') then return; end if;")),
+    ).toHaveLength(1)
+    expect(
+      conferirAdminPrevisto(fn('if public.eh_coordenacao() and not public.e_dela(p) then return; end if;')),
+    ).toHaveLength(1)
+  })
+
+  it('aceita a coordenação na lista e o admin previsto', () => {
+    const sql =
+      fn("if not public.tem_perfil('{coordenacao,financeiro}') then return; end if;", 'a') +
+      fn("if not public.tem_perfil_ou_admin('{financeiro}') then return; end if;", 'b') +
+      fn("if coalesce(public.perfil_atual() not in ('coordenacao', 'financeiro'), true) then return; end if;", 'c') +
+      fn('if public.eh_coordenacao() and not public.eh_admin() and not public.e_dela(p) then return; end if;', 'd') +
+      fn('if not public.eh_coordenacao() and not public.e_dele(p) then return; end if;', 'e')
+    expect(conferirAdminPrevisto(sql)).toEqual([])
+  })
+
+  it('vale a última versão; a retirada não conta; assinatura diferente é outra função', () => {
+    const ruim = "if not public.tem_perfil('{financeiro}') then return; end if;"
+    const boa = "if not public.tem_perfil_ou_admin('{financeiro}') then return; end if;"
+    expect(conferirAdminPrevisto(fn(ruim) + fn(boa))).toEqual([])
+    expect(conferirAdminPrevisto(fn(boa) + fn(ruim))).toHaveLength(1)
+    expect(conferirAdminPrevisto(`${fn(ruim)}drop function public.f(uuid);`)).toEqual([])
+    expect(conferirAdminPrevisto(fn(ruim) + fn(boa, 'f', 'p uuid, v numeric(14,2) default 0'))).toHaveLength(1)
+  })
+
+  it('exceção precisa de motivo e de uso', () => {
+    const sql = fn("if not public.tem_perfil('{financeiro}') then return; end if;")
+    expect(conferirAdminPrevisto(sql, { f: 'só decide o aviso' })).toEqual([])
+    expect(conferirAdminPrevisto(sql, { f: ' ' }).length).toBeGreaterThan(0)
+    expect(conferirAdminPrevisto(fn('return;'), { f: 'sobrou' })).toHaveLength(1)
   })
 })
 
