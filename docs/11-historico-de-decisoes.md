@@ -151,6 +151,7 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 |---|---|---|---|
 | Número de TJ repetido | O sistema recusa o mesmo número no mesmo idioma e no mesmo livro, sem olhar quem assina; TJ sem livro não é comparado; repetidos já gravados não mudam | O sistema só avisava e deixava salvar (T-75) | `docs/05`, `docs/14` |
 | Número de TJ de trabalho cancelado | Pode ser usado de novo; continua guardado no trabalho cancelado | Contava como usado | `docs/05`, `docs/14` |
+| Pagamento ao tradutor "adiantado" | O financeiro informa o valor e registra o pagamento antes de o serviço terminar | Só se pagava parte concluída (ou de job cancelado) | `docs/06`, `docs/07`, `docs/14` |
 
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
