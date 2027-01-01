@@ -12,7 +12,9 @@
  * - Um bloco por idioma de destino (o protótipo tinha um por item).
  * - Folha inicial e final por número de TJ: fora da tela desde 29/12/2026 (T-192). Não se digitam nem se sugerem; as
  *   que já estão gravadas vão junto quando o TJ é salvo de novo.
- * - As sugestões não misturam livros de juramentados diferentes.
+ * - As sugestões não misturam livros de juramentados diferentes (salvo no mesmo idioma, para o próximo número).
+ * - Número repetido no mesmo idioma e livro não é aceito (T-198, resposta 13 de 30/12); o banco é quem garante
+ *   (`salvar_tj`). TJ de trabalho cancelado fica livre.
  */
 
 import { type EtapaParaAndamento, etapaConcluida, etapasAtuais } from '../andamento'
@@ -70,6 +72,10 @@ export interface RegistroDeTj {
 /** Registro de qualquer job, para as sugestões e o aviso de número repetido. */
 export interface TjUsado extends Pick<RegistroDeTj, 'destinoId' | 'numero' | 'livro' | 'juramentadoId' | 'gravadoEm'> {
   jobNumero: number | null
+  /** Código do idioma estrangeiro. Nulo = desconhecido (o serviço saiu do orçamento): só avisa, não impede. */
+  idioma: string | null
+  /** Trabalho cancelado: o número fica livre (T-198). Não conta na recusa, no aviso nem nas sugestões. */
+  jobCancelado: boolean
 }
 
 export interface FolhasDigitadas {
@@ -315,15 +321,26 @@ function mesmoJuramentado(registro: string | null, bloco: string | null): boolea
   return registro === null || bloco === null || registro === bloco
 }
 
-function usadosNoLivro(usados: readonly TjUsado[], livro: string, juramentadoId: string | null): TjUsado[] {
+/** Os TJs em vigor de um livro (o de trabalho cancelado não conta). Sem livro, nenhum. */
+function usadosNoLivro(usados: readonly TjUsado[], livro: string): TjUsado[] {
   const chave = chaveDoLivro(livro)
   if (!chave) return []
-  return usados.filter((u) => chaveDoLivro(u.livro) === chave && mesmoJuramentado(u.juramentadoId, juramentadoId))
+  return usados.filter((u) => !u.jobCancelado && chaveDoLivro(u.livro) === chave)
 }
 
-/** `tjProx` (l. 903): maior número do livro + 1. Nulo sem livro ou sem histórico nele. */
-export function proximoNumero(usados: readonly TjUsado[], livro: string, juramentadoId: string | null): number | null {
-  const numeros = usadosNoLivro(usados, livro, juramentadoId).map((u) => u.numero)
+/**
+ * `tjProx` (l. 903): maior número do livro + 1, olhando o livro do mesmo juramentado OU do mesmo idioma (assim nunca se
+ * sugere um número que seria recusado). Nulo sem livro ou sem histórico nele.
+ */
+export function proximoNumero(
+  usados: readonly TjUsado[],
+  livro: string,
+  juramentadoId: string | null,
+  idioma: string | null = null,
+): number | null {
+  const numeros = usadosNoLivro(usados, livro)
+    .filter((u) => mesmoJuramentado(u.juramentadoId, juramentadoId) || (idioma !== null && u.idioma === idioma))
+    .map((u) => u.numero)
   return numeros.length ? Math.max(...numeros) + 1 : null
 }
 
@@ -331,7 +348,7 @@ export function proximoNumero(usados: readonly TjUsado[], livro: string, juramen
 export function ultimoLivro(usados: readonly TjUsado[], juramentadoId: string | null): string {
   let ultimo: TjUsado | null = null
   for (const u of usados) {
-    if (!chaveDoLivro(u.livro) || !mesmoJuramentado(u.juramentadoId, juramentadoId)) continue
+    if (u.jobCancelado || !chaveDoLivro(u.livro) || !mesmoJuramentado(u.juramentadoId, juramentadoId)) continue
     if (!ultimo || Date.parse(u.gravadoEm) >= Date.parse(ultimo.gravadoEm)) ultimo = u
   }
   return limparLivro(ultimo?.livro)
@@ -343,7 +360,7 @@ export interface TjRepetido {
   texto: string
 }
 
-/** R8: só avisa. O que já está gravado no próprio bloco não conta; sem livro não há aviso. */
+/** R8: o aviso. O que já está gravado no próprio bloco não conta; sem livro não há aviso. */
 export function numerosRepetidos(
   bloco: Pick<BlocoDeTj, 'destinoId'>,
   rascunho: RascunhoDeTj,
@@ -353,7 +370,8 @@ export function numerosRepetidos(
   const faixa = faixaDigitada(rascunho)
   if (!faixa || Number.isNaN(faixa.de) || Number.isNaN(faixa.ate)) return []
   const porNumero = new Map<number, number | null>()
-  for (const u of usadosNoLivro(usados, rascunho.livro, juramentadoId)) {
+  for (const u of usadosNoLivro(usados, rascunho.livro)) {
+    if (!mesmoJuramentado(u.juramentadoId, juramentadoId)) continue
     if (u.destinoId === bloco.destinoId || u.numero < faixa.de || u.numero > faixa.ate) continue
     if (!porNumero.has(u.numero)) porNumero.set(u.numero, u.jobNumero)
   }
@@ -363,6 +381,42 @@ export function numerosRepetidos(
       numero,
       jobNumero,
       texto: `O número ${formatarNumeroTj(numero)} já está ${jobNumero === null ? 'em outro serviço' : `no job ${jobNumero}`}`,
+    }))
+}
+
+/**
+ * T-198: os números que impedem o Salvar (o banco recusa igual, em `salvar_tj`). Só o que ENTRA agora (número e livro
+ * que o bloco ainda não tinha) e já existe em outro serviço do mesmo idioma e livro, sem olhar quem assina. Repetido
+ * antigo que não mudou continua aceito. `gravados` são os registros lidos (os deste bloco são achados pelo destino).
+ */
+export function numerosImpedidos(
+  bloco: Pick<BlocoDeTj, 'destinoId' | 'idioma' | 'quantidade'>,
+  rascunho: RascunhoDeTj,
+  gravados: readonly RegistroDeTj[],
+  usados: readonly TjUsado[],
+): TjRepetido[] {
+  const faixa = faixaDigitada(rascunho)
+  if (!faixa || Number.isNaN(faixa.de) || Number.isNaN(faixa.ate)) return []
+  const doBloco = registrosDoBloco(bloco, gravados)
+  if (!blocoAlterado(rascunhoDosRegistros(doBloco, bloco.quantidade), rascunho)) return []
+  const chave = chaveDoLivro(rascunho.livro)
+  const jaTinha = new Set(doBloco.filter((r) => chaveDoLivro(r.livro) === chave).map((r) => r.numero))
+  const porNumero = new Map<number, number | null>()
+  for (const u of usadosNoLivro(usados, rascunho.livro)) {
+    if (u.idioma !== bloco.idioma || u.destinoId === bloco.destinoId) continue
+    if (u.numero < faixa.de || u.numero > faixa.ate || jaTinha.has(u.numero)) continue
+    if (!porNumero.has(u.numero)) porNumero.set(u.numero, u.jobNumero)
+  }
+  const livro = limparLivro(rascunho.livro)
+  return [...porNumero]
+    .sort(([a], [b]) => a - b)
+    .map(([numero, jobNumero]) => ({
+      numero,
+      jobNumero,
+      texto:
+        `O TJ ${formatarNumeroTj(numero)} do livro ${livro} já está ` +
+        `${jobNumero === null ? 'em outro serviço' : `no job ${jobNumero}`}. ` +
+        'No mesmo idioma e livro o número não pode repetir.',
     }))
 }
 
@@ -572,6 +626,8 @@ export function usadosParaOBloco(
         juramentadoId,
         gravadoEm: contexto.agora,
         jobNumero: contexto.jobNumero,
+        idioma: outro.idioma,
+        jobCancelado: false,
       }))
     })
   return [...dosOutrosJobs, ...digitados]
@@ -626,11 +682,12 @@ export function rascunhosDepoisDaLeitura(
   )
 }
 
-/** O que as sugestões precisam saber do bloco: a quantidade, o que já foi usado e quem assina. */
+/** O que as sugestões precisam saber do bloco: a quantidade, o que já foi usado, quem assina e o idioma. */
 export interface ContextoDoBloco {
   quantidade: number
   usados: readonly TjUsado[]
   juramentadoId: string | null
+  idioma: string
 }
 
 /** R3: ao digitar o "de", o "até" vira de + quantidade − 1. */
@@ -664,7 +721,7 @@ export interface SugestaoDeNumero {
 /** R7: "Próximo número livre no livro B-2026: 0612", só enquanto o "de" está vazio. Em nota, nunca como texto de exemplo no campo (bug 13). */
 export function sugestaoDeNumero(rascunho: RascunhoDeTj, contexto: ContextoDoBloco): SugestaoDeNumero | null {
   if (rascunho.de.trim() !== '') return null
-  const numero = proximoNumero(contexto.usados, rascunho.livro, contexto.juramentadoId)
+  const numero = proximoNumero(contexto.usados, rascunho.livro, contexto.juramentadoId, contexto.idioma)
   if (numero === null) return null
   return {
     numero,
@@ -680,7 +737,12 @@ export interface LinhaDoUsadoNoBanco {
   juramentado_id: string | null
   /** Quando o TJ foi gravado pela primeira vez. */
   criado_em: string
-  orcamentos: { jobs: { numero: number | null; aprovacao_desfeita_em: string | null }[] } | null
+  orcamentos: {
+    jobs: { numero: number | null; aprovacao_desfeita_em: string | null; cancelado_em: string | null }[]
+  } | null
+  /** Nulos quando o serviço saiu do orçamento: o idioma fica desconhecido. */
+  orcamento_itens: { idioma_origem: string | null } | null
+  orcamento_item_destinos: { idioma_destino: string | null } | null
 }
 
 /**
@@ -697,6 +759,11 @@ export function tjUsadoDeLinha(l: LinhaDoUsadoNoBanco): TjUsado {
     jobNumero: numeroDoJobDoTj(
       (l.orcamentos?.jobs ?? []).map((j) => ({ numero: j.numero, aprovacaoDesfeita: !!j.aprovacao_desfeita_em })),
     ),
+    idioma: l.orcamento_item_destinos
+      ? idiomaEstrangeiro(l.orcamento_itens?.idioma_origem ?? null, l.orcamento_item_destinos.idioma_destino)
+      : null,
+    // Aprovação desfeita não é cancelamento: só vale o job em vigor.
+    jobCancelado: (l.orcamentos?.jobs ?? []).some((j) => !j.aprovacao_desfeita_em && !!j.cancelado_em),
   }
 }
 

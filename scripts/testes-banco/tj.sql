@@ -9,6 +9,8 @@
 -- simples e uma de italiano) e jobs, e confere: privilégios, perfis, formato, cada recusa, gravar, alterar só o que
 -- mudou, retirar (lógico), conflito, tudo ou nada, o juramentado da assinatura, quem lê, restrições, auditoria e o
 -- TJ que continua valendo depois de desfeita a aprovação. O banco não confere a quantidade por arquivo (a tela sim).
+-- T-198 (seção 14): número repetido no mesmo idioma e livro é recusado, com as exceções (outro idioma ou livro, sem
+-- livro, repetido antigo que não muda, trabalho cancelado).
 
 begin;
 
@@ -105,6 +107,17 @@ declare
   v_f text;
   v_id uuid;
   v_linha public.tjs;
+  -- 14 (T-198): três orçamentos e jobs. A: a1 PT → EN, a2 EN → PT, a3 PT → FR, a4 "+ idioma" (do francês, principal a1).
+  -- B: b1 e b2 PT → EN, b3 PT → ES. C: c1 PT → EN (o job que será cancelado).
+  v_oa uuid := gen_random_uuid();  v_ob uuid := gen_random_uuid();  v_oc uuid := gen_random_uuid();
+  v_pa uuid := gen_random_uuid();  v_pb uuid := gen_random_uuid();  v_pc uuid := gen_random_uuid();
+  v_ja uuid := gen_random_uuid();  v_jb uuid := gen_random_uuid();  v_jc uuid := gen_random_uuid();
+  v_a1 uuid := gen_random_uuid();  v_a2 uuid := gen_random_uuid();  v_a3 uuid := gen_random_uuid();
+  v_a4 uuid := gen_random_uuid();  v_b1 uuid := gen_random_uuid();  v_b2 uuid := gen_random_uuid();
+  v_b3 uuid := gen_random_uuid();  v_c1 uuid := gen_random_uuid();
+  v_da1 uuid := gen_random_uuid();  v_da2 uuid := gen_random_uuid();  v_da3 uuid := gen_random_uuid();
+  v_da4 uuid := gen_random_uuid();  v_db1 uuid := gen_random_uuid();  v_db2 uuid := gen_random_uuid();
+  v_db3 uuid := gen_random_uuid();  v_dc1 uuid := gen_random_uuid();
 begin
   select id into v_exec from public.pessoas where id_legado = 'rls:executor';
   select id into v_coord from public.pessoas where id_legado = 'rls:coordenacao';
@@ -229,7 +242,7 @@ begin
 
   -- Dois juramentados na ASS ou nenhuma ASS: sem juramentado. "+ idioma" e espanhol → português pedem TJ.
   perform public.salvar_tj(v_job, jsonb_build_array(
-    public._t_bloco(v_i1, v_d2, jsonb_build_array(public._t_tj(609, '   '))),   -- número repetido é permitido
+    public._t_bloco(v_i1, v_d2, jsonb_build_array(public._t_tj(609, '   '))),   -- sem livro não é comparado (T-198)
     public._t_bloco(v_i2, v_d3, jsonb_build_array(public._t_tj(700, 'C'))),
     public._t_bloco(v_i3, v_d4, jsonb_build_array(public._t_tj(800)))));
   perform public._t_igual('livro em branco vira nulo', public._t_ativos(v_d2), '1 609 - - -');
@@ -362,6 +375,127 @@ begin
     v_orc, v_ix), 'O item do TJ precisa ser do orçamento.');
   perform public._t_erra(format('insert into public.tjs (orcamento_id, item_id, destino_id, ordem, numero) '
     'values (%L, %L, %L, 1, 1)', v_orc, v_i1, v_d1), 'tjs_ativo_no_bloco');
+
+  -- 14. T-198: número repetido no mesmo idioma e livro --------------------------------------------------------------------
+  perform public._t_igual('funções internas do TJ: ninguém de fora executa', concat_ws('|',
+    has_function_privilege('authenticated', 'public.tj_chave_do_livro(text)', 'execute'),
+    has_function_privilege('anon', 'public.tj_chave_do_livro(text)', 'execute'),
+    has_function_privilege('authenticated', 'public.tj_idioma(uuid, uuid)', 'execute'),
+    has_function_privilege('anon', 'public.tj_idioma(uuid, uuid)', 'execute')), 'f|f|f|f');
+  perform public._t_igual('chave do livro (como chaveDoLivro na tela)', concat_ws('|',
+    public.tj_chave_do_livro('B-2026'), public.tj_chave_do_livro(' livro b-2026'),
+    public.tj_chave_do_livro('Liv B-2026'), public.tj_chave_do_livro('Liv. b - 2026'),
+    public.tj_chave_do_livro('Série Á'), public.tj_chave_do_livro('Livia 2'),
+    public.tj_chave_do_livro('Liv'), public.tj_chave_do_livro(null)),
+    'b-2026|b-2026|b-2026|b-2026|seriea|livia2||');
+
+  insert into public.orcamentos (id, numero_legado, cliente_id, moeda) values
+    (v_oa, 'T198-A-' || v_oa, v_cli, 'BRL'), (v_ob, 'T198-B-' || v_ob, v_cli, 'BRL'),
+    (v_oc, 'T198-C-' || v_oc, v_cli, 'BRL');
+  insert into public.orcamento_opcoes (id, orcamento_id, moeda, numero) values
+    (v_pa, v_oa, 'BRL', 1), (v_pb, v_ob, 'BRL', 1), (v_pc, v_oc, 'BRL', 1);
+  insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico, idioma_origem) values
+    (v_a1, v_pa, 'BRL', 0, 'juramentada', 'pt'), (v_a2, v_pa, 'BRL', 1, 'juramentada', 'en'),
+    (v_a3, v_pa, 'BRL', 2, 'juramentada', 'pt'),
+    (v_b1, v_pb, 'BRL', 0, 'juramentada', 'pt'), (v_b2, v_pb, 'BRL', 1, 'juramentada', 'pt'),
+    (v_b3, v_pb, 'BRL', 2, 'juramentada', 'pt'), (v_c1, v_pc, 'BRL', 0, 'juramentada', 'pt');
+  insert into public.orcamento_itens (id, opcao_id, moeda, ordem, servico, idioma_origem, item_origem_de_id)
+    values (v_a4, v_pa, 'BRL', 3, 'simples', 'fr', v_a1);
+  insert into public.orcamento_item_destinos (id, item_id, moeda, ordem, idioma_destino) values
+    (v_da1, v_a1, 'BRL', 0, 'en'), (v_da2, v_a2, 'BRL', 0, 'pt'), (v_da3, v_a3, 'BRL', 0, 'fr'),
+    (v_da4, v_a4, 'BRL', 0, null), (v_db1, v_b1, 'BRL', 0, 'en'), (v_db2, v_b2, 'BRL', 0, 'en'),
+    (v_db3, v_b3, 'BRL', 0, 'es'), (v_dc1, v_c1, 'BRL', 0, 'en');
+  insert into public.jobs (id, orcamento_id, opcao_id, numero) values
+    (v_ja, v_oa, v_pa, 999761), (v_jb, v_ob, v_pb, 999762), (v_jc, v_oc, v_pc, 999763);
+
+  perform public._t_como('coordenacao');
+  perform public.salvar_tj(v_ja, jsonb_build_array(
+    public._t_bloco(v_a1, v_da1, jsonb_build_array(public._t_tj(9001, 'T198'))),
+    public._t_bloco(v_a3, v_da3, jsonb_build_array(public._t_tj(9040, 'T198')))));
+  reset role;
+  perform public._t_igual('o Salvar do TJ usa a trava própria', (exists (
+    select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()))::text, 'true');
+  perform public._t_como('coordenacao');
+
+  -- Outro job, mesmo idioma e livro (escrito de qualquer jeito): recusa, e nada do Salvar fica (nem o bloco bom).
+  foreach v_txt in array array['T198', 'livro t198', 'Liv T198', 't 198'] loop
+    perform public._t_erra(public._t_salvar(v_jb, jsonb_build_array(
+      public._t_bloco(v_b2, v_db2, jsonb_build_array(public._t_tj(9005, 'T198'))),
+      public._t_bloco(v_b1, v_db1, jsonb_build_array(public._t_tj(9001, v_txt))))),
+      format('O TJ 9001 do livro %s já está no job 999761. No mesmo idioma e livro o número não pode repetir.', v_txt));
+  end loop;
+  perform public._t_igual('nada gravado', public._t_ativos(v_db1) || public._t_ativos(v_db2), '');
+  -- Inglês → português é o mesmo idioma; "+ idioma" usa o idioma de origem (francês).
+  perform public._t_erra(public._t_salvar(v_ja, jsonb_build_array(public._t_bloco(v_a2, v_da2,
+    jsonb_build_array(public._t_tj(9001, 'T198'))))), 'O TJ 9001 do livro T198 já está no job 999761.');
+  perform public._t_erra(public._t_salvar(v_ja, jsonb_build_array(public._t_bloco(v_a4, v_da4,
+    jsonb_build_array(public._t_tj(9040, 'T198'))))), 'O TJ 9040 do livro T198 já está no job 999761.');
+  -- Dois blocos do mesmo Salvar.
+  perform public._t_erra(public._t_salvar(v_jb, jsonb_build_array(
+    public._t_bloco(v_b1, v_db1, jsonb_build_array(public._t_tj(9010, 'T198'))),
+    public._t_bloco(v_b2, v_db2, jsonb_build_array(public._t_tj(9010, 'Liv t198'))))),
+    'O TJ 9010 do livro');
+
+  -- Aceita: outro idioma, outro livro, sem livro (nos dois lados).
+  perform public.salvar_tj(v_jb, jsonb_build_array(
+    public._t_bloco(v_b3, v_db3, jsonb_build_array(public._t_tj(9001, 'T198'))),
+    public._t_bloco(v_b1, v_db1, jsonb_build_array(public._t_tj(9001, 'T198-B'))),
+    public._t_bloco(v_b2, v_db2, jsonb_build_array(public._t_tj(9001)))));
+  perform public._t_igual('aceitos', concat_ws('; ', public._t_ativos(v_db1), public._t_ativos(v_db2),
+    public._t_ativos(v_db3)), '1 9001 T198-B - -; 1 9001 - - -; 1 9001 T198 - -');
+  -- Um número passa de um bloco para outro no mesmo Salvar.
+  perform public.salvar_tj(v_ja, jsonb_build_array(
+    public._t_bloco(v_a1, v_da1, jsonb_build_array(public._t_tj(9002, 'T198'))),
+    public._t_bloco(v_a2, v_da2, jsonb_build_array(public._t_tj(9001, 'T198')))));
+
+  -- Repetido antigo (gravado fora do salvar_tj): fica, e o bloco salvo sem trocar número nem livro continua aceito.
+  perform public.salvar_tj(v_jb, jsonb_build_array(public._t_bloco(v_b2, v_db2, '[]')));
+  reset role;
+  insert into public.tjs (orcamento_id, item_id, destino_id, ordem, numero, livro)
+    values (v_ob, v_b2, v_db2, 1, 9002, 'T198');
+  perform public._t_como('coordenacao');
+  perform public.salvar_tj(v_jb, jsonb_build_array(public._t_bloco(v_b2, v_db2,
+    jsonb_build_array(public._t_tj(9002, 'Liv T198', 3, 4)))));
+  perform public._t_igual('repetido antigo continua', public._t_ativos(v_db2), '1 9002 Liv T198 3 4');
+  -- Corrigir para um número livre passa; voltar ao repetido, ou retirar e digitar de novo, não.
+  perform public.salvar_tj(v_jb, jsonb_build_array(public._t_bloco(v_b2, v_db2,
+    jsonb_build_array(public._t_tj(9003, 'T198')))));
+  perform public._t_erra(public._t_salvar(v_jb, jsonb_build_array(public._t_bloco(v_b2, v_db2,
+    jsonb_build_array(public._t_tj(9002, 'T198'))))), 'O TJ 9002 do livro T198 já está no job 999761.');
+  perform public.salvar_tj(v_jb, jsonb_build_array(public._t_bloco(v_b2, v_db2, '[]')));
+  perform public._t_erra(public._t_salvar(v_jb, jsonb_build_array(public._t_bloco(v_b2, v_db2,
+    jsonb_build_array(public._t_tj(9002, 'T198'))))), 'O TJ 9002 do livro T198 já está no job 999761.');
+  -- Faixa que desloca: só o número que entra é conferido.
+  perform public.salvar_tj(v_ja, jsonb_build_array(public._t_bloco(v_a1, v_da1,
+    jsonb_build_array(public._t_tj(9020, 'T198'), public._t_tj(9021, 'T198')))));
+  perform public.salvar_tj(v_jb, jsonb_build_array(public._t_bloco(v_b2, v_db2,
+    jsonb_build_array(public._t_tj(9022, 'T198')))));
+  perform public._t_erra(public._t_salvar(v_ja, jsonb_build_array(public._t_bloco(v_a1, v_da1,
+    jsonb_build_array(public._t_tj(9021, 'T198'), public._t_tj(9022, 'T198'))))),
+    'O TJ 9022 do livro T198 já está no job 999762.');
+
+  -- Trabalho cancelado: o número fica livre, e o TJ continua gravado nele.
+  perform public.salvar_tj(v_jc, jsonb_build_array(public._t_bloco(v_c1, v_dc1,
+    jsonb_build_array(public._t_tj(9030, 'T198')))));
+  perform public._t_erra(public._t_salvar(v_ja, jsonb_build_array(public._t_bloco(v_a1, v_da1,
+    jsonb_build_array(public._t_tj(9030, 'T198'))))), 'O TJ 9030 do livro T198 já está no job 999763.');
+  reset role;
+  update public.jobs set cancelado_em = now() where id = v_jc;
+  perform public._t_como('coordenacao');
+  perform public.salvar_tj(v_ja, jsonb_build_array(public._t_bloco(v_a1, v_da1,
+    jsonb_build_array(public._t_tj(9030, 'T198')))));
+  perform public._t_igual('número do cancelado usado de novo', public._t_ativos(v_da1), '1 9030 T198 - -');
+  perform public._t_igual('o TJ do cancelado continua gravado', public._t_ativos(v_dc1), '1 9030 T198 - -');
+
+  -- Aprovação desfeita não é cancelamento: o número continua contando.
+  reset role;
+  update public.jobs set aprovacao_desfeita_em = now(), aprovacao_desfeita_por = v_coord, numero = null where id = v_ja;
+  set constraints all immediate;
+  set constraints all deferred;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_salvar(v_jb, jsonb_build_array(public._t_bloco(v_b1, v_db1,
+    jsonb_build_array(public._t_tj(9030, 'T198'))))), 'O TJ 9030 do livro T198 já está em outro serviço.');
+  reset role;
 
   set constraints all immediate;
 end
