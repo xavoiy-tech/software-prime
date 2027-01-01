@@ -391,7 +391,7 @@ function saidaDe(o: OrigemParaOFluxo, data: DataISO | null, valor: Centavos, con
  *   aprovação" ainda sem a marcação do consultor (T-169 C) entra com o valor e sem data (`aguardandoAprovacao`).
  * - Parte ainda aberta de job em produção, com valor calculado (a mesma conta de `previstosEmProducao`, "Previsto (em
  *   produção)"): prazo da parte, senão o do job, mais o "quando pagar" do fornecedor (`vencimentoFornecedor`); sem
- *   nenhum prazo, sem data (P-92-05). Marcada como previsão.
+ *   nenhum prazo, sem data (P-92-05). Marcada como previsão. A de tradutor "adiantado" cai hoje (T-198).
  * Fica de fora o concluído sem valor calculado (`semValorCalculado`, que a tela só conta), a equipe interna (sem custo) e
  * a parte aberta de job em stand by (P-92-13). O concluído em job em stand by continua devido ao fornecedor.
  */
@@ -410,7 +410,8 @@ function saidaAberta(o: OrigemParaOFluxo, hoje: DataISO, cal: Calendario): Lanca
   if (custo.tipo !== 'valor' || custo.origem === 'pago') return []
   const valor = somaEmReais([custo.valor])
   if (valor <= 0) return []
-  const dataPrevista = o.prazoDaParte ?? o.prazoDoJob
+  // Provisório (T-198): o tradutor "adiantado" recebe antes do trabalho; o que ainda não foi pago cai hoje, não no prazo.
+  const dataPrevista = o.quandoPagar.modo === 'antecipado' ? hoje : (o.prazoDaParte ?? o.prazoDoJob)
   const vencimento =
     dataPrevista === null ? null : vencimentoFornecedor(dataPrevista, o.quandoPagar.modo, o.quandoPagar.dias, cal)
   return [saidaDe(o, previsaoDeHojeEmDiante(vencimento, hoje, cal), valor, false)]

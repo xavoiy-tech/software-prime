@@ -11,10 +11,12 @@
  */
 
 import {
+  agruparAdiantados,
   agruparAPagar,
   aguardandoAprovacao,
   type CustoPago,
   custoPorJob,
+  type GrupoAdiantado,
   type GrupoAPagar,
   type IndicadoresAPagar,
   type ItemAPagar,
@@ -44,6 +46,9 @@ export const DIAS_DOS_LIBERADOS_NO_PAGAR = 365
 export function inicioDosLiberadosNoPagar(hoje: DataISO): DataISO {
   return somarDias(hoje, -DIAS_DOS_LIBERADOS_NO_PAGAR)
 }
+
+/** O nome do bloco do pagamento antes de o serviço terminar (T-198). */
+export const TITULO_DO_ADIANTADO = 'Adiantado (antes do trabalho)'
 
 /** O que o bloco "Aguardando aprovação do cliente" diz ao financeiro (T-169 C). */
 export const TEXTO_AGUARDANDO_APROVACAO = 'O consultor marca no job quando o cliente aprovar.'
@@ -249,6 +254,10 @@ export interface ContasAPagar {
   aguardando: ReturnType<typeof aguardandoAprovacao<OrigemDoJob>>
   /** Soma dos valores de `aguardando`, em reais. */
   totalAguardando: Centavos
+  /** Partes abertas de tradutor "adiantado", por fornecedor, sem vencimento, do job mais antigo ao mais novo (T-198). */
+  adiantados: GrupoAdiantado<OrigemDoJob>[]
+  /** Soma dos valores de `adiantados`, em reais (o que está a informar não soma). */
+  totalAdiantado: Centavos
   indicadores: IndicadoresAPagar
   custoPorJob: LinhaDoCustoPorJob[]
   /** Jobs cujo custo não pôde ser calculado (dado estranho): ficam fora das listas e dos totais. */
@@ -284,9 +293,12 @@ export function montarContasAPagar({
   const aguardando = aguardandoAprovacao(origens).sort(
     (a, b) => a.concluidaEm.localeCompare(b.concluidaEm) || a.jobNumero - b.jobNumero,
   )
+  const grupoDoAdiantado = agruparAdiantados([...origens].sort((a, b) => a.jobNumero - b.jobNumero))
   return {
     origens,
     grupos: agruparAPagar(itens),
+    adiantados: grupoDoAdiantado,
+    totalAdiantado: somaEmReais(grupoDoAdiantado.map((g) => g.total)),
     semValor,
     aguardando,
     totalAguardando: somaEmReais(aguardando.flatMap((a) => (a.custo.tipo === 'valor' ? [a.custo.valor] : []))),
@@ -305,16 +317,39 @@ export interface ServicoParaPagar {
   centavos: Centavos
   /** Regra de cobrança que calculou o valor; nulo quando vem da cotação, do orçamento ou foi informado. */
   regraId: string | null
-  vencimento: DataISO
+  /** Nulo no pagamento adiantado (T-198): o serviço ainda não terminou. */
+  vencimento: DataISO | null
+}
+
+/** O que a janela "Pagamento a <fornecedor>" paga: um grupo de "A pagar" ou o do adiantado. */
+export type GrupoParaPagar = GrupoAPagar<ItemAPagar<OrigemDoJob>> | GrupoAdiantado<OrigemDoJob>
+
+/**
+ * T-198. O grupo do adiantado sem os serviços desmarcados na janela (o financeiro registra só o que foi pago de fato), com
+ * o total refeito.
+ */
+export function semOsServicos(
+  grupo: GrupoAdiantado<OrigemDoJob>,
+  desmarcados: ReadonlySet<string>,
+): GrupoAdiantado<OrigemDoJob> {
+  const itens = grupo.itens.filter((i) => !desmarcados.has(i.chave))
+  return {
+    ...grupo,
+    itens,
+    total: somarValores(
+      itens.map((i) => i.valor),
+      'BRL',
+    ),
+  }
 }
 
 /** Os serviços do grupo, com o valor que o domínio calculou (ou o informado à mão). */
-export function servicosDoGrupo(grupo: GrupoAPagar<ItemAPagar<OrigemDoJob>>): ServicoParaPagar[] {
+export function servicosDoGrupo(grupo: GrupoParaPagar): ServicoParaPagar[] {
   return grupo.itens.map((i) => ({
     origem: i.gravacao,
     centavos: i.valor.centavos,
     regraId: i.custo.tipo === 'valor' && i.custo.origem === 'regra' ? (i.custo.regraId ?? null) : null,
-    vencimento: i.vencimento,
+    vencimento: grupo.vencimento,
   }))
 }
 
