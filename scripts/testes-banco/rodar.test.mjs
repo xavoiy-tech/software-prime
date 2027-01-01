@@ -47,6 +47,10 @@ describe('teste:banco só roda SQL que se desfaz', () => {
   it('o teste da aprovação se desfaz', () => {
     expect(desfazTudo(readFileSync(new URL('./aprovacao.sql', import.meta.url), 'utf8'))).toBe(true)
   })
+  it('o teste dos avisos ao financeiro se desfaz', () => {
+    expect(desfazTudo(readFileSync(new URL('./avisos-ao-financeiro.sql', import.meta.url), 'utf8'))).toBe(true)
+  })
+
   it('o teste do aviso dos já aprovados se desfaz, e a migração que ele inclui não confirma nada', () => {
     const ler = (caminho) => readFileSync(new URL(caminho, import.meta.url), 'utf8')
     expect(desfazTudo(ler('./aviso-dos-aprovados.sql'))).toBe(true)

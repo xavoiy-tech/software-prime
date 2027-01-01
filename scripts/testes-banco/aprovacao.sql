@@ -489,7 +489,7 @@ begin
   perform public._t_igual('B: desfeito pela coordenação', (select (numero is null and aprovacao_desfeita_por = v_coord)::text from public.jobs where id = v_jB), 'true');
   perform public._t_igual('B: avisos ficam', (select count(*) from public.avisos where job_id = v_jB)::text, v_qtd_fin::text);
   perform public._t_igual('D: o aviso do job desfeito na janela continua',
-    (select count(*) from public.avisos where job_id = v_jD)::text, v_qtd_fin::text);
+    (select count(*) from public.avisos where job_id = v_jD and tipo = 'aprovado')::text, v_qtd_fin::text);
 
   -- recusas: cancelado, liberado, parte concluída; parte só iniciada não impede
   update public.jobs set cancelado_em = now() where id = v_jC;
