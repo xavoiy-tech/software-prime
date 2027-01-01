@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { statusDoJob } from '../andamento'
 import { MSG_MESMA_PESSOA_TRD_REV } from '../executores'
@@ -25,12 +27,15 @@ import {
   type ItemDaAlocacao,
   type JobDaAlocacao,
   lerPalavras,
+  linhasComPagamento,
   linhasDaAlocacao,
   MSG_ARQUIVO_INEXISTENTE,
+  MSG_DIVISAO_COM_PAGAMENTO,
   MSG_EXECUTOR_JA_COMECOU,
   MSG_EXECUTOR_JA_CONCLUIDO,
   MSG_HORA_SEM_PRAZO,
   MSG_PALAVRAS_INVALIDAS,
+  MSG_PARTE_PAGA,
   marcarRevisaoParalela,
   marcarRevisorFinaliza,
   moverEtapa,
@@ -1310,6 +1315,67 @@ describe('parciais (R7, R8)', () => {
     expect(partesDa(r.estado, 'rev').map((p) => p.paginasTexto)).toEqual(['págs. 1-8', 'págs. 9-9'])
     const m = mudancasDaAlocacao(ini, r.estado)
     expect(m.divisoes.etapas.map((d) => d.etapa_id)).toEqual(['rev'])
+  })
+})
+
+describe('serviço pago antes de concluir (T-198): a divisão não muda', () => {
+  const semPagas = new Set<string>()
+  const dividida = () => dividirEtapa(estadoInicial(cadeia()), 'trd')
+  const trd = (estado: EstadoDaAlocacao, pagas: ReadonlySet<string>) =>
+    linhasComPagamento(linhasDaAlocacao(estado), pagas).find((l) => l.id === 'trd')!
+
+  it('sem pagamento, as linhas não mudam', () => {
+    const linhas = linhasDaAlocacao(dividida())
+    expect(linhasComPagamento(linhas, semPagas)).toEqual(linhas)
+  })
+
+  it('etapa sem divisão: sem "Dividir" nem "Parciais", e a parte paga não troca de executor', () => {
+    const l = trd(estadoInicial(cadeia()), new Set(['trd-p1']))
+    expect([l.podeDividir, l.podeParciais]).toEqual([false, false])
+    expect(l.notaDoPagamento).toBe(MSG_DIVISAO_COM_PAGAMENTO)
+    expect(l.partes[0]).toMatchObject({ executorTravado: true, tituloDoExecutorTravado: MSG_PARTE_PAGA })
+  })
+
+  it('etapa dividida: sem "Desfazer divisão", ×, ordem, arquivos e palavras; só a paga trava o executor', () => {
+    const l = trd(dividida(), new Set(['trd-p1']))
+    expect(l.podeDesfazer).toBe(false)
+    for (const p of l.partes) {
+      expect([p.podeRemover, p.podeSubir, p.podeDescer, p.podeTrocarArquivos, p.podeTrocarPalavras]).toEqual(
+        Array(5).fill(false),
+      )
+    }
+    expect(l.partes.map((p) => p.executorTravado)).toEqual([true, false, false])
+  })
+
+  it('as outras etapas e a etapa com a parte paga já concluída seguem como antes', () => {
+    const linhas = linhasDaAlocacao(estadoInicial(cadeia()))
+    const com = linhasComPagamento(linhas, new Set(['trd-p1']))
+    expect(com.filter((l) => l.id !== 'trd')).toEqual(linhas.filter((l) => l.id !== 'trd'))
+    const concluida = job([etapa('trd', 'TRD', 1, { partes: [parte('x', { concluida: true })] })])
+    const antes = linhasDaAlocacao(estadoInicial(concluida))
+    expect(linhasComPagamento(antes, new Set(['x']))).toEqual(antes)
+  })
+
+  it('parciais: a etapa paga não recebe, nem por replicação', () => {
+    const ini = estadoInicial(cadeia())
+    const r = (etapaId: string, pagas: ReadonlySet<string>) =>
+      criarParciaisDaEtapa(ini, etapaId, 'a1', ['1-1', '2-2'], true, new Set(), pagas)
+    expect(r('trd', new Set(['trd-p1']))).toEqual({ ok: false, erro: MSG_DIVISAO_COM_PAGAMENTO })
+    const seguinte = parciais(r('trd', new Set(['rev-p1'])))
+    expect(seguinte.puladas.find((p) => p.etapaId === 'rev')?.motivo).toBe('paga')
+    expect(seguinte.avisoDeFora).toBe(
+      'As parciais não foram usadas em REV: essa etapa tem parte já paga ao fornecedor.',
+    )
+    expect(linha(seguinte.estado, 'rev').dividida).toBe(false)
+    expect(linha(seguinte.estado, 'fin').dividida).toBe(true)
+  })
+
+  it('as frases são as do banco', () => {
+    const sql = readFileSync(
+      resolve(__dirname, '../../../supabase/migrations/20261230210000_pagamento_adiantado_a_tradutor.sql'),
+      'utf8',
+    )
+    expect(sql).toContain(MSG_DIVISAO_COM_PAGAMENTO)
   })
 })
 

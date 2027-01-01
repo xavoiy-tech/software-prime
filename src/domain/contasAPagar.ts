@@ -103,6 +103,59 @@ export function semValorCalculado<O extends OrigemAPagar>(origens: readonly O[])
   return origens.filter((origem): origem is Concluida<O> => estaConcluidaEm(origem, 'a informar'))
 }
 
+/** Trabalho ainda aberto, de um fornecedor. */
+type Aberta<O extends OrigemAPagar> = O & { fornecedorId: string; concluidaEm: null }
+
+/**
+ * T-198 (resposta de 30/12, pergunta 12). O que o financeiro pode pagar antes de o serviço terminar: parte aberta de job
+ * em produção, de tradutor "adiantado" no cadastro, ainda não paga, com valor diferente de zero ou a informar. Não tem
+ * vencimento e não muda "A pagar", "Vencido" nem o "Previsto". O banco confere de novo
+ * (`registrar_pagamento_fornecedor`). Intérprete e apostilamento só têm custo depois do "Realizado" e não entram aqui.
+ */
+export function adiantados<O extends OrigemAPagar>(origens: readonly O[]): Aberta<O>[] {
+  return origens.filter((origem): origem is Aberta<O> => {
+    const { fornecedorId, concluidaEm, jobEmProducao, quandoPagar, custo } = origem
+    if (fornecedorId === null || concluidaEm !== null || !jobEmProducao) return false
+    if (quandoPagar.modo !== 'antecipado' || foiPago(custo) || custo.tipo === 'nao_se_aplica') return false
+    return custo.tipo === 'sem_valor' || custo.valor.centavos !== 0
+  })
+}
+
+export type ItemAdiantado<O extends OrigemAPagar = OrigemAPagar> = Aberta<O> & { valor: Valor }
+
+export interface GrupoAdiantado<O extends OrigemAPagar = OrigemAPagar> {
+  fornecedorId: string
+  /** O adiantado não vence: é o que separa este grupo dos de "A pagar". */
+  vencimento: null
+  /** Com valor: o que o "Dar baixa" paga. */
+  itens: ItemAdiantado<O>[]
+  /** Todos os do fornecedor, com e sem valor, na ordem de entrada (a linha não muda de lugar ao informar o valor). */
+  servicos: Aberta<O>[]
+  /** A soma de `itens`. */
+  total: Valor
+}
+
+/** T-198. Um grupo por fornecedor, na ordem em que cada um aparece. */
+export function agruparAdiantados<O extends OrigemAPagar>(origens: readonly O[]): GrupoAdiantado<O>[] {
+  const porFornecedor = new Map<string, { itens: ItemAdiantado<O>[]; servicos: Aberta<O>[] }>()
+  for (const origem of adiantados(origens)) {
+    const grupo = porFornecedor.get(origem.fornecedorId) ?? { itens: [], servicos: [] }
+    porFornecedor.set(origem.fornecedorId, grupo)
+    grupo.servicos.push(origem)
+    if (origem.custo.tipo === 'valor') grupo.itens.push({ ...origem, valor: origem.custo.valor })
+  }
+  return [...porFornecedor].map(([fornecedorId, { itens, servicos }]) => ({
+    fornecedorId,
+    vencimento: null,
+    itens,
+    servicos,
+    total: somarValores(
+      itens.map((i) => i.valor),
+      'BRL',
+    ),
+  }))
+}
+
 /** R5. Valores já calculados do que ainda está em produção (o que não tem valor não soma). */
 export function previstosEmProducao(origens: readonly OrigemAPagar[]): Valor[] {
   return origens.flatMap(({ concluidaEm, jobEmProducao, custo }) => {

@@ -7,9 +7,11 @@ import {
   montarContasAPagar,
   pagamentosDosCustos,
   servicosDoGrupo,
+  soOsServicos,
   textoDeProcessos,
   textoDoPctDoCusto,
   trabalhosDoJob,
+  valorAConfirmarNoPagar,
 } from './contasAPagarDosJobs'
 import { criarCalendario } from './diasUteis'
 import type { EtapaDaFila, JobParaFila, ParteDaFila } from './fila'
@@ -376,6 +378,95 @@ describe('montarContasAPagar: casos de borda', () => {
   })
 })
 
+describe('montarContasAPagar: adiantado, antes de o serviço terminar (T-198)', () => {
+  const adiantado = () => ({ modo: 'antecipado' as const, dias: null })
+  const aberta = (mudancas: Partial<ParteDaFila> = {}) => parte({ concluida: false, concluidaEm: null, ...mudancas })
+  const comParte = (p: ParteDaFila, mudancas: Partial<JobParaAPagar> = {}, daFila: Partial<JobParaFila> = {}) =>
+    job(mudancas, { fila: fila([etapa([p])], daFila) })
+  const montar = (jobs: JobParaAPagar[], quandoPagarDe: Parameters<typeof trabalhosDoJob>[1] = adiantado) =>
+    montarContasAPagar({ jobs, quandoPagarDe, hoje: HOJE, calendario: cal })
+  const pago: LinhaDeCusto = {
+    parteId: 'p1',
+    destinoId: null,
+    profissionalId: null,
+    fornecedorId: 'ext1',
+    valorManual: null,
+    valorFinal: { centavos: 30000, moeda: 'BRL' },
+    pago: true,
+  }
+
+  it('a parte aberta aparece no bloco, com o valor calculado, sem vencimento e sem entrar nos indicadores', () => {
+    const r = montar([comParte(aberta({ palavras: 1800 }))])
+    expect(r.adiantados).toHaveLength(1)
+    expect(r.adiantados[0]).toMatchObject({ fornecedorId: 'ext1', vencimento: null, total: { centavos: 30000 } })
+    expect(r.totalAdiantado).toBe(30000)
+    expect(r.grupos).toEqual([])
+    expect(r.indicadores).toMatchObject({ aPagar: 0, vencido: 0, previsto: 30000 })
+  })
+
+  it('o "dar baixa" leva o valor e a regra, sem vencimento', () => {
+    const r = montar([comParte(aberta({ palavras: 1800 }))])
+    expect(servicosDoGrupo(r.adiantados[0])).toEqual([
+      { origem: { parteId: 'p1' }, centavos: 30000, regraId: 'r1', vencimento: null },
+    ])
+  })
+
+  it('sem valor: o serviço aparece no bloco para informar e não soma', () => {
+    const r = montar([job({}, { fila: fila([etapa([aberta()])]), regras: new Map() })])
+    expect(r.adiantados[0].itens).toEqual([])
+    expect(r.adiantados[0].servicos.map((o) => o.chave)).toEqual(['parte:p1'])
+    expect(r.totalAdiantado).toBe(0)
+    expect(r.semValor).toEqual([])
+  })
+
+  it('job liberado, cancelado, parte de etapa removida e tradutor de outra forma ficam de fora', () => {
+    const p = () => aberta({ palavras: 1800 })
+    expect(montar([comParte(p(), { liberado: true }, { liberado: true })]).adiantados).toEqual([])
+    expect(montar([comParte(p(), { ativo: false }, { cancelado: true })]).adiantados).toEqual([])
+    const removida = job({}, { fila: fila([etapa([p()], { removida: true })]) })
+    expect(montar([removida]).adiantados).toEqual([])
+    expect(montar([comParte(p())], aos30dias).adiantados).toEqual([])
+  })
+
+  it('job em stand by continua no bloco', () => {
+    const r = montar([comParte(aberta({ palavras: 1800 }), {}, { emStandBy: true })])
+    expect(r.adiantados).toHaveLength(1)
+  })
+
+  it('pago: sai do bloco e não volta quando o serviço é concluído; o custo por job conta uma vez', () => {
+    for (const p of [aberta({ palavras: 1800 }), parte()]) {
+      const r = montar([job({}, { fila: fila([etapa([p])]), gravados: [pago] })])
+      expect(r.adiantados).toEqual([])
+      expect(r.grupos).toEqual([])
+      expect(r.indicadores.previsto).toBe(0)
+      expect(r.custoPorJob[0].custoExterno).toBe(30000)
+    }
+  })
+
+  it('estornado: volta ao bloco (aberta) ou a "A pagar" (concluída)', () => {
+    const estornado = { ...pago, pago: false }
+    const r = montar([job({}, { fila: fila([etapa([aberta({ palavras: 1800 })])]), gravados: [estornado] })])
+    expect(r.adiantados[0].total.centavos).toBe(30000)
+    const concluida = montar([job({}, { gravados: [estornado] })])
+    expect(concluida.adiantados).toEqual([])
+    expect(concluida.grupos[0].total.centavos).toBe(30000)
+  })
+
+  it('serviços de dois jobs do mesmo tradutor: paga-se só o que for marcado', () => {
+    const outro = job(
+      { id: 'job2', numero: 11, rotulo: '101_11' },
+      { fila: fila([etapa([aberta({ id: 'p2', palavras: 1800 })])], { id: 'job2' }) },
+    )
+    const [grupo] = montar([outro, comParte(aberta({ palavras: 1800 }))]).adiantados
+    // Do job mais antigo para o mais novo.
+    expect(grupo.itens.map((i) => i.chave)).toEqual(['parte:p1', 'parte:p2'])
+    const so = soOsServicos(grupo, new Set(['parte:p1']))
+    expect(so.total.centavos).toBe(30000)
+    expect(servicosDoGrupo(so).map((s) => s.origem)).toEqual([{ parteId: 'p1' }])
+    expect(soOsServicos(grupo, new Set()).total.centavos).toBe(0)
+  })
+})
+
 describe('janela dos liberados lidos', () => {
   it('começa um ano antes de hoje', () => {
     expect(inicioDosLiberadosNoPagar('2026-12-10')).toBe('2025-12-10')
@@ -495,5 +586,20 @@ describe('pagamentosDosCustos', () => {
 
   it('pagamento estornado não aparece', () => {
     expect(pagamentosDosCustos([custo('a', 1000, '2026-12-01', '2026-12-02T10:00:00Z')])).toEqual([])
+  })
+})
+
+describe('valorAConfirmarNoPagar (T-196)', () => {
+  const pendentes = new Set(['d1'])
+  const valor = { centavos: 50_000, moeda: 'BRL' as const }
+  it('só no idioma com valor a confirmar e quando o custo vem da cotação, foi informado ou falta', () => {
+    const aviso = (destinoId: string | null, origem: 'cotacao' | 'manual' | 'regra' | 'assinatura') =>
+      valorAConfirmarNoPagar({ destinoId, custo: { tipo: 'valor', valor, origem } }, pendentes)
+    expect(aviso('d1', 'cotacao')).toBe(true)
+    expect(aviso('d1', 'manual')).toBe(true)
+    expect(aviso('d1', 'regra')).toBe(false)
+    expect(aviso('d1', 'assinatura')).toBe(false)
+    expect(aviso('d2', 'cotacao')).toBe(false)
+    expect(aviso(null, 'cotacao')).toBe(false)
   })
 })

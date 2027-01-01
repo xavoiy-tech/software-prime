@@ -61,7 +61,8 @@ function job(chave, numero, orcamento, p = {}) {
     /** Job de teste dos prazos (T-74): ao semear de novo, o pedido de mudança que ficou pendente é encerrado. */
     encerrarPedidos: false,
     /**
-     * Mudanças no pedido depois de aprovado (T-162), com o que saiu do job em `retiradas`. Valores em texto decimal.
+     * Mudanças no pedido depois de aprovado (T-162), com o que saiu do job em `retiradas` e, em
+     * `valoresPendentes`, o valor do fornecedor que ficou provisório (T-196). Valores em texto decimal.
      * Linhas imutáveis no banco: semear de novo não as reescreve.
      */
     mudancas: [],
@@ -323,6 +324,17 @@ export const JOBS = [
             classe: 'livre',
             feita_por: COORD,
             feita_em: '2026-12-03T15:00:00Z',
+          },
+        ],
+        valoresPendentes: [
+          {
+            chave: 'v1',
+            valor_mantido: '90.00',
+            criada_por: COORD,
+            criada_em: '2026-12-03T15:00:00Z',
+            resolucao: 'confirmado',
+            resolvida_por: COORD,
+            resolvida_em: '2026-12-04T13:00:00Z',
           },
         ],
       },

@@ -49,6 +49,7 @@ import {
   precisaDeFornecedor,
   rotuloDoServico,
   vaiParaCotacao,
+  valorDaEquipe,
 } from '../orcamento/item'
 import type { TotalDoOrcamento } from '../orcamento/opcoes'
 import { minutosDaDuracao, segundosDeAudioVideo } from '../orcamento/preenchimentoDosArquivos'
@@ -56,6 +57,12 @@ import { aguardaFornecedor } from '../orcamento/status'
 import type { Parcela } from '../parcelas'
 import { itemParaEtapas, preencherPelaCotacao, valorAprovado } from './aprovacao'
 import { recusaDoEstadoNoCancelamento } from './cancelamento'
+import {
+  comValoresNovos,
+  conferirValoresNovos,
+  type EtapaDePrecoFechado,
+  type ValorNovoInformado,
+} from './valorNovoDoFornecedor'
 
 // ---------------------------------------------------------------------------
 // Quem pode (M4, M5) e em que estado (M16)
@@ -1206,15 +1213,10 @@ export function itensQuePedemPalavras({
   return saida
 }
 
-export interface EtapaDePrecoFechado {
-  itemId: string
-  destinoId: string
-  rotulo: string
-}
-
 /**
- * Os idiomas que ficam, usam os arquivos que saem e têm preço fechado (cotação de fornecedor ou valor da equipe): o
- * valor deles não baixa com o arquivo (T-196; o valor novo do fornecedor entra na entrega C). A janela diz quais são.
+ * Os idiomas que ficam, usam os arquivos que saem e têm preço fechado (`vaiParaCotacao`: cotação de fornecedor ou valor
+ * da equipe): o valor deles não baixa com o arquivo, e a janela pede o novo (T-196, D7 e D8). Não entra quem não tem
+ * valor maior que zero hoje (não há o que baixar) nem interpretação (não tem arquivo).
  */
 export function etapasDePrecoFechado({
   pedido,
@@ -1232,27 +1234,33 @@ export function etapasDePrecoFechado({
   const { principais, ligados } = quemUsaOsArquivosQueSaem(pedido, sai, itensDoJob)
   const usam = new Set([...principais, ...ligados.map((l) => l.item)])
   return doJob
-    .filter((i) => usam.has(i))
+    .filter((i) => usam.has(i) && i.servico !== 'interpretacao')
     .flatMap((item) => {
       const dominio = itemDoDominio(item)
       return alvosDoItem(dominio).flatMap(({ indice }) => {
         const destino = item.destinos[indice]
         if (!destino || destinosQueSaem.has(destino.id) || !vaiParaCotacao(dominio, indice, catalogo)) return []
-        const titulo = tituloDoServicoDoJob({
+        const equipe = valorDaEquipe(dominio, indice, catalogo)
+        const valorHoje = equipe ?? destino.cotacao?.fornecedorValor ?? null
+        if (valorHoje === null || valorHoje <= 0) return []
+        const rotulo = tituloDoServicoDoJob({
           item: { ...item, destinos: [destino] },
           posicao: doJob.indexOf(item),
           total: doJob.length,
           catalogo,
         })
-        return [{ itemId: item.id, destinoId: destino.id, rotulo: titulo }]
+        return [
+          {
+            itemId: item.id,
+            destinoId: destino.id,
+            rotulo,
+            valorHoje,
+            fornecedorId: destino.cotacao?.fornecedorId ?? null,
+            daEquipe: equipe !== null,
+          },
+        ]
       })
     })
-}
-
-/** Aviso da janela com os idiomas de preço fechado que não baixam; nulo sem nenhum. */
-export function avisoDoPrecoFechado(etapas: readonly EtapaDePrecoFechado[]): string | null {
-  if (!etapas.length) return null
-  return `Preço fechado, o valor não baixa: ${etapas.map((e) => e.rotulo).join('; ')}.`
 }
 
 export const MSG_PALAVRAS_QUE_FICAM_VAZIAS = 'Informe as palavras que ficam no serviço.'
@@ -1374,6 +1382,8 @@ export type ResultadoDaRetirada =
       /** O valor do job depois que o cliente aprovar (`p_valor_para` de `retirar_do_job`). */
       valorPara: Centavos
       sai: OQueSai
+      /** O valor novo (ou "pendente") de cada idioma de preço fechado, por destino (`p_cotacoes`). */
+      valoresNovos: Map<string, ValorNovoInformado>
     }
   | { ok: false; mensagem: string }
 
@@ -1406,6 +1416,7 @@ export function retiradaDoPedido({
   itensDoJob,
   catalogo,
   palavrasNovas,
+  valoresNovos,
   calcularTotal,
   dinheiro,
 }: {
@@ -1418,6 +1429,11 @@ export function retiradaDoPedido({
    * `itensQuePedemPalavras`). Faltando uma, a retirada é recusada: o sistema não chuta (T-176, R1).
    */
   palavrasNovas?: ReadonlyMap<string, number>
+  /**
+   * O valor novo de cada idioma de preço fechado que usa o arquivo que sai, ou "pendente" (`destinoId` → valor;
+   * `etapasDePrecoFechado`). Faltando um, a retirada é recusada (T-196, D7 e D8).
+   */
+  valoresNovos?: ReadonlyMap<string, ValorNovoInformado>
   calcularTotal: (orc: OrcamentoGravavel) => TotalDoOrcamento
   dinheiro: DinheiroDoJobNaRetirada
 }): ResultadoDaRetirada {
@@ -1460,6 +1476,12 @@ export function retiradaDoPedido({
       itens: novo.itens.map((it) => (novas.has(it.id) ? { ...it, palavras: novas.get(it.id) ?? null } : it)),
     }
 
+  // T-196 (D7, D8): no preço fechado, quem tira informa o valor novo ou diz que ainda não o tem (fica o de hoje).
+  const fechadas = etapasDePrecoFechado({ pedido, sai, itensDoJob, catalogo })
+  const conferidos = conferirValoresNovos(fechadas, valoresNovos)
+  if (!conferidos.ok) return conferidos
+  novo = comValoresNovos(novo, fechadas, conferidos.valores)
+
   const total = calcularTotal(novo)
   moedaDoBanco(total.moeda)
   const ficamNoJob = itensDoJob.filter((id) => !itensQueSaem.has(id))
@@ -1475,7 +1497,15 @@ export function retiradaDoPedido({
     pagoSemNota: dinheiro.pagoSemNota,
   })
   if (!permitida.ok) return permitida
-  return { ok: true, pedido: novo, total, totaisPorOpcao: total.blocos.map((b) => b.calculado), valorPara, sai }
+  return {
+    ok: true,
+    pedido: novo,
+    total,
+    totaisPorOpcao: total.blocos.map((b) => b.calculado),
+    valorPara,
+    sai,
+    valoresNovos: conferidos.valores,
+  }
 }
 
 // ---------------------------------------------------------------------------

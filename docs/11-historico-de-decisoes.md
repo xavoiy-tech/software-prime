@@ -139,6 +139,7 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 |---|---|---|---|
 | Etapas e idiomas do mesmo arquivo nas opções | Formam uma opção só, com um valor e um prazo para o cliente; ao aprovar, vai tudo para o job | Cada etapa ou idioma era uma opção separada, e o cliente podia aprovar metade do trabalho | `docs/04`, `docs/14` |
 | Tirar arquivo que serve a mais de uma etapa ou idioma | Baixa as palavras e o valor de todos os que usam o arquivo; com contagens diferentes, informa-se a de cada um | Só baixava o serviço dono do arquivo; a etapa 2 e o "+ idioma" ficavam com as palavras e o valor de antes | `docs/05`, `docs/14` |
+| Tirar arquivo de etapa de preço fechado | O sistema pede o valor novo do fornecedor (ou da equipe); se ainda não houver, o arquivo sai, o valor antigo fica provisório e a pendência aparece até alguém confirmar ou atualizar; só avisa, não impede | O valor ficava como estava, sem pergunta nem aviso de pendência | `docs/05`, `docs/14` |
 
 ## Respostas de 30/12/2026: avisos ao financeiro (T-195)
 | Assunto | Decisão | O que mudou em relação a antes | Onde |
@@ -151,6 +152,7 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 |---|---|---|---|
 | Número de TJ repetido | O sistema recusa o mesmo número no mesmo idioma e no mesmo livro, sem olhar quem assina; TJ sem livro não é comparado; repetidos já gravados não mudam | O sistema só avisava e deixava salvar (T-75) | `docs/05`, `docs/14` |
 | Número de TJ de trabalho cancelado | Pode ser usado de novo; continua guardado no trabalho cancelado | Contava como usado | `docs/05`, `docs/14` |
+| Pagamento ao tradutor "adiantado" | O financeiro informa o valor e registra o pagamento antes de o serviço terminar | Só se pagava parte concluída (ou de job cancelado) | `docs/06`, `docs/07`, `docs/14` |
 
 ## Respostas de 30/12/2026: cobrança do cliente (T-197)
 | Assunto | Decisão | O que mudou em relação a antes | Onde |

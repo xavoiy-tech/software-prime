@@ -665,6 +665,7 @@ function Formulario({
               texto={mud.texto}
               podeAgir={mud.podeMudar}
               temProposta={mud.temProposta}
+              rotuloClienteAprovou={mud.rotuloClienteAprovou}
               ocupado={mud.gravando}
               aoDescartar={mud.descartar}
               aoClienteAprovou={mud.clienteAprovou}

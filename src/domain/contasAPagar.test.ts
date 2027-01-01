@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  adiantados,
+  agruparAdiantados,
   agruparAPagar,
   aguardandoAprovacao,
   custoPorJob,
@@ -281,5 +283,68 @@ describe('custoPorJob', () => {
   it('só os ativos, do número maior para o menor', () => {
     const linhas = custoPorJob([job({ numero: 2 }), job({ numero: 9, ativo: false }), job({ numero: 5 })])
     expect(linhas.map((l) => l.numero)).toEqual([5, 2])
+  })
+})
+
+describe('adiantados: pagamento antes de o serviço terminar (T-198)', () => {
+  const adiantado = { modo: 'antecipado' as const, dias: null }
+  const aberta = (campos: Partial<OrigemAPagar> = {}) =>
+    origem({ quandoPagar: adiantado, concluidaEm: null, ...campos })
+
+  it('parte aberta de job em produção, de tradutor "adiantado", com valor ou a informar', () => {
+    const origens = [aberta(), aberta({ custo: SEM_VALOR })]
+    expect(adiantados(origens)).toEqual(origens)
+  })
+
+  it('fica de fora: outra forma de pagar, concluída, job fora de produção, paga, zero, sem custo e sem fornecedor', () => {
+    const origens = [
+      aberta({ quandoPagar: { modo: 'dias', dias: 30 } }),
+      aberta({ quandoPagar: { modo: 'aprovacao', dias: null } }),
+      aberta({ concluidaEm: '2027-03-01' }),
+      aberta({ jobEmProducao: false }),
+      aberta({ custo: PAGO }),
+      aberta({ custo: valor(0) }),
+      aberta({ custo: { tipo: 'nao_se_aplica' } }),
+      aberta({ fornecedorId: null }),
+    ]
+    expect(adiantados(origens)).toEqual([])
+    expect(agruparAdiantados(origens)).toEqual([])
+  })
+
+  it('não muda "A pagar", "Vencido", "sem valor calculado" nem o "Previsto"', () => {
+    const origens = [aberta(), aberta({ custo: SEM_VALOR })]
+    expect(itensAPagar(origens, cal)).toEqual([])
+    expect(semValorCalculado(origens)).toEqual([])
+    expect(previstosEmProducao(origens)).toEqual([reais(10000)])
+  })
+
+  it('agrupa por fornecedor, sem vencimento, com o total só do que tem valor', () => {
+    const origens = [
+      aberta(),
+      aberta({ custo: SEM_VALOR }),
+      aberta({ custo: valor(2550) }),
+      aberta({ fornecedorId: 'forn-2', custo: SEM_VALOR }),
+    ]
+    const [um, dois, ...resto] = agruparAdiantados(origens)
+    expect(resto).toEqual([])
+    expect(um).toMatchObject({ fornecedorId: 'forn-1', vencimento: null, total: reais(12550) })
+    expect(um.itens.map((i) => i.valor)).toEqual([reais(10000), reais(2550)])
+    expect(um.servicos.map((s) => s.custo.tipo)).toEqual(['valor', 'sem_valor', 'valor'])
+    expect(dois).toMatchObject({ fornecedorId: 'forn-2', total: reais(0), itens: [] })
+    expect(dois.servicos).toHaveLength(1)
+  })
+
+  it('depois de concluído, o que não foi pago entra em "A pagar" pela regra do cadastro (sábado vai à segunda)', () => {
+    // 06/03/2027 é um sábado.
+    const [item] = itensAPagar([aberta({ concluidaEm: '2027-03-06' })], cal)
+    expect(item.vencimento).toBe('2027-03-08')
+    expect(adiantados([aberta({ concluidaEm: '2027-03-06' })])).toEqual([])
+  })
+
+  it('pago não volta a aparecer quando o serviço é concluído', () => {
+    const paga = aberta({ concluidaEm: '2027-03-01', custo: PAGO })
+    expect(itensAPagar([paga], cal)).toEqual([])
+    expect(semValorCalculado([paga])).toEqual([])
+    expect(adiantados([paga])).toEqual([])
   })
 })

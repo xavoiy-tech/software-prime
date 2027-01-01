@@ -461,6 +461,15 @@ export const TABELAS = [
       permiteAlterar: NINGUEM,
     }),
   ),
+  // T-196 C: valor do fornecedor que ficou provisório ao tirar arquivo. Lê quem lê job_mudancas (tem valor); ninguém grava
+  // direto: só `retirar_do_job`, `confirmar_valor_do_fornecedor` e o gatilho do pedido. Testemunha: job-07.
+  base('20261230230000_valor_novo_do_fornecedor.sql', {
+    tabela: 'job_valores_pendentes',
+    colunaNula: 'valor_mantido',
+    leitura: CCF,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
+  }),
   // T-123: tabela padrão de preços. Coordenação, comercial e financeiro leem (o formulário do orçamento sugere o
   // preço); só a coordenação grava; executor e sem login não leem. A carga da migração garante a linha-alvo.
   base('20261209200000_precos_padrao.sql', {

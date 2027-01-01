@@ -8,25 +8,33 @@ import {
   AVISO_CUSTO_A_INFORMAR,
   FILTROS_DO_PAGAR,
   type FiltroDoPagar,
+  type GrupoParaPagar,
   type LinhaDoCustoPorJob,
   MSG_JOB_ILEGIVEL,
+  type OrigemDoJob,
   TEXTO_AGUARDANDO_APROVACAO,
+  TITULO_DO_ADIANTADO,
   textoDoPctDoCusto,
   VAZIO_DO_PAGAR,
+  valorAConfirmarNoPagar,
 } from '@/domain/contasAPagarDosJobs'
 import { podeInformarCusto } from '@/domain/custos'
 import { podeEstornar } from '@/domain/estorno'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
+import { textoDoValorAConfirmar } from '@/domain/job/valorNovoDoFornecedor'
 import { QUANDO_PAGAR_PADRAO, textoPagamento } from '@/domain/pagamentoFornecedor'
 import { useAuth } from '@/lib/auth'
 import { chaveDasContasAPagar } from '@/lib/contasAPagar'
 import { informarCusto, voltarAoCalculado } from '@/lib/custos'
+import { useValoresAConfirmar } from '@/lib/mudancaDoJob'
 import { JanelaEstornoDoPagamento } from './JanelaEstornoDoPagamento'
-import { type GrupoParaPagar, JanelaPagamentoAFornecedor } from './JanelaPagamentoAFornecedor'
+import { JanelaPagamentoAFornecedor } from './JanelaPagamentoAFornecedor'
 import { type DadosDasContas, type ServicoPago, useContasAPagar } from './useContasAPagar'
 
 type OrigemSemValor = DadosDasContas['contas']['semValor'][number]
 type OrigemAguardando = DadosDasContas['contas']['aguardando'][number]
+type GrupoAdiantado = DadosDasContas['contas']['adiantados'][number]
+type GrupoAVencer = DadosDasContas['contas']['grupos'][number]
 
 function Indicador({
   titulo,
@@ -61,6 +69,7 @@ export function ContasAPagar() {
   const qc = useQueryClient()
   const perfil = pessoa?.perfil ?? null
   const { dados, carregando, erro } = useContasAPagar()
+  const valores = useValoresAConfirmar(podeVerAPagar(perfil)).data
   const [filtro, setFiltro] = useState<FiltroDoPagar>('a-pagar')
   const [baixando, setBaixando] = useState<string | null>(null)
   const [estornando, setEstornando] = useState<string | null>(null)
@@ -71,9 +80,13 @@ export function ContasAPagar() {
   if (carregando || !dados) return <Carregando />
 
   const { contas, hoje } = dados
+  const aConfirmar = new Set((valores ?? []).flatMap((v) => (v.daEquipe ? [] : [v.destinoId])))
   const { indicadores } = contas
   const pode = podeVerAPagar(perfil)
-  const grupoAberto = baixando ? (contas.grupos.find((g) => chaveDoGrupo(g) === baixando) ?? null) : null
+  const grupoAberto = baixando
+    ? ([...contas.grupos, ...contas.adiantados].find((g) => chaveDoGrupo(g) === baixando) ?? null)
+    : null
+  const totalDeAdiantados = contas.adiantados.reduce((n, g) => n + g.servicos.length, 0)
   const pagamentoAberto = estornando ? (dados.pagamentos.find((p) => p.pagamentoId === estornando) ?? null) : null
 
   /** Informar ou voltar ao calculado: o custo grava na hora; a lista e o job releem. */
@@ -84,11 +97,39 @@ export function ContasAPagar() {
     ])
   }
 
+  const custoDe = (o: OrigemDoJob) => (
+    <CampoDoCusto
+      nome={`Custo de ${o.processo} do job ${o.jobRotulo}`}
+      custo={o.naTela}
+      podeEditar={podeInformarCusto(perfil)}
+      aoInformar={async (centavos) => {
+        await informarCusto(o.gravacao, centavos)
+        await depoisDoCusto()
+      }}
+      aoVoltar={async () => {
+        if (o.naTela.voltar) await voltarAoCalculado(o.gravacao, o.naTela.voltar)
+        await depoisDoCusto()
+      }}
+    />
+  )
+
+  const botaoDarBaixa = (g: GrupoParaPagar) => (
+    <Botao tamanho="linha" variante="primario" onClick={() => setBaixando(chaveDoGrupo(g))}>
+      Dar baixa
+    </Botao>
+  )
+
   const abreJob = (id: string, rotulo: string) => (
     <Botao tamanho="linha" variante="neutro" onClick={() => setResumoDoJob(id)}>
       {rotulo}
     </Botao>
   )
+
+  /** T-196: o valor do fornecedor que ficou provisório ao tirar um arquivo do job. */
+  const avisoDoValor = (o: Parameters<typeof valorAConfirmarNoPagar>[0]) =>
+    valorAConfirmarNoPagar(o, aConfirmar) && (
+      <span className="nota-celula linha-celula">{textoDoValorAConfirmar([{ daEquipe: false }])}</span>
+    )
 
   const colunasSemValor: Coluna<OrigemSemValor>[] = [
     { id: 'fornecedor', titulo: 'Fornecedor', celula: (o) => dados.nomeDoFornecedor(o.fornecedorId) },
@@ -99,30 +140,13 @@ export function ContasAPagar() {
         <>
           {abreJob(o.jobId, o.jobRotulo)}
           <span className="nota-celula"> · {dados.clienteDoJob(o.jobId)}</span>
+          {avisoDoValor(o)}
         </>
       ),
     },
     { id: 'processo', titulo: 'Processo', celula: (o) => o.processo },
     { id: 'concluido', titulo: 'Concluído em', celula: (o) => formatarData(o.concluidaEm) },
-    {
-      id: 'custo',
-      titulo: 'Custo',
-      celula: (o) => (
-        <CampoDoCusto
-          nome={`Custo de ${o.processo} do job ${o.jobRotulo}`}
-          custo={o.naTela}
-          podeEditar={podeInformarCusto(perfil)}
-          aoInformar={async (centavos) => {
-            await informarCusto(o.gravacao, centavos)
-            await depoisDoCusto()
-          }}
-          aoVoltar={async () => {
-            if (o.naTela.voltar) await voltarAoCalculado(o.gravacao, o.naTela.voltar)
-            await depoisDoCusto()
-          }}
-        />
-      ),
-    },
+    { id: 'custo', titulo: 'Custo', celula: custoDe },
   ]
 
   const colunasAguardando: Coluna<OrigemAguardando>[] = [
@@ -134,6 +158,7 @@ export function ContasAPagar() {
         <>
           {abreJob(o.jobId, o.jobRotulo)}
           <span className="nota-celula"> · {dados.clienteDoJob(o.jobId)}</span>
+          {avisoDoValor(o)}
         </>
       ),
     },
@@ -147,7 +172,31 @@ export function ContasAPagar() {
     },
   ]
 
-  const colunasDosGrupos: Coluna<GrupoParaPagar>[] = [
+  const colunasDosAdiantados: Coluna<GrupoAdiantado>[] = [
+    { id: 'fornecedor', titulo: 'Fornecedor', celula: (g) => <b>{dados.nomeDoFornecedor(g.fornecedorId)}</b> },
+    {
+      id: 'jobs',
+      titulo: 'Jobs',
+      celula: (g) =>
+        g.servicos.map((o) => (
+          <div key={o.chave} className="linha-celula">
+            {abreJob(o.jobId, o.jobRotulo)}
+            <span className="nota-celula">
+              {' '}
+              · {dados.clienteDoJob(o.jobId)} · {o.processo}
+            </span>
+            {custoDe(o)}
+            {avisoDoValor(o)}
+          </div>
+        )),
+    },
+    { id: 'total', titulo: 'Total', numerica: true, celula: (g) => <b>{formatarDinheiro(g.total.centavos, 'BRL')}</b> },
+    ...(pode
+      ? [{ id: 'acao', titulo: '', celula: (g: GrupoAdiantado) => (g.itens.length > 0 ? botaoDarBaixa(g) : null) }]
+      : []),
+  ]
+
+  const colunasDosGrupos: Coluna<GrupoAVencer>[] = [
     {
       id: 'fornecedor',
       titulo: 'Fornecedor',
@@ -177,23 +226,12 @@ export function ContasAPagar() {
               {' '}
               · {i.processo} · {formatarDinheiro(i.valor.centavos, 'BRL')}
             </span>
+            {avisoDoValor(i)}
           </span>
         )),
     },
     { id: 'total', titulo: 'Total', numerica: true, celula: (g) => <b>{formatarDinheiro(g.total.centavos, 'BRL')}</b> },
-    ...(pode
-      ? [
-          {
-            id: 'acao',
-            titulo: '',
-            celula: (g: GrupoParaPagar) => (
-              <Botao tamanho="linha" variante="primario" onClick={() => setBaixando(chaveDoGrupo(g))}>
-                Dar baixa
-              </Botao>
-            ),
-          },
-        ]
-      : []),
+    ...(pode ? [{ id: 'acao', titulo: '', celula: botaoDarBaixa }] : []),
   ]
 
   const colunasPagos: Coluna<ServicoPago>[] = [
@@ -315,6 +353,14 @@ export function ContasAPagar() {
                 Informe o custo no job, ou cadastre os valores do fornecedor em Executores Externos.
               </p>
               <Tabela colunas={colunasSemValor} linhas={contas.semValor} chave={(o) => o.chave} vazio="" />
+            </section>
+          )}
+          {contas.adiantados.length > 0 && (
+            <section className="card bloco">
+              <h3>
+                {TITULO_DO_ADIANTADO} ({totalDeAdiantados}) · {formatarDinheiro(contas.totalAdiantado, 'BRL')}
+              </h3>
+              <Tabela colunas={colunasDosAdiantados} linhas={contas.adiantados} chave={chaveDoGrupo} vazio="" />
             </section>
           )}
           {contas.aguardando.length > 0 && (

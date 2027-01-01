@@ -9,7 +9,6 @@ import { formatarDinheiro } from '@/domain/formato'
 import {
   type Alvo,
   avisoDasPalavrasIguais,
-  avisoDoPrecoFechado,
   chaveDasPalavras,
   classificarRetirada,
   type EstruturaDoJob,
@@ -26,7 +25,15 @@ import {
 } from '@/domain/job/mudanca'
 import { MSG_SEM_CALCULO } from '@/domain/job/mudancaNoFormulario'
 import { type LinhaParaRetirar, opcoesDaRetirada, textoDepoisDeTirar, textoDoQueSai } from '@/domain/job/mudancaNoJob'
+import {
+  CAIXA_SEM_VALOR_NOVO,
+  type EtapaDePrecoFechado,
+  lerValorNovo,
+  rotuloDoValorNovo,
+  valoresNovosDigitados,
+} from '@/domain/job/valorNovoDoFornecedor'
 import { type OrcamentoGravavel, paraEnvio } from '@/domain/orcamento/gravacao'
+import { usePessoas } from '@/lib/equipe'
 import { CHAVE_MUDANCA_DO_PEDIDO, lerEstruturaDoJob, type MudancaDoPedido, retirarDoJob } from '@/lib/mudancaDoJob'
 import { ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
 import { useOrcamento } from '@/lib/orcamentos'
@@ -104,6 +111,11 @@ function Conteudo({
   /** Os serviços com a caixa "As palavras que ficam são diferentes" ligada (um campo por etapa ou idioma). */
   const [separados, setSeparados] = useState<ReadonlySet<string>>(new Set())
 
+  /** T-196: o valor novo digitado e a caixa "Ainda não tenho o valor novo", por idioma de preço fechado. */
+  const [valores, setValores] = useState<Record<string, string>>({})
+  const [semValor, setSemValor] = useState<ReadonlySet<string>>(new Set())
+  const pessoas = usePessoas()
+
   const servicos = useMemo(
     () => opcoesDaRetirada({ pedido, estrutura, catalogo: cad.catalogo, perfil }),
     [pedido, estrutura, cad.catalogo, perfil],
@@ -116,7 +128,7 @@ function Conteudo({
     if (!marcados.length || !job) return null
     const classificacao = classificarRetirada({ alvos: marcados, pedido, estrutura })
     if (classificacao.classe === 'bloqueada')
-      return { erro: classificacao.motivo, classificacao, pedem: [], novas: new Map<string, number>(), fechado: null }
+      return { erro: classificacao.motivo, classificacao, pedem: [], novas: new Map<string, number>(), fechadas: [] }
     // T-176 e T-196: as etapas e os idiomas cobrados por palavras que usam o arquivo pedem as palavras que ficam; sem elas,
     // não há valor novo.
     const doQueSai = classificacao.sai && {
@@ -126,10 +138,12 @@ function Conteudo({
       catalogo: cad.catalogo,
     }
     const pedem: GrupoDePalavras[] = doQueSai ? itensQuePedemPalavras(doQueSai) : []
-    const fechado = doQueSai ? avisoDoPrecoFechado(etapasDePrecoFechado(doQueSai)) : null
+    // T-196 (D7, D8): cada etapa ou idioma de preço fechado pede o valor novo, ou a caixa de que ainda não o tem.
+    const fechadas: EtapaDePrecoFechado[] = doQueSai ? etapasDePrecoFechado(doQueSai) : []
     const novas = palavrasDigitadas(pedem, palavras, separados)
-    const base = { classificacao, pedem, novas, fechado }
-    if (novas.size < pedem.reduce((n, g) => n + g.itens.length, 0)) return base
+    const valoresNovos = valoresNovosDigitados(fechadas, valores, semValor)
+    const base = { classificacao, pedem, novas, fechadas }
+    if (novas.size < pedem.reduce((n, g) => n + g.itens.length, 0) || valoresNovos.size < fechadas.length) return base
     try {
       const r = retiradaDoPedido({
         pedido,
@@ -137,6 +151,7 @@ function Conteudo({
         itensDoJob: job.itensDoJob,
         catalogo: cad.catalogo,
         palavrasNovas: novas,
+        valoresNovos,
         calcularTotal: (orc) => {
           const total = conta(orc)
           if (!total) throw new Error(MSG_SEM_CALCULO)
@@ -155,7 +170,20 @@ function Conteudo({
     } catch (e) {
       return { ...base, erro: e instanceof Error ? e.message : MSG_SEM_CALCULO }
     }
-  }, [marcados, job, pedido, estrutura, conta, semCobranca, leitura, cad.catalogo, palavras, separados])
+  }, [
+    marcados,
+    job,
+    pedido,
+    estrutura,
+    conta,
+    semCobranca,
+    leitura,
+    cad.catalogo,
+    palavras,
+    separados,
+    valores,
+    semValor,
+  ])
 
   // Desmarcou o arquivo: os campos das palavras e a caixa somem, e o que estava digitado vai junto.
   const campos =
@@ -175,6 +203,15 @@ function Conteudo({
     const ids = new Set(donos.split(','))
     setSeparados((s) => ([...s].every((k) => ids.has(k)) ? s : new Set([...s].filter((k) => ids.has(k)))))
   }, [donos])
+
+  const fechados = previa?.fechadas.map((f) => f.destinoId).join(',') ?? ''
+  useEffect(() => {
+    const ids = new Set(fechados.split(','))
+    setValores((m) =>
+      Object.keys(m).every((k) => ids.has(k)) ? m : Object.fromEntries(Object.entries(m).filter(([k]) => ids.has(k))),
+    )
+    setSemValor((s) => ([...s].every((k) => ids.has(k)) ? s : new Set([...s].filter((k) => ids.has(k)))))
+  }, [fechados])
 
   const pedeMotivo =
     previa?.classificacao.classe === 'comecada' && perfil !== null && PERFIS_DA_RETIRADA_COMECADA.includes(perfil)
@@ -205,6 +242,7 @@ function Conteudo({
         valorPara: r.valorPara,
         motivo: decisao.motivo,
         orcamentoVersao: pedido.atualizadoEm ?? '',
+        valoresNovos: r.valoresNovos,
       })
       await Promise.all([
         qc.invalidateQueries({ queryKey: CHAVE_MUDANCA_DO_PEDIDO }),
@@ -275,6 +313,46 @@ function Conteudo({
     return campoDasPalavras(chaveDasPalavras(g, null), rotulo, g.itens[0].palavrasHoje)
   }
 
+  /** "Valor novo de <fornecedor>" com o de hoje ao lado, ou a caixa "Ainda não tenho o valor novo". */
+  const campoDoValorNovo = (f: EtapaDePrecoFechado, unica: boolean) => {
+    const pendente = semValor.has(f.destinoId)
+    const texto = pendente ? '' : (valores[f.destinoId] ?? '')
+    const lido = lerValorNovo(texto)
+    const fornecedor = pessoas.data?.find((x) => x.id === f.fornecedorId)?.nome ?? null
+    return (
+      <div key={f.destinoId} className="ficha-campos">
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: '0.75rem' }}>
+          <CampoTexto
+            rotulo={rotuloDoValorNovo(f, fornecedor, unica)}
+            inputMode="decimal"
+            value={texto}
+            disabled={pendente}
+            erro={texto.trim() !== '' && !lido.ok ? lido.mensagem : null}
+            onChange={(e) => {
+              setErro(null)
+              setValores((m) => ({ ...m, [f.destinoId]: e.target.value }))
+            }}
+          />
+          <span className="nota-celula">hoje: {formatarDinheiro(f.valorHoje, 'BRL')}</span>
+        </div>
+        <CaixaMarcar
+          rotulo={CAIXA_SEM_VALOR_NOVO}
+          checked={pendente}
+          onChange={(e) => {
+            const sim = e.target.checked
+            setErro(null)
+            setSemValor((s) => {
+              const novo = new Set(s)
+              if (sim) novo.add(f.destinoId)
+              else novo.delete(f.destinoId)
+              return novo
+            })
+          }}
+        />
+      </div>
+    )
+  }
+
   const iguais = previa ? avisoDasPalavrasIguais(previa.pedem, previa.novas) : null
 
   const marcado = (a: Alvo) => marcados.some((x) => chave(x) === chave(a))
@@ -325,13 +403,12 @@ function Conteudo({
           </div>
         ))}
 
-        {[previa?.fechado, iguais].map(
-          (texto) =>
-            texto && (
-              <p key={texto} className="aviso-texto" role="status">
-                {texto}
-              </p>
-            ),
+        {previa?.fechadas.map((f) => campoDoValorNovo(f, previa.fechadas.length === 1))}
+
+        {iguais && (
+          <p className="aviso-texto" role="status">
+            {iguais}
+          </p>
         )}
 
         {previa && 'retirada' in previa && previa.retirada && job && (

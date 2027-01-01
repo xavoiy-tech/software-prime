@@ -756,6 +756,37 @@ function sai(data: string | null, valor: number, confirmado = true): LancamentoP
 const fluxoDe = (lancamentos: LancamentoPrevisto[], extra: Partial<Parameters<typeof periodosDoFluxo>[0]> = {}) =>
   periodosDoFluxo({ lancamentos, hoje: HOJE, visao: 'semana', horizonte: 4, incluirPrevisoes: true, ...extra })
 
+describe('saidasPrevistas: tradutor "adiantado" (T-198)', () => {
+  const adiantado = { modo: 'antecipado' as const, dias: null }
+  const aberta = (resto: Partial<OrigemParaOFluxo> = {}) => origem({ quandoPagar: adiantado, ...resto })
+
+  it('parte aberta cai hoje, não no prazo, e continua sendo previsão', () => {
+    const [s, ...resto] = saidasPrevistas([aberta({ prazoDaParte: '2027-02-15' })], HOJE, cal)
+    expect(resto).toEqual([])
+    expect(s).toMatchObject({ data: HOJE, confirmado: false, sentido: 'saida' })
+    expect(saidasPrevistas([aberta()], HOJE, cal)[0].data).toBe(HOJE) // sem prazo nenhum
+    expect(saidasPrevistas([aberta({ prazoDoJob: '2026-10-01' })], HOJE, cal)[0].data).toBe(HOJE)
+  })
+
+  it('hoje sem expediente: o primeiro dia útil', () => {
+    expect(saidasPrevistas([aberta({ prazoDaParte: '2027-02-15' })], '2026-12-12', cal)[0].data).toBe('2026-12-14')
+  })
+
+  it('stand by, paga e job fora de produção continuam fora', () => {
+    const paga = aberta({ custo: { tipo: 'valor', valor: reais(50000), origem: 'pago' } })
+    expect(saidasPrevistas([aberta({ emStandBy: true }), paga, aberta({ jobEmProducao: false })], HOJE, cal)).toEqual(
+      [],
+    )
+  })
+
+  it('concluída e não paga: volta à data do "quando pagar" (o dia da conclusão)', () => {
+    expect(saidasPrevistas([aberta({ concluidaEm: '2026-11-30' })], HOJE, cal)[0]).toMatchObject({
+      data: '2026-11-30',
+      confirmado: true,
+    })
+  })
+})
+
 describe('periodosDoFluxo: semanas', () => {
   it('semanas de segunda a domingo; a primeira começa em hoje; sem buracos', () => {
     const f = fluxoDe([])

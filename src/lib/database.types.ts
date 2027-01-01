@@ -1862,6 +1862,87 @@ export type Database = {
           },
         ]
       }
+      job_valores_pendentes: {
+        Row: {
+          criada_em: string
+          criada_por: string | null
+          da_equipe: boolean
+          destino_id: string
+          id: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          mudanca_id: string
+          resolucao:
+            | Database["public"]["Enums"]["resolucao_valor_pendente"]
+            | null
+          resolvida_em: string | null
+          resolvida_por: string | null
+          valor_mantido: number
+        }
+        ComputedFields: never
+        Insert: {
+          criada_em?: string
+          criada_por?: string | null
+          da_equipe?: boolean
+          destino_id: string
+          id?: string
+          job_id: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          mudanca_id: string
+          resolucao?:
+            | Database["public"]["Enums"]["resolucao_valor_pendente"]
+            | null
+          resolvida_em?: string | null
+          resolvida_por?: string | null
+          valor_mantido: number
+        }
+        Update: {
+          criada_em?: string
+          criada_por?: string | null
+          da_equipe?: boolean
+          destino_id?: string
+          id?: string
+          job_id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          mudanca_id?: string
+          resolucao?:
+            | Database["public"]["Enums"]["resolucao_valor_pendente"]
+            | null
+          resolvida_em?: string | null
+          resolvida_por?: string | null
+          valor_mantido?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_valores_pendentes_criada_por_fkey"
+            columns: ["criada_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_valores_pendentes_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_valores_pendentes_mudanca"
+            columns: ["mudanca_id", "job_id"]
+            isOneToOne: false
+            referencedRelation: "job_mudancas"
+            referencedColumns: ["id", "job_id"]
+          },
+          {
+            foreignKeyName: "job_valores_pendentes_resolvida_por_fkey"
+            columns: ["resolvida_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       jobs: {
         Row: {
           aprovacao_desfeita_em: string | null
@@ -4441,6 +4522,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      confirmar_valor_do_fornecedor: {
+        Args: { p_pendencia_id: string }
+        Returns: Json
+      }
       criar_cliente_pendente: {
         Args: {
           p_nome: string
@@ -5529,6 +5614,7 @@ export type Database = {
       retirar_do_job: {
         Args: {
           p_alvos: Json
+          p_cotacoes?: Json
           p_job_id: string
           p_job_versao?: string
           p_motivo: string
@@ -5833,6 +5919,7 @@ export type Database = {
       prazo_situacao: "pendente" | "autorizado" | "recusado" | "aplicado"
       prazo_tipo: "ideal" | "fatal" | "data"
       regra_executor: "capacidade" | "qualquer_executor" | "juramentado_do_par"
+      resolucao_valor_pendente: "confirmado" | "atualizado" | "saiu"
       servico:
         | "simples"
         | "juramentada"
@@ -6060,6 +6147,7 @@ export const Constants = {
       prazo_situacao: ["pendente", "autorizado", "recusado", "aplicado"],
       prazo_tipo: ["ideal", "fatal", "data"],
       regra_executor: ["capacidade", "qualquer_executor", "juramentado_do_par"],
+      resolucao_valor_pendente: ["confirmado", "atualizado", "saiu"],
       servico: [
         "simples",
         "juramentada",

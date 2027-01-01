@@ -9,6 +9,7 @@ import {
   type SituacaoDaMudancaNoBanco,
 } from '@/domain/job/mudanca'
 import type { MudancaNoHistorico } from '@/domain/job/mudancaNoJob'
+import type { ResolucaoDoValor, ValorNovoInformado, ValorPendente } from '@/domain/job/valorNovoDoFornecedor'
 import type { DadosSalvarOrcamento } from '@/domain/orcamento/gravacao'
 import type { Json } from './database.types'
 import { erroDaFuncao } from './orcamentoFuncoes'
@@ -227,6 +228,8 @@ export async function retirarDoJob(p: {
   valorPara: Centavos
   motivo: string | null
   orcamentoVersao: string
+  /** O valor novo (ou "pendente") de cada idioma de preço fechado que usa o arquivo que sai (T-196). */
+  valoresNovos: ReadonlyMap<string, ValorNovoInformado>
 }): Promise<{ situacao: SituacaoDaMudancaNoBanco; valorPara: Centavos }> {
   const { data, error } = await supabase.rpc('retirar_do_job', {
     p_job_id: p.jobId,
@@ -235,6 +238,9 @@ export async function retirarDoJob(p: {
     p_valor_para: paraNumericBanco(p.valorPara, 2) as unknown as number,
     p_motivo: p.motivo ?? (null as unknown as string),
     p_orcamento_versao: p.orcamentoVersao,
+    p_cotacoes: [...p.valoresNovos].map(([destino_id, v]) =>
+      v === 'pendente' ? { destino_id, pendente: true } : { destino_id, valor: paraNumericBanco(v, 2) },
+    ) as unknown as Json,
   })
   if (error) throw erroDaFuncao(error)
   const r = data as { situacao?: SituacaoDaMudancaNoBanco; valor_para?: string | number }
@@ -272,4 +278,40 @@ export function useJobsComMudancaAguardando(ligado = true) {
       return new Set(data.map((m) => m.job_id))
     },
   })
+}
+
+/**
+ * Os valores do fornecedor a confirmar (T-196, D8) dos jobs que valem: aprovação em vigor e não cancelados (o liberado
+ * continua: o fornecedor ainda será pago). Marca nas listas, no "A pagar", no "Cliente aprovou" e ao liberar. Fica sob a
+ * chave dos jobs: invalidar os jobs relê. Quem não lê a tabela (executor) recebe a lista vazia.
+ */
+export function useValoresAConfirmar(ligado = true) {
+  return useQuery({
+    queryKey: ['jobs', 'valores-a-confirmar'],
+    enabled: ligado,
+    queryFn: async (): Promise<ValorPendente[]> => {
+      const { data, error } = await supabase
+        .from('job_valores_pendentes')
+        .select('id, job_id, destino_id, valor_mantido, da_equipe, resolucao, jobs!inner(id)')
+        .is('resolvida_em', null)
+        .is('jobs.cancelado_em', null)
+        .is('jobs.aprovacao_desfeita_em', null)
+        .order('criada_em')
+      if (error) throw error
+      return data.map((v) => ({
+        id: v.id,
+        jobId: v.job_id,
+        destinoId: v.destino_id,
+        valorMantido: centavos(v.valor_mantido),
+        daEquipe: v.da_equipe,
+        resolucao: v.resolucao as ResolucaoDoValor | null,
+      }))
+    },
+  })
+}
+
+/** "O valor continua o mesmo": fecha a pendência sem mudar valor nenhum. */
+export async function confirmarValorDoFornecedor(pendenciaId: string): Promise<void> {
+  const { error } = await supabase.rpc('confirmar_valor_do_fornecedor', { p_pendencia_id: pendenciaId })
+  if (error) throw erroDaFuncao(error)
 }

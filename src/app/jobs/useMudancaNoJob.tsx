@@ -5,7 +5,7 @@ import { useCadastrosDoOrcamento } from '@/app/orcamentos/useCadastrosDoOrcament
 import { useMudancaDoPedido } from '@/app/orcamentos/useMudancaDoPedido'
 import { Botao, CampoAreaTexto } from '@/app/ui'
 import type { Perfil } from '@/domain/equipe'
-import { podeMudarOPedido } from '@/domain/job/mudanca'
+import { perfilPodeMudar, podeMudarOPedido } from '@/domain/job/mudanca'
 import { acoesDaMudanca, linhasDoHistorico, textoDaMudancaAguardando } from '@/domain/job/mudancaNoJob'
 import type { ContextoDoCalculo } from '@/domain/orcamento/calculo'
 import type { EstadoDoFormulario } from '@/domain/orcamento/formulario'
@@ -16,9 +16,11 @@ import {
   CHAVE_MUDANCA_DO_PEDIDO,
   lerEstruturaDoJob,
   useMudancaDoPedido as useLeituraDaMudanca,
+  useValoresAConfirmar,
 } from '@/lib/mudancaDoJob'
 import { useOrcamento } from '@/lib/orcamentos'
 import { JanelaTirarDoJob } from './JanelaTirarDoJob'
+import { ValoresAConfirmar } from './ValoresAConfirmar'
 
 /** Quem lê a mudança do job (as mesmas políticas de `job_mudancas`). */
 const PERFIS_QUE_LEEM: readonly Perfil[] = ['coordenacao', 'comercial', 'financeiro']
@@ -37,6 +39,8 @@ interface Parametros {
   semCobranca: boolean
   /** Os botões ficam desligados (janela do job com alteração não salva). */
   desligado?: boolean
+  /** "Informar valor novo" (T-196): abre "Mudar o pedido". */
+  aoMudarPedido?: () => void
   /** Tirou do job ou fechou a mudança: a janela relê o job. */
   aoMudar?: () => void
 }
@@ -50,6 +54,7 @@ export function useMudancaNoJob(p: Parametros): { bloco: ReactNode; botaoTirar: 
   const leitor = p.perfil !== null && PERFIS_QUE_LEEM.includes(p.perfil)
   const leitura = useLeituraDaMudanca(p.orcamentoId, leitor)
   const pessoas = usePessoas()
+  const valores = useValoresAConfirmar(leitor)
   const [tirando, setTirando] = useState(false)
 
   const lido = leitura.data
@@ -69,12 +74,26 @@ export function useMudancaNoJob(p: Parametros): { bloco: ReactNode; botaoTirar: 
   const nomes = new Map((pessoas.data ?? []).map((x) => [x.id, x.nome]))
   const historico = linhasDoHistorico(lido.historico, (id) => (id ? (nomes.get(id) ?? '') : ''))
 
+  const pendencias = (valores.data ?? []).filter((v) => v.jobId === p.jobId)
+
   const bloco =
-    texto || historico.length > 0 ? (
+    texto || historico.length > 0 || pendencias.length > 0 ? (
       <section className="card" aria-label="Mudança no pedido">
         <div className="ficha-campos">
           <b>Mudança no pedido</b>
           {texto && <span role="status">{texto}</span>}
+          {pendencias.length > 0 && (
+            <ValoresAConfirmar
+              pendencias={pendencias}
+              orcamentoId={p.orcamentoId}
+              itensDoJob={job.itensDoJob}
+              proposta={mudanca?.proposta ?? null}
+              nomes={nomes}
+              podeConfirmar={perfilPodeMudar(p.perfil)}
+              aoInformar={podeMudar ? p.aoMudarPedido : undefined}
+              desligado={p.desligado ?? false}
+            />
+          )}
           {historico.length > 0 && (
             <div className="nota-celula">
               {historico.map((l) => (
@@ -258,7 +277,7 @@ function AcoesCarregadas({
         {acoes.clienteAprovou && !acoes.recusaDoValor && (
           <BotaoConfirmado
             rotulo="Cliente aprovou"
-            rotuloConfirmar="Confirmar: cliente aprovou"
+            rotuloConfirmar={mud.rotuloClienteAprovou}
             variante="primario"
             disabled={ocupado}
             aoConfirmar={() => {
