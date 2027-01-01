@@ -44,6 +44,7 @@ const uuid = (x) => {
 const sufixo = Date.now()
 const nomeCliente = `T78 Concorrencia ${sufixo}`
 let clienteId = null
+let tradutorId = null // tradutor externo do K7
 const jobs = [] // ids dos jobs criados (para o cancelamento no fim)
 
 /** Comando fixo contra o banco local; o SQL vai num arquivo temporário (só ids gerados aqui e conferidos). */
@@ -269,6 +270,39 @@ try {
   const n6 = contar(`select count(*) from public.avisos where tipo = 'disp' and job_id = '${d.jobId}'`)
   confere(n6 === 1, `K6 avisos "disponível": ${n6}, esperava 1`)
   resumo.K6 = `${n6} aviso`
+
+  // K7 (T-198). Duas pessoas registram a mesma parte adiantada ao mesmo tempo: a trava do job as põe em fila, a segunda
+  // encontra outro valor adiantado e é recusada. Nunca sai dinheiro em dobro.
+  tradutorId = randomUUID()
+  sqlDono(
+    `begin;\ninsert into public.pessoas (id, nome, tipo, funcao) values ('${tradutorId}', 'T198 Tradutor ${sufixo}', 'EXT', 'Tradutor externo');\n` +
+      `insert into public.externos (pessoa_id, categorias, pagamento_modo, pagamento_dias) ` +
+      `values ('${tradutorId}', array['simples']::public.categoria_externo[], 'antecipado', null);\ncommit;\n`,
+  )
+  const e = await novoJob(consultorId, tradutorId)
+  const custo = await coordenacao.rpc('informar_custo', { p_parte_id: e.parteId, p_valor: 1000, p_moeda: 'BRL' })
+  confere(!custo.error, `K7 informar o custo: ${custo.error?.message}`)
+  const lida = await coordenacao.rpc('partes_externas_dos_jobs', { p_job_ids: [e.jobId] })
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+  const k7 = await Promise.all(
+    [1, 2].map(() =>
+      coordenacao.rpc('registrar_adiantamento_fornecedor', {
+        p_parte_id: e.parteId,
+        p_data: hoje,
+        p_valor: 400,
+        p_ja_adiantado: 0,
+        p_versao: lida.data?.[0]?.versao ?? '',
+      }),
+    ),
+  )
+  const recusada = k7.find((r) => r.error)?.error
+  confere(
+    k7.filter((r) => !r.error).length === 1 && /alterado por outra pessoa/.test(recusada?.message ?? ''),
+    `K7 esperava um sucesso e uma recusa: ${msgs(k7)}`,
+  )
+  const n7 = contar(`select count(*) from public.pagamentos_fornecedores where fornecedor_id = '${tradutorId}'`)
+  confere(n7 === 1, `K7 pagamentos ao tradutor: ${n7}, esperava 1`)
+  resumo.K7 = `${n7} adiantamento`
 } catch (e) {
   falhas.push(`erro inesperado: ${e.message}`)
 } finally {
@@ -293,6 +327,14 @@ try {
           `update public.jobs set cancelado_em = now(), motivo_cancelamento = '[TESTE] limpeza' ` +
           `where id in (${ids}) and cancelado_em is null;\n` +
           `commit;\n`,
+      )
+    }
+    if (tradutorId) {
+      sqlDono(
+        `begin;\nupdate public.pagamentos_fornecedores set estornado_em = now(), motivo_estorno = '[TESTE] limpeza', ` +
+          `estornado_por = (select id from public.pessoas where usuario = 'rls.coordenacao') ` +
+          `where fornecedor_id = '${uuid(tradutorId)}' and estornado_em is null;\n` +
+          `update public.pessoas set ativo = false where id = '${uuid(tradutorId)}';\ncommit;\n`,
       )
     }
     if (clienteId) await comercial.from('clientes').update({ ativo: false }).eq('id', clienteId)

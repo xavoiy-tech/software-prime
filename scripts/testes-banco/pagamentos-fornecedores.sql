@@ -72,7 +72,11 @@ $$;
 create function public._t_reg(p_forn uuid, p_itens jsonb, p_data text default '(now() at time zone ''America/Sao_Paulo'')::date') returns text language sql as $$
   select format('select public.registrar_pagamento_fornecedor(%L, %s, %L::jsonb)', p_forn, p_data, p_itens::text)
 $$;
-grant execute on function public._t_uid(text), public._t_como(text), public._t_erra(text, text),
+-- A versão da parte que a tela leria agora (T-198: obrigatória na parte ainda aberta).
+create function public._t_ver(p_parte uuid) returns jsonb language sql security definer set search_path = public as $$
+  select jsonb_build_object('versao', public.parte_versao_do_pagamento(p_parte))
+$$;
+grant execute on function public._t_uid(text), public._t_como(text), public._t_erra(text, text), public._t_ver(uuid),
   public._t_igual(text, text, text), public._t_custo(text, uuid), public._t_pag(uuid),
   public._t_it(text, uuid, jsonb, uuid), public._t_reg(uuid, jsonb, text) to public;
 
@@ -494,7 +498,11 @@ begin
   update public.jobs set liberado_em = null where id = v_jobad;
 
   perform public._t_como('financeiro');
-  v_r := public.registrar_pagamento_fornecedor(v_a, v_hoje, jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90))));
+  -- A tela publicada antes do adiantamento parcial não manda a versão: na parte aberta, recusa.
+  perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90)))),
+    'Esta tela está desatualizada.');
+  v_r := public.registrar_pagamento_fornecedor(v_a, v_hoje,
+    jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90)) || public._t_ver(v_pad)));
   v_pag := (v_r ->> 'pagamento_id')::uuid;
   perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90)))), 'já foi pago');
   perform public._t_erra(format('select public.informar_custo(p_parte_id => %L, p_valor => 95, p_moeda => ''BRL'')', v_pad),
@@ -522,7 +530,8 @@ begin
   reset role;
   update public.job_etapa_partes set concluida_em = null, concluida_por = null where id = v_pad;
   perform public._t_como('coordenacao');
-  perform public.registrar_pagamento_fornecedor(v_a, v_hoje, jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90))));
+  perform public.registrar_pagamento_fornecedor(v_a, v_hoje,
+    jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90)) || public._t_ver(v_pad)));
   reset role;
   perform public._t_igual('pago de novo', public._t_custo('parte_id', v_pad), '90.00 - 90.00 BRL T89 Fornecedor A - true');
 

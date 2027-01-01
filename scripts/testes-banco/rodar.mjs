@@ -39,6 +39,7 @@ const ARQUIVOS = [
   'scripts/testes-banco/faturamento.sql',
   'scripts/testes-banco/recebimentos.sql',
   'scripts/testes-banco/pagamentos-fornecedores.sql',
+  'scripts/testes-banco/adiantamento-parcial.sql',
   'scripts/testes-banco/erros.sql',
   'scripts/testes-banco/exportacoes.sql',
   'scripts/testes-banco/fila-ci.sql',

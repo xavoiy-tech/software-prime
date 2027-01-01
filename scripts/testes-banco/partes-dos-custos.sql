@@ -253,8 +253,8 @@ begin
   perform public._t_igual('colunas da função', v_cols,
     'parte_id,job_id,etapa_id,etapa_cod,item_id,destino_id,etapa_ordem,etapa_removida,etapa_origem,etapa_rodada,'
     'numero,partes_na_etapa,partes_no_grupo_da_cotacao,executor_id,executor_externo,concluida_em,prazo,palavras,'
-    'palavras_contadas,parcial_id,arquivo_ids');
-  perform public._t_igual('nenhuma coluna de andamento, quem concluiu ou versão',
+    'palavras_contadas,parcial_id,arquivo_ids,versao');
+  perform public._t_igual('nenhuma coluna de andamento ou de quem concluiu',
     (select count(*)::text from regexp_split_to_table(v_cols, ',') c
       where c in ('iniciada_em', 'pausada', 'priorizada_em', 'concluida_por', 'atualizado_em', 'com_erros', 'criado_por',
                   'origem', 'correcao_de_id', 'documentos', 'revisao_paralela', 'revisor_finaliza', 'prazo_hora',
