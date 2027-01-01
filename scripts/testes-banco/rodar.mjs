@@ -21,6 +21,7 @@ const ARQUIVOS = [
   'scripts/testes-banco/avisos.sql',
   'scripts/testes-banco/aprovacao.sql',
   'scripts/testes-banco/aviso-dos-aprovados.sql',
+  'scripts/testes-banco/avisos-ao-financeiro.sql',
   'scripts/testes-banco/trabalho.sql',
   'scripts/testes-banco/documentos.sql',
   'scripts/testes-banco/documento-final.sql',

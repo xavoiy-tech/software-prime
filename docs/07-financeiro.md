@@ -51,6 +51,13 @@ Valem sobre o protótipo (`docs/12` §2) e sobre o "imposto por job" da T-88. O 
 - Discriminação, nesta ordem: tradução nº (nº do orçamento) e idioma, solicitante e pedido de compras (quando houver), com a parcela vigente na nota por parcela; instruções de pagamento (data de vencimento, banco, agência, conta e Pix); **valor líquido a pagar** (já sem impostos); **valor total bruto** e, abaixo, os **impostos detalhados**.
 - **Provisório** (rodada 5): uma linha "Impostos (18%)"; banco e Pix são os da Prime cadastrados em Configurações, nunca de uma pessoa.
 
+## Avisos ao financeiro (T-195; respostas de 30/12/2026)
+Vão para o sino de cada pessoa do financeiro, menos para quem fez a mudança. Nada é retroativo.
+- **Valor a pagar a tradutor de fora ou outro fornecedor**: no primeiro valor gravado (zero também) e quando muda, inclusive por "Voltar ao calculado".
+- **Valor já digitado no orçamento** (fornecedor cotado ou intérprete): avisado na aprovação, um por fornecedor e idioma, e no "Cliente aprovou" quando entra ou muda um valor cotado. Se já há valor informado à mão ou pago, ou o fornecedor cotado já foi trocado na alocação, a cotação não avisa.
+- **Parcelas e forma de o cliente pagar de um job aprovado**: parcelas (quantidade, dias ou valores), base do vencimento e nota individual × cliente mensal. Gravar o mesmo resultado (parcelas iguais ao padrão, a mesma base do cadastro) não avisa. No "Cliente aprovou", a mudança das parcelas não gera aviso a mais.
+- Não avisa: previsão de recebimento, pedido de compra, informações para o financeiro, comprovante, valor calculado pela regra do fornecedor, troca de executor ou retirada que apaga o valor, registro ou estorno de pagamento, mudança no cadastro do cliente.
+
 ## Telas
 - **Resumo e projeção**: mensal e projeção do que entra (a receber) e do que sai (a pagar). A previsão abre **por mês**, mostrando o que entra dos clientes **e** o que sai para os tradutores; por semana é a segunda opção (4ª rodada).
 - **Clientes (a receber)**: Antecipados · A faturar · A receber · Vencidos · Pagos.

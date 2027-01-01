@@ -353,6 +353,11 @@ describe('aviso "cobranca_mudou" (T-195)', () => {
     expect(f.tom).toBe('atencao')
   })
 
+  it('aprovação cancelada depois: não pede para conferir as parcelas', () => {
+    const f = frasePorAviso(cobranca({ parcelas: [30, 60] }, { jobNumero: null }))
+    expect(f.corpo).toBe('as parcelas mudaram: agora 2 parcelas (30 e 60 dias) (a aprovação foi cancelada depois)')
+  })
+
   it('dados incompletos ou estranhos não quebram a frase', () => {
     const generica = 'a forma de pagamento do job mudou'
     expect(corpo({})).toBe(generica)
