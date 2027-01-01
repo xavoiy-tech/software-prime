@@ -197,13 +197,15 @@ export function faltaPagar(custo: Custo, adiantado: Centavos = 0): FaltaPagar {
 
 /**
  * O que a tela escreve embaixo do custo de um serviço com adiantamento: "Adiantado R$ 500,00 · falta R$ 500,00" ou
- * "Adiantado a mais: R$ 100,00". Vazio sem adiantamento e no já pago (o resto também saiu).
+ * "Adiantado a mais: R$ 100,00". Vazio sem adiantamento e no já pago (o resto também saiu). `nadaMaisDevido`: o job foi
+ * cancelado antes de a parte começar; nada mais se paga, e só aparece o que foi adiantado.
  */
-export function textoDoAdiantado(custo: Custo, adiantado: Centavos = 0): string {
+export function textoDoAdiantado(custo: Custo, adiantado: Centavos = 0, nadaMaisDevido = false): string {
   if (adiantado <= 0 || (custo.tipo === 'valor' && custo.origem === 'pago')) return ''
+  const texto = `Adiantado ${formatarDinheiro(adiantado, 'BRL')}`
+  if (nadaMaisDevido) return texto
   const { falta, aMais } = faltaPagar(custo, adiantado)
   if (aMais > 0) return `Adiantado a mais: ${formatarDinheiro(aMais, 'BRL')}`
-  const texto = `Adiantado ${formatarDinheiro(adiantado, 'BRL')}`
   return falta === null ? texto : `${texto} · falta ${formatarDinheiro(falta, 'BRL')}`
 }
 

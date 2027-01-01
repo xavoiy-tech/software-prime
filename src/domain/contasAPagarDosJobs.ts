@@ -390,16 +390,6 @@ export function servicosDoGrupo(grupo: GrupoParaPagar): ServicoParaPagar[] {
   }))
 }
 
-export const MSG_VALORES_MUDARAM = 'Os valores mudaram enquanto esta janela estava aberta. Confira e tente de novo.'
-
-/**
- * T-198. Serviços, valores e adiantados do grupo num texto só: a janela aberta compara o que a pessoa viu com o que a
- * releitura trouxe, para ninguém pagar um valor que mudou sem perceber.
- */
-export function valoresDoGrupo(grupo: GrupoParaPagar): string {
-  return grupo.itens.map((i) => `${i.chave}=${i.valor.centavos}/${i.adiantado ?? 0}`).join(';')
-}
-
 /**
  * T-198. O serviço que pode receber só uma parte agora: o único do pagamento adiantado (com mais de um marcado, paga-se o
  * que falta de cada um). Nulo = o pagamento é sempre do que falta.

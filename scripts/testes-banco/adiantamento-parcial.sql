@@ -358,6 +358,34 @@ begin
   reset role;
   perform public._t_igual('cancelado com parte começada: paga o que falta', v_r ->> 'valor', '900.00');
 
+  -- Cancelado antes de a parte começar: nada mais é devido, nem se adianta mais; o que foi pago continua.
+  v_j := public._t_job(v_n + 5, v_cli, v_coord, v_a);
+  v_job := (v_j ->> 'job')::uuid;
+  perform public._t_como('financeiro');
+  perform public._t_faz(public._t_adi((v_j ->> 'p1')::uuid, 100, 0));
+  reset role;
+  update public.jobs set cancelado_em = now(), motivo_cancelamento = 'teste' where id = v_job;
+  perform public._t_como('financeiro');
+  perform public._t_erra(public._t_reg(v_a, (v_j ->> 'p1')::uuid, 1000, 100, v_regra), 'ainda não foi concluída');
+  perform public._t_erra(public._t_adi((v_j ->> 'p1')::uuid, 50, 100), 'Este job foi cancelado.');
+  reset role;
+  perform public._t_igual('cancelado sem começar: fica só o adiantado', public._t_foto((v_j ->> 'p1')::uuid), 'sem custo | 100.00 | 1/1');
+
+  -- Três pagamentos em dias diferentes, com centavos: 333,33 + 333,33 + 333,34 fecham R$ 1.000,00.
+  v_j := public._t_job(v_n + 6, v_cli, v_coord, v_a);
+  v_p := (v_j ->> 'p1')::uuid;  v_job := (v_j ->> 'job')::uuid;
+  perform public._t_como('financeiro');
+  perform public.informar_custo(p_parte_id => v_p, p_valor => 1000, p_moeda => 'BRL');
+  perform public._t_faz(public._t_adi(v_p, 333.33, 0, null, quote_literal(v_hoje - 2)));
+  perform public._t_faz(public._t_adi(v_p, 333.33, 333.33, null, quote_literal(v_hoje - 1)));
+  perform public._t_erra(public._t_adi(v_p, 333.35, 666.66), 'passa do que falta pagar');
+  v_r := public._t_faz(public._t_reg(v_a, v_p, 1000, 666.66));
+  reset role;
+  perform public._t_igual('o resto fecha o valor exato', (v_r ->> 'valor') || ' ' || public._t_foto(v_p),
+    '333.34 1000.00 666.66 quitado | 666.66 | 2/2');
+  perform public._t_igual('cada adiantamento guarda a sua data', (select string_agg((v_hoje - g.data)::text, ',' order by g.data)
+    from public.custo_adiantamentos a join public.pagamentos_fornecedores g on g.id = a.pagamento_id where a.parte_id = v_p), '2,1');
+
   -- 10. A tabela por qualquer caminho, como dono do banco ------------------------------------------------------------------------------
   perform public._t_erra(format('update public.custo_adiantamentos set valor = 1 where parte_id = %L', v_p), 'não se altera nem se apaga');
   perform public._t_erra(format('delete from public.custo_adiantamentos where parte_id = %L', v_p), 'não se altera nem se apaga');

@@ -125,14 +125,14 @@ describe('linhasDeCusto', () => {
   it('uma parte adiantada (T-198): o valor e a margem não mudam; coberto e entregue = pago, sem previsão', () => {
     const [aberta, entregue, coberta] = linhasDeCusto(
       [
-        trabalho({ adiantado: 10000 }),
+        trabalho({ adiantado: 10000, textoAdiantado: 'Adiantado R$ 100,00 · falta R$ 200,00' }),
         trabalho({ adiantado: 10000, concluidaEm: '2027-03-01' }),
         trabalho({ adiantado: 30000, concluidaEm: '2027-03-01' }),
       ],
       cal,
     )
     expect(aberta.valor).toBe(30000)
-    expect(aberta.textoAdiantado.replaceAll('\u00a0', ' ')).toBe('Adiantado R$ 100,00 · falta R$ 200,00')
+    expect(aberta.textoAdiantado).toBe('Adiantado R$ 100,00 · falta R$ 200,00')
     expect(entregue.situacao).toBe('a pagar')
     expect(coberta).toMatchObject({ situacao: 'pago', previsao: null })
   })

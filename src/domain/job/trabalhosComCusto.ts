@@ -55,6 +55,7 @@ export function trabalhosDoJob(e: EntradaDosTrabalhos): TrabalhoComCusto[] {
         fornecedorId: p.executorId,
         custo: naTela.custo,
         adiantado: naTela.adiantado,
+        textoAdiantado: naTela.textoAdiantado,
         concluidaEm: p.concluidaEm ? dataDeInstante(p.concluidaEm) : null,
         aprovadoEm: aprovadoEmDaParte({
           marcadaEm: e.aprovacoes?.get(p.id) ?? null,

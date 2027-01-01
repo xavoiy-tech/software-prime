@@ -219,7 +219,13 @@ function valorDoCampo(custo: Custo): string {
   return custo.tipo === 'valor' ? formatarDecimalBR(custo.valor.centavos, 2) : ''
 }
 
-function paraTela(origem: OrigemDaGravacao, custo: Custo, calculado: Custo, adiantado: Centavos = 0): CustoNaTela {
+function paraTela(
+  origem: OrigemDaGravacao,
+  custo: Custo,
+  calculado: Custo,
+  adiantado: Centavos = 0,
+  nadaMaisDevido = false,
+): CustoNaTela {
   const pago = custo.tipo === 'valor' && custo.origem === 'pago'
   const volta =
     custo.tipo === 'valor' &&
@@ -235,7 +241,7 @@ function paraTela(origem: OrigemDaGravacao, custo: Custo, calculado: Custo, adia
     aInformar: custo.tipo === 'sem_valor',
     pago,
     adiantado,
-    textoAdiantado: textoDoAdiantado(custo, adiantado),
+    textoAdiantado: textoDoAdiantado(custo, adiantado, nadaMaisDevido),
     valorDoCampo: valorDoCampo(custo),
     voltar: volta,
   }
@@ -318,7 +324,9 @@ export function custosDoJob(e: EntradaDosCustos): CustosDoJob {
     const custo = custoDaParte(parte, { ...ctx, gravado: paraGravado(gravada) })
     if (custo.tipo === 'nao_se_aplica') continue
     const calculado = custoDaParte(parte, { ...ctx, gravado: null })
-    partes.set(p.id, paraTela({ parteId: p.id }, custo, calculado, adiantado))
+    // Job cancelado antes de a parte começar: o resto não é devido (T-177; o banco também recusa pagá-lo).
+    const nadaMaisDevido = e.fila.cancelado && !p.iniciada && !concluida
+    partes.set(p.id, paraTela({ parteId: p.id }, custo, calculado, adiantado, nadaMaisDevido))
   }
 
   return { partes, servicos: custosDosServicos(e, etapas) }

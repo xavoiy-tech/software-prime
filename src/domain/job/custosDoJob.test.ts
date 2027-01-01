@@ -465,6 +465,20 @@ describe('parte com adiantamento (T-198)', () => {
     expect(c?.textoAdiantado.replaceAll('\u00a0', ' ')).toBe('Adiantado R$ 100,00 · falta R$ 200,00')
   })
 
+  it('job cancelado antes de a parte começar: só o adiantado; com a parte já começada, o que falta', () => {
+    const cancelado = (iniciada: boolean) =>
+      custosDoJob(
+        entrada({
+          fila: fila([etapa({}, [{ ...aberta, iniciada }])], { cancelado: true }),
+          adiantados: new Map([['p1', 10000]]),
+        }),
+      )
+        .partes.get('p1')
+        ?.textoAdiantado.replaceAll('\u00a0', ' ')
+    expect(cancelado(false)).toBe('Adiantado R$ 100,00')
+    expect(cancelado(true)).toBe('Adiantado R$ 100,00 · falta R$ 200,00')
+  })
+
   it('o valor diminuiu: avisa o que foi adiantado a mais', () => {
     expect(comAdiantado(35000)?.textoAdiantado.replaceAll('\u00a0', ' ')).toBe('Adiantado a mais: R$ 50,00')
   })

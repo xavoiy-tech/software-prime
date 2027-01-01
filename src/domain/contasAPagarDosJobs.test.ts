@@ -14,7 +14,6 @@ import {
   textoDoPctDoCusto,
   trabalhosDoJob,
   valorAConfirmarNoPagar,
-  valoresDoGrupo,
 } from './contasAPagarDosJobs'
 import { criarCalendario } from './diasUteis'
 import type { EtapaDaFila, JobParaFila, ParteDaFila } from './fila'
@@ -417,8 +416,6 @@ describe('montarContasAPagar: adiantado, antes de o serviço terminar (T-198)', 
     const baixa = { origem: { parteId: 'p1' }, centavos: 30000, adiantado: 10000, versao: 'v1', regraId: 'r1' }
     expect(servicosDoGrupo(r.adiantados[0])).toEqual([{ ...baixa, vencimento: null }])
     expect(servicoComValorAberto(r.adiantados[0])?.valor.centavos).toBe(20000)
-    // A janela aberta percebe que os valores mudaram na releitura.
-    expect(valoresDoGrupo(r.adiantados[0])).toBe('parte:p1=20000/10000')
     // Entregue: só o resto em "A pagar", sem campo para mudar o valor.
     const entregue = montar([comAdiantado(parte())])
     expect(entregue.indicadores.aPagar).toBe(20000)

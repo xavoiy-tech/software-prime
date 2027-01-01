@@ -13,7 +13,7 @@
  * - R10: coordenação, comercial e financeiro abrem e gravam; só coordenação e financeiro veem custos e margem.
  */
 
-import { type Custo, type SituacaoDoCusto, situacaoDoCusto, textoDoAdiantado } from './custos'
+import { type Custo, type SituacaoDoCusto, situacaoDoCusto } from './custos'
 import { type Calendario, type DataISO, dataEhValida, validarData } from './diasUteis'
 import { type Centavos, formatarDecimalBR } from './dinheiro'
 import type { Perfil } from './equipe'
@@ -116,6 +116,8 @@ export interface TrabalhoComCusto {
   custo: Custo
   /** Soma dos adiantamentos em vigor (T-198); ausente = nada adiantado. */
   adiantado?: Centavos
+  /** O que a tela escreve do adiantamento (`textoDoAdiantado`); ausente = nada adiantado. */
+  textoAdiantado?: string
   /** Dia da conclusão da parte ou do "Realizado"; nulo = ainda não concluída. */
   concluidaEm: DataISO | null
   /**
@@ -181,7 +183,7 @@ export function linhasDeCusto(trabalhos: readonly TrabalhoComCusto[], cal: Calen
         processo: t.processo,
         fornecedorId: t.fornecedorId,
         valor: t.custo.tipo === 'valor' ? t.custo.valor.centavos : null,
-        textoAdiantado: textoDoAdiantado(t.custo, t.adiantado),
+        textoAdiantado: t.textoAdiantado ?? '',
         previsao,
         situacao,
       },

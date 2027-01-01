@@ -342,6 +342,9 @@ describe('faltaPagar e textoDoAdiantado (T-198)', () => {
     expect(faltaPagar(de(100000), 50000)).toEqual({ falta: 50000, aMais: 0 })
     expect(faltaPagar(de(100000), 100000)).toEqual({ falta: 0, aMais: 0 })
     expect(faltaPagar(de(40000), 50000)).toEqual({ falta: 0, aMais: 10000 })
+    // Centavos: 333,33 + 333,33 + 333,34 fecham R$ 1.000,00 exatos.
+    expect(faltaPagar(de(100000), 33333 + 33333)).toEqual({ falta: 33334, aMais: 0 })
+    expect(faltaPagar(de(100000), 33333 + 33333 + 33334)).toEqual({ falta: 0, aMais: 0 })
   })
 
   it('pago não falta nada; sem valor não se sabe quanto falta', () => {
@@ -355,6 +358,7 @@ describe('faltaPagar e textoDoAdiantado (T-198)', () => {
     expect(texto(de(40000), 50000)).toBe('Adiantado a mais: R$ 100,00')
     expect(texto(semValor, 50000)).toBe('Adiantado R$ 500,00')
     expect(texto(de(100000), 0)).toBe('')
+    expect(textoDoAdiantado(de(100000), 50000, true).replaceAll('\u00a0', ' ')).toBe('Adiantado R$ 500,00')
     expect(texto(de(100000, 'pago'), 50000)).toBe('')
   })
 })
