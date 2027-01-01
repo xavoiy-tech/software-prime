@@ -64,6 +64,7 @@ Vão para o sino de cada pessoa do financeiro, menos para quem fez a mudança. N
 - **Custos e fornecedores (a pagar)**: A pagar · Pagos · Custo por job (margem).
   - "Sem valor calculado": etapas externas concluídas sem regra de cobrança. É preciso informar o custo no job ou cadastrar a regra do fornecedor.
   - A pagar é agrupado por fornecedor e vencimento. Mostra o que está vencido e uma previsão das etapas externas ainda abertas.
+  - "Adiantado (antes do trabalho)" (T-198): as partes abertas de tradutor "adiantado", que o financeiro pode pagar antes da entrega (`docs/06`). Não têm vencimento e não mudam os três indicadores.
 - Na aba Orçamentos, "A faturar" lista os jobs PJ liberados que aguardam nota ou invoice.
 
 ## Arquivo

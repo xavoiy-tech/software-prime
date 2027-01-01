@@ -4,7 +4,7 @@
  *
  * Quem desfaz (R1, R2): o executor, só a conclusão que ele mesmo fez e só nos segundos logo depois (a duração fica no
  * banco, em Configurações); a coordenação, a qualquer momento. Em nenhum dos dois casos se desfaz quando já houve efeito
- * (R3): pagamento ao tradutor feito, etapa seguinte iniciada ou concluída, job liberado, cancelado ou com nota, etapa
+ * (R3): pagamento ao tradutor registrado depois da conclusão (o adiantado, T-198, não impede), etapa seguinte iniciada ou concluída, job liberado, cancelado ou com nota, etapa
  * concluída "com erros". O banco (`desfazer_conclusao`, migração 20261217100100_desfazer_conclusao.sql) confere os mesmos
  * fatos e é a fonte da verdade; a tela só segue, para desligar o botão e dizer o motivo antes do clique. Espelho (mudar um
  * exige mudar o outro):
@@ -267,7 +267,10 @@ export interface EntradaDosBloqueios {
   notaEmVigor: boolean
   /** `job_etapas.com_erros` da etapa da parte. */
   etapaComErros: boolean
-  /** A parte, ou a FIN concluída junto, tem custo com pagamento em vigor (não estornado). */
+  /**
+   * A parte, ou a FIN concluída junto, tem custo com pagamento em vigor (não estornado) registrado depois da conclusão
+   * (`partesComPagamentoQueImpede`).
+   */
   pagamentoEmVigor: boolean
   /** Saída de `etapasSeguintesComecadas`. */
   etapasSeguintes: readonly string[]
@@ -376,6 +379,26 @@ export function etapasParaDesfazer(
   }))
 }
 
+/**
+ * T-198. Das partes com pagamento em vigor (id → instante em que o pagamento foi registrado), as que impedem desfazer: a
+ * concluída cujo pagamento foi registrado depois da conclusão (no mesmo instante também). O pagamento adiantado, registrado
+ * antes de concluir, não dependia dela. Mesma conta de `custo_da_parte_pago_depois_de_concluir` no banco.
+ */
+export function partesComPagamentoQueImpede(
+  fila: Pick<JobParaFila, 'etapas'>,
+  registradosEm: ReadonlyMap<string, string>,
+): Set<string> {
+  return new Set(
+    fila.etapas.flatMap((e) =>
+      e.partes.flatMap((p) => {
+        const registradoEm = registradosEm.get(p.id)
+        if (registradoEm === undefined || p.concluidaEm === null) return []
+        return instante(registradoEm) >= instante(p.concluidaEm) ? [p.id] : []
+      }),
+    ),
+  )
+}
+
 export interface EntradaDaParteDoJob {
   /** Há nota emitida em vigor para o job (a nota continua depois de o job ser reaberto); o banco recusa. */
   notaEmVigor: boolean
@@ -386,7 +409,7 @@ export interface EntradaDaParteDoJob {
   perfil: Perfil | null
   /** Quem está com a janela aberta. */
   quemDesfazId: string | null
-  /** Partes com pagamento ao tradutor em vigor (só quem lê os custos sabe). */
+  /** Partes cujo pagamento ao tradutor impede desfazer (`partesComPagamentoQueImpede`; só quem lê os custos sabe). */
   pagas: ReadonlySet<string>
   /** Partes com "Cliente aprovou" marcado. */
   aprovadas: ReadonlySet<string>

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { etapasAtuais, statusDoJob } from '../andamento'
 import type { EtapaDaFila, LinhaDaFila, ParteDaFila } from '../fila'
@@ -10,6 +12,7 @@ import {
   MSG_CONFERENCIA_JA_DEVOLVIDA,
   MSG_CORRECAO_COM_CONCLUSAO,
   MSG_CORRECAO_JA_ABERTA,
+  MSG_CORRECAO_PAGA,
   MSG_ETAPA_DIVIDIDA,
   MSG_ETAPA_JA_CONCLUIDA,
   MSG_ETAPA_NAO_ENCONTRADA,
@@ -615,6 +618,18 @@ describe('desfazer correção (R5)', () => {
       e.id === 'rev2' ? { ...e, partes: e.partes.map((p) => ({ ...p, concluida: true })) } : e,
     )
     expect(planoDeDesfazer(etapas, 'trd2')).toEqual({ ok: false, erro: MSG_CORRECAO_COM_CONCLUSAO })
+  })
+
+  it('recusa quando uma parte da rodada já foi paga ao fornecedor (T-198)', () => {
+    const etapas = comCorrecao()
+    const parteDaRodada = etapas.find((e) => e.id === 'trd2')!.partes[0].id
+    expect(planoDeDesfazer(etapas, 'trd2', new Set([parteDaRodada]))).toEqual({ ok: false, erro: MSG_CORRECAO_PAGA })
+    expect(planoDeDesfazer(etapas, 'trd2', new Set(['outra'])).ok).toBe(true)
+    const sql = readFileSync(
+      resolve(__dirname, '../../../supabase/migrations/20261230210000_pagamento_adiantado_a_tradutor.sql'),
+      'utf8',
+    )
+    expect(sql).toContain(MSG_CORRECAO_PAGA)
   })
 
   it('com duas rodadas, desfaz só a segunda; a primeira só depois', () => {

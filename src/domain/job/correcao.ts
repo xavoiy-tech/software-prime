@@ -70,6 +70,7 @@ export const MSG_SEM_TRADUCAO_ANTES = 'Não há tradução antes desta revisão.
 export const MSG_NAO_E_CORRECAO = 'Esta etapa não é de uma correção.'
 export const MSG_CORRECAO_COM_CONCLUSAO = 'Esta correção já tem trabalho concluído: não dá para desfazer.'
 export const MSG_ETAPA_NAO_ENCONTRADA = 'Etapa não encontrada.'
+export const MSG_CORRECAO_PAGA = 'Esta correção tem parte já paga ao fornecedor. Estorne o pagamento antes de desfazer.'
 
 // ---------------------------------------------------------------------------
 // Tipos
@@ -305,14 +306,22 @@ export function podeDesfazerCorrecao(
   return !etapaConcluida(etapa) && !etapaDividida(etapa)
 }
 
-/** O que muda ao desfazer a rodada da etapa `etapaId`, ou o motivo da recusa. Vale para tradutor e editoração. */
-export function planoDeDesfazer(etapas: readonly EtapaDaCorrecao[], etapaId: string): Resultado<PlanoDeDesfazer> {
+/**
+ * O que muda ao desfazer a rodada da etapa `etapaId`, ou o motivo da recusa. Vale para tradutor e editoração. `pagas`:
+ * partes com pagamento ao tradutor em vigor (T-198: rodada com parte paga não se desfaz).
+ */
+export function planoDeDesfazer(
+  etapas: readonly EtapaDaCorrecao[],
+  etapaId: string,
+  pagas: ReadonlySet<string> = new Set(),
+): Resultado<PlanoDeDesfazer> {
   const etapa = etapas.find((e) => e.id === etapaId)
   if (!etapa || etapa.removida) return erro(MSG_ETAPA_NAO_ENCONTRADA)
   if (!etapa.correcaoDeId || !abreRodada(etapa)) return erro(MSG_NAO_E_CORRECAO)
   const rodada = rodadaPedidaPor(etapas, etapa.correcaoDeId)
   if (haRodadaMaisNova(etapas, etapa.correcaoDeId)) return erro(MSG_HA_CORRECAO_MAIS_NOVA)
   if (rodada.some((e) => e.partes.some((p) => p.concluida))) return erro(MSG_CORRECAO_COM_CONCLUSAO)
+  if (rodada.some((e) => e.partes.some((p) => pagas.has(p.id)))) return erro(MSG_CORRECAO_PAGA)
   if (etapaDividida(etapa)) return erro(MSG_ETAPA_DIVIDIDA)
   const pedinte = etapas.find((e) => e.id === etapa.correcaoDeId)
   if (!pedinte) return erro(MSG_ETAPA_NAO_ENCONTRADA)

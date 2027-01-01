@@ -30,6 +30,7 @@ import {
   etiquetasDeStatus,
   type ItemDaAlocacao,
   type LinhaDaAlocacao,
+  linhasComPagamento,
   linhasDaAlocacao,
   marcarRevisaoParalela,
   marcarRevisorFinaliza,
@@ -68,7 +69,7 @@ import {
   MSG_CORRECAO_DESFEITA,
   MSG_SALVE_ANTES_DA_CORRECAO,
 } from '@/domain/job/correcao'
-import { type DesfazerDaParte, desfazerDaParte } from '@/domain/job/desfazerConclusao'
+import { type DesfazerDaParte, desfazerDaParte, partesComPagamentoQueImpede } from '@/domain/job/desfazerConclusao'
 import {
   dadosDosExecutores,
   jobDaAlocacao,
@@ -515,7 +516,8 @@ function Conteudo({
   const status = statusDoJob(vista)
   const etiquetas = etiquetasDeStatus(vista.etapas, ordemPadrao, base.itens.length)
   // Etapa com "concluído" marcado ou desmarcado e não salvo não oferece Dividir nem Parciais (T-72 §6).
-  const linhas = linhasComMarcas(linhasDaAlocacao(atual), atual, marcas)
+  // T-198: etapa com parte aberta já paga ao fornecedor não oferece mudar a divisão.
+  const linhas = linhasComPagamento(linhasComMarcas(linhasDaAlocacao(atual), atual, marcas), custos.pagas)
   const aviso = avisoMesmaPessoa(atual)
   const erros = new Map(validarAlocacao(atual).map((e) => [e.parteId, e.mensagem]))
   // TJ (T-75): as etapas como ficam depois do Salvar decidem se já é hora; o executor escolhido agora decide o livro.
@@ -597,7 +599,7 @@ function Conteudo({
             parteId: p.id,
             perfil,
             quemDesfazId: pessoa?.id ?? null,
-            pagas: custos.pagas,
+            pagas: partesComPagamentoQueImpede(fila, custos.pagasEm),
             aprovadas: aprovacaoDoCliente.aprovadas,
             executor:
               executor && executorId ? { id: executorId, nome: executor.nome, interno: executor.tipo === 'INT' } : null,
@@ -649,7 +651,7 @@ function Conteudo({
   /** "Criar parciais" (R7, R8): troca as partes na tela; nada vai ao banco antes do "Salvar". */
   function criarParciais(p: PedidoDeParciais) {
     const { etapaId, arquivoId, texto, replicar } = p
-    const r = criarParciaisDaEtapa(atual, etapaId, arquivoId, texto.split('\n'), replicar, marcas)
+    const r = criarParciaisDaEtapa(atual, etapaId, arquivoId, texto.split('\n'), replicar, marcas, custos.pagas)
     if (!r.ok) {
       guardarPedido({ ...p, erro: r.erro })
       return

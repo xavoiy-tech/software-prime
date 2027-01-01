@@ -1,16 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Campo } from '@/app/jobs/ResumoDoJob'
-import { Botao, CampoData, Janela, useAviso } from '@/app/ui'
-import { type GrupoAPagar, type ItemAPagar, validarBaixaFornecedor } from '@/domain/contasAPagar'
-import { type OrigemDoJob, servicosDoGrupo, textoDeProcessos } from '@/domain/contasAPagarDosJobs'
+import { Botao, CaixaMarcar, CampoData, Janela, useAviso } from '@/app/ui'
+import { validarBaixaFornecedor } from '@/domain/contasAPagar'
+import { type GrupoParaPagar, servicosDoGrupo, soOsServicos, textoDeProcessos } from '@/domain/contasAPagarDosJobs'
 import { type DataISO, hoje } from '@/domain/diasUteis'
 import { paraNumericBanco } from '@/domain/dinheiro'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
 import { chaveDasContasAPagar, registrarPagamentoFornecedor } from '@/lib/contasAPagar'
 import { useFormasPagamentoFornecedor } from '@/lib/externos'
-
-export type GrupoParaPagar = GrupoAPagar<ItemAPagar<OrigemDoJob>>
 
 interface Props {
   grupo: GrupoParaPagar
@@ -23,9 +21,11 @@ interface Props {
 const MENSAGEM_PADRAO = 'Não foi possível registrar o pagamento. Tente de novo.'
 
 /**
- * "Pagamento a <fornecedor>" (T-89 C, R6): o grupo inteiro do fornecedor e do vencimento, só com a data do pagamento. A forma
+ * "Pagamento a <fornecedor>" (T-89 C, R6): o grupo inteiro do fornecedor e do vencimento, só com a data do pagamento (no
+ * adiantado, T-198, sem vencimento e, com mais de um serviço, nenhum vem marcado: marca-se o que foi pago). A forma
  * vem do cadastro do fornecedor e não há comprovante nem cotação (P-36, T-140). O valor de cada serviço é o que o domínio
- * calculou (ou o informado à mão); o banco confere perfil, fornecedor, parte concluída e "ainda não pago" e grava o
+ * calculou (ou o informado à mão); o banco confere perfil, fornecedor, parte concluída (ou de tradutor
+ * "adiantado") e "ainda não pago" e grava o
  * pagamento congelando os custos. Se outra pessoa mexeu antes, a frase do banco aparece aqui e a lista se atualiza.
  */
 export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar }: Props) {
@@ -36,6 +36,18 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
   const [erros, setErros] = useState<string[]>([])
   const [gravando, setGravando] = useState(false)
   const ocupado = useRef(false)
+  const [marcados, setMarcados] = useState<ReadonlySet<string>>(() => new Set())
+
+  const escolhe = grupo.vencimento === null && grupo.itens.length > 1
+  const aPagar = grupo.vencimento === null && escolhe ? soOsServicos(grupo, marcados) : grupo
+
+  function marcar(chave: string, marcado: boolean) {
+    const novo = new Set(marcados)
+    if (marcado) novo.add(chave)
+    else novo.delete(chave)
+    setMarcados(novo)
+    setErros([])
+  }
 
   const nomeDaForma = forma ? (formas.data?.find((f) => f.codigo === forma)?.nome ?? forma) : null
 
@@ -43,6 +55,7 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
     if (ocupado.current) return
     const leitura = validarBaixaFornecedor({ data, hoje: hoje() })
     if (!leitura.ok) return setErros(leitura.mensagens)
+    if (aPagar.itens.length === 0) return setErros(['Escolha ao menos um serviço.'])
     setErros([])
     ocupado.current = true
     setGravando(true)
@@ -50,13 +63,13 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
       await registrarPagamentoFornecedor(
         grupo.fornecedorId,
         leitura.data as DataISO,
-        servicosDoGrupo(grupo).map((s) => ({
+        servicosDoGrupo(aPagar).map((s) => ({
           parteId: s.origem.parteId,
           destinoId: s.origem.destinoId,
           profissionalId: s.origem.profissionalId,
           valor: paraNumericBanco(s.centavos, 2),
           regraId: s.regraId ?? undefined,
-          vencimento: s.vencimento,
+          vencimento: s.vencimento ?? undefined,
         })),
       )
       await Promise.all([
@@ -79,15 +92,25 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
     <Janela aberta aoFechar={aoFechar} titulo={`Pagamento a ${fornecedor}`}>
       <fieldset disabled={gravando} className="ficha-campos">
         <p className="nota">
-          {textoDeProcessos(grupo.itens.length)} · {formatarDinheiro(grupo.total.centavos, 'BRL')} · vence{' '}
-          {formatarData(grupo.vencimento)}
+          {textoDeProcessos(aPagar.itens.length)} · {formatarDinheiro(aPagar.total.centavos, 'BRL')}
+          {grupo.vencimento !== null && ` · vence ${formatarData(grupo.vencimento)}`}
         </p>
         <Campo rotulo={grupo.itens.length === 1 ? 'Serviço' : 'Serviços'}>
-          {grupo.itens.map((i) => (
-            <span key={i.chave} className="linha-celula">
-              {i.jobRotulo} · {i.processo} · {formatarDinheiro(i.valor.centavos, 'BRL')}
-            </span>
-          ))}
+          {grupo.itens.map((i) => {
+            const texto = `${i.jobRotulo} · ${i.processo} · ${formatarDinheiro(i.valor.centavos, 'BRL')}`
+            return escolhe ? (
+              <CaixaMarcar
+                key={i.chave}
+                rotulo={texto}
+                checked={marcados.has(i.chave)}
+                onChange={(e) => marcar(i.chave, e.target.checked)}
+              />
+            ) : (
+              <span key={i.chave} className="linha-celula">
+                {texto}
+              </span>
+            )
+          })}
         </Campo>
         <div className="grade-form">
           <CampoData rotulo="Data do pagamento" value={data} max={hoje()} onChange={(e) => setData(e.target.value)} />

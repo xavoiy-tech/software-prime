@@ -67,6 +67,8 @@ export interface LinhaDeCusto {
   valorFinal: Valor
   /** Pagamento em vigor (o estornado não conta). */
   pago: boolean
+  /** Quando o pagamento em vigor foi registrado (T-198: só o registrado depois de concluir impede desfazer). */
+  pagoRegistradoEm?: string
 }
 
 export interface EntradaDosCustos {

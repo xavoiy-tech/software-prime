@@ -97,7 +97,17 @@ export function useCustosDaJanela({ job, fila, pessoas, perfil, executoresNaTela
     () => new Set((lidos.data?.gravados ?? []).flatMap((g) => (g.pago && g.parteId ? [g.parteId] : []))),
     [lidos.data],
   )
-  return { naLinha, dosServicos, falhou, pagas }
+  /** Das pagas, o instante em que cada pagamento foi registrado (o "Desfazer conclusão" compara com a conclusão). */
+  const pagasEm = useMemo(
+    () =>
+      new Map(
+        (lidos.data?.gravados ?? []).flatMap((g): [string, string][] =>
+          g.pago && g.parteId && g.pagoRegistradoEm ? [[g.parteId, g.pagoRegistradoEm]] : [],
+        ),
+      ),
+    [lidos.data],
+  )
+  return { naLinha, dosServicos, falhou, pagas, pagasEm }
 }
 
 function executorDaParte(fila: JobParaFila, parteId: string): string | null | undefined {
