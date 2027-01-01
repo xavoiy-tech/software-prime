@@ -205,7 +205,7 @@ Faixa (modelo/esforço dos agentes, ver AGENTS.md): `facil`, `media`, `dificil`,
 | T-194 | Respostas de 30/12 (2): tirar trabalho sem cobranca, aviso de conferencia e numero de TJ | fix | 3 | dificil | concluida | [spec](tarefas/T-194.md) | #247 | 2026-12-30 |
 | T-195 | Avisar o financeiro: valor a pagar a tradutor/fornecedor e mudanca de parcelas ou forma de pagamento (rodada 8) | feat | 5 | dificil | concluida | [spec](tarefas/T-195.md) | #251 | 2027-01-01 |
 | T-196 | Respostas de 30/12 (3): etapas e idiomas juntos na opcao aprovada e ao tirar arquivo (perguntas 4 e 14) | fix | 3 | muito-complexa | concluida | [spec](tarefas/T-196.md) | #257 | 2027-01-01 |
-| T-197 | Respostas de 30/12 (4): cobranca do cliente: liquido de impostos, nota quando o valor muda, so o financeiro registra, chave Pix (perguntas 5 a 8) | feat | 5 | muito-complexa | concluida | [spec](tarefas/T-197.md) | #258 | 2027-01-01 |
+| T-197 | Respostas de 30/12 (4): cobranca do cliente: liquido de impostos, nota quando o valor muda, so o financeiro registra, chave Pix (perguntas 5 a 8) | feat | 5 | muito-complexa | em-andamento | [spec](tarefas/T-197.md) | #258 | 2027-01-01 |
 | T-198 | Respostas de 30/12 (5): pagamento adiantado a tradutor e TJ repetido (perguntas 12 e 13) | feat | 5 | dificil | em-andamento | [spec](tarefas/T-198.md) | #255 | 2027-01-01 |
 | T-199 | Fernanda, dona da empresa, pode usar todas as funcoes do sistema | feat | 1 | muito-complexa | em-andamento | [spec](tarefas/T-199.md) |  | 2027-01-01 |
 <!-- tabela:fim -->
