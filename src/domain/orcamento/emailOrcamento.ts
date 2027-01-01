@@ -12,10 +12,11 @@ import type { ModoCobranca } from '../clientes'
 import { formatarCnpj, type TipoChavePix } from '../configuracao'
 import { formatarDecimalBR } from '../dinheiro'
 import { formatarDinheiro } from '../formato'
+import { normalizarBusca } from '../sugestoes'
 import { type LinhaDasSaidas, type ModeloDasSaidas, ROTULO_DO_MINIMO, rotuloDaUrgencia } from './saidas'
 
 export type AvisoDoEmail =
-  /** Pessoa física e nenhuma chave Pix configurada: o e-mail sai sem a linha do Pix. */
+  /** Pessoa física ou empresa à vista e nenhuma chave Pix configurada: o e-mail sai sem a linha do Pix. */
   | 'pix_nao_configurado'
   /** Orçamento com opções, mas a lista de opções não tem uma por linha: o texto não é montado. */
   | 'opcoes_nao_batem'
@@ -43,12 +44,14 @@ export const FRASE_DE_ESTIMADOS =
 // R3, R4
 
 /**
- * "À vista" (`avista` l. 1040): a cobrança é antecipada ou o texto da condição contém "vista".
+ * "À vista" (`avista` l. 1040): a cobrança é antecipada ou o texto da condição traz a expressão "à vista"
+ * ("a vista", "avista"), com ou sem acento. Só a expressão inteira: "data prevista", "revista" e "em vista"
+ * não contam (T-197; o protótipo aceitava qualquer texto com "vista").
  * Padrão provisório (pergunta 5 da T-50). Diferença conhecida: no protótipo o texto da condição
  * escrito à mão tem prioridade sobre o modo; aqui `antecipado` sempre vale (caso raro).
  */
 export function ehAVista(modo: ModoCobranca | null, textoDaCondicao: string | null): boolean {
-  return modo === 'antecipado' || /vista/i.test(textoDaCondicao ?? '')
+  return modo === 'antecipado' || /\ba\s*vista\b/.test(normalizarBusca(textoDaCondicao ?? ''))
 }
 
 /** R3 (`aprovMail`): pessoa física ou à vista pede o comprovante; os demais, a aprovação. */
@@ -61,14 +64,15 @@ export function fechamentoDeAprovacao(clientePessoaFisica: boolean, aVista: bool
 }
 
 /**
- * R4 (`pixDe`): só para pessoa física (padrão provisório, pergunta 1). Sem chave configurada,
- * sem linha e com o aviso `pix_nao_configurado` (a tela mostra; não é decidido aqui).
+ * R4 (`pixDe`): a linha da chave Pix da Prime. Quem chama decide se o documento mostra o Pix: no e-mail,
+ * pessoa física ou empresa à vista (T-197, resposta 8 de 30/12/2026). Sem chave configurada, sem linha e
+ * com o aviso `pix_nao_configurado` (a tela mostra; não é decidido aqui).
  */
 export function linhaDoPix(
   config: ConfiguracaoDoPix,
-  clientePessoaFisica: boolean,
+  mostraPix: boolean,
 ): { linha: string | null; aviso: AvisoDoEmail | null } {
-  if (!clientePessoaFisica) return { linha: null, aviso: null }
+  if (!mostraPix) return { linha: null, aviso: null }
   const chave = config.chave?.trim()
   if (!chave) return { linha: null, aviso: 'pix_nao_configurado' }
   return {
@@ -213,7 +217,7 @@ export function montarEmailDoOrcamento(
 ): { texto: string; avisos: AvisoDoEmail[] } {
   if (modelo.comOpcoes && modelo.opcoes.length !== modelo.linhas.length)
     return { texto: '', avisos: ['opcoes_nao_batem'] }
-  const { linha: pix, aviso } = linhaDoPix(ctx.pix, ctx.clientePessoaFisica)
+  const { linha: pix, aviso } = linhaDoPix(ctx.pix, ctx.clientePessoaFisica || ctx.aVista)
   const texto = modelo.comOpcoes ? emailComOpcoes(modelo, ctx, pix) : emailSemOpcoes(modelo, ctx, pix)
   return { texto, avisos: aviso ? [aviso] : [] }
 }

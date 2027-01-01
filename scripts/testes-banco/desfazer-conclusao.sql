@@ -447,6 +447,26 @@ begin
     (select count(*)::text from public.custos c join public.pagamentos_fornecedores p on p.id = c.pagamento_id
       where c.parte_id = v_pa2 and p.estornado_em is not null), '1');
 
+  -- T-198: o pagamento adiantado (registrado antes da conclusão) não impede. O bloco se desfaz no fim.
+  begin
+    update public.job_etapa_partes set iniciada_em = now() - interval '1 hour', concluida_em = now(), concluida_por = v_coord
+      where id = v_pa2;
+    v_pag := gen_random_uuid();
+    insert into public.pagamentos_fornecedores (id, fornecedor_id, valor, moeda, data, criado_em)
+      values (v_pag, v_ext, 10, 'BRL', current_date, now() - interval '1 day');
+    update public.custos set pagamento_id = v_pag where parte_id = v_pa2;
+    perform public._t_como('coordenacao');
+    perform public.desfazer_conclusao(v_pa2);
+    reset role;
+    perform public._t_igual('adiantado não impede', public._t_estado(v_pa2), 'false|true|-|-|false');
+    perform public._t_igual('o pagamento adiantado continua em vigor',
+      (select count(*)::text from public.custos c join public.pagamentos_fornecedores p on p.id = c.pagamento_id
+        where c.parte_id = v_pa2 and p.estornado_em is null), '1');
+    raise exception 'volta';
+  exception when raise_exception then
+    if sqlerrm <> 'volta' then raise; end if;
+  end;
+
   -- 7. Por documento ------------------------------------------------------------------------------------------------------
   -- REV do documento 2 iniciada não bloqueia desfazer a TRD do documento 1.
   update public.job_etapa_partes set iniciada_em = now() where id = v_pe2;
@@ -502,6 +522,18 @@ begin
   perform public._t_como('coordenacao');
   perform public._t_erra(format('select public.desfazer_conclusao(%L)', v_pr1), 'O pagamento desta parte já foi feito.');
   reset role;
+  -- T-198: a mesma FIN, paga antes da conclusão (adiantado), não impede. O bloco se desfaz no fim.
+  begin
+    update public.job_etapa_partes set concluida_em = now() + interval '1 hour' where id in (v_pr1, v_pr2);
+    perform public._t_como('coordenacao');
+    perform public.desfazer_conclusao(v_pr1);
+    reset role;
+    perform public._t_igual('adiantado da FIN junta não impede',
+      (select count(*)::text from public.job_etapa_partes where id in (v_pr1, v_pr2) and concluida_em is null), '2');
+    raise exception 'volta';
+  exception when raise_exception then
+    if sqlerrm <> 'volta' then raise; end if;
+  end;
 
   -- 9. Job liberado, cancelado e desfeito -----------------------------------------------------------------------------------
   perform public._t_como('coordenacao');

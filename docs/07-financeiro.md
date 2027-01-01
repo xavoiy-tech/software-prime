@@ -9,7 +9,7 @@ Formas de pagamento: Transferência/Pix, Boleto, Cartão de crédito, Wire/Swift
 
 Regras:
 - **Pessoa física** paga antecipado e **não tem nota fiscal**. O e-mail do orçamento leva a chave Pix e pede o comprovante. O ideal é começar a produção só depois do pagamento.
-- **PJ**: conforme combinado (ex.: 15, 60 ou 90 dias após a nota, ou nota mensal).
+- **PJ**: conforme combinado (ex.: 15, 60 ou 90 dias após a nota, ou nota mensal). Empresa que paga **à vista** também recebe a chave Pix da Prime no e-mail do orçamento, com o pedido de comprovante (T-197, 30/12/2026); empresa a prazo não.
 - **Empresa estrangeira**: fatura (invoice). O invoice sai em R$, como todo o sistema (decisão de 09/12/2026, T-140, confirmada pela Fernanda em 11/12/2026: o valor em dólar ela coloca na invoice, fora do sistema). A forma de pagamento "Wire/Swift" continua na lista de formas.
 - A emissão da nota pode ficar travada aguardando pedido de compra (PC) ou dados do cliente (CNPJ etc.).
 - Quem emite a nota é o comercial (Leonardo), depois da liberação (empresa que paga adiantado: ver "Decisões da 1ª rodada").
@@ -64,6 +64,7 @@ Vão para o sino de cada pessoa do financeiro, menos para quem fez a mudança. N
 - **Custos e fornecedores (a pagar)**: A pagar · Pagos · Custo por job (margem).
   - "Sem valor calculado": etapas externas concluídas sem regra de cobrança. É preciso informar o custo no job ou cadastrar a regra do fornecedor.
   - A pagar é agrupado por fornecedor e vencimento. Mostra o que está vencido e uma previsão das etapas externas ainda abertas.
+  - "Adiantado (antes do trabalho)" (T-198): as partes abertas de tradutor "adiantado", que o financeiro pode pagar antes da entrega (`docs/06`). Não têm vencimento e não mudam os três indicadores.
 - Na aba Orçamentos, "A faturar" lista os jobs PJ liberados que aguardam nota ou invoice.
 
 ## Arquivo

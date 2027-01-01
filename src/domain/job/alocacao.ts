@@ -637,6 +637,8 @@ export interface LinhaDaAlocacao {
   avisos: string[]
   /** Etapa sem divisão: uma parte só, com rótulo vazio. */
   partes: LinhaDaParte[]
+  /** Por que a divisão não muda (`linhasComPagamento`); ausente quando muda. */
+  notaDoPagamento?: string
 }
 
 function rotuloDaParteNaLinha(
@@ -786,6 +788,48 @@ export function linhasDaAlocacao(estado: EstadoDaAlocacao): LinhaDaAlocacao[] {
           podeTrocarPalavras: podeTrocarPalavrasDa(e, p),
         }
       }),
+    }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Serviço já pago antes de concluir (T-198)
+
+/** As frases do banco: `salvar_alocacao` e o gatilho da troca de executor. */
+export const MSG_DIVISAO_COM_PAGAMENTO =
+  'Esta etapa tem parte já paga ao fornecedor. Estorne o pagamento antes de mudar a divisão.'
+export const MSG_PARTE_PAGA = 'Esta parte já foi paga ao fornecedor.'
+
+/** `pagas`: partes com pagamento ao tradutor em vigor (só quem lê os custos sabe). */
+const temPagaAberta = (partes: readonly { id: string; concluida: boolean }[], pagas: ReadonlySet<string>): boolean =>
+  partes.some((p) => !p.concluida && pagas.has(p.id))
+
+/**
+ * Etapa com parte aberta já paga não muda de divisão: a parte nova voltaria a "a pagar" e o tradutor receberia duas
+ * vezes (o banco recusa em `salvar_alocacao`). As linhas saem sem "Dividir", "Parciais", "Desfazer divisão" e sem
+ * mexer nas partes (ordem, ×, arquivos, palavras), e a parte paga não troca de executor. Estornado, tudo volta.
+ */
+export function linhasComPagamento(linhas: readonly LinhaDaAlocacao[], pagas: ReadonlySet<string>): LinhaDaAlocacao[] {
+  return linhas.map((l) => {
+    const aberta = (p: LinhaDaParte) => p.situacao !== 'concluida' && pagas.has(p.id)
+    if (!l.partes.some(aberta)) return l
+    return {
+      ...l,
+      podeDividir: false,
+      podeParciais: false,
+      podeDesfazer: false,
+      notaDoPagamento: MSG_DIVISAO_COM_PAGAMENTO,
+      partes: l.partes.map((p) => ({
+        ...p,
+        podeSubir: false,
+        podeDescer: false,
+        podeRemover: false,
+        tituloDoRemover: MSG_DIVISAO_COM_PAGAMENTO,
+        podeTrocarArquivos: false,
+        podeTrocarPalavras: false,
+        executorTravado: p.executorTravado || aberta(p),
+        tituloDoExecutorTravado: aberta(p) ? MSG_PARTE_PAGA : p.tituloDoExecutorTravado,
+      })),
     }
   })
 }
@@ -1168,10 +1212,11 @@ export interface ResultadoDasParciais {
 }
 
 /**
- * Além dos motivos de `replicarParciais`: `com_historico` (mais partes já trabalhadas do que parciais) e
- * `marca_pendente` ("concluído" marcado e ainda não salvo, que a troca das partes apagaria).
+ * Além dos motivos de `replicarParciais`: `com_historico` (mais partes já trabalhadas do que parciais),
+ * `marca_pendente` ("concluído" marcado e ainda não salvo, que a troca das partes apagaria) e `paga` (T-198: etapa com
+ * parte aberta já paga ao fornecedor não muda de divisão).
  */
-export type MotivoDeFora = MotivoPulada | 'com_historico' | 'marca_pendente'
+export type MotivoDeFora = MotivoPulada | 'com_historico' | 'marca_pendente' | 'paga'
 
 /** Fim do aviso de cada motivo: [uma etapa, várias]. */
 const TEXTO_DE_FORA: Record<Exclude<MotivoDeFora, 'nao_replica'>, readonly [string, string]> = {
@@ -1179,6 +1224,7 @@ const TEXTO_DE_FORA: Record<Exclude<MotivoDeFora, 'nao_replica'>, readonly [stri
   ja_comecou: ['essa etapa já começou', 'essas etapas já começaram'],
   com_historico: ['essa etapa tem partes já trabalhadas', 'essas etapas têm partes já trabalhadas'],
   marca_pendente: ['essa etapa tem conclusão não salva', 'essas etapas têm conclusão não salva'],
+  paga: ['essa etapa tem parte já paga ao fornecedor', 'essas etapas têm parte já paga ao fornecedor'],
 }
 
 /** Uma frase por motivo, com as etapas dele; nulo sem nenhuma. Etapa que não replica parcial não é avisada. */
@@ -1199,7 +1245,8 @@ function avisoDasEtapasDeFora(
  * linha, pelo menos 2; troca as partes da etapa por PC1, PC2… e, com `replicar`, também as das etapas seguintes (na
  * ordem da tela) do mesmo item e destino cujo tipo replica parcial e que não começaram. Item com no máximo 1 destino:
  * preparação e destino contam como o mesmo grupo. As parciais ficam no estado até o "Salvar". `marcadas` são as partes
- * com "concluído" marcado ou desmarcado e não salvo: a etapa seguinte que tem uma delas fica de fora.
+ * com "concluído" marcado ou desmarcado e não salvo: a etapa seguinte que tem uma delas fica de fora. `pagas` são as
+ * partes com pagamento em vigor (T-198): etapa com uma delas aberta não muda de divisão.
  */
 export function criarParciaisDaEtapa(
   estado: EstadoDaAlocacao,
@@ -1208,12 +1255,14 @@ export function criarParciaisDaEtapa(
   linhas: readonly string[],
   replicar: boolean,
   marcadas: Pick<ReadonlySet<string>, 'has'> = new Set<string>(),
+  pagas: ReadonlySet<string> = new Set<string>(),
 ): Resultado<ResultadoDasParciais> {
   const vista = etapasDoEstado(estado)
   const e = vista.find((x) => x.id === etapaId)
   if (!e) return { ok: false, erro: 'Etapa não encontrada neste job.' }
   const arquivos = arquivosDoItem(estado, e.itemId)
   if (etapaConcluida(e)) return { ok: false, erro: 'Esta etapa já foi concluída.' }
+  if (temPagaAberta(e.partes, pagas)) return { ok: false, erro: MSG_DIVISAO_COM_PAGAMENTO }
   if (etapaDividida(e)) return { ok: false, erro: 'Desfaça a divisão antes de criar parciais.' }
   if (arquivos.length === 0) return { ok: false, erro: 'Cadastre o arquivo do serviço antes de criar parciais.' }
   const item = estado.base.itens.find((x) => x.id === e.itemId)
@@ -1257,6 +1306,11 @@ export function criarParciaisDaEtapa(
     const atuais = editaveis.get(rep.etapaId) ?? []
     if (atuais.some((p) => marcadas.has(p.id))) {
       puladas.push({ etapaId: rep.etapaId, motivo: 'marca_pendente' })
+      continue
+    }
+    const viva = vista.find((x) => x.id === rep.etapaId)
+    if (viva && temPagaAberta(viva.partes, pagas)) {
+      puladas.push({ etapaId: rep.etapaId, motivo: 'paga' })
       continue
     }
     // Mais partes com histórico do que parciais: alguma sairia, e o banco não a apaga (D4).

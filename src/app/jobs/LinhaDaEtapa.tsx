@@ -228,9 +228,10 @@ export function LinhaDaEtapa({
   const partesTravadas = linha.partes.filter((p) => p.tituloDoExecutorTravado)
   const notaDoExecutorTravado =
     editavel && partesTravadas.length > 0
-      ? linha.dividida
-        ? 'Os documentos já começados não trocam de tradutor.'
-        : partesTravadas[0].tituloDoExecutorTravado
+      ? (linha.notaDoPagamento ??
+        (linha.dividida
+          ? 'Os documentos já começados não trocam de tradutor.'
+          : partesTravadas[0].tituloDoExecutorTravado))
       : null
 
   const custoDe = (p: LinhaDaParte) => {
