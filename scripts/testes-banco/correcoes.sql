@@ -338,6 +338,7 @@ begin
 
   -- (T-198) Parte da rodada paga adiantado: não se desfaz até o estorno.
   reset role;
+  select count(*) into n from public.avisos;   -- os avisos do pagamento e do estorno não contam no item 9
   insert into public.externos (pessoa_id, categorias) values (v_ext, array['simples']::public.categoria_externo[])
     on conflict (pessoa_id) do nothing;
   update public.externos set pagamento_modo = 'antecipado', pagamento_dias = null where pessoa_id = v_ext;
@@ -351,6 +352,9 @@ begin
   perform public._t_erra(format('select public.desfazer_correcao(%L)', v_trd2),
     'Esta correção tem parte já paga ao fornecedor. Estorne o pagamento antes de desfazer.');
   perform public.estornar_pagamento_fornecedor(v_pago, 'teste');
+  reset role;
+  v_avisos := v_avisos + (select count(*) from public.avisos) - n;
+  perform public._t_como('coordenacao');
 
   -- 6. Desfazer, também em stand by; (d) a caixa volta; nada se apaga ---------------------------------------------------
   perform public.concluir_parte(v_prev);   -- a revisão que pediu, de novo concluída: o desfazer a reabre
