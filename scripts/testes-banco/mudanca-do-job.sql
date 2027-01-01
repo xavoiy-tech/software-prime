@@ -1132,9 +1132,9 @@ begin
   perform public._t_igual('B4: authenticated executa; anon não; internas de ninguém',
     concat_ws(' ',
       public._t_s(has_function_privilege('authenticated',
-        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz)', 'execute')),
+        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz, jsonb)', 'execute')),
       public._t_s(has_function_privilege('anon',
-        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz)', 'execute')),
+        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz, jsonb)', 'execute')),
       public._t_s(has_function_privilege('authenticated', 'public.job_aplicar_mudanca(uuid, uuid[], integer)', 'execute')),
       public._t_s(has_function_privilege('service_role', 'public.job_aplicar_mudanca(uuid, uuid[], integer)', 'execute')),
       public._t_s(has_function_privilege('authenticated', 'public.retirada_itens_junto(uuid, uuid[], uuid[])', 'execute')),
@@ -2808,9 +2808,9 @@ begin
       public._t_s(has_function_privilege('service_role', 'public.mudanca_bloco_do_item(uuid, uuid)', 'execute')),
       public._t_s(has_function_privilege('authenticated', 'public.orcamento_gravar(jsonb, timestamptz, text)', 'execute')),
       public._t_s(has_function_privilege('anon',
-        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz)', 'execute')),
+        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz, jsonb)', 'execute')),
       public._t_s(has_function_privilege('authenticated',
-        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz)', 'execute'))),
+        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz, jsonb)', 'execute'))),
     'nao|nao|nao|nao|sim');
 
   -- 17.1 Versão dupla (1.000 palavras em cada etapa, 3 arquivos) e um serviço à parte (500). Na etapa 2, acima das de
@@ -3098,6 +3098,316 @@ begin
 
   set constraints all immediate;
 end $t196b$;
+
+-- 18. T-196, entrega C (20261230230000): o valor novo do fornecedor ao tirar arquivo de etapa de preço fechado, a pendência
+-- "Valor do fornecedor a confirmar" e as três saídas dela (confirmado, atualizado, saiu).
+create function public._t_tira_c(p_job uuid, p_alvos jsonb, p_pedido jsonb, p_valor numeric, p_versao timestamptz,
+  p_cotacoes jsonb) returns text language sql immutable as $$
+  select format('select public.retirar_do_job(%L, %L::jsonb, %L::jsonb, %s, null, %L::timestamptz, null, %L::jsonb)',
+    p_job, p_alvos, p_pedido, p_valor, p_versao, p_cotacoes)
+$$;
+-- O valor novo ou "pendente" (nulo) de um idioma, como a tela manda.
+create function public._t_cot(p_destino uuid, p_valor text) returns jsonb language sql immutable as $$
+  select jsonb_build_array(case when p_valor is null then jsonb_build_object('destino_id', p_destino, 'pendente', true)
+                                else jsonb_build_object('destino_id', p_destino, 'valor', p_valor) end)
+$$;
+-- O pedido com outro valor num campo do idioma da posição pedida.
+create function public._t_valor(p_ped jsonb, p_item integer, p_destino integer, p_campo text, p_valor numeric) returns jsonb
+language sql immutable as $$
+  select jsonb_set(p_ped, array['opcoes', '0', 'itens', p_item::text, 'destinos', p_destino::text, p_campo], to_jsonb(p_valor))
+$$;
+-- "resolucao:valor_mantido" de cada pendência do job (confirmado, atualizado, saiu e, por último, "aberta").
+create function public._t_pend(p_job uuid) returns text language sql security definer set search_path = public as $$
+  select coalesce(string_agg(coalesce(resolucao::text, 'aberta') || ':' || valor_mantido, ' '
+    order by resolucao nulls last), '-')
+  from public.job_valores_pendentes where job_id = p_job
+$$;
+-- Versão dupla: etapa 1 por palavra (4 arquivos) e etapa 2 em preço fechado de R$ 500,00. Job de R$ 600,00.
+create function public._t_job_fechado(p_numero integer, p_cli uuid, p_consultor uuid, p_ext uuid) returns uuid
+language plpgsql as $$
+declare v_orc uuid; v_s1 uuid; v_s2 uuid; v_job uuid; v_grupo uuid := gen_random_uuid();
+begin
+  v_orc := public._t_orc(p_cli, p_consultor);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 4);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['de'], 0);
+  update public.orcamento_itens set palavras = 1000, dupla_grupo = v_grupo, dupla_etapa = 1 where id = v_s1;
+  update public.orcamento_itens set palavras = 1000, dupla_grupo = v_grupo, dupla_etapa = 2 where id = v_s2;
+  update public.orcamento_item_destinos
+  set preco_unitario = null, fornecedor_id = p_ext, fornecedor_valor = 500, fornecedor_moeda = 'BRL' where item_id = v_s2;
+  v_job := public._t_job_de(p_numero, v_orc, 600);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  return v_job;
+end $$;
+-- O valor do fornecedor gravado num idioma.
+create function public._t_forn(p_destino uuid) returns text language sql security definer set search_path = public as $$
+  select coalesce(fornecedor_valor::text, '-') || '/' || coalesce(valor_cliente_manual::text, '-')
+  from public.orcamento_item_destinos where id = p_destino
+$$;
+grant execute on function public._t_tira_c(uuid, jsonb, jsonb, numeric, timestamptz, jsonb), public._t_cot(uuid, text),
+  public._t_valor(jsonb, integer, integer, text, numeric), public._t_pend(uuid), public._t_forn(uuid) to public;
+
+do $t196c$
+declare
+  v_com uuid;  v_coord uuid;  v_fin uuid;  v_ext uuid;
+  v_cli uuid := gen_random_uuid();
+  v_n integer := 998940;
+  v_orc uuid;  v_job uuid;  v_s1 uuid;  v_s2 uuid;  v_d uuid;  v_arq uuid;  v_m uuid;  v_p uuid;
+  v_alvo jsonb;  v_ped jsonb;  v_novo jsonb;  v_ver timestamptz;  v_res jsonb;
+  v_formato constant text := 'Dados inválidos (valor novo do fornecedor).';
+begin
+  set constraints all deferred;
+  select id into v_com from public.pessoas where id_legado = 'rls:comercial';
+  select id into v_coord from public.pessoas where id_legado = 'rls:coordenacao';
+  select id into v_fin from public.pessoas where id_legado = 'rls:financeiro';
+  insert into public.pessoas (nome, tipo, funcao) values ('T196 C Fornecedor', 'EXT', 'Tradutor externo') returning id into v_ext;
+  insert into public.clientes (id, nome, tipo) values (v_cli, 'T196 C Cliente', 'pj');
+  perform public._t_igual('18.0 uma versão só de retirar_do_job; internas fechadas; confirmar aberta a quem tem login',
+    concat_ws('|', (select count(*) from pg_proc where proname = 'retirar_do_job' and pronamespace = 'public'::regnamespace),
+      public._t_s(has_function_privilege('authenticated', 'public.job_valores_pendentes_pelo_pedido()', 'execute')),
+      public._t_s(has_function_privilege('anon', 'public.confirmar_valor_do_fornecedor(uuid)', 'execute')),
+      public._t_s(has_function_privilege('authenticated', 'public.confirmar_valor_do_fornecedor(uuid)', 'execute'))),
+    '1|nao|nao|sim');
+
+  -- 18.1 Valor novo informado: as duas etapas entram na mesma retirada; recusas do formato e de quem não perdeu arquivo.
+  v_job := public._t_job_fechado(v_n + 1, v_cli, v_com, v_ext);
+  v_orc := public._t_orc_do(v_job);
+  v_s1 := public._t_s1(v_job);
+  select i.id into v_s2 from public.orcamento_itens i join public.orcamento_opcoes o on o.id = i.opcao_id
+  where o.orcamento_id = v_orc and i.ordem = 1;
+  v_d := public._t_dest(v_s2, 0);
+  v_arq := public._t_arq(v_s1, 3);
+  v_alvo := public._t_alvo('arquivo', v_arq);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_palavras(public._t_pedido_sem(v_orc, array[v_arq]), array[600, 600]);
+  v_novo := public._t_valor(v_ped, 1, 0, 'fornecedor_valor', 300);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira_c(v_job, v_alvo, public._t_valor(v_ped, 1, 0, 'fornecedor_valor', 0), 360, v_ver,
+    public._t_cot(v_d, '0')), 'precisa ser maior que zero');
+  perform public._t_erra(public._t_tira_c(v_job, v_alvo, v_novo, 360, v_ver, public._t_cot(v_d, '300.001')), v_formato);
+  perform public._t_erra(public._t_tira_c(v_job, v_alvo, v_novo, 360, v_ver, public._t_cot(v_d, 'abc')), v_formato);
+  perform public._t_erra(public._t_tira_c(v_job, v_alvo, v_novo, 360, v_ver, '{}'), v_formato);
+  perform public._t_erra(public._t_tira_c(v_job, v_alvo, v_novo, 360, v_ver,
+    jsonb_build_array(jsonb_build_object('destino_id', v_d))), v_formato);
+  perform public._t_erra(public._t_tira_c(v_job, v_alvo, v_novo, 360, v_ver,
+    jsonb_build_array(jsonb_build_object('destino_id', v_d, 'valor', '300', 'pendente', true))), v_formato);
+  perform public._t_erra(public._t_tira_c(v_job, v_alvo, v_novo, 360, v_ver,
+    public._t_cot(v_d, '300') || public._t_cot(v_d, null)), v_formato);
+  -- A etapa cobrada por palavra não é de preço fechado.
+  perform public._t_erra(public._t_tira_c(v_job, v_alvo, v_novo, 360, v_ver,
+    public._t_cot(v_d, '300') || public._t_cot(public._t_dest(v_s1, 0), '10')), 'só muda no idioma de preço fechado');
+  -- O pedido enviado e o valor informado precisam ser o mesmo; sem informar, o valor não muda.
+  perform public._t_erra(public._t_tira_c(v_job, v_alvo, v_novo, 360, v_ver, public._t_cot(v_d, '310')),
+    'Dados inválidos (pedido).');
+  perform public._t_erra(public._t_tira_c(v_job, v_alvo, v_novo, 360, v_ver, public._t_cot(v_d, null)),
+    'A retirada só tira');
+  perform public._t_erra(public._t_tira(v_job, v_alvo, v_novo, 360, null, v_ver), 'A retirada só tira');
+  reset role;
+  perform public._t_igual('18.1 recusas: nada gravado', concat_ws('|', public._t_ficou(v_orc), public._t_forn(v_d), public._t_pend(v_job)),
+    '1000 1000|4|500.00/-|-');
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, v_alvo, v_novo, 360, null, v_ver, null, public._t_cot(v_d, '300'));
+  reset role;
+  perform public._t_igual('18.1 valor novo: as duas etapas mudam, sem pendência, e o valor do job espera o cliente',
+    concat_ws('|', public._t_ficou(v_orc), public._t_forn(v_d), public._t_pend(v_job), v_res ->> 'situacao',
+      (select orcamento_aprovado ->> 'valor' from public.jobs where id = v_job)),
+    '600 600|3|300.00/-|-|aguardando|600.00');
+
+  -- 18.2 Sem o valor novo: o arquivo sai, o valor de hoje fica e a pendência abre; quem lê e quem confirma.
+  v_job := public._t_job_fechado(v_n + 2, v_cli, v_com, v_ext);
+  v_orc := public._t_orc_do(v_job);
+  v_s1 := public._t_s1(v_job);
+  select i.id into v_s2 from public.orcamento_itens i join public.orcamento_opcoes o on o.id = i.opcao_id
+  where o.orcamento_id = v_orc and i.ordem = 1;
+  v_d := public._t_dest(v_s2, 0);
+  v_arq := public._t_arq(v_s1, 3);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_palavras(public._t_pedido_sem(v_orc, array[v_arq]), array[600, 600]);
+  perform public._t_como('comercial');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 560, null, v_ver, null,
+    public._t_cot(v_d, null));
+  perform public._t_igual('18.2 o comercial vê a pendência',
+    public._t_conta(format('select 1 from public.job_valores_pendentes where job_id = %L', v_job)), '1');
+  reset role;
+  select id into v_p from public.job_valores_pendentes where job_id = v_job and resolvida_em is null;
+  perform public._t_igual('18.2 pendência aberta com quem e quanto',
+    concat_ws('|', public._t_ficou(v_orc), public._t_forn(v_d), public._t_pend(v_job),
+      (select public._t_s(criada_por = v_com and destino_id = v_d and not da_equipe) from public.job_valores_pendentes where id = v_p)),
+    '600 600|3|500.00/-|aberta:500.00|sim');
+  perform public._t_como('executor');
+  perform public._t_igual('18.2 o executor não vê',
+    public._t_conta(format('select 1 from public.job_valores_pendentes where job_id = %L', v_job)), '0');
+  perform public._t_erra(format('select public.confirmar_valor_do_fornecedor(%L)', v_p), '42501');
+  reset role;
+  if v_fin is not null then
+    perform public._t_como('financeiro');
+    perform public._t_igual('18.2 o financeiro vê',
+      public._t_conta(format('select 1 from public.job_valores_pendentes where job_id = %L', v_job)), '1');
+    perform public._t_erra(format('select public.confirmar_valor_do_fornecedor(%L)', v_p), '42501');
+    reset role;
+  end if;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('update public.job_valores_pendentes set resolucao = null where id = %L', v_p), '42501');
+  reset role;
+
+  -- Segunda retirada com a pendência aberta: pendente (ou tela antiga, que não informa) mantém a mesma.
+  v_arq := public._t_arq(v_s1, 2);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_palavras(public._t_pedido_sem(v_orc, array[v_arq]), array[500, 500]);
+  perform public._t_como('comercial');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 550, null, v_ver);
+  reset role;
+  perform public._t_igual('18.2 segunda retirada sem informar: a mesma pendência segue aberta',
+    concat_ws('|', public._t_pend(v_job), public._t_s(exists (select 1 from public.job_valores_pendentes
+      where id = v_p and resolvida_em is null))), 'aberta:500.00|sim');
+  -- Terceira, com o valor novo: fecha como atualizado.
+  v_arq := public._t_arq(v_s1, 1);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_valor(public._t_palavras(public._t_pedido_sem(v_orc, array[v_arq]), array[400, 400]), 1, 0,
+    'fornecedor_valor', 450);
+  perform public._t_como('comercial');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 490, null, v_ver, null,
+    public._t_cot(v_d, '450'));
+  perform public._t_erra(format('select public.confirmar_valor_do_fornecedor(%L)', v_p), 'já foi confirmado ou atualizado');
+  reset role;
+  perform public._t_igual('18.2 valor novo na retirada seguinte: atualizado',
+    concat_ws('|', public._t_forn(v_d), public._t_pend(v_job),
+      (select public._t_s(resolvida_por = v_com) from public.job_valores_pendentes where id = v_p)),
+    '450.00/-|atualizado:500.00|sim');
+
+  -- 18.3 Valor do job igual (a retirada fecha na hora) e pendência aberta; "O valor continua o mesmo" a fecha. Digitar o
+  -- valor de hoje é confirmação: nenhuma pendência.
+  v_job := public._t_job_fechado(v_n + 3, v_cli, v_com, v_ext);
+  v_orc := public._t_orc_do(v_job);
+  v_s1 := public._t_s1(v_job);
+  select d.id into v_d from public.orcamento_item_destinos d join public.orcamento_itens i on i.id = d.item_id
+  join public.orcamento_opcoes o on o.id = i.opcao_id where o.orcamento_id = v_orc and i.ordem = 1;
+  v_arq := public._t_arq(v_s1, 3);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_arq]);
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 600, null, v_ver, null,
+    public._t_cot(v_d, null));
+  reset role;
+  perform public._t_igual('18.3 valor igual: a mudança fecha e a pendência segue',
+    concat_ws('|', v_res ->> 'situacao', public._t_pend(v_job)), 'aprovada|aberta:500.00');
+  select id into v_p from public.job_valores_pendentes where job_id = v_job;
+  perform public._t_como('coordenacao');
+  perform public.confirmar_valor_do_fornecedor(v_p);
+  perform public._t_erra(format('select public.confirmar_valor_do_fornecedor(%L)', v_p), 'já foi confirmado ou atualizado');
+  reset role;
+  perform public._t_igual('18.3 confirmado por quem clicou; o valor não muda',
+    concat_ws('|', public._t_forn(v_d), public._t_pend(v_job),
+      (select public._t_s(resolvida_por = v_coord) from public.job_valores_pendentes where id = v_p)),
+    '500.00/-|confirmado:500.00|sim');
+  perform public._t_erra(format('update public.job_valores_pendentes set resolucao = ''saiu'' where id = %L', v_p),
+    'já foi resolvida');
+  perform public._t_erra(format('delete from public.job_valores_pendentes where id = %L', v_p), 'não se apaga');
+  v_arq := public._t_arq(v_s1, 2);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_arq]);
+  perform public._t_como('comercial');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 600, null, v_ver, null,
+    public._t_cot(v_d, '500.00'));
+  reset role;
+  perform public._t_igual('18.3 o mesmo valor de hoje conta como confirmado: sem pendência nova',
+    public._t_pend(v_job), 'confirmado:500.00');
+
+  -- 18.4 "Mudar o pedido" com o valor novo: guardar não fecha a pendência; o "Cliente aprovou" fecha.
+  v_arq := public._t_arq(v_s1, 1);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_arq]);
+  perform public._t_como('comercial');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 600, null, v_ver);
+  reset role;
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_valor(public._t_pedido(v_orc), 1, 0, 'fornecedor_valor', 400);
+  perform public._t_como('comercial');
+  v_res := public.guardar_mudanca_do_job(v_job, v_ped, 500, v_ver);
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  perform public._t_igual('18.4 guardada: continua a confirmar', public._t_pend(v_job), 'confirmado:500.00 aberta:500.00');
+  perform public.aprovar_mudanca_do_job(v_m, '[]', 500, public._t_mver(v_m));
+  reset role;
+  perform public._t_igual('18.4 "Cliente aprovou": atualizado, com o valor novo no pedido e no job',
+    concat_ws('|', public._t_forn(v_d), public._t_pend(v_job),
+      (select orcamento_aprovado ->> 'valor' from public.jobs where id = v_job)),
+    '400.00/-|confirmado:500.00 atualizado:500.00|500.00');
+
+  -- 18.5 Dois idiomas no mesmo serviço, um deles em preço fechado: sem informar, abre a pendência; o idioma sai, ela fecha.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt', 'de'], 2);
+  update public.orcamento_itens set palavras = 1000 where id = v_s1;
+  v_d := public._t_dest(v_s1, 1);
+  update public.orcamento_item_destinos
+  set preco_unitario = null, fornecedor_id = v_ext, fornecedor_valor = 500, fornecedor_moeda = 'BRL' where id = v_d;
+  v_job := public._t_job_de(v_n + 4, v_orc, 600);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s1, v_d, 2, 'TRD');
+  v_arq := public._t_arq(v_s1, 1);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_palavras(public._t_pedido_sem(v_orc, array[v_arq]), array[600]);
+  perform public._t_como('comercial');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 560, null, v_ver);
+  reset role;
+  perform public._t_igual('18.5 tela antiga, sem informar: vira pendência', public._t_pend(v_job), 'aberta:500.00');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_d]);
+  perform public._t_como('comercial');
+  perform public.retirar_do_job(v_job, public._t_alvo('destino', v_d), v_ped, 60, null, v_ver, null, '[]');
+  reset role;
+  perform public._t_igual('18.5 o idioma saiu: a pendência fecha', public._t_pend(v_job), 'saiu:500.00');
+
+  -- 18.6 Preço fechado da equipe (T-167), sem fornecedor: o valor da equipe muda ou fica pendente. Job cancelado não confirma.
+  v_job := public._t_job_fechado(v_n + 5, v_cli, v_com, v_ext);
+  v_orc := public._t_orc_do(v_job);
+  v_s1 := public._t_s1(v_job);
+  select d.id into v_d from public.orcamento_item_destinos d join public.orcamento_itens i on i.id = d.item_id
+  join public.orcamento_opcoes o on o.id = i.opcao_id where o.orcamento_id = v_orc and i.ordem = 1;
+  update public.orcamento_item_destinos set fornecedor_id = null, fornecedor_valor = null, valor_cliente_manual = 200 where id = v_d;
+  v_arq := public._t_arq(v_s1, 3);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_valor(public._t_pedido_sem(v_orc, array[v_arq]), 1, 0, 'valor_cliente_manual', 150);
+  perform public._t_como('comercial');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 600, null, v_ver, null,
+    public._t_cot(v_d, '150'));
+  reset role;
+  perform public._t_igual('18.6 valor novo da equipe', concat_ws('|', public._t_forn(v_d), public._t_pend(v_job)), '-/150.00|-');
+  v_arq := public._t_arq(v_s1, 2);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_arq]);
+  perform public._t_como('comercial');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 600, null, v_ver, null,
+    public._t_cot(v_d, null));
+  reset role;
+  select id into v_p from public.job_valores_pendentes where job_id = v_job and da_equipe and resolvida_em is null;
+  perform public._t_igual('18.6 pendente da equipe', public._t_pend(v_job), 'aberta:150.00');
+  update public.jobs set cancelado_em = now(), motivo_cancelamento = 'teste' where id = v_job;
+  perform public._t_como('comercial');
+  perform public._t_erra(format('select public.confirmar_valor_do_fornecedor(%L)', v_p), 'Este job foi cancelado.');
+  perform public._t_erra(format('select public.confirmar_valor_do_fornecedor(%L)', gen_random_uuid()), 'Pendência não encontrada.');
+  reset role;
+
+  -- 18.7 Valor novo do fornecedor com o valor do job igual: a mudança fecha na hora e o financeiro é avisado (T-195).
+  if v_fin is not null then
+    v_job := public._t_job_fechado(v_n + 6, v_cli, v_com, v_ext);
+    v_orc := public._t_orc_do(v_job);
+    v_s1 := public._t_s1(v_job);
+    select d.id into v_d from public.orcamento_item_destinos d join public.orcamento_itens i on i.id = d.item_id
+    join public.orcamento_opcoes o on o.id = i.opcao_id where o.orcamento_id = v_orc and i.ordem = 1;
+    v_arq := public._t_arq(v_s1, 3);
+    v_ver := public._t_ver(v_orc);
+    v_ped := public._t_valor(public._t_pedido_sem(v_orc, array[v_arq]), 1, 0, 'fornecedor_valor', 450);
+    perform public._t_como('comercial');
+    v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 600, null, v_ver, null,
+      public._t_cot(v_d, '450'));
+    reset role;
+    perform public._t_igual('18.7 o financeiro é avisado do valor novo',
+      concat_ws('|', v_res ->> 'situacao', (select string_agg(distinct a.valor::text, ' ') from public.avisos a
+        where a.job_id = v_job and a.tipo = 'custo_informado' and a.pessoa_id = v_fin)), 'aprovada|450.00');
+  end if;
+
+  set constraints all immediate;
+end $t196c$;
 
 select 'tudo certo' as resultado;
 
