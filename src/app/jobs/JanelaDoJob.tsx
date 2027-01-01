@@ -68,7 +68,7 @@ import {
   MSG_CORRECAO_DESFEITA,
   MSG_SALVE_ANTES_DA_CORRECAO,
 } from '@/domain/job/correcao'
-import { type DesfazerDaParte, desfazerDaParte } from '@/domain/job/desfazerConclusao'
+import { type DesfazerDaParte, desfazerDaParte, partesComPagamentoQueImpede } from '@/domain/job/desfazerConclusao'
 import {
   dadosDosExecutores,
   jobDaAlocacao,
@@ -597,7 +597,7 @@ function Conteudo({
             parteId: p.id,
             perfil,
             quemDesfazId: pessoa?.id ?? null,
-            pagas: custos.pagas,
+            pagas: partesComPagamentoQueImpede(fila, custos.pagasEm),
             aprovadas: aprovacaoDoCliente.aprovadas,
             executor:
               executor && executorId ? { id: executorId, nome: executor.nome, interno: executor.tipo === 'INT' } : null,

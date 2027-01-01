@@ -19,6 +19,7 @@ import {
   MSG_DESFAZER,
   msgEtapaSeguinte,
   type ParteParaDesfazer,
+  partesComPagamentoQueImpede,
   quemPodeDesfazer,
   segundosComBotao,
   segundosRestantes,
@@ -443,6 +444,12 @@ describe('as frases são as do banco', () => {
     'utf8',
   )
 
+  // A versão que vale de desfazer_conclusao (T-198 a redefiniu; o tempo para desfazer continua na migração da T-181).
+  const funcao = readFileSync(
+    resolve(__dirname, '../../../supabase/migrations/20261230210000_pagamento_adiantado_a_tradutor.sql'),
+    'utf8',
+  )
+
   it('cada frase do domínio está escrita na função desfazer_conclusao', () => {
     for (const frase of Object.values(MSG_DESFAZER)) {
       // As frases do estado do job vêm de parte_para_trabalho (20261207100000); as demais, desta migração.
@@ -457,10 +464,10 @@ describe('as frases são as do banco', () => {
         )
         expect(base).toContain(frase)
       } else {
-        expect(sql).toContain(frase)
+        expect(funcao).toContain(frase)
       }
     }
-    expect(sql).toContain('A etapa seguinte (%) já foi iniciada ou concluída. Não dá para desfazer esta conclusão.')
+    expect(funcao).toContain('A etapa seguinte (%) já foi iniciada ou concluída. Não dá para desfazer esta conclusão.')
   })
 
   it('as frases do tempo para desfazer estão em salvar_janela_desfazer_conclusao', () => {
@@ -570,6 +577,20 @@ describe('botão "Desfazer conclusão" da janela do job', () => {
     expect(desfazerDaParte({ ...e, fila: { ...e.fila, cancelado: true } })).toMatchObject({
       motivos: [MSG_DESFAZER.jobCancelado],
     })
+  })
+
+  it('pagamento: só o registrado depois da conclusão impede; o adiantado, não (T-198)', () => {
+    const { fila } = entrada()
+    const impede = (registradoEm: string) => [...partesComPagamentoQueImpede(fila, new Map([['p1', registradoEm]]))]
+    expect(impede(apos(-3600).toISOString())).toEqual([])
+    expect(impede(T0)).toEqual(['p1'])
+    expect(impede(apos(1).toISOString())).toEqual(['p1'])
+    const adiantada = partesComPagamentoQueImpede(fila, new Map([['p1', apos(-1).toISOString()]]))
+    expect(desfazerDaParte(entrada({ pagas: adiantada }))).toMatchObject({ motivos: [] })
+    // Parte aberta (paga adiantado) e parte sem pagamento não entram.
+    const aberta = { etapas: entrada({}, [etapaDaFila('e1', 'TRD', 1, [parteDaFila('p1')])]).fila.etapas }
+    expect([...partesComPagamentoQueImpede(aberta, new Map([['p1', T0]]))]).toEqual([])
+    expect([...partesComPagamentoQueImpede(fila, new Map())]).toEqual([])
   })
 
   it('job reaberto depois da liberação, mas com nota em vigor: desligado com a frase da nota', () => {

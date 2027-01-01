@@ -28,11 +28,16 @@ async function lerCustos(jobId: string): Promise<LinhaDeCusto[]> {
   if (error) throw error
 
   const pagamentos = [...new Set(data.flatMap((c) => (c.pagamento_id ? [c.pagamento_id] : [])))]
-  const emVigor = new Set<string>()
+  /** Pagamento em vigor → instante em que foi registrado. */
+  const emVigor = new Map<string, string>()
   if (pagamentos.length > 0) {
-    const r = await supabase.from('pagamentos_fornecedores').select('id').in('id', pagamentos).is('estornado_em', null)
+    const r = await supabase
+      .from('pagamentos_fornecedores')
+      .select('id, criado_em')
+      .in('id', pagamentos)
+      .is('estornado_em', null)
     if (r.error) throw r.error
-    for (const p of r.data) emVigor.add(p.id)
+    for (const p of r.data) emVigor.set(p.id, p.criado_em)
   }
 
   return data.map(
@@ -44,6 +49,7 @@ async function lerCustos(jobId: string): Promise<LinhaDeCusto[]> {
       valorManual: c.valor_manual === null ? null : valorDe(c.valor_manual, c.moeda),
       valorFinal: valorDe(c.valor_final, c.moeda),
       pago: c.pagamento_id !== null && emVigor.has(c.pagamento_id),
+      pagoRegistradoEm: c.pagamento_id === null ? undefined : emVigor.get(c.pagamento_id),
     }),
   )
 }

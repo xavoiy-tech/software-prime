@@ -154,6 +154,7 @@ declare
   v_j jsonb;  v_job uuid;  v_p1 uuid;  v_p2 uuid;  v_p3 uuid;  v_p4 uuid;
   v_d1 uuid;  v_d2 uuid;  v_d3 uuid;  v_d4 uuid;  v_pr1 uuid;  v_pr2 uuid;
   v_j2 jsonb;  v_job2 uuid;  v_p1b uuid;
+  v_jad jsonb;  v_jobad uuid;  v_pad uuid;
   v_r jsonb;  v_pag uuid;  v_pag2 uuid;
   v_lida timestamptz;
   v_txt text;
@@ -460,6 +461,70 @@ begin
     (select (count(*) > 0)::text from public.auditoria where contexto like 'pagamento a fornecedor: % serviço(s)'), 'true');
   perform public._t_igual('estorno auditado',
     (select (count(*) > 0)::text from public.auditoria where contexto = 'pagamento a fornecedor: estornado'), 'true');
+
+  -- 12. Pagamento adiantado, antes de o serviço terminar (T-198) ----------------------------------------------------------------
+  -- p4 é a TRD do executor A ainda aberta, sem regra nem cotação: o valor é informado à mão.
+  v_jad := public._t_job(v_n + 3, v_cli, v_coord, v_a, v_b);
+  v_jobad := (v_jad ->> 'job')::uuid;  v_pad := (v_jad ->> 'p4')::uuid;
+  v_f := 'public.custo_da_parte_pago_depois_de_concluir(uuid, timestamptz)';
+  perform public._t_igual('interna: authenticated não executa', has_function_privilege('authenticated', v_f, 'execute')::text, 'false');
+  perform public._t_igual('interna: anon não executa', has_function_privilege('anon', v_f, 'execute')::text, 'false');
+  perform public._t_igual('interna: service_role não executa', has_function_privilege('service_role', v_f, 'execute')::text, 'false');
+
+  perform public._t_como('coordenacao');
+  perform public.informar_custo(p_parte_id => v_pad, p_valor => 90, p_moeda => 'BRL');
+  -- Fornecedor A ainda recebe em 30 dias: parte não concluída não se paga.
+  perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90)))),
+    'ainda não foi concluída');
+  reset role;
+  update public.externos set pagamento_modo = 'antecipado', pagamento_dias = null where pessoa_id = v_a;
+
+  -- Adiantado, mas o job está cancelado (parte não começada) ou liberado: continua recusado.
+  update public.jobs set cancelado_em = now(), motivo_cancelamento = 'teste' where id = v_jobad;
+  perform public._t_como('financeiro');
+  perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90)))),
+    'ainda não foi concluída');
+  reset role;
+  update public.jobs set cancelado_em = null, motivo_cancelamento = null where id = v_jobad;
+  update public.jobs set liberado_em = now() where id = v_jobad;
+  perform public._t_como('financeiro');
+  perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90)))),
+    'ainda não foi concluída');
+  reset role;
+  update public.jobs set liberado_em = null where id = v_jobad;
+
+  perform public._t_como('financeiro');
+  v_r := public.registrar_pagamento_fornecedor(v_a, v_hoje, jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90))));
+  v_pag := (v_r ->> 'pagamento_id')::uuid;
+  perform public._t_erra(public._t_reg(v_a, jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90)))), 'já foi pago');
+  perform public._t_erra(format('select public.informar_custo(p_parte_id => %L, p_valor => 95, p_moeda => ''BRL'')', v_pad),
+    'Custo já pago não se altera.');
+  reset role;
+  perform public._t_igual('adiantado pago e congelado', public._t_custo('parte_id', v_pad),
+    '90.00 - 90.00 BRL T89 Fornecedor A - true');
+  perform public._t_igual('a parte continua aberta', (select (concluida_em is null)::text from public.job_etapa_partes where id = v_pad), 'true');
+
+  -- Reabrir a parte: o pagamento feito antes de concluir não impede; o registrado depois (ou no mesmo instante), sim.
+  -- (Dentro da transação now() não anda: a data da conclusão é que se move.)
+  update public.job_etapa_partes set concluida_em = now() + interval '1 hour', concluida_por = v_coord where id = v_pad;
+  update public.job_etapa_partes set concluida_em = null, concluida_por = null where id = v_pad;
+  perform public._t_igual('reaberta, e o pagamento adiantado continua', public._t_custo('parte_id', v_pad),
+    '90.00 - 90.00 BRL T89 Fornecedor A - true');
+  update public.job_etapa_partes set concluida_em = now() - interval '1 hour', concluida_por = v_coord where id = v_pad;
+  perform public._t_erra(format('update public.job_etapa_partes set concluida_em = null where id = %L', v_pad),
+    'Esta parte já foi paga ao fornecedor.');
+  update public.job_etapa_partes set concluida_em = now() where id = v_pad;
+  perform public._t_erra(format('update public.job_etapa_partes set concluida_em = null where id = %L', v_pad),
+    'Esta parte já foi paga ao fornecedor.');
+  -- Estornado: nada mais impede, e a parte (de novo aberta) pode ser paga adiantado outra vez.
+  perform public._t_como('coordenacao');
+  perform public.estornar_pagamento_fornecedor(v_pag, 'conferir');
+  reset role;
+  update public.job_etapa_partes set concluida_em = null, concluida_por = null where id = v_pad;
+  perform public._t_como('coordenacao');
+  perform public.registrar_pagamento_fornecedor(v_a, v_hoje, jsonb_build_array(public._t_it('parte_id', v_pad, to_jsonb(90))));
+  reset role;
+  perform public._t_igual('pago de novo', public._t_custo('parte_id', v_pad), '90.00 - 90.00 BRL T89 Fornecedor A - true');
 
   set constraints all immediate;
 end $teste$;
