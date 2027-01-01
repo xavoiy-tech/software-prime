@@ -301,4 +301,98 @@ export function conferirEscritasSeguras(texto, caso) {
   return problemas
 }
 
+/** Tipos dos argumentos, sem nome, padrão nem schema ("uuid,integer"): separa as versões com assinaturas diferentes. */
+function tiposDosArgumentos(args, comNome) {
+  const partes = []
+  let atual = ''
+  let nivel = 0
+  for (const c of args) {
+    if (c === '(' || c === '[') nivel++
+    if (c === ')' || c === ']') nivel--
+    if (c === ',' && nivel === 0) {
+      partes.push(atual)
+      atual = ''
+    } else atual += c
+  }
+  partes.push(atual)
+  return partes
+    .map((p) => p.replace(/\s+default\s[\s\S]*$|\s*:?=[\s\S]*$/i, '').trim())
+    .filter(Boolean)
+    .map((p) => (comNome ? p.replace(/^"?\w+"?\s+/, '') : p))
+    .map((p) =>
+      p
+        .toLowerCase()
+        .replace(/public\.|\(.*\)|\s/g, '')
+        .replace(/^int$/, 'integer'),
+    )
+    .join(',')
+}
+
+/**
+ * Versão em vigor de cada função (a última criada, menos as retiradas por `drop function`).
+ * O texto precisa vir na ordem das migrações. @returns {{ nome: string, corpo: string }[]}
+ */
+export function funcoesVigentes(texto) {
+  const sql = semComentarios(texto)
+  const vigentes = new Map()
+  const re =
+    /(create\s+(?:or\s+replace\s+)?|drop\s+)function\s+(?:if\s+exists\s+)?(?:public\.)?"?([a-z0-9_]+)"?\s*(\()?/gi
+  for (const m of sql.matchAll(re)) {
+    const nome = m[2].toLowerCase()
+    const inicio = m.index + m[0].length
+    const args = m[3] ? dentroDosParenteses(sql, inicio) : ''
+    if (/^drop/i.test(m[1])) {
+      if (m[3]) vigentes.delete(`${nome}(${tiposDosArgumentos(args, false)})`)
+      else for (const chave of [...vigentes.keys()]) if (chave.startsWith(`${nome}(`)) vigentes.delete(chave)
+      continue
+    }
+    const resto = sql.slice(inicio + args.length)
+    const aspas = /\bas\s+(\$\w*\$)/i.exec(resto)
+    const abre = aspas ? aspas.index + aspas[0].length : 0
+    const corpo = aspas ? resto.slice(abre, resto.indexOf(aspas[1], abre)) : resto.slice(0, resto.indexOf(';'))
+    vigentes.set(`${nome}(${tiposDosArgumentos(args, true)})`, { nome, corpo })
+  }
+  return [...vigentes.values()]
+}
+
+/**
+ * O admin pode tudo (T-199). Função em vigor que deixa a coordenação de fora sem prever o admin é problema:
+ *   - `tem_perfil` com lista sem `coordenacao` (ou lista que não dá para ler): use `tem_perfil_ou_admin`;
+ *   - `perfil_atual()` comparado só com outros perfis;
+ *   - `eh_coordenacao() and not ...` (recusa só da coordenação) sem `eh_admin()`.
+ * @param {Record<string, string>} excecoes função => motivo escrito
+ * @returns {string[]} problemas
+ */
+export function conferirAdminPrevisto(texto, excecoes = {}) {
+  const problemas = []
+  const usadas = new Set()
+  for (const { nome, corpo } of funcoesVigentes(texto)) {
+    if (nome === 'tem_perfil' || nome === 'tem_perfil_ou_admin') continue
+    const achados = []
+    for (const m of corpo.matchAll(/\btem_perfil\s*\(/gi)) {
+      const lista = dentroDosParenteses(corpo, m.index + m[0].length)
+      if (!/\bcoordenacao\b/i.test(lista)) achados.push(`tem_perfil(${lista.trim()})`)
+    }
+    for (const m of corpo.matchAll(
+      /\bperfil_atual\s*\(\s*\)\s*(?:=|<>|!=|(?:not\s+)?in\b|is\s+(?:not\s+)?distinct\s+from)\s*(?:\([^)]*\)|'[^']*')/gi,
+    )) {
+      if (!/\bcoordenacao\b/i.test(m[0])) achados.push(m[0])
+    }
+    if (
+      /(?<!\bnot\s+(?:public\.)?)\beh_coordenacao\s*\(\s*\)\s+and\s+not\b/i.test(corpo) &&
+      !/\beh_admin\s*\(/i.test(corpo)
+    )
+      achados.push('eh_coordenacao() and not ...')
+    if (!achados.length) continue
+    if (String(excecoes[nome] ?? '').trim()) usadas.add(nome)
+    else
+      problemas.push(
+        `função "${nome}" deixa a coordenação de fora sem prever o admin (${achados.join('; ')}): use tem_perfil_ou_admin, ou eh_admin(), ou escreva a exceção com o motivo em scripts/rls/cobertura.test.mjs`,
+      )
+  }
+  for (const nome of Object.keys(excecoes))
+    if (!usadas.has(nome)) problemas.push(`exceção de "${nome}" sem motivo escrito ou que não é mais necessária`)
+  return problemas
+}
+
 export { tabelasRemovidas }
