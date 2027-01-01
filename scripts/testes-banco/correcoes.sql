@@ -341,6 +341,8 @@ begin
   insert into public.externos (pessoa_id, categorias) values (v_ext, array['simples']::public.categoria_externo[])
     on conflict (pessoa_id) do nothing;
   update public.externos set pagamento_modo = 'antecipado', pagamento_dias = null where pessoa_id = v_ext;
+  -- Custo só se lança em job com a cópia do orçamento aprovado (os jobs deste teste nascem sem ela).
+  update public.jobs set orcamento_aprovado = jsonb_build_object('moeda', 'BRL', 'valor', '250.00') where id = v_job;
   perform public._t_como('coordenacao');
   -- Sem regra nem cotação para a correção: o valor é informado à mão.
   perform public.informar_custo(p_parte_id => public._t_parte_de(v_job, 3), p_valor => 90, p_moeda => 'BRL');
