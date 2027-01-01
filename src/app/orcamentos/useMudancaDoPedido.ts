@@ -23,6 +23,7 @@ import {
   pedidoComProposta,
   valorDoPedidoAtual,
 } from '@/domain/job/mudancaNoFormulario'
+import { situacaoDoValorPendente } from '@/domain/job/valorNovoDoFornecedor'
 import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import type { EstadoDoFormulario } from '@/domain/orcamento/formulario'
 import { estadoInicial } from '@/domain/orcamento/formularioCabecalho'
@@ -41,6 +42,7 @@ import {
   lerEstruturaDoJob,
   manterValorDaMudanca,
   useMudancaDoPedido as useLeituraDaMudanca,
+  useValoresAConfirmar,
 } from '@/lib/mudancaDoJob'
 import { criarExternoPendente, ErroDoOrcamento } from '@/lib/orcamentoFuncoes'
 import type { CadastrosDoFormulario } from './formulario/ProvedorDoFormulario'
@@ -104,6 +106,8 @@ export function useMudancaDoPedido(p: Parametros) {
     ? { valor: job.valor, itensDoJob: job.itensDoJob, semCobranca: p.semCobranca }
     : null
 
+  const valores = useValoresAConfirmar(job !== null && mudanca !== null)
+
   let texto: string | null = null
   let propostaNoPedido: OrcamentoGravavel | null = null
   if (job && pedido && mudanca) {
@@ -125,6 +129,10 @@ export function useMudancaDoPedido(p: Parametros) {
       texto = null
     }
   }
+
+  const valorAConfirmar = (valores.data ?? []).some(
+    (v) => v.jobId === job?.id && situacaoDoValorPendente(v, propostaNoPedido).tipo === 'a-confirmar',
+  )
 
   /** A diferença mantida por "Manter o valor", que vai junto na mudança (revisão B5 (2), detalhe 2). */
   function comDiferencaMantida(j: JobNaMudanca): JobNaMudanca {
@@ -323,6 +331,8 @@ export function useMudancaDoPedido(p: Parametros) {
     /** Há proposta guardada (arquivo, idioma ou serviço a mais): só então se descarta. */
     temProposta: mudanca !== null && mudanca.proposta !== null,
     temMudanca: texto !== null,
+    /** Continua havendo valor do fornecedor a confirmar depois do "Cliente aprovou" (T-196): só avisa. */
+    valorAConfirmar,
     emMudanca,
     gravando,
     erro,

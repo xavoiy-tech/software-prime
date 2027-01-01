@@ -17,6 +17,7 @@ import { marcarDocumentoFinalRecebido } from '@/lib/aprovacao'
 import { useAuth } from '@/lib/auth'
 import { useCalendario } from '@/lib/feriados'
 import type { JobDoResumoSimples } from '@/lib/jobs'
+import { BotaoLiberar } from './BotaoLiberar'
 import { useCancelamentoDoJob } from './useCancelamentoDoJob'
 import { useLiberacao } from './useLiberacao'
 
@@ -144,14 +145,12 @@ export function useFaixasDoJob({ job, perfil, liberacao, externosComTrabalho, ao
           {acoes.liberar && (
             <>
               <span className="espaco" />
-              <Botao
+              <BotaoLiberar
+                jobId={job.job.id}
                 tamanho="pequeno"
-                variante="ok"
                 disabled={lib.gravando}
-                onClick={() => void lib.liberar(job.job.id, standByDesde)}
-              >
-                Marcar como liberado
-              </Botao>
+                aoLiberar={() => void lib.liberar(job.job.id, standByDesde)}
+              />
             </>
           )}
         </div>

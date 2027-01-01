@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Botao } from '@/app/ui'
+import { ROTULO_APROVAR_COM_VALOR_A_CONFIRMAR } from '@/domain/job/valorNovoDoFornecedor'
 
 /** Botão de dois cliques: o primeiro arma (o rótulo pede a confirmação), o segundo faz. Desarma sozinho em 5 s. */
 export function BotaoConfirmado({
@@ -49,6 +50,7 @@ export function FaixaDaMudanca({
   texto,
   podeAgir,
   temProposta,
+  valorAConfirmar,
   ocupado,
   aoDescartar,
   aoClienteAprovou,
@@ -56,6 +58,8 @@ export function FaixaDaMudanca({
   texto: string
   podeAgir: boolean
   temProposta: boolean
+  /** Há valor do fornecedor a confirmar (T-196): o segundo clique diz isso; não impede. */
+  valorAConfirmar: boolean
   ocupado: boolean
   aoDescartar: () => void
   aoClienteAprovou: () => void
@@ -76,7 +80,7 @@ export function FaixaDaMudanca({
       {podeAgir && (
         <BotaoConfirmado
           rotulo="Cliente aprovou"
-          rotuloConfirmar="Confirmar: cliente aprovou"
+          rotuloConfirmar={valorAConfirmar ? ROTULO_APROVAR_COM_VALOR_A_CONFIRMAR : 'Confirmar: cliente aprovou'}
           variante="primario"
           disabled={ocupado}
           aoConfirmar={aoClienteAprovou}

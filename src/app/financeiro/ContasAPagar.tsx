@@ -13,14 +13,17 @@ import {
   TEXTO_AGUARDANDO_APROVACAO,
   textoDoPctDoCusto,
   VAZIO_DO_PAGAR,
+  valorAConfirmarNoPagar,
 } from '@/domain/contasAPagarDosJobs'
 import { podeInformarCusto } from '@/domain/custos'
 import { podeEstornar } from '@/domain/estorno'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
+import { textoDoValorAConfirmar } from '@/domain/job/valorNovoDoFornecedor'
 import { QUANDO_PAGAR_PADRAO, textoPagamento } from '@/domain/pagamentoFornecedor'
 import { useAuth } from '@/lib/auth'
 import { chaveDasContasAPagar } from '@/lib/contasAPagar'
 import { informarCusto, voltarAoCalculado } from '@/lib/custos'
+import { useValoresAConfirmar } from '@/lib/mudancaDoJob'
 import { JanelaEstornoDoPagamento } from './JanelaEstornoDoPagamento'
 import { type GrupoParaPagar, JanelaPagamentoAFornecedor } from './JanelaPagamentoAFornecedor'
 import { type DadosDasContas, type ServicoPago, useContasAPagar } from './useContasAPagar'
@@ -61,6 +64,7 @@ export function ContasAPagar() {
   const qc = useQueryClient()
   const perfil = pessoa?.perfil ?? null
   const { dados, carregando, erro } = useContasAPagar()
+  const valores = useValoresAConfirmar(podeVerAPagar(perfil)).data
   const [filtro, setFiltro] = useState<FiltroDoPagar>('a-pagar')
   const [baixando, setBaixando] = useState<string | null>(null)
   const [estornando, setEstornando] = useState<string | null>(null)
@@ -71,6 +75,7 @@ export function ContasAPagar() {
   if (carregando || !dados) return <Carregando />
 
   const { contas, hoje } = dados
+  const aConfirmar = new Set((valores ?? []).flatMap((v) => (v.daEquipe ? [] : [v.destinoId])))
   const { indicadores } = contas
   const pode = podeVerAPagar(perfil)
   const grupoAberto = baixando ? (contas.grupos.find((g) => chaveDoGrupo(g) === baixando) ?? null) : null
@@ -90,6 +95,12 @@ export function ContasAPagar() {
     </Botao>
   )
 
+  /** T-196: o valor do fornecedor que ficou provisório ao tirar um arquivo do job. */
+  const avisoDoValor = (o: Parameters<typeof valorAConfirmarNoPagar>[0]) =>
+    valorAConfirmarNoPagar(o, aConfirmar) && (
+      <span className="nota-celula linha-celula">{textoDoValorAConfirmar([{ daEquipe: false }])}</span>
+    )
+
   const colunasSemValor: Coluna<OrigemSemValor>[] = [
     { id: 'fornecedor', titulo: 'Fornecedor', celula: (o) => dados.nomeDoFornecedor(o.fornecedorId) },
     {
@@ -99,6 +110,7 @@ export function ContasAPagar() {
         <>
           {abreJob(o.jobId, o.jobRotulo)}
           <span className="nota-celula"> · {dados.clienteDoJob(o.jobId)}</span>
+          {avisoDoValor(o)}
         </>
       ),
     },
@@ -134,6 +146,7 @@ export function ContasAPagar() {
         <>
           {abreJob(o.jobId, o.jobRotulo)}
           <span className="nota-celula"> · {dados.clienteDoJob(o.jobId)}</span>
+          {avisoDoValor(o)}
         </>
       ),
     },
@@ -177,6 +190,7 @@ export function ContasAPagar() {
               {' '}
               · {i.processo} · {formatarDinheiro(i.valor.centavos, 'BRL')}
             </span>
+            {avisoDoValor(i)}
           </span>
         )),
     },

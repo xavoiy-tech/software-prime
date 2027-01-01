@@ -23,10 +23,11 @@ import {
   ORDENS_DE_JOBS_SIMPLES,
   type OrdemDeJobsSimples,
 } from '@/domain/job/listaSimples'
+import { avisosPorJob } from '@/domain/job/valorNovoDoFornecedor'
 import { useClientes } from '@/lib/clientes'
 import { useJobsResumidos } from '@/lib/jobs'
 import { useCatalogoDeIdiomas } from '@/lib/listaOrcamentos'
-import { useJobsComMudancaAguardando } from '@/lib/mudancaDoJob'
+import { useJobsComMudancaAguardando, useValoresAConfirmar } from '@/lib/mudancaDoJob'
 import { EtiquetaSemCobranca } from './EtiquetaSemCobranca'
 import { ResumoDoJob } from './ResumoDoJob'
 
@@ -50,6 +51,7 @@ export function JobsSimples() {
   const abertos = useJobsResumidos(false)
   // Marca "aguardando cliente" (T-162 C2): falha na leitura só tira a marca.
   const comMudanca = useJobsComMudancaAguardando().data
+  const aConfirmar = avisosPorJob(useValoresAConfirmar().data ?? [])
   // O histórico de liberados só é buscado em "Liberados" e "Todos".
   const liberados = useJobsResumidos(true, filtro === 'liberados' || filtro === 'todos')
   const jobs = useMemo(
@@ -102,6 +104,7 @@ export function JobsSimples() {
             <b>{job.numero}</b>
             {ligados.has(job.id) && <EtiquetaSemCobranca numero={job.numero} />}
             {comMudanca?.has(job.id) && <span className="nota-celula linha-celula">aguardando cliente</span>}
+            {aConfirmar.has(job.id) && <span className="nota-celula linha-celula">{aConfirmar.get(job.id)}</span>}
           </>
         ) : null,
     },
