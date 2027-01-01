@@ -78,6 +78,7 @@ function gerar(e: EstadoDoFormulario, chave: string | null = '11999990000', tipo
     condicoes: [
       { codigo: 'avista', nome: 'À vista', modo: 'antecipado' },
       { codigo: 'd30', nome: '30 dias após a entrega do serviço', modo: 'nota' },
+      { codigo: 'outro', nome: 'Outro prazo', modo: 'nota' },
     ],
     pix: { chave, tipo: 'telefone' },
   })
@@ -115,6 +116,19 @@ describe('e-mail a partir do formulário', () => {
     expect(aVista.texto).toContain('Chave pix: 11999990000')
     expect(aPrazo.texto).not.toContain('Chave pix')
     expect(aPrazo.avisos).toEqual([])
+  })
+
+  it('empresa em "Outro prazo" com "data prevista" no texto: sem Pix e sem pedir o comprovante (T-197)', () => {
+    const condicaoTexto = '45 dias após a data prevista de entrega'
+    const r = gerar(
+      estado([simples(1000)], { condicaoPagamento: 'outro', condicaoTexto, solicitanteId: 's1' }),
+      undefined,
+      'pj',
+    )
+    if (!r.ok) throw new Error(r.motivo)
+    expect(r.texto).not.toContain('Chave pix')
+    expect(r.texto).not.toContain('comprovante')
+    expect(r.texto).toContain('Aguardo sua aprovação')
   })
 
   it('sem valor: bloqueia com a frase em português', () => {

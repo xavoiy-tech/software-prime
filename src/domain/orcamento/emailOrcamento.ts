@@ -12,6 +12,7 @@ import type { ModoCobranca } from '../clientes'
 import { formatarCnpj, type TipoChavePix } from '../configuracao'
 import { formatarDecimalBR } from '../dinheiro'
 import { formatarDinheiro } from '../formato'
+import { normalizarBusca } from '../sugestoes'
 import { type LinhaDasSaidas, type ModeloDasSaidas, ROTULO_DO_MINIMO, rotuloDaUrgencia } from './saidas'
 
 export type AvisoDoEmail =
@@ -43,12 +44,14 @@ export const FRASE_DE_ESTIMADOS =
 // R3, R4
 
 /**
- * "À vista" (`avista` l. 1040): a cobrança é antecipada ou o texto da condição contém "vista".
+ * "À vista" (`avista` l. 1040): a cobrança é antecipada ou o texto da condição traz a expressão "à vista"
+ * ("a vista", "avista"), com ou sem acento. Só a expressão inteira: "data prevista", "revista" e "em vista"
+ * não contam (T-197; o protótipo aceitava qualquer texto com "vista").
  * Padrão provisório (pergunta 5 da T-50). Diferença conhecida: no protótipo o texto da condição
  * escrito à mão tem prioridade sobre o modo; aqui `antecipado` sempre vale (caso raro).
  */
 export function ehAVista(modo: ModoCobranca | null, textoDaCondicao: string | null): boolean {
-  return modo === 'antecipado' || /vista/i.test(textoDaCondicao ?? '')
+  return modo === 'antecipado' || /\ba\s*vista\b/.test(normalizarBusca(textoDaCondicao ?? ''))
 }
 
 /** R3 (`aprovMail`): pessoa física ou à vista pede o comprovante; os demais, a aprovação. */

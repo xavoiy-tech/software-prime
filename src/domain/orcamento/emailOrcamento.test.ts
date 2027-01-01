@@ -587,9 +587,32 @@ describe('ehAVista (R3, pergunta 5)', () => {
     expect(ehAVista('antecipado', '')).toBe(true)
   })
 
-  it('texto da condição com "vista"', () => {
-    expect(ehAVista(null, 'À vista')).toBe(true)
-    expect(ehAVista('nota', 'Pagamento à VISTA')).toBe(true)
+  it.each([
+    'À vista',
+    'à vista',
+    'a vista',
+    'A VISTA',
+    'À VISTA',
+    'Pagamento à VISTA',
+    'avista',
+    'Pagamento (à vista), com desconto',
+    'À vista'.normalize('NFD'),
+  ])('texto da condição com a expressão "à vista": %s', (texto) => {
+    expect(ehAVista(null, texto)).toBe(true)
+    expect(ehAVista('nota', texto)).toBe(true)
+  })
+
+  it.each([
+    '45 dias após a data prevista de entrega',
+    '45 DIAS APÓS A DATA PREVISTA DE ENTREGA',
+    '30 dias após a entrega prevista',
+    '20 dias após a revista sair',
+    '15 dias após a entrevista',
+    '10 dias após a vistoria',
+    '60 dias, tendo em vista o contrato',
+  ])('"vista" dentro de outra palavra ou com outro sentido não é à vista (T-197): %s', (texto) => {
+    expect(ehAVista(null, texto)).toBe(false)
+    expect(ehAVista('nota', texto)).toBe(false)
   })
 
   it('faturamento mensal e demais condições não são à vista', () => {
