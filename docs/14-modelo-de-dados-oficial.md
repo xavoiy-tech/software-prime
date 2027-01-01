@@ -706,7 +706,7 @@ O **nome de assinatura** fica em `pessoas.nome_assinatura` (T-16), não aqui: o 
 
 - **Aposentada em 16/12/2026 (T-175, resposta 19 da Fernanda): o Pix impresso em Word, PDF, e-mail e nota é sempre o da empresa (`configuracao_empresa`).** A tabela **fica**, sem uso: nada foi apagado (regra 7; pode haver chave real em produção, que dá para recuperar). A migração só fechou o acesso: política única de leitura para a coordenação (`eh_coordenacao()`, para conferir o que foi cadastrado), sem política de escrita e sem os privilégios `insert` e `update` de `authenticated` (fica `select`; `service_role` só lê; nada a `anon`; sem `delete`). Comercial e financeiro deixaram de ler: a exceção à regra 6 de §13 acabou. Gatilhos, constraints e auditoria seguem como estavam. Remover a tabela por migração de limpeza só depois de a coordenação confirmar que não há chave a guardar.
 - Tipo e chave andam juntos: `check ((chave_pix is null) = (tipo_chave_pix is null))`. A auditoria usa `ativar_auditoria(..., true)` (só o nome do campo alterado, nunca a chave).
-- A tela **Assinaturas por consultor** não tem mais as colunas de Pix; a função `pixDoDocumento` e a validação da chave do consultor deixaram de existir. A linha do Pix só aparece para cliente pessoa física.
+- A tela **Assinaturas por consultor** não tem mais as colunas de Pix; a função `pixDoDocumento` e a validação da chave do consultor deixaram de existir. A linha do Pix só aparece para cliente pessoa física e, no e-mail do orçamento, também para empresa à vista (T-197).
 - Nenhuma chave real em migração, seed ou teste: os dados de teste deixaram de semear chave de consultor.
 
 ### 4.14 `feriados_extras` (T-13)
