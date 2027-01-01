@@ -421,18 +421,24 @@ function fatosDasEtapas(etapas: readonly EtapaParaMudanca[], filtroDaParte: (p: 
 }
 
 /**
- * Os serviços que usam os arquivos de `itemId`: ele, a outra etapa da versão dupla e os seguintes marcados "mesmo
- * arquivo". Só o primeiro guarda os arquivos; os outros trabalham sobre eles.
+ * Os serviços que usam os arquivos de `itemId`: ele, a outra etapa da versão dupla, os "+ idioma" de origem e os
+ * seguintes marcados "mesmo arquivo", em corrente (T-196). Só o primeiro guarda os arquivos; os outros trabalham sobre
+ * eles. A mesma conta do banco (`mudanca_bloco_do_item`).
  */
 export function itensQueUsamOsArquivos(itens: readonly ItemGravavel[], itemId: string): string[] {
-  const inicio = itens.findIndex((i) => i.id === itemId)
-  if (inicio < 0) return []
-  const grupo = itens[inicio].dupla?.grupo ?? null
+  if (!itens.some((i) => i.id === itemId)) return []
   const ids = new Set([itemId])
-  itens.forEach((it, n) => {
-    if (grupo !== null && it.dupla?.grupo === grupo) ids.add(it.id)
-    if (n > 0 && it.mesmoArquivoAnterior && ids.has(itens[n - 1].id)) ids.add(it.id)
-  })
+  let antes = 0
+  while (antes < ids.size) {
+    antes = ids.size
+    itens.forEach((it, n) => {
+      const usa =
+        (it.dupla !== null && itens.some((x) => ids.has(x.id) && x.dupla?.grupo === it.dupla?.grupo)) ||
+        (it.origemExtraDe !== null && ids.has(it.origemExtraDe)) ||
+        (n > 0 && it.mesmoArquivoAnterior && ids.has(itens[n - 1].id))
+      if (usa) ids.add(it.id)
+    })
+  }
   return itens.filter((i) => ids.has(i.id)).map((i) => i.id)
 }
 
@@ -611,7 +617,8 @@ export function ondeEntraOArquivoNovo({
 
 /**
  * O serviço novo do arquivo a mais (como o "duplicar item" do protótipo, l. 1745): cópia do serviço de origem (e da
- * outra etapa da versão dupla e dos seguintes "mesmo arquivo") só com os arquivos novos. Preço, entrega e extras
+ * outra etapa da versão dupla, dos "+ idioma" e dos seguintes "mesmo arquivo") só com os arquivos novos. O "+ idioma" que
+ * tinha contagem própria fica sem palavras, para ser informada. Preço, entrega e extras
  * copiados; da cotação, só fornecedor, moeda, prazo e acréscimo (os valores ficam vazios: ver abaixo); ids novos (serviço, destinos, intérpretes, grupo da dupla); `mesmoArquivoAnterior` falso no
  * primeiro; quantidades que vinham dos arquivos antigos limpas. Os ids dos arquivos ficam (são os da proposta).
  */
@@ -626,12 +633,14 @@ export function servicoNovoDoArquivo(
   const origem = pedido.itens.filter((i) => bloco.has(i.id))
   const grupo = origem.some((i) => i.dupla) ? novoId() : null
   const palavras = somaDasPalavrasPorArquivo(arquivos)
+  const ids = new Map(origem.map((it) => [it.id, novoId()]))
   return origem.map((it, k): ItemGravavel => {
     const comArquivos = it.id === itemId
+    const principal = it.origemExtraDe ? origem.find((x) => x.id === it.origemExtraDe) : undefined
     return {
       ...it,
-      id: novoId(),
-      origemExtraDe: null,
+      id: ids.get(it.id) as string,
+      origemExtraDe: principal ? (ids.get(principal.id) as string) : null,
       mesmoArquivoAnterior: k === 0 ? false : it.mesmoArquivoAnterior,
       dupla: it.dupla && grupo ? { grupo, etapa: it.dupla.etapa } : null,
       destinos: it.destinos.map((d) => ({
@@ -651,7 +660,7 @@ export function servicoNovoDoArquivo(
       })),
       arquivos: comArquivos ? arquivos.map((a) => ({ ...a })) : [],
       videos: comArquivos && it.servico === 'video' ? arquivos.map((a) => ({ duracaoSeg: a.duracaoSegundos })) : [],
-      palavras,
+      palavras: principal && principal.palavras !== it.palavras ? null : palavras,
       quantidadeArquivos: null,
       quantidadeManual: null,
       paginas: null,
@@ -1100,22 +1109,57 @@ export interface ItemQuePedePalavras {
   rotulo: string
   /** As palavras do serviço hoje: o teto do que se pode informar. */
   palavrasHoje: number
-  /**
-   * Quantos "+ idioma" e etapas 2 da versão dupla deste serviço ficam no job. Guardam as próprias palavras e o banco só
-   * baixa as do serviço que perdeu o arquivo: continuam com as de antes (provisório, pergunta da rodada 6).
-   */
-  acompanhantes: number
+  /** Algum idioma que fica é cobrado pelas palavras (falso: só preço fechado, o valor dele não muda com as palavras). */
+  cobraPorPalavra: boolean
 }
 
-/** Aviso da janela quando algum serviço tem "+ idioma" ou etapa 2 que não acompanham as palavras novas. */
-export const AVISO_ACOMPANHANTES_NAO_MUDAM =
-  'O "+ idioma" e a etapa 2 da versão dupla continuam com as palavras de antes: o valor deles não baixa.'
+/** As etapas e os idiomas que usam os arquivos de um serviço que perdeu arquivo e pedem as palavras que ficam. */
+export interface GrupoDePalavras {
+  /** O serviço dono dos arquivos. */
+  principalId: string
+  itens: ItemQuePedePalavras[]
+  /** Todos têm as mesmas palavras hoje: um campo só serve para todos. */
+  mesmasPalavras: boolean
+}
+
+/** Um serviço do job que usa os arquivos do que perdeu arquivo, sem ser ele. */
+interface ItemLigadoAoArquivo {
+  item: ItemGravavel
+  principal: ItemGravavel
+}
+
+/** Os serviços que perdem arquivo mas ficam no job, e os que usam os mesmos arquivos (T-196, D4), na ordem do pedido. */
+function quemUsaOsArquivosQueSaem(pedido: OrcamentoGravavel, sai: OQueSai, itensDoJob: readonly string[]) {
+  const itensQueSaem = new Set(sai.itens)
+  const ficamNoJob = pedido.itens.filter((i) => itensDoJob.includes(i.id) && !itensQueSaem.has(i.id))
+  const principais = ficamNoJob.filter((i) => sai.arquivos.some((a) => a.itemId === i.id))
+  const vistos = new Set(principais.map((i) => i.id))
+  const ligados: ItemLigadoAoArquivo[] = []
+  for (const principal of principais) {
+    const bloco = new Set(itensQueUsamOsArquivos(pedido.itens, principal.id))
+    for (const item of ficamNoJob) {
+      if (!bloco.has(item.id) || vistos.has(item.id)) continue
+      vistos.add(item.id)
+      ligados.push({ item, principal })
+    }
+  }
+  return { principais, ligados }
+}
+
+/** O serviço dono dos arquivos soma as palavras deles ("valor por arquivo"): as palavras que ficam saem da soma. */
+const somaPorArquivo = (pedido: OrcamentoGravavel, item: ItemGravavel): boolean =>
+  palavrasDoBlocoPorArquivo(pedido, pedido.itens.indexOf(item))
+
+/** Com "valor por arquivo", quem tinha as mesmas palavras do serviço dono dos arquivos acompanha a soma nova. */
+const acompanhaASoma = (pedido: OrcamentoGravavel, { item, principal }: ItemLigadoAoArquivo): boolean =>
+  item.servico !== 'video' && somaPorArquivo(pedido, principal) && item.palavras === principal.palavras
 
 /**
- * Os serviços que perdem arquivo(s) mas continuam no job e cujo valor depende das palavras que o pedido guarda, sem que
- * o sistema saiba refazê-las sozinho: palavras ou laudas (não vídeo, que usa a duração; não valor por arquivo, que usa a
- * soma das palavras dos arquivos; não documento nem página), com palavras preenchidas e ao menos um idioma que fica e
- * que não vai para cotação de fornecedor. É o ponto único de "a janela pergunta as palavras" (P-176-04).
+ * As palavras que a retirada de arquivo precisa perguntar, por serviço que perde arquivo e continua no job: ele, a outra
+ * etapa da versão dupla, os "+ idioma" e os seguintes "mesmo arquivo" que fazem parte do job (T-196, D4 e D5). Entra
+ * quem guarda palavras e cobra por palavra ou lauda; não entra vídeo (usa a duração), quem soma as palavras dos arquivos
+ * ou acompanha essa soma, documento, página e quem não tem palavras. Se ninguém do grupo tem idioma que fica cobrado por
+ * palavra (tudo em cotação), nada a perguntar. É o ponto único de "a janela pergunta as palavras" (P-176-04).
  */
 export function itensQuePedemPalavras({
   pedido,
@@ -1127,37 +1171,88 @@ export function itensQuePedemPalavras({
   sai: OQueSai
   itensDoJob: readonly string[]
   catalogo: CatalogoIdiomas
-}): ItemQuePedePalavras[] {
+}): GrupoDePalavras[] {
   const doJob = pedido.itens.filter((i) => itensDoJob.includes(i.id))
-  const itensQueSaem = new Set(sai.itens)
   const destinosQueSaem = new Set(sai.destinos.map((d) => d.id))
-  const saida: ItemQuePedePalavras[] = []
-  for (const item of doJob) {
-    if (itensQueSaem.has(item.id) || !sai.arquivos.some((a) => a.itemId === item.id)) continue
-    const n = pedido.itens.findIndex((i) => i.id === item.id)
-    if (item.servico === 'video' || palavrasDoBlocoPorArquivo(pedido, n)) continue
-    if (item.unidade !== 'palavra' && item.unidade !== 'lauda') continue
-    if (item.palavras === null || item.palavras <= 0) continue
-    const dominio = itemDoDominio(item)
-    const cobraPorPalavra = alvosDoItem(dominio).some(
-      ({ indice }) =>
-        !destinosQueSaem.has(item.destinos[indice]?.id ?? '') && !vaiParaCotacao(dominio, indice, catalogo),
-    )
-    if (!cobraPorPalavra) continue
-    const acompanhantes = doJob.filter(
-      (x) =>
-        x.id !== item.id &&
-        !itensQueSaem.has(x.id) &&
-        (x.origemExtraDe === item.id || (item.dupla !== null && x.dupla?.grupo === item.dupla.grupo)),
-    ).length
+  const { principais, ligados } = quemUsaOsArquivosQueSaem(pedido, sai, itensDoJob)
+  const saida: GrupoDePalavras[] = []
+  for (const principal of principais) {
+    const doGrupo = [
+      ...(somaPorArquivo(pedido, principal) ? [] : [principal]),
+      ...ligados.filter((l) => l.principal === principal && !acompanhaASoma(pedido, l)).map((l) => l.item),
+    ]
+    const itens: ItemQuePedePalavras[] = []
+    for (const item of doGrupo) {
+      if (item.servico === 'video' || (item.unidade !== 'palavra' && item.unidade !== 'lauda')) continue
+      if (item.palavras === null || item.palavras <= 0) continue
+      const dominio = itemDoDominio(item)
+      itens.push({
+        itemId: item.id,
+        rotulo: tituloDoServicoDoJob({ item, posicao: doJob.indexOf(item), total: doJob.length, catalogo }),
+        palavrasHoje: item.palavras,
+        cobraPorPalavra: alvosDoItem(dominio).some(
+          ({ indice }) =>
+            !destinosQueSaem.has(item.destinos[indice]?.id ?? '') && !vaiParaCotacao(dominio, indice, catalogo),
+        ),
+      })
+    }
+    if (!itens.some((i) => i.cobraPorPalavra)) continue
     saida.push({
-      itemId: item.id,
-      rotulo: tituloDoServicoDoJob({ item, posicao: doJob.indexOf(item), total: doJob.length, catalogo }),
-      palavrasHoje: item.palavras,
-      acompanhantes,
+      principalId: principal.id,
+      itens,
+      mesmasPalavras: itens.every((i) => i.palavrasHoje === itens[0].palavrasHoje),
     })
   }
   return saida
+}
+
+export interface EtapaDePrecoFechado {
+  itemId: string
+  destinoId: string
+  rotulo: string
+}
+
+/**
+ * Os idiomas que ficam, usam os arquivos que saem e têm preço fechado (cotação de fornecedor ou valor da equipe): o
+ * valor deles não baixa com o arquivo (T-196; o valor novo do fornecedor entra na entrega C). A janela diz quais são.
+ */
+export function etapasDePrecoFechado({
+  pedido,
+  sai,
+  itensDoJob,
+  catalogo,
+}: {
+  pedido: OrcamentoGravavel
+  sai: OQueSai
+  itensDoJob: readonly string[]
+  catalogo: CatalogoIdiomas
+}): EtapaDePrecoFechado[] {
+  const doJob = pedido.itens.filter((i) => itensDoJob.includes(i.id))
+  const destinosQueSaem = new Set(sai.destinos.map((d) => d.id))
+  const { principais, ligados } = quemUsaOsArquivosQueSaem(pedido, sai, itensDoJob)
+  const usam = new Set([...principais, ...ligados.map((l) => l.item)])
+  return doJob
+    .filter((i) => usam.has(i))
+    .flatMap((item) => {
+      const dominio = itemDoDominio(item)
+      return alvosDoItem(dominio).flatMap(({ indice }) => {
+        const destino = item.destinos[indice]
+        if (!destino || destinosQueSaem.has(destino.id) || !vaiParaCotacao(dominio, indice, catalogo)) return []
+        const titulo = tituloDoServicoDoJob({
+          item: { ...item, destinos: [destino] },
+          posicao: doJob.indexOf(item),
+          total: doJob.length,
+          catalogo,
+        })
+        return [{ itemId: item.id, destinoId: destino.id, rotulo: titulo }]
+      })
+    })
+}
+
+/** Aviso da janela com os idiomas de preço fechado que não baixam; nulo sem nenhum. */
+export function avisoDoPrecoFechado(etapas: readonly EtapaDePrecoFechado[]): string | null {
+  if (!etapas.length) return null
+  return `Preço fechado, o valor não baixa: ${etapas.map((e) => e.rotulo).join('; ')}.`
 }
 
 export const MSG_PALAVRAS_QUE_FICAM_VAZIAS = 'Informe as palavras que ficam no serviço.'
@@ -1185,12 +1280,87 @@ export function lerPalavrasQueFicam(
   return { ok: true, valor }
 }
 
-/** Algum serviço fica com as mesmas palavras de hoje: o valor dele não baixa (aviso `AVISO_PALAVRAS_IGUAIS`). */
-export function palavrasIguaisAsDeHoje(
-  pedem: readonly ItemQuePedePalavras[],
+/**
+ * O que está digitado na janela, por serviço. Um campo só quando as palavras de hoje são iguais e a caixa "As palavras que
+ * ficam são diferentes" está desligada (`separados` não tem o grupo): o número vale para todos. Senão, um campo por
+ * etapa ou idioma. `textos` guarda cada campo por `chaveDasPalavras`. Campo vazio ou recusado fica fora do mapa.
+ */
+export function palavrasDigitadas(
+  grupos: readonly GrupoDePalavras[],
+  textos: Readonly<Record<string, string>>,
+  separados: ReadonlySet<string>,
+): Map<string, number> {
+  const novas = new Map<string, number>()
+  for (const g of grupos) {
+    const juntas = umCampoSo(g, separados)
+    for (const item of g.itens) {
+      const lida = lerPalavrasQueFicam(
+        textos[chaveDasPalavras(g, juntas ? null : item.itemId)] ?? '',
+        item.palavrasHoje,
+      )
+      if (lida.ok) novas.set(item.itemId, lida.valor)
+    }
+  }
+  return novas
+}
+
+/** A janela mostra um campo só para o grupo. */
+export function umCampoSo(g: GrupoDePalavras, separados: ReadonlySet<string>): boolean {
+  return g.itens.length === 1 || (g.mesmasPalavras && !separados.has(g.principalId))
+}
+
+/** A chave do campo de palavras: o do grupo inteiro (`itemId` nulo) ou o de uma etapa ou idioma. */
+export function chaveDasPalavras(g: GrupoDePalavras, itemId: string | null): string {
+  return `${g.principalId}:${itemId ?? 'todas'}`
+}
+
+/**
+ * Aviso, não bloqueio: quem cobra por palavras e fica com as mesmas de hoje não baixa o valor. Com todos iguais, a frase
+ * do job inteiro; com alguns, diz quais. Nulo sem nenhum.
+ */
+export function avisoDasPalavrasIguais(
+  grupos: readonly GrupoDePalavras[],
   novas: ReadonlyMap<string, number>,
-): boolean {
-  return pedem.some((i) => novas.get(i.itemId) === i.palavrasHoje)
+): string | null {
+  const cobram = grupos.flatMap((g) => g.itens).filter((i) => i.cobraPorPalavra)
+  const iguais = cobram.filter((i) => novas.get(i.itemId) === i.palavrasHoje)
+  if (!iguais.length) return null
+  if (iguais.length === cobram.length) return AVISO_PALAVRAS_IGUAIS
+  return `As palavras continuam iguais e o valor não vai baixar: ${iguais.map((i) => i.rotulo).join('; ')}.`
+}
+
+/**
+ * O que os serviços ligados mudam junto com o serviço que perdeu arquivo (T-196, D4): com "valor por arquivo", as
+ * palavras de quem tinha as mesmas dele passam à soma nova; as páginas da formatação da etapa 2 e do "mesmo arquivo"
+ * passam às dele quando eram iguais ("+ idioma" não cobra formatação).
+ */
+function comLigados(
+  novo: OrcamentoGravavel,
+  pedido: OrcamentoGravavel,
+  ligados: readonly ItemLigadoAoArquivo[],
+): OrcamentoGravavel {
+  if (!ligados.length) return novo
+  const porId = new Map(ligados.map((l) => [l.item.id, l]))
+  const depois = new Map(novo.itens.map((i) => [i.id, i]))
+  return {
+    ...novo,
+    itens: novo.itens.map((it) => {
+      const l = porId.get(it.id)
+      const principal = l && depois.get(l.principal.id)
+      if (!l || !principal) return it
+      const paginasJuntas =
+        !it.origemExtraDe &&
+        cobrancaDaFormatacao(it) === 'pagina' &&
+        l.principal.paginas !== null &&
+        l.principal.paginas > 0 &&
+        it.paginas === l.principal.paginas
+      return {
+        ...it,
+        palavras: acompanhaASoma(pedido, l) ? principal.palavras : it.palavras,
+        paginas: paginasJuntas ? principal.paginas : it.paginas,
+      }
+    }),
+  }
 }
 
 export type ResultadoDaRetirada =
@@ -1244,7 +1414,7 @@ export function retiradaDoPedido({
   itensDoJob: readonly string[]
   catalogo: CatalogoIdiomas
   /**
-   * As palavras que ficam em cada serviço que a retirada deixa sem arquivo e que cobra por palavras (`itemId` → palavras;
+   * As palavras que ficam em cada etapa ou idioma que usa o arquivo que sai e cobra por palavras (`itemId` → palavras;
    * `itensQuePedemPalavras`). Faltando uma, a retirada é recusada: o sistema não chuta (T-176, R1).
    */
   palavrasNovas?: ReadonlyMap<string, number>
@@ -1272,9 +1442,10 @@ export function retiradaDoPedido({
   const arquivosPorItem = new Map<string, Set<string>>()
   for (const a of sai.arquivos) arquivosPorItem.set(a.itemId, (arquivosPorItem.get(a.itemId) ?? new Set()).add(a.id))
   for (const [itemId, ids] of arquivosPorItem) novo = semArquivos(novo, itemId, ids)
+  novo = comLigados(novo, pedido, quemUsaOsArquivosQueSaem(pedido, sai, itensDoJob).ligados)
 
-  // T-176 (R1): nos serviços cobrados por palavras, quem tira o arquivo diz quantas palavras ficam.
-  const pedem = itensQuePedemPalavras({ pedido, sai, itensDoJob, catalogo })
+  // T-176 (R1) e T-196 (D4, D5): nos serviços cobrados por palavras, quem tira o arquivo diz quantas palavras ficam.
+  const pedem = itensQuePedemPalavras({ pedido, sai, itensDoJob, catalogo }).flatMap((g) => g.itens)
   const novas = new Map<string, number>()
   for (const item of pedem) {
     const palavras = palavrasNovas?.get(item.itemId)

@@ -23,8 +23,12 @@ import { centesimosDeLaudas, multiplicarQuantidade } from '../orcamento/quantida
 import { MSG_JOB_DESFEITO_NO_CANCELAMENTO, MSG_JOB_JA_CANCELADO, MSG_JOB_JA_LIBERADO } from './cancelamento'
 import {
   type Alvo,
+  AVISO_PALAVRAS_IGUAIS,
+  avisoDasPalavrasIguais,
+  avisoDoPrecoFechado,
   CAMPOS_DE_PRECO_DO_PEDIDO,
   cabecalhoForaDoPreco,
+  chaveDasPalavras,
   classificarRetirada,
   conferirMudanca,
   type DinheiroDoJobNaRetirada,
@@ -37,6 +41,7 @@ import {
   estruturaDoBanco,
   estruturaDoJob,
   etapasDaMudanca,
+  etapasDePrecoFechado,
   fatosFinanceirosDoJob,
   itensQuePedemPalavras,
   itensQueUsamOsArquivos,
@@ -72,7 +77,7 @@ import {
   PERFIS_DA_MUDANCA,
   PERFIS_DA_RETIRADA_COMECADA,
   PERFIS_QUE_MANTEM_O_VALOR,
-  palavrasIguaisAsDeHoje,
+  palavrasDigitadas,
   parcelasDepoisDaMudanca,
   podeMudarOPedido,
   podeRetirar,
@@ -89,6 +94,7 @@ import {
   TEXTO_DO_AVISO_VALOR_MUDOU_COM_ETAPAS,
   textoDaSituacao,
   textoDoAvisoDaMudanca,
+  umCampoSo,
   valorNovoDoJob,
 } from './mudanca'
 
@@ -452,7 +458,11 @@ describe('estrutura do job', () => {
     const e1 = bloco('d1', 'simples', { dupla: { grupo: 'g', etapa: 1 }, arquivos: [arq('d1-a1')] })
     const filho = bloco('f', 'simples', { origemExtraDe: 'd1' })
     const e2 = bloco('d2', 'simples', { dupla: { grupo: 'g', etapa: 2 } })
-    expect(itensQueUsamOsArquivos([e1, filho, e2], 'd1')).toEqual(['d1', 'd2'])
+    // T-196: o "+ idioma" também usa os arquivos do principal, e o "mesmo arquivo" depois dele também.
+    expect(itensQueUsamOsArquivos([e1, filho, e2], 'd1')).toEqual(['d1', 'f', 'd2'])
+    const rev = bloco('r2', 'revisao', { mesmoArquivoAnterior: true })
+    expect(itensQueUsamOsArquivos([e1, filho, e2, rev, bloco('x', 'simples')], 'd1')).toEqual(['d1', 'f', 'd2', 'r2'])
+    expect(itensQueUsamOsArquivos([bloco('x', 'simples'), e1, filho, e2], 'x')).toEqual(['x'])
   })
 })
 
@@ -1294,14 +1304,19 @@ describe('palavras que ficam ao tirar arquivo (T-176, R1)', () => {
     arquivos: arquivos.map((id) => ({ itemId, id })),
   })
   const pedem = (orc: OrcamentoGravavel, sai: OQueSai) =>
-    itensQuePedemPalavras({ pedido: orc, sai, itensDoJob: ids(orc), catalogo })
+    itensQuePedemPalavras({ pedido: orc, sai, itensDoJob: ids(orc), catalogo }).flatMap((g) => g.itens)
   const traducao = (id = 's1', p: Partial<ItemGravavel> = {}) =>
     simples(id, { arquivos: [arq(`${id}-a1`), arq(`${id}-a2`), arq(`${id}-a3`)], palavras: 1000, ...p })
 
   it('traduz por palavra ou por lauda, com palavras preenchidas: pede', () => {
     const orc = pedido([traducao('s1'), traducao('s2', { unidade: 'lauda', palavras: 1500 })])
     expect(pedem(orc, saiDoArquivo('s1', 's1-a1'))).toEqual([
-      { itemId: 's1', rotulo: '1. Versão dupla Simples · Inglês → Espanhol', palavrasHoje: 1000, acompanhantes: 0 },
+      {
+        itemId: 's1',
+        rotulo: '1. Versão dupla Simples · Inglês → Espanhol',
+        palavrasHoje: 1000,
+        cobraPorPalavra: true,
+      },
     ])
     expect(pedem(orc, saiDoArquivo('s2', 's2-a3'))).toMatchObject([{ itemId: 's2', palavrasHoje: 1500 }])
     // Dois serviços perdem arquivo: os dois pedem; só um perde: só ele.
@@ -1352,13 +1367,13 @@ describe('palavras que ficam ao tirar arquivo (T-176, R1)', () => {
     expect(pedem(orc, saiDoArquivo('s2', 's2-a1'))).toMatchObject([{ itemId: 's2' }])
   })
 
-  it('conta os "+ idioma" e a etapa 2 da versão dupla que ficam e não acompanham as palavras', () => {
+  it('a etapa 2 da versão dupla e o "+ idioma" pedem as palavras junto com o principal', () => {
     const principal = traducao('s1', { dupla: { grupo: 'g', etapa: 1 } })
     const etapa2 = traducao('s2', { dupla: { grupo: 'g', etapa: 2 }, arquivos: [] })
     const extra = bloco('s3', 'simples', { origemExtraDe: 's1', palavras: 1000 })
     const orc = pedido([principal, etapa2, extra, traducao('s4')])
-    expect(pedem(orc, saiDoArquivo('s1', 's1-a1')).map((i) => [i.itemId, i.acompanhantes])).toEqual([['s1', 2]])
-    expect(pedem(orc, saiDoArquivo('s4', 's4-a1')).map((i) => [i.itemId, i.acompanhantes])).toEqual([['s4', 0]])
+    expect(pedem(orc, saiDoArquivo('s1', 's1-a1')).map((i) => i.itemId)).toEqual(['s1', 's2', 's3'])
+    expect(pedem(orc, saiDoArquivo('s4', 's4-a1')).map((i) => i.itemId)).toEqual(['s4'])
   })
 
   it('com dois idiomas, o idioma que sai junto não conta; basta um que fique e não vá para cotação', () => {
@@ -1445,9 +1460,14 @@ describe('palavras que ficam ao tirar arquivo (T-176, R1)', () => {
     const com = pedido([traducao('s1'), simples('s2', { palavras: null })])
     const r = tirar(com, new Map([['s1', 1000]]))
     expect(r).toMatchObject({ ok: true, valorPara: 10_000 })
-    const pedemAgora = pedem(com, saiDoArquivo('s1', 's1-a3'))
-    expect(palavrasIguaisAsDeHoje(pedemAgora, new Map([['s1', 1000]]))).toBe(true)
-    expect(palavrasIguaisAsDeHoje(pedemAgora, new Map([['s1', 999]]))).toBe(false)
+    const grupos = itensQuePedemPalavras({
+      pedido: com,
+      sai: saiDoArquivo('s1', 's1-a3'),
+      itensDoJob: ids(com),
+      catalogo,
+    })
+    expect(avisoDasPalavrasIguais(grupos, new Map([['s1', 1000]]))).toBe(AVISO_PALAVRAS_IGUAIS)
+    expect(avisoDasPalavrasIguais(grupos, new Map([['s1', 999]]))).toBeNull()
   })
 
   it('o que não pede palavras não muda com o mapa (serviço que não perdeu arquivo, ou que sai inteiro)', () => {
@@ -1532,6 +1552,290 @@ describe('palavras que ficam ao tirar arquivo (T-176, R1)', () => {
         dinheiro: semNotaNemRecebimento,
       }),
     ).toThrow()
+  })
+})
+
+describe('tirar arquivo baixa todas as etapas e idiomas que o usam (T-196, entrega B)', () => {
+  const ids = (o: OrcamentoGravavel) => o.itens.map((i) => i.id)
+  const comPreco = (id: string, idioma: string, preco: number): DestinoGravavel => ({ ...dest(id, idioma), preco })
+  /** Conta de teste: palavras × preço de cada idioma; em cotação, o valor do fornecedor, que não depende das palavras. */
+  const conta = (orc: OrcamentoGravavel) =>
+    totalDoOrcamento(
+      orc.itens.map((i) =>
+        itemComLinhas(
+          i.servico,
+          i.destinos.map((d) =>
+            d.cotacao
+              ? ['cotacao', d.cotacao.fornecedorValor ?? 0]
+              : ['servico', multiplicarQuantidade((i.palavras ?? 0) * 100, d.preco ?? 0)],
+          ),
+        ),
+      ),
+      {
+        ...SEM_NADA,
+        comOpcoes: orc.comOpcoes,
+        valorPorArquivo: orc.valorPorArquivo,
+        grupos: gruposDasOpcoes(orc.itens, orc.opcoesPorServico),
+      },
+    )
+  /** Etapa 1 espanhol → português a R$ 0,10 e etapa 2 português → inglês a R$ 0,12, com 1.000 palavras e dois arquivos. */
+  const e1 = (p: Partial<ItemGravavel> = {}) =>
+    simples('e1', {
+      idiomaOrigem: 'es',
+      destinos: [comPreco('e1-pt', 'pt', 1000)],
+      dupla: { grupo: 'g', etapa: 1 },
+      palavras: 1000,
+      ...p,
+    })
+  const e2 = (p: Partial<ItemGravavel> = {}) =>
+    bloco('e2', 'simples', {
+      idiomaOrigem: 'pt',
+      destinos: [comPreco('e2-en', 'en', 1200)],
+      dupla: { grupo: 'g', etapa: 2 },
+      palavras: 1000,
+      ...p,
+    })
+  const outroIdioma = (p: Partial<ItemGravavel> = {}) =>
+    bloco('f', 'simples', {
+      idiomaOrigem: 'en',
+      destinos: [comPreco('f-pt', 'pt', 1000)],
+      origemExtraDe: 'e1',
+      palavras: 300,
+      ...p,
+    })
+  const sai: OQueSai = { itens: [], destinos: [], arquivos: [{ itemId: 'e1', id: 'e1-a2' }] }
+  const grupos = (orc: OrcamentoGravavel, itensDoJob = ids(orc), oQueSai = sai) =>
+    itensQuePedemPalavras({ pedido: orc, sai: oQueSai, itensDoJob, catalogo })
+  const tirar = (
+    orc: OrcamentoGravavel,
+    palavras: Record<string, number> = {},
+    itensDoJob = ids(orc),
+    dinheiro: DinheiroDoJobNaRetirada = semNotaNemRecebimento,
+  ) =>
+    retiradaDoPedido({
+      pedido: orc,
+      alvos: [{ alvo: 'arquivo', id: 'e1-a2' }],
+      itensDoJob,
+      catalogo,
+      palavrasNovas: new Map(Object.entries(palavras)),
+      calcularTotal: conta,
+      dinheiro,
+    })
+  const feita = (...a: Parameters<typeof tirar>) => {
+    const r = tirar(...a)
+    if (!r.ok) throw new Error(r.mensagem)
+    return r
+  }
+  const palavrasDe = (orc: OrcamentoGravavel) => orc.itens.map((i) => i.palavras)
+
+  it('contagens iguais: um campo só; ficando 600, as duas etapas baixam (R$ 220,00 → R$ 132,00)', () => {
+    const orc = pedido([e1(), e2()])
+    const [g] = grupos(orc)
+    expect(g).toMatchObject({ principalId: 'e1', mesmasPalavras: true })
+    expect(g.itens.map((i) => i.rotulo)).toEqual([
+      '1. Etapa 1 · Tradução Simples (intermediária) · Espanhol → Português',
+      '2. Etapa 2 · Versão Simples · Português → Inglês',
+    ])
+    expect(umCampoSo(g, new Set())).toBe(true)
+    const novas = palavrasDigitadas([g], { [chaveDasPalavras(g, null)]: '600' }, new Set())
+    expect([...novas]).toEqual([
+      ['e1', 600],
+      ['e2', 600],
+    ])
+    expect(conta(orc).total).toBe(22_000)
+    const r = feita(orc, Object.fromEntries(novas))
+    expect(palavrasDe(r.pedido)).toEqual([600, 600])
+    expect(r.valorPara).toBe(13_200)
+    expect(palavrasDe(orc)).toEqual([1000, 1000])
+  })
+
+  it('contagens diferentes: um campo por etapa ou idioma, cada um até as palavras de hoje', () => {
+    const orc = pedido([e1({ dupla: null }), outroIdioma()])
+    const [g] = grupos(orc)
+    expect(g.mesmasPalavras).toBe(false)
+    expect(umCampoSo(g, new Set())).toBe(false)
+    const ler = (a: string, b: string) =>
+      palavrasDigitadas([g], { [chaveDasPalavras(g, 'e1')]: a, [chaveDasPalavras(g, 'f')]: b }, new Set())
+    expect(Object.fromEntries(ler('600', '200'))).toEqual({ e1: 600, f: 200 })
+    // Passar das de hoje de cada um: o campo recusado fica de fora e a retirada também recusa.
+    expect(Object.fromEntries(ler('600', '301'))).toEqual({ e1: 600 })
+    const r = feita(orc, { e1: 600, f: 200 })
+    expect(palavrasDe(r.pedido)).toEqual([600, 200])
+    expect(r.valorPara).toBe(8_000)
+    expect(tirar(orc, { e1: 600 })).toMatchObject({ ok: false })
+    expect(tirar(orc, { e1: 600, f: 301 })).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_PASSAM(300) })
+    expect(tirar(orc, { e1: 600, f: 0 })).toEqual({ ok: false, mensagem: MSG_PALAVRAS_QUE_FICAM_SEM_MINIMO })
+  })
+
+  it('contagens iguais que ficam diferentes: a caixa abre um campo para cada', () => {
+    const orc = pedido([e1(), e2()])
+    const [g] = grupos(orc)
+    const separados = new Set(['e1'])
+    expect(umCampoSo(g, separados)).toBe(false)
+    const textos = {
+      [chaveDasPalavras(g, null)]: '900',
+      [chaveDasPalavras(g, 'e1')]: '600',
+      [chaveDasPalavras(g, 'e2')]: '500',
+    }
+    const novas = Object.fromEntries(palavrasDigitadas([g], textos, separados))
+    expect(novas).toEqual({ e1: 600, e2: 500 })
+    expect(feita(orc, novas).valorPara).toBe(12_000)
+  })
+
+  it('o serviço seguinte "mesmo arquivo" do job também pede; o que não é do job fica como está', () => {
+    const rev = bloco('r', 'revisao', {
+      mesmoArquivoAnterior: true,
+      destinos: [{ ...dest('r-d', null), preco: 500 }],
+      palavras: 1000,
+    })
+    const orc = pedido([e1({ dupla: null }), rev])
+    expect(grupos(orc)[0].itens.map((i) => i.itemId)).toEqual(['e1', 'r'])
+    expect(palavrasDe(feita(orc, { e1: 600, r: 600 }).pedido)).toEqual([600, 600])
+    // Com opções, a revisão é outra opção, fora do job.
+    const comOpcoes = { ...orc, comOpcoes: true, idsDasOpcoes: ['op1', 'op2'] }
+    expect(grupos(comOpcoes, ['e1'])[0].itens.map((i) => i.itemId)).toEqual(['e1'])
+    expect(palavrasDe(feita(comOpcoes, { e1: 600, r: 600 }, ['e1']).pedido)).toEqual([600, 1000])
+  })
+
+  it('serviço que não usa o arquivo não pede nem muda', () => {
+    const orc = pedido([e1(), e2(), simples('s3', { palavras: 1000 })])
+    expect(grupos(orc)[0].itens.map((i) => i.itemId)).toEqual(['e1', 'e2'])
+    expect(palavrasDe(feita(orc, { e1: 600, e2: 600, s3: 5 }).pedido)).toEqual([600, 600, 1000])
+  })
+
+  it('dois idiomas de destino no mesmo serviço: um campo, e os dois baixam', () => {
+    const dois = e1({
+      dupla: null,
+      idiomaOrigem: 'pt',
+      destinos: [comPreco('a', 'en', 1000), comPreco('b', 'es', 1200)],
+    })
+    const orc = pedido([dois])
+    expect(grupos(orc)[0].itens).toHaveLength(1)
+    expect(feita(orc, { e1: 600 }).valorPara).toBe(13_200)
+  })
+
+  it('trabalho no formato antigo, só com a etapa 1: a etapa 2, fora do job, não muda; o valor é o da etapa 1', () => {
+    const orc = pedido([e1(), e2()], { comOpcoes: true, opcoesPorServico: true, idsDasOpcoes: ['op1', 'op2'] })
+    expect(grupos(orc, ['e1'])[0].itens.map((i) => i.itemId)).toEqual(['e1'])
+    const r = feita(orc, { e1: 600 }, ['e1'])
+    expect(palavrasDe(r.pedido)).toEqual([600, 1000])
+    expect(r.valorPara).toBe(6_000)
+    expect(r.pedido.idsDasOpcoes).toEqual(['op1', 'op2'])
+  })
+
+  it('valor por arquivo: quem tinha as palavras do principal acompanha a soma; outra contagem pede a dela', () => {
+    const arquivos = [arq('e1-a1', 400), arq('e1-a2', 600)]
+    const orc = pedido([e1({ arquivos }), outroIdioma(), e2()], { valorPorArquivo: true })
+    const [g] = grupos(orc)
+    expect(g.itens.map((i) => i.itemId)).toEqual(['f'])
+    expect(palavrasDe(feita(orc, { f: 100 }).pedido)).toEqual([400, 100, 400])
+    expect(tirar(orc)).toMatchObject({ ok: false })
+    // Todos iguais: nada a perguntar.
+    const iguais = pedido([e1({ arquivos }), e2()], { valorPorArquivo: true })
+    expect(grupos(iguais)).toEqual([])
+    expect(palavrasDe(feita(iguais).pedido)).toEqual([400, 400])
+  })
+
+  it('páginas da formatação da etapa 2 acompanham as do principal só quando eram iguais', () => {
+    const pag = (id: string, paginas: number) => ({ ...arq(id), paginas })
+    const formatado = { formatacao: 'diagramacao' as const, paginas: 10 }
+    const primeira = e1({ arquivos: [pag('e1-a1', 4), pag('e1-a2', 6)], ...formatado })
+    const paginas = (segunda: ItemGravavel) =>
+      feita(pedido([primeira, segunda]), { e1: 600, e2: 600 }).pedido.itens.map((i) => i.paginas)
+    expect(paginas(e2(formatado))).toEqual([4, 4])
+    expect(paginas(e2({ ...formatado, paginas: 12 }))).toEqual([4, 12])
+    expect(paginas(e2())).toEqual([4, null])
+  })
+
+  it('preço fechado: as palavras baixam junto, o valor fica e a janela diz qual não baixou', () => {
+    const fechada = e2({ destinos: [{ ...dest('e2-de', 'de', cot({ fornecedorValor: 50_000 })) }] })
+    const orc = pedido([e1(), fechada])
+    const [g] = grupos(orc)
+    expect(g.itens.map((i) => [i.itemId, i.cobraPorPalavra])).toEqual([
+      ['e1', true],
+      ['e2', false],
+    ])
+    const r = feita(orc, { e1: 600, e2: 600 })
+    expect(palavrasDe(r.pedido)).toEqual([600, 600])
+    expect(r.valorPara).toBe(56_000)
+    const fechados = etapasDePrecoFechado({ pedido: orc, sai, itensDoJob: ids(orc), catalogo })
+    expect(fechados).toEqual([
+      { itemId: 'e2', destinoId: 'e2-de', rotulo: '2. Etapa 2 · Versão Simples · Português → Alemão' },
+    ])
+    expect(avisoDoPrecoFechado(fechados)).toBe(
+      'Preço fechado, o valor não baixa: 2. Etapa 2 · Versão Simples · Português → Alemão.',
+    )
+    expect(avisoDoPrecoFechado([])).toBeNull()
+    // Tudo em preço fechado: nada a perguntar.
+    const so = pedido([e1({ destinos: [dest('e1-de', 'de', cot())], dupla: null }), simples('s2')])
+    expect(grupos(so)).toEqual([])
+    expect(etapasDePrecoFechado({ pedido: so, sai, itensDoJob: ids(so), catalogo })).toHaveLength(1)
+  })
+
+  it('etapa 1 em preço fechado e etapa 2 por palavra: as palavras da etapa 2 são pedidas e o valor dela baixa', () => {
+    const orc = pedido([e1({ destinos: [dest('e1-pt', 'pt', cot())], idiomaOrigem: 'it' }), e2()])
+    expect(grupos(orc)[0].itens.map((i) => [i.itemId, i.cobraPorPalavra])).toEqual([
+      ['e1', false],
+      ['e2', true],
+    ])
+    expect(feita(orc, { e1: 600, e2: 600 }).valorPara).toBe(30_000 + 7_200)
+  })
+
+  it('aviso das palavras iguais: todas, algumas (diz qual) ou nenhuma; preço fechado não conta', () => {
+    const g = grupos(pedido([e1(), e2()]))
+    const aviso = (a: number, b: number) =>
+      avisoDasPalavrasIguais(
+        g,
+        new Map([
+          ['e1', a],
+          ['e2', b],
+        ]),
+      )
+    expect(aviso(1000, 1000)).toBe(AVISO_PALAVRAS_IGUAIS)
+    expect(aviso(600, 1000)).toBe(
+      'As palavras continuam iguais e o valor não vai baixar: 2. Etapa 2 · Versão Simples · Português → Inglês.',
+    )
+    expect(aviso(600, 500)).toBeNull()
+  })
+
+  it('sem cobrança fica R$ 0,00; com nota em vigor, recusa antes de tirar', () => {
+    const orc = pedido([e1(), e2()])
+    const novas = { e1: 600, e2: 600 }
+    const semCobranca = { ...semNotaNemRecebimento, semCobranca: true }
+    expect(feita(orc, novas, ids(orc), semCobranca).valorPara).toBe(0)
+    const comNota = { ...semNotaNemRecebimento, valorDoJob: 22_000, notaEmVigor: true }
+    expect(tirar(orc, novas, ids(orc), comNota)).toEqual({ ok: false, mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO })
+  })
+
+  it('valor mantido antes: a diferença segue no valor novo', () => {
+    const orc = pedido([e1(), e2()])
+    const dinheiro = { ...semNotaNemRecebimento, valorDoJob: 25_000, valorMantido: 3_000 }
+    expect(feita(orc, { e1: 600, e2: 600 }, ids(orc), dinheiro).valorPara).toBe(16_200)
+  })
+
+  it('o outro idioma concluído ou com TJ impede tirar o arquivo; começado, só a coordenação', () => {
+    const orc = pedido([e1({ dupla: null }), outroIdioma(), simples('s3')])
+    const classe = (parteDoFilho: ParteParaMudanca, p: Partial<EntradaDaEstrutura> = {}) =>
+      classificarRetirada({
+        alvos: [{ alvo: 'arquivo', id: 'e1-a2' }],
+        pedido: orc,
+        estrutura: estrutura(orc, [...etapasDe(orc.itens[0]), ...etapasDe(orc.itens[1], 2, parteDoFilho)], p),
+      })
+    expect(classe(parte()).classe).toBe('livre')
+    expect(classe(parte({ iniciada: true })).classe).toBe('comecada')
+    expect(classe(parte({ iniciada: true, concluida: true })).motivo).toBe(MSG_RETIRADA.concluido)
+    expect(classe(parte(), { tjsAtivos: [{ itemId: 'f', destinoId: 'f-pt' }] }).motivo).toBe(MSG_RETIRADA.tj)
+  })
+
+  it('arquivo a mais em serviço à parte leva o "+ idioma" ligado à cópia; a contagem própria fica a informar', () => {
+    let n = 0
+    const novoId = () => `novo-${++n}`
+    const copia = (filho: ItemGravavel) =>
+      servicoNovoDoArquivo(pedido([e1({ dupla: null }), filho]), 'e1', [arq('a3', 200)], novoId)
+    const [principal, filho] = copia(outroIdioma())
+    expect(filho.origemExtraDe).toBe(principal.id)
+    expect([principal.palavras, filho.palavras]).toEqual([200, null])
+    expect(copia(outroIdioma({ palavras: 1000 })).map((i) => i.palavras)).toEqual([200, 200])
   })
 })
 

@@ -13,8 +13,9 @@
 -- (seção 10): tirar do job (retirar_do_job) com cada fato que bloqueia ou deixa tirar, por perfil; o descarte que aprova
 -- com o valor igual; e as recusas novas de guardar. B5 (seção 12): o "Cliente aprovou" (aprovar_mudanca_do_job), a
 -- recusa do valor com baixa sem nota e as páginas da formatação na retirada; seção 13, as correções da revisão B5 e o
--- "manter o valor"; seções 14 e 15, as da C1 (a cópia mantém o cabeçalho; serviço a mais em pedido "Sim"). Se algo
--- estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo".
+-- "manter o valor"; seções 14 e 15, as da C1 (a cópia mantém o cabeçalho; serviço a mais em pedido "Sim"). Seção 16: as
+-- palavras que ficam (T-176); seção 17: tirar arquivo baixa tudo que o usa (T-196). Se algo estiver errado, o script para
+-- com "FALHOU: ..."; se tudo passar, devolve "tudo certo".
 
 begin;
 
@@ -2764,6 +2765,339 @@ begin
 
   set constraints all immediate;
 end $t176$;
+
+-- 17. T-196, entrega B (20261230180000): tirar um arquivo baixa as palavras de tudo que o usa no job (a outra etapa da
+-- versão dupla, o "+ idioma" e o "mesmo arquivo"), e o que já foi feito no outro idioma também segura a retirada.
+-- O pedido sem um arquivo, com as palavras de cada serviço da opção 1 (na ordem) informadas.
+create function public._t_palavras(p_ped jsonb, p_palavras integer[]) returns jsonb language plpgsql immutable as $$
+begin
+  for n in 1 .. cardinality(p_palavras) loop
+    p_ped := jsonb_set(p_ped, array['opcoes', '0', 'itens', (n - 1)::text, 'palavras'], coalesce(to_jsonb(p_palavras[n]), 'null'));
+  end loop;
+  return p_ped;
+end $$;
+-- As palavras de cada serviço do orçamento, na ordem, e quantos arquivos há.
+create function public._t_ficou(p_orc uuid) returns text language sql security definer set search_path = public as $$
+  select string_agg(coalesce(i.palavras::text, '-'), ' ' order by o.numero, i.ordem) || '|'
+    || (select count(*) from public.orcamento_item_arquivos a join public.orcamento_itens x on x.id = a.item_id
+        join public.orcamento_opcoes y on y.id = x.opcao_id where y.orcamento_id = p_orc)
+  from public.orcamento_itens i join public.orcamento_opcoes o on o.id = i.opcao_id where o.orcamento_id = p_orc
+$$;
+grant execute on function public._t_palavras(jsonb, integer[]) to public;
+
+do $t196b$
+declare
+  v_com uuid;  v_coord uuid;  v_exec uuid;
+  v_cli uuid := gen_random_uuid();
+  v_n integer := 998920;
+  v_orc uuid;  v_job uuid;  v_s1 uuid;  v_s2 uuid;  v_s3 uuid;  v_s4 uuid;  v_arq uuid;  v_m uuid;  v_op uuid;
+  v_ped jsonb;  v_ver timestamptz;  v_res jsonb;  v_grupo uuid;  v_quem text;
+  v_segue constant text := 'A retirada só tira: as palavras, a quantidade de arquivos e a duração dos vídeos do serviço seguem a conta do sistema.';
+  v_passa constant text := 'As palavras que ficam não podem passar das de hoje.';
+  v_outro constant text := 'A retirada só tira: preço, idioma ou outro dado do pedido não muda junto.';
+  v_pag constant text := 'A retirada só tira: as páginas da formatação seguem as dos arquivos que ficam.';
+begin
+  set constraints all deferred;
+  select id into v_com from public.pessoas where id_legado = 'rls:comercial';
+  select id into v_coord from public.pessoas where id_legado = 'rls:coordenacao';
+  select id into v_exec from public.pessoas where id_legado = 'rls:executor';
+  insert into public.clientes (id, nome, tipo) values (v_cli, 'T196 Cliente', 'pj');
+  perform public._t_igual('17.0 as funções internas seguem fechadas; "Tirar do job" segue aberto a quem tem login',
+    concat_ws('|',
+      public._t_s(has_function_privilege('authenticated', 'public.mudanca_bloco_do_item(uuid, uuid)', 'execute')),
+      public._t_s(has_function_privilege('service_role', 'public.mudanca_bloco_do_item(uuid, uuid)', 'execute')),
+      public._t_s(has_function_privilege('authenticated', 'public.orcamento_gravar(jsonb, timestamptz, text)', 'execute')),
+      public._t_s(has_function_privilege('anon',
+        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz)', 'execute')),
+      public._t_s(has_function_privilege('authenticated',
+        'public.retirar_do_job(uuid, jsonb, jsonb, numeric, text, timestamptz, timestamptz)', 'execute'))),
+    'nao|nao|nao|nao|sim');
+
+  -- 17.1 Versão dupla (1.000 palavras em cada etapa, 3 arquivos) e um serviço à parte (500). Na etapa 2, acima das de
+  -- hoje, zero, vazio e decimal recusam; no serviço que não usa o arquivo, qualquer mudança recusa. Com 600 em cada
+  -- etapa, as duas baixam e o valor do job só muda no "Cliente aprovou".
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 3);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['es'], 0);
+  v_s3 := public._t_serv(v_orc, 2, 'simples', array['fr'], 1);
+  v_grupo := gen_random_uuid();
+  update public.orcamento_itens set palavras = 1000, dupla_grupo = v_grupo, dupla_etapa = 1 where id = v_s1;
+  update public.orcamento_itens set palavras = 1000, dupla_grupo = v_grupo, dupla_etapa = 2 where id = v_s2;
+  update public.orcamento_itens set palavras = 500 where id = v_s3;
+  v_job := public._t_job_de(v_n + 1, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD', v_exec);
+  perform public._t_et(v_job, v_s3, public._t_dest(v_s3, 0), 3, 'TRD');
+  v_arq := public._t_arq(v_s1, 2);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_arq]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    public._t_palavras(v_ped, array[600, 1001]), 250, null, v_ver), v_passa);
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    public._t_palavras(v_ped, array[600, 0]), 250, null, v_ver), v_segue);
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    public._t_palavras(v_ped, array[600, null]), 250, null, v_ver), v_segue);
+  -- Decimal: a coluna é inteira e a gravação recusa.
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    jsonb_set(public._t_palavras(v_ped, array[600]), '{opcoes,0,itens,1,palavras}', '600.5'), 250, null, v_ver),
+    'Dados inválidos');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    public._t_palavras(v_ped, array[600, 600, 400]), 250, null, v_ver), v_outro);
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    jsonb_set(public._t_palavras(v_ped, array[600, 600]), '{opcoes,0,itens,1,destinos,0,preco_unitario}', '0.05'), 250,
+    null, v_ver), v_outro);
+  reset role;
+  perform public._t_igual('17.1 recusas: nada gravado',
+    public._t_ficou(v_orc) || '|' || (select count(*) from public.job_retiradas where job_id = v_job), '1000 1000 500|4|0');
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), public._t_palavras(v_ped, array[600, 600]), 250,
+    null, v_ver);
+  reset role;
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  perform public._t_igual('17.1 as duas etapas baixam; o valor aguarda o cliente; quem faz a etapa 2 é avisado',
+    concat_ws('|', public._t_ficou(v_orc), (select orcamento_aprovado ->> 'valor' from public.jobs where id = v_job),
+      (select concat_ws(' ', situacao, valor_de, valor_para) from public.job_mudancas where id = v_m),
+      (select count(*) from public.avisos where job_id = v_job and tipo = 'servico_retirado' and pessoa_id = v_exec)),
+    '600 600 500|3|300.00|aguardando 300.00 250.00|1');
+  perform public._t_como('comercial');
+  perform public.aprovar_mudanca_do_job(v_m, '[]', 250, public._t_mver(v_m));
+  reset role;
+  perform public._t_igual('17.1 depois do "Cliente aprovou", o valor do job é o novo',
+    (select orcamento_aprovado ->> 'valor' from public.jobs where id = v_job), '250.00');
+
+  -- 17.2 "+ idioma" com contagem própria (1.000 no inglês, 300 no alemão): cada um com a sua.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 2);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 0);
+  update public.orcamento_itens set palavras = 1000 where id = v_s1;
+  update public.orcamento_itens set palavras = 300, item_origem_de_id = v_s1, idioma_origem = 'de' where id = v_s2;
+  v_job := public._t_job_de(v_n + 2, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD', v_exec);
+  v_arq := public._t_arq(v_s1, 1);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_arq]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    public._t_palavras(v_ped, array[600, 301]), 250, null, v_ver), v_passa);
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), public._t_palavras(v_ped, array[600, 200]), 250,
+    null, v_ver);
+  reset role;
+  perform public._t_igual('17.2 "+ idioma": 600 e 200; quem faz o outro idioma é avisado',
+    concat_ws('|', public._t_ficou(v_orc),
+      (select count(*) from public.avisos where job_id = v_job and tipo = 'servico_retirado' and pessoa_id = v_exec)),
+    '600 200|1|1');
+
+  -- 17.3 O outro idioma já concluído segura a retirada; com TJ, também; começado, pede a coordenação e o motivo.
+  foreach v_quem in array array['concluido', 'tj', 'comecado'] loop
+    v_orc := public._t_orc(v_cli, v_com);
+    v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 2);
+    v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 0);
+    update public.orcamento_itens set palavras = 1000 where id = v_s1;
+    update public.orcamento_itens set palavras = 1000, item_origem_de_id = v_s1, idioma_origem = 'de' where id = v_s2;
+    v_job := public._t_job_de(v_n + case v_quem when 'concluido' then 3 when 'tj' then 4 else 5 end, v_orc);
+    perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+    perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+    if v_quem = 'tj' then
+      insert into public.tjs (orcamento_id, item_id, destino_id, ordem, numero)
+        values (v_orc, v_s2, public._t_dest(v_s2, 0), 1, 1);
+    else
+      update public.job_etapa_partes
+      set executor_id = v_exec, iniciada_em = now(), concluida_em = case when v_quem = 'concluido' then now() end
+      where id = public._t_parte(public._t_trd(v_job, 2));
+    end if;
+    v_arq := public._t_arq(v_s1, 1);
+    v_ver := public._t_ver(v_orc);
+    v_ped := public._t_palavras(public._t_pedido_sem(v_orc, array[v_arq]), array[600, 600]);
+    if v_quem = 'comecado' then
+      perform public._t_como('comercial');
+      perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq), v_ped, 250, null, v_ver),
+        'Este trabalho já foi começado: peça à coordenação.');
+      reset role;
+      perform public._t_como('coordenacao');
+      perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 250, 'cliente desistiu', v_ver);
+      reset role;
+      perform public._t_igual('17.3 outro idioma começado: a coordenação tira com motivo', public._t_ficou(v_orc), '600 600|1');
+    else
+      perform public._t_como('coordenacao');
+      perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq), v_ped, 250, 'motivo', v_ver),
+        case v_quem when 'tj' then 'Este serviço já tem TJ preenchido: não sai pelo sistema.'
+          else 'Este trabalho já foi concluído: por enquanto, não sai pelo sistema.' end);
+      reset role;
+      perform public._t_igual('17.3 ' || v_quem || ': nada sai', public._t_ficou(v_orc), '1000 1000|2');
+    end if;
+  end loop;
+
+  -- 17.4 "Mesmo arquivo" em corrente: o serviço 2 usa os arquivos do 1 e o 3 usa os do 2; o 4 tem os seus.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 2);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['es'], 0);
+  v_s3 := public._t_serv(v_orc, 2, 'simples', array['fr'], 0);
+  v_s4 := public._t_serv(v_orc, 3, 'simples', array['it'], 1);
+  update public.orcamento_itens set palavras = 1000 where id in (v_s1, v_s2, v_s4);
+  update public.orcamento_itens set palavras = 800 where id = v_s3;
+  update public.orcamento_itens set mesmo_arquivo_anterior = true where id in (v_s2, v_s3);
+  v_job := public._t_job_de(v_n + 6, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s4, public._t_dest(v_s4, 0), 2, 'TRD');
+  v_arq := public._t_arq(v_s1, 0);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_arq]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    public._t_palavras(v_ped, array[600, 600, 500, 600]), 250, null, v_ver), v_outro);
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), public._t_palavras(v_ped, array[600, 600, 500]),
+    250, null, v_ver);
+  reset role;
+  perform public._t_igual('17.4 "mesmo arquivo": os três que usam o arquivo baixam', public._t_ficou(v_orc),
+    '600 600 500 1000|2');
+
+  -- 17.5 Valor por arquivo (100 + 200 + 300): a etapa 2, com as mesmas 600, só aceita a soma que fica (300); o
+  -- "+ idioma", com contagem própria (450), aceita a que for informada.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 3);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['es'], 0);
+  v_s3 := public._t_serv(v_orc, 2, 'simples', array['pt'], 0);
+  v_grupo := gen_random_uuid();
+  update public.orcamento_item_arquivos set palavras = 100 * (ordem + 1) where item_id = v_s1;
+  update public.orcamento_itens set palavras = 600, dupla_grupo = v_grupo, dupla_etapa = 1 where id = v_s1;
+  update public.orcamento_itens set palavras = 600, dupla_grupo = v_grupo, dupla_etapa = 2 where id = v_s2;
+  update public.orcamento_itens set palavras = 450, item_origem_de_id = v_s1, idioma_origem = 'de' where id = v_s3;
+  update public.orcamentos set valor_por_arquivo = true where id = v_orc;
+  v_job := public._t_job_de(v_n + 7, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+  v_arq := public._t_arq(v_s1, 2);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_arq]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    public._t_palavras(v_ped, array[300, 250, 200]), 250, null, v_ver), v_segue);
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    public._t_palavras(v_ped, array[300, 300, 451]), 250, null, v_ver), v_passa);
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), public._t_palavras(v_ped, array[300, 300, 200]),
+    250, null, v_ver);
+  reset role;
+  perform public._t_igual('17.5 valor por arquivo: a etapa 2 segue a soma; o outro idioma, a contagem dele',
+    public._t_ficou(v_orc), '300 300 200|2');
+
+  -- 17.6 Páginas da formatação da etapa 2: iguais às do serviço dono dos arquivos (10), passam às dele (4); outro número
+  -- recusa. Diferentes desde antes (7), ficam como estavam.
+  for n in 1 .. 2 loop
+    v_orc := public._t_orc(v_cli, v_com);
+    v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 2);
+    v_s2 := public._t_serv(v_orc, 1, 'simples', array['es'], 0);
+    v_grupo := gen_random_uuid();
+    update public.orcamento_item_arquivos set paginas = 4 + 2 * ordem where item_id = v_s1;
+    update public.orcamento_itens set palavras = 1000, formatacao = 'diagramacao', paginas = 10, dupla_grupo = v_grupo,
+      dupla_etapa = 1 where id = v_s1;
+    update public.orcamento_itens set palavras = 1000, formatacao = 'diagramacao', paginas = case n when 1 then 10 else 7 end,
+      dupla_grupo = v_grupo, dupla_etapa = 2 where id = v_s2;
+    v_job := public._t_job_de(v_n + 7 + n, v_orc);
+    perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+    perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD');
+    v_arq := public._t_arq(v_s1, 1);
+    v_ver := public._t_ver(v_orc);
+    v_ped := jsonb_set(public._t_palavras(public._t_pedido_sem(v_orc, array[v_arq]), array[600, 600]),
+      '{opcoes,0,itens,0,paginas}', '4');
+    perform public._t_como('comercial');
+    perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+      jsonb_set(v_ped, '{opcoes,0,itens,1,paginas}', '5'), 250, null, v_ver), v_pag);
+    if n = 2 then
+      perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+        jsonb_set(v_ped, '{opcoes,0,itens,1,paginas}', '4'), 250, null, v_ver), v_pag);
+    end if;
+    perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq),
+      case n when 1 then jsonb_set(v_ped, '{opcoes,0,itens,1,paginas}', '4') else v_ped end, 250, null, v_ver);
+    reset role;
+    perform public._t_igual('17.6 páginas da etapa 2, caso ' || n,
+      (select string_agg(paginas::text, ' ' order by ordem) from public.orcamento_itens where id in (v_s1, v_s2)),
+      case n when 1 then '4 4' else '4 7' end);
+  end loop;
+
+  -- 17.7 Job aprovado no formato antigo (T-196 T3): a etapa 2 ficou em outra opção, fora do job. "Tirar do job" segue como
+  -- antes: só baixa o serviço do job; mudar o da outra opção recusa.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 2);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['es'], 0);
+  v_grupo := gen_random_uuid();
+  insert into public.orcamento_opcoes (orcamento_id, moeda, numero) values (v_orc, 'BRL', 2) returning id into v_op;
+  update public.orcamento_itens set palavras = 1000, dupla_grupo = v_grupo, dupla_etapa = 1 where id = v_s1;
+  update public.orcamento_itens set palavras = 1000, dupla_grupo = v_grupo, dupla_etapa = 2, opcao_id = v_op where id = v_s2;
+  update public.orcamentos set com_opcoes = true where id = v_orc;
+  v_job := public._t_job_de(v_n + 10, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  v_arq := public._t_arq(v_s1, 1);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_palavras(public._t_pedido_sem(v_orc, array[v_arq]), array[600]);
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_tira(v_job, public._t_alvo('arquivo', v_arq),
+    jsonb_set(v_ped, '{opcoes,1,itens,0,palavras}', '600'), 250, null, v_ver), v_outro);
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 250, null, v_ver);
+  reset role;
+  perform public._t_igual('17.7 formato antigo: só o serviço do job baixa; as opções continuam separadas',
+    public._t_ficou(v_orc) || '|' || (select count(distinct i.opcao_id) from public.orcamento_itens i
+      join public.orcamento_opcoes o on o.id = i.opcao_id where o.orcamento_id = v_orc), '600 1000|1|2');
+
+  -- 17.8 A ordem da tela com as opções intercaladas: o "mesmo arquivo" da opção 2 (ordem 1) segue o serviço da ordem 0;
+  -- o da ordem 2, sem a marca, não.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 1);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['es'], 0);
+  v_s3 := public._t_serv(v_orc, 2, 'simples', array['fr'], 1);
+  insert into public.orcamento_opcoes (orcamento_id, moeda, numero) values (v_orc, 'BRL', 2) returning id into v_op;
+  update public.orcamento_itens set mesmo_arquivo_anterior = true, opcao_id = v_op where id = v_s2;
+  perform public._t_igual('17.8 quem usa os arquivos do primeiro serviço',
+    concat_ws('|', public._t_s(public.mudanca_bloco_do_item(v_orc, v_s1) = array[v_s1, v_s2]),
+      public._t_s(public.mudanca_bloco_do_item(v_orc, v_s3) = array[v_s3]),
+      cardinality(public.mudanca_bloco_do_item(v_orc, gen_random_uuid()))), 'sim|sim|0');
+
+  -- 17.9 Arquivo a mais quando só o outro idioma começou: no mesmo serviço, o banco recusa; num serviço à parte que leva o
+  -- "+ idioma" religado ao serviço novo, guarda e aprova.
+  v_orc := public._t_orc(v_cli, v_com);
+  v_s1 := public._t_serv(v_orc, 0, 'simples', array['pt'], 1);
+  v_s2 := public._t_serv(v_orc, 1, 'simples', array['pt'], 0);
+  update public.orcamento_itens set palavras = 1000 where id = v_s1;
+  update public.orcamento_itens set palavras = 300, item_origem_de_id = v_s1, idioma_origem = 'es' where id = v_s2;
+  v_job := public._t_job_de(v_n + 11, v_orc);
+  perform public._t_et(v_job, v_s1, public._t_dest(v_s1, 0), 1, 'TRD');
+  perform public._t_et(v_job, v_s2, public._t_dest(v_s2, 0), 2, 'TRD', v_exec);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_com_arquivo(public._t_pedido(v_orc), gen_random_uuid());
+  perform public._t_como('comercial');
+  v_res := public.guardar_mudanca_do_job(v_job, v_ped, 350, v_ver);
+  reset role;
+  update public.job_etapa_partes set iniciada_em = now() where id = public._t_parte(public._t_trd(v_job, 2));
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  perform public._t_como('comercial');
+  perform public._t_erra(public._t_aprova(v_m, '[]', 350, public._t_mver(v_m)), 'o arquivo novo entra como serviço novo');
+  perform public.descartar_mudanca_do_job(v_m, public._t_mver(v_m));
+  reset role;
+  v_s3 := gen_random_uuid();  v_s4 := gen_random_uuid();
+  v_ped := public._t_pedido(v_orc);
+  v_ped := jsonb_set(v_ped, '{opcoes,0,itens}', (v_ped #> '{opcoes,0,itens}') || jsonb_build_array(
+    (v_ped #> '{opcoes,0,itens,0}') || jsonb_build_object('id', v_s3, 'ordem', 2, 'palavras', 400,
+      'destinos', jsonb_build_array((v_ped #> '{opcoes,0,itens,0,destinos,0}') || jsonb_build_object('id', gen_random_uuid())),
+      'arquivos', jsonb_build_array((v_ped #> '{opcoes,0,itens,0,arquivos,0}')
+        || jsonb_build_object('id', gen_random_uuid(), 'nome', 'a-mais.pdf'))),
+    (v_ped #> '{opcoes,0,itens,1}') || jsonb_build_object('id', v_s4, 'ordem', 3, 'palavras', 100, 'item_origem_de_id', v_s3,
+      'destinos', jsonb_build_array((v_ped #> '{opcoes,0,itens,1,destinos,0}') || jsonb_build_object('id', gen_random_uuid())))));
+  v_ver := public._t_ver(v_orc);
+  perform public._t_como('comercial');
+  v_res := public.guardar_mudanca_do_job(v_job, v_ped, 350, v_ver);
+  v_m := (v_res ->> 'mudanca_id')::uuid;
+  perform public.aprovar_mudanca_do_job(v_m, jsonb_build_array(
+    public._t_etp(v_s3, (v_ped #>> '{opcoes,0,itens,2,destinos,0,id}')::uuid, 'TRD', 2),
+    public._t_etp(v_s4, (v_ped #>> '{opcoes,0,itens,3,destinos,0,id}')::uuid, 'TRD', 3)), 350, public._t_mver(v_m));
+  reset role;
+  perform public._t_igual('17.9 serviço à parte com o outro idioma: entram os dois, ligados entre si',
+    concat_ws('|', public._t_ficou(v_orc), (select orcamento_aprovado ->> 'valor' from public.jobs where id = v_job),
+      (select public._t_s(item_origem_de_id = v_s3) from public.orcamento_itens where id = v_s4)),
+    '1000 300 400 100|2|350.00|sim');
+
+  set constraints all immediate;
+end $t196b$;
 
 select 'tudo certo' as resultado;
 

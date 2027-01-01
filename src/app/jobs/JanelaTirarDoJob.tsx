@@ -8,17 +8,21 @@ import type { Perfil } from '@/domain/equipe'
 import { formatarDinheiro } from '@/domain/formato'
 import {
   type Alvo,
-  AVISO_ACOMPANHANTES_NAO_MUDAM,
-  AVISO_PALAVRAS_IGUAIS,
+  avisoDasPalavrasIguais,
+  avisoDoPrecoFechado,
+  chaveDasPalavras,
   classificarRetirada,
   type EstruturaDoJob,
+  etapasDePrecoFechado,
+  type GrupoDePalavras,
   type ItemQuePedePalavras,
   itensQuePedemPalavras,
   lerPalavrasQueFicam,
   PERFIS_DA_RETIRADA_COMECADA,
-  palavrasIguaisAsDeHoje,
+  palavrasDigitadas,
   podeRetirar,
   retiradaDoPedido,
+  umCampoSo,
 } from '@/domain/job/mudanca'
 import { MSG_SEM_CALCULO } from '@/domain/job/mudancaNoFormulario'
 import { type LinhaParaRetirar, opcoesDaRetirada, textoDepoisDeTirar, textoDoQueSai } from '@/domain/job/mudancaNoJob'
@@ -95,8 +99,10 @@ function Conteudo({
   const [erro, setErro] = useState<string | null>(null)
   const [marcados, setMarcados] = useState<Alvo[]>([])
   const [motivo, setMotivo] = useState('')
-  /** As palavras que ficam digitadas, por serviço (só vale o que a prévia pede, T-176). */
+  /** As palavras que ficam digitadas, por campo (`chaveDasPalavras`; só vale o que a prévia pede, T-176 e T-196). */
   const [palavras, setPalavras] = useState<Record<string, string>>({})
+  /** Os serviços com a caixa "As palavras que ficam são diferentes" ligada (um campo por etapa ou idioma). */
+  const [separados, setSeparados] = useState<ReadonlySet<string>>(new Set())
 
   const servicos = useMemo(
     () => opcoesDaRetirada({ pedido, estrutura, catalogo: cad.catalogo, perfil }),
@@ -110,17 +116,20 @@ function Conteudo({
     if (!marcados.length || !job) return null
     const classificacao = classificarRetirada({ alvos: marcados, pedido, estrutura })
     if (classificacao.classe === 'bloqueada')
-      return { erro: classificacao.motivo, classificacao, pedem: [], novas: new Map<string, number>() }
-    // T-176: o serviço cobrado por palavras que perde arquivo pede as palavras que ficam; sem elas, não há valor novo.
-    const pedem: ItemQuePedePalavras[] = classificacao.sai
-      ? itensQuePedemPalavras({ pedido, sai: classificacao.sai, itensDoJob: job.itensDoJob, catalogo: cad.catalogo })
-      : []
-    const novas = new Map<string, number>()
-    for (const item of pedem) {
-      const lida = lerPalavrasQueFicam(palavras[item.itemId] ?? '', item.palavrasHoje)
-      if (lida.ok) novas.set(item.itemId, lida.valor)
+      return { erro: classificacao.motivo, classificacao, pedem: [], novas: new Map<string, number>(), fechado: null }
+    // T-176 e T-196: as etapas e os idiomas cobrados por palavras que usam o arquivo pedem as palavras que ficam; sem elas,
+    // não há valor novo.
+    const doQueSai = classificacao.sai && {
+      pedido,
+      sai: classificacao.sai,
+      itensDoJob: job.itensDoJob,
+      catalogo: cad.catalogo,
     }
-    if (novas.size < pedem.length) return { classificacao, pedem, novas }
+    const pedem: GrupoDePalavras[] = doQueSai ? itensQuePedemPalavras(doQueSai) : []
+    const fechado = doQueSai ? avisoDoPrecoFechado(etapasDePrecoFechado(doQueSai)) : null
+    const novas = palavrasDigitadas(pedem, palavras, separados)
+    const base = { classificacao, pedem, novas, fechado }
+    if (novas.size < pedem.reduce((n, g) => n + g.itens.length, 0)) return base
     try {
       const r = retiradaDoPedido({
         pedido,
@@ -142,20 +151,30 @@ function Conteudo({
           valorMantido: diferencaMantida({ leitura, pedido, semCobranca, conta }),
         },
       })
-      return r.ok ? { retirada: r, classificacao, pedem, novas } : { erro: r.mensagem, classificacao, pedem, novas }
+      return r.ok ? { ...base, retirada: r } : { ...base, erro: r.mensagem }
     } catch (e) {
-      return { erro: e instanceof Error ? e.message : MSG_SEM_CALCULO, classificacao, pedem, novas }
+      return { ...base, erro: e instanceof Error ? e.message : MSG_SEM_CALCULO }
     }
-  }, [marcados, job, pedido, estrutura, conta, semCobranca, leitura, cad.catalogo, palavras])
+  }, [marcados, job, pedido, estrutura, conta, semCobranca, leitura, cad.catalogo, palavras, separados])
 
-  // Desmarcou o arquivo: o campo das palavras some e o que estava digitado vai junto.
-  const quemPede = previa?.pedem.map((i) => i.itemId).join(',') ?? ''
+  // Desmarcou o arquivo: os campos das palavras e a caixa somem, e o que estava digitado vai junto.
+  const campos =
+    previa?.pedem
+      .flatMap((g) => [chaveDasPalavras(g, null), ...g.itens.map((i) => chaveDasPalavras(g, i.itemId))])
+      .join(',') ?? ''
+  const donos = previa?.pedem.map((g) => g.principalId).join(',') ?? ''
   useEffect(() => {
-    const ids = new Set(quemPede ? quemPede.split(',') : [])
+    const chaves = new Set(campos.split(','))
     setPalavras((m) =>
-      Object.keys(m).every((k) => ids.has(k)) ? m : Object.fromEntries(Object.entries(m).filter(([k]) => ids.has(k))),
+      Object.keys(m).every((k) => chaves.has(k))
+        ? m
+        : Object.fromEntries(Object.entries(m).filter(([k]) => chaves.has(k))),
     )
-  }, [quemPede])
+  }, [campos])
+  useEffect(() => {
+    const ids = new Set(donos.split(','))
+    setSeparados((s) => ([...s].every((k) => ids.has(k)) ? s : new Set([...s].filter((k) => ids.has(k)))))
+  }, [donos])
 
   const pedeMotivo =
     previa?.classificacao.classe === 'comecada' && perfil !== null && PERFIS_DA_RETIRADA_COMECADA.includes(perfil)
@@ -212,6 +231,52 @@ function Conteudo({
     }
   }
 
+  function separar(g: GrupoDePalavras, sim: boolean) {
+    setErro(null)
+    setSeparados((s) => {
+      const novo = new Set(s)
+      if (sim) novo.add(g.principalId)
+      else novo.delete(g.principalId)
+      return novo
+    })
+  }
+
+  const campoDasPalavras = (chaveDoCampo: string, rotulo: string, palavrasHoje: number) => {
+    const texto = palavras[chaveDoCampo] ?? ''
+    const lida = lerPalavrasQueFicam(texto, palavrasHoje)
+    return (
+      <div key={chaveDoCampo} style={{ display: 'flex', alignItems: 'flex-end', gap: '0.75rem' }}>
+        <CampoTexto
+          rotulo={rotulo}
+          inputMode="numeric"
+          value={texto}
+          erro={texto.trim() !== '' && !lida.ok ? lida.mensagem : null}
+          onChange={(e) => {
+            setErro(null)
+            setPalavras((m) => ({ ...m, [chaveDoCampo]: e.target.value }))
+          }}
+        />
+        <span className="nota-celula">hoje: {palavrasHoje.toLocaleString('pt-BR')}</span>
+      </div>
+    )
+  }
+
+  /** As palavras que ficam: um campo para todos, ou um por etapa ou idioma (contagens diferentes ou a caixa ligada). */
+  const camposDoGrupo = (g: GrupoDePalavras, unico: boolean) => {
+    const rotulos = (itens: readonly ItemQuePedePalavras[]) => itens.map((i) => i.rotulo).join('; ')
+    if (!umCampoSo(g, separados))
+      return g.itens.map((i) =>
+        campoDasPalavras(chaveDasPalavras(g, i.itemId), `Palavras depois de tirar: ${i.rotulo}`, i.palavrasHoje),
+      )
+    const rotulo =
+      g.itens.length > 1
+        ? `Palavras depois de tirar, em cada etapa ou idioma${unico ? '' : `: ${rotulos(g.itens)}`}`
+        : `Palavras do serviço depois de tirar${unico ? '' : `: ${rotulos(g.itens)}`}`
+    return campoDasPalavras(chaveDasPalavras(g, null), rotulo, g.itens[0].palavrasHoje)
+  }
+
+  const iguais = previa ? avisoDasPalavrasIguais(previa.pedem, previa.novas) : null
+
   const marcado = (a: Alvo) => marcados.some((x) => chave(x) === chave(a))
   const caixa = (l: LinhaParaRetirar) => (
     <div key={chave(l.alvo)}>
@@ -247,40 +312,26 @@ function Conteudo({
           </section>
         ))}
 
-        {previa?.pedem.map((item) => {
-          const texto = palavras[item.itemId] ?? ''
-          const lida = lerPalavrasQueFicam(texto, item.palavrasHoje)
-          return (
-            <div key={item.itemId} style={{ display: 'flex', alignItems: 'flex-end', gap: '0.75rem' }}>
-              <CampoTexto
-                rotulo={
-                  previa.pedem.length > 1
-                    ? `Palavras do serviço depois de tirar: ${item.rotulo}`
-                    : 'Palavras do serviço depois de tirar'
-                }
-                inputMode="numeric"
-                value={texto}
-                erro={texto.trim() !== '' && !lida.ok ? lida.mensagem : null}
-                onChange={(e) => {
-                  setErro(null)
-                  setPalavras((m) => ({ ...m, [item.itemId]: e.target.value }))
-                }}
+        {previa?.pedem.map((g) => (
+          <div key={g.principalId} className="ficha-campos">
+            {camposDoGrupo(g, previa.pedem.length === 1)}
+            {g.itens.length > 1 && g.mesmasPalavras && (
+              <CaixaMarcar
+                rotulo="As palavras que ficam são diferentes"
+                checked={separados.has(g.principalId)}
+                onChange={(e) => separar(g, e.target.checked)}
               />
-              <span className="nota-celula">hoje: {item.palavrasHoje.toLocaleString('pt-BR')}</span>
-            </div>
-          )
-        })}
+            )}
+          </div>
+        ))}
 
-        {previa?.pedem.some((i) => i.acompanhantes > 0) && (
-          <p className="aviso-texto" role="status">
-            {AVISO_ACOMPANHANTES_NAO_MUDAM}
-          </p>
-        )}
-
-        {previa?.novas && palavrasIguaisAsDeHoje(previa.pedem, previa.novas) && (
-          <p className="aviso-texto" role="status">
-            {AVISO_PALAVRAS_IGUAIS}
-          </p>
+        {[previa?.fechado, iguais].map(
+          (texto) =>
+            texto && (
+              <p key={texto} className="aviso-texto" role="status">
+                {texto}
+              </p>
+            ),
         )}
 
         {previa && 'retirada' in previa && previa.retirada && job && (
