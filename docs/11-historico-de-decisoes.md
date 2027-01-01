@@ -157,6 +157,7 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 ## Respostas de 30/12/2026: cobrança do cliente (T-197)
 | Assunto | Decisão | O que mudou em relação a antes | Onde |
 |---|---|---|---|
+| Quem registra pagamento de cliente | Só o financeiro; a coordenação vê tudo, sem os botões, e continua podendo estornar | Coordenação e financeiro registravam (T-87) | `docs/03`, `docs/07`, `docs/14` |
 | Chave Pix para empresa que paga à vista (resposta 8) | O e-mail do orçamento mostra a chave Pix da Prime também para empresa à vista, seja qual for a forma de pagamento; empresa a prazo não; Word e PDF não mudam | Só pessoa física recebia a chave; a empresa à vista recebia o pedido de comprovante sem a chave | `docs/04`, `docs/07` |
 
 ## Documentos de alterações

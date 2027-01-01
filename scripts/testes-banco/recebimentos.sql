@@ -5,8 +5,8 @@
 --
 -- Usa as pessoas de teste `rls:*` (npm run rls:preparar). Cria como dono do banco clientes e jobs (em reais,
 -- antecipados, pessoa física, "sem emissão", valor zero, cancelado, com a aprovação desfeita) e confere: privilégios, quem
--- registra e estorna, cada recusa de registrar_recebimentos (valor, data, forma, moeda, cotação, job), tudo-ou-nada,
--- baixa de um grupo, recebimento ligado à nota em vigor
+-- registra (só o financeiro, T-197) e quem estorna (coordenação e financeiro), cada recusa de
+-- registrar_recebimentos (valor, data, forma, moeda, cotação, job), tudo-ou-nada, baixa de um grupo, recebimento ligado à nota em vigor
 -- (R6), valor acima do saldo (R10), o aviso "Pagamento recebido: emitir nota" (R7: uma vez por job, nunca com nota
 -- emitida, pessoa física, "sem emissão" ou valor zero), estorno (motivo, duplo, volta a registrar) e auditoria. Se algo
 -- estiver errado, o script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo".
@@ -135,8 +135,16 @@ begin
     reset role;
   end loop;
 
-  -- 2. Recusas de registrar_recebimentos --------------------------------------------------------------------------------
+  -- T-197: a coordenação não registra (nada é gravado), mas passa da autorização do estorno.
   perform public._t_como('coordenacao');
+  perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(v_a, to_jsonb(10)))),
+    'Só o financeiro registra pagamentos. [42501]');
+  perform public._t_erra(format('select public.estornar_recebimento(%L, ''motivo'')', gen_random_uuid()), 'Recebimento não encontrado.');
+  reset role;
+  perform public._t_igual('a coordenação não gravou pagamento', public._t_receb(v_a), '0/0 0');
+
+  -- 2. Recusas de registrar_recebimentos --------------------------------------------------------------------------------
+  perform public._t_como('financeiro');
   perform public._t_erra(public._t_reg('[]'::jsonb), 'Escolha ao menos um job.');
   perform public._t_erra(public._t_reg('{"job_id": 1}'::jsonb), 'Escolha ao menos um job.');
   perform public._t_erra(public._t_reg(jsonb_build_array(public._t_it(gen_random_uuid(), to_jsonb(10)))), 'Job não encontrado.');
@@ -176,13 +184,13 @@ begin
     (select count(*)::text from public.recebimentos where job_id in (v_a, v_b, v_c, v_cancel, v_desf)), '0');
 
   -- 3. Em reais: um pagamento parcial e a baixa de um grupo ---------------------------------------------------------------
-  perform public._t_como('coordenacao');
+  perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_a, to_jsonb(400.5))), v_hoje, 'boleto');
   reset role;
   perform public._t_igual('um recebimento, nenhum aviso (não é antecipado)', jsonb_array_length(v_r -> 'recebimento_ids')::text
     || ' ' || (v_r ->> 'avisos_criados'), '1 0');
   perform public._t_igual('recebimento em reais gravado', (select concat_ws(' ', valor, moeda, data = v_hoje, forma_pagamento,
-    cotacao is null, valor_brl is null, documento_fiscal_id is null, estornado_em is null, criado_por = v_coord)
+    cotacao is null, valor_brl is null, documento_fiscal_id is null, estornado_em is null, criado_por = v_fin)
     from public.recebimentos where id = (v_r -> 'recebimento_ids' ->> 0)::uuid), '400.50 BRL t boleto t t t t t');
   perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_b, to_jsonb(500)), public._t_it(v_c, to_jsonb('300.00'::text))),
@@ -193,7 +201,7 @@ begin
   perform public._t_igual('criado pelo financeiro, na data dada', (select concat_ws(' ', criado_por = v_fin, data = v_hoje - 1)
     from public.recebimentos where job_id = v_b), 't t');
   -- Acima do saldo é aceito (R10): o job de R$ 300 recebe R$ 350 a mais.
-  perform public._t_como('coordenacao');
+  perform public._t_como('financeiro');
   perform public.registrar_recebimentos(jsonb_build_array(public._t_it(v_c, to_jsonb(350))), v_hoje, 'boleto');
   reset role;
   perform public._t_igual('acima do saldo, aceito', public._t_receb(v_c), '2/2 650.00');
@@ -202,6 +210,8 @@ begin
   v_y := public._t_job(v_n + 31, v_cli, v_com, true, 'd30', 'nf', 'pj', '200.00');
   perform public._t_como('coordenacao');
   v_r := public.registrar_emissao(array[v_y], 'nf', 'T87-9001', v_hoje, v_hoje + 30);
+  reset role;
+  perform public._t_como('financeiro');
   perform public.registrar_recebimentos(jsonb_build_array(public._t_it(v_y, to_jsonb(50))), v_hoje, 'boleto');
   v_nota := (v_r ->> 'documento_fiscal_id')::uuid;
   reset role;
@@ -233,32 +243,39 @@ begin
   perform public._t_igual('aviso sem dinheiro', (select (valor is null)::text from public.avisos
     where job_id = v_ant and tipo = 'faturar' and pessoa_id = v_com), 'true');
   -- Segunda parcela: não avisa de novo. Estorno e novo pagamento: também não.
-  perform public._t_como('coordenacao');
+  perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_ant, to_jsonb(600))), v_hoje, 'boleto');
   perform public._t_igual('segunda parcela: nenhum aviso novo', (v_r ->> 'avisos_criados') || ' ' || public._t_faturar(v_ant), '0 ' || v_ncom);
   v_rec := (v_r -> 'recebimento_ids' ->> 0)::uuid;
+  reset role;
+  -- Quem estorna aqui é a coordenação (T-197: registrar saiu dela; estornar, não).
+  perform public._t_como('coordenacao');
   perform public.estornar_recebimento(v_rec, 'valor errado');
+  reset role;
+  perform public._t_igual('a coordenação estornou o que o financeiro registrou', (select concat_ws(' ', estornado_em is not null,
+    estornado_por = v_coord, criado_por = v_fin) from public.recebimentos where id = v_rec), 't t t');
+  perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_ant, to_jsonb(600))), v_hoje, 'boleto');
   perform public._t_igual('estorno e novo pagamento: nenhum aviso novo', (v_r ->> 'avisos_criados') || ' ' || public._t_faturar(v_ant), '0 ' || v_ncom);
   reset role;
   -- Aviso já lido continua valendo como aviso feito.
   update public.avisos set lido_em = now() where job_id = v_ant and tipo = 'faturar';
-  perform public._t_como('coordenacao');
+  perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_ant, to_jsonb(10))), v_hoje, 'boleto');
   reset role;
   perform public._t_igual('aviso lido: não repete', (v_r ->> 'avisos_criados') || ' ' || public._t_faturar(v_ant), '0 ' || v_ncom);
   -- Invoice.
-  perform public._t_como('coordenacao');
+  perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_inv, to_jsonb(100))), v_hoje, 'boleto');
   reset role;
   perform public._t_igual('texto da invoice', public._t_texto_faturar(v_inv, v_com), 'Pagamento recebido: emitir invoice');
   -- Valor zero (trabalho sem cobrança, T-120 B): não recebe pagamento nenhum, nem junto de outros jobs (tudo ou nada).
-  perform public._t_como('coordenacao');
+  perform public._t_como('financeiro');
   perform public._t_erra(format('select public.registrar_recebimentos(%L::jsonb, (now() at time zone ''America/Sao_Paulo'')::date, ''boleto'', null)',
     jsonb_build_array(public._t_it(v_pf, to_jsonb(100)), public._t_it(v_zero, to_jsonb(100)))), 'valor zero');
   reset role;
   -- Sem aviso: pessoa física, "sem emissão", cliente que não paga adiantado (e o valor zero, que nem recebe).
-  perform public._t_como('coordenacao');
+  perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_pf, to_jsonb(100)), public._t_it(v_sem, to_jsonb(100)),
     public._t_it(v_d30, to_jsonb(100))), v_hoje, 'boleto');
   reset role;
@@ -266,7 +283,7 @@ begin
     || public._t_faturar(v_sem) || public._t_faturar(v_zero) || public._t_faturar(v_d30), '0 0000');
   -- Job que já tem aviso "faturar" (de outra origem): não avisa.
   insert into public.avisos (pessoa_id, tipo, job_id, texto) values (v_com, 'faturar', v_antn, 'Aviso que já existia');
-  perform public._t_como('coordenacao');
+  perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_antn, to_jsonb(100))), v_hoje, 'boleto');
   reset role;
   perform public._t_igual('já avisado de outra origem: não avisa', (v_r ->> 'avisos_criados') || ' ' || public._t_faturar(v_antn), '0 1');
@@ -276,6 +293,8 @@ begin
   perform public._t_como('coordenacao');
   v_r := public.registrar_emissao(array[v_x], 'nf', 'T87-9002', v_hoje);
   v_nota := (v_r ->> 'documento_fiscal_id')::uuid;
+  reset role;
+  perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_x, to_jsonb(200))), v_hoje, 'boleto');
   reset role;
   perform public._t_igual('nota emitida: não avisa', (v_r ->> 'avisos_criados') || ' ' || public._t_faturar(v_x), '0 0');
@@ -283,9 +302,11 @@ begin
     from public.recebimentos where id = (v_r -> 'recebimento_ids' ->> 0)::uuid), 'true');
 
   -- 7. Estorno -------------------------------------------------------------------------------------------------------------------
-  perform public._t_como('coordenacao');
+  perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_a, to_jsonb(100))), v_hoje, 'boleto');
   v_rec := (v_r -> 'recebimento_ids' ->> 0)::uuid;
+  reset role;
+  perform public._t_como('coordenacao');
   perform public._t_erra(format('select public.estornar_recebimento(%L, ''   '')', v_rec), 'Informe o motivo do estorno.');
   perform public._t_erra(format('select public.estornar_recebimento(%L, null)', v_rec), 'Informe o motivo do estorno.');
   perform public._t_erra(format('select public.estornar_recebimento(%L, ''motivo'')', gen_random_uuid()), 'Recebimento não encontrado.');
@@ -301,7 +322,9 @@ begin
   perform public._t_igual('o saldo volta: só o outro conta', public._t_receb(v_a), '1/2 400.50');
   perform public._t_como('coordenacao');
   perform public._t_erra(format('select public.estornar_recebimento(%L, ''de novo'')', v_rec), 'Este recebimento já foi estornado.');
+  reset role;
   -- Estorno em job que já tem a nota emitida e em dólar também valem; registrar de novo depois do estorno vale.
+  perform public._t_como('financeiro');
   perform public.registrar_recebimentos(jsonb_build_array(public._t_it(v_a, to_jsonb(100))), v_hoje, 'boleto');
   reset role;
   perform public._t_igual('registrar de novo', public._t_receb(v_a), '2/3 500.50');
@@ -310,8 +333,10 @@ begin
 
   -- 8. Desfazer a aprovação com recebimento em vigor recusa (T-84 R12) ------------------------------------------------------------
   v_x := public._t_job(v_n + 51, v_cli, v_coord, false);
-  perform public._t_como('coordenacao');
+  perform public._t_como('financeiro');
   v_r := public.registrar_recebimentos(jsonb_build_array(public._t_it(v_x, to_jsonb(10))), v_hoje, 'boleto');
+  reset role;
+  perform public._t_como('coordenacao');
   perform public._t_erra(format('select public.desfazer_aprovacao(%L)', v_x),
     'Este job já tem lançamento financeiro: estorne antes de desfazer a aprovação.');
   perform public.estornar_recebimento((v_r -> 'recebimento_ids' ->> 0)::uuid, 'teste');

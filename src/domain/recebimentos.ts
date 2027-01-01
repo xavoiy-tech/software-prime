@@ -35,8 +35,11 @@ import { formatarDataCurta } from './formato'
 // ---------------------------------------------------------------------------
 // Quem registra
 
-/** R5. Registrar e estornar pagamento: coordenação e financeiro. O comercial só vê, pela janela do job e pelo Arquivo. */
-export const PERFIS_DO_RECEBIMENTO: readonly Perfil[] = ['coordenacao', 'financeiro']
+/**
+ * Registrar pagamento de cliente: só o financeiro (T-197, resposta 7 de 30/12). A coordenação vê tudo e continua
+ * estornando (`PERFIS_DO_ESTORNO`, estorno.ts); o comercial só vê, pela janela do job e pelo Arquivo.
+ */
+export const PERFIS_DO_RECEBIMENTO: readonly Perfil[] = ['financeiro']
 
 export function podeRegistrarRecebimento(perfil: Perfil | null | undefined): boolean {
   return !!perfil && PERFIS_DO_RECEBIMENTO.includes(perfil)

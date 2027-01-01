@@ -75,10 +75,10 @@ const ids = (jobs: readonly { id: string }[]) => jobs.map((j) => j.id)
 const filtrar = (jobs: JobDoReceber[], filtro: FiltroDoReceber, hoje = HOJE) =>
   filtrarFinanceiroCliente(jobs, filtro, hoje, cal)
 
-describe('quem registra (R5)', () => {
-  it('coordenação e financeiro; comercial, executor e sem perfil não', () => {
-    expect(PERFIS_DO_RECEBIMENTO).toEqual(['coordenacao', 'financeiro'])
-    expect(podeRegistrarRecebimento('coordenacao')).toBe(true)
+describe('quem registra (T-197)', () => {
+  it('só o financeiro; coordenação, comercial, executor e sem perfil não', () => {
+    expect(PERFIS_DO_RECEBIMENTO).toEqual(['financeiro'])
+    expect(podeRegistrarRecebimento('coordenacao')).toBe(false)
     expect(podeRegistrarRecebimento('financeiro')).toBe(true)
     expect(podeRegistrarRecebimento('comercial')).toBe(false)
     expect(podeRegistrarRecebimento('executor')).toBe(false)
