@@ -450,3 +450,22 @@ describe('textoDoCusto', () => {
     expect(textoDoCusto({ tipo: 'nao_se_aplica' })).toBe('')
   })
 })
+
+describe('parte com adiantamento (T-198)', () => {
+  const aberta = parte({ concluida: false, concluidaEm: null })
+  const comAdiantado = (centavos: number) =>
+    custosDoJob(entrada({ fila: fila([etapa({}, [aberta])]), adiantados: new Map([['p1', centavos]]) })).partes.get(
+      'p1',
+    )
+
+  it('a parte aberta mostra o custo depois do primeiro adiantamento, com o que falta', () => {
+    expect(custosDoJob(entrada({ fila: fila([etapa({}, [aberta])]) })).partes.size).toBe(0)
+    const c = comAdiantado(10000)
+    expect(c).toMatchObject({ adiantado: 10000, pago: false })
+    expect(c?.textoAdiantado.replaceAll('\u00a0', ' ')).toBe('Adiantado R$ 100,00 · falta R$ 200,00')
+  })
+
+  it('o valor diminuiu: avisa o que foi adiantado a mais', () => {
+    expect(comAdiantado(35000)?.textoAdiantado.replaceAll('\u00a0', ' ')).toBe('Adiantado a mais: R$ 50,00')
+  })
+})

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { type Centavos, deNumericBanco, moedaDoBanco, paraNumericBanco, type Valor } from '@/domain/dinheiro'
 import { type LinhaDeCusto, MOEDA_DO_CUSTO_INFORMADO, type OrigemDaGravacao } from '@/domain/job/custosDoJob'
 import type { RegraCobranca } from '@/domain/regrasCobranca'
+import { lerAdiantados } from './adiantamentos'
 import { COLUNAS_DA_REGRA, regraDoBanco } from './externos'
 import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
@@ -73,6 +74,8 @@ export async function lerRegras(fornecedores: readonly string[]): Promise<Map<st
 
 export interface CustosLidos {
   gravados: LinhaDeCusto[]
+  /** Quanto cada parte já tem adiantado (T-198). */
+  adiantados: Map<string, Centavos>
   regras: Map<string, RegraCobranca[]>
 }
 
@@ -88,8 +91,8 @@ export function useCustosDoJob(jobId: string, fornecedores: readonly string[], h
     staleTime: 0,
     refetchOnMount: 'always',
     queryFn: async (): Promise<CustosLidos> => {
-      const [gravados, regras] = await Promise.all([lerCustos(jobId), lerRegras(ids)])
-      return { gravados, regras }
+      const [gravados, regras, adiantados] = await Promise.all([lerCustos(jobId), lerRegras(ids), lerAdiantados(jobId)])
+      return { gravados, regras, adiantados }
     },
   })
 }

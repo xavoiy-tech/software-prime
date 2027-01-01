@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { CampoDoCusto } from '@/app/jobs/CampoDoCusto'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { Botao, Carregando, type Coluna, Etiqueta, FalhaAoCarregar, Prazo, Tabela } from '@/app/ui'
-import { podeVerAPagar, textoSemValorCalculado } from '@/domain/contasAPagar'
+import { podeVerAPagar, textoSemValorCalculado, totalQueFalta } from '@/domain/contasAPagar'
 import {
   AVISO_CUSTO_A_INFORMAR,
   FILTROS_DO_PAGAR,
@@ -168,7 +168,12 @@ export function ContasAPagar() {
       id: 'valor',
       titulo: 'Valor',
       numerica: true,
-      celula: (o) => (o.custo.tipo === 'valor' ? formatarDinheiro(o.custo.valor.centavos, 'BRL') : '—'),
+      celula: (o) => (
+        <>
+          {formatarDinheiro(totalQueFalta([o]), 'BRL')}
+          {o.naTela.textoAdiantado && <span className="nota-celula linha-celula">{o.naTela.textoAdiantado}</span>}
+        </>
+      ),
     },
   ]
 
@@ -226,6 +231,7 @@ export function ContasAPagar() {
               {' '}
               · {i.processo} · {formatarDinheiro(i.valor.centavos, 'BRL')}
             </span>
+            {i.naTela.textoAdiantado && <span className="nota-celula linha-celula">{i.naTela.textoAdiantado}</span>}
             {avisoDoValor(i)}
           </span>
         )),

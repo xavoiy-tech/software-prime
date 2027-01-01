@@ -5,11 +5,13 @@ import {
   type CustoGravado,
   custoDaParte,
   custoDoRealizado,
+  faltaPagar,
   lerCustoManual,
   type ParteParaCusto,
   PERFIS_DO_CUSTO,
   podeInformarCusto,
   situacaoDoCusto,
+  textoDoAdiantado,
 } from './custos'
 import type { RegraCobranca } from './regrasCobranca'
 
@@ -290,6 +292,14 @@ describe('situacaoDoCusto', () => {
     expect(situacaoDoCusto({ concluida: true, pago: false, custo: { tipo: 'nao_se_aplica' } })).toBeNull()
     expect(situacaoDoCusto({ concluida: true, pago: false, custo: zerado })).toBeNull()
   })
+
+  it('adiantado (T-198): falta o resto = a pagar; cobriu tudo ou passou = pago; aberta continua em produção', () => {
+    expect(situacaoDoCusto({ concluida: true, pago: false, custo: comValor, adiantado: 60 })).toBe('a pagar')
+    expect(situacaoDoCusto({ concluida: true, pago: false, custo: comValor, adiantado: 100 })).toBe('pago')
+    expect(situacaoDoCusto({ concluida: true, pago: false, custo: comValor, adiantado: 130 })).toBe('pago')
+    expect(situacaoDoCusto({ concluida: false, pago: false, custo: comValor, adiantado: 100 })).toBe('em produção')
+    expect(situacaoDoCusto({ concluida: true, pago: false, custo: semValor, adiantado: 60 })).toBe('a informar')
+  })
 })
 
 describe('lerCustoManual', () => {
@@ -315,5 +325,36 @@ describe('podeInformarCusto', () => {
     expect(podeInformarCusto('comercial')).toBe(false)
     expect(podeInformarCusto('executor')).toBe(false)
     expect(podeInformarCusto(null)).toBe(false)
+  })
+})
+
+describe('faltaPagar e textoDoAdiantado (T-198)', () => {
+  const de = (centavos: number, origem: 'regra' | 'pago' = 'regra'): Custo => ({
+    tipo: 'valor',
+    valor: { centavos, moeda: 'BRL' },
+    origem,
+  })
+  const semValor: Custo = { tipo: 'sem_valor', motivo: 'sem_regra' }
+  const texto = (custo: Custo, adiantado: number) => textoDoAdiantado(custo, adiantado).replaceAll('\u00a0', ' ')
+
+  it('falta o valor menos o adiantado, nunca negativo; o que passou é "a mais"', () => {
+    expect(faltaPagar(de(100000))).toEqual({ falta: 100000, aMais: 0 })
+    expect(faltaPagar(de(100000), 50000)).toEqual({ falta: 50000, aMais: 0 })
+    expect(faltaPagar(de(100000), 100000)).toEqual({ falta: 0, aMais: 0 })
+    expect(faltaPagar(de(40000), 50000)).toEqual({ falta: 0, aMais: 10000 })
+  })
+
+  it('pago não falta nada; sem valor não se sabe quanto falta', () => {
+    expect(faltaPagar(de(100000, 'pago'), 50000)).toEqual({ falta: 0, aMais: 0 })
+    expect(faltaPagar(semValor, 50000)).toEqual({ falta: null, aMais: 0 })
+    expect(faltaPagar({ tipo: 'nao_se_aplica' })).toEqual({ falta: 0, aMais: 0 })
+  })
+
+  it('os textos da tela', () => {
+    expect(texto(de(100000), 50000)).toBe('Adiantado R$ 500,00 · falta R$ 500,00')
+    expect(texto(de(40000), 50000)).toBe('Adiantado a mais: R$ 100,00')
+    expect(texto(semValor, 50000)).toBe('Adiantado R$ 500,00')
+    expect(texto(de(100000), 0)).toBe('')
+    expect(texto(de(100000, 'pago'), 50000)).toBe('')
   })
 })

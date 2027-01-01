@@ -7,6 +7,7 @@ import {
   montarContasAPagar,
   type PagamentoFeito,
   pagamentosDosCustos,
+  processoDoPago,
 } from '@/domain/contasAPagarDosJobs'
 import type { DataISO } from '@/domain/diasUteis'
 import type { LinhaDeCusto } from '@/domain/job/custosDoJob'
@@ -17,6 +18,7 @@ import { useClientes } from '@/lib/clientes'
 import {
   type CustoPagoLido,
   chaveDaOrigem,
+  useAdiantados,
   useAprovacoesDoPagamento,
   useCustosGravados,
   usePagosEmVigor,
@@ -77,6 +79,7 @@ export function useContasAPagar() {
   const clientes = useClientes()
   const externos = useExternos(true)
   const custos = useCustosGravados()
+  const adiantados = useAdiantados()
   const pagosLidos = usePagosEmVigor()
   const aprovacoes = useAprovacoesDoPagamento()
   const feriados = useCalendario()
@@ -91,6 +94,7 @@ export function useContasAPagar() {
       !clientes.data ||
       !externos.data ||
       !custos.data ||
+      !adiantados.data ||
       !pagosLidos.data ||
       !aprovacoes.data ||
       !calendario
@@ -120,8 +124,12 @@ export function useContasAPagar() {
 
     // O prazo de cada parte vem da mesma função do banco que as partes dos custos (T-125); a chave é a do trabalho.
     const prazoDaParte = new Map<string, DataISO | null>()
+    const versoes = new Map<string, string>()
     for (const lista of partes.data.partesPorJob.values())
-      for (const p of lista) prazoDaParte.set(`parte:${p.parteId}`, dataDoBanco(p.prazo))
+      for (const p of lista) {
+        prazoDaParte.set(`parte:${p.parteId}`, dataDoBanco(p.prazo))
+        versoes.set(p.parteId, p.versao)
+      }
     const doJobParaOFluxo = new Map<string, { prazo: DataISO | null; emStandBy: boolean }>()
 
     const marcadaEm = new Map([...aprovacoes.data].map(([parteId, a]) => [parteId, a.aprovadaEm]))
@@ -142,11 +150,13 @@ export function useContasAPagar() {
           total: j.total,
           prontoEm: j.prontoEm,
           aprovacoes: marcadaEm,
+          versoes,
           entrada: {
             fila,
             itens: j.paraCusto,
             regras,
             gravados: gravadosPorJob.get(j.job.id) ?? [],
+            adiantados: adiantados.data,
             hoje: diaDeHoje,
             externos: externosIds,
             nomes,
@@ -171,7 +181,7 @@ export function useContasAPagar() {
         ...c,
         fornecedorNome: nomes.get(c.fornecedorId) ?? '—',
         jobRotulo: jobDe.get(c.jobId)?.rotulo ?? '—',
-        processo: processoDe.get(chaveDaOrigem(c)) ?? '—',
+        processo: processoDoPago(processoDe.get(chaveDaOrigem(c)) ?? '—', c.adiantamento),
       }),
     )
     return {
@@ -198,6 +208,7 @@ export function useContasAPagar() {
     clientes.data,
     externos.data,
     custos.data,
+    adiantados.data,
     pagosLidos.data,
     aprovacoes.data,
     feriados.calendario,
@@ -211,7 +222,18 @@ export function useContasAPagar() {
   if (calculados) anteriores.current = calculados
   const dados = calculados ?? anteriores.current
 
-  const consultas = [abertos, liberados, partes, pessoas, clientes, externos, custos, pagosLidos, aprovacoes]
+  const consultas = [
+    abertos,
+    liberados,
+    partes,
+    pessoas,
+    clientes,
+    externos,
+    custos,
+    adiantados,
+    pagosLidos,
+    aprovacoes,
+  ]
   return {
     dados,
     // Só a primeira leitura mostra "Carregando"; as seguintes atualizam por baixo, mantendo a tela.

@@ -180,3 +180,50 @@ describe('a lista de conjuntos do banco', () => {
     expect(noBanco).toEqual(CONJUNTOS.map((c) => c.id).sort())
   })
 })
+
+describe('A pagar com adiantamento (T-198)', () => {
+  it('junta o adiantado em vigor de cada serviço e diz se ainda falta pagar', async () => {
+    const custo = (parte_id: string, valor_final: string) => ({
+      parte_id,
+      valor_final,
+      moeda: 'BRL',
+      vencimento: null,
+      pagamento_id: null,
+      pagamentos_fornecedores: null,
+      jobs: { numero: 7, orcamentos: { clientes: { nome: 'Cliente' } } },
+      fornecedor: { nome: 'Tradutor' },
+    })
+    const adiantamento = (parte_id: string, valor: string, estornado_em: string | null = null) => ({
+      parte_id,
+      valor,
+      pagamentos_fornecedores: { estornado_em },
+    })
+    const tabelas: Record<string, unknown[]> = {
+      custos: [custo('p1', '1000.00'), custo('p2', '300.00'), custo('p3', '50.00')],
+      custo_adiantamentos: [
+        adiantamento('p1', '500.00'),
+        adiantamento('p2', '300.00'),
+        adiantamento('p3', '20.00', '2026-12-31T12:00:00Z'),
+      ],
+    }
+    const cliente: ClienteDeLeitura = {
+      from: (tabela) => ({
+        select: () => {
+          const consulta = {
+            eq: () => consulta,
+            order: () => consulta,
+            range: () => Promise.resolve({ data: tabelas[tabela], error: null }),
+          } as unknown as Consulta
+          return consulta
+        },
+      }),
+    }
+    const conjunto = conjuntoPorId('a-pagar')
+    if (!conjunto) throw new Error('sem o conjunto "a-pagar"')
+    const linhas = (await gerarCsvDoConjunto(cliente, conjunto)).csv.split('\r\n')
+    expect(linhas[0]).toContain('Valor;Adiantado;Moeda')
+    expect(linhas[1]).toContain('1000,00;500,00;BRL;;A pagar')
+    expect(linhas[2]).toContain('300,00;300,00;BRL;;Pago')
+    expect(linhas[3]).toContain('50,00;;BRL;;A pagar')
+  })
+})

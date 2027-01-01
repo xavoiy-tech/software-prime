@@ -48,6 +48,7 @@ export function useCustosDaJanela({ job, fila, pessoas, perfil, executoresNaTela
       itens,
       regras: lidos.data.regras,
       gravados: lidos.data.gravados,
+      adiantados: lidos.data.adiantados,
       hoje: hoje(),
       externos,
       nomes,
@@ -107,7 +108,15 @@ export function useCustosDaJanela({ job, fila, pessoas, perfil, executoresNaTela
       ),
     [lidos.data],
   )
-  return { naLinha, dosServicos, falhou, pagas, pagasEm }
+  /**
+   * Partes com dinheiro pago em vigor: as quitadas e as que tiveram uma parte adiantada (T-198). É o que impede dividir a
+   * etapa e trocar ou tirar a parte; a aprovação do pagamento e o "Desfazer conclusão" olham só as quitadas.
+   */
+  const comDinheiroPago = useMemo(
+    () => new Set([...pagas, ...(lidos.data?.adiantados.keys() ?? [])]),
+    [pagas, lidos.data],
+  )
+  return { naLinha, dosServicos, falhou, pagas, pagasEm, comDinheiroPago }
 }
 
 function executorDaParte(fila: JobParaFila, parteId: string): string | null | undefined {

@@ -34,7 +34,15 @@
  */
 
 import { mesDe, nomeDoMes, segundaDaSemana, somarMeses, ultimoDiaDoMes } from './calendario'
-import { aguardandoAprovacao, type ItemAPagar, itensAPagar, type OrigemAPagar, semValorCalculado } from './contasAPagar'
+import {
+  aguardandoAprovacao,
+  type ItemAPagar,
+  itensAPagar,
+  type OrigemAPagar,
+  semValorCalculado,
+  totalQueFalta,
+  valorQueFalta,
+} from './contasAPagar'
 import {
   baseDeContagem,
   type Calendario,
@@ -391,7 +399,8 @@ function saidaDe(o: OrigemParaOFluxo, data: DataISO | null, valor: Centavos, con
  *   aprovação" ainda sem a marcação do consultor (T-169 C) entra com o valor e sem data (`aguardandoAprovacao`).
  * - Parte ainda aberta de job em produção, com valor calculado (a mesma conta de `previstosEmProducao`, "Previsto (em
  *   produção)"): prazo da parte, senão o do job, mais o "quando pagar" do fornecedor (`vencimentoFornecedor`); sem
- *   nenhum prazo, sem data (P-92-05). Marcada como previsão. A de tradutor "adiantado" cai hoje (T-198).
+ *   nenhum prazo, sem data (P-92-05). Marcada como previsão. A de tradutor "adiantado" cai hoje e, com
+ *   uma parte já adiantada, o resto cai no prazo (T-198).
  * Fica de fora o concluído sem valor calculado (`semValorCalculado`, que a tela só conta), a equipe interna (sem custo) e
  * a parte aberta de job em stand by (P-92-13). O concluído em job em stand by continua devido ao fornecedor.
  */
@@ -405,13 +414,15 @@ export function saidasPrevistas(
 
 /** Parte aberta de job em produção, com valor: a previsão (a mesma conta de `previstosEmProducao`). */
 function saidaAberta(o: OrigemParaOFluxo, hoje: DataISO, cal: Calendario): LancamentoPrevisto[] {
-  const { concluidaEm, jobEmProducao, custo } = o
+  const { concluidaEm, jobEmProducao } = o
   if (concluidaEm !== null || !jobEmProducao || o.emStandBy) return []
-  if (custo.tipo !== 'valor' || custo.origem === 'pago') return []
-  const valor = somaEmReais([custo.valor])
+  const falta = valorQueFalta(o)
+  const valor = falta === null ? 0 : somaEmReais([falta])
   if (valor <= 0) return []
-  // Provisório (T-198): o tradutor "adiantado" recebe antes do trabalho; o que ainda não foi pago cai hoje, não no prazo.
-  const dataPrevista = o.quandoPagar.modo === 'antecipado' ? hoje : (o.prazoDaParte ?? o.prazoDoJob)
+  // Provisório (T-198): o tradutor "adiantado" recebe antes do trabalho: o que ainda não foi pago cai hoje, não no prazo.
+  // Depois da primeira parte adiantada, o resto cai no dia previsto de conclusão ("uma parte antes e o resto depois").
+  const semAdiantamento = (o.adiantado ?? 0) === 0
+  const dataPrevista = o.quandoPagar.modo === 'antecipado' && semAdiantamento ? hoje : (o.prazoDaParte ?? o.prazoDoJob)
   const vencimento =
     dataPrevista === null ? null : vencimentoFornecedor(dataPrevista, o.quandoPagar.modo, o.quandoPagar.dias, cal)
   return [saidaDe(o, previsaoDeHojeEmDiante(vencimento, hoje, cal), valor, false)]
@@ -437,9 +448,7 @@ export function lerSaidas(
         saidaDe(i, i.vencimento, somaEmReais([i.valor]), true),
       )
       // T-169 C: "mediante aprovação" concluído e sem a marcação do consultor: o valor entra sem data (não se inventa).
-      const semData = aguardandoAprovacao([o]).flatMap((a) =>
-        a.custo.tipo === 'valor' ? [saidaDe(a, null, somaEmReais([a.custo.valor]), true)] : [],
-      )
+      const semData = aguardandoAprovacao([o]).map((a) => saidaDe(a, null, totalQueFalta([a]), true))
       const previstas = saidaAberta(o, hoje, cal)
       concluidas.push(...doTrabalho, ...semData)
       abertas.push(...previstas)

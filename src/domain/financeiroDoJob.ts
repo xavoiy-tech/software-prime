@@ -13,7 +13,7 @@
  * - R10: coordenação, comercial e financeiro abrem e gravam; só coordenação e financeiro veem custos e margem.
  */
 
-import { type Custo, type SituacaoDoCusto, situacaoDoCusto } from './custos'
+import { type Custo, type SituacaoDoCusto, situacaoDoCusto, textoDoAdiantado } from './custos'
 import { type Calendario, type DataISO, dataEhValida, validarData } from './diasUteis'
 import { type Centavos, formatarDecimalBR } from './dinheiro'
 import type { Perfil } from './equipe'
@@ -114,6 +114,8 @@ export interface TrabalhoComCusto {
   fornecedorId: string | null
   /** `custoDaParte` ou `custoDoRealizado` (T-85), já calculado por quem chama. */
   custo: Custo
+  /** Soma dos adiantamentos em vigor (T-198); ausente = nada adiantado. */
+  adiantado?: Centavos
   /** Dia da conclusão da parte ou do "Realizado"; nulo = ainda não concluída. */
   concluidaEm: DataISO | null
   /**
@@ -134,6 +136,8 @@ export interface LinhaDeCusto {
   fornecedorId: string | null
   /** Em centavos; nulo = "a informar". */
   valor: Centavos | null
+  /** "Adiantado R$ 500,00 · falta R$ 500,00" (T-198); vazio sem adiantamento. O valor e a margem não mudam. */
+  textoAdiantado: string
   /**
    * Pago: a data do pagamento; concluído: o vencimento do fornecedor (nulo enquanto aguarda a aprovação do cliente);
    * senão o prazo da parte.
@@ -155,9 +159,16 @@ export function linhasDeCusto(trabalhos: readonly TrabalhoComCusto[], cal: Calen
     if (t.custo.tipo === 'nao_se_aplica') return []
     const pago = t.pagoEm !== null
     const concluida = t.concluidaEm !== null
-    let situacao: SituacaoDaLinhaDeCusto | null = situacaoDoCusto({ concluida, pago, custo: t.custo })
+    let situacao: SituacaoDaLinhaDeCusto | null = situacaoDoCusto({
+      concluida,
+      pago,
+      custo: t.custo,
+      adiantado: t.adiantado,
+    })
     let previsao: DataISO | null
     if (t.pagoEm !== null) previsao = t.pagoEm
+    // O adiantamento cobriu tudo: nada mais a pagar (T-198).
+    else if (situacao === 'pago') previsao = null
     else if (t.concluidaEm !== null) {
       previsao = vencimentoDoPagamento(
         { ...t.quandoPagar, concluidaEm: t.concluidaEm, aprovadoEm: t.aprovadoEm ?? null },
@@ -170,6 +181,7 @@ export function linhasDeCusto(trabalhos: readonly TrabalhoComCusto[], cal: Calen
         processo: t.processo,
         fornecedorId: t.fornecedorId,
         valor: t.custo.tipo === 'valor' ? t.custo.valor.centavos : null,
+        textoAdiantado: textoDoAdiantado(t.custo, t.adiantado),
         previsao,
         situacao,
       },

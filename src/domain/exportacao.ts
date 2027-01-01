@@ -215,8 +215,11 @@ export interface Conjunto {
   ordem: string
   /** Só linhas com este valor na coluna (igualdade). */
   filtro?: { coluna: string; valor: string }
-  /** O orçamento ganha o campo `situacao_calculada` (a mesma conta da tela) antes de montar o arquivo. */
-  enriquecer?: 'situacao-do-orcamento'
+  /**
+   * Antes de montar o arquivo, o orçamento ganha o campo `situacao_calculada` (a mesma conta da tela) e o custo ganha
+   * `adiantado_em_vigor` (T-198).
+   */
+  enriquecer?: 'situacao-do-orcamento' | 'adiantado-dos-custos'
   /** Linhas por consulta quando cada linha é pesada (padrão: o limite do banco, 1000). */
   pagina?: number
   /** Uma linha por elemento da lista ligada (`campo`), que passa a se chamar `como` nas colunas. */
@@ -333,6 +336,14 @@ const ORIGEM_DA_ETAPA: Readonly<Record<string, string>> = {
 function situacaoDoOrcamento(l: Linha): string {
   const situacao = em(l, 'situacao_calculada')
   return typeof situacao === 'string' && situacao !== '' ? situacao : 'Conferir'
+}
+
+/** Pago: o pagamento que quita está em vigor, ou o adiantado já cobre o valor (T-198: não falta nada). */
+function situacaoDoCustoExportado(l: Linha): string {
+  if (em(l, 'pagamento_id') && !em(l, 'pagamentos_fornecedores.estornado_em')) return 'Pago'
+  const numero = (campo: string) => deNumericBanco((em(l, campo) ?? null) as string | number | null, 2) ?? 0
+  const adiantado = numero('adiantado_em_vigor')
+  return adiantado > 0 && adiantado >= numero('valor_final') ? 'Pago' : 'A pagar'
 }
 
 /** Situação do job, na ordem de força: cancelado, aprovação desfeita, liberado, realizado, em andamento. */
@@ -702,8 +713,9 @@ export const CONJUNTOS: readonly Conjunto[] = [
     grupo: 'financeiro',
     perfis: PERFIS_DA_EXPORTACAO,
     tabela: 'custos',
+    enriquecer: 'adiantado-dos-custos',
     selecao:
-      'id, valor_final, moeda, vencimento, pagamento_id, ' +
+      'id, parte_id, valor_final, moeda, vencimento, pagamento_id, ' +
       'jobs(numero, orcamentos!jobs_orcamento_id_fkey(clientes(nome))), ' +
       'fornecedor:pessoas!custos_fornecedor_id_fkey(nome), pagamentos_fornecedores(data, estornado_em)',
     ordem: 'id',
@@ -712,11 +724,10 @@ export const CONJUNTOS: readonly Conjunto[] = [
       texto('Cliente', 'jobs.orcamentos.clientes.nome'),
       texto('Fornecedor', 'fornecedor.nome'),
       valor('Valor', 'valor_final'),
+      valor('Adiantado', 'adiantado_em_vigor'),
       moeda(),
       data('Vencimento', 'vencimento'),
-      calculada('Situação', 'texto', 'pagamento_id', (l) =>
-        em(l, 'pagamento_id') && !em(l, 'pagamentos_fornecedores.estornado_em') ? 'Pago' : 'A pagar',
-      ),
+      calculada('Situação', 'texto', 'pagamento_id', situacaoDoCustoExportado),
       data('Data do pagamento', 'pagamentos_fornecedores.data'),
     ],
   },

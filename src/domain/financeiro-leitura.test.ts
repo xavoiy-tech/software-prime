@@ -10,6 +10,7 @@ import {
   notasDoJob,
   pagamentosDoJob,
   parcelasGravadas,
+  somaDosAdiantamentos,
 } from './financeiro-leitura'
 
 const cal = criarCalendario()
@@ -230,5 +231,32 @@ describe('custoEstaPago', () => {
   it('pagamento estornado: não pago', () => expect(custoEstaPago({ pagamento_id: 'p2' }, pagamentos)).toBe(false))
   it('pagamento que não veio na lista: erro', () => {
     expect(() => custoEstaPago({ pagamento_id: 'p9' }, pagamentos)).toThrow()
+  })
+})
+
+describe('somaDosAdiantamentos (T-198)', () => {
+  const linha = (parte_id: string, valor: string | number, estornado_em: string | null = null) => ({
+    parte_id,
+    valor,
+    pagamentos_fornecedores: { estornado_em },
+  })
+
+  it('soma por parte só os que estão em vigor', () => {
+    const r = somaDosAdiantamentos([
+      linha('p1', '500.00'),
+      linha('p1', 200.5),
+      linha('p2', '80.00'),
+      linha('p1', '90.00', '2026-12-31T12:00:00Z'),
+      linha('p3', '10.00', '2026-12-31T12:00:00Z'),
+    ])
+    expect([...r]).toEqual([
+      ['p1', 70050],
+      ['p2', 8000],
+    ])
+  })
+
+  it('pagamento não lido ou valor ilegível é erro, nunca zero', () => {
+    expect(() => somaDosAdiantamentos([{ ...linha('p1', '1.00'), pagamentos_fornecedores: null }])).toThrow()
+    expect(() => somaDosAdiantamentos([linha('p1', 'x')])).toThrow()
   })
 })

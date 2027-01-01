@@ -246,6 +246,10 @@ describe('montarCsv', () => {
     expect(sit({ pagamento_id: 'p', pagamentos_fornecedores: { estornado_em: null } })).toBe('Pago')
     expect(sit({ pagamento_id: null })).toBe('A pagar')
     expect(sit({ pagamento_id: 'p', pagamentos_fornecedores: { estornado_em: '2026-12-01' } })).toBe('A pagar')
+    // T-198: falta o resto = a pagar; o adiantado cobriu o valor = pago.
+    expect(sit({ pagamento_id: null, valor_final: '100.00', adiantado_em_vigor: '40.00' })).toBe('A pagar')
+    expect(sit({ pagamento_id: null, valor_final: '100.00', adiantado_em_vigor: '100.00' })).toBe('Pago')
+    expect(sit({ pagamento_id: null, valor_final: '0.00', adiantado_em_vigor: null })).toBe('A pagar')
   })
 
   it('Orçamentos desdobra uma linha por opção, com o total e a moeda de cada uma', () => {

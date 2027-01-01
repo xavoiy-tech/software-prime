@@ -147,6 +147,7 @@ function simularFuncao(
         arquivoIds: e.parteArquivos
           .filter((a) => a.parte_id === p.id && a.arquivo_id)
           .map((a) => a.arquivo_id as string),
+        versao: `versao-${p.id}`,
       })
     }
   }

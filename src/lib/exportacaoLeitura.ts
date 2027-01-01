@@ -3,7 +3,9 @@
 // O banco devolve no máximo 1000 linhas por consulta (`max_rows`, supabase/config.jsonc): sem paginar, o arquivo
 // sairia incompleto e sem aviso.
 
+import { paraNumericBanco } from '../domain/dinheiro'
 import { type Conjunto, conjuntoSeguro, desdobrar, type Linha, montarCsv } from '../domain/exportacao'
+import { type LinhaDoAdiantamento, somaDosAdiantamentos } from '../domain/financeiro-leitura'
 import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '../domain/tempoMaximo'
 import { ehBloqueioDoVerComo, MENSAGEM_VER_COMO } from '../domain/verComo'
 
@@ -82,8 +84,10 @@ export async function gerarCsvDoConjunto(
     return consulta.order(conjunto.ordem).range(de, ate)
   }, pagina)
   // O orçamento ganha a situação pela mesma conta da tela (src/lib/exportacaoOrcamentos.ts)
-  const comSituacao =
-    conjunto.enriquecer === 'situacao-do-orcamento' ? await acrescentarSituacaoDosOrcamentos(cliente, lidas) : lidas
+  let comSituacao = lidas
+  if (conjunto.enriquecer === 'situacao-do-orcamento')
+    comSituacao = await acrescentarSituacaoDosOrcamentos(cliente, lidas)
+  else if (conjunto.enriquecer === 'adiantado-dos-custos') comSituacao = await acrescentarAdiantado(cliente, lidas)
   const linhas = conjunto.desdobrar
     ? desdobrar(comSituacao, conjunto.desdobrar.campo, conjunto.desdobrar.como)
     : comSituacao
@@ -96,6 +100,22 @@ export async function gerarCsvDoConjunto(
       causa,
     )
   }
+}
+
+/** T-198: quanto cada serviço já tem adiantado em vigor. Vazio = nada adiantado. */
+async function acrescentarAdiantado(cliente: ClienteDeLeitura, lidas: Linha[]): Promise<Linha[]> {
+  const adiantamentos = await lerTodasAsLinhas((de, ate) =>
+    cliente
+      .from('custo_adiantamentos')
+      .select('parte_id, valor, pagamentos_fornecedores(estornado_em)')
+      .order('id')
+      .range(de, ate),
+  )
+  const porParte = somaDosAdiantamentos(adiantamentos as unknown as LinhaDoAdiantamento[])
+  return lidas.map((l) => {
+    const adiantado = porParte.get(String(l.parte_id))
+    return { ...l, adiantado_em_vigor: adiantado === undefined ? null : paraNumericBanco(adiantado, 2) }
+  })
 }
 
 async function acrescentarSituacaoDosOrcamentos(cliente: ClienteDeLeitura, lidas: Linha[]): Promise<Linha[]> {

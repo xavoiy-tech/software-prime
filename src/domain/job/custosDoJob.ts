@@ -18,9 +18,10 @@ import {
   custoDoRealizado,
   type OrigemDoCusto,
   type ParteParaCusto,
+  textoDoAdiantado,
 } from '../custos'
 import { type DataISO, dataDeInstante } from '../diasUteis'
-import { formatarDecimalBR, type Moeda, type Valor } from '../dinheiro'
+import { type Centavos, formatarDecimalBR, type Moeda, type Valor } from '../dinheiro'
 import type { ServicoItem } from '../etapas'
 import { type EtapaDaFila, type JobParaFila, type ParteDaFila, palavrasDaParte } from '../fila'
 import { formatarDinheiro } from '../formato'
@@ -77,6 +78,11 @@ export interface EntradaDosCustos {
   /** Regras de cobrança ativas, por fornecedor. */
   regras: ReadonlyMap<string, readonly RegraCobranca[]>
   gravados: readonly LinhaDeCusto[]
+  /**
+   * Soma dos adiantamentos em vigor de cada parte, em reais (T-198); ausente = nenhum. Vem à parte dos `gravados`: o
+   * adiantamento não cria linha de custo.
+   */
+  adiantados?: ReadonlyMap<string, Centavos>
   /** Dia de hoje em São Paulo. */
   hoje: DataISO
   /** Pessoas com `tipo = 'EXT'` (para os serviços sem etapa). */
@@ -103,6 +109,10 @@ export interface CustoNaTela {
   texto: string
   aInformar: boolean
   pago: boolean
+  /** Quanto do serviço já foi adiantado (T-198), em reais. */
+  adiantado: Centavos
+  /** "Adiantado R$ 500,00 · falta R$ 500,00" ou "Adiantado a mais: R$ 100,00"; vazio sem adiantamento ou pago. */
+  textoAdiantado: string
   /** O valor no campo ao abrir, com vírgula ("120,00"); vazio quando não há. */
   valorDoCampo: string
   /** "Voltar ao calculado": só com valor informado e valor calculado pela regra ou pela cotação. */
@@ -119,7 +129,7 @@ export interface CustoDeServico extends CustoNaTela {
 }
 
 export interface CustosDoJob {
-  /** Por id da parte: só as partes concluídas de executor externo. */
+  /** Por id da parte: as concluídas de executor externo e as que já têm dinheiro pago. */
   partes: ReadonlyMap<string, CustoNaTela>
   /** Intérpretes e serviços sem etapa, depois do "Realizado". */
   servicos: readonly CustoDeServico[]
@@ -209,7 +219,7 @@ function valorDoCampo(custo: Custo): string {
   return custo.tipo === 'valor' ? formatarDecimalBR(custo.valor.centavos, 2) : ''
 }
 
-function paraTela(origem: OrigemDaGravacao, custo: Custo, calculado: Custo): CustoNaTela {
+function paraTela(origem: OrigemDaGravacao, custo: Custo, calculado: Custo, adiantado: Centavos = 0): CustoNaTela {
   const pago = custo.tipo === 'valor' && custo.origem === 'pago'
   const volta =
     custo.tipo === 'valor' &&
@@ -224,6 +234,8 @@ function paraTela(origem: OrigemDaGravacao, custo: Custo, calculado: Custo): Cus
     texto: textoDoCusto(custo),
     aInformar: custo.tipo === 'sem_valor',
     pago,
+    adiantado,
+    textoAdiantado: textoDoAdiantado(custo, adiantado),
     valorDoCampo: valorDoCampo(custo),
     voltar: volta,
   }
@@ -250,8 +262,10 @@ export function custosDoJob(e: EntradaDosCustos): CustosDoJob {
     const gravada = gravadaDaParte.get(p.id)
     const concluida = p.concluida
     const pagaEmVigor = gravada?.pago === true
-    // Provisório (T-85 C): a parte em produção não mostra custo; só a concluída (revisão da parte B).
-    if (!concluida && !pagaEmVigor && !e.incluirEmProducao) continue
+    const adiantado = e.adiantados?.get(p.id) ?? 0
+    // Provisório (T-85 C): a parte em produção não mostra custo; só a concluída (revisão da parte B) e a que já teve
+    // dinheiro pago, inteira ou em parte (T-198).
+    if (!concluida && !pagaEmVigor && adiantado === 0 && !e.incluirEmProducao) continue
     if (!pagaEmVigor && !p.executorExterno) continue
 
     const item = itemPorId.get(et.itemId)
@@ -304,7 +318,7 @@ export function custosDoJob(e: EntradaDosCustos): CustosDoJob {
     const custo = custoDaParte(parte, { ...ctx, gravado: paraGravado(gravada) })
     if (custo.tipo === 'nao_se_aplica') continue
     const calculado = custoDaParte(parte, { ...ctx, gravado: null })
-    partes.set(p.id, paraTela({ parteId: p.id }, custo, calculado))
+    partes.set(p.id, paraTela({ parteId: p.id }, custo, calculado, adiantado))
   }
 
   return { partes, servicos: custosDosServicos(e, etapas) }

@@ -517,7 +517,7 @@ function Conteudo({
   const etiquetas = etiquetasDeStatus(vista.etapas, ordemPadrao, base.itens.length)
   // Etapa com "concluído" marcado ou desmarcado e não salvo não oferece Dividir nem Parciais (T-72 §6).
   // T-198: etapa com parte aberta já paga ao fornecedor não oferece mudar a divisão.
-  const linhas = linhasComPagamento(linhasComMarcas(linhasDaAlocacao(atual), atual, marcas), custos.pagas)
+  const linhas = linhasComPagamento(linhasComMarcas(linhasDaAlocacao(atual), atual, marcas), custos.comDinheiroPago)
   const aviso = avisoMesmaPessoa(atual)
   const erros = new Map(validarAlocacao(atual).map((e) => [e.parteId, e.mensagem]))
   // TJ (T-75): as etapas como ficam depois do Salvar decidem se já é hora; o executor escolhido agora decide o livro.
@@ -652,7 +652,15 @@ function Conteudo({
   /** "Criar parciais" (R7, R8): troca as partes na tela; nada vai ao banco antes do "Salvar". */
   function criarParciais(p: PedidoDeParciais) {
     const { etapaId, arquivoId, texto, replicar } = p
-    const r = criarParciaisDaEtapa(atual, etapaId, arquivoId, texto.split('\n'), replicar, marcas, custos.pagas)
+    const r = criarParciaisDaEtapa(
+      atual,
+      etapaId,
+      arquivoId,
+      texto.split('\n'),
+      replicar,
+      marcas,
+      custos.comDinheiroPago,
+    )
     if (!r.ok) {
       guardarPedido({ ...p, erro: r.erro })
       return

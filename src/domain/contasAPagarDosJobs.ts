@@ -19,6 +19,7 @@ import {
   type GrupoAdiantado,
   type GrupoAPagar,
   type IndicadoresAPagar,
+  type ItemAdiantado,
   type ItemAPagar,
   indicadoresAPagar,
   itensAPagar,
@@ -26,6 +27,7 @@ import {
   type OrigemAPagar,
   previstosEmProducao,
   semValorCalculado,
+  totalQueFalta,
 } from './contasAPagar'
 import type { Custo } from './custos'
 import { type Calendario, type DataISO, dataDeInstante, somarDias } from './diasUteis'
@@ -73,6 +75,11 @@ export interface JobParaAPagar {
    * aprovação" (T-169 C); ausente = ninguém marcou.
    */
   aprovacoes?: ReadonlyMap<string, string>
+  /**
+   * A versão de cada parte como foi lida (id da parte → `versao` de `partes_externas_dos_jobs`): volta ao pagar, e o banco
+   * recusa se o serviço foi dividido ou mudou depois da leitura (T-198).
+   */
+  versoes?: ReadonlyMap<string, string>
   entrada: Omit<EntradaDosCustos, 'incluirEmProducao'>
 }
 
@@ -93,6 +100,8 @@ export interface OrigemDoJob extends OrigemAPagar {
   gravacao: OrigemDaGravacao
   /** O custo como a janela do job o mostra (valor, origem e o campo para informar à mão). */
   naTela: CustoNaTela
+  /** A versão da parte que esta tela leu; nula nos serviços sem etapa. */
+  versao: string | null
 }
 
 export interface TrabalhosDoJob {
@@ -141,6 +150,8 @@ export function trabalhosDoJob(
           jobCancelado: fila.cancelado,
         }),
         custo: naTela.custo,
+        adiantado: naTela.adiantado,
+        versao: job.versoes?.get(p.id) ?? null,
         etapaCod: etapa.etapaCod,
         processo: etapa.etapaCod,
         destinoId: etapa.destinoId,
@@ -160,6 +171,8 @@ export function trabalhosDoJob(
       // Intérprete e apostilamento não têm parte para o consultor marcar: vencem do dia do "Realizado" (T-169, P-5).
       aprovadoEm: realizadoEm,
       custo: s.custo,
+      adiantado: s.adiantado,
+      versao: null,
       etapaCod: null,
       processo: s.processo,
       destinoId: s.origem.destinoId ?? null,
@@ -318,7 +331,7 @@ export function montarContasAPagar({
     totalAdiantado: somaEmReais(grupoDoAdiantado.map((g) => g.total)),
     semValor,
     aguardando,
-    totalAguardando: somaEmReais(aguardando.flatMap((a) => (a.custo.tipo === 'valor' ? [a.custo.valor] : []))),
+    totalAguardando: totalQueFalta(aguardando),
     indicadores: indicadoresAPagar(itens, previstosEmProducao(origens), hoje),
     custoPorJob: linhasDoCustoPorJob(doJob.map((d) => ({ ...d.job, custos: d.custos }))),
     comProblema,
@@ -331,7 +344,12 @@ export function montarContasAPagar({
 /** Um serviço dentro do pagamento, no que as funções do banco esperam. */
 export interface ServicoParaPagar {
   origem: OrigemDaGravacao
+  /** O valor inteiro do serviço: o pagamento é dele menos `adiantado`. */
   centavos: Centavos
+  /** O que esta tela leu como já adiantado: o banco recusa se mudou (T-198). */
+  adiantado: Centavos
+  /** A versão da parte que esta tela leu; nula nos serviços sem etapa. */
+  versao: string | null
   /** Regra de cobrança que calculou o valor; nulo quando vem da cotação, do orçamento ou foi informado. */
   regraId: string | null
   /** Nulo no pagamento adiantado (T-198): o serviço ainda não terminou. */
@@ -360,19 +378,44 @@ export function soOsServicos(
   }
 }
 
-/** Os serviços do grupo, com o valor que o domínio calculou (ou o informado à mão). */
+/** Os serviços do grupo, com o valor inteiro que o domínio calculou (ou o informado à mão) e o que já foi adiantado. */
 export function servicosDoGrupo(grupo: GrupoParaPagar): ServicoParaPagar[] {
   return grupo.itens.map((i) => ({
     origem: i.gravacao,
-    centavos: i.valor.centavos,
+    centavos: i.custo.tipo === 'valor' ? i.custo.valor.centavos : 0,
+    adiantado: i.adiantado ?? 0,
+    versao: i.versao,
     regraId: i.custo.tipo === 'valor' && i.custo.origem === 'regra' ? (i.custo.regraId ?? null) : null,
     vencimento: grupo.vencimento,
   }))
 }
 
+export const MSG_VALORES_MUDARAM = 'Os valores mudaram enquanto esta janela estava aberta. Confira e tente de novo.'
+
+/**
+ * T-198. Serviços, valores e adiantados do grupo num texto só: a janela aberta compara o que a pessoa viu com o que a
+ * releitura trouxe, para ninguém pagar um valor que mudou sem perceber.
+ */
+export function valoresDoGrupo(grupo: GrupoParaPagar): string {
+  return grupo.itens.map((i) => `${i.chave}=${i.valor.centavos}/${i.adiantado ?? 0}`).join(';')
+}
+
+/**
+ * T-198. O serviço que pode receber só uma parte agora: o único do pagamento adiantado (com mais de um marcado, paga-se o
+ * que falta de cada um). Nulo = o pagamento é sempre do que falta.
+ */
+export function servicoComValorAberto(grupo: GrupoParaPagar): ItemAdiantado<OrigemDoJob> | null {
+  return grupo.vencimento === null && grupo.itens.length === 1 ? grupo.itens[0] : null
+}
+
 /** "1 processo", "3 processos". */
 export function textoDeProcessos(quantos: number): string {
   return quantos === 1 ? '1 processo' : `${quantos} processos`
+}
+
+/** T-198. O processo na lista "Pagos": "TRD" ou, na parte paga antes, "TRD · adiantado". */
+export function processoDoPago(processo: string, adiantamento: boolean): string {
+  return adiantamento ? `${processo} · adiantado` : processo
 }
 
 export interface PagamentoFeito<C extends CustoPago & { pagamentoId: string; fornecedorId: string }> {

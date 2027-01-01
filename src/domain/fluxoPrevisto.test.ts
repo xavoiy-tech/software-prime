@@ -768,6 +768,15 @@ describe('saidasPrevistas: tradutor "adiantado" (T-198)', () => {
     expect(saidasPrevistas([aberta({ prazoDoJob: '2026-10-01' })], HOJE, cal)[0].data).toBe(HOJE)
   })
 
+  it('com uma parte já adiantada, o resto cai no prazo da parte (ou do job), só com o que falta', () => {
+    const inteiro = saidasPrevistas([aberta()], HOJE, cal)[0].valor
+    const resto = (campos: Partial<OrigemParaOFluxo>) =>
+      saidasPrevistas([aberta({ adiantado: 10000, ...campos })], HOJE, cal)
+    expect(resto({ prazoDaParte: '2027-02-15' })).toMatchObject([{ data: '2027-02-15', valor: inteiro - 10000 }])
+    expect(resto({ prazoDoJob: '2027-02-16' })).toMatchObject([{ data: '2027-02-16' }])
+    expect(resto({ adiantado: inteiro, prazoDaParte: '2027-02-15' })).toEqual([])
+  })
+
   it('hoje sem expediente: o primeiro dia útil', () => {
     expect(saidasPrevistas([aberta({ prazoDaParte: '2027-02-15' })], '2026-12-12', cal)[0].data).toBe('2026-12-14')
   })
