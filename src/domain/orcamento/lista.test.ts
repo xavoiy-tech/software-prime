@@ -248,6 +248,17 @@ describe('valores', () => {
     expect(linhaDaLista(entrada(o, { job: null }), ctx)?.aguardandoCliente).toBe(false)
   })
 
+  it('marca o valor do fornecedor a confirmar no job ativo e no liberado; no cancelado, não (T-196)', () => {
+    const o = { ...pronto(), temJob: true, enviadoEm: '2026-12-01' }
+    const valorAConfirmar = 'Valor do fornecedor a confirmar'
+    const com = (job: Partial<JobDoOrcamentoNaLista>) =>
+      linhaDaLista(entrada(o, { job: { ...jobAberto, ...job } }), ctx)?.valorAConfirmar
+    expect(com({ valorAConfirmar })).toBe(valorAConfirmar)
+    expect(com({ valorAConfirmar, liberadoEm: '2026-12-09T15:00:00Z' })).toBe(valorAConfirmar)
+    expect(com({ valorAConfirmar, cancelado: true })).toBeNull()
+    expect(com({})).toBeNull()
+  })
+
   it('aprovado com opções: só o valor do job, com o número da opção dele', () => {
     const porOpcao = valoresDaLista(dois, true, false, null, [10000, 25000])
     expect(valoresComJob(porOpcao, { valor: 27000, opcaoNumero: 2 })).toEqual([{ opcao: 2, valor: 27000 }])

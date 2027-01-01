@@ -10,6 +10,7 @@ import {
   textoDeProcessos,
   textoDoPctDoCusto,
   trabalhosDoJob,
+  valorAConfirmarNoPagar,
 } from './contasAPagarDosJobs'
 import { criarCalendario } from './diasUteis'
 import type { EtapaDaFila, JobParaFila, ParteDaFila } from './fila'
@@ -495,5 +496,20 @@ describe('pagamentosDosCustos', () => {
 
   it('pagamento estornado não aparece', () => {
     expect(pagamentosDosCustos([custo('a', 1000, '2026-12-01', '2026-12-02T10:00:00Z')])).toEqual([])
+  })
+})
+
+describe('valorAConfirmarNoPagar (T-196)', () => {
+  const pendentes = new Set(['d1'])
+  const valor = { centavos: 50_000, moeda: 'BRL' as const }
+  it('só no idioma com valor a confirmar e quando o custo vem da cotação, foi informado ou falta', () => {
+    const aviso = (destinoId: string | null, origem: 'cotacao' | 'manual' | 'regra' | 'assinatura') =>
+      valorAConfirmarNoPagar({ destinoId, custo: { tipo: 'valor', valor, origem } }, pendentes)
+    expect(aviso('d1', 'cotacao')).toBe(true)
+    expect(aviso('d1', 'manual')).toBe(true)
+    expect(aviso('d1', 'regra')).toBe(false)
+    expect(aviso('d1', 'assinatura')).toBe(false)
+    expect(aviso('d2', 'cotacao')).toBe(false)
+    expect(aviso(null, 'cotacao')).toBe(false)
   })
 })
