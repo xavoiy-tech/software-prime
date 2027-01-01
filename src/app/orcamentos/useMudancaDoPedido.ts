@@ -23,7 +23,7 @@ import {
   pedidoComProposta,
   valorDoPedidoAtual,
 } from '@/domain/job/mudancaNoFormulario'
-import { situacaoDoValorPendente } from '@/domain/job/valorNovoDoFornecedor'
+import { rotuloDoClienteAprovou, situacaoDoValorPendente } from '@/domain/job/valorNovoDoFornecedor'
 import { type ContextoDoCalculo, calcularOrcamento } from '@/domain/orcamento/calculo'
 import type { EstadoDoFormulario } from '@/domain/orcamento/formulario'
 import { estadoInicial } from '@/domain/orcamento/formularioCabecalho'
@@ -130,7 +130,7 @@ export function useMudancaDoPedido(p: Parametros) {
     }
   }
 
-  const valorAConfirmar = (valores.data ?? []).some(
+  const valoresAConfirmar = (valores.data ?? []).filter(
     (v) => v.jobId === job?.id && situacaoDoValorPendente(v, propostaNoPedido).tipo === 'a-confirmar',
   )
 
@@ -331,8 +331,8 @@ export function useMudancaDoPedido(p: Parametros) {
     /** Há proposta guardada (arquivo, idioma ou serviço a mais): só então se descarta. */
     temProposta: mudanca !== null && mudanca.proposta !== null,
     temMudanca: texto !== null,
-    /** Continua havendo valor do fornecedor a confirmar depois do "Cliente aprovou" (T-196): só avisa. */
-    valorAConfirmar,
+    /** O segundo clique do "Cliente aprovou": diz se continua havendo valor a confirmar depois dele (T-196). */
+    rotuloClienteAprovou: rotuloDoClienteAprovou(valoresAConfirmar),
     emMudanca,
     gravando,
     erro,

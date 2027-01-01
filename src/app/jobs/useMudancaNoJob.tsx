@@ -7,7 +7,6 @@ import { Botao, CampoAreaTexto } from '@/app/ui'
 import type { Perfil } from '@/domain/equipe'
 import { perfilPodeMudar, podeMudarOPedido } from '@/domain/job/mudanca'
 import { acoesDaMudanca, linhasDoHistorico, textoDaMudancaAguardando } from '@/domain/job/mudancaNoJob'
-import { ROTULO_APROVAR_COM_VALOR_A_CONFIRMAR } from '@/domain/job/valorNovoDoFornecedor'
 import type { ContextoDoCalculo } from '@/domain/orcamento/calculo'
 import type { EstadoDoFormulario } from '@/domain/orcamento/formulario'
 import { clienteDoEstado } from '@/domain/orcamento/formularioCabecalho'
@@ -278,7 +277,7 @@ function AcoesCarregadas({
         {acoes.clienteAprovou && !acoes.recusaDoValor && (
           <BotaoConfirmado
             rotulo="Cliente aprovou"
-            rotuloConfirmar={mud.valorAConfirmar ? ROTULO_APROVAR_COM_VALOR_A_CONFIRMAR : 'Confirmar: cliente aprovou'}
+            rotuloConfirmar={mud.rotuloClienteAprovou}
             variante="primario"
             disabled={ocupado}
             aoConfirmar={() => {

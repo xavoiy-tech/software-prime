@@ -7,6 +7,7 @@ import {
   type OrcamentoGravavel,
 } from '../orcamento/gravacao'
 import {
+  avisoAoLiberar,
   comValoresNovos,
   conferirValoresNovos,
   type EtapaDePrecoFechado,
@@ -14,6 +15,7 @@ import {
   MSG_VALOR_NOVO_INVALIDO,
   MSG_VALOR_NOVO_VAZIO,
   MSG_VALOR_NOVO_ZERO,
+  rotuloDoClienteAprovou,
   rotuloDoValorNovo,
   situacaoDoValorPendente,
   textoDaPendencia,
@@ -113,6 +115,20 @@ describe('pendência do valor', () => {
     const daEquipe = cotacao({ fornecedorId: null, fornecedorValor: null, valorClienteManual: 10_000 })
     expect(situacaoDoValorPendente(aberta, pedido(daEquipe))).toMatchObject({ valorNovo: 10_000 })
     expect(situacaoDoValorPendente({ ...aberta, resolucao: 'confirmado' }, null)).toEqual({ tipo: 'resolvida' })
+  })
+
+  it('ao liberar e no "Cliente aprovou", o aviso diz de quem é o valor', () => {
+    const daEquipe = { daEquipe: true }
+    expect(avisoAoLiberar([])).toBeNull()
+    expect(avisoAoLiberar([aberta, daEquipe])).toBe(
+      'Valor do fornecedor a confirmar neste job. Depois de liberado, o valor do job não muda mais.',
+    )
+    expect(avisoAoLiberar([daEquipe])).toBe(
+      'Valor da equipe a confirmar neste job. Depois de liberado, o valor do job não muda mais.',
+    )
+    expect(rotuloDoClienteAprovou([])).toBe('Confirmar: cliente aprovou')
+    expect(rotuloDoClienteAprovou([aberta])).toBe('Confirmar: cliente aprovou, com valor do fornecedor a confirmar')
+    expect(rotuloDoClienteAprovou([daEquipe])).toBe('Confirmar: cliente aprovou, com valor da equipe a confirmar')
   })
 
   it('textos: aviso do job e linha de cada pendência', () => {

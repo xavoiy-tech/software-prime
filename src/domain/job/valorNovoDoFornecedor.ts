@@ -186,9 +186,15 @@ export function textoDaPendencia(
   return `${textoDoValorAConfirmar([pendencia])}: por enquanto ${hoje}${sufixo}`
 }
 
-/** Ao liberar: o aviso e o pedido do segundo clique (a pendência não impede). */
-export const AVISO_LIBERAR_COM_VALOR_A_CONFIRMAR =
-  'Há valor do fornecedor a confirmar neste job. Depois de liberado, o valor do job não muda mais.'
+/** Ao liberar: o aviso e o pedido do segundo clique (a pendência não impede); nulo sem pendência. */
+export function avisoAoLiberar(pendencias: readonly Pick<ValorPendente, 'daEquipe'>[]): string | null {
+  const valor = textoDoValorAConfirmar(pendencias)
+  return valor && `${valor} neste job. Depois de liberado, o valor do job não muda mais.`
+}
 export const ROTULO_LIBERAR_MESMO_ASSIM = 'Confirmar: liberar mesmo assim'
-/** Ao marcar "Cliente aprovou". */
-export const ROTULO_APROVAR_COM_VALOR_A_CONFIRMAR = 'Confirmar: cliente aprovou, com valor do fornecedor a confirmar'
+
+/** O segundo clique do "Cliente aprovou", com o aviso do que continua a confirmar depois dele. */
+export function rotuloDoClienteAprovou(pendencias: readonly Pick<ValorPendente, 'daEquipe'>[]): string {
+  const valor = textoDoValorAConfirmar(pendencias)
+  return valor ? `Confirmar: cliente aprovou, com ${valor.replace('Valor', 'valor')}` : 'Confirmar: cliente aprovou'
+}

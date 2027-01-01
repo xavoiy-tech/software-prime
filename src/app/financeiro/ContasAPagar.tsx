@@ -186,6 +186,7 @@ export function ContasAPagar() {
               · {dados.clienteDoJob(o.jobId)} · {o.processo}
             </span>
             {custoDe(o)}
+            {avisoDoValor(o)}
           </div>
         )),
     },

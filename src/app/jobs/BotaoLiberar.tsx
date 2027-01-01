@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Botao } from '@/app/ui'
-import { AVISO_LIBERAR_COM_VALOR_A_CONFIRMAR, ROTULO_LIBERAR_MESMO_ASSIM } from '@/domain/job/valorNovoDoFornecedor'
+import { avisoAoLiberar, ROTULO_LIBERAR_MESMO_ASSIM } from '@/domain/job/valorNovoDoFornecedor'
 import { useValoresAConfirmar } from '@/lib/mudancaDoJob'
 
 /**
@@ -25,12 +25,12 @@ export function BotaoLiberar({
     const t = setTimeout(() => setArmado(false), 15_000)
     return () => clearTimeout(t)
   }, [armado])
-  const pendente = valores.data?.some((v) => v.jobId === jobId) ?? false
+  const aviso = avisoAoLiberar((valores.data ?? []).filter((v) => v.jobId === jobId))
   return (
     <>
-      {armado && pendente && (
+      {armado && aviso && (
         <span className="aviso-texto" role="alert">
-          {AVISO_LIBERAR_COM_VALOR_A_CONFIRMAR}{' '}
+          {aviso}{' '}
         </span>
       )}
       <Botao
@@ -39,7 +39,7 @@ export function BotaoLiberar({
         // Enquanto as pendências não chegam, espera; se a leitura falhar, libera como antes.
         disabled={disabled || valores.isLoading}
         onClick={() => {
-          if (pendente && !armado) {
+          if (aviso && !armado) {
             setArmado(true)
             return
           }
@@ -47,7 +47,7 @@ export function BotaoLiberar({
           aoLiberar()
         }}
       >
-        {armado && pendente ? ROTULO_LIBERAR_MESMO_ASSIM : 'Marcar como liberado'}
+        {armado && aviso ? ROTULO_LIBERAR_MESMO_ASSIM : 'Marcar como liberado'}
       </Botao>
     </>
   )

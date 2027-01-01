@@ -3406,6 +3406,63 @@ begin
         where a.job_id = v_job and a.tipo = 'custo_informado' and a.pessoa_id = v_fin)), 'aprovada|450.00');
   end if;
 
+  -- 18.8 Job já liberado: "O valor continua o mesmo" ainda fecha a pendência, e nada mais muda.
+  v_job := public._t_job_fechado(v_n + 7, v_cli, v_com, v_ext);
+  v_orc := public._t_orc_do(v_job);
+  v_s1 := public._t_s1(v_job);
+  select d.id into v_d from public.orcamento_item_destinos d join public.orcamento_itens i on i.id = d.item_id
+  join public.orcamento_opcoes o on o.id = i.opcao_id where o.orcamento_id = v_orc and i.ordem = 1;
+  v_arq := public._t_arq(v_s1, 3);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_pedido_sem(v_orc, array[v_arq]);
+  perform public._t_como('comercial');
+  perform public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 600, null, v_ver, null,
+    public._t_cot(v_d, null));
+  reset role;
+  update public.jobs set liberado_em = now() where id = v_job;
+  select id into v_p from public.job_valores_pendentes where job_id = v_job;
+  perform public._t_igual('18.8 a pendência não impede liberar e segue aberta', public._t_pend(v_job), 'aberta:500.00');
+  perform public._t_como('comercial');
+  perform public.confirmar_valor_do_fornecedor(v_p);
+  reset role;
+  perform public._t_igual('18.8 confirmado depois de liberado; valores iguais',
+    concat_ws('|', public._t_forn(v_d), public._t_pend(v_job),
+      (select concat_ws(' ', orcamento_aprovado ->> 'valor', public._t_s(liberado_em is not null))
+       from public.jobs where id = v_job)),
+    '500.00/-|confirmado:500.00|600.00 sim');
+
+  -- 18.9 O caminho mais comum: a retirada ainda aguarda o cliente e o valor novo entra em "Mudar o pedido", na mesma mudança.
+  v_job := public._t_job_fechado(v_n + 8, v_cli, v_com, v_ext);
+  v_orc := public._t_orc_do(v_job);
+  v_s1 := public._t_s1(v_job);
+  select d.id into v_d from public.orcamento_item_destinos d join public.orcamento_itens i on i.id = d.item_id
+  join public.orcamento_opcoes o on o.id = i.opcao_id where o.orcamento_id = v_orc and i.ordem = 1;
+  v_arq := public._t_arq(v_s1, 3);
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_palavras(public._t_pedido_sem(v_orc, array[v_arq]), array[600, 600]);
+  perform public._t_como('comercial');
+  v_res := public.retirar_do_job(v_job, public._t_alvo('arquivo', v_arq), v_ped, 560, null, v_ver, null,
+    public._t_cot(v_d, null));
+  reset role;
+  select id into v_m from public.job_mudancas where job_id = v_job and situacao = 'aguardando';
+  perform public._t_igual('18.9 a retirada aguarda o cliente, com a pendência aberta',
+    concat_ws('|', v_res ->> 'situacao', public._t_pend(v_job)), 'aguardando|aberta:500.00');
+  v_ver := public._t_ver(v_orc);
+  v_ped := public._t_valor(public._t_pedido(v_orc), 1, 0, 'fornecedor_valor', 300);
+  perform public._t_como('comercial');
+  v_res := public.guardar_mudanca_do_job(v_job, v_ped, 360, v_ver, public._t_mver(v_m));
+  reset role;
+  perform public._t_igual('18.9 guardado na mesma mudança: o valor de hoje fica e continua a confirmar',
+    concat_ws('|', public._t_s((v_res ->> 'mudanca_id')::uuid = v_m), public._t_forn(v_d), public._t_pend(v_job)),
+    'sim|500.00/-|aberta:500.00');
+  perform public._t_como('comercial');
+  perform public.aprovar_mudanca_do_job(v_m, '[]', 360, public._t_mver(v_m));
+  reset role;
+  perform public._t_igual('18.9 "Cliente aprovou": atualizado, com o valor novo no pedido e no job',
+    concat_ws('|', public._t_forn(v_d), public._t_pend(v_job),
+      (select orcamento_aprovado ->> 'valor' from public.jobs where id = v_job)),
+    '300.00/-|atualizado:500.00|360.00');
+
   set constraints all immediate;
 end $t196c$;
 
