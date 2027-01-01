@@ -15,6 +15,7 @@ import {
   juramentadoDoBloco,
   limparLivro,
   mudancasDoTj,
+  numerosImpedidos,
   numerosRepetidos,
   podeEditarTj,
   preencherAte,
@@ -28,6 +29,7 @@ import {
   textoDoTj,
   tjDevidoAgora,
   ultimoLivro,
+  usadosParaOBloco,
   validarBloco,
 } from './tj'
 
@@ -85,6 +87,8 @@ const usado = (numero: number, x: Partial<TjUsado> = {}): TjUsado => ({
   juramentadoId: null,
   gravadoEm: '2026-12-01T10:00:00Z',
   jobNumero: 12345,
+  idioma: 'en',
+  jobCancelado: false,
   ...x,
 })
 
@@ -311,6 +315,98 @@ describe('sugestões e repetidos (R6 a R8)', () => {
     ]
     expect(numerosRepetidos(bloco(), r, fora, 'ana')).toEqual([])
     expect(validarBloco(r, 3)).toBeNull()
+  })
+})
+
+describe('número repetido no mesmo idioma e livro (T-198)', () => {
+  const novo = bloco({ quantidade: 1 })
+  const impedidos = (r: RascunhoDeTj, usados: TjUsado[], gravados: RegistroDeTj[] = [], b: BlocoDeTj = novo) =>
+    numerosImpedidos(b, r, gravados, usados).map((x) => x.numero)
+
+  it('mesmo número, idioma e livro é recusado, com o job na mensagem, sem olhar quem assina', () => {
+    const r = numerosImpedidos(novo, rascunho('609', ''), [], [usado(609, { juramentadoId: 'bia' })])
+    expect(r.map((x) => x.texto)).toEqual([
+      'O TJ 0609 do livro B-2026 já está no job 12345. No mesmo idioma e livro o número não pode repetir.',
+    ])
+    const semJob = numerosImpedidos(novo, rascunho('609', ''), [], [usado(609, { jobNumero: null })])
+    expect(semJob[0]!.texto).toContain('já está em outro serviço.')
+  })
+
+  it('o livro escrito de formas diferentes é o mesmo', () => {
+    for (const livro of ['livro b-2026', 'Liv B-2026', 'b - 2026']) {
+      expect(impedidos(rascunho('609', '', { livro }), [usado(609)])).toEqual([609])
+    }
+  })
+
+  it('outro idioma, outro livro, sem livro, o próprio bloco e serviço desconhecido passam', () => {
+    const r = rascunho('609', '')
+    expect(impedidos(r, [usado(609, { idioma: 'es' })])).toEqual([])
+    expect(impedidos(r, [usado(609, { livro: 'C-2026' })])).toEqual([])
+    expect(impedidos(rascunho('609', '', { livro: '' }), [usado(609, { livro: '' })])).toEqual([])
+    expect(impedidos(r, [usado(609, { destinoId: 'i1-d1' })])).toEqual([])
+    expect(impedidos(r, [usado(609, { destinoId: null, idioma: null })])).toEqual([])
+  })
+
+  it('o número de trabalho cancelado fica livre: não recusa, não avisa e volta a ser sugerido', () => {
+    const usados = [usado(608), usado(609, { jobCancelado: true, gravadoEm: '2026-12-09T10:00:00Z' })]
+    expect(impedidos(rascunho('609', ''), usados)).toEqual([])
+    expect(numerosRepetidos(novo, rascunho('609', ''), usados, null)).toEqual([])
+    expect(proximoNumero(usados, 'B-2026', null, 'en')).toBe(609)
+    expect(ultimoLivro([usado(1, { livro: 'Z-1', jobCancelado: true })], null)).toBe('')
+  })
+
+  it('aprovação desfeita não é cancelamento: continua contando', () => {
+    expect(impedidos(rascunho('609', ''), [usado(609, { jobNumero: null })])).toEqual([609])
+  })
+
+  it('repetido antigo continua aceito enquanto não muda o número nem o livro', () => {
+    const gravados = [registro(1, 609)]
+    const b = bloco({ quantidade: 1 })
+    const usados = [usado(609)]
+    const salvo = rascunhoDosRegistros(gravados, 1)
+    expect(impedidos(salvo, usados, gravados, b)).toEqual([])
+    expect(impedidos({ ...salvo, livro: 'Liv b-2026' }, usados, gravados, b)).toEqual([])
+    // Corrigir para um número livre passa; trocar para outro livro onde já existe, não.
+    expect(impedidos({ ...salvo, de: '0700', ate: '0700' }, usados, gravados, b)).toEqual([])
+    expect(impedidos({ ...salvo, livro: 'C' }, [usado(609, { livro: 'C' })], gravados, b)).toEqual([609])
+  })
+
+  it('número retirado, digitado de novo, é recusado se ainda está em outro serviço', () => {
+    expect(impedidos(rascunho('609', ''), [usado(609)], [])).toEqual([609])
+  })
+
+  it('faixa que desloca: só o número que entra agora é conferido', () => {
+    const gravados = [registro(1, 609), registro(2, 610)]
+    const b = bloco({ quantidade: 2 })
+    const usados = [usado(609), usado(610), usado(611)]
+    expect(impedidos(rascunho('0610', '0611'), usados, gravados, b)).toEqual([611])
+  })
+
+  it('vale entre dois blocos da mesma janela', () => {
+    const dois = [bloco({ quantidade: 2 }), bloco({ itemId: 'i2', destinoId: 'i2-d1', quantidade: 2 })]
+    const rascunhos = new Map([
+      ['i1-d1', rascunho('0612', '0613')],
+      ['i2-d1', rascunho('0613', '0614', { livro: 'liv b-2026' })],
+    ])
+    const contexto = { jobNumero: 200, agora: '2026-12-11T12:00:00Z' }
+    const doBloco = (i: number) => {
+      const b = dois[i]!
+      const usados = usadosParaOBloco(b, dois, rascunhos, [], [], contexto)
+      return numerosImpedidos(b, rascunhos.get(b.destinoId)!, [], usados).map((x) => x.numero)
+    }
+    expect(doBloco(0)).toEqual([613])
+    expect(doBloco(1)).toEqual([613])
+  })
+
+  it('a sugestão olha o mesmo idioma, mesmo de outro juramentado, e nunca propõe número recusado', () => {
+    const usados = [
+      usado(100, { juramentadoId: 'ana' }),
+      usado(500, { juramentadoId: 'bia' }),
+      usado(900, { juramentadoId: 'bia', idioma: 'es' }),
+    ]
+    const numero = proximoNumero(usados, 'B-2026', 'ana', 'en')!
+    expect(numero).toBe(501)
+    expect(impedidos(rascunho(String(numero), ''), usados)).toEqual([])
   })
 })
 

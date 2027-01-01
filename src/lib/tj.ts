@@ -72,7 +72,8 @@ export function useCatalogoDoTj() {
 const TAMANHO_PAGINA = 1000
 
 /**
- * Os TJs usados em qualquer job, com livro (para sugerir o próximo número e avisar número repetido).
+ * Os TJs usados em qualquer job, com livro (para sugerir o próximo número e avisar ou recusar número repetido), com o
+ * idioma do serviço e se o trabalho foi cancelado (T-198).
  * Em páginas: o histórico só cresce. A chave começa por `jobs` para a janela do job reler depois de gravar.
  */
 export function useTjsUsados(habilitado = true) {
@@ -87,7 +88,8 @@ export function useTjsUsados(habilitado = true) {
           .from('tjs')
           .select(
             'destino_id, numero, livro, juramentado_id, criado_em, ' +
-              'orcamentos(jobs!jobs_orcamento_id_fkey(numero, aprovacao_desfeita_em))',
+              'orcamentos(jobs!jobs_orcamento_id_fkey(numero, aprovacao_desfeita_em, cancelado_em)), ' +
+              'orcamento_itens!tjs_item_id_fkey(idioma_origem), orcamento_item_destinos!tjs_destino(idioma_destino)',
           )
           .is('removido_em', null)
           .not('livro', 'is', null)

@@ -88,6 +88,11 @@ Calculado, não editável: o status não é clicável e muda sozinho conforme as
 - 29/12/2026 (T-192): a folha inicial e a folha final **saíram da tela** e não são mais sugeridas. O que já foi digitado continua guardado no banco, inclusive quando o TJ é salvo de novo.
 - 30/12/2026 (T-194): volta, na janela do job (coordenação, com um TJ por arquivo), a lista com o número de TJ de cada arquivo ("TJ 0609 · nome do arquivo"), sem as folhas.
 - Na lista de Jobs: mostra "pendente" quando já deveria estar preenchido, ou "na assinatura" quando ainda não é a hora. No espanhol, o TJ só é exigido na assinatura.
+- 30/12/2026 (T-198): o **número não se repete no mesmo idioma e no mesmo livro**; o sistema recusa o Salvar e diz em qual job o número já está. Vale o idioma estrangeiro (inglês → português e português → inglês são o mesmo), sem olhar quem assina; "B-2026", "Liv B-2026" e "livro b-2026" são o mesmo livro.
+  - Não se compara: TJ sem livro, e TJ de um serviço que saiu do orçamento (só avisa).
+  - TJ de trabalho **cancelado** fica livre para ser usado de novo, e continua guardado no trabalho cancelado. Aprovação desfeita não é cancelamento: o número continua contando.
+  - Repetidos gravados antes não são alterados: salvar o mesmo bloco sem trocar o número nem o livro continua aceito.
+  - A sugestão do próximo número olha o livro do mesmo juramentado ou do mesmo idioma, para nunca sugerir um número que seria recusado.
 
 ## Aba Jobs (coordenação)
 Filtros: A alocar · Em andamento · Stand by · Liberados · Todos. Ordenar por: prazo de entrega, prazo da etapa atual, nº do job ou cliente.

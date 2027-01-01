@@ -146,6 +146,12 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 | Valor do tradutor de fora ou outro fornecedor | O financeiro é avisado quando alguém digita ou muda o valor; o já digitado no orçamento é avisado na aprovação | O financeiro só via o valor se abrisse a tela | `docs/07`, `docs/14` |
 | Parcelas e forma de pagamento do cliente | O financeiro é avisado quando mudam num job já aprovado | Não havia aviso | `docs/07`, `docs/14` |
 
+## Respostas de 30/12/2026: TJ repetido (T-198)
+| Assunto | Decisão | O que mudou em relação a antes | Onde |
+|---|---|---|---|
+| Número de TJ repetido | O sistema recusa o mesmo número no mesmo idioma e no mesmo livro, sem olhar quem assina; TJ sem livro não é comparado; repetidos já gravados não mudam | O sistema só avisava e deixava salvar (T-75) | `docs/05`, `docs/14` |
+| Número de TJ de trabalho cancelado | Pode ser usado de novo; continua guardado no trabalho cancelado | Contava como usado | `docs/05`, `docs/14` |
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 

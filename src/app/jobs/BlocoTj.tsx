@@ -23,6 +23,9 @@ interface Props {
   gravado: string
   conferencia: ConferenciaDoTj
   sugestao: SugestaoDeNumero | null
+  /** T-198: já usados no mesmo idioma e livro; o Salvar não passa. */
+  impedidos: readonly TjRepetido[]
+  /** Os demais repetidos: só aviso. */
   repetidos: readonly TjRepetido[]
   /** Um número por arquivo (só com a conferência certa). */
   numeros: readonly number[]
@@ -34,7 +37,7 @@ interface Props {
 
 /**
  * Bloco de TJ da janela do job (T-75 R3, R4, R6 a R9): "TJ de", "até" e "Livro", a conferência de um TJ por arquivo, a
- * sugestão do próximo número, o aviso de número repetido e, com a conferência certa, o número de TJ de cada arquivo
+ * sugestão do próximo número, a recusa ou o aviso de número repetido e, com a conferência certa, o número de TJ de cada arquivo
  * (sem folhas, T-194). Só desenha: quem decide é `src/domain/job/tj.ts`. Sem texto de exemplo nos campos: a sugestão vem em nota (docs/12, bug 13).
  */
 export function BlocoTj({
@@ -46,6 +49,7 @@ export function BlocoTj({
   gravado,
   conferencia,
   sugestao,
+  impedidos,
   repetidos,
   numeros,
   aoMudarDe,
@@ -103,6 +107,12 @@ export function BlocoTj({
                 </Botao>
               </span>
             )}
+
+            {impedidos.map((r) => (
+              <span key={r.numero} className="erro" role="alert">
+                {r.texto}
+              </span>
+            ))}
 
             {repetidos.map((r) => (
               <span key={r.numero} className="aviso-texto" role="status">
