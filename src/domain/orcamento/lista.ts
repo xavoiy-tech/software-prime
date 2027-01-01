@@ -71,6 +71,8 @@ export interface JobDoOrcamentoNaLista {
   opcaoNumero?: number | null
   /** Há mudança no pedido aguardando o cliente (`job_mudancas` aguardando, T-162 C2). Ausente = não. */
   mudancaAguardando?: boolean
+  /** "Valor do fornecedor a confirmar" (T-196, `avisosPorJob`). Ausente ou nulo = nada a confirmar. */
+  valorAConfirmar?: string | null
 }
 
 /** Um orçamento como a lista precisa dele (a tela monta a partir das consultas). */
@@ -166,6 +168,8 @@ export interface LinhaDaLista {
   valorEstimado: boolean
   /** Job ativo com mudança no pedido aguardando o cliente: marca discreta "aguardando cliente" (T-162 C2). */
   aguardandoCliente: boolean
+  /** Job não cancelado com valor do fornecedor provisório (T-196): segue também no liberado. Nulo = não. */
+  valorAConfirmar: string | null
   /** "sem resposta há X dias"; 0 = não aparece. */
   semRespostaDias: number
 }
@@ -360,6 +364,7 @@ export function linhaDaLista(e: EntradaDaLista, ctx: ContextoDaLista): LinhaDaLi
     aguardandoDocumentoFinal: aguardandoDoc,
     valorEstimado: temCotacaoEstimada(orc.itens),
     aguardandoCliente: job !== null && !liberado && !job.cancelado && job.mudancaAguardando === true,
+    valorAConfirmar: job !== null && !job.cancelado ? (job.valorAConfirmar ?? null) : null,
     semRespostaDias: diasSemResposta(status, enviadoEm, ctx.hoje, ctx.semRespostaDias),
   }
 }
