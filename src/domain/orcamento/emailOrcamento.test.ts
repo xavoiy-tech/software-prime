@@ -477,14 +477,20 @@ describe('e-mail com opções (R2b)', () => {
 })
 
 describe('Pix (R4)', () => {
-  it('pessoa física com chave CNPJ: formatada', () => {
+  const dois = (comOpcoes: boolean) => {
+    const prazo = { tipo: 'ideal' as const, prazoDias: 4, prazo: null, prazoHora: null, soInterpretacao: false }
+    const opcoes = [10000, 20000].map((v) => ({ bruto: v, total: v, prazo }))
+    return { itens: [simples(), simples()], subtotais: [10000, 20000], comOpcoes, opcoes: comOpcoes ? opcoes : [] }
+  }
+
+  it('chave CNPJ: formatada', () => {
     expect(linhaDoPix({ chave: '11222333000181', tipo: 'cnpj' }, true)).toEqual({
       linha: 'Chave pix (CNPJ): 11.222.333/0001-81',
       aviso: null,
     })
   })
 
-  it('pessoa física com chave de e-mail, telefone ou aleatória', () => {
+  it('chave de e-mail, telefone ou aleatória', () => {
     expect(linhaDoPix({ chave: 'financeiro@exemplo.com.br', tipo: 'email' }, true).linha).toBe(
       'Chave pix: financeiro@exemplo.com.br',
     )
@@ -492,11 +498,11 @@ describe('Pix (R4)', () => {
     expect(linhaDoPix({ chave: 'abc-123', tipo: 'aleatoria' }, true).linha).toBe('Chave pix: abc-123')
   })
 
-  it('pessoa jurídica: sem linha e sem aviso', () => {
+  it('documento que não mostra o Pix: sem linha e sem aviso', () => {
     expect(linhaDoPix({ chave: '11222333000181', tipo: 'cnpj' }, false)).toEqual({ linha: null, aviso: null })
   })
 
-  it('pessoa física sem chave configurada: sem linha e com aviso', () => {
+  it('sem chave configurada: sem linha e com aviso', () => {
     expect(linhaDoPix({ chave: null, tipo: null }, true)).toEqual({ linha: null, aviso: 'pix_nao_configurado' })
     expect(linhaDoPix({ chave: '   ', tipo: 'email' }, true)).toEqual({ linha: null, aviso: 'pix_nao_configurado' })
   })
@@ -519,14 +525,42 @@ describe('Pix (R4)', () => {
     expect(avisos).toEqual(['pix_nao_configurado'])
   })
 
-  it('no e-mail: empresa à vista pede o comprovante, sem Pix (provisório)', () => {
+  it('no e-mail: empresa à vista leva a chave logo depois do prazo e o pedido de comprovante (T-197)', () => {
     const { texto, avisos } = email(
       { itens: [simples()] },
       { aVista: true, pix: { chave: '11222333000181', tipo: 'cnpj' } },
     )
-    expect(texto).not.toContain('Chave pix')
-    expect(texto).toContain(COMPROVANTE)
+    expect(texto).toContain(
+      `Prazo de entrega: 2-3 dias úteis após a aprovação\nChave pix (CNPJ): 11.222.333/0001-81\n\n${COMPROVANTE}\n\nAtenciosamente,`,
+    )
     expect(avisos).toEqual([])
+  })
+
+  it('no e-mail com opções: empresa à vista leva a chave uma vez só, depois das opções (T-197)', () => {
+    const { texto, avisos } = email(dois(true), { aVista: true, pix: { chave: '11222333000181', tipo: 'cnpj' } })
+    expect(texto).toContain(
+      `   Valor: ${rs('200,00')}\n\nChave pix (CNPJ): 11.222.333/0001-81\n\n${COMPROVANTE}\n\nAtenciosamente,`,
+    )
+    expect(texto.split('Chave pix')).toHaveLength(2)
+    expect(avisos).toEqual([])
+  })
+
+  it('no e-mail: empresa à vista sem chave não tem linha e o resultado traz o aviso, com e sem opções (T-197)', () => {
+    for (const comOpcoes of [false, true]) {
+      const { texto, avisos } = email(dois(comOpcoes), { aVista: true })
+      expect(texto).not.toContain('Chave pix')
+      expect(texto).toContain(COMPROVANTE)
+      expect(avisos).toEqual(['pix_nao_configurado'])
+    }
+  })
+
+  it('no e-mail: empresa a prazo não leva a chave nem o aviso, com e sem opções', () => {
+    for (const comOpcoes of [false, true])
+      for (const chave of ['11222333000181', null]) {
+        const { texto, avisos } = email(dois(comOpcoes), { pix: { chave, tipo: chave ? 'cnpj' : null } })
+        expect(texto).not.toContain('Chave pix')
+        expect(avisos).toEqual([])
+      }
   })
 
   it('nenhuma chave ou CNPJ aparece sem ser passado por argumento', () => {

@@ -47,6 +47,14 @@ function estado(itens: ItemGravavel[], resto: Partial<OrcamentoGravavel> = {}): 
   }
 }
 
+const CLIENTE: NonNullable<ContextoDoCalculo['cliente']> = {
+  nome: 'Maria',
+  tipo: 'pf',
+  moeda: 'BRL',
+  valorMinimo: null,
+  solicitantes: [{ id: 's1', nome: 'Ana', email: '' }],
+}
+
 const contexto: ContextoDoCalculo = {
   catalogo: catalogoDeTeste(),
   parametros: {
@@ -56,18 +64,21 @@ const contexto: ContextoDoCalculo = {
     acrescimoCotacaoPct: 3000,
     taxasArquivo: [],
   },
-  cliente: { nome: 'Maria', tipo: 'pf', moeda: 'BRL', valorMinimo: null, solicitantes: [] },
+  cliente: CLIENTE,
   temJob: false,
 }
 
-function gerar(e: EstadoDoFormulario, chave: string | null = '11999990000') {
+function gerar(e: EstadoDoFormulario, chave: string | null = '11999990000', tipo: 'pf' | 'pj' = 'pf') {
   return emailDoFormulario({
     estado: e,
-    calculo: calcularOrcamento(e, contexto),
+    calculo: calcularOrcamento(e, { ...contexto, cliente: { ...CLIENTE, tipo } }),
     catalogo: contexto.catalogo,
     parametrosPrazo: PARAMETROS_DE_PRAZO,
     calendario: CALENDARIO,
-    condicoes: [{ codigo: 'avista', nome: 'À vista', modo: 'antecipado' }],
+    condicoes: [
+      { codigo: 'avista', nome: 'À vista', modo: 'antecipado' },
+      { codigo: 'd30', nome: '30 dias após a entrega do serviço', modo: 'nota' },
+    ],
     pix: { chave, tipo: 'telefone' },
   })
 }
@@ -93,6 +104,17 @@ describe('e-mail a partir do formulário', () => {
     expect(r.avisos.map((a) => AVISO_DO_EMAIL[a])).toEqual([
       'A chave Pix da empresa não está cadastrada: o e-mail saiu sem a linha do Pix.',
     ])
+  })
+
+  it('empresa: a chave Pix entra à vista e não entra a prazo (T-197)', () => {
+    const daEmpresa = (condicaoPagamento: string) =>
+      gerar(estado([simples(1000)], { condicaoPagamento, solicitanteId: 's1' }), undefined, 'pj')
+    const aVista = daEmpresa('avista')
+    const aPrazo = daEmpresa('d30')
+    if (!aVista.ok || !aPrazo.ok) throw new Error('o e-mail devia sair')
+    expect(aVista.texto).toContain('Chave pix: 11999990000')
+    expect(aPrazo.texto).not.toContain('Chave pix')
+    expect(aPrazo.avisos).toEqual([])
   })
 
   it('sem valor: bloqueia com a frase em português', () => {

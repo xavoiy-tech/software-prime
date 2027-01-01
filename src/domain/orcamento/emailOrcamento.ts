@@ -15,7 +15,7 @@ import { formatarDinheiro } from '../formato'
 import { type LinhaDasSaidas, type ModeloDasSaidas, ROTULO_DO_MINIMO, rotuloDaUrgencia } from './saidas'
 
 export type AvisoDoEmail =
-  /** Pessoa física e nenhuma chave Pix configurada: o e-mail sai sem a linha do Pix. */
+  /** Pessoa física ou empresa à vista e nenhuma chave Pix configurada: o e-mail sai sem a linha do Pix. */
   | 'pix_nao_configurado'
   /** Orçamento com opções, mas a lista de opções não tem uma por linha: o texto não é montado. */
   | 'opcoes_nao_batem'
@@ -61,14 +61,15 @@ export function fechamentoDeAprovacao(clientePessoaFisica: boolean, aVista: bool
 }
 
 /**
- * R4 (`pixDe`): só para pessoa física (padrão provisório, pergunta 1). Sem chave configurada,
- * sem linha e com o aviso `pix_nao_configurado` (a tela mostra; não é decidido aqui).
+ * R4 (`pixDe`): a linha da chave Pix da Prime. Quem chama decide se o documento mostra o Pix: no e-mail,
+ * pessoa física ou empresa à vista (T-197, resposta 8 de 30/12/2026). Sem chave configurada, sem linha e
+ * com o aviso `pix_nao_configurado` (a tela mostra; não é decidido aqui).
  */
 export function linhaDoPix(
   config: ConfiguracaoDoPix,
-  clientePessoaFisica: boolean,
+  mostraPix: boolean,
 ): { linha: string | null; aviso: AvisoDoEmail | null } {
-  if (!clientePessoaFisica) return { linha: null, aviso: null }
+  if (!mostraPix) return { linha: null, aviso: null }
   const chave = config.chave?.trim()
   if (!chave) return { linha: null, aviso: 'pix_nao_configurado' }
   return {
@@ -213,7 +214,7 @@ export function montarEmailDoOrcamento(
 ): { texto: string; avisos: AvisoDoEmail[] } {
   if (modelo.comOpcoes && modelo.opcoes.length !== modelo.linhas.length)
     return { texto: '', avisos: ['opcoes_nao_batem'] }
-  const { linha: pix, aviso } = linhaDoPix(ctx.pix, ctx.clientePessoaFisica)
+  const { linha: pix, aviso } = linhaDoPix(ctx.pix, ctx.clientePessoaFisica || ctx.aVista)
   const texto = modelo.comOpcoes ? emailComOpcoes(modelo, ctx, pix) : emailSemOpcoes(modelo, ctx, pix)
   return { texto, avisos: aviso ? [aviso] : [] }
 }
