@@ -7,7 +7,8 @@
 -- liberados ou não, pessoa física, "sem emissão", antecipado, com a aprovação desfeita) e confere: privilégios, quem
 -- emite, anexa o PDF, registra e resolve pendência e quem estorna, cada recusa de registrar_emissao (R1, R4, R6),
 -- valor da nota = soma dos jobs, recebimentos ligados à nota (R8), aviso "nota" ao financeiro (R9), número repetido
--- (D10), estorno e nova emissão, pendência que substitui a aberta (D2), PDF e auditoria. Se algo estiver errado, o
+-- (D10), estorno e nova emissão, pendência que substitui a aberta (D2), PDF, auditoria e o imposto gravado em cada
+-- vínculo (T-197: soma ao centavo, invoice, nota antiga, mudança do imposto padrão). Se algo estiver errado, o
 -- script para com "FALHOU: ..."; se tudo passar, devolve "tudo certo".
 
 begin;
@@ -66,8 +67,20 @@ language sql security definer set search_path = public as $$
   select count(*) filter (where resolvida_em is null)::text || '/' || count(*)::text
   from public.pendencias_faturamento where job_id = p_job
 $$;
+-- T-197: o imposto de cada vínculo da nota, em ordem de id do job ("nulo" = nota de antes da T-197).
+create function public._t_impostos(p_nota uuid) returns text
+language sql security definer set search_path = public as $$
+  select coalesce(string_agg(coalesce(v.imposto::text, 'nulo'), ',' order by v.job_id), '-')
+  from public.documento_fiscal_jobs v where v.documento_fiscal_id = p_nota
+$$;
+-- T-197: a soma dos impostos da nota e se cada um fica entre zero e o valor do vínculo ("36.81 t").
+create function public._t_soma_impostos(p_nota uuid) returns text
+language sql security definer set search_path = public as $$
+  select concat_ws(' ', sum(v.imposto), bool_and(v.imposto >= 0 and v.imposto <= v.valor))
+  from public.documento_fiscal_jobs v where v.documento_fiscal_id = p_nota
+$$;
 grant execute on function public._t_uid(text), public._t_como(text), public._t_erra(text, text),
-  public._t_igual(text, text, text), public._t_avisos(uuid, text, uuid), public._t_texto_nota(uuid, uuid),
+  public._t_igual(text, text, text), public._t_impostos(uuid), public._t_soma_impostos(uuid), public._t_avisos(uuid, text, uuid), public._t_texto_nota(uuid, uuid),
   public._t_nota_do_job(uuid), public._t_pendencias(uuid) to public;
 
 -- Job num orçamento novo, na moeda dada, com a cópia congelada que a emissão lê. Sem etapas (a emissão não olha etapa).
@@ -102,6 +115,9 @@ declare
   v_nfin integer := cardinality(public.pessoas_por_perfil('{financeiro}'));   -- quem recebe o aviso "nota"
   v_r jsonb;
   v_nota uuid;
+  v_nota2 uuid;
+  v_antiga uuid;
+  v_ids uuid[];
   v_f text;
   v_txt text;
   v_n integer := 998600;
@@ -443,6 +459,109 @@ begin
   -- 10. Auditoria ---------------------------------------------------------------------------------------------------------------
   perform public._t_igual('emissão, estorno e pendência auditados', (select (count(distinct contexto) >= 5)::text
     from public.auditoria where contexto like 'faturamento:%'), 'true');
+
+  -- 11. Imposto gravado na nota (T-197, P-197-02 e P-197-03) ------------------------------------------------------------------
+  update public.configuracao_empresa set imposto_padrao_pct = 18 where id;
+  -- Um job: 18% do valor; a resposta da função não mudou.
+  v_a := public._t_job(v_n + 71, v_cli, v_com, true, 'd30', 'nf', 'pj', '1000.00');
+  perform public._t_como('comercial');
+  v_r := public.registrar_emissao(array[v_a], 'nf', '6001', v_hoje);
+  reset role;
+  v_nota := (v_r ->> 'documento_fiscal_id')::uuid;
+  perform public._t_igual('imposto de um job só', public._t_impostos(v_nota), '180.00');
+  perform public._t_igual('a resposta continua com os mesmos campos', (select string_agg(k, ',' order by k)
+    from jsonb_object_keys(v_r) as k), 'avisos_criados,documento_fiscal_id,moeda,parcela_numero,recebimentos_ligados,valor');
+  -- Nota do mês com dois jobs de 102,25: 18% de 204,50 = 36,81 (e não 18,41 + 18,41); o último fica com a diferença.
+  v_ids := array[
+    public._t_job(v_n + 72, v_cli2, v_com, true, 'mensal', 'nf', 'pj', '102.25'),
+    public._t_job(v_n + 73, v_cli2, v_com, true, 'mensal', 'nf', 'pj', '102.25')];
+  perform public._t_como('comercial');
+  v_r := public.registrar_emissao(v_ids, 'nf', '6002', v_hoje);
+  reset role;
+  v_nota2 := (v_r ->> 'documento_fiscal_id')::uuid;
+  perform public._t_igual('dois jobs: o centavo fica no último', public._t_impostos(v_nota2), '18.41,18.40');
+  perform public._t_igual('dois jobs: líquidos somam o líquido da nota', (select sum(v.valor - v.imposto)::text
+    from public.documento_fiscal_jobs v where v.documento_fiscal_id = v_nota2), '167.69');
+  -- Três jobs de valores diferentes: 18% de 350,35 = 63,063 → 63,06.
+  v_ids := array[
+    public._t_job(v_n + 74, v_cli2, v_com, true, 'mensal', 'nf', 'pj', '100.10'),
+    public._t_job(v_n + 75, v_cli2, v_com, true, 'mensal', 'nf', 'pj', '200.20'),
+    public._t_job(v_n + 76, v_cli2, v_com, true, 'mensal', 'nf', 'pj', '50.05')];
+  perform public._t_como('financeiro');
+  v_r := public.registrar_emissao(v_ids, 'nf', '6003', v_hoje);
+  reset role;
+  perform public._t_igual('três jobs: a soma é o imposto da nota',
+    public._t_soma_impostos((v_r ->> 'documento_fiscal_id')::uuid), '63.06 t');
+  -- Muitos jobs de centavos: a diferença não caberia no último. 18% de 0,30 = 0,05; 49% de 0,10 = 0,05.
+  select array_agg(public._t_job(v_n + 80 + i, v_cli2, v_com, true, 'mensal', 'nf', 'pj', '0.03')) into v_ids
+  from generate_series(1, 10) as i;
+  perform public._t_como('financeiro');
+  v_r := public.registrar_emissao(v_ids, 'nf', '6004', v_hoje);
+  reset role;
+  perform public._t_igual('centavos: nenhum imposto negativo',
+    public._t_soma_impostos((v_r ->> 'documento_fiscal_id')::uuid), '0.05 t');
+  update public.configuracao_empresa set imposto_padrao_pct = 49 where id;
+  select array_agg(public._t_job(v_n + 90 + i, v_cli2, v_com, true, 'mensal', 'nf', 'pj', '0.01')) into v_ids
+  from generate_series(1, 10) as i;
+  perform public._t_como('financeiro');
+  v_r := public.registrar_emissao(v_ids, 'nf', '6005', v_hoje);
+  reset role;
+  perform public._t_igual('centavos: nenhum imposto maior que o valor',
+    public._t_soma_impostos((v_r ->> 'documento_fiscal_id')::uuid), '0.05 t');
+  update public.configuracao_empresa set imposto_padrao_pct = 18 where id;
+  -- Invoice não tem imposto: grava zero, não nulo (nulo é só nota antiga).
+  v_x := public._t_job(v_n + 101, v_cli, v_com, true, 'd30', 'invoice', 'pj', '400.00');
+  perform public._t_como('comercial');
+  v_r := public.registrar_emissao(array[v_x], 'invoice', '6006', v_hoje);
+  reset role;
+  perform public._t_igual('invoice sem imposto', public._t_impostos((v_r ->> 'documento_fiscal_id')::uuid), '0.00');
+
+  -- Nota de antes da T-197 (vínculo sem o imposto): aceita, fica nula e ninguém preenche depois.
+  v_b := public._t_job(v_n + 102, v_cli, v_com, true, 'd30', 'nf', 'pj', '500.00');
+  insert into public.documentos_fiscais (cliente_id, tipo, numero, emissao, valor, moeda)
+    values (v_cli, 'nf', '6007', v_hoje, 500, 'BRL') returning id into v_antiga;
+  perform public._t_erra(format('insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda, imposto)
+    values (%L, %L, 500, ''BRL'', 500.01)', v_antiga, v_b), 'documento_fiscal_jobs_imposto');
+  perform public._t_erra(format('insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda, imposto)
+    values (%L, %L, 500, ''BRL'', -0.01)', v_antiga, v_b), 'documento_fiscal_jobs_imposto');
+  insert into public.documento_fiscal_jobs (documento_fiscal_id, job_id, valor, moeda) values (v_antiga, v_b, 500, 'BRL');
+  perform public._t_erra(format('update public.documento_fiscal_jobs set imposto = 90 where documento_fiscal_id = %L', v_antiga),
+    'O vínculo da nota com o job não se altera');
+  perform public._t_erra(format('update public.documento_fiscal_jobs set imposto = 0 where documento_fiscal_id = %L', v_nota),
+    'O vínculo da nota com o job não se altera');
+
+  -- Mudar o imposto em Configurações não mexe em nota emitida; a nota seguinte usa o novo.
+  perform public._t_como('financeiro');
+  perform public.salvar_imposto_padrao(20, 18);
+  reset role;
+  perform public._t_igual('nota emitida mantém o imposto', public._t_impostos(v_nota) || ' ' || public._t_impostos(v_nota2),
+    '180.00 18.41,18.40');
+  perform public._t_igual('nota antiga continua sem o imposto', public._t_impostos(v_antiga), 'nulo');
+  perform public._t_como('coordenacao');
+  perform public.estornar_nota(v_nota, 'teste');
+  v_r := public.registrar_emissao(array[v_a], 'nf', '6001', v_hoje);
+  reset role;
+  perform public._t_igual('nota refeita usa o imposto novo', public._t_impostos((v_r ->> 'documento_fiscal_id')::uuid), '200.00');
+  perform public._t_igual('a estornada guarda o dela', public._t_impostos(v_nota), '180.00');
+  -- 0% e 100%.
+  foreach v_txt in array array['0', '100'] loop
+    update public.configuracao_empresa set imposto_padrao_pct = v_txt::numeric where id;
+    v_x := public._t_job(v_n + 103 + (v_txt = '100')::integer, v_cli, v_com, true, 'd30', 'nf', 'pj', '1000.01');
+    perform public._t_como('comercial');
+    v_r := public.registrar_emissao(array[v_x], 'nf', '61' || v_txt, v_hoje);
+    reset role;
+    perform public._t_igual('imposto de ' || v_txt || '%', public._t_impostos((v_r ->> 'documento_fiscal_id')::uuid),
+      case v_txt when '0' then '0.00' else '1000.01' end);
+  end loop;
+  -- A leitura é a da tabela: o comercial vê o imposto, o executor não vê a linha.
+  perform public._t_como('comercial');
+  perform public._t_igual('comercial lê o imposto da nota', (select v.imposto::text from public.documento_fiscal_jobs v
+    where v.documento_fiscal_id = v_nota), '180.00');
+  reset role;
+  perform public._t_como('executor');
+  perform public._t_igual('executor não lê', (select count(*)::text from public.documento_fiscal_jobs v
+    where v.documento_fiscal_id = v_nota), '0');
+  reset role;
 
   set constraints all immediate;
 end $teste$;

@@ -176,6 +176,18 @@ begin
   select imposto_padrao_pct into v_atual from public.configuracao_empresa where id;
   reset role;
   perform public._t_igual('comercial lê o imposto', to_char(v_atual, 'FM990.00'), '100.00');
+
+  -- 8. O percentual das notas antigas (T-197): copiado do padrão na migração; o sistema não altera --------------------------------
+  perform public._t_igual('percentual das notas antigas nunca vazio', public._t_sn((select attnotnull from pg_attribute
+    where attrelid = 'public.configuracao_empresa'::regclass and attname = 'imposto_notas_antigas_pct')), 'sim');
+  perform public._t_igual('authenticated não grava o percentual das notas antigas', public._t_sn(
+    has_column_privilege('authenticated', 'public.configuracao_empresa', 'imposto_notas_antigas_pct', 'update')), 'nao');
+  perform public._t_como('coordenacao');
+  perform public._t_erra('update public.configuracao_empresa set imposto_notas_antigas_pct = 10 where id', '[42501]');
+  reset role;
+  -- As trocas do padrão acima (16, 6,25, 0 e 100) não mexeram nele.
+  perform public._t_igual('mudar o imposto padrão não muda o das notas antigas',
+    (select to_char(imposto_notas_antigas_pct, 'FM990.00') from public.configuracao_empresa where id), '18.00');
 end $teste$;
 
 select 'tudo certo' as resultado;
