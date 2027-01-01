@@ -348,7 +348,8 @@ export function frasePorAviso(
         .filter(Boolean)
         .join('; ')
       const corpo = mudancas || texto(a.texto) || 'a forma de pagamento do job mudou'
-      const conferir = parcelas.quantas > 1 ? '. Confira os valores no Financeiro do job' : ''
+      // Com a aprovação cancelada não há o que conferir no job.
+      const conferir = !cancelada && parcelas.quantas > 1 ? '. Confira os valores no Financeiro do job' : ''
       return comCancelamento({ ...base, titulo, corpo: `${corpo}${conferir}`, apoio: por ? `por ${por}` : '' })
     }
     default:

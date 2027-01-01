@@ -140,6 +140,12 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 | Etapas e idiomas do mesmo arquivo nas opções | Formam uma opção só, com um valor e um prazo para o cliente; ao aprovar, vai tudo para o job | Cada etapa ou idioma era uma opção separada, e o cliente podia aprovar metade do trabalho | `docs/04`, `docs/14` |
 | Tirar arquivo que serve a mais de uma etapa ou idioma | Baixa as palavras e o valor de todos os que usam o arquivo; com contagens diferentes, informa-se a de cada um | Só baixava o serviço dono do arquivo; a etapa 2 e o "+ idioma" ficavam com as palavras e o valor de antes | `docs/05`, `docs/14` |
 
+## Respostas de 30/12/2026: avisos ao financeiro (T-195)
+| Assunto | Decisão | O que mudou em relação a antes | Onde |
+|---|---|---|---|
+| Valor do tradutor de fora ou outro fornecedor | O financeiro é avisado quando alguém digita ou muda o valor; o já digitado no orçamento é avisado na aprovação | O financeiro só via o valor se abrisse a tela | `docs/07`, `docs/14` |
+| Parcelas e forma de pagamento do cliente | O financeiro é avisado quando mudam num job já aprovado | Não havia aviso | `docs/07`, `docs/14` |
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 

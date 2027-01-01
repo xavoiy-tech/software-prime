@@ -5866,6 +5866,8 @@ export type Database = {
         | "conclusao_desfeita"
         | "senha_redefinida"
         | "email_login_alterado"
+        | "custo_informado"
+        | "cobranca_mudou"
       tipo_cliente: "pf" | "pj" | "agencia" | "estrangeira"
       tipo_contador: "orcamento" | "job"
       tipo_documento_gerado: "docx" | "pdf"
@@ -6093,6 +6095,8 @@ export const Constants = {
         "conclusao_desfeita",
         "senha_redefinida",
         "email_login_alterado",
+        "custo_informado",
+        "cobranca_mudou",
       ],
       tipo_cliente: ["pf", "pj", "agencia", "estrangeira"],
       tipo_contador: ["orcamento", "job"],
