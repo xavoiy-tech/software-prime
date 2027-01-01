@@ -4,6 +4,7 @@ import {
   type BlocoDeTj,
   type CatalogoDoTj,
   type ContextoDoBloco,
+  type LinhaDoUsadoNoBanco,
   mudancasDoTj,
   mudarAte,
   mudarDe,
@@ -61,6 +62,8 @@ const usado = (numero: number, x: Partial<TjUsado> = {}): TjUsado => ({
   juramentadoId: null,
   gravadoEm: '2026-12-01T10:00:00Z',
   jobNumero: 12345,
+  idioma: 'en',
+  jobCancelado: false,
   ...x,
 })
 
@@ -119,10 +122,10 @@ describe('juramentado do TJ digitado antes de escolher quem assina (revisão do 
   })
 
   it('o aviso de repetido e a próxima sugestão passam a considerar o livro de quem assina', () => {
-    // TJ 0612 gravado antes da alocação (sem juramentado) e agora no livro do juramentado A.
+    // TJ 0612 gravado antes da alocação (sem juramentado) e agora no livro do juramentado A, em outro idioma.
     const outros = [usado(139, { juramentadoId: 'B' })]
     const gravadoSemJuramentado = [registro(1, 612, { destinoId: 'd2', itemId: 'i2' })]
-    const blocos2 = [bloco(), bloco({ itemId: 'i2', destinoId: 'd2' })]
+    const blocos2 = [bloco(), bloco({ itemId: 'i2', destinoId: 'd2', idioma: 'es' })]
     const gravadosRascunhos = rascunhosIniciais(
       blocos2,
       gravadoSemJuramentado,
@@ -138,9 +141,15 @@ describe('juramentado do TJ digitado antes de escolher quem assina (revisão do 
       [ass('d2', 'A', { itemId: 'i2' })],
       contexto,
     )
-    // Para o juramentado B, o 0612 do A não conta: próximo = 0140.
+    // Para o juramentado B, o 0612 do A em outro idioma não conta: próximo = 0140.
     expect(doBloco1.find((u) => u.numero === 612)?.juramentadoId).toBe('A')
-    expect(sugestaoDeNumero(vazio('B-2026'), { quantidade: 2, usados: doBloco1, juramentadoId: 'B' })?.numero).toBe(140)
+    const sugerido = sugestaoDeNumero(vazio('B-2026'), {
+      quantidade: 2,
+      usados: doBloco1,
+      juramentadoId: 'B',
+      idioma: 'en',
+    })
+    expect(sugerido?.numero).toBe(140)
   })
 })
 
@@ -172,9 +181,8 @@ describe('usados para sugerir ao bloco', () => {
       ['d2', vazio('B-2026')],
     ])
     const doSegundo = usadosParaOBloco(dois[1]!, dois, rascunhos, [usado(611)], [], contexto)
-    expect(sugestaoDeNumero(vazio('B-2026'), { quantidade: 2, usados: doSegundo, juramentadoId: null })?.numero).toBe(
-      614,
-    )
+    const ctx = { quantidade: 2, usados: doSegundo, juramentadoId: null, idioma: 'en' }
+    expect(sugestaoDeNumero(vazio('B-2026'), ctx)?.numero).toBe(614)
   })
 
   it('o número digitado em outro bloco da janela é avisado como repetido', () => {
@@ -245,6 +253,7 @@ describe('digitar nos campos (R3, R6, R7)', () => {
     quantidade: 2,
     usados: [],
     juramentadoId: null,
+    idioma: 'en',
     ...x,
   })
   const historico = [usado(611)]
@@ -303,7 +312,7 @@ describe('folhas gravadas, sem campo na tela (T-192)', () => {
   const blocos = [bloco()]
   const gravados = [registro(1, 609, { folhaInicial: 7, folhaFinal: 8 }), registro(2, 610, { folhaInicial: 9 })]
   const inicial = new Map([['d1', rascunhoDosRegistros(gravados, 2)]])
-  const ctx: ContextoDoBloco = { quantidade: 2, usados: [], juramentadoId: null }
+  const ctx: ContextoDoBloco = { quantidade: 2, usados: [], juramentadoId: null, idioma: 'en' }
   const salvar = (r: RascunhoDeTj) => mudancasDoTj(blocos, gravados, inicial, new Map([['d1', r]]))
   const folhasDe = (r: RascunhoDeTj) => salvar(r)[0]!.tjs.map((t) => [t.folha_inicial, t.folha_final])
   const mantidas = [
@@ -390,7 +399,9 @@ describe('usados lidos do banco (revisão do PR #190)', () => {
     livro,
     juramentado_id: 'J',
     criado_em: criado,
-    orcamentos: { jobs: [{ numero: 7, aprovacao_desfeita_em: null }] },
+    orcamentos: { jobs: [{ numero: 7, aprovacao_desfeita_em: null, cancelado_em: null }] },
+    orcamento_itens: { idioma_origem: 'pt' },
+    orcamento_item_destinos: { idioma_destino: 'en' },
   })
 
   it('"gravado em" é a criação: mexer num TJ antigo não o torna o último livro', () => {
@@ -399,5 +410,47 @@ describe('usados lidos do banco (revisão do PR #190)', () => {
     )
     expect(usados[0]).toMatchObject({ gravadoEm: '2026-11-01T10:00:00Z', jobNumero: 7, juramentadoId: 'J' })
     expect(ultimoLivro(usados, 'J')).toBe('B-2026')
+  })
+})
+
+describe('idioma e cancelamento dos usados lidos do banco (T-198)', () => {
+  const linha = (x: Partial<LinhaDoUsadoNoBanco> = {}): LinhaDoUsadoNoBanco => ({
+    destino_id: 'x',
+    numero: 1,
+    livro: 'B-2026',
+    juramentado_id: null,
+    criado_em: '2026-12-01T10:00:00Z',
+    orcamentos: { jobs: [{ numero: 7, aprovacao_desfeita_em: null, cancelado_em: null }] },
+    orcamento_itens: { idioma_origem: 'pt' },
+    orcamento_item_destinos: { idioma_destino: 'en' },
+    ...x,
+  })
+
+  it('o idioma é o estrangeiro, nos dois sentidos', () => {
+    expect(tjUsadoDeLinha(linha()).idioma).toBe('en')
+    const paraOPortugues = linha({
+      orcamento_itens: { idioma_origem: 'en' },
+      orcamento_item_destinos: { idioma_destino: 'pt' },
+    })
+    expect(tjUsadoDeLinha(paraOPortugues).idioma).toBe('en')
+  })
+
+  it('serviço que saiu do orçamento não tem idioma', () => {
+    const solta = linha({ destino_id: null, orcamento_item_destinos: null })
+    expect(tjUsadoDeLinha(solta).idioma).toBeNull()
+  })
+
+  it('só o job em vigor cancelado libera o número; aprovação desfeita continua contando', () => {
+    const job = (cancelado_em: string | null, aprovacao_desfeita_em: string | null) => ({
+      numero: 7,
+      cancelado_em,
+      aprovacao_desfeita_em,
+    })
+    const com = (...jobs: ReturnType<typeof job>[]) => tjUsadoDeLinha(linha({ orcamentos: { jobs } })).jobCancelado
+    expect(com(job('2026-12-02', null))).toBe(true)
+    expect(com(job(null, null))).toBe(false)
+    expect(com(job(null, '2026-12-02'))).toBe(false)
+    expect(com(job('2026-12-02', '2026-12-03'))).toBe(false)
+    expect(com()).toBe(false)
   })
 })

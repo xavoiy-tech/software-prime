@@ -17,6 +17,7 @@ import {
   mudarDe,
   mudarLivro,
   numerosDoRascunho,
+  numerosImpedidos,
   numerosRepetidos,
   podeEditarTj,
   type RascunhoDeTj,
@@ -100,8 +101,13 @@ export function useTjDaJanela({
       quantidade: b.quantidade,
       usados: usadosParaOBloco(b, blocos, estado.atual, usados, etapasDaTela, contexto),
       juramentadoId: juramentadoDoBloco(b, etapasDaTela),
+      idioma: b.idioma,
     }
   }
+
+  /** T-198: os números digitados no bloco que já estão em outro serviço do mesmo idioma e livro. */
+  const impedidosDoBloco = (b: BlocoDeTj, r: RascunhoDeTj, c: ContextoDoBloco) =>
+    numerosImpedidos(b, r, estado.registros, c.usados)
 
   function alterarBloco(b: BlocoDeTj, f: (r: RascunhoDeTj, c: ContextoDoBloco) => RascunhoDeTj) {
     const c = contextoDoBloco(b)
@@ -117,12 +123,16 @@ export function useTjDaJanela({
     return !!antes && !!depois && blocoAlterado(antes, depois)
   })
 
-  /** R4 e R6: o primeiro bloco que não pode ser salvo, com o serviço dele (a janela troca de aba e mostra a causa). */
+  /**
+   * R4, R6 e T-198: o primeiro bloco que não pode ser salvo, com o serviço dele (a janela troca de aba e mostra a causa).
+   * Roda antes de a janela gravar qualquer coisa.
+   */
   function conferir(): { erro: string; itemId: string } | null {
     if (!podeEditar) return null
     for (const b of blocos) {
       const r = estado.atual.get(b.destinoId)
-      const erro = r ? validarBloco(r, b.quantidade) : null
+      if (!r) continue
+      const erro = validarBloco(r, b.quantidade) ?? impedidosDoBloco(b, r, contextoDoBloco(b))[0]?.texto
       if (erro) return { erro, itemId: b.itemId }
     }
     return null
@@ -150,6 +160,7 @@ export function useTjDaJanela({
     const rascunho = estado.atual.get(b.destinoId)
     if (!rascunho) return null
     const c = contextoDoBloco(b)
+    const impedidos = impedidosDoBloco(b, rascunho, c)
     return (
       <BlocoTj
         key={b.destinoId}
@@ -161,7 +172,11 @@ export function useTjDaJanela({
         gravado={textoDoTj(registrosDoBloco(b, estado.registros))}
         conferencia={conferenciaDoBloco(rascunho, b.quantidade)}
         sugestao={sugestaoDeNumero(rascunho, c)}
-        repetidos={numerosRepetidos(b, rascunho, c.usados, c.juramentadoId)}
+        impedidos={impedidos}
+        // O número que já é recusado não aparece também como aviso.
+        repetidos={numerosRepetidos(b, rascunho, c.usados, c.juramentadoId).filter(
+          (x) => !impedidos.some((i) => i.numero === x.numero),
+        )}
         numeros={numerosDoRascunho(rascunho, b.quantidade)}
         aoMudarDe={(t) => alterarBloco(b, (r, x) => mudarDe(r, t, x))}
         aoMudarAte={(t) => alterarBloco(b, (r) => mudarAte(r, t))}
