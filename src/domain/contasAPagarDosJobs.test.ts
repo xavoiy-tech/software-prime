@@ -6,8 +6,8 @@ import {
   linhasDoCustoPorJob,
   montarContasAPagar,
   pagamentosDosCustos,
-  semOsServicos,
   servicosDoGrupo,
+  soOsServicos,
   textoDeProcessos,
   textoDoPctDoCusto,
   trabalhosDoJob,
@@ -451,7 +451,7 @@ describe('montarContasAPagar: adiantado, antes de o serviço terminar (T-198)', 
     expect(concluida.grupos[0].total.centavos).toBe(30000)
   })
 
-  it('serviços de dois jobs do mesmo tradutor: dá para desmarcar o que não foi pago', () => {
+  it('serviços de dois jobs do mesmo tradutor: paga-se só o que for marcado', () => {
     const outro = job(
       { id: 'job2', numero: 11, rotulo: '101_11' },
       { fila: fila([etapa([aberta({ id: 'p2', palavras: 1800 })])], { id: 'job2' }) },
@@ -459,10 +459,10 @@ describe('montarContasAPagar: adiantado, antes de o serviço terminar (T-198)', 
     const [grupo] = montar([outro, comParte(aberta({ palavras: 1800 }))]).adiantados
     // Do job mais antigo para o mais novo.
     expect(grupo.itens.map((i) => i.chave)).toEqual(['parte:p1', 'parte:p2'])
-    const so = semOsServicos(grupo, new Set(['parte:p2']))
+    const so = soOsServicos(grupo, new Set(['parte:p1']))
     expect(so.total.centavos).toBe(30000)
     expect(servicosDoGrupo(so).map((s) => s.origem)).toEqual([{ parteId: 'p1' }])
-    expect(semOsServicos(grupo, new Set(['parte:p1', 'parte:p2'])).total.centavos).toBe(0)
+    expect(soOsServicos(grupo, new Set()).total.centavos).toBe(0)
   })
 })
 

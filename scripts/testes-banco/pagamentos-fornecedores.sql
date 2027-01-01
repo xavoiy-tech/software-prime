@@ -526,6 +526,27 @@ begin
   reset role;
   perform public._t_igual('pago de novo', public._t_custo('parte_id', v_pad), '90.00 - 90.00 BRL T89 Fornecedor A - true');
 
+  -- Pago e ainda aberto: a etapa não muda de divisão (a parte nova seria paga de novo), nem ao salvar a alocação...
+  select jsonb_build_object('parciais', '[]'::jsonb, 'etapas', jsonb_build_array(jsonb_build_object(
+      'etapa_id', p.etapa_id,
+      'lidas', jsonb_build_array(jsonb_build_object('id', p.id, 'atualizado_em', p.atualizado_em)),
+      'partes', jsonb_build_array(
+        jsonb_build_object('id', p.id, 'executor_id', v_a, 'prazo', null, 'prazo_hora', null, 'palavras', null,
+          'arquivo_ids', '[]'::jsonb, 'parcial_id', null, 'parcial_chave', null),
+        jsonb_build_object('id', null, 'executor_id', v_b, 'prazo', null, 'prazo_hora', null, 'palavras', null,
+          'arquivo_ids', '[]'::jsonb, 'parcial_id', null, 'parcial_chave', null)))))::text
+  into v_txt from public.job_etapa_partes p where p.id = v_pad;
+  perform public._t_como('coordenacao');
+  perform public._t_erra(format('select public.salvar_alocacao(%L, ''[]''::jsonb, ''[]''::jsonb, %L::jsonb)', v_jobad, v_txt),
+    'Esta etapa tem parte já paga ao fornecedor.');
+  -- ... nem ao começar por documento, que divide a etapa.
+  perform public._t_erra(format('select public.iniciar_parte(%L, null, %L, ''[]''::jsonb)', v_pad, gen_random_uuid()),
+    'Este serviço já foi pago ao fornecedor');
+  reset role;
+  perform public._t_igual('a etapa paga segue com uma parte só', (
+    select count(*)::text from public.job_etapa_partes p
+    where p.etapa_id = (select etapa_id from public.job_etapa_partes where id = v_pad)), '1');
+
   set constraints all immediate;
 end $teste$;
 

@@ -91,7 +91,7 @@ grant execute on function public._t_uid(text), public._t_como(text), public._t_a
 
 do $teste$
 declare
-  v_exec uuid;  v_coord uuid;  v_ext uuid;  v_cli uuid;
+  v_exec uuid;  v_coord uuid;  v_ext uuid;  v_cli uuid;  v_pago uuid;
   v_v    timestamptz := '2026-12-01T10:00:00Z';
   v_velha text := '2000-01-01T00:00:00Z';
   v_orc uuid;  v_op uuid;  v_i uuid;  v_i2 uuid;  v_d uuid;  v_d2 uuid;
@@ -335,6 +335,20 @@ begin
   perform public._t_erra(format('select public.desfazer_correcao(%L)', v_trd2),
     'Esta correção já tem trabalho concluído: não dá para desfazer.');
   perform public.reabrir_parte(public._t_parte_de(v_job, 3));
+
+  -- (T-198) Parte da rodada paga adiantado: não se desfaz até o estorno.
+  reset role;
+  insert into public.externos (pessoa_id, categorias) values (v_ext, array['simples']::public.categoria_externo[])
+    on conflict (pessoa_id) do nothing;
+  update public.externos set pagamento_modo = 'antecipado', pagamento_dias = null where pessoa_id = v_ext;
+  perform public._t_como('coordenacao');
+  -- Sem regra nem cotação para a correção: o valor é informado à mão.
+  perform public.informar_custo(p_parte_id => public._t_parte_de(v_job, 3), p_valor => 90, p_moeda => 'BRL');
+  v_pago :=(public.registrar_pagamento_fornecedor(v_ext, (now() at time zone 'America/Sao_Paulo')::date,
+    jsonb_build_array(jsonb_build_object('parte_id', public._t_parte_de(v_job, 3), 'valor', 90))) ->> 'pagamento_id')::uuid;
+  perform public._t_erra(format('select public.desfazer_correcao(%L)', v_trd2),
+    'Esta correção tem parte já paga ao fornecedor. Estorne o pagamento antes de desfazer.');
+  perform public.estornar_pagamento_fornecedor(v_pago, 'teste');
 
   -- 6. Desfazer, também em stand by; (d) a caixa volta; nada se apaga ---------------------------------------------------
   perform public.concluir_parte(v_prev);   -- a revisão que pediu, de novo concluída: o desfazer a reabre

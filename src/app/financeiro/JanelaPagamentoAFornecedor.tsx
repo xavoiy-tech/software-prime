@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { Campo } from '@/app/jobs/ResumoDoJob'
 import { Botao, CaixaMarcar, CampoData, Janela, useAviso } from '@/app/ui'
 import { validarBaixaFornecedor } from '@/domain/contasAPagar'
-import { type GrupoParaPagar, semOsServicos, servicosDoGrupo, textoDeProcessos } from '@/domain/contasAPagarDosJobs'
+import { type GrupoParaPagar, servicosDoGrupo, soOsServicos, textoDeProcessos } from '@/domain/contasAPagarDosJobs'
 import { type DataISO, hoje } from '@/domain/diasUteis'
 import { paraNumericBanco } from '@/domain/dinheiro'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
@@ -22,7 +22,7 @@ const MENSAGEM_PADRAO = 'Não foi possível registrar o pagamento. Tente de novo
 
 /**
  * "Pagamento a <fornecedor>" (T-89 C, R6): o grupo inteiro do fornecedor e do vencimento, só com a data do pagamento (no
- * adiantado, T-198, sem vencimento e com cada serviço podendo ser desmarcado, para registrar só o que foi pago). A forma
+ * adiantado, T-198, sem vencimento e, com mais de um serviço, nenhum vem marcado: marca-se o que foi pago). A forma
  * vem do cadastro do fornecedor e não há comprovante nem cotação (P-36, T-140). O valor de cada serviço é o que o domínio
  * calculou (ou o informado à mão); o banco confere perfil, fornecedor, parte concluída (ou de tradutor
  * "adiantado") e "ainda não pago" e grava o
@@ -36,16 +36,16 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
   const [erros, setErros] = useState<string[]>([])
   const [gravando, setGravando] = useState(false)
   const ocupado = useRef(false)
-  const [desmarcados, setDesmarcados] = useState<ReadonlySet<string>>(() => new Set())
+  const [marcados, setMarcados] = useState<ReadonlySet<string>>(() => new Set())
 
-  const aPagar = grupo.vencimento === null ? semOsServicos(grupo, desmarcados) : grupo
   const escolhe = grupo.vencimento === null && grupo.itens.length > 1
+  const aPagar = grupo.vencimento === null && escolhe ? soOsServicos(grupo, marcados) : grupo
 
   function marcar(chave: string, marcado: boolean) {
-    const novo = new Set(desmarcados)
-    if (marcado) novo.delete(chave)
-    else novo.add(chave)
-    setDesmarcados(novo)
+    const novo = new Set(marcados)
+    if (marcado) novo.add(chave)
+    else novo.delete(chave)
+    setMarcados(novo)
     setErros([])
   }
 
@@ -102,7 +102,7 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
               <CaixaMarcar
                 key={i.chave}
                 rotulo={texto}
-                checked={!desmarcados.has(i.chave)}
+                checked={marcados.has(i.chave)}
                 onChange={(e) => marcar(i.chave, e.target.checked)}
               />
             ) : (

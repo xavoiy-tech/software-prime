@@ -325,14 +325,14 @@ export interface ServicoParaPagar {
 export type GrupoParaPagar = GrupoAPagar<ItemAPagar<OrigemDoJob>> | GrupoAdiantado<OrigemDoJob>
 
 /**
- * T-198. O grupo do adiantado sem os serviços desmarcados na janela (o financeiro registra só o que foi pago de fato), com
+ * T-198. O grupo do adiantado só com os serviços marcados na janela (o financeiro registra só o que foi pago de fato), com
  * o total refeito.
  */
-export function semOsServicos(
+export function soOsServicos(
   grupo: GrupoAdiantado<OrigemDoJob>,
-  desmarcados: ReadonlySet<string>,
+  marcados: ReadonlySet<string>,
 ): GrupoAdiantado<OrigemDoJob> {
-  const itens = grupo.itens.filter((i) => !desmarcados.has(i.chave))
+  const itens = grupo.itens.filter((i) => marcados.has(i.chave))
   return {
     ...grupo,
     itens,
