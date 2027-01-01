@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { Navigate } from 'react-router'
 import { FRASE_A_FATURAR, ListasAFaturar } from '@/app/financeiro/ListasAFaturar'
 import { useAFaturar } from '@/app/financeiro/useAFaturar'
+import { BotaoLiberar } from '@/app/jobs/BotaoLiberar'
 import { EtiquetaSemCobranca } from '@/app/jobs/EtiquetaSemCobranca'
 import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
@@ -22,6 +23,7 @@ import { dataDeInstante, hoje } from '@/domain/diasUteis'
 import { formatarData, formatarDataCurta, formatarDinheiro } from '@/domain/formato'
 import { comercialDoJobAusente, mapaDeAusencia, podeLiberarNoResumo } from '@/domain/job/liberacao'
 import { numeroDoJobOriginal } from '@/domain/job/semCobranca'
+import { avisosPorJob } from '@/domain/job/valorNovoDoFornecedor'
 import { paraValidar } from '@/domain/orcamento/gravacao'
 import {
   ABAS_DO_ORCAMENTO,
@@ -48,7 +50,7 @@ import {
   useOrcamentosDaLista,
   useParametrosDaLista,
 } from '@/lib/listaOrcamentos'
-import { useJobsComMudancaAguardando } from '@/lib/mudancaDoJob'
+import { useJobsComMudancaAguardando, useValoresAConfirmar } from '@/lib/mudancaDoJob'
 import { falhouAoCarregar } from './formulario/carregamento'
 import { IndicadoresDoDia } from './IndicadoresDoDia'
 import { JanelaOrcamento } from './JanelaOrcamento'
@@ -82,6 +84,7 @@ export function Orcamentos() {
   const jobs = useJobsDosOrcamentos()
   // Marca "aguardando cliente" (T-162 C2): falha na leitura só tira a marca, não a lista.
   const comMudanca = useJobsComMudancaAguardando(permitido).data
+  const valoresAConfirmar = useValoresAConfirmar(permitido).data
   const liberacao = useLiberacao()
   const aFaturar = useAFaturar()
   const criacao = useCriacaoRecenteDosOrcamentos()
@@ -110,6 +113,7 @@ export function Orcamentos() {
       hoje: diaDeHoje,
       semRespostaDias: parametros.data.semRespostaDias,
     }
+    const aConfirmar = avisosPorJob(valoresAConfirmar ?? [])
     const resultado: LinhaDaLista[] = []
     for (const { orcamento: o, totaisPorOpcao } of orcamentos.data) {
       if (o.id === null) continue
@@ -148,6 +152,7 @@ export function Orcamentos() {
               valor: jobDoOrcamento.valor,
               opcaoNumero: jobDoOrcamento.opcaoNumero,
               mudancaAguardando: comMudanca?.has(jobDoOrcamento.id) ?? false,
+              valorAConfirmar: aConfirmar.get(jobDoOrcamento.id) ?? null,
             }
           : null,
       }
@@ -155,7 +160,17 @@ export function Orcamentos() {
       if (linha) resultado.push(linha)
     }
     return ordenarPorNumero(resultado)
-  }, [orcamentos.data, clientes.data, pessoas.data, idiomas.data, parametros.data, jobs.data, comMudanca, diaDeHoje])
+  }, [
+    orcamentos.data,
+    clientes.data,
+    pessoas.data,
+    idiomas.data,
+    parametros.data,
+    jobs.data,
+    comMudanca,
+    valoresAConfirmar,
+    diaDeHoje,
+  ])
 
   /**
    * Orçamentos internos de trabalho sem cobrança (T-120), com o job de onde partem: levam a marca ao lado do número e
@@ -326,16 +341,15 @@ export function Orcamentos() {
             <span className="linha-celula">liberado em {formatarDataCurta(dataDeInstante(l.liberadoEm))}</span>
           )}
           {l.aguardandoCliente && <span className="linha-celula">aguardando cliente</span>}
+          {l.valorAConfirmar && <span className="linha-celula">{l.valorAConfirmar}</span>}
           {l.liberacao && podeLiberarNoResumo({ perfil: perfil ?? null, pessoaId, job: l.liberacao }) && (
             <span className="linha-celula">
-              <Botao
+              <BotaoLiberar
+                jobId={l.jobId ?? ''}
                 tamanho="linha"
-                variante="ok"
                 disabled={liberacao.gravando}
-                onClick={() => void marcarComoLiberado(l)}
-              >
-                Marcar como liberado
-              </Botao>
+                aoLiberar={() => void marcarComoLiberado(l)}
+              />
             </span>
           )}
           {l.valorRevisto && <span className="linha-celula">valor revisto com o documento final</span>}

@@ -8,6 +8,7 @@ import { baseDeContagem, criarCalendario, somarDiasUteis } from '../diasUteis'
 import type { Moeda } from '../dinheiro'
 import type { IdiomaParaEtapas, TipoEtapaParaGeracao } from '../etapas'
 import { formatarDinheiro } from '../formato'
+import { valorAoCliente } from '../orcamento/cotacao'
 import {
   type ArquivoGravavel,
   type CotacaoGravavel,
@@ -25,7 +26,6 @@ import {
   type Alvo,
   AVISO_PALAVRAS_IGUAIS,
   avisoDasPalavrasIguais,
-  avisoDoPrecoFechado,
   CAMPOS_DE_PRECO_DO_PEDIDO,
   cabecalhoForaDoPreco,
   chaveDasPalavras,
@@ -97,6 +97,7 @@ import {
   umCampoSo,
   valorNovoDoJob,
 } from './mudanca'
+import { MSG_VALOR_NOVO_VAZIO, MSG_VALOR_NOVO_ZERO, type ValorNovoInformado } from './valorNovoDoFornecedor'
 
 // ---------------------------------------------------------------------------
 // Montagem
@@ -1611,6 +1612,7 @@ describe('tirar arquivo baixa todas as etapas e idiomas que o usam (T-196, entre
     palavras: Record<string, number> = {},
     itensDoJob = ids(orc),
     dinheiro: DinheiroDoJobNaRetirada = semNotaNemRecebimento,
+    valores: Record<string, ValorNovoInformado> = {},
   ) =>
     retiradaDoPedido({
       pedido: orc,
@@ -1618,6 +1620,7 @@ describe('tirar arquivo baixa todas as etapas e idiomas que o usam (T-196, entre
       itensDoJob,
       catalogo,
       palavrasNovas: new Map(Object.entries(palavras)),
+      valoresNovos: new Map(Object.entries(valores)),
       calcularTotal: conta,
       dinheiro,
     })
@@ -1747,29 +1750,148 @@ describe('tirar arquivo baixa todas as etapas e idiomas que o usam (T-196, entre
     expect(paginas(e2())).toEqual([4, null])
   })
 
-  it('preço fechado: as palavras baixam junto, o valor fica e a janela diz qual não baixou', () => {
-    const fechada = e2({ destinos: [{ ...dest('e2-de', 'de', cot({ fornecedorValor: 50_000 })) }] })
-    const orc = pedido([e1(), fechada])
+  /** Etapa 2 em preço fechado (R$ 500,00 do fornecedor f1). */
+  const fechada = (p: Partial<CotacaoGravavel> = {}) =>
+    e2({ destinos: [dest('e2-de', 'de', cot({ fornecedorValor: 50_000, ...p }))] })
+  const fechadas = (orc: OrcamentoGravavel, oQueSai = sai) =>
+    etapasDePrecoFechado({ pedido: orc, sai: oQueSai, itensDoJob: ids(orc), catalogo })
+  const comValor = (
+    orc: OrcamentoGravavel,
+    palavras: Record<string, number>,
+    valores: Record<string, ValorNovoInformado>,
+  ) => tirar(orc, palavras, ids(orc), semNotaNemRecebimento, valores)
+  const feitaComValor = (...a: Parameters<typeof comValor>) => {
+    const r = comValor(...a)
+    if (!r.ok) throw new Error(r.mensagem)
+    return r
+  }
+
+  it('preço fechado (T-196 C): pede o valor novo; com R$ 300,00, as duas etapas entram no valor novo do job', () => {
+    const orc = pedido([e1(), fechada()])
     const [g] = grupos(orc)
     expect(g.itens.map((i) => [i.itemId, i.cobraPorPalavra])).toEqual([
       ['e1', true],
       ['e2', false],
     ])
-    const r = feita(orc, { e1: 600, e2: 600 })
+    const [f, ...resto] = fechadas(orc)
+    expect(resto).toEqual([])
+    expect(f).toEqual({
+      itemId: 'e2',
+      destinoId: 'e2-de',
+      rotulo: '2. Etapa 2 · Versão Simples · Português → Alemão',
+      valorHoje: 50_000,
+      fornecedorId: 'f1',
+      daEquipe: false,
+    })
+    const r = feitaComValor(orc, { e1: 600, e2: 600 }, { 'e2-de': 30_000 })
     expect(palavrasDe(r.pedido)).toEqual([600, 600])
+    expect(r.pedido.itens[1].destinos[0].cotacao).toMatchObject({ fornecedorValor: 30_000, fornecedorId: 'f1' })
+    expect(r.valorPara).toBe(36_000)
+    expect([...r.valoresNovos]).toEqual([['e2-de', 30_000]])
+    // O pedido de antes não muda.
+    expect(orc.itens[1].destinos[0].cotacao?.fornecedorValor).toBe(50_000)
+  })
+
+  it('preço fechado: valor novo igual ou maior também vale; sem resposta, zero ou quebrado recusam', () => {
+    const orc = pedido([e1(), fechada()])
+    const p = { e1: 600, e2: 600 }
+    expect(feitaComValor(orc, p, { 'e2-de': 50_000 }).valorPara).toBe(56_000)
+    expect(feitaComValor(orc, p, { 'e2-de': 70_000 }).valorPara).toBe(76_000)
+    expect(comValor(orc, p, {})).toEqual({
+      ok: false,
+      mensagem: `${MSG_VALOR_NOVO_VAZIO} (2. Etapa 2 · Versão Simples · Português → Alemão)`,
+    })
+    expect(comValor(orc, p, { 'e2-de': 0 })).toEqual({ ok: false, mensagem: MSG_VALOR_NOVO_ZERO })
+    expect(comValor(orc, p, { 'e2-de': 1.5 })).toMatchObject({ ok: false })
+  })
+
+  it('preço fechado sem o valor novo: a etapa 1 baixa e a etapa 2 fica com o valor de hoje', () => {
+    const orc = pedido([e1(), fechada()])
+    const r = feitaComValor(orc, { e1: 600, e2: 600 }, { 'e2-de': 'pendente' })
     expect(r.valorPara).toBe(56_000)
-    const fechados = etapasDePrecoFechado({ pedido: orc, sai, itensDoJob: ids(orc), catalogo })
-    expect(fechados).toEqual([
-      { itemId: 'e2', destinoId: 'e2-de', rotulo: '2. Etapa 2 · Versão Simples · Português → Alemão' },
+    expect(r.pedido.itens[1].destinos[0].cotacao?.fornecedorValor).toBe(50_000)
+    expect([...r.valoresNovos]).toEqual([['e2-de', 'pendente']])
+  })
+
+  it('preço fechado: o preço ao cliente sai do valor novo com o acréscimo padrão ou o próprio', () => {
+    const comAcrescimo = (orc: OrcamentoGravavel) =>
+      totalDoOrcamento(
+        orc.itens.map((i) =>
+          itemComLinhas(
+            i.servico,
+            i.destinos.map((d) => [
+              'cotacao',
+              d.cotacao ? (valorAoCliente(d.cotacao.fornecedorValor, d.cotacao, 10_000) ?? 0) : 0,
+            ]),
+          ),
+        ),
+        { ...SEM_NADA, grupos: gruposDasOpcoes(orc.itens, false) },
+      )
+    const valor = (acrescimoPct: number | null) => {
+      const orc = pedido([
+        e1({ destinos: [dest('e1-pt', 'pt', cot({ acrescimoPct }))], idiomaOrigem: 'it', dupla: null }),
+      ])
+      const r = retiradaDoPedido({
+        pedido: orc,
+        alvos: [{ alvo: 'arquivo', id: 'e1-a2' }],
+        itensDoJob: ids(orc),
+        catalogo,
+        valoresNovos: new Map([['e1-pt', 20_000]]),
+        calcularTotal: comAcrescimo,
+        dinheiro: semNotaNemRecebimento,
+      })
+      if (!r.ok) throw new Error(r.mensagem)
+      return r.valorPara
+    }
+    expect(valor(null)).toBe(40_000)
+    expect(valor(2_500)).toBe(25_000)
+  })
+
+  it('duas etapas de preço fechado: uma informada e a outra pendente', () => {
+    const orc = pedido([e1({ destinos: [dest('e1-pt', 'pt', cot())], idiomaOrigem: 'it' }), fechada()])
+    expect(fechadas(orc).map((f) => [f.destinoId, f.valorHoje])).toEqual([
+      ['e1-pt', 30_000],
+      ['e2-de', 50_000],
     ])
-    expect(avisoDoPrecoFechado(fechados)).toBe(
-      'Preço fechado, o valor não baixa: 2. Etapa 2 · Versão Simples · Português → Alemão.',
-    )
-    expect(avisoDoPrecoFechado([])).toBeNull()
-    // Tudo em preço fechado: nada a perguntar.
-    const so = pedido([e1({ destinos: [dest('e1-de', 'de', cot())], dupla: null }), simples('s2')])
-    expect(grupos(so)).toEqual([])
-    expect(etapasDePrecoFechado({ pedido: so, sai, itensDoJob: ids(so), catalogo })).toHaveLength(1)
+    // Tudo em preço fechado: as palavras não são pedidas.
+    expect(grupos(orc)).toEqual([])
+    const r = feitaComValor(orc, {}, { 'e1-pt': 10_000, 'e2-de': 'pendente' })
+    expect(r.valorPara).toBe(60_000)
+    expect(comValor(orc, {}, { 'e1-pt': 10_000 })).toMatchObject({ ok: false })
+  })
+
+  it('só a etapa de preço fechado, pendente: o valor do job fica igual', () => {
+    const orc = pedido([e1({ destinos: [dest('e1-de', 'de', cot())], dupla: null }), simples('s2')])
+    const r = feitaComValor(orc, {}, { 'e1-de': 'pendente' })
+    expect(r.valorPara).toBe(conta(orc).total)
+    // Segunda retirada com a pendência aberta: o valor de hoje é o mantido, e a janela pede de novo.
+    expect(fechadas(r.pedido).map((f) => f.valorHoje)).toEqual([30_000])
+  })
+
+  it('preço fechado: não pede de quem sai, de quem não usa o arquivo, sem valor ou de interpretação', () => {
+    const orc = pedido([e1(), fechada(), simples('s3', { destinos: [dest('s3-de', 'de', cot())] })])
+    expect(fechadas(orc).map((f) => f.destinoId)).toEqual(['e2-de'])
+    const comDois = pedido([e1({ dupla: null, destinos: [comPreco('a', 'pt', 1000), dest('b', 'de', cot())] })])
+    expect(fechadas(comDois).map((f) => f.destinoId)).toEqual(['b'])
+    expect(fechadas(comDois, { ...sai, destinos: [{ itemId: 'e1', id: 'b' }] })).toEqual([])
+    expect(fechadas(pedido([e1(), fechada({ fornecedorValor: null })]))).toEqual([])
+    expect(fechadas(pedido([e1(), fechada({ fornecedorValor: 0 })]))).toEqual([])
+  })
+
+  it('formato antigo (sem o valor por etapa): a etapa fora do job não pede valor', () => {
+    const orc = pedido([e1(), fechada()], { comOpcoes: true, opcoesPorServico: true, idsDasOpcoes: ['op1', 'op2'] })
+    expect(etapasDePrecoFechado({ pedido: orc, sai, itensDoJob: ['e1'], catalogo })).toEqual([])
+    expect(feita(orc, { e1: 600 }, ['e1']).valorPara).toBe(6_000)
+  })
+
+  it('com nota em vigor, o valor novo recusa; pendente com o mesmo valor passa', () => {
+    const orc = pedido([e1({ destinos: [dest('e1-de', 'de', cot())], dupla: null }), simples('s2')])
+    const comNota = { ...semNotaNemRecebimento, valorDoJob: conta(orc).total, notaEmVigor: true }
+    expect(tirar(orc, {}, ids(orc), comNota, { 'e1-de': 20_000 })).toEqual({
+      ok: false,
+      mensagem: MSG_VALOR_COM_NOTA_OU_PAGAMENTO,
+    })
+    expect(tirar(orc, {}, ids(orc), comNota, { 'e1-de': 'pendente' })).toMatchObject({ ok: true })
   })
 
   it('etapa 1 em preço fechado e etapa 2 por palavra: as palavras da etapa 2 são pedidas e o valor dela baixa', () => {
@@ -1778,7 +1900,7 @@ describe('tirar arquivo baixa todas as etapas e idiomas que o usam (T-196, entre
       ['e1', false],
       ['e2', true],
     ])
-    expect(feita(orc, { e1: 600, e2: 600 }).valorPara).toBe(30_000 + 7_200)
+    expect(feitaComValor(orc, { e1: 600, e2: 600 }, { 'e1-pt': 'pendente' }).valorPara).toBe(30_000 + 7_200)
   })
 
   it('aviso das palavras iguais: todas, algumas (diz qual) ou nenhuma; preço fechado não conta', () => {

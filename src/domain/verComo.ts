@@ -32,6 +32,7 @@ export const FUNCOES_DE_GRAVACAO = [
   'cancelar_pedido_prazo',
   'concluir_parte',
   'confirmar_job_criado',
+  'confirmar_valor_do_fornecedor',
   'criar_cliente_pendente',
   'criar_externo_pendente',
   'dar_baixa_sem_nota',

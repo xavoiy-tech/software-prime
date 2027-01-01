@@ -51,9 +51,9 @@ export const idParte = (job, e, n) => uuidV5(`job_etapa_partes:${job}:${e}:${n}`
 const idStandBy = (job, s) => uuidV5(`standby_periodos:${job}:${s}`)
 
 /**
- * Linhas das 12 tabelas de um job. `ids`: { pessoas: Map chave -> id, orcamentos: Map chave -> id }.
+ * Linhas das 13 tabelas de um job. `ids`: { pessoas: Map chave -> id, orcamentos: Map chave -> id }.
  * Devolve { job, parciais, etapas, partes, parteArquivos, palavras, eventos, standby, historico, tjs, mudancas,
- * retiradas, desfazer }.
+ * retiradas, valoresPendentes, desfazer }.
  */
 export function linhasDoJob(f, ids) {
   const pessoa = (ref) => {
@@ -189,7 +189,15 @@ export function linhasDoJob(f, ids) {
   }))
   const mudancas = []
   const retiradas = []
-  for (const { chave, retiradas: saidas, criada_por, descartada_por, ...m } of f.mudancas) {
+  const valoresPendentes = []
+  for (const {
+    chave,
+    retiradas: saidas,
+    valoresPendentes: valores = [],
+    criada_por,
+    descartada_por,
+    ...m
+  } of f.mudancas) {
     const mudancaId = uuidV5(`job_mudancas:${f.chave}:${chave}`)
     mudancas.push({
       id: mudancaId,
@@ -210,6 +218,18 @@ export function linhasDoJob(f, ids) {
         feita_por: pessoa(feita_por),
       })
     }
+    for (const { chave: v, criada_por: por, resolvida_por, ...x } of valores) {
+      valoresPendentes.push({
+        id: uuidV5(`job_valores_pendentes:${f.chave}:${chave}:${v}`),
+        job_id: jobId,
+        mudanca_id: mudancaId,
+        // Como na retirada: um id fixo inventado, sem ligação com o orçamento de teste.
+        destino_id: uuidV5(`valor-pendente:${f.chave}:${chave}:${v}`),
+        ...x,
+        criada_por: pessoa(por),
+        resolvida_por: pessoa(resolvida_por),
+      })
+    }
   }
   const desfazer = f.desfeita ? { em: f.desfeita.em, por: pessoa(f.desfeita.por) } : null
   const encerrarPedidos = f.encerrarPedidos ? { por: job.aprovado_por } : null
@@ -226,6 +246,7 @@ export function linhasDoJob(f, ids) {
     tjs,
     mudancas,
     retiradas,
+    valoresPendentes,
     desfazer,
     encerrarPedidos,
   }
@@ -304,6 +325,8 @@ const MUTAVEIS = {
   // T-162: a mudança descartada e a retirada não mudam mais (o banco recusa); semear de novo não as reescreve.
   job_mudancas: [],
   job_retiradas: [],
+  // T-196: a pendência de valor já resolvida também não muda mais.
+  job_valores_pendentes: [],
 }
 
 /** Insere a linha ou atualiza só o que mudou; conta em _semeados (criado = true/false). */
@@ -373,6 +396,7 @@ function comandosDoJob(l) {
     ...l.tjs.map((x) => upsert('tjs', x)),
     ...l.mudancas.map((x) => upsert('job_mudancas', x)),
     ...l.retiradas.map((x) => upsert('job_retiradas', x)),
+    ...l.valoresPendentes.map((x) => upsert('job_valores_pendentes', x)),
   ]
   if (!l.desfazer) return cmds
   // Aprovação desfeita: grava ativo e desfaz na mesma transação, só na primeira vez (job desfeito não recebe
@@ -389,7 +413,7 @@ function comandosDoJob(l) {
   ]
 }
 
-/** Quantas linhas o job grava nas 12 tabelas (para o "sem mudança" do relatório). */
+/** Quantas linhas o job grava nas 13 tabelas (para o "sem mudança" do relatório). */
 export const linhasNoTotal = (l) =>
   1 +
   l.parciais.length +
@@ -402,7 +426,8 @@ export const linhasNoTotal = (l) =>
   l.historico.length +
   l.tjs.length +
   l.mudancas.length +
-  l.retiradas.length
+  l.retiradas.length +
+  l.valoresPendentes.length
 
 /**
  * Script inteiro, numa transação. Os jobs com aprovação desfeita vêm antes dos ativos do mesmo orçamento (o
@@ -474,6 +499,7 @@ export default {
     'tjs',
     'job_mudancas',
     'job_retiradas',
+    'job_valores_pendentes',
   ],
 
   async semear(ctx) {

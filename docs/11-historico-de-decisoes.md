@@ -139,6 +139,7 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 |---|---|---|---|
 | Etapas e idiomas do mesmo arquivo nas opções | Formam uma opção só, com um valor e um prazo para o cliente; ao aprovar, vai tudo para o job | Cada etapa ou idioma era uma opção separada, e o cliente podia aprovar metade do trabalho | `docs/04`, `docs/14` |
 | Tirar arquivo que serve a mais de uma etapa ou idioma | Baixa as palavras e o valor de todos os que usam o arquivo; com contagens diferentes, informa-se a de cada um | Só baixava o serviço dono do arquivo; a etapa 2 e o "+ idioma" ficavam com as palavras e o valor de antes | `docs/05`, `docs/14` |
+| Tirar arquivo de etapa de preço fechado | O sistema pede o valor novo do fornecedor (ou da equipe); se ainda não houver, o arquivo sai, o valor antigo fica provisório e a pendência aparece até alguém confirmar ou atualizar; só avisa, não impede | O valor ficava como estava, sem pergunta nem aviso de pendência | `docs/05`, `docs/14` |
 
 ## Respostas de 30/12/2026: avisos ao financeiro (T-195)
 | Assunto | Decisão | O que mudou em relação a antes | Onde |

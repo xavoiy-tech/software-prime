@@ -174,6 +174,7 @@ function Conteudo({
     liberado,
     emStandBy: situacao.emStandBy,
     semCobranca: job.jobOriginalId !== null,
+    aoMudarPedido: () => orc.id && aoMudarPedido(orc.id),
   })
 
   return (

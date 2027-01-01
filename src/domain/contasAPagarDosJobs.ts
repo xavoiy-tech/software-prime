@@ -87,6 +87,8 @@ export interface OrigemDoJob extends OrigemAPagar {
   etapaCod: string | null
   /** O que a coluna "Processo" escreve: o código da etapa ou "Intérprete", "Apostilamento". */
   processo: string
+  /** O idioma do pedido a que o trabalho pertence (`job_valores_pendentes`); nulo na etapa sem idioma e no intérprete. */
+  destinoId: string | null
   /** De onde vem o custo: o que as funções do banco recebem. */
   gravacao: OrigemDaGravacao
   /** O custo como a janela do job o mostra (valor, origem e o campo para informar à mão). */
@@ -141,6 +143,7 @@ export function trabalhosDoJob(
         custo: naTela.custo,
         etapaCod: etapa.etapaCod,
         processo: etapa.etapaCod,
+        destinoId: etapa.destinoId,
         gravacao: naTela.origem,
         naTela,
       })
@@ -159,11 +162,25 @@ export function trabalhosDoJob(
       custo: s.custo,
       etapaCod: null,
       processo: s.processo,
+      destinoId: s.origem.destinoId ?? null,
       gravacao: s.origem,
       naTela: s,
     })
   }
   return { origens, custos: origens.map((o) => o.custo) }
+}
+
+/**
+ * O valor deste serviço ainda é provisório (T-196, D8): o idioma tem valor do fornecedor a confirmar e o custo não vem de
+ * outra conta (regra de cobrança, correção ou assinatura, que não dependem da cotação). Só avisa; não impede a baixa.
+ */
+export function valorAConfirmarNoPagar(
+  origem: Pick<OrigemDoJob, 'destinoId'> & { custo: Custo },
+  destinosAConfirmar: ReadonlySet<string>,
+): boolean {
+  if (origem.destinoId === null || !destinosAConfirmar.has(origem.destinoId)) return false
+  const { custo } = origem
+  return custo.tipo !== 'valor' || custo.origem === 'cotacao' || custo.origem === 'manual'
 }
 
 export type FiltroDoPagar = 'a-pagar' | 'pagos' | 'custo-por-job'

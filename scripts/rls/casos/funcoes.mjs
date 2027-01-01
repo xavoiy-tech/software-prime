@@ -650,7 +650,7 @@ export const FUNCOES = [
   // T-162 B4: tirar do job. Alvo e job zerados: quem pode recebe "Job não encontrado." (P0001) antes de gravar.
   {
     funcao: 'retirar_do_job',
-    migracao: '20261230180000_tirar_arquivo_baixa_tudo.sql',
+    migracao: '20261230230000_valor_novo_do_fornecedor.sql',
     args: {
       p_job_id: ZERO,
       p_alvos: [{ alvo: 'item', id: ZERO }],
@@ -659,6 +659,15 @@ export const FUNCOES = [
       p_motivo: null,
       p_orcamento_versao: '2099-01-01T00:00:00Z',
     },
+    executam: PERFIS_DA_MUDANCA,
+    semSucesso: true,
+  },
+  // T-196 C: "O valor continua o mesmo". Pendência zerada: quem pode recebe "Pendência não encontrada." (P0001) antes de
+  // gravar; os demais, 42501 antes de qualquer leitura. Gravações em scripts/testes-banco/mudanca-do-job.sql (seção 18).
+  {
+    funcao: 'confirmar_valor_do_fornecedor',
+    migracao: '20261230230000_valor_novo_do_fornecedor.sql',
+    args: { p_pendencia_id: ZERO },
     executam: PERFIS_DA_MUDANCA,
     semSucesso: true,
   },

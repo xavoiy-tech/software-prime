@@ -49,6 +49,7 @@ export function FaixaDaMudanca({
   texto,
   podeAgir,
   temProposta,
+  rotuloClienteAprovou,
   ocupado,
   aoDescartar,
   aoClienteAprovou,
@@ -56,6 +57,8 @@ export function FaixaDaMudanca({
   texto: string
   podeAgir: boolean
   temProposta: boolean
+  /** O segundo clique, que avisa do valor a confirmar (T-196); não impede. */
+  rotuloClienteAprovou: string
   ocupado: boolean
   aoDescartar: () => void
   aoClienteAprovou: () => void
@@ -76,7 +79,7 @@ export function FaixaDaMudanca({
       {podeAgir && (
         <BotaoConfirmado
           rotulo="Cliente aprovou"
-          rotuloConfirmar="Confirmar: cliente aprovou"
+          rotuloConfirmar={rotuloClienteAprovou}
           variante="primario"
           disabled={ocupado}
           aoConfirmar={aoClienteAprovou}

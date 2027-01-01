@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { BotaoLiberar } from '@/app/jobs/BotaoLiberar'
 import { JanelaDoJob } from '@/app/jobs/JanelaDoJob'
 import { ResumoDoJob } from '@/app/jobs/ResumoDoJob'
 import { useLiberacao } from '@/app/jobs/useLiberacao'
@@ -148,14 +149,12 @@ function ListaAvisos({
                       <Etiqueta tom="ok">liberado</Etiqueta>
                     ) : (
                       podeLiberarNoResumo({ perfil: pessoa.perfil, pessoaId: pessoa.id, job }) && (
-                        <Botao
+                        <BotaoLiberar
+                          jobId={job.id}
                           tamanho="pequeno"
-                          variante="ok"
                           disabled={liberacao.gravando}
-                          onClick={() => void liberacao.liberar(job.id, job.standByDesde)}
-                        >
-                          Marcar como liberado
-                        </Botao>
+                          aoLiberar={() => void liberacao.liberar(job.id, job.standByDesde)}
+                        />
                       )
                     )}
                   </>

@@ -568,6 +568,7 @@ function Conteudo({
     emStandBy: base.emStandBy,
     semCobranca: job.jobOriginalId !== null,
     desligado: alterado || gravando,
+    aoMudarPedido: () => job.orcamento.id && aoMudarPedido(job.orcamento.id),
     aoMudar: () => {
       // As etapas do que saiu (ou as novas do "Cliente aprovou") vêm do banco.
       void reler()
