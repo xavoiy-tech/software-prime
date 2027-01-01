@@ -153,6 +153,7 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 | Número de TJ repetido | O sistema recusa o mesmo número no mesmo idioma e no mesmo livro, sem olhar quem assina; TJ sem livro não é comparado; repetidos já gravados não mudam | O sistema só avisava e deixava salvar (T-75) | `docs/05`, `docs/14` |
 | Número de TJ de trabalho cancelado | Pode ser usado de novo; continua guardado no trabalho cancelado | Contava como usado | `docs/05`, `docs/14` |
 | Pagamento ao tradutor "adiantado" | O financeiro informa o valor e registra o pagamento antes de o serviço terminar | Só se pagava parte concluída (ou de job cancelado) | `docs/06`, `docs/07`, `docs/14` |
+| Uma parte antes e o resto depois | O financeiro registra só o que pagou; o sistema mostra o adiantado e o que falta, e o resto fica a pagar depois da entrega. Valor que diminui depois só gera aviso | O pagamento quitava sempre o serviço inteiro | `docs/06`, `docs/07`, `docs/14` |
 
 ## Respostas de 30/12/2026: cobrança do cliente (T-197)
 | Assunto | Decisão | O que mudou em relação a antes | Onde |
