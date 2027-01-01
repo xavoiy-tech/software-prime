@@ -152,6 +152,11 @@ Perguntas que seguem abertas (vale o provisório marcado em cada documento): imp
 | Número de TJ repetido | O sistema recusa o mesmo número no mesmo idioma e no mesmo livro, sem olhar quem assina; TJ sem livro não é comparado; repetidos já gravados não mudam | O sistema só avisava e deixava salvar (T-75) | `docs/05`, `docs/14` |
 | Número de TJ de trabalho cancelado | Pode ser usado de novo; continua guardado no trabalho cancelado | Contava como usado | `docs/05`, `docs/14` |
 
+## Respostas de 30/12/2026: cobrança do cliente (T-197)
+| Assunto | Decisão | O que mudou em relação a antes | Onde |
+|---|---|---|---|
+| Quem registra pagamento de cliente | Só o financeiro; a coordenação vê tudo, sem os botões, e continua podendo estornar | Coordenação e financeiro registravam (T-87) | `docs/03`, `docs/07`, `docs/14` |
+
 ## Documentos de alterações
 Os pedidos em lote estão em `referencias/pedidos-de-alteracao/Alteracoes_10.docx` (itens 1 a 10) e `Alteracoes_20.docx` (itens 11 a 28). Todos foram implementados no protótipo.
 
