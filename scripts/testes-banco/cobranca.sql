@@ -65,6 +65,14 @@ language sql security definer set search_path = public as $$
   left join public.job_parcelas p on p.id = v.parcela_id
   where v.job_id = p_job and d.estornado_em is null
 $$;
+-- T-197: o imposto de cada nota em vigor do job: "numero:imposto", em ordem de número.
+create function public._t_impostos(p_job uuid) returns text
+language sql security definer set search_path = public as $$
+  select coalesce(string_agg(d.numero || ':' || coalesce(v.imposto::text, 'nulo'), ',' order by d.numero), '-')
+  from public.documento_fiscal_jobs v
+  join public.documentos_fiscais d on d.id = v.documento_fiscal_id
+  where v.job_id = p_job and d.estornado_em is null
+$$;
 grant execute on function public._t_uid(text), public._t_como(text), public._t_erra(text, text),
   public._t_igual(text, text, text) to public;
 
@@ -328,6 +336,8 @@ begin
   perform public._t_salva(v_a, null, '[]');
   reset role;
 
+  update public.configuracao_empresa set imposto_padrao_pct = 18 where id;   -- ponto de partida conhecido (T-197)
+
   -- 7. Nota por parcela (P-09) -----------------------------------------------------------------------------------------------
   perform public._t_igual('antes da nota, nada gravado', public._t_gravadas(v_a), '0/3');
   v_x := public._t_job(v_n + 31, v_cli, v_com);
@@ -371,6 +381,8 @@ begin
   reset role;
   perform public._t_igual('nota da 2ª parcela', public._t_notas(v_a), 'P-1:1:333.33,P-2:2:333.33');
   perform public._t_igual('a 2ª nota não congela de novo', public._t_gravadas(v_a), '3/6');
+  -- T-197: cada nota de parcela grava o imposto da parcela (18% de 333,33 = 59,9994 → 60,00).
+  perform public._t_igual('imposto de cada parcela', public._t_impostos(v_a), 'P-1:60.00,P-2:60.00');
 
   -- Estornar a nota da 1ª parcela libera a parcela.
   perform public._t_como('coordenacao');
@@ -388,6 +400,7 @@ begin
   perform public._t_igual('nota única com o valor do job', concat_ws(' ', v_r ->> 'valor', coalesce(v_r ->> 'parcela_numero', 'nula')),
     '3000.00 nula');
   perform public._t_igual('vínculo sem parcela', public._t_notas(v_d), 'U-1:u:3000.00');
+  perform public._t_igual('imposto da nota única', public._t_impostos(v_d), 'U-1:540.00');
   perform public._t_igual('nota única também congela', public._t_gravadas(v_d), '2/2');
   perform public._t_como('financeiro');
   perform public._t_erra(format('select public.registrar_emissao(array[%L]::uuid[], ''nf'', ''P-9'', current_date, null, null, null, 1::smallint)', v_d),

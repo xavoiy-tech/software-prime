@@ -644,6 +644,7 @@ export type Database = {
           folga_prazo_cliente_du: number
           hora_padrao_fatal: string
           id: boolean
+          imposto_notas_antigas_pct: number
           imposto_padrao_pct: number
           janela_desfazer_conclusao_s: number
           laudas_por_dia: number
@@ -673,6 +674,7 @@ export type Database = {
           folga_prazo_cliente_du?: number
           hora_padrao_fatal?: string
           id?: boolean
+          imposto_notas_antigas_pct?: number
           imposto_padrao_pct?: number
           janela_desfazer_conclusao_s?: number
           laudas_por_dia?: number
@@ -701,6 +703,7 @@ export type Database = {
           folga_prazo_cliente_du?: number
           hora_padrao_fatal?: string
           id?: boolean
+          imposto_notas_antigas_pct?: number
           imposto_padrao_pct?: number
           janela_desfazer_conclusao_s?: number
           laudas_por_dia?: number
@@ -984,6 +987,7 @@ export type Database = {
           criado_por: string | null
           documento_fiscal_id: string
           id: string
+          imposto: number | null
           job_id: string
           moeda: Database["public"]["Enums"]["moeda"]
           parcela_id: string | null
@@ -996,6 +1000,7 @@ export type Database = {
           criado_por?: string | null
           documento_fiscal_id: string
           id?: string
+          imposto?: number | null
           job_id: string
           moeda: Database["public"]["Enums"]["moeda"]
           parcela_id?: string | null
@@ -1007,6 +1012,7 @@ export type Database = {
           criado_por?: string | null
           documento_fiscal_id?: string
           id?: string
+          imposto?: number | null
           job_id?: string
           moeda?: Database["public"]["Enums"]["moeda"]
           parcela_id?: string | null
