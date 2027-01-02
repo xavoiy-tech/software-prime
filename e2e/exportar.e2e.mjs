@@ -28,7 +28,7 @@ test('financeiro baixa "A pagar" em CSV e não tem "Etapas e partes dos jobs"', 
   expect(download.suggestedFilename()).toMatch(/^prime-a-pagar-\d{4}-\d{2}-\d{2}\.csv$/)
   const arquivo = await readFile(await download.path(), 'utf8')
   // UTF-8 com BOM, cabeçalho em português, separado por ponto e vírgula e fim de linha do Windows
-  expect(arquivo.startsWith('\uFEFFJob;Cliente;Fornecedor;Valor;Moeda;Vencimento;Situação;Data do pagamento\r\n')).toBe(true)
+  expect(arquivo.startsWith('\uFEFFJob;Cliente;Fornecedor;Valor;Adiantado;Moeda;Vencimento;Situação;Data do pagamento\r\n')).toBe(true)
   await expect(page.getByText(/A pagar aos fornecedores: \d+ linhas? baixadas?/)).toBeVisible()
 })
 

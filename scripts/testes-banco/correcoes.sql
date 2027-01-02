@@ -348,7 +348,9 @@ begin
   -- Sem regra nem cotação para a correção: o valor é informado à mão.
   perform public.informar_custo(p_parte_id => public._t_parte_de(v_job, 3), p_valor => 90, p_moeda => 'BRL');
   v_pago :=(public.registrar_pagamento_fornecedor(v_ext, (now() at time zone 'America/Sao_Paulo')::date,
-    jsonb_build_array(jsonb_build_object('parte_id', public._t_parte_de(v_job, 3), 'valor', 90))) ->> 'pagamento_id')::uuid;
+    jsonb_build_array(jsonb_build_object('parte_id', public._t_parte_de(v_job, 3), 'valor', 90,
+      'versao', (select x.versao from public.partes_externas_dos_jobs(array[v_job]) x
+                 where x.parte_id = public._t_parte_de(v_job, 3))))) ->> 'pagamento_id')::uuid;
   perform public._t_erra(format('select public.desfazer_correcao(%L)', v_trd2),
     'Esta correção tem parte já paga ao fornecedor. Estorne o pagamento antes de desfazer.');
   perform public.estornar_pagamento_fornecedor(v_pago, 'teste');

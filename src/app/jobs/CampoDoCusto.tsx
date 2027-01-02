@@ -121,6 +121,7 @@ export function CampoDoCusto({ nome, custo, podeEditar, aoInformar, aoVoltar }: 
       ) : (
         valor
       )}
+      {custo.textoAdiantado && <span className="nota-celula">{custo.textoAdiantado}</span>}
       {erro && (
         <span className="campo-erro" id={idErro} role="alert">
           {erro}

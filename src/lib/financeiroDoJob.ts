@@ -11,6 +11,7 @@ import { type BaseVencimento, type Parcela, versaoDaCobranca } from '@/domain/pa
 import type { RegraCobranca } from '@/domain/regrasCobranca'
 import { ehTempoEsgotado, MENSAGEM_TEMPO_ESGOTADO } from '@/domain/tempoMaximo'
 import { MENSAGEM_VER_COMO } from '@/domain/verComo'
+import { lerAdiantados } from './adiantamentos'
 import { lerAprovacoesDoPagamento } from './contasAPagar'
 import { lerRegras } from './custos'
 import { jaRegistrado, registrarErro } from './erros'
@@ -358,6 +359,8 @@ export interface CustosParaOFinanceiro {
   quandoPagar: Map<string, QuandoPagar>
   /** Quando o consultor marcou que o cliente aprovou, por parte (id da parte → instante; T-169 C). */
   aprovacoes: Map<string, string>
+  /** Quanto cada parte já tem adiantado (T-198). */
+  adiantados: Map<string, Centavos>
 }
 
 interface LinhaDoCustoComPagamento {
@@ -428,15 +431,17 @@ export function useCustosParaOFinanceiro(jobId: string, fornecedores: readonly s
     queryFn: async (): Promise<CustosParaOFinanceiro> => {
       const gravados = await lerCustosComPagamento(jobId)
       const todos = [...new Set([...ids, ...gravados.map((g) => g.fornecedorId)])]
-      const [regras, quandoPagar, aprovacoes] = await Promise.all([
+      const [regras, quandoPagar, aprovacoes, adiantados] = await Promise.all([
         lerRegras(ids),
         lerQuandoPagar(todos),
         lerAprovacoesDoPagamento(),
+        lerAdiantados(jobId),
       ])
       return {
         gravados,
         regras,
         quandoPagar,
+        adiantados,
         aprovacoes: new Map([...aprovacoes].map(([parteId, a]) => [parteId, a.aprovadaEm])),
       }
     },

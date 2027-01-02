@@ -2,13 +2,15 @@ import type { PostgrestError } from '@supabase/supabase-js'
 import { useQuery } from '@tanstack/react-query'
 import type { CustoPago } from '@/domain/contasAPagar'
 import type { CustoGravado } from '@/domain/custos'
-import { deNumericBanco, moedaDoBanco, type Valor } from '@/domain/dinheiro'
+import { type Centavos, deNumericBanco, moedaDoBanco, paraNumericBanco, type Valor } from '@/domain/dinheiro'
 import type { ModoPagamento } from '@/domain/pagamentoFornecedor'
+import { lerAdiantados } from './adiantamentos'
 import { erroDaFuncao } from './orcamentoFuncoes'
 import { supabase } from './supabase'
 
 // Leitura e gravação das contas a pagar a fornecedores (T-89, parte B). Só coordenação e financeiro leem estas
-// tabelas (RLS); quem grava é o banco, pelas funções `registrar_pagamento_fornecedor` e `estornar_pagamento_fornecedor`.
+// tabelas (RLS); quem grava é o banco, pelas funções `registrar_pagamento_fornecedor`,
+// `registrar_adiantamento_fornecedor` e `estornar_pagamento_fornecedor`.
 // Nenhuma regra fica aqui: o custo de cada parte, a lista "A pagar", o vencimento e os indicadores estão em
 // src/domain/ (custos.ts, contasAPagar.ts). A tela (parte C) junta as leituras abaixo com as regras dos fornecedores
 // (`useExternos(true)`, src/lib/externos.ts), os recebimentos em vigor (`lerFinanceiroDosJobs`, src/lib/financeiro.ts;
@@ -143,6 +145,17 @@ export function useCustosGravados(habilitado = true) {
   })
 }
 
+/** Quanto cada parte já tem adiantado em vigor (T-198), sempre lido agora. */
+export function useAdiantados(habilitado = true) {
+  return useQuery({
+    enabled: habilitado,
+    queryKey: [...chaveDasContasAPagar, 'adiantados'],
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: () => lerAdiantados(),
+  })
+}
+
 /** Custos gravados dos jobs dados, por chave da origem (uma linha por origem, o banco garante). */
 export async function lerCustosGravados(jobIds: readonly string[]): Promise<Map<string, CustoLido>> {
   const porOrigem = new Map<string, CustoLido>()
@@ -252,6 +265,8 @@ export interface CustoPagoLido extends CustoPago {
   profissionalId: string | null
   /** Forma de pagamento do cadastro do fornecedor na hora do pagamento; nulo = o cadastro não informava. */
   formaPagamento: string | null
+  /** Foi uma parte antes (T-198); falso = o pagamento que quitou o serviço (ou o resto dele). */
+  adiantamento: boolean
 }
 
 interface LinhaDoPagamento {
@@ -267,28 +282,61 @@ interface LinhaDoPagamento {
     destino_id: string | null
     profissional_id: string | null
     valor_final: number | string
+    adiantado: number | string
     moeda: string
   }[]
+  /** No máximo um: o pagamento é de um adiantamento (T-198) ou quita custos, nunca os dois. */
+  custo_adiantamentos: LinhaDoAdiantamentoPago[] | LinhaDoAdiantamentoPago | null
+}
+
+interface LinhaDoAdiantamentoPago {
+  id: string
+  job_id: string
+  parte_id: string
+  valor: number | string
+  moeda: string
 }
 
 const COLUNAS_DO_PAGAMENTO =
-  'id, fornecedor_id, data, forma_pagamento, estornado_em, custos(id, job_id, parte_id, destino_id, profissional_id, valor_final, moeda)'
+  'id, fornecedor_id, data, forma_pagamento, estornado_em, custos(id, job_id, parte_id, destino_id, profissional_id, valor_final, adiantado, moeda), ' +
+  'custo_adiantamentos(id, job_id, parte_id, valor, moeda)'
 
 export function custosPagosDe(pagamento: LinhaDoPagamento): CustoPagoLido[] {
-  return pagamento.custos.map((c) => ({
-    custoId: c.id,
+  const comum = {
     pagamentoId: pagamento.id,
     fornecedorId: pagamento.fornecedor_id,
-    jobId: c.job_id,
-    parteId: c.parte_id,
-    destinoId: c.destino_id,
-    profissionalId: c.profissional_id,
     formaPagamento: pagamento.forma_pagamento,
     data: pagamento.data,
     estornadoEm: pagamento.estornado_em,
-    // O valor gravado ao pagar: nunca é recalculado (docs/12 §5 bug 4).
-    valor: valorDe(c.valor_final, c.moeda),
-  }))
+  }
+  const quitados = pagamento.custos.map((c): CustoPagoLido => {
+    const inteiro = valorDe(c.valor_final, c.moeda)
+    return {
+      ...comum,
+      custoId: c.id,
+      jobId: c.job_id,
+      parteId: c.parte_id,
+      destinoId: c.destino_id,
+      profissionalId: c.profissional_id,
+      adiantamento: false,
+      // O que este pagamento pagou, gravado ao pagar e nunca recalculado (docs/12 §5 bug 4): o custo menos o que já
+      // estava adiantado.
+      valor: { ...inteiro, centavos: inteiro.centavos - valorDe(c.adiantado, c.moeda).centavos },
+    }
+  })
+  const adiantamentos = [pagamento.custo_adiantamentos ?? []].flat().map(
+    (a): CustoPagoLido => ({
+      ...comum,
+      custoId: a.id,
+      jobId: a.job_id,
+      parteId: a.parte_id,
+      destinoId: null,
+      profissionalId: null,
+      adiantamento: true,
+      valor: valorDe(a.valor, a.moeda),
+    }),
+  )
+  return [...quitados, ...adiantamentos]
 }
 
 /**
@@ -326,8 +374,12 @@ export interface CustoParaPagar {
   parteId?: string
   destinoId?: string
   profissionalId?: string
-  /** Reais, com até duas casas: o valor do domínio (ou o informado à mão) que se paga por este custo. */
+  /** Reais, com até duas casas: o valor inteiro do serviço (do domínio ou informado à mão). Paga-se ele menos `adiantado`. */
   valor: string
+  /** O que a tela leu como já adiantado (T-198); ausente = nada. */
+  adiantado?: string
+  /** A versão da parte que a tela leu (`partes_externas_dos_jobs`). */
+  versao?: string
   regraId?: string
   vencimento?: string
 }
@@ -357,6 +409,8 @@ export async function registrarPagamentoFornecedor(
       destino_id: c.destinoId,
       profissional_id: c.profissionalId,
       valor: c.valor,
+      adiantado: c.adiantado,
+      versao: c.versao,
       regra_id: c.regraId,
       vencimento: c.vencimento,
     })),
@@ -364,6 +418,27 @@ export async function registrarPagamentoFornecedor(
   if (error) throw erroDaFuncao(error)
   const o = objeto(r)
   return { pagamentoId: String(o.pagamento_id), valor: String(o.valor), custos: Number(o.custos) }
+}
+
+/**
+ * T-198. Registra que o tradutor recebeu `centavos` de um serviço ainda não terminado. `jaAdiantado` e `versao` são os que a
+ * tela leu: se outra pessoa adiantou ou dividiu o serviço antes, o banco recusa. A mensagem de erro já é para a tela.
+ */
+export async function registrarAdiantamentoFornecedor(pedido: {
+  parteId: string
+  data: string
+  centavos: Centavos
+  jaAdiantado: Centavos
+  versao: string
+}): Promise<void> {
+  const { error } = await supabase.rpc('registrar_adiantamento_fornecedor', {
+    p_parte_id: pedido.parteId,
+    p_data: pedido.data,
+    p_valor: Number(paraNumericBanco(pedido.centavos, 2)),
+    p_ja_adiantado: Number(paraNumericBanco(pedido.jaAdiantado, 2)),
+    p_versao: pedido.versao,
+  })
+  if (error) throw erroDaFuncao(error)
 }
 
 /** Estorna o pagamento (motivo obrigatório); os custos voltam a "a pagar". */

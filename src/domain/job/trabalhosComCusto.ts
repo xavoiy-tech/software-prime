@@ -54,6 +54,8 @@ export function trabalhosDoJob(e: EntradaDosTrabalhos): TrabalhoComCusto[] {
         processo: `${et.etapaCod}${idioma ? ` · ${idioma}` : ''}${divisao}`,
         fornecedorId: p.executorId,
         custo: naTela.custo,
+        adiantado: naTela.adiantado,
+        textoAdiantado: naTela.textoAdiantado,
         concluidaEm: p.concluidaEm ? dataDeInstante(p.concluidaEm) : null,
         aprovadoEm: aprovadoEmDaParte({
           marcadaEm: e.aprovacoes?.get(p.id) ?? null,

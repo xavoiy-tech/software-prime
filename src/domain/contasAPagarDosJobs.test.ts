@@ -6,6 +6,8 @@ import {
   linhasDoCustoPorJob,
   montarContasAPagar,
   pagamentosDosCustos,
+  processoDoPago,
+  servicoComValorAberto,
   servicosDoGrupo,
   soOsServicos,
   textoDeProcessos,
@@ -404,10 +406,34 @@ describe('montarContasAPagar: adiantado, antes de o serviço terminar (T-198)', 
     expect(r.indicadores).toMatchObject({ aPagar: 0, vencido: 0, previsto: 30000 })
   })
 
+  it('com uma parte adiantada: o bloco mostra o que falta e a baixa leva o valor inteiro, o adiantado e a versão lida', () => {
+    const comAdiantado = (p: ParteDaFila) =>
+      job({ versoes: new Map([['p1', 'v1']]) }, { fila: fila([etapa([p])]), adiantados: new Map([['p1', 10000]]) })
+    const r = montar([comAdiantado(aberta({ palavras: 1800 }))])
+    expect(r.totalAdiantado).toBe(20000)
+    expect(r.indicadores.previsto).toBe(20000)
+    expect(r.custoPorJob[0].custoExterno).toBe(30000) // o serviço inteiro, uma vez só
+    const baixa = { origem: { parteId: 'p1' }, centavos: 30000, adiantado: 10000, versao: 'v1', regraId: 'r1' }
+    expect(servicosDoGrupo(r.adiantados[0])).toEqual([{ ...baixa, vencimento: null }])
+    expect(servicoComValorAberto(r.adiantados[0])?.valor.centavos).toBe(20000)
+    // Entregue: só o resto em "A pagar", sem campo para mudar o valor.
+    const entregue = montar([comAdiantado(parte())])
+    expect(entregue.indicadores.aPagar).toBe(20000)
+    expect(servicosDoGrupo(entregue.grupos[0])).toMatchObject([baixa])
+    expect(servicoComValorAberto(entregue.grupos[0])).toBeNull()
+  })
+
+  it('com mais de um serviço não há valor em parte; a lista "Pagos" diz o que foi adiantado', () => {
+    const dois = montar([job({}, { fila: fila([etapa([aberta(), aberta({ id: 'p2', numero: 2 })])]) })]).adiantados[0]
+    expect(dois.itens.length === 2 ? servicoComValorAberto(dois) : 'sem dois serviços').toBeNull()
+    expect(processoDoPago('TRD', true)).toBe('TRD · adiantado')
+    expect(processoDoPago('TRD', false)).toBe('TRD')
+  })
+
   it('o "dar baixa" leva o valor e a regra, sem vencimento', () => {
     const r = montar([comParte(aberta({ palavras: 1800 }))])
     expect(servicosDoGrupo(r.adiantados[0])).toEqual([
-      { origem: { parteId: 'p1' }, centavos: 30000, regraId: 'r1', vencimento: null },
+      { origem: { parteId: 'p1' }, centavos: 30000, adiantado: 0, versao: null, regraId: 'r1', vencimento: null },
     ])
   })
 
@@ -526,7 +552,14 @@ describe('dar baixa', () => {
   it('cada serviço leva o valor calculado, a regra que o calculou e o vencimento', () => {
     const { grupos } = montarContasAPagar({ jobs: [job()], quandoPagarDe: aos30dias, hoje: HOJE, calendario: cal })
     expect(servicosDoGrupo(grupos[0])).toEqual([
-      { origem: { parteId: 'p1' }, centavos: 30000, regraId: 'r1', vencimento: '2027-01-04' },
+      {
+        origem: { parteId: 'p1' },
+        centavos: 30000,
+        adiantado: 0,
+        versao: null,
+        regraId: 'r1',
+        vencimento: '2027-01-04',
+      },
     ])
   })
 

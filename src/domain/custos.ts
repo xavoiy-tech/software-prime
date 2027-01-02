@@ -15,6 +15,7 @@ import { type Centavos, lerDecimalBR, type Moeda, type Valor, ValorInvalido } fr
 import type { Perfil } from './equipe'
 import type { ServicoItem } from './etapas'
 import type { Par } from './externos'
+import { formatarDinheiro } from './formato'
 import type { OrigemEtapa } from './job/leitura'
 import { custoPorRegra, direcaoDoPar, escolherRegra, type RegraCobranca } from './regrasCobranca'
 
@@ -176,26 +177,62 @@ export function custoDoRealizado({ prontoMarcado, valor, fornecedorId, gravado }
   return valor ? { tipo: 'valor', valor, origem: 'cotacao' } : semValor('sem_dados')
 }
 
+/**
+ * T-198 (30/12: "às vezes uma parte antes e o resto depois"). O que falta pagar de um serviço que já teve adiantamento. O
+ * custo do serviço não muda: `adiantado` é a soma dos adiantamentos em vigor (o estornado não conta).
+ */
+export interface FaltaPagar {
+  /** Nunca negativo; zero no pago; nulo = o serviço ainda não tem valor. */
+  falta: Centavos | null
+  /** Quanto o adiantado passou do valor (o valor diminuiu depois). Só avisa: nada volta sozinho. */
+  aMais: Centavos
+}
+
+export function faltaPagar(custo: Custo, adiantado: Centavos = 0): FaltaPagar {
+  if (custo.tipo === 'sem_valor') return { falta: null, aMais: 0 }
+  if (custo.tipo === 'nao_se_aplica' || custo.origem === 'pago') return { falta: 0, aMais: 0 }
+  const { centavos } = custo.valor
+  return { falta: Math.max(0, centavos - adiantado), aMais: Math.max(0, adiantado - centavos) }
+}
+
+/**
+ * O que a tela escreve embaixo do custo de um serviço com adiantamento: "Adiantado R$ 500,00 · falta R$ 500,00" ou
+ * "Adiantado a mais: R$ 100,00". Vazio sem adiantamento e no já pago (o resto também saiu). `nadaMaisDevido`: o job foi
+ * cancelado antes de a parte começar; nada mais se paga, e só aparece o que foi adiantado.
+ */
+export function textoDoAdiantado(custo: Custo, adiantado: Centavos = 0, nadaMaisDevido = false): string {
+  if (adiantado <= 0 || (custo.tipo === 'valor' && custo.origem === 'pago')) return ''
+  const texto = `Adiantado ${formatarDinheiro(adiantado, 'BRL')}`
+  if (nadaMaisDevido) return texto
+  const { falta, aMais } = faltaPagar(custo, adiantado)
+  if (aMais > 0) return `Adiantado a mais: ${formatarDinheiro(aMais, 'BRL')}`
+  return falta === null ? texto : `${texto} · falta ${formatarDinheiro(falta, 'BRL')}`
+}
+
 export type SituacaoDoCusto = 'em produção' | 'a informar' | 'a pagar' | 'pago'
 
 /**
  * Situação do custo na tela. Nulo = nada a mostrar: não há custo de fornecedor, ou o trabalho terminou com
- * custo zero, que não entra no "A pagar" (T-83 R14). `concluida` = parte concluída ou job "Realizado".
+ * custo zero, que não entra no "A pagar" (T-83 R14). `concluida` = parte concluída ou job "Realizado". Terminado e sem
+ * nada a pagar porque o adiantamento cobriu tudo (T-198) = pago.
  */
 export function situacaoDoCusto({
   concluida,
   pago,
   custo,
+  adiantado = 0,
 }: {
   concluida: boolean
   pago: boolean
   custo: Custo
+  adiantado?: Centavos
 }): SituacaoDoCusto | null {
   if (pago) return 'pago'
   if (custo.tipo === 'nao_se_aplica') return null
   if (!concluida) return 'em produção'
   if (custo.tipo === 'sem_valor') return 'a informar'
-  return custo.valor.centavos === 0 ? null : 'a pagar'
+  if (faltaPagar(custo, adiantado).falta !== 0) return 'a pagar'
+  return adiantado > 0 ? 'pago' : null
 }
 
 export const MSG_CUSTO_MAIOR_OU_IGUAL_A_ZERO = 'Informe um valor maior ou igual a zero.'

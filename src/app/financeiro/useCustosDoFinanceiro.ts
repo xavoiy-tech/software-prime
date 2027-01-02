@@ -58,6 +58,7 @@ export function useCustosDoFinanceiro(jobId: string): CustosDaJanela {
       itens,
       regras: lidos.data.regras,
       gravados: lidos.data.gravados,
+      adiantados: lidos.data.adiantados,
       hoje: hoje(),
       externos,
       nomes,

@@ -786,8 +786,82 @@ export type Database = {
           },
         ]
       }
+      custo_adiantamentos: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          fornecedor_id: string
+          id: string
+          job_id: string
+          moeda: Database["public"]["Enums"]["moeda"]
+          pagamento_id: string
+          parte_id: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          fornecedor_id: string
+          id?: string
+          job_id: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          pagamento_id: string
+          parte_id: string
+          valor: number
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          fornecedor_id?: string
+          id?: string
+          job_id?: string
+          moeda?: Database["public"]["Enums"]["moeda"]
+          pagamento_id?: string
+          parte_id?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "custo_adiantamentos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "custo_adiantamentos_fornecedor_id_fkey"
+            columns: ["fornecedor_id"]
+            isOneToOne: false
+            referencedRelation: "pessoas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "custo_adiantamentos_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "custo_adiantamentos_pagamento"
+            columns: ["pagamento_id", "fornecedor_id", "moeda"]
+            isOneToOne: false
+            referencedRelation: "pagamentos_fornecedores"
+            referencedColumns: ["id", "fornecedor_id", "moeda"]
+          },
+          {
+            foreignKeyName: "custo_adiantamentos_parte_id_fkey"
+            columns: ["parte_id"]
+            isOneToOne: false
+            referencedRelation: "job_etapa_partes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       custos: {
         Row: {
+          adiantado: number
           atualizado_em: string
           calculado_em: string | null
           criado_em: string
@@ -808,6 +882,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          adiantado?: number
           atualizado_em?: string
           calculado_em?: string | null
           criado_em?: string
@@ -827,6 +902,7 @@ export type Database = {
           vencimento?: string | null
         }
         Update: {
+          adiantado?: number
           atualizado_em?: string
           calculado_em?: string | null
           criado_em?: string
@@ -4565,6 +4641,10 @@ export type Database = {
         Args: { p_parte_id: string }
         Returns: boolean
       }
+      custo_da_parte_quitado: {
+        Args: { p_parte_id: string }
+        Returns: boolean
+      }
       custo_origem: {
         Args: {
           p_destino_id: string
@@ -5224,6 +5304,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      parte_adiantado_em_vigor: {
+        Args: { p_parte_id: string }
+        Returns: number
+      }
       parte_conferir_versao: {
         Args: {
           p_esperado: string
@@ -5268,6 +5352,14 @@ export type Database = {
         Args: { p_parte_id: string }
         Returns: string
       }
+      parte_tem_adiantamento: {
+        Args: { p_parte_id: string }
+        Returns: boolean
+      }
+      parte_versao_do_pagamento: {
+        Args: { p_parte_id: string }
+        Returns: string
+      }
       partes_externas_dos_jobs: {
         Args: { p_job_ids: string[] }
         Returns: {
@@ -5292,6 +5384,7 @@ export type Database = {
           partes_na_etapa: number
           partes_no_grupo_da_cotacao: number
           prazo: string
+          versao: string
         }[]
       }
       partes_fin_juntas: { Args: { p_parte_id: string }; Returns: string[] }
@@ -5507,6 +5600,16 @@ export type Database = {
           p_orcamento_id: string
           p_valor_antes: number
           p_valor_novo: number
+        }
+        Returns: Json
+      }
+      registrar_adiantamento_fornecedor: {
+        Args: {
+          p_data: string
+          p_ja_adiantado: number
+          p_parte_id: string
+          p_valor: number
+          p_versao: string
         }
         Returns: Json
       }

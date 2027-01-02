@@ -76,6 +76,7 @@ describe('custosPagosDe', () => {
         destino_id: null,
         profissional_id: null,
         valor_final: '150.00',
+        adiantado: '0.00',
         moeda: 'BRL',
       },
       {
@@ -85,9 +86,11 @@ describe('custosPagosDe', () => {
         destino_id: 'd1',
         profissional_id: null,
         valor_final: 80,
+        adiantado: 0,
         moeda: 'BRL',
       },
     ],
+    custo_adiantamentos: [],
   }
 
   it('cada custo do pagamento vira uma linha com o valor gravado e a data do pagamento', () => {
@@ -100,5 +103,22 @@ describe('custosPagosDe', () => {
 
   it('entra na lista dos pagos do domínio', () => {
     expect(pagos(custosPagosDe(pagamento))).toHaveLength(2)
+  })
+
+  // T-198: uma parte antes e o resto depois.
+  it('o pagamento do resto vale o custo menos o que já estava adiantado', () => {
+    const resto = { ...pagamento, custos: [{ ...pagamento.custos[0], valor_final: '1000.00', adiantado: '700.00' }] }
+    expect(custosPagosDe(resto)).toMatchObject([{ custoId: 'c1', adiantamento: false, valor: { centavos: 30000 } }])
+  })
+
+  it('o adiantamento é uma linha própria, com o valor pago naquele dia', () => {
+    const a = { id: 'a1', job_id: 'j1', parte_id: 'pt1', valor: '500.00', moeda: 'BRL' }
+    const esperado = [
+      { custoId: 'a1', pagamentoId: 'p1', parteId: 'pt1', adiantamento: true, valor: { centavos: 50000 } },
+    ]
+    expect(custosPagosDe({ ...pagamento, custos: [], custo_adiantamentos: [a] })).toMatchObject(esperado)
+    // O banco pode devolver a linha única fora da lista.
+    expect(custosPagosDe({ ...pagamento, custos: [], custo_adiantamentos: a })).toMatchObject(esperado)
+    expect(custosPagosDe({ ...pagamento, custos: [], custo_adiantamentos: null })).toEqual([])
   })
 })

@@ -414,6 +414,18 @@ export const TABELAS = [
       permiteAlterar: NINGUEM,
     }),
   ),
+  // T-198 (PR 3): parte do serviço paga antes ao tradutor. Só se grava por registrar_adiantamento_fornecedor: sem grant de
+  // insert/update para ninguém (42501). Leem coordenação e financeiro, como custos. Só ganha linha quando alguém adianta:
+  // sem testemunha, conferem-se as escritas e quem não pode ler (`podeFicarVazia`); a leitura com linhas, por perfil, está
+  // em scripts/testes-banco/adiantamento-parcial.sql.
+  base('20261230260000_adiantamento_parcial_a_tradutor.sql', {
+    tabela: 'custo_adiantamentos',
+    colunaNula: 'valor',
+    leitura: CF,
+    permiteInserir: NINGUEM,
+    permiteAlterar: NINGUEM,
+    podeFicarVazia: true,
+  }),
   // T-83 R10: meta do mês, gravada direto (upsert) pela coordenação e pelo financeiro; o comercial não vê
   // (provisório 6 da spec). A inserção vazia barra no "mês obrigatório" (23502) e a alteração põe o valor em nulo.
   base('20261208140000_financeiro.sql', {

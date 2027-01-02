@@ -667,8 +667,12 @@ function Formulario({
       id: 'valor',
       titulo: 'Valor',
       numerica: true,
-      celula: (l) =>
-        l.valor === null ? <span className="aloc-a-informar">a informar</span> : formatarDinheiro(l.valor, 'BRL'),
+      celula: (l) => (
+        <>
+          {l.valor === null ? <span className="aloc-a-informar">a informar</span> : formatarDinheiro(l.valor, 'BRL')}
+          {l.textoAdiantado && <span className="nota-celula linha-celula">{l.textoAdiantado}</span>}
+        </>
+      ),
     },
     {
       id: 'previsao',

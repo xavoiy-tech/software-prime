@@ -190,3 +190,23 @@ export function custoEstaPago(custo: LinhaCusto, pagamentos: readonly LinhaPagam
   if (pagamento === undefined) throw new Error(`pagamento do custo não carregado: ${custo.pagamento_id}`)
   return emVigor({ estornadoEm: pagamento.estornado_em })
 }
+
+/** Linha de `custo_adiantamentos` com o pagamento dela (T-198). */
+export interface LinhaDoAdiantamento {
+  parte_id: string
+  valor: number | string
+  pagamentos_fornecedores: { estornado_em: string | null } | null
+}
+
+/** Quanto cada parte já tem adiantado em vigor (id da parte → centavos). Valor ilegível falha: nunca vira zero. */
+export function somaDosAdiantamentos(linhas: readonly LinhaDoAdiantamento[]): Map<string, Centavos> {
+  const porParte = new Map<string, Centavos>()
+  for (const l of linhas) {
+    if (!l.pagamentos_fornecedores) throw new Error('Não foi possível ler o pagamento de um adiantamento.')
+    if (l.pagamentos_fornecedores.estornado_em !== null) continue
+    const centavos = deNumericBanco(l.valor, 2)
+    if (centavos === null) throw new Error('Não foi possível ler o valor de um adiantamento.')
+    porParte.set(l.parte_id, (porParte.get(l.parte_id) ?? 0) + centavos)
+  }
+  return porParte
+}

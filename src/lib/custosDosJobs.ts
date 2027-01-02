@@ -41,6 +41,7 @@ interface LinhaDaParte {
   palavras_contadas: number | null
   parcial_id: string | null
   arquivo_ids: string[] | null
+  versao: string
 }
 
 /** Falha de compilação se a função do banco ganhar, perder ou renomear uma coluna que esta leitura não acompanhou. */
@@ -90,6 +91,7 @@ function daFuncao(l: LinhaDaParte): ParteExternaLida {
     palavrasContadas: l.palavras_contadas,
     parcialId: l.parcial_id,
     arquivoIds: l.arquivo_ids ?? [],
+    versao: l.versao,
   }
 }
 

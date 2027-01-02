@@ -1,13 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Campo } from '@/app/jobs/ResumoDoJob'
-import { Botao, CaixaMarcar, CampoData, Janela, useAviso } from '@/app/ui'
-import { validarBaixaFornecedor } from '@/domain/contasAPagar'
-import { type GrupoParaPagar, servicosDoGrupo, soOsServicos, textoDeProcessos } from '@/domain/contasAPagarDosJobs'
+import { Botao, CaixaMarcar, CampoData, CampoTexto, Janela, useAviso } from '@/app/ui'
+import { lerValorPagoAgora, validarBaixaFornecedor } from '@/domain/contasAPagar'
+import { type GrupoParaPagar, servicosDoGrupo, textoDeProcessos } from '@/domain/contasAPagarDosJobs'
 import { type DataISO, hoje } from '@/domain/diasUteis'
 import { paraNumericBanco } from '@/domain/dinheiro'
+import {
+  escolhaDepoisDaLeitura,
+  escolhaInicial,
+  MSG_CONFIRA_O_PAGAMENTO,
+  marcarServico,
+  pagamentoEscolhido,
+} from '@/domain/escolhaDoPagamento'
 import { formatarData, formatarDinheiro } from '@/domain/formato'
-import { chaveDasContasAPagar, registrarPagamentoFornecedor } from '@/lib/contasAPagar'
+import { chaveDasContasAPagar, registrarAdiantamentoFornecedor, registrarPagamentoFornecedor } from '@/lib/contasAPagar'
 import { useFormasPagamentoFornecedor } from '@/lib/externos'
 
 interface Props {
@@ -24,9 +31,12 @@ const MENSAGEM_PADRAO = 'Não foi possível registrar o pagamento. Tente de novo
  * "Pagamento a <fornecedor>" (T-89 C, R6): o grupo inteiro do fornecedor e do vencimento, só com a data do pagamento (no
  * adiantado, T-198, sem vencimento e, com mais de um serviço, nenhum vem marcado: marca-se o que foi pago). A forma
  * vem do cadastro do fornecedor e não há comprovante nem cotação (P-36, T-140). O valor de cada serviço é o que o domínio
- * calculou (ou o informado à mão); o banco confere perfil, fornecedor, parte concluída (ou de tradutor
- * "adiantado") e "ainda não pago" e grava o
- * pagamento congelando os custos. Se outra pessoa mexeu antes, a frase do banco aparece aqui e a lista se atualiza.
+ * calculou (ou o informado à mão), menos o que já foi adiantado; o banco confere perfil, fornecedor, parte concluída (ou de
+ * tradutor "adiantado"), "ainda não pago" e se o serviço continua como foi lido, e grava o pagamento congelando os custos.
+ * Com um só serviço adiantado, "Valor pago agora" abre com o que falta: menor paga uma parte antes, e o resto fica a pagar.
+ * Se outra pessoa mexeu antes, a frase do banco aparece aqui e a lista se atualiza. Se a releitura trouxe outros valores, o
+ * valor digitado e as marcações somem e a janela pede para conferir (`escolhaDoPagamento.ts`): o pagamento pode ter sido
+ * gravado sem a resposta chegar, e repetir o clique pagaria outra vez.
  */
 export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar }: Props) {
   const { avisar } = useAviso()
@@ -36,16 +46,19 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
   const [erros, setErros] = useState<string[]>([])
   const [gravando, setGravando] = useState(false)
   const ocupado = useRef(false)
-  const [marcados, setMarcados] = useState<ReadonlySet<string>>(() => new Set())
+  const [escolha, setEscolha] = useState(() => escolhaInicial(grupo))
 
-  const escolhe = grupo.vencimento === null && grupo.itens.length > 1
-  const aPagar = grupo.vencimento === null && escolhe ? soOsServicos(grupo, marcados) : grupo
+  // A lista releu: confere na própria renderização, antes de qualquer clique. Durante a gravação espera (no sucesso a
+  // janela fecha; no erro, confere assim que a releitura termina).
+  const conferida = gravando ? escolha : escolhaDepoisDaLeitura(escolha, grupo)
+  if (conferida !== escolha) {
+    setEscolha(conferida)
+    setErros([])
+  }
+  const { aPagar, comValorAberto, textoDoValor } = pagamentoEscolhido(conferida, grupo)
 
   function marcar(chave: string, marcado: boolean) {
-    const novo = new Set(marcados)
-    if (marcado) novo.add(chave)
-    else novo.delete(chave)
-    setMarcados(novo)
+    setEscolha(marcarServico(conferida, chave, marcado))
     setErros([])
   }
 
@@ -56,22 +69,38 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
     const leitura = validarBaixaFornecedor({ data, hoje: hoje() })
     if (!leitura.ok) return setErros(leitura.mensagens)
     if (aPagar.itens.length === 0) return setErros(['Escolha ao menos um serviço.'])
+    const valor = comValorAberto ? lerValorPagoAgora(textoDoValor, comValorAberto.valor.centavos) : null
+    if (valor && !valor.ok) return setErros([valor.mensagem])
     setErros([])
     ocupado.current = true
     setGravando(true)
     try {
-      await registrarPagamentoFornecedor(
-        grupo.fornecedorId,
-        leitura.data as DataISO,
-        servicosDoGrupo(aPagar).map((s) => ({
-          parteId: s.origem.parteId,
-          destinoId: s.origem.destinoId,
-          profissionalId: s.origem.profissionalId,
-          valor: paraNumericBanco(s.centavos, 2),
-          regraId: s.regraId ?? undefined,
-          vencimento: s.vencimento ?? undefined,
-        })),
-      )
+      const servicos = servicosDoGrupo(aPagar)
+      if (valor?.tipo === 'adiantamento') {
+        const [s] = servicos
+        await registrarAdiantamentoFornecedor({
+          parteId: s.origem.parteId ?? '',
+          data: leitura.data,
+          centavos: valor.centavos,
+          jaAdiantado: s.adiantado,
+          versao: s.versao ?? '',
+        })
+      } else {
+        await registrarPagamentoFornecedor(
+          grupo.fornecedorId,
+          leitura.data as DataISO,
+          servicos.map((s) => ({
+            parteId: s.origem.parteId,
+            destinoId: s.origem.destinoId,
+            profissionalId: s.origem.profissionalId,
+            valor: paraNumericBanco(s.centavos, 2),
+            adiantado: s.adiantado > 0 ? paraNumericBanco(s.adiantado, 2) : undefined,
+            versao: s.versao ?? undefined,
+            regraId: s.regraId ?? undefined,
+            vencimento: s.vencimento ?? undefined,
+          })),
+        )
+      }
       await Promise.all([
         qc.invalidateQueries({ queryKey: chaveDasContasAPagar }),
         qc.invalidateQueries({ queryKey: ['jobs', 'custos'] }),
@@ -80,8 +109,12 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
       aoFechar()
     } catch (e) {
       setErros([e instanceof Error ? e.message : MENSAGEM_PADRAO])
-      // A recusa quase sempre quer dizer que outra pessoa mexeu antes: a lista se atualiza.
-      await qc.invalidateQueries({ queryKey: chaveDasContasAPagar })
+      // A recusa quase sempre quer dizer que outra pessoa mexeu antes: a lista se atualiza, com os jobs e as partes (T-198:
+      // o serviço pode ter sido dividido depois da leitura).
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: chaveDasContasAPagar }),
+        qc.invalidateQueries({ queryKey: ['jobs'] }),
+      ])
     } finally {
       ocupado.current = false
       setGravando(false)
@@ -97,12 +130,13 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
         </p>
         <Campo rotulo={grupo.itens.length === 1 ? 'Serviço' : 'Serviços'}>
           {grupo.itens.map((i) => {
-            const texto = `${i.jobRotulo} · ${i.processo} · ${formatarDinheiro(i.valor.centavos, 'BRL')}`
-            return escolhe ? (
+            const adiantado = i.naTela.textoAdiantado
+            const texto = `${i.jobRotulo} · ${i.processo} · ${adiantado || formatarDinheiro(i.valor.centavos, 'BRL')}`
+            return conferida.marcaServicos ? (
               <CaixaMarcar
                 key={i.chave}
                 rotulo={texto}
-                checked={marcados.has(i.chave)}
+                checked={conferida.marcados.has(i.chave)}
                 onChange={(e) => marcar(i.chave, e.target.checked)}
               />
             ) : (
@@ -113,11 +147,24 @@ export function JanelaPagamentoAFornecedor({ grupo, fornecedor, forma, aoFechar 
           })}
         </Campo>
         <div className="grade-form">
+          {comValorAberto && (
+            <CampoTexto
+              rotulo="Valor pago agora (R$)"
+              inputMode="decimal"
+              autoComplete="off"
+              value={textoDoValor}
+              onChange={(e) => {
+                setEscolha({ ...conferida, valorDigitado: e.target.value })
+                setErros([])
+              }}
+            />
+          )}
           <CampoData rotulo="Data do pagamento" value={data} max={hoje()} onChange={(e) => setData(e.target.value)} />
           <Campo rotulo="Forma de pagamento">{nomeDaForma ?? 'Não informada no cadastro'}</Campo>
         </div>
-        {erros.length > 0 && (
+        {(conferida.conferir || erros.length > 0) && (
           <div role="alert">
+            {conferida.conferir && <p className="erro">{MSG_CONFIRA_O_PAGAMENTO}</p>}
             {erros.map((m) => (
               <p key={m} className="erro">
                 {m}

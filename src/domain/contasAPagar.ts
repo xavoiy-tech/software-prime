@@ -7,9 +7,9 @@
  * bug 2). A garantia é o banco (T-89, parte B).
  */
 
-import { type Custo, situacaoDoCusto } from './custos'
+import { type Custo, faltaPagar, situacaoDoCusto } from './custos'
 import { type Calendario, type DataISO, dataEhValida, validarData } from './diasUteis'
-import { type Centavos, dividirArredondando, somarValores, type Valor } from './dinheiro'
+import { type Centavos, dividirArredondando, lerDecimalBR, somarValores, type Valor, ValorInvalido } from './dinheiro'
 import type { Perfil } from './equipe'
 import { type Estornavel, somenteEmVigor } from './estorno'
 import { somaEmReais } from './financeiro'
@@ -39,16 +39,25 @@ export interface OrigemAPagar {
   aprovadoEm?: DataISO | null
   /** Job aprovado e ainda não liberado: só ele entra no "Previsto". */
   jobEmProducao: boolean
-  /** `custoDaParte` ou `custoDoRealizado`. */
+  /** `custoDaParte` ou `custoDoRealizado`: o valor inteiro do serviço. */
   custo: Custo
+  /** Soma dos adiantamentos em vigor (T-198); ausente = nada adiantado. O que se paga é o que falta. */
+  adiantado?: Centavos
 }
 
 /** Trabalho concluído, de um fornecedor. */
 type Concluida<O extends OrigemAPagar> = O & { fornecedorId: string; concluidaEm: DataISO }
 
 export type ItemAPagar<O extends OrigemAPagar = OrigemAPagar> = Concluida<O> & {
+  /** O que falta pagar (o valor do serviço menos o adiantado). */
   valor: Valor
   vencimento: DataISO
+}
+
+/** O que falta pagar do serviço, em reais; nulo = o serviço ainda não tem valor. */
+export function valorQueFalta({ custo, adiantado }: Pick<OrigemAPagar, 'custo' | 'adiantado'>): Valor | null {
+  const { falta } = faltaPagar(custo, adiantado)
+  return falta === null || custo.tipo !== 'valor' ? null : { centavos: falta, moeda: custo.valor.moeda }
 }
 
 const foiPago = (custo: Custo): boolean => custo.tipo === 'valor' && custo.origem === 'pago'
@@ -58,25 +67,26 @@ function estaConcluidaEm<O extends OrigemAPagar>(
   origem: O,
   situacao: 'a pagar' | 'a informar',
 ): origem is Concluida<O> {
-  const { fornecedorId, concluidaEm, custo } = origem
+  const { fornecedorId, concluidaEm, custo, adiantado } = origem
   if (fornecedorId === null || concluidaEm === null) return false
-  return situacaoDoCusto({ concluida: true, pago: foiPago(custo), custo }) === situacao
+  return situacaoDoCusto({ concluida: true, pago: foiPago(custo), custo, adiantado }) === situacao
 }
 
 /**
- * R1. Concluídos, sem pagamento em vigor e com valor diferente de zero, com o vencimento de cada um (R4). O tradutor
+ * R1. Concluídos, sem pagamento em vigor e com algo a pagar (T-198: só o que falta), com o vencimento de cada um (R4). O tradutor
  * "mediante aprovação" só entra depois que o consultor marca a aprovação do cliente (T-169 C); antes disso fica em
  * `aguardandoAprovacao`, sem vencimento.
  */
 export function itensAPagar<O extends OrigemAPagar>(origens: readonly O[], cal: Calendario): ItemAPagar<O>[] {
   return origens.flatMap((origem): ItemAPagar<O>[] => {
-    if (!estaConcluidaEm(origem, 'a pagar') || origem.custo.tipo !== 'valor') return []
+    const valor = valorQueFalta(origem)
+    if (!estaConcluidaEm(origem, 'a pagar') || valor === null) return []
     const { modo, dias } = origem.quandoPagar
     const vencimento = vencimentoDoPagamento(
       { modo, dias, concluidaEm: origem.concluidaEm, aprovadoEm: origem.aprovadoEm },
       cal,
     )
-    return vencimento === null ? [] : [{ ...origem, valor: origem.custo.valor, vencimento }]
+    return vencimento === null ? [] : [{ ...origem, valor, vencimento }]
   })
 }
 
@@ -98,6 +108,11 @@ export function aguardandoAprovacao<O extends OrigemAPagar>(origens: readonly O[
   })
 }
 
+/** T-198. Quanto falta pagar de trabalhos já concluídos, em reais (o sem valor não soma). */
+export function totalQueFalta(origens: readonly Pick<OrigemAPagar, 'custo' | 'adiantado'>[]): Centavos {
+  return somaEmReais(origens.flatMap((o) => valorQueFalta(o) ?? []))
+}
+
 /** R2. Os concluídos que ainda não têm valor: alguém precisa informar. */
 export function semValorCalculado<O extends OrigemAPagar>(origens: readonly O[]): Concluida<O>[] {
   return origens.filter((origem): origem is Concluida<O> => estaConcluidaEm(origem, 'a informar'))
@@ -108,16 +123,18 @@ type Aberta<O extends OrigemAPagar> = O & { fornecedorId: string; concluidaEm: n
 
 /**
  * T-198 (resposta de 30/12, pergunta 12). O que o financeiro pode pagar antes de o serviço terminar: parte aberta de job
- * em produção, de tradutor "adiantado" no cadastro, ainda não paga, com valor diferente de zero ou a informar. Não tem
+ * em produção, de tradutor "adiantado" no cadastro, ainda não paga, com algo a pagar ou a informar. A que já teve uma
+ * parte adiantada continua aqui com o que falta; a adiantada a mais continua só para avisar. Não tem
  * vencimento e não muda "A pagar", "Vencido" nem o "Previsto". O banco confere de novo
  * (`registrar_pagamento_fornecedor`). Intérprete e apostilamento só têm custo depois do "Realizado" e não entram aqui.
  */
 export function adiantados<O extends OrigemAPagar>(origens: readonly O[]): Aberta<O>[] {
   return origens.filter((origem): origem is Aberta<O> => {
-    const { fornecedorId, concluidaEm, jobEmProducao, quandoPagar, custo } = origem
+    const { fornecedorId, concluidaEm, jobEmProducao, quandoPagar, custo, adiantado } = origem
     if (fornecedorId === null || concluidaEm !== null || !jobEmProducao) return false
     if (quandoPagar.modo !== 'antecipado' || foiPago(custo) || custo.tipo === 'nao_se_aplica') return false
-    return custo.tipo === 'sem_valor' || custo.valor.centavos !== 0
+    const { falta, aMais } = faltaPagar(custo, adiantado)
+    return falta !== 0 || aMais > 0
   })
 }
 
@@ -127,7 +144,7 @@ export interface GrupoAdiantado<O extends OrigemAPagar = OrigemAPagar> {
   fornecedorId: string
   /** O adiantado não vence: é o que separa este grupo dos de "A pagar". */
   vencimento: null
-  /** Com valor: o que o "Dar baixa" paga. */
+  /** Com algo a pagar: o que o "Dar baixa" paga. `valor` é o que falta. */
   itens: ItemAdiantado<O>[]
   /** Todos os do fornecedor, com e sem valor, na ordem de entrada (a linha não muda de lugar ao informar o valor). */
   servicos: Aberta<O>[]
@@ -142,7 +159,8 @@ export function agruparAdiantados<O extends OrigemAPagar>(origens: readonly O[])
     const grupo = porFornecedor.get(origem.fornecedorId) ?? { itens: [], servicos: [] }
     porFornecedor.set(origem.fornecedorId, grupo)
     grupo.servicos.push(origem)
-    if (origem.custo.tipo === 'valor') grupo.itens.push({ ...origem, valor: origem.custo.valor })
+    const valor = valorQueFalta(origem)
+    if (valor !== null && valor.centavos > 0) grupo.itens.push({ ...origem, valor })
   }
   return [...porFornecedor].map(([fornecedorId, { itens, servicos }]) => ({
     fornecedorId,
@@ -156,11 +174,12 @@ export function agruparAdiantados<O extends OrigemAPagar>(origens: readonly O[])
   }))
 }
 
-/** R5. Valores já calculados do que ainda está em produção (o que não tem valor não soma). */
+/** R5. O que falta pagar do que ainda está em produção (o que não tem valor não soma). */
 export function previstosEmProducao(origens: readonly OrigemAPagar[]): Valor[] {
-  return origens.flatMap(({ concluidaEm, jobEmProducao, custo }) => {
-    if (concluidaEm !== null || !jobEmProducao || foiPago(custo) || custo.tipo !== 'valor') return []
-    return custo.valor.centavos === 0 ? [] : [custo.valor]
+  return origens.flatMap((origem) => {
+    if (origem.concluidaEm !== null || !origem.jobEmProducao) return []
+    const valor = valorQueFalta(origem)
+    return valor === null || valor.centavos === 0 ? [] : [valor]
   })
 }
 
@@ -242,8 +261,34 @@ export function validarBaixaFornecedor({ data, hoje }: { data: string; hoje?: Da
 export interface CustoPago extends Estornavel {
   /** Dia do pagamento. */
   data: DataISO
-  /** O valor gravado ao pagar: nunca é recalculado (docs/12 §5 bug 4). */
+  /** O que este pagamento pagou do serviço, gravado ao pagar: nunca é recalculado (docs/12 §5 bug 4). */
   valor: Valor
+}
+
+export const MSG_VALOR_PAGO_AGORA = 'Informe o valor pago agora.'
+export const MSG_VALOR_PAGO_MAIOR_QUE_ZERO = 'O valor pago agora precisa ser maior que zero.'
+export const MSG_VALOR_PASSA_DO_QUE_FALTA = 'O valor pago agora passa do que falta pagar deste serviço.'
+
+/**
+ * T-198. O campo "Valor pago agora" de um serviço ainda não terminado: menor que o que falta = uma parte antes
+ * (`adiantamento`); igual = paga o que falta (`resto`); maior = recusado.
+ */
+export type LeituraDoValorPago =
+  | { ok: true; tipo: 'adiantamento' | 'resto'; centavos: Centavos }
+  | { ok: false; mensagem: string }
+
+export function lerValorPagoAgora(texto: string, falta: Centavos): LeituraDoValorPago {
+  let centavos: Centavos | null
+  try {
+    centavos = lerDecimalBR(texto, 2, { permitirNegativo: true })
+  } catch (e) {
+    if (!(e instanceof ValorInvalido)) throw e
+    return { ok: false, mensagem: e.message }
+  }
+  if (centavos === null) return { ok: false, mensagem: MSG_VALOR_PAGO_AGORA }
+  if (centavos <= 0) return { ok: false, mensagem: MSG_VALOR_PAGO_MAIOR_QUE_ZERO }
+  if (centavos > falta) return { ok: false, mensagem: MSG_VALOR_PASSA_DO_QUE_FALTA }
+  return { ok: true, tipo: centavos === falta ? 'resto' : 'adiantamento', centavos }
 }
 
 export const LIMITE_DE_PAGOS = 150

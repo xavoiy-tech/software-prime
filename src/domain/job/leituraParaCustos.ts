@@ -72,6 +72,8 @@ export interface ParteExternaLida {
   parcialId: string | null
   /** `parte_arquivos.arquivo_id` da parte. */
   arquivoIds: readonly string[]
+  /** Resumo do que faz o valor da parte (T-198): volta ao pagar, para o banco recusar se mudou. */
+  versao: string
 }
 
 export interface EntradaLeituraParaCustos {

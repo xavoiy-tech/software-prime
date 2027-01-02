@@ -8,6 +8,7 @@ import {
   indicadoresAPagar,
   itensAPagar,
   type JobComCustos,
+  lerValorPagoAgora,
   MSG_DATA_DO_PAGAMENTO,
   type OrigemAPagar,
   pagos,
@@ -15,6 +16,7 @@ import {
   previstosEmProducao,
   semValorCalculado,
   textoSemValorCalculado,
+  totalQueFalta,
   validarBaixaFornecedor,
 } from './contasAPagar'
 import { type Custo, custoDoRealizado } from './custos'
@@ -346,5 +348,63 @@ describe('adiantados: pagamento antes de o serviço terminar (T-198)', () => {
     expect(itensAPagar([paga], cal)).toEqual([])
     expect(semValorCalculado([paga])).toEqual([])
     expect(adiantados([paga])).toEqual([])
+  })
+})
+
+describe('uma parte antes e o resto depois (T-198)', () => {
+  const comUmaParte = (campos: Partial<OrigemAPagar> = {}) =>
+    origem({ quandoPagar: { modo: 'antecipado', dias: null }, concluidaEm: null, adiantado: 4000, ...campos })
+
+  it('aberta: continua em "Adiantado" com o que falta, e o previsto é só o resto', () => {
+    const [grupo] = agruparAdiantados([comUmaParte(), comUmaParte({ adiantado: 0 })])
+    expect(grupo.itens.map((i) => i.valor)).toEqual([reais(6000), reais(10000)])
+    expect(grupo.total).toEqual(reais(16000))
+    expect(grupo.itens[0].custo).toEqual(valor(10000)) // o custo do serviço não muda
+    expect(previstosEmProducao([comUmaParte()])).toEqual([reais(6000)])
+  })
+
+  it('coberta: sai do bloco; adiantada a mais: fica só para avisar, sem nada a pagar', () => {
+    expect(adiantados([comUmaParte({ adiantado: 10000 })])).toEqual([])
+    const [grupo] = agruparAdiantados([comUmaParte({ adiantado: 11000 })])
+    expect(grupo).toMatchObject({ itens: [], total: reais(0) })
+    expect(grupo.servicos).toHaveLength(1)
+    expect(previstosEmProducao([comUmaParte({ adiantado: 11000 })])).toEqual([])
+  })
+
+  it('entregue: "A pagar" e "Vencido" mostram só o resto; coberta ou a mais não aparece', () => {
+    const itens = itensAPagar([comUmaParte({ concluidaEm: '2027-03-01' })], cal)
+    expect(itens).toMatchObject([{ valor: reais(6000), vencimento: '2027-03-01' }])
+    expect(indicadoresAPagar(itens, [], '2027-03-10')).toMatchObject({ aPagar: 6000, vencido: 6000 })
+    expect(itensAPagar([comUmaParte({ concluidaEm: '2027-03-01', adiantado: 10000 })], cal)).toEqual([])
+    expect(itensAPagar([comUmaParte({ concluidaEm: '2027-03-01', adiantado: 12000 })], cal)).toEqual([])
+  })
+
+  it('o cadastro mudou para "mediante aprovação": aguarda com o que falta', () => {
+    const aguarda = aguardandoAprovacao([
+      comUmaParte({ concluidaEm: '2027-03-01', quandoPagar: { modo: 'aprovacao', dias: null } }),
+    ])
+    expect(totalQueFalta(aguarda)).toBe(6000)
+  })
+
+  it('"Valor pago agora": menor = uma parte; igual = o resto; maior, zero, negativo e vazio recusados', () => {
+    expect(lerValorPagoAgora('40,00', 10000)).toEqual({ ok: true, tipo: 'adiantamento', centavos: 4000 })
+    expect(lerValorPagoAgora('100,00', 10000)).toEqual({ ok: true, tipo: 'resto', centavos: 10000 })
+    expect(lerValorPagoAgora('100,01', 10000)).toMatchObject({
+      ok: false,
+      mensagem: expect.stringContaining('passa do que falta'),
+    })
+    expect(lerValorPagoAgora('0', 10000)).toMatchObject({
+      ok: false,
+      mensagem: expect.stringContaining('maior que zero'),
+    })
+    expect(lerValorPagoAgora('-5', 10000)).toMatchObject({
+      ok: false,
+      mensagem: expect.stringContaining('maior que zero'),
+    })
+    expect(lerValorPagoAgora('', 10000)).toMatchObject({
+      ok: false,
+      mensagem: expect.stringContaining('Informe o valor'),
+    })
+    expect(lerValorPagoAgora('abc', 10000).ok).toBe(false)
   })
 })

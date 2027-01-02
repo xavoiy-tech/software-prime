@@ -775,6 +775,15 @@ export const FUNCOES = [
     executam: PERFIS_DO_A_PAGAR,
     semSucesso: true,
   },
+  // T-198 (PR 3): uma parte antes. Parte zerada: quem pode recebe "Parte não encontrada." (P0001) antes de gravar. Recusas e
+  // gravações ficam em scripts/testes-banco/adiantamento-parcial.sql.
+  {
+    funcao: 'registrar_adiantamento_fornecedor',
+    migracao: '20261230260000_adiantamento_parcial_a_tradutor.sql',
+    args: { p_parte_id: ZERO, p_data: '2000-01-03', p_valor: 1, p_ja_adiantado: 0, p_versao: 'teste' },
+    executam: PERFIS_DO_A_PAGAR,
+    semSucesso: true,
+  },
   {
     funcao: 'estornar_pagamento_fornecedor',
     migracao: '20261209180000_pagamentos_fornecedores_funcoes.sql',
